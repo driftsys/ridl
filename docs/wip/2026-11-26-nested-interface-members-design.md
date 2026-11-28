@@ -87,17 +87,17 @@ The one new choice this document makes is what the catalog descriptor does:
 ### 5.1 Surface
 
 As note §4.1. A member line that starts with an identifier is a nested member:
-`name : Interface` or `name : [Interface; N]`, with `N` an integer literal of 1
-or more. It is legal in an `interface` body and in an inline `service` body,
-mixed freely with interactions. The member carries no `@` timing, no contract
-clause, and no attribute block. This is a new production: today `interface_body`
-in `crates/ridl-syntax/src/parser.rs` dispatches only on `reserved` and the five
-interaction keywords, and an identifier at the start of a line goes to error
-recovery. An identifier becomes a new recovery sync point. The parser accepts an
-annotation on the line, and the checker refuses it with the code of note §6, so
-that the error names the member (decision of this design). A doc comment
-attaches as it does to an interaction; the builder verifies the attachment code
-covers the new line.
+`name : Interface` or `name : [Interface; N]`, with `N` an integer literal from
+1 to 255 (a ceiling, raised later additively). It is legal in an `interface`
+body and in an inline `service` body, mixed freely with interactions. The member
+carries no `@` timing, no contract clause, and no attribute block. This is a new
+production: today `interface_body` in `crates/ridl-syntax/src/parser.rs`
+dispatches only on `reserved` and the five interaction keywords, and an
+identifier at the start of a line goes to error recovery. An identifier becomes
+a new recovery sync point. The parser accepts an annotation on the line, and the
+checker refuses it with the code of note §6, so that the error names the member
+(decision of this design). A doc comment attaches as it does to an interaction;
+the builder verifies the attachment code covers the new line.
 
 ### 5.2 Rules
 
@@ -116,27 +116,43 @@ member rules (`reserved`).
 An instance's key is the outer interface's lock key followed by the member name
 and, for the indexed form, the index: `cluster.Screen.slot0`,
 `cluster.Screen.slots.0` to `cluster.Screen.slots.4`, and for an inline shape
-`service:veh.body.doors.left`. The index segment is decimal, starting at 0.
+`service:veh.body.Doors.left`. The index segment is decimal, starting at 0.
 (Path form chosen over `slots[0]`: it matches the channel address.)
 
-**The key type.** `LockKey` in `crates/ridl-core/src/interface_lock.rs` has two
-variants, `Interface` and `Service`, and accepts only identifier segments. An
-instance key is a third variant, `Instance`, holding the outer key, the member
-name and the optional index; the reader accepts a decimal segment only in that
-position, and the writer, the merge driver, the RIDL-409 and RIDL-410 messages
-and the `--rename` and `--retire` flags handle it. This extends the lock format:
-a toolchain older than 0.24.0 reports RIDL-410 on a lock that holds an instance
-key. A lock with no instance key is byte-identical and readable by older
-toolchains. The release notes state this; the workspace release pin (ADR-0036)
-already keeps a workspace on one toolchain.
+**The key type.** One textual key kind, not a new `LockKey` variant: a retired
+entry has no declaration, so a variant could not be told from the text, and
+`cluster.Screen.slot0` is already a valid interface key (`LockKey::from_str`,
+`crates/ridl-core/src/interface_lock.rs:121-146`). The interface key grammar
+accepts a trailing decimal segment, only after an identifier segment. Whether a
+key is an instance is derived from the declarations in `ridl-sem`. A retired
+instance key belongs to the source package of its outer interface (today
+`rsplit_once('.')` at `crates/ridl-sem/src/check.rs:355` would send it to the
+anchor package). This extends the lock format: a toolchain older than 0.24.0
+reports RIDL-410 on an indexed key and RIDL-409 on a named-form key. A lock with
+no instance key is byte-identical. The release notes state this; the workspace
+release pin (ADR-0036) keeps a workspace on one toolchain.
+
+**Provisional order.** Instance keys of one member take provisional numbers in
+index order (numeric, so `slots.2` before `slots.10`), then byte order applies
+between keys as today. The ADR still states that instance numbers are neither
+contiguous nor ordered by index once locked, so the later Rust face reads them
+from a table and never computes them.
+
+**Retiring the outer interface** retires its instance keys with it, as its
+`--rename` carries them. A prefix `--retire cluster.Screen.slots` retires every
+index key under it.
 
 **Collision rule (new).** A key such as `cluster.Screen.slot0` can also be the
 catalog name of an interface `slot0` in a source package `….cluster.Screen`:
 nothing refuses a lowercase interface name or an uppercase source-package
-segment today. The checker refuses a unit in which an instance key equals the
-catalog name of a declared interface, with a new error code, and the lock treats
-the two key kinds as one namespace. Enforcing a naming convention instead was
-rejected because it is a breaking change of its own.
+segment today. The checker refuses a unit in which an instance key equals any
+other lock key of the unit, with a new error code; the lock keys are one
+namespace. A nested member name must also start with a lowercase letter (new
+code; free now, breaking later; precedent
+`crates/ridl-core/src/instance_lock.rs:47-48`). With RIDL-142's CamelCase
+service names this keeps the `service:` keys and the addresses unambiguous.
+Enforcing a naming convention instead was rejected because it is a breaking
+change of its own.
 
 Allocation, provisional numbering, `--rename` and `--retire` work per key as
 today. Raising the count allocates new keys; lowering it leaves live entries
@@ -165,10 +181,13 @@ its own task in the plan.
 
 ### 5.5 Addressing
 
-ADR-0015 decision 16 is amended from "always `service.member`" to a path below
-the service whose length is bounded by the nesting depth:
-`ui.screen.slots.2.data`, `ui.screen.slot0.data`, `ui.screen.activeSlot`. The
-amendment also states that a nested interface's members are not in the outer
+ADR-0015 decision 16, which reads `package.Name.member` since its 2026-11-18
+amendment, gains a path below the interface whose length is bounded by the
+nesting depth: `ui.Screen.slots.2.data`, `ui.Screen.slot0.data`,
+`ui.Screen.activeSlot`. The ordinal a nested member takes in the outer interface
+(§5.2) is recorded as its own ADR decision: it is the one wire choice that
+cannot be undone, and it carries no channel, so the rsdl route table skips it.
+The amendment also states that a nested interface's members are not in the outer
 scope, so decision 16's rule on a member name duplicated across a service's
 interfaces does not reach the instances. Decision 17 is unchanged in letter (a
 binding keys ordinal spaces on unit and interface number); only the allocation
@@ -176,13 +195,27 @@ rule gains the instance case.
 
 ### 5.6 `ridl diff`
 
-As note §4.5, with one row per indexed member that states the count:
+As note §4.5, with one row per indexed member that states the count, and with
+the retirement doctrine of ADR-0015 decision 19 (diff judges wire identity;
+`InteractionRetired` and `InterfaceRetired` are compatible,
+`crates/ridl-diff/src/classify.rs:110,118`):
 
-- count raised: compatible; count lowered: breaking;
-- named member added: compatible; removed: breaking, as any member;
+- count raised: compatible;
+- count lowered with the removed indexes retired in the lock: compatible
+  (RIDL-409 forces the retirement before the build passes); without it:
+  breaking;
+- named member removed with a `reserved` tombstone and its keys retired:
+  compatible; otherwise breaking;
+- member renamed with `--rename` (numbers and ordinal kept): compatible;
+- a switch between the named and the indexed form is a removal plus an addition,
+  never a rename;
 - the referenced interface changed: breaking;
 - a change inside the nested interface is reported once, against that interface,
-  not once per instance.
+  not once per instance;
+- adding the first nested member to an interface that another interface nests is
+  compatible on the wire but makes the nesting interface fail the depth rule: it
+  is reported in the "compatible on the wire, visible in source" class, and its
+  `ridl explain` entry says so.
 
 New categories are added where the existing ones do not fit; each gets an
 `ridl explain` entry.
@@ -195,16 +228,34 @@ members are not generated yet (driftsys/ridl#N)", naming the member, and write
 nothing for that unit. A unit with no nested member is unaffected. The refusal
 sits at the build entry point, before any backend runs: `ridl build` of a system
 whose services nest members stops with the same diagnostic and writes no system
-artifact, crate or deployment descriptor, so nothing is ever partly built. The
-codegen plugin request (`Model`) does not carry the new kind; a plugin never
-sees a nested member because the build stops first. The deployment descriptor
-format is untouched (rsdl keys on interfaces, note §5).
+artifact, crate or deployment descriptor, so nothing is ever partly built. IR
+emits are not refused: `ridl baseline` and `ridl diff` need them, so baselines
+persist the new member kind, and its IR shape is fixed in 0.24.0 even though no
+generator reads it.
+
+**Cross-unit nesting is refused in 0.24.0.** A nested member may name only an
+interface of its own unit, with a new error code. `ridl diff` treats remote
+packages as context and does not compare them
+(`crates/ridl-diff/src/lib.rs:540-545`), so a breaking change in a remote nested
+interface would change the outer unit's wire with no diff row. Allowing it
+later, with the changes attributed to the consumer's member path, is additive.
+
+**rsdl.** A system lowering refuses a service that nests members, with the same
+diagnostic, in `ridl check` and `ridl diff` as well as `ridl build`: the `Route`
+and `RegionInterface` tables
+(`crates/ridl-ir/proto/ridl/ir/v2/system.proto:253-276, 438-444`) have no place
+for instance numbers yet. A component's `requires Widget` is not satisfied by a
+nested instance (RSDL-403), and an instance does not count as listed for
+RSDL-408. The codegen plugin request (`Model`) does not carry the new kind; a
+plugin never sees a nested member because the build stops first. The deployment
+descriptor format is untouched (rsdl keys on interfaces, note §5).
 
 ### 5.8 Tooling
 
 `ridl-fmt` lays out the new line; `ridl-lsp` gives hover and go-to-definition on
 the referenced interface; `ridl-mcp`'s `ridl_list_interactions` lists the nested
-member with its kind; `ridl_references` finds the reference.
+member with its kind (a flagged `mcp` freeze change if its schema enumerates
+kinds); `ridl_references` finds the reference.
 
 ### 5.9 Records
 
