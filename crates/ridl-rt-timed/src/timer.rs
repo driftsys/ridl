@@ -1,7 +1,9 @@
 //! The timer that sends held values and queued events when their time comes.
 
 use std::sync::{Arc, PoisonError};
+use std::task::Waker;
 use std::time::Duration;
+use std::vec::Vec;
 #[cfg(feature = "tokio")]
 use std::{
     boxed::Box,
@@ -38,17 +40,17 @@ impl<W> Timer<W> {
     /// A wake-up for any reason. Sends only when the earliest deadline has
     /// come: a wake-up by a notification with no deadline due sends no early
     /// refresh. Then publishes the next deadline.
-    fn wake(shared: &Shared<W>, state: &mut State<W>, now: Micros) {
+    ///
+    /// Returns the wakers of the sinks to wake. The caller wakes them after it
+    /// releases the lock.
+    fn wake(shared: &Shared<W>, state: &mut State<W>, now: Micros) -> Vec<Waker> {
         if state.core.next_deadline().is_some_and(|d| d <= now) {
             let sends = state.core.due(now);
             shared.apply(state, sends, now);
         }
         shared.publish_deadline(&state.core);
-        // A send frees room in a queue. The wakers run under the lock, which
-        // is safe because waking only schedules the sink's task.
-        for waker in state.take_room_wakers() {
-            waker.wake();
-        }
+        // A send frees room in a queue, and a retry time may have come.
+        state.due_wakers(now)
     }
 
     /// One wake-up at the monotonic time `now`: sends every member whose
@@ -86,11 +88,23 @@ impl<W> Timer<W> {
                 draining = true;
                 state.core.begin_drain(now);
             }
-            Self::wake(shared, &mut state, now);
+            let wakers = Self::wake(shared, &mut state, now);
+            if !wakers.is_empty() {
+                // Wake the sinks without the lock, then check the state again.
+                drop(state);
+                wakers.into_iter().for_each(Waker::wake);
+                state = lock(&shared.state);
+                continue;
+            }
             if shared.is_stopped() || (draining && !state.core.has_pending()) {
                 break;
             }
-            state = match state.core.next_deadline() {
+            let next = if draining {
+                state.core.next_deadline()
+            } else {
+                state.next_wake()
+            };
+            state = match next {
                 // Nothing can come due, so a draining timer has nothing to wait
                 // for.
                 None if draining => {
@@ -147,7 +161,9 @@ impl<W> Timer<W> {
     pub fn __wake(&self, micros: u64) {
         self.shared.mark_started();
         let mut state = lock(&self.shared.state);
-        Self::wake(&self.shared, &mut state, Micros(micros));
+        let wakers = Self::wake(&self.shared, &mut state, Micros(micros));
+        drop(state);
+        wakers.into_iter().for_each(Waker::wake);
     }
 
     /// Runs one wake-up at `micros` microseconds after the creation of the
@@ -194,11 +210,22 @@ impl<W> Future for Run<W> {
                     this.draining = true;
                     state.core.begin_drain(now);
                 }
-                Timer::wake(&shared, &mut state, now);
+                let wakers = Timer::wake(&shared, &mut state, now);
+                if !wakers.is_empty() {
+                    // Wake the sinks without the lock, then check the state
+                    // again.
+                    drop(state);
+                    wakers.into_iter().for_each(Waker::wake);
+                    continue;
+                }
                 if shared.is_stopped() || (this.draining && !state.core.has_pending()) {
                     return Poll::Ready(state.core.report().clone());
                 }
-                let deadline = state.core.next_deadline();
+                let deadline = if this.draining {
+                    state.core.next_deadline()
+                } else {
+                    state.next_wake()
+                };
                 if deadline.is_none() && this.draining {
                     debug_assert!(!state.core.has_pending(), "a pending send has a deadline");
                     return Poll::Ready(state.core.report().clone());

@@ -3,7 +3,7 @@
 //! The crate reads the timing of every signal and event from the member
 //! descriptors of the interface and derives one timing plan per member. It
 //! compiles with `no_std` and `alloc`; the `std` feature links the standard
-//! library. The `tokio` feature adds [`Timer::run`], [`TimedPairExt::spawn`]
+//! library. The `tokio` feature adds `Timer::run`, `TimedPairExt::spawn`
 //! and the `futures_sink::Sink` adapters of one signal or one event. The
 //! adapters are built with `Timed::signal_sink::<M>()` and
 //! `Timed::event_sink::<M>()`, two names because one generic name cannot cover

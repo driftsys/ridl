@@ -80,6 +80,29 @@ impl EventState {
         self.queue.len() < self.max_queue
     }
 
+    /// The delay of a retry after an inner `Busy`.
+    pub(super) fn retry_delay(&self) -> Micros {
+        self.retry
+    }
+
+    /// When a `raise` that was refused for its projected send time can be
+    /// admitted, if a later time can admit it. `None` when the queue is full
+    /// (a freed place admits it), when the event has no TTL, and when the
+    /// queued occurrences alone already exceed the admission budget (a send
+    /// from the queue admits it).
+    pub(super) fn admit_after(&self, now: Micros) -> Option<Micros> {
+        if !self.room() {
+            return None;
+        }
+        let budget = self.ttl? - self.margin;
+        let backlog = Micros(self.min.0.saturating_mul(self.queue.len() as u64));
+        if backlog > budget {
+            return None;
+        }
+        let at = self.ready_at() + backlog - budget;
+        (at > now).then_some(at)
+    }
+
     pub(super) fn begin_drain(&mut self, now: Micros) {
         self.drain_start.get_or_insert(now);
     }

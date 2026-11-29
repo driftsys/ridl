@@ -33,8 +33,10 @@ pub enum SinkError {
     Encode(EncodeError),
     /// The wrapper refused a signal value.
     Write(WriteError),
-    /// The wrapper refused an event occurrence, `Busy` excepted: the sink
-    /// waits while the wrapper answers `Busy`.
+    /// The wrapper refused an event occurrence. A sink that waits for
+    /// `poll_ready` before each `start_send` never gets `Busy` here, because
+    /// it waits while the wrapper answers `Busy`; a `start_send` that skips
+    /// `poll_ready` while an occurrence is buffered gets `Busy`.
     Raise(RaiseError),
 }
 

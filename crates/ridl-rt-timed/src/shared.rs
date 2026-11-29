@@ -11,10 +11,11 @@ use ridl_rt::port::{EventSink, RaiseError, SignalWriter, WriteError};
 use crate::core::{Core, DeferredError, Send, Sends};
 use crate::plan::Micros;
 
-/// The clock the wrapper reads. With the `tokio` feature it is tokio's clock,
-/// so that a test which pauses the tokio clock moves the timer's `now` and its
-/// sleeps together. It is the standard monotonic clock outside a paused
-/// runtime in both cases.
+/// The clock the wrapper reads. With the `tokio` feature the wrapper reads
+/// tokio's clock, so that a test which pauses the tokio clock moves the
+/// timer's `now` and its sleeps together. Without the feature it reads the
+/// standard monotonic clock. Outside a paused tokio runtime the two read the
+/// same time.
 #[cfg(feature = "tokio")]
 pub(crate) type Instant = tokio::time::Instant;
 #[cfg(not(feature = "tokio"))]
@@ -87,30 +88,88 @@ pub(crate) struct State<W> {
     /// The wakers of the event sinks that wait for room in the queue of an
     /// event, per ordinal.
     pub(crate) room_wakers: Vec<(Ordinal, Vec<Waker>)>,
+    /// The wakers of the event sinks that wait for a time in `admit_at`, per
+    /// ordinal.
+    pub(crate) time_wakers: Vec<(Ordinal, Vec<Waker>)>,
+    /// The times at which the sinks of an event try again, per ordinal: the
+    /// time a projected send time admits an occurrence, or the retry after an
+    /// inner `Busy`. No queue deadline covers these cases.
+    pub(crate) admit_at: Vec<(Ordinal, Micros)>,
+}
+
+/// Adds `waker` to the list of `ordinal`, unless a registered waker wakes the
+/// same task.
+fn register(lists: &mut Vec<(Ordinal, Vec<Waker>)>, ordinal: Ordinal, waker: &Waker) {
+    let index = match lists.iter().position(|(o, _)| *o == ordinal) {
+        Some(index) => index,
+        None => {
+            lists.push((ordinal, Vec::new()));
+            lists.len() - 1
+        }
+    };
+    let list = &mut lists[index].1;
+    if !list.iter().any(|w| w.will_wake(waker)) {
+        list.push(waker.clone());
+    }
 }
 
 impl<W> State<W> {
     /// Registers the waker of a sink that waits for room in the queue of
-    /// `ordinal`. A waker that wakes the same task as a registered one is not
-    /// added twice.
+    /// `ordinal`.
     pub(crate) fn wait_for_room(&mut self, ordinal: Ordinal, waker: &Waker) {
-        let index = match self.room_wakers.iter().position(|(o, _)| *o == ordinal) {
-            Some(index) => index,
-            None => {
-                self.room_wakers.push((ordinal, Vec::new()));
-                self.room_wakers.len() - 1
-            }
-        };
-        let list = &mut self.room_wakers[index].1;
-        if !list.iter().any(|w| w.will_wake(waker)) {
-            list.push(waker.clone());
+        register(&mut self.room_wakers, ordinal, waker);
+    }
+
+    /// Registers the waker of a sink that waits for a time recorded with
+    /// `admit_wake`.
+    pub(crate) fn wait_until(&mut self, ordinal: Ordinal, waker: &Waker) {
+        register(&mut self.time_wakers, ordinal, waker);
+    }
+
+    /// Records that the sinks of `ordinal` try again at `at`. Returns whether
+    /// that is earlier than every time the timer already waits for, so that
+    /// the caller wakes the timer.
+    pub(crate) fn admit_wake(&mut self, ordinal: Ordinal, at: Micros) -> bool {
+        let before = self.next_wake();
+        match self.admit_at.iter_mut().find(|(o, _)| *o == ordinal) {
+            Some((_, slot)) => *slot = (*slot).min(at),
+            None => self.admit_at.push((ordinal, at)),
+        }
+        match (before, self.next_wake()) {
+            (Some(before), Some(after)) => after < before,
+            (None, Some(_)) => true,
+            _ => false,
         }
     }
 
-    /// Takes the wakers of the events whose queue has room, so that the caller
-    /// wakes them.
-    pub(crate) fn take_room_wakers(&mut self) -> Vec<Waker> {
+    /// The earliest time at which the timer has something to do: a deadline
+    /// of the core, or a time at which sinks try again.
+    pub(crate) fn next_wake(&self) -> Option<Micros> {
+        self.admit_at
+            .iter()
+            .map(|(_, at)| *at)
+            .chain(self.core.next_deadline())
+            .min()
+    }
+
+    /// Takes the wakers of the sinks to wake at `now`: those of an event whose
+    /// queue has room, and those of an event whose retry time has come. The
+    /// caller wakes them after it releases the lock.
+    pub(crate) fn due_wakers(&mut self, now: Micros) -> Vec<Waker> {
         let mut out = Vec::new();
+        let mut due = Vec::new();
+        self.admit_at.retain(|(ordinal, at)| {
+            let come = *at <= now;
+            if come {
+                due.push(*ordinal);
+            }
+            !come
+        });
+        for (ordinal, list) in &mut self.time_wakers {
+            if due.contains(ordinal) {
+                out.append(list);
+            }
+        }
         for (ordinal, list) in &mut self.room_wakers {
             if !list.is_empty() && self.core.room_freed(*ordinal) {
                 out.append(list);
@@ -153,6 +212,8 @@ impl<W> Shared<W> {
                 event: None,
                 waker: None,
                 room_wakers: Vec::new(),
+                time_wakers: Vec::new(),
+                admit_at: Vec::new(),
             }),
             wake: Condvar::new(),
             iface,
@@ -215,25 +276,35 @@ impl<W> Shared<W> {
         self.notify();
     }
 
-    /// Wakes a blocking timer, an async timer and every sink that waits for
-    /// room, so that a sink sees a stop at once.
-    pub(crate) fn notify(&self) {
+    /// Wakes a blocking timer and an async timer, and nothing else.
+    pub(crate) fn wake_timer(&self) {
         // The lock is taken before the notification, so that a blocking timer
         // is either before its check of the state, and sees the change, or
         // already waiting, and receives the notification.
-        let (waker, sinks) = {
-            let mut state = lock(&self.state);
-            let sinks: Vec<Waker> = state
-                .room_wakers
-                .iter_mut()
-                .flat_map(|(_, list)| list.drain(..))
-                .collect();
-            (state.waker.take(), sinks)
-        };
+        let waker = lock(&self.state).waker.take();
         self.wake.notify_all();
         if let Some(waker) = waker {
             waker.wake();
         }
+    }
+
+    /// Wakes the timer and every sink that waits for room, so that a sink
+    /// sees a stop at once.
+    pub(crate) fn notify(&self) {
+        let sinks: Vec<Waker> = {
+            let mut state = lock(&self.state);
+            let State {
+                room_wakers,
+                time_wakers,
+                ..
+            } = &mut *state;
+            room_wakers
+                .iter_mut()
+                .chain(time_wakers.iter_mut())
+                .flat_map(|(_, list)| list.drain(..))
+                .collect()
+        };
+        self.wake_timer();
         for sink in sinks {
             sink.wake();
         }

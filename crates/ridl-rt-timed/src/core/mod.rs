@@ -273,6 +273,25 @@ impl Core {
         }
     }
 
+    /// The time from which a `raise` of the event that `on_raise` refused with
+    /// `Busy` for its projected send time can be admitted, or `None` when
+    /// only a send from the queue can admit it.
+    pub(crate) fn admit_after(&self, ordinal: Ordinal, now: Micros) -> Option<Micros> {
+        match self.members.iter().find(|(o, _)| *o == ordinal) {
+            Some((_, Slot::Event(state))) => state.admit_after(now),
+            _ => None,
+        }
+    }
+
+    /// The delay before a retry of an event send that the inner port refused
+    /// with `Busy`.
+    pub(crate) fn inner_retry(&self, ordinal: Ordinal) -> Option<Micros> {
+        match self.members.iter().find(|(o, _)| *o == ordinal) {
+            Some((_, Slot::Event(state))) => Some(state.retry_delay()),
+            _ => None,
+        }
+    }
+
     /// The first failure of a member that was not returned yet.
     pub(crate) fn take_error(&mut self, ordinal: Ordinal) -> Option<DeferredError> {
         let index = self.errors.iter().position(|(o, _)| *o == ordinal)?;

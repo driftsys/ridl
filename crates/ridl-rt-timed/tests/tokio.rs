@@ -5,6 +5,8 @@
 
 #![cfg(feature = "tokio")]
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration as Wall;
 
 use futures::{stream, StreamExt};
@@ -15,7 +17,10 @@ use ridl_rt::contract::{
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::payload::{EncodeError, Encoded, Payload, Ref, VerifyError};
-use ridl_rt::port::{EventSource, SignalReader, SignalWriter, WriteError};
+use ridl_rt::port::{
+    Attached, Encoded as PortEncoded, EventSink as PortEventSink, EventSource, RaiseError,
+    SignalReader, SignalWriter, WriteError,
+};
 use ridl_rt::sample::{Duration, Provenance};
 use ridl_rt_timed::{TimedExt, TimedPairExt, TimingOptions};
 
@@ -265,4 +270,186 @@ async fn late_poll_is_not_detached() {
     drop(port);
     task.join().await.expect("the task does not panic");
     assert_eq!(read(&lb).0, Some(vec![2]), "the held value is delivered");
+}
+
+/// An interface with one event, `event e @[50ms..55ms]`: with the default
+/// margin of 10 ms an occurrence is admitted 45 ms before its send time.
+struct Tight;
+
+const TIGHT_MEMBERS: &[Member] = &[member(E, Kind::Event, 50_000, 55_000)];
+
+impl Interface for Tight {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Tight";
+    const MEMBERS: &'static [Member] = TIGHT_MEMBERS;
+}
+
+struct TightE;
+
+impl Interaction for TightE {
+    type Iface = Tight;
+    const MEMBER: &'static Member = &TIGHT_MEMBERS[0];
+    const ROW: usize = 0;
+}
+
+impl Event for TightE {
+    type Payload = Byte;
+}
+
+/// A refusal for the projected send time, with an empty queue, has no queue
+/// deadline that wakes the sink: the timer wakes it when admission becomes
+/// possible.
+#[tokio::test(start_paused = true)]
+async fn event_sink_wakes_when_a_projected_time_admits() {
+    let lb = Loopback::new(CAT);
+    let mut source = lb.source();
+    source.subscribe(NO, &[E]).unwrap();
+    let (port, task) = lb
+        .attach()
+        .timed::<Tight>()
+        .expect("a valid timing")
+        .spawn();
+    let sink = port.event_sink::<TightE>();
+    let sent = tokio::time::timeout(
+        Wall::from_secs(5),
+        stream::iter((1..=3).map(|n| Ok(Byte(n)))).forward(sink),
+    )
+    .await;
+    sent.expect("the sink is woken").expect("nothing is lost");
+    task.join().await.expect("the task does not panic");
+    let mut got = Vec::new();
+    let mut out = [0u8; 8];
+    while let Some(occurrence) = source.next(&mut out).unwrap() {
+        got.push(out[..occurrence.len][0]);
+    }
+    assert_eq!(got, vec![1, 2, 3]);
+}
+
+/// A port that answers `Busy` to the first raises.
+struct Busy {
+    raises: Arc<AtomicUsize>,
+    /// The raises up to this count are accepted.
+    ok_first: usize,
+    /// The raises after `ok_first` and up to this count answer `Busy`.
+    busy_until: usize,
+}
+
+impl Attached for Busy {
+    fn catalog(&self) -> &CatalogRef {
+        &CAT
+    }
+}
+
+impl PortEncoded for Busy {
+    type Encoding = FlatBuffers;
+}
+
+impl PortEventSink for Busy {
+    fn raise(
+        &mut self,
+        _: InterfaceNo,
+        _: Ordinal,
+        _: &[u8],
+        _: Option<ridl_rt::trace::TraceContext>,
+    ) -> Result<(), RaiseError> {
+        let n = self.raises.fetch_add(1, Ordering::SeqCst) + 1;
+        if n > self.ok_first && n <= self.busy_until {
+            Err(RaiseError::Busy)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// An inner `Busy` on a send made at once is retried after the retry delay,
+/// `max(1 ms, min(margin_floor, min))` = 10 ms here, not in a loop.
+#[tokio::test(start_paused = true)]
+async fn event_sink_retries_an_inner_busy_after_the_delay() {
+    let raises = Arc::new(AtomicUsize::new(0));
+    let port = Busy {
+        raises: Arc::clone(&raises),
+        ok_first: 0,
+        busy_until: 3,
+    };
+    let (port, task) = port.timed::<Tm>().expect("a valid timing").spawn();
+    let sink = port.event_sink::<MarkE>();
+    let started = tokio::time::Instant::now();
+    tokio::time::timeout(
+        Wall::from_secs(5),
+        stream::iter([Ok(Byte(1))]).forward(sink),
+    )
+    .await
+    .expect("the sink is woken")
+    .expect("the occurrence is raised");
+    assert_eq!(raises.load(Ordering::SeqCst), 4, "three refusals, one send");
+    assert!(
+        started.elapsed() >= Wall::from_millis(30),
+        "each retry waits for the delay, {:?}",
+        started.elapsed()
+    );
+    task.join().await.expect("the task does not panic");
+}
+
+/// A timer that finds the wrapper stopped returns at once and sends nothing.
+#[tokio::test]
+async fn run_returns_at_once_when_stopped() {
+    let lb = Loopback::new(CAT);
+    let (mut port, timer) = lb.attach().timed::<Tm>().expect("a valid timing");
+    port.__set_now(0);
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    port.set(NO, A, &[2]).unwrap();
+    port.commit(); // held until 20 ms
+    port.__set_now(1_100_000);
+    assert_eq!(port.set(NO, A, &[3]), Err(WriteError::Detached));
+    let report = tokio::time::timeout(Wall::from_secs(1), timer.run())
+        .await
+        .expect("the timer returns at once");
+    assert_eq!(read(&lb).0, Some(vec![1]), "a stopped timer sends nothing");
+    assert_eq!(report, ridl_rt_timed::DrainReport::default());
+    drop(port);
+}
+
+/// An event with no TTL that the inner port keeps refusing is dropped after
+/// the drain limit, so `run` returns.
+#[tokio::test(start_paused = true)]
+async fn run_drops_a_refused_event_after_the_drain_limit() {
+    struct NoMax;
+    const NO_MAX: &[Member] = &[Member {
+        ordinal: E,
+        kind: Kind::Event,
+        name: "m",
+        timing: Some(Timing {
+            mode: TimingMode::Range,
+            min: Some(Duration(10_000)),
+            max: None,
+        }),
+        payloads: &[],
+        streams: &[],
+    }];
+    impl Interface for NoMax {
+        const CATALOG: &'static CatalogRef = &CAT;
+        const NUMBER: InterfaceNo = NO;
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "NoMax";
+        const MEMBERS: &'static [Member] = NO_MAX;
+    }
+    let port = Busy {
+        raises: Arc::default(),
+        ok_first: 1,
+        busy_until: usize::MAX,
+    };
+    let opts = TimingOptions::default().drain_limit(Wall::from_millis(100));
+    let (mut port, timer) = port.timed_with::<NoMax>(opts).expect("a valid timing");
+    let task = tokio::spawn(timer.run());
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()), "sent at once");
+    assert_eq!(port.raise(NO, E, &[2], None), Ok(()), "queued");
+    drop(port);
+    let report = tokio::time::timeout(Wall::from_secs(5), task)
+        .await
+        .expect("the drain is bounded")
+        .expect("the task does not panic");
+    assert_eq!(report.drain_dropped, vec![(E, 1)]);
 }

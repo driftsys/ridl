@@ -271,9 +271,10 @@ impl<I: Interface, W: EventSink> EventSink for Timed<I, W> {
 impl<I: Interface, W: EventSink> Timed<I, W> {
     /// `raise`, and when `waiter` is set and the result is `Busy`, the waker
     /// is registered under the same lock that decided `Busy`, so a place that
-    /// frees afterwards wakes it. A `Busy` that the inner port returned for a
-    /// send made at once has no queued occurrence that would free a place, so
-    /// that case wakes the waker at once and the sink tries again.
+    /// frees afterwards wakes it. Nothing frees a place when the refusal is
+    /// for time, so the timer also wakes the waker at the time that admits the
+    /// occurrence, and after the retry delay when the inner port answered
+    /// `Busy` to a send made at once.
     pub(crate) fn raise_waiting(
         &mut self,
         iface: InterfaceNo,
@@ -299,12 +300,24 @@ impl<I: Interface, W: EventSink> Timed<I, W> {
         let admitted = match state.core.on_raise(ord, bytes, trace, now) {
             Ok(admitted) => admitted,
             Err(err) => {
+                let mut wake_timer = false;
                 if let (RaiseError::Busy, Some(waker)) = (err, waiter) {
-                    state.wait_for_room(ord, waker);
+                    match state.core.admit_after(ord, now) {
+                        Some(at) => {
+                            state.wait_until(ord, waker);
+                            wake_timer = state.admit_wake(ord, at);
+                        }
+                        None => state.wait_for_room(ord, waker),
+                    }
+                }
+                drop(state);
+                if wake_timer {
+                    self.shared.wake_timer();
                 }
                 return Err(err);
             }
         };
+        let mut wake_timer = false;
         let result = match admitted {
             Admit::Queued => Ok(()),
             Admit::SendNow => {
@@ -313,7 +326,10 @@ impl<I: Interface, W: EventSink> Timed<I, W> {
                     state.core.on_raise_refused(ord);
                     self.shared.note_refusal(ord, &DeferredError::Raise(err));
                     if let (RaiseError::Busy, Some(waker)) = (err, waiter) {
-                        waker.wake_by_ref();
+                        if let Some(delay) = state.core.inner_retry(ord) {
+                            state.wait_until(ord, waker);
+                            wake_timer = state.admit_wake(ord, now + delay);
+                        }
                     }
                 }
                 sent
@@ -323,6 +339,8 @@ impl<I: Interface, W: EventSink> Timed<I, W> {
         drop(state);
         if earlier {
             self.shared.notify();
+        } else if wake_timer {
+            self.shared.wake_timer();
         }
         result
     }
