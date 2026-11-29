@@ -200,6 +200,16 @@ now report `constraint_changed` for widening and narrowing and breaking
 path, including on send-only paths. The rule is recorded in
 [ADR-0008](ADR-0008-e2-execution.md) decision 14; no IR or wire format changes.
 
+**Amended 2026-11-29 — decisions 1 and 5, `ridl-rt-timed` is a runtime crate.**
+By the owner's ruling of that date, the public API of `ridl-rt-timed` and its
+cargo feature names (`std` and `tokio`) are frozen from the first release that
+publishes the crate, and so is its minimum of Rust 1.88 and edition 2021. The
+`runtime-crates` row compares every runtime crate with one baseline, and the
+crate does not exist at that baseline, so the comparison leaves out a crate that
+has no manifest at the baseline, until the row moves to a release that holds it.
+The `msrv` dump gains the two lines of the crate. The row, the Minimum Rust
+version row and the sentences of decisions 1 and 5 are changed in place.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first
@@ -236,9 +246,9 @@ design in each:
   specification §11.1), which cover the frame envelope and the `attach`
   handshake.
 - The minimum is Rust 1.88 for every runtime crate, with edition 2021 for
-  `ridl-rt`, `ridl-rt-conformance`, `ridl-loopback` and, from 0.12.0,
-  `ridl-transport-ws` with every cargo feature, and edition 2024 for
-  `ridl-descriptor`; 1.88 is also the minimum of `planus` 1.3.0, which
+  `ridl-rt`, `ridl-rt-conformance`, `ridl-loopback`, from 0.12.0
+  `ridl-transport-ws` with every cargo feature, and `ridl-rt-timed`, and edition
+  2024 for `ridl-descriptor`; 1.88 is also the minimum of `planus` 1.3.0, which
   `ridl-descriptor` pins. The generated crate compiles as edition 2021 with Rust
   1.88 with every cargo feature on, and its emitted manifest declares edition
   2021 and `rust-version = "1.88"`. `just compat-check` checks this for the
@@ -252,28 +262,29 @@ design in each:
    a user depends on in one of them is a break. A crate added to a surface later
    is frozen from the first release that publishes it.
 
-   | Surface                 | What a user depends on                                                                                                                                                               |
-   | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-   | Language                | typl, ridl and rsdl syntax and keywords; the set of sources that compile without an error                                                                                            |
-   | Manifest                | `ridl.toml` keys and their value types, `ridl.lock` entries and their keys, `vendor/`, `interfaces.lock`, `.ridl/baseline`                                                           |
-   | Diagnostics and lints   | diagnostic codes, lint names, lint default levels                                                                                                                                    |
-   | CLI                     | subcommands, flags, exit codes, the `--format json` and `--format sarif` output shapes                                                                                               |
-   | Generated Rust crate    | the domain types and the interaction face (`Client`, `Provider`, `Publisher`, `Event`, `serve`, `Bind`)                                                                              |
-   | Runtime crates          | the public API of `ridl-rt`, `ridl-rt-conformance`, `ridl-loopback`, `ridl-descriptor` and `ridl-transport-ws`, and their cargo feature names                                        |
-   | Codegen plugin protocol | `ridl.ir.v2` and `ridl.codegen.v1`, the request and response of a plugin                                                                                                             |
-   | MCP tools               | tool names, input schemas and output schemas                                                                                                                                         |
-   | Wire format             | the frame envelope, the `attach` handshake, the inputs of the catalog hash, the emitted `.proto` and `.fbs` mapping, the encoding names                                              |
-   | Minimum Rust version    | Rust 1.88 for every runtime crate; edition 2021 for `ridl-rt`, `ridl-rt-conformance`, `ridl-loopback`, `ridl-transport-ws`; edition 2024 for `ridl-descriptor` (`just compat-check`) |
+   | Surface                 | What a user depends on                                                                                                                                                                                |
+   | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Language                | typl, ridl and rsdl syntax and keywords; the set of sources that compile without an error                                                                                                             |
+   | Manifest                | `ridl.toml` keys and their value types, `ridl.lock` entries and their keys, `vendor/`, `interfaces.lock`, `.ridl/baseline`                                                                            |
+   | Diagnostics and lints   | diagnostic codes, lint names, lint default levels                                                                                                                                                     |
+   | CLI                     | subcommands, flags, exit codes, the `--format json` and `--format sarif` output shapes                                                                                                                |
+   | Generated Rust crate    | the domain types and the interaction face (`Client`, `Provider`, `Publisher`, `Event`, `serve`, `Bind`)                                                                                               |
+   | Runtime crates          | the public API of `ridl-rt`, `ridl-rt-conformance`, `ridl-loopback`, `ridl-descriptor`, `ridl-transport-ws` and `ridl-rt-timed`, and their cargo feature names                                        |
+   | Codegen plugin protocol | `ridl.ir.v2` and `ridl.codegen.v1`, the request and response of a plugin                                                                                                                              |
+   | MCP tools               | tool names, input schemas and output schemas                                                                                                                                                          |
+   | Wire format             | the frame envelope, the `attach` handshake, the inputs of the catalog hash, the emitted `.proto` and `.fbs` mapping, the encoding names                                                               |
+   | Minimum Rust version    | Rust 1.88 for every runtime crate; edition 2021 for `ridl-rt`, `ridl-rt-conformance`, `ridl-loopback`, `ridl-transport-ws`, `ridl-rt-timed`; edition 2024 for `ridl-descriptor` (`just compat-check`) |
 
    The frozen minimum of the last row is Rust 1.88 for `ridl-rt`,
    `ridl-rt-conformance`, `ridl-loopback`, `ridl-transport-ws` with every cargo
-   feature and `ridl-descriptor`, with edition 2021 for the first four and
-   edition 2024 for `ridl-descriptor`. The `msrv` dump checks the edition and
-   the `rust-version` of each crate. The generated crate compiles as edition
-   2021 with Rust 1.88 with every cargo feature on, and its emitted manifest
-   declares edition 2021 and `rust-version = "1.88"`. `just compat-check` checks
-   the crate emitted for the `veh-cluster` corpus with every feature on, and the
-   crate emitted for `examples/cabin` with its `std` feature on.
+   feature, `ridl-rt-timed` and `ridl-descriptor`, with edition 2021 for the
+   first five and edition 2024 for `ridl-descriptor`. The `msrv` dump checks the
+   edition and the `rust-version` of each crate. The generated crate compiles as
+   edition 2021 with Rust 1.88 with every cargo feature on, and its emitted
+   manifest declares edition 2021 and `rust-version = "1.88"`.
+   `just compat-check` checks the crate emitted for the `veh-cluster` corpus
+   with every feature on, and the crate emitted for `examples/cabin` with its
+   `std` feature on.
 
    The formats of `interfaces.lock` and `.ridl/baseline` are frozen by policy
    and checked by no tool. Of the exit codes, the check records only those of
@@ -397,14 +408,14 @@ design in each:
 
 5. **The minimum supported Rust version is a frozen surface.** Raising the
    `rust-version` of `ridl-rt`, `ridl-rt-conformance`, `ridl-loopback`,
-   `ridl-transport-ws` or `ridl-descriptor` above 1.88, or raising the Rust
-   version that `ridl-transport-ws` needs with any of its cargo features above
-   1.88, is a break, and so is dropping edition 2021 for the first four or
-   changing the edition of `ridl-descriptor`. The `msrv` dump checks every
-   runtime crate and fails on any change of a value, a lower `rust-version`
-   included, so such a change also needs the approval of decision 4. The
-   generated crate must compile as edition 2021 with Rust 1.88 with every cargo
-   feature on, and `ridl build` writes `edition = "2021"` and
+   `ridl-transport-ws`, `ridl-rt-timed` or `ridl-descriptor` above 1.88, or
+   raising the Rust version that `ridl-transport-ws` needs with any of its cargo
+   features above 1.88, is a break, and so is dropping edition 2021 for the
+   first five or changing the edition of `ridl-descriptor`. The `msrv` dump
+   checks every runtime crate and fails on any change of a value, a lower
+   `rust-version` included, so such a change also needs the approval of
+   decision 4. The generated crate must compile as edition 2021 with Rust 1.88
+   with every cargo feature on, and `ridl build` writes `edition = "2021"` and
    `rust-version = "1.88"` in its manifest, so a Rust 1.88 user builds it
    without editing the manifest. `just compat-check` checks the crate emitted
    for the `veh-cluster` corpus with every feature on and with default features

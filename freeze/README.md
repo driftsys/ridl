@@ -53,20 +53,21 @@ Two surfaces are Rust APIs, compared with `cargo semver-checks` and not as
 lines. Neither has a `<surface>.txt`.
 
 - `runtime-crates`: `ridl-rt`, `ridl-rt-conformance`, `ridl-loopback`,
-  `ridl-descriptor` and `ridl-transport-ws`, compared with the same crates at
-  the baseline. Each crate's own items are compared. `ridl-descriptor` wraps the
-  catalog hash functions of `ridl-ir`, so the wrappers are compared. The
-  `ridl-ir` types that appear in `ridl-descriptor` signatures are not, so a
-  break in them is caught only by review until driftsys/ridl#1010 is fixed. The
-  comparison is skipped when `git diff --quiet <baseline>` reports no change
-  between the baseline and the working tree, and no file is untracked, in the
-  directory of each of these crates, in `crates/ridl-ir`, in the root
-  `Cargo.toml` and in `Cargo.lock`, because then no break is possible. The
-  working tree is compared, so an edit that is not committed yet is still
-  compared. `rust-toolchain.toml` and the sources of `xtask` are not inputs: the
-  comparison reads the rustdoc of the crates, and neither changes an item of
-  them. A file that git ignores under these paths is not an input either. The
-  passing line of the check says so.
+  `ridl-descriptor`, `ridl-transport-ws` and `ridl-rt-timed`, compared with the
+  same crates at the baseline. A crate that has no manifest at the baseline is
+  left out of the comparison until the baseline moves to a release that holds
+  it. Each crate's own items are compared. `ridl-descriptor` wraps the catalog
+  hash functions of `ridl-ir`, so the wrappers are compared. The `ridl-ir` types
+  that appear in `ridl-descriptor` signatures are not, so a break in them is
+  caught only by review until driftsys/ridl#1010 is fixed. The comparison is
+  skipped when `git diff --quiet <baseline>` reports no change between the
+  baseline and the working tree, and no file is untracked, in the directory of
+  each of these crates, in `crates/ridl-ir`, in the root `Cargo.toml` and in
+  `Cargo.lock`, because then no break is possible. The working tree is compared,
+  so an edit that is not committed yet is still compared. `rust-toolchain.toml`
+  and the sources of `xtask` are not inputs: the comparison reads the rustdoc of
+  the crates, and neither changes an item of them. A file that git ignores under
+  these paths is not an input either. The passing line of the check says so.
 - `generated-crate`: each directory `generated/<name>/` holds a crate that
   `ridl build --emit rust` writes, from the source packages under
   `xtask/tests/freeze-fixtures/generated/`. Those are frozen copies of

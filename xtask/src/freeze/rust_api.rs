@@ -29,12 +29,13 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 /// The crates of the `runtime-crates` surface.
-pub const RUNTIME_CRATES: [&str; 5] = [
+pub const RUNTIME_CRATES: [&str; 6] = [
     "ridl-rt",
     "ridl-rt-conformance",
     "ridl-loopback",
     "ridl-descriptor",
     "ridl-transport-ws",
+    "ridl-rt-timed",
 ];
 
 /// The generated crates: the directory under `freeze/generated/` and the
@@ -84,8 +85,9 @@ pub fn runtime_compare(root: &Path, row: &Row) -> Result<Vec<String>, String> {
         let tree = scratch_dir(root, "baseline-tree")?;
         fetch_baseline_dependencies(root, row, &tree)?;
     }
-    let command = runtime_command(root, row);
-    let what = format!("the crates {}", RUNTIME_CRATES.join(", "));
+    let packages = packages_at_baseline(root, &row.baseline)?;
+    let command = runtime_command(root, row, &packages);
+    let what = format!("the crates {}", packages.join(", "));
     Ok(run_semver(command, &row.surface, &row.baseline, &what)?
         .into_iter()
         .collect())
@@ -220,10 +222,29 @@ xtask/src/freeze/rust_api.rs to the package name",
     }
 }
 
-fn runtime_command(root: &Path, row: &Row) -> Command {
+/// The crates of [`RUNTIME_CRATES`] that have a manifest at `baseline`. A crate
+/// that the baseline does not hold has no earlier API to compare with, and
+/// `cargo semver-checks` fails on a package that is missing at the baseline.
+fn packages_at_baseline(root: &Path, baseline: &str) -> Result<Vec<&'static str>, String> {
+    let mut present = Vec::new();
+    for name in RUNTIME_CRATES {
+        let object = format!("{baseline}:crates/{name}/Cargo.toml");
+        let status = bin::git(root)
+            .args(["cat-file", "-e", "--end-of-options", &object])
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| format!("cannot run git: {e}"))?;
+        if status.success() {
+            present.push(name);
+        }
+    }
+    Ok(present)
+}
+
+fn runtime_command(root: &Path, row: &Row, packages: &[&str]) -> Command {
     let mut command = semver_command(root);
     command.arg("--manifest-path").arg(root.join("Cargo.toml"));
-    for name in RUNTIME_CRATES {
+    for name in packages {
         command.args(["--package", name]);
     }
     command.args(["--baseline-rev", &row.baseline]);
@@ -735,12 +756,27 @@ ridl-rt = { version = \"0.8\", features = [\"flatbuffers\"] }\nregex = \"1\"\n";
     }
 
     #[test]
+    fn packages_at_baseline_leaves_out_a_crate_the_baseline_does_not_hold() {
+        let dir = std::env::temp_dir().join(format!("xtask-freeze-{}-pkgs", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dir = Scratch(dir);
+        let held = RUNTIME_CRATES[0];
+        std::fs::create_dir_all(dir.join("crates").join(held)).unwrap();
+        std::fs::write(dir.join("crates").join(held).join("Cargo.toml"), "a").unwrap();
+        git_in(&dir, &["init", "-q", "-b", "main"]);
+        git_in(&dir, &["add", "-A"]);
+        git_in(&dir, &["commit", "-q", "-m", "base"]);
+        git_in(&dir, &["tag", "base"]);
+        assert_eq!(packages_at_baseline(&dir, "base").unwrap(), vec![held]);
+    }
+
+    #[test]
     fn runtime_command_checks_every_runtime_crate_against_the_baseline() {
         let row = Row {
             surface: "runtime-crates".into(),
             baseline: "v9".into(),
         };
-        let command = runtime_command(Path::new("/r"), &row);
+        let command = runtime_command(Path::new("/r"), &row, &RUNTIME_CRATES);
         let args: Vec<String> = command
             .get_args()
             .map(|a| a.to_string_lossy().into_owned())
