@@ -335,17 +335,18 @@ attach table. The generated `instances` module holds a marker type with an
 attach table for a component only when every interface the component provides or
 requires has a generated Rust type. When one has none, the module holds no
 marker type for the component, and the warning names the component and that
-interface. Three kinds of interface have no generated Rust type: the inline body
-of a `service`, which has no descriptor; an interface that the Rust backend
+interface. Two kinds of interface have no generated Rust type: the inline body
+of a `service`, which has no descriptor, and an interface that the Rust backend
 skips because its face cannot carry it, which leaves a note named
 `__RIDL_NO_FACE_<Interface>` in the generated file of its package that gives the
-reason; and every interface of a build whose `[backend.rust]` table names no
-`encodings`, because the descriptors are generated beside the codec. To get the
-table, give the interface a generated type: declare it with `interface` and list
-it in a `service`, repair the reason in the note, or name an encoding. For a
-component that nothing attaches to from Rust, set the lint to `allow`. Set it to
-`deny` to make it an error: the build then writes no `lib.rs`, no `Cargo.toml`
-and no `instances` module. See
+reason. A build whose `[backend.rust]` table names no `encodings` generates no
+descriptor at all, so it gets no marker type and raises no warning: the lint is
+raised only when the crate has typed interfaces. To get the table, give the
+interface a generated type: declare it with `interface` and list it in a
+`service`, or repair the reason in the note. For a component that nothing
+attaches to from Rust, set the lint to `allow`. Set it to `deny` to make it an
+error: the build then writes no `lib.rs`, no `Cargo.toml` and no `instances`
+module. See
 [Generated code](generated-code.md#when-a-component-has-no-attach-table).
 
 ## How the design lints' levels were set

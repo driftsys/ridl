@@ -101,8 +101,9 @@ pub struct InstancesModule {
 /// A component with no interface gets no marker type. A component that uses
 /// an interface with no generated Rust type gets none either, and is returned
 /// in [`InstancesModule::unattachable`] instead of refused: the backend skips
-/// an interface it cannot give a face, an inline service has no descriptor
-/// struct, and a build with no `encodings` emits no descriptor at all.
+/// an interface it cannot give a face, and an inline service has no descriptor
+/// struct. A build with no `encodings` emits no descriptor at all: it gets no
+/// marker type and reports no component.
 ///
 /// Refuses a catalog that has no entry in [`AttachInputs::catalogs`], two
 /// marker types with one path, and a marker type that has the name of an
@@ -115,8 +116,12 @@ pub fn generate_instances_module_with(
     let mut paths = TypedPaths::new(attach);
     let mut unattachable = Vec::new();
     let mut catalogs: BTreeMap<String, String> = BTreeMap::new();
+    // With no encoding the crate has no descriptor, so no interface has a
+    // generated type and nothing is reported: a component is reported when the
+    // crate has typed interfaces and the component uses one that has none.
+    let typed_crate = !attach.encodings.is_empty();
     for set in component_interfaces(system) {
-        if set.interfaces.is_empty() {
+        if set.interfaces.is_empty() || !typed_crate {
             continue;
         }
         if let Some(interface) = set
@@ -756,7 +761,7 @@ mod tests {
     }
 
     #[test]
-    fn a_build_without_encodings_has_no_generated_interface_type() {
+    fn without_encodings_no_component_is_reported() {
         let system = attach_system(vec![component(
             "veh.cabin",
             "Panel",
@@ -775,7 +780,7 @@ mod tests {
         )
         .unwrap();
         assert!(!module.generated.rust_source.contains("pub struct"));
-        assert_eq!(module.unattachable.len(), 1);
+        assert!(module.unattachable.is_empty());
     }
 
     #[test]

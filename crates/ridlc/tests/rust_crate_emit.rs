@@ -2626,3 +2626,29 @@ fn the_level_of_the_untyped_interface_lint_applies() {
         assert_eq!(out.path().join("lib.rs").exists(), !errors, "{level}");
     }
 }
+
+/// A build whose `[backend.rust]` table names no encoding has no generated
+/// interface type at all, so no component is reported: RSDL-808 is for a crate
+/// that has typed interfaces and a component that uses one that has none.
+#[test]
+fn a_system_built_with_no_encodings_draws_no_untyped_interface_lint() {
+    // The corpus entry declares a system and names no encoding.
+    let silent = tempfile::tempdir().expect("temp dir");
+    let run = ridlc::run_build(
+        Path::new("tests/corpus/instance-numbers"),
+        silent.path(),
+        &[Emit::Rust],
+        false.into(),
+    )
+    .expect("build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    assert!(
+        run.diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code.as_str() != "RSDL-808"),
+        "{:?}",
+        run.diagnostics
+    );
+    let instances = std::fs::read_to_string(silent.path().join("__ridl_instances.rs")).unwrap();
+    assert!(!instances.contains("pub struct"), "{instances}");
+}

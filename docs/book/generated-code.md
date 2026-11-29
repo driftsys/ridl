@@ -132,20 +132,22 @@ it provides or requires has a generated Rust type, which is a descriptor that
 implements `ridl_rt::contract::Interface`. When one of its interfaces has none,
 the module holds no marker type for the component, and the build raises the lint
 `component-not-attachable` (RSDL-808), which names the component and the
-interface. Three kinds of interface have no generated Rust type:
+interface. Two kinds of interface have no generated Rust type:
 
 - the inline body of a `service`, because it has no descriptor;
 - an interface that the Rust backend skips because its face cannot carry it,
   which leaves a note named `__RIDL_NO_FACE_<Interface>` in the generated file
-  of its package, with the reason;
-- every interface of a build whose `[backend.rust]` table names no `encodings`,
-  because the descriptors are generated beside the codec.
+  of its package, with the reason.
+
+A build whose `[backend.rust]` table names no `encodings` generates no
+descriptor at all, so it gets no marker type and raises no warning: the lint is
+raised only when the crate has typed interfaces.
 
 To get the table, give the interface a generated type: declare it with
-`interface` and list it in a `service`, repair the reason that the note gives,
-or name an encoding. For a component that nothing attaches to from Rust, set the
-lint to `allow` in `[lints]`. Set it to `deny` to make it an error, and the
-build then writes no `lib.rs`, no `Cargo.toml` and no `instances` module. The
+`interface` and list it in a `service`, or repair the reason that the note
+gives. For a component that nothing attaches to from Rust, set the lint to
+`allow` in `[lints]`. Set it to `deny` to make it an error, and the build then
+writes no `lib.rs`, no `Cargo.toml` and no `instances` module. The
 [lints page](lints.md) lists the lint.
 
 ## The face

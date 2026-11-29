@@ -153,28 +153,31 @@ its key in `instances.lock` and says when the number is provisional. The
 [generated-code chapter](../book/generated-code.md#typescript) describes the
 TypeScript file's export.
 
-`The`instances`module of the Rust crate also holds, for each component that
-provides or requires an interface, a marker type that implements`ridl_rt::attach::Component`. Its`CATALOGS`constant lists, per catalog the
+The `instances` module of the Rust crate also holds, for each component that
+provides or requires an interface, a marker type that implements
+`ridl_rt::attach::Component`. Its `CATALOGS` constant lists, per catalog the
 component uses, the catalog reference, the bytes of the catalog descriptor and
-one`InterfaceUse`per interface with the component's`Role`on it. The
-component's interfaces are the ones that`ridl_ir::codegen::component_interfaces`derives from the system IR: the interfaces of the services it offers, and the
-interfaces its`requires`lines resolve to. The marker type is named by the
-component's name in Pascal case, in the component's module, as`instances::veh::cabin::panel::Panel`is for`veh.cabin.Panel`. The bytes are the
-bytes of the catalog descriptor in the same build, held once per catalog as a
-hidden constant of the module, so a build that emits Rust lowers the catalogs of
-the components even without`--emit
-catalog`. A component with an interface that
-has no generated Rust type gets no marker type and draws RSDL-808
-(`component-not-attachable`);
-the
+one `InterfaceUse` per interface with the component's `Role` on it. The
+component's interfaces are the ones that
+`ridl_ir::codegen::component_interfaces` derives from the system IR: the
+interfaces of the services it offers, and the interfaces its `requires` lines
+resolve to. The marker type is named by the component's name in Pascal case, in
+the component's module, as `instances::veh::cabin::panel::Panel` is for
+`veh.cabin.Panel`. The bytes are the bytes of the catalog descriptor in the same
+build, held once per catalog as a hidden constant of the module, so a build that
+emits Rust lowers the catalogs of the components even without `--emit catalog`.
+A component with an interface that has no generated Rust type gets no marker
+type and draws RSDL-808 (`component-not-attachable`), unless the build names no
+`[backend.rust]` encoding: then the crate has no descriptor at all, and no
+component gets a marker type or a warning. The
 [generated-code chapter](../book/generated-code.md#when-a-component-has-no-attach-table)
 lists the kinds of interface that have none. The marker types are per system, as
 the constants are.
 
-provisional`is true when the instance has no live entry in`instances.lock`.
-Its number is then the next free one at the time of the build, and a later`ridl
-lock` may assign another. A runtime that stores the number outside the build
-treats a provisional number as unstable.
+`provisional` is true when the instance has no live entry in `instances.lock`.
+Its number is then the next free one at the time of the build, and a later
+`ridl lock` may assign another. A runtime that stores the number outside the
+build treats a provisional number as unstable.
 
 0 is not an instance number. Negative numbers are reserved for the runtime: the
 toolchain neither assigns nor generates one, so no descriptor and no generated
