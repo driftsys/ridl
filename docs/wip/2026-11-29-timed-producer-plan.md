@@ -241,9 +241,13 @@ Rules: §6.2 and D-33.
     not 240.
     - `late_tick_within_half_sent`: `due(250)` (tick 237, 13 ms late, ≤ X/2) →
       one send, next deadline 337.
-  - `late_tick_beyond_half_skipped` (D-44): `due(300)` (tick 237, 63 ms late) →
-    no send, next deadline 337; `due(340)` → one send, next deadline 437; no
-    burst.
+  - `late_tick_sent_when_spacing_allows` (D-44 revised): `due(300)` (tick 237,
+    63 ms late; 263 ms since `t0`) → one send at 300; next deadline 337;
+    `due(337)` → no send (37 ms < X/2 since the last send); `due(437)` → one
+    send.
+  - `constant_lateness_still_sends`: `@1ms` ticks served 0.7 ms late every time
+    for 100 ticks → 100 sends, every gap ≥ 0.5 ms; with shutdown pending,
+    `has_pending()` becomes false.
   - `first_send_refused_sets_no_t0`: the core is told the first send failed
     (`Core::on_send_failed(ord, err, now)`, defined in Task 4; implement it here
     if Task 3 lands first) → `next_deadline()` = `None`; the next commit is a
@@ -305,6 +309,10 @@ Rules: §7 (D-15, D-37), TTL at send, admission by projected send time,
   - `trace_context_kept`: the queued `Raise` carries the `TraceContext` given.
   - `inner_busy_retries_in_order`: `on_inner_busy` on the head at 50 → `due(60)`
     (50 + 10 ms floor) sends the same occurrence first.
+  - `busy_retry_bounded_by_min`: `@[1ms..10ms]`, inner `Busy` at 1 ms → retried
+    at 2 ms, delivered before its TTL.
+  - `busy_retry_floor_zero_waits_1ms`: `margin_floor(0)` → retry at +1 ms, not
+    at once.
   - `admits_zero_when_max_minus_margin_below_min` (§7): `@[100ms..100ms]`, send
     at 0, raise at 5 ms → `Busy`; build logs a warning.
   - `drain_limit_drops_no_ttl` (Review Focus 4 at core level): `@[10ms..]`,
