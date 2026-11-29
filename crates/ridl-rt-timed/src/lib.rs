@@ -141,6 +141,19 @@
 //! envelope stamp can accept an occurrence up to about twice `max` after it
 //! was raised. Tracking issue: driftsys/ridl#1122.
 //!
+//! # Consumer side
+//!
+//! The consumer core tracks the staleness bound of each signal of an
+//! interface (`Timing::staleness_bound`: `max`, or twice the period under a
+//! strict period) and yields `Update::Stale` once when a bound passes with no
+//! new sample, then `Update::Fresh` with the next sample. It reads the stamps
+//! of the port, not a clock of its own, and is available with `std`.
+//!
+//! An event occurrence that waits in the producer's queue is stamped when it
+//! is sent, so a check on that stamp can accept it up to about `2 × max` after
+//! it was raised, until the envelope carries a raised-at stamp. Tracking
+//! issue: driftsys/ridl#1489.
+//!
 //! # Send errors
 //!
 //! An error that the inner port returns for a held value is logged with
@@ -154,6 +167,8 @@ extern crate alloc;
 extern crate std;
 
 // Without `std` no wrapper uses the core, so nothing calls it outside tests.
+#[cfg(feature = "std")]
+mod consumer;
 #[cfg_attr(not(feature = "std"), allow(dead_code))]
 mod engine;
 #[cfg_attr(not(feature = "std"), allow(dead_code))]
@@ -176,6 +191,8 @@ mod timer;
 mod tests;
 
 pub use crate::engine::{DeferredError, DrainReport};
+#[cfg(feature = "std")]
+pub use consumer::Update;
 pub use error::TimedError;
 pub use options::TimingOptions;
 #[cfg(feature = "tokio")]
