@@ -53,7 +53,7 @@ use ridl_ir::codegen::v1;
 pub(crate) fn interface_items(ctx: &Ctx) -> Result<Vec<TokenStream>, GenerateError> {
     let mut items = Vec::new();
     for interface in &ctx.model.interfaces {
-        if declared_name(interface).is_none() {
+        if is_inline_shape(interface) {
             continue;
         }
         one_interface(ctx, interface, &mut items)?;
@@ -61,13 +61,78 @@ pub(crate) fn interface_items(ctx: &Ctx) -> Result<Vec<TokenStream>, GenerateErr
     Ok(items)
 }
 
-/// The declared name of one interface, or `None` for a service's inline
-/// shape, whose identity is the service's global name.
-pub(crate) fn declared_name(interface: &v1::Interface) -> Option<&str> {
-    match interface.identity.as_ref() {
-        Some(v1::interface::Identity::Declared(name)) => Some(name.declared.as_str()),
-        _ => None,
+/// The spellings of one interface shape, read from the model.
+///
+/// A declared interface carries its own spellings. A service's inline shape
+/// carries none: the spellings are the service's `declared` field, which the
+/// lowering fills for every service. The backend never derives a spelling.
+pub(crate) struct ShapeName<'m> {
+    pub(crate) spellings: &'m v1::Spellings,
+    /// `true` for a service's inline shape.
+    pub(crate) service: bool,
+}
+
+impl ShapeName<'_> {
+    /// The declared name, as written in the source.
+    pub(crate) fn declared(&self) -> &str {
+        self.spellings.declared.as_str()
     }
+
+    /// The word a generated doc uses for the shape: `interface` or `service`.
+    pub(crate) fn kind(&self) -> &'static str {
+        if self.service { "service" } else { "interface" }
+    }
+
+    /// The kind and the declared name, as a generated doc writes them:
+    /// "interface `Cabin`" or "service `HvacCabin`".
+    pub(crate) fn subject(&self) -> String {
+        format!("{} `{}`", self.kind(), self.declared())
+    }
+}
+
+/// The name of one interface shape, whether declared or the inline shape of a
+/// service. A model that does not carry the name is refused.
+pub(crate) fn shape_name<'m>(
+    model: &'m v1::Model,
+    interface: &'m v1::Interface,
+) -> Result<ShapeName<'m>, GenerateError> {
+    let malformed = |what: String| GenerateError {
+        message: format!("malformed codegen model: {what}"),
+    };
+    let (spellings, service) = match interface.identity.as_ref() {
+        Some(v1::interface::Identity::Declared(spellings)) => (Some(spellings), false),
+        Some(v1::interface::Identity::Service(_)) => {
+            let index = interface.inline_of_service.ok_or_else(|| {
+                malformed("an inline service shape has no `inline_of_service`".to_string())
+            })?;
+            let service = usize::try_from(index)
+                .ok()
+                .and_then(|index| model.services.get(index))
+                .ok_or_else(|| {
+                    malformed(format!(
+                        "`inline_of_service` {index} is out of range for {} services",
+                        model.services.len()
+                    ))
+                })?;
+            (service.declared.as_ref(), true)
+        }
+        None => return Err(malformed("an interface has no identity".to_string())),
+    };
+    match spellings {
+        Some(spellings) if !spellings.declared.is_empty() => Ok(ShapeName { spellings, service }),
+        _ => Err(malformed(
+            "an interface shape has no `declared` spelling".to_string(),
+        )),
+    }
+}
+
+/// Whether `interface` is the inline shape of a service: the skip condition
+/// of the descriptor and face walks, which do not emit one.
+pub(crate) fn is_inline_shape(interface: &v1::Interface) -> bool {
+    !matches!(
+        interface.identity.as_ref(),
+        Some(v1::interface::Identity::Declared(_))
+    )
 }
 
 /// The live interactions of one interface, in slot order. A reserved
@@ -146,7 +211,8 @@ fn one_interface_public(
     items: &mut Vec<TokenStream>,
 ) -> Result<(), GenerateError> {
     let catalog_name = catalog_name(ctx);
-    let iface_name = declared_name(interface).unwrap_or_default();
+    let shape = shape_name(ctx.model, interface)?;
+    let iface_name = shape.declared();
     let iface_ident = ident(iface_name);
 
     // Reserved tombstones get no row, so a row's index is not its ordinal
@@ -194,8 +260,9 @@ fn one_interface_public(
         table_docs.push(table_doc(iface_name, "podbuf", "Podbuf"));
     }
     let mut interface_doc = format!(
-        "Descriptor for interface `{iface_name}`: its catalog, number, name and \
-         members, as `ridl_rt::contract::Interface`."
+        "Descriptor for {subject}: its catalog, number, name and \
+         members, as `ridl_rt::contract::Interface`.",
+        subject = shape.subject(),
     );
     for paragraph in &table_docs {
         interface_doc.push_str("\n\n");
@@ -1094,8 +1161,87 @@ pub(crate) fn supported_stream_query(interaction: &v1::Interaction) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::shape_name;
     use crate::{WireEncoding, generate_face_with};
+    use ridl_ir::codegen::v1;
     use ridl_ir::v2;
+
+    fn spellings(declared: &str, snake: &str) -> v1::Spellings {
+        v1::Spellings {
+            declared: declared.to_string(),
+            snake: snake.to_string(),
+            ..Default::default()
+        }
+    }
+
+    fn service_model(declared: Option<v1::Spellings>) -> v1::Model {
+        v1::Model {
+            services: vec![v1::Service {
+                declared,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    fn inline_shape(index: Option<u32>) -> v1::Interface {
+        v1::Interface {
+            identity: Some(v1::interface::Identity::Service(v1::DottedName::default())),
+            inline_of_service: index,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_declared_interface_is_named_by_its_own_spellings() {
+        let interface = v1::Interface {
+            identity: Some(v1::interface::Identity::Declared(spellings(
+                "Cabin", "cabin",
+            ))),
+            ..Default::default()
+        };
+        let model = v1::Model::default();
+        let name = shape_name(&model, &interface).expect("a declared interface is named");
+        assert_eq!(name.declared(), "Cabin");
+        assert_eq!(name.kind(), "interface");
+        assert_eq!(name.subject(), "interface `Cabin`");
+    }
+
+    #[test]
+    fn an_inline_shape_is_named_by_its_service() {
+        let model = service_model(Some(spellings("HvacCabin", "hvac_cabin")));
+        let interface = inline_shape(Some(0));
+        let name = shape_name(&model, &interface).expect("an inline shape is named");
+        assert_eq!(name.declared(), "HvacCabin");
+        assert_eq!(name.spellings.snake, "hvac_cabin");
+        assert_eq!(name.kind(), "service");
+        assert_eq!(name.subject(), "service `HvacCabin`");
+    }
+
+    #[test]
+    fn a_malformed_inline_shape_is_refused() {
+        let good = service_model(Some(spellings("HvacCabin", "hvac_cabin")));
+        let cases = [
+            (&good, inline_shape(None), "inline_of_service"),
+            (&good, inline_shape(Some(5)), "out of range"),
+            (&service_model(None), inline_shape(Some(0)), "declared"),
+            (
+                &service_model(Some(spellings("", ""))),
+                inline_shape(Some(0)),
+                "declared",
+            ),
+        ];
+        for (model, interface, quoted) in cases {
+            let Err(err) = shape_name(model, &interface) else {
+                panic!("a malformed shape naming {quoted} must be refused");
+            };
+            assert!(
+                err.message.starts_with("malformed codegen model:") && err.message.contains(quoted),
+                "got: {}",
+                err.message
+            );
+        }
+    }
 
     /// `max_size_const` must compute the maximum of its inputs, not their sum,
     /// minimum, first, or last — design §6 requires `MAX_BUFFER_SIZE` and

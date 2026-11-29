@@ -125,8 +125,9 @@
 //! its future, and `blocking` the `blocking` module.
 
 use crate::descriptors::{
-    declared_name, descriptor_ident, has_stream, interactions, query_param_type, query_reply_type,
-    single_param_type, supported_stream_command, supported_stream_query, supported_stream_reply,
+    descriptor_ident, has_stream, interactions, is_inline_shape, query_param_type,
+    query_reply_type, shape_name, single_param_type, supported_stream_command,
+    supported_stream_query, supported_stream_reply,
 };
 use crate::docs::{self, DocLines, DocParts, Links};
 use crate::{
@@ -166,7 +167,7 @@ pub(crate) fn interface_items(
 ) -> Result<Vec<TokenStream>, GenerateError> {
     let mut items = Vec::new();
     for interface in &model.interfaces {
-        if declared_name(interface).is_none() {
+        if is_inline_shape(interface) {
             continue;
         }
         if let Some(module) = one_interface(ctx, interface, links)? {
@@ -286,9 +287,10 @@ pub(crate) fn one_interface(
     if is_internal(interface) {
         return Ok(None);
     }
-    let iface_name = declared_name(interface).unwrap_or_default();
-    let iface = ident(iface_name);
-    let module = module_ident(interface);
+    let shape = shape_name(ctx.model, interface)?;
+    let iface = ident(shape.declared());
+    let subject = shape.subject();
+    let module = module_ident(ctx.model, interface)?;
     let prefix = crate::package_prefix(ctx.package_name(), &module);
     let member_links = links.in_module(quote! { #prefix #module });
 
@@ -448,34 +450,40 @@ pub(crate) fn one_interface(
     {
         // Every interface that gets a `Client` gets `check_catalog`: the
         // client's `Bind::new` calls it, as do `Publisher`'s and `serve`.
-        body.push(check_catalog(&iface, iface_name));
+        body.push(check_catalog(&iface, &subject));
         if !events.is_empty() {
-            body.push(subscribe_trait(iface_name, &events));
+            body.push(subscribe_trait(&subject, &events));
         }
         body.push(client(
-            &iface, iface_name, &payloads, &signals, &events, &commands, &queries, &streams,
+            &iface, &subject, &payloads, &signals, &events, &commands, &queries, &streams,
         ));
     }
     if !events.is_empty() {
-        body.push(event_enum(ctx, iface_name, &events, &event_payloads));
+        body.push(event_enum(ctx, &subject, &events, &event_payloads));
     }
     body.extend(futures(
-        &iface, iface_name, &payloads, &events, &commands, &queries, &streams,
+        &iface, &subject, &payloads, &events, &commands, &queries, &streams,
     ));
     body.extend(plumbing(
         &iface, &payloads, &events, &commands, &queries, &streams,
     ));
     if !signals.is_empty() || !events.is_empty() {
         if !signals.is_empty() {
-            body.push(invalidate_trait(iface_name, &signals));
+            body.push(invalidate_trait(&subject, &signals));
         }
-        body.push(publisher(&iface, iface_name, &payloads, &signals, &events));
+        body.push(publisher(&iface, &subject, &payloads, &signals, &events));
     }
     if !commands.is_empty() || !queries.is_empty() || !streams.is_empty() {
-        body.push(provider(iface_name, &commands, &queries, &streams));
+        body.push(provider(&subject, &commands, &queries, &streams));
         body.push(dispatch(&iface, &payloads, &commands, &queries, &streams));
         body.push(serve(
-            &iface, iface_name, &payloads, &commands, &queries, &streams,
+            &iface,
+            shape.declared(),
+            &subject,
+            &payloads,
+            &commands,
+            &queries,
+            &streams,
         ));
     }
 
@@ -487,10 +495,10 @@ pub(crate) fn one_interface(
     // stays the module's last item. Upload commands and upload queries with
     // plain replies add blocking serve; streamed replies add no blocking form.
     let blocking = blocking(
-        &iface, iface_name, &payloads, &signals, &events, &commands, &queries, &streams,
+        &iface, &subject, &payloads, &signals, &events, &commands, &queries, &streams,
     );
     body.push(prelude(
-        iface_name,
+        &subject,
         &signals,
         &events,
         blocking.is_some()
@@ -501,7 +509,7 @@ pub(crate) fn one_interface(
     ));
     body.extend(blocking);
 
-    let module_doc = format!("The generated interaction face of interface `{iface_name}`.");
+    let module_doc = format!("The generated interaction face of {subject}.");
     let module_doc =
         DocLines::new(&DocParts::interface(interface), links).render(Some(&module_doc), &[]);
     // The module is named after the interface, and a package named after the
@@ -601,7 +609,7 @@ fn client_bounds(
 #[allow(clippy::too_many_arguments)]
 fn client(
     iface: &Ident,
-    iface_name: &str,
+    subject: &str,
     payloads: &[&str],
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
@@ -744,8 +752,8 @@ fn client(
             }
         });
         let doc = format!(
-            "Takes the next occurrence of any subscribed event of interface \
-             `{iface_name}`, routed to its variant by ordinal, as a future: it \
+            "Takes the next occurrence of any subscribed event of \
+             {subject}, routed to its variant by ordinal, as a future: it \
              resolves when an occurrence is waiting and is `Pending` while \
              none is. One method serves every event, because the payload type \
              is not known until the occurrence's ordinal is read. The future \
@@ -804,7 +812,7 @@ fn client(
     };
     let new_doc = bind_new_doc(iface);
     let doc = format!(
-        "The consumer face of interface `{iface_name}`, generic over exactly \
+        "The consumer face of {subject}, generic over exactly \
          the ports the interface's interactions need. Its member methods are \
          inherent; {traits}"
     );
@@ -864,7 +872,7 @@ fn client(
 /// no derived one; both clients implement it. The blocking client's
 /// delegation names it by path, `super::Subscribe::subscribe_<event>`, so a
 /// member named `subscribe<Event>` cannot capture that call.
-fn subscribe_trait(iface_name: &str, events: &[(Member, &str)]) -> TokenStream {
+fn subscribe_trait(subject: &str, events: &[(Member, &str)]) -> TokenStream {
     let methods = events.iter().map(|(member, _)| {
         let method = format_ident!("subscribe_{}", member.method);
         let doc = subscribe_sentence(member);
@@ -876,7 +884,7 @@ fn subscribe_trait(iface_name: &str, events: &[(Member, &str)]) -> TokenStream {
         }
     });
     let doc = format!(
-        "Starts delivery of one event of interface `{iface_name}`: one method \
+        "Starts delivery of one event of {subject}: one method \
          per event, implemented by `Client` and by `blocking::Client`. A trait \
          rather than inherent methods so that a member of the interface may be \
          named `subscribe<Event>`; `prelude` brings it into scope \
@@ -898,7 +906,7 @@ fn subscribe_sentence(member: &Member) -> String {
 /// The per-interface `Invalidate` trait, one `invalidate_<signal>` per
 /// signal, for an interface that declares one; `Publisher` implements it.
 /// The same reasoning as [`subscribe_trait`].
-fn invalidate_trait(iface_name: &str, signals: &[(Member, &str)]) -> TokenStream {
+fn invalidate_trait(subject: &str, signals: &[(Member, &str)]) -> TokenStream {
     let methods = signals.iter().map(|(member, _)| {
         let method = format_ident!("invalidate_{}", member.method);
         let doc = format!(
@@ -914,7 +922,7 @@ fn invalidate_trait(iface_name: &str, signals: &[(Member, &str)]) -> TokenStream
         }
     });
     let doc = format!(
-        "Stages the invalid state of one signal of interface `{iface_name}`: \
+        "Stages the invalid state of one signal of {subject}: \
          one method per signal, implemented by `Publisher`. A trait rather \
          than inherent methods so that a member of the interface may be named \
          `invalidate<Signal>`; `prelude` brings it into scope anonymously."
@@ -936,7 +944,7 @@ fn invalidate_trait(iface_name: &str, signals: &[(Member, &str)]) -> TokenStream
 /// event, no `Publish` and no `Invalidate` with no signal, no `Subscribe`
 /// with no event, and `Timeout` only where the `blocking` module is emitted.
 fn prelude(
-    iface_name: &str,
+    subject: &str,
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
     has_blocking: bool,
@@ -971,7 +979,7 @@ fn prelude(
     }
     let methods = methods.join(", ");
     let doc = format!(
-        "The traits a consumer of interface `{iface_name}`'s face needs in \
+        "The traits a consumer of {subject}'s face needs in \
          scope. Glob-import this module, `use <this interface's \
          module>::prelude::*;`, and every method of those traits — \
          {methods} — is called as an inherent method would be. Only \
@@ -1057,8 +1065,17 @@ pub(crate) fn emits_module(interface: &v1::Interface) -> bool {
 
 /// The name of an interface's face module: the pinned `snake_case` of the
 /// interface's declared name, through [`ident`].
-pub(crate) fn module_ident(interface: &v1::Interface) -> Ident {
-    ident(interface_snake(interface))
+///
+/// This module once had a `snake_case` of its own, which differed
+/// from the transform ADR-0016 decision 1 pins on an acronym followed by a
+/// word — `HTTPServer` became `httpserver` rather than `http_server`
+/// (driftsys/ridl#450). The model carries the pinned spelling only, so
+/// reading it closes that divergence.
+pub(crate) fn module_ident(
+    model: &v1::Model,
+    interface: &v1::Interface,
+) -> Result<Ident, GenerateError> {
+    Ok(ident(&shape_name(model, interface)?.spellings.snake))
 }
 
 /// The name of one call's internal send, `send_<name>`.
@@ -1182,7 +1199,7 @@ fn call_method_with(call: &Call, doc: &str, stream: bool, shared: bool) -> Token
 /// The occurrence enum one `next_event` routes into.
 fn event_enum(
     ctx: &Ctx,
-    iface_name: &str,
+    subject: &str,
     events: &[(Member, &str)],
     payloads: &[&v1::TypeRef],
 ) -> TokenStream {
@@ -1195,7 +1212,7 @@ fn event_enum(
             #variant(::ridl_rt::sample::Occurrence<#path>)
         }
     });
-    let doc = format!("One occurrence of an event of interface `{iface_name}`.");
+    let doc = format!("One occurrence of an event of {subject}.");
     let derives = derives::event_derive_attr(ctx, payloads);
     quote! {
         #[doc = #doc]
@@ -1212,7 +1229,7 @@ fn event_enum(
 
 fn publisher(
     iface: &Ident,
-    iface_name: &str,
+    subject: &str,
     payloads: &[&str],
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
@@ -1343,7 +1360,7 @@ fn publisher(
     };
     let new_doc = bind_new_doc(iface);
     let doc = format!(
-        "The provider face of interface `{iface_name}`'s signals and events. \
+        "The provider face of {subject}'s signals and events. \
          Its member methods are inherent; {traits}"
     );
     quote! {
@@ -1377,12 +1394,7 @@ fn publisher(
     }
 }
 
-fn provider(
-    iface_name: &str,
-    commands: &[Call],
-    queries: &[Call],
-    streams: &[Call],
-) -> TokenStream {
+fn provider(subject: &str, commands: &[Call], queries: &[Call], streams: &[Call]) -> TokenStream {
     let command_methods = commands.iter().map(|call| {
         let member = &call.member;
         let method = &member.method;
@@ -1480,7 +1492,7 @@ fn provider(
         }
     });
     let doc = format!(
-        "What an application implements to serve interface `{iface_name}`'s \
+        "What an application implements to serve {subject}'s \
          calls.\n\nAn argument is taken by reference because `serve` reads \
          it again when it evaluates a query's `ensure` clauses."
     );
@@ -1507,9 +1519,9 @@ fn provider(
 /// `Bind::new`s, the blocking `Bind::new` and both `serve`s — are
 /// `#[track_caller]`, so the panic reports the program's binding call as its
 /// location, not a line of the generated file.
-fn check_catalog(iface: &Ident, iface_name: &str) -> TokenStream {
+fn check_catalog(iface: &Ident, subject: &str) -> TokenStream {
     let message = format!(
-        "the face of interface `{iface_name}` was generated from catalog {{:?}}, \
+        "the face of {subject} was generated from catalog {{:?}}, \
          but the port is attached to catalog {{:?}}"
     );
     // Private, so no doc: every `Bind::new` of the face, and `serve` where the
@@ -1859,21 +1871,6 @@ fn payload_reference(payload: Option<&v1::Payload>) -> &str {
         .and_then(|payload| payload.r#type.as_ref())
         .map(|reference| reference.reference.as_str())
         .unwrap_or_default()
-}
-
-/// The pinned `snake_case` of an interface's declared name, which names its
-/// generated module.
-///
-/// This module once had a `snake_case` of its own, which differed
-/// from the transform ADR-0016 decision 1 pins on an acronym followed by a
-/// word — `HTTPServer` became `httpserver` rather than `http_server`
-/// (driftsys/ridl#450). The model carries the pinned spelling only, so
-/// reading it closes that divergence.
-fn interface_snake(interface: &v1::Interface) -> &str {
-    match interface.identity.as_ref() {
-        Some(v1::interface::Identity::Declared(name)) => name.snake.as_str(),
-        _ => "",
-    }
 }
 
 /// Inline storage for a streamed reply, sized by the element or chunk bound.

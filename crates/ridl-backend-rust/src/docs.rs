@@ -10,6 +10,7 @@
 //! item, renders as a code span of the target's qualified name, so that no
 //! generated doc carries a link rustdoc cannot resolve.
 
+use crate::descriptors::{is_inline_shape, shape_name};
 use crate::{camel_of, declared, face, ident, package_prefix, pascal_of, snake_of, type_path};
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -198,10 +199,13 @@ impl<'a> Links<'a> {
         }
 
         for (index, interface) in self.model.interfaces.iter().enumerate() {
-            let Some(v1::interface::Identity::Declared(name)) = interface.identity.as_ref() else {
+            if is_inline_shape(interface) {
+                continue;
+            }
+            let Ok(shape) = shape_name(self.model, interface) else {
                 continue;
             };
-            let qualified = format!("{package}.{}", name.declared);
+            let qualified = format!("{package}.{}", shape.declared());
             let Some(rest) = target.strip_prefix(qualified.as_str()) else {
                 continue;
             };
@@ -212,7 +216,9 @@ impl<'a> Links<'a> {
             if !faced || face::is_internal(interface) {
                 return None;
             }
-            let module = face::module_ident(interface);
+            let Ok(module) = face::module_ident(self.model, interface) else {
+                return None;
+            };
             let prefix = package_prefix(package, &module);
             let module_path = spelled(quote! { #prefix #module });
             let Some(member) = rest.strip_prefix('.') else {

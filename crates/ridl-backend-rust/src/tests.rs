@@ -6994,13 +6994,21 @@ fn a_skipped_interface_note_without_an_owner_names_no_issue() {
     use ridl_ir::codegen::v1;
 
     let model = v1::Model::default();
+    let interface = v1::Interface {
+        identity: Some(v1::interface::Identity::Declared(v1::Spellings {
+            declared: "Cabin".to_string(),
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
     let note = skipped_interface_note(
         &Ctx::over(&model),
-        &v1::Interface::default(),
+        &interface,
         &GenerateError {
             message: "a refusal nobody owns".to_string(),
         },
     )
+    .expect("a declared interface is named")
     .to_string();
     assert!(
         note.contains("The reason above is the whole of it."),
@@ -7034,7 +7042,7 @@ fn a_face_refused_after_linking_is_an_internal_error() {
         message: "a refusal".to_string(),
     };
     let faced = BTreeSet::from([2_u32]);
-    let refused = face_refused_after_linking(&faced, 2, &interface, &err)
+    let refused = face_refused_after_linking(&faced, 2, &v1::Model::default(), &interface, &err)
         .expect_err("a linked interface whose face is refused must refuse the model");
     assert!(
         refused.message.starts_with("internal error:")
@@ -7044,7 +7052,7 @@ fn a_face_refused_after_linking_is_an_internal_error() {
         refused.message
     );
     assert!(
-        face_refused_after_linking(&faced, 1, &interface, &err).is_ok(),
+        face_refused_after_linking(&faced, 1, &v1::Model::default(), &interface, &err).is_ok(),
         "an interface no link treats as faced is skipped, not refused"
     );
 }
@@ -7098,7 +7106,9 @@ mod skipped_interface_note {
             message: "a refusal".to_string(),
         };
         let model = v1::Model::default();
-        skipped_interface_note(&Ctx::over(&model), interface, &err).to_string()
+        skipped_interface_note(&Ctx::over(&model), interface, &err)
+            .expect("a declared interface is named")
+            .to_string()
     }
 
     /// The doc lines of a note, in order.
@@ -7108,7 +7118,7 @@ mod skipped_interface_note {
         };
         let model = v1::Model::default();
         let item: syn::ItemConst =
-            syn::parse2(skipped_interface_note(&Ctx::over(&model), interface, &err))
+            syn::parse2(skipped_interface_note(&Ctx::over(&model), interface, &err).unwrap())
                 .expect("the note is a const");
         item.attrs
             .iter()
@@ -8399,4 +8409,31 @@ fn a_constant_of_a_package_not_given_is_not_typed_by_another_foreign_declaration
         "got:\n{source}"
     );
     assert!(!source.contains("const LIMIT"), "got:\n{source}");
+}
+
+/// A model whose inline service shape does not carry its name is refused
+/// before the per-interface walk, where the same error would be turned into
+/// a skip note.
+#[test]
+fn a_service_without_declared_spellings_refuses_the_pipeline() {
+    let package = v2::Package {
+        name: "veh.cluster".to_owned(),
+        services: vec![v2::Service {
+            name: "veh.cluster.HvacCabin".to_owned(),
+            shapes: vec![v2::ServiceShape {
+                kind: Some(v2::service_shape::Kind::Inline(v2::Interface::default())),
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut model = ridl_ir::codegen::lower(&package, &[]);
+    assert!(
+        super::generate_pipeline_over(&model, &[super::WireEncoding::FlatBuffers], false).is_ok(),
+        "the lowered model is accepted"
+    );
+    model.services[0].declared = None;
+    let err = super::generate_pipeline_over(&model, &[super::WireEncoding::FlatBuffers], false)
+        .expect_err("a service with no declared spellings must refuse the model");
+    assert!(err.message.contains("declared"), "got: {}", err.message);
 }

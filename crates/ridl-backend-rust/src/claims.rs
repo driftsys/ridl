@@ -31,7 +31,7 @@
 //! refused with both sources named rather than by the FlatBuffers projection,
 //! whose message named neither (X-11).
 
-use crate::descriptors::{self, declared_name, interactions};
+use crate::descriptors::{self, interactions, is_inline_shape, shape_name};
 use crate::face::{self, CALL_SUFFIXES, STREAM_SUFFIX};
 use crate::{
     Ctx, GenerateError, WireEncoding, camel_of, declared, ident, snake_of, tuple_collision,
@@ -210,30 +210,28 @@ pub(crate) fn check(ctx: &Ctx, interfaces: &[&v1::Interface]) -> Result<(), Gene
     }
 
     for interface in interfaces {
-        let Some(iface_name) = declared_name(interface) else {
+        if is_inline_shape(interface) {
             continue;
-        };
-        let iface = ident(iface_name);
+        }
+        let shape = shape_name(ctx.model, interface)?;
+        let iface = ident(shape.declared());
+        let subject = shape.subject();
         // An interface's descriptor and each member's are unit structs: a
         // type and a value.
-        let source = || format!("the descriptor of interface `{iface_name}`");
+        let source = || format!("the descriptor of {subject}");
         types.claim(&iface, source())?;
         values.claim(&iface, source())?;
         for (_, interaction) in interactions(interface) {
             let member = declared(interaction.name.as_ref());
             let id = descriptors::descriptor_ident(&iface, interaction);
-            let source =
-                || format!("the descriptor of member `{member}` of interface `{iface_name}`");
+            let source = || format!("the descriptor of member `{member}` of {subject}");
             types.claim(&id, source())?;
             values.claim(&id, source())?;
         }
         if face::emits_module(interface) {
-            let module = face::module_ident(interface);
-            types.claim(
-                &module,
-                format!("the face module of interface `{iface_name}`"),
-            )?;
-            face_module(interface, iface_name, &module)?;
+            let module = face::module_ident(ctx.model, interface)?;
+            types.claim(&module, format!("the face module of {subject}"))?;
+            face_module(interface, &subject, &module)?;
         }
     }
     Ok(())
@@ -248,7 +246,7 @@ pub(crate) fn check(ctx: &Ctx, interfaces: &[&v1::Interface]) -> Result<(), Gene
 /// into has its table (the per-namespace table, last row).
 fn face_module(
     interface: &v1::Interface,
-    iface_name: &str,
+    subject: &str,
     module: &Ident,
 ) -> Result<(), GenerateError> {
     let mut types = Table::new(format!("the type namespace of face module `{module}`"));
@@ -275,16 +273,14 @@ fn face_module(
                 for suffix in CALL_SUFFIXES.into_iter().chain(stream).chain(reply) {
                     types.claim(
                         &face::call_type_ident(camel, suffix),
-                        format!(
-                            "the `{suffix}` type of member `{member}` of interface `{iface_name}`"
-                        ),
+                        format!("the `{suffix}` type of member `{member}` of {subject}"),
                     )?;
                 }
             }
             Some(v1::interaction::Shape::Event(_)) => {
                 variants.claim(
                     &ident(camel),
-                    format!("event member `{member}` of interface `{iface_name}`"),
+                    format!("event member `{member}` of {subject}"),
                 )?;
             }
             _ => {}
@@ -387,7 +383,8 @@ mod tests {
             slot(1, "XY", v1::interaction::Shape::Command(Default::default())),
             slot(2, "x_y", v1::interaction::Shape::Query(Default::default())),
         ]);
-        let module = face::module_ident(&iface);
+        let module = face::module_ident(&v1::Model::default(), &iface)
+            .expect("a declared interface is named");
         let err = face_module(&iface, "Cabin", &module).expect_err("the pair is refused");
         for part in [
             "`XYCall`",
@@ -410,7 +407,8 @@ mod tests {
             slot(1, "XY", v1::interaction::Shape::Event(Default::default())),
             slot(2, "x_y", v1::interaction::Shape::Event(Default::default())),
         ]);
-        let module = face::module_ident(&iface);
+        let module = face::module_ident(&v1::Model::default(), &iface)
+            .expect("a declared interface is named");
         let err = face_module(&iface, "Cabin", &module).expect_err("the pair is refused");
         for part in [
             "`XY`",
@@ -432,7 +430,8 @@ mod tests {
             slot(1, "XY", v1::interaction::Shape::Signal(Default::default())),
             slot(2, "x_y", v1::interaction::Shape::Fixed(Default::default())),
         ]);
-        let module = face::module_ident(&iface);
+        let module = face::module_ident(&v1::Model::default(), &iface)
+            .expect("a declared interface is named");
         assert!(face_module(&iface, "Cabin", &module).is_ok());
     }
 

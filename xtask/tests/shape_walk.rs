@@ -126,9 +126,10 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/lib.rs",
-        lines: 2,
-        why: "both reads are of `ridl_ir::codegen::v1::Model::interfaces`, \
+        lines: 3,
+        why: "all three reads are of `ridl_ir::codegen::v1::Model::interfaces`, \
               for the reason the descriptor layer's is: the pipeline's \
+              check that every shape carries its name, the pipeline's \
               per-interface walk, and `generate_face_with` handing every \
               interface to the claim table, which skips an inline shape as \
               the descriptor layer does (the encoding alias's collision \
