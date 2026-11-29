@@ -760,6 +760,33 @@ fn default_payload_ceiling_is_enforced_without_schema_verification() {
     assert_eq!(s.backend.seen.events[1].1, Err(Detection::Corrupt));
 }
 #[test]
+fn a_strict_signal_is_fresh_at_two_periods_and_stale_one_microsecond_later() {
+    use ridl_rt::sample::{Duration as Micros, Freshness};
+    let mut s = session();
+    let now = Instant::now();
+    s.backend.table.insert(
+        SIGNAL.iface,
+        SIGNAL.ord,
+        SIGNAL.kind,
+        Some(std::time::Duration::from_micros(10)),
+    );
+    s.backend.table.set_strict_period(SIGNAL.iface, SIGNAL.ord);
+    s.backend.ports.advance(Micros(100));
+    ready(&mut s, now);
+    // Ages 20 (two periods) and 21 (one microsecond more).
+    for (seq, stamp) in [(1, 80), (2, 79)] {
+        send(
+            &mut s,
+            publish(SIGNAL, seq, stamp, PublishState::Live(&[1])),
+            now,
+        );
+    }
+    assert_eq!(
+        s.backend.seen.freshness,
+        [Freshness::Fresh, Freshness::Stale { by: Micros(1) }]
+    );
+}
+#[test]
 fn timing_uses_consumer_clock_and_event_expiry_is_strict() {
     use ridl_rt::sample::{Duration as Micros, Freshness};
     let mut s = session();

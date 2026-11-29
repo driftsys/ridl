@@ -80,7 +80,7 @@
 //!   `Freshness::Unbounded`.
 //! - **A stream number beyond the first two stream parameters, and the size
 //!   of a stream's window.** The suite attaches to a catalog with no
-//!   descriptor, so a runtime under test holds no member table. Such a
+//!   descriptor, so a runtime under test holds no table of members. Such a
 //!   runtime must accept `REPLY_STREAM` on a query, and `StreamNo(1)` and
 //!   `StreamNo(2)` on any call; a stream number beyond those is not tested,
 //!   and neither is what a runtime with a member table answers for a stream

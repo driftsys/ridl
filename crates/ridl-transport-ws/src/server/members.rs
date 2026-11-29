@@ -1,5 +1,10 @@
 //! The member table of a catalog: which interactions it holds, under which
 //! kind, with which bound, and with which payload limit.
+//!
+//! An entry also records whether its timing is a strict period (`@Xms`). A
+//! table built with `new` and `insert` alone marks no entry, so a strict signal
+//! has a staleness bound of `max`; `set_strict_period`, or `from_descriptor`
+//! with the `descriptor` feature, marks it and makes the bound `2 × max`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -39,6 +44,7 @@ struct Entry {
     limit: Option<u32>,
     reply_stream: bool,
     parameter_streams: u8,
+    strict_period: bool,
 }
 
 impl MemberTable {
@@ -54,8 +60,8 @@ impl MemberTable {
 
     /// Inserts or replaces the entry under `(iface, ord)`; returns the entry
     /// it replaced. Keeps a replaced entry's payload limit; an entry under a
-    /// new key has no payload limit. Clears the reply stream mark and the
-    /// parameter stream count.
+    /// new key has no payload limit. Clears the reply stream mark, the
+    /// parameter stream count and the strict period mark.
     pub fn insert(
         &mut self,
         iface: InterfaceNo,
@@ -69,6 +75,7 @@ impl MemberTable {
             limit: self.limit(iface, ord),
             reply_stream: false,
             parameter_streams: 0,
+            strict_period: false,
         };
         self.members
             .insert((iface, ord), entry)
@@ -101,6 +108,38 @@ impl MemberTable {
             .map_or(ridl_rt::contract::default_ceiling(target.kind), |n| {
                 n as usize
             })
+    }
+
+    /// Marks the member under `(iface, ord)` as one with a strict period
+    /// (`@Xms`), whose `max` holds the period `X`; stores nothing when the
+    /// table holds no entry under the key. A later [`insert`](Self::insert)
+    /// under the same key clears the mark.
+    pub fn set_strict_period(&mut self, iface: InterfaceNo, ord: Ordinal) {
+        if let Some(entry) = self.members.get_mut(&(iface, ord)) {
+            entry.strict_period = true;
+        }
+    }
+
+    /// Whether the member under `(iface, ord)` is marked with a strict period;
+    /// `false` for an unmarked member and for a key the catalog does not hold.
+    pub fn strict_period(&self, iface: InterfaceNo, ord: Ordinal) -> bool {
+        self.members
+            .get(&(iface, ord))
+            .is_some_and(|entry| entry.strict_period)
+    }
+
+    /// The staleness bound of a signal: its `max`, or twice its `max` for a
+    /// member marked with a strict period, the same bound as
+    /// [`ridl_rt::contract::Timing::staleness_bound`]. `None` for a key the
+    /// catalog does not hold and for a member with no `max`.
+    pub fn staleness_bound(&self, iface: InterfaceNo, ord: Ordinal) -> Option<Duration> {
+        let entry = self.members.get(&(iface, ord))?;
+        let max = entry.max?;
+        if entry.strict_period {
+            Some(max.saturating_mul(2))
+        } else {
+            Some(max)
+        }
     }
 
     /// Marks the member under `(iface, ord)` as one whose reply is a stream;
@@ -163,8 +202,10 @@ impl MemberTable {
         &self.hash
     }
 
-    /// The kind and the bound of a member, or `None` for a key the catalog
-    /// does not hold.
+    /// The kind and the `max` of a member, or `None` for a key the catalog
+    /// does not hold. A signal's staleness bound is
+    /// [`staleness_bound`](Self::staleness_bound), which differs from `max`
+    /// under a strict period.
     pub fn member(&self, iface: InterfaceNo, ord: Ordinal) -> Option<(Kind, Option<Duration>)> {
         self.members
             .get(&(iface, ord))
@@ -205,6 +246,29 @@ impl MemberTable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_later_insert_clears_the_strict_period_mark() {
+        let (i, o) = (InterfaceNo(1), Ordinal(1));
+        let period = Duration::from_millis(10);
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.insert(i, o, Kind::Signal, Some(period));
+        t.set_strict_period(i, o);
+        assert_eq!(t.staleness_bound(i, o), Some(period * 2));
+        t.insert(i, o, Kind::Signal, Some(period));
+        assert!(!t.strict_period(i, o));
+        assert_eq!(t.staleness_bound(i, o), Some(period));
+    }
+
+    #[test]
+    fn marking_a_missing_key_stores_nothing() {
+        let (i, o) = (InterfaceNo(1), Ordinal(1));
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.set_strict_period(i, o);
+        assert!(t.is_empty());
+        assert!(!t.strict_period(i, o));
+        assert_eq!(t.staleness_bound(i, o), None);
+    }
 
     #[test]
     fn a_new_table_is_empty_and_knows_no_member() {

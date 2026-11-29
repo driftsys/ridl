@@ -70,10 +70,13 @@
 //! The raw `Loopback` holds no catalog descriptor. With `node`, `Node` reads
 //! deployment grants and returns restricted attachments; a debug listener
 //! attachment returns `WriteError::NotOwner`, `RaiseError::NotOwner` and
-//! `ServeError::NotOwner`. The raw loopback has no member table, and no ordinal
-//! it can call unknown, no member it can call unowned, and no timing
-//! annotation it can measure a value's freshness or a call's remaining time
-//! against. The raw `Loopback` therefore never returns:
+//! `ServeError::NotOwner`. `Node` offers no timing registration yet, so a
+//! `Node` store reports `Freshness::Unbounded` (driftsys/ridl#1496). The raw
+//! loopback holds no table of members. It has no ordinal it can call unknown,
+//! no member it can call unowned, and no timing annotation it can measure a
+//! call's remaining time against. It measures a signal's freshness only against
+//! a timing that [`Loopback::register`] recorded. The raw `Loopback` therefore
+//! never returns:
 //! `WriteError::NotOwner`, `RaiseError::NotOwner`, `ServeError::NotOwner`, any
 //! port error's `Contract` variant except
 //! [`FixedReader::read_fixed`]'s and the stream ports'
@@ -81,7 +84,8 @@
 //! for a claim only offered through `ReadError::ShortClaim`, and for a push,
 //! an end or a pull from the side that is not the stream's producer or
 //! receiver, and
-//! `Freshness::Fresh` or `Freshness::Stale`. Nothing detaches, because every
+//! `Freshness::Fresh` or `Freshness::Stale` for a signal whose interface
+//! `register` was not called for. Nothing detaches, because every
 //! handle holds the store alive, so `Detached` never appears either. Two
 //! things are bounded. The call table's [`Loopback::SLOTS`]: a send with
 //! every slot taken answers `SendError::Busy`. And the size of a payload: a
@@ -438,6 +442,28 @@ impl<E: Encoding> Loopback<E> {
     /// only what its sending side accepted, so it adds no check.
     pub fn set_limit(&mut self, iface: InterfaceNo, ord: Ordinal, limit: usize) {
         lock(&self.shared).set_limit((iface, ord), limit);
+    }
+
+    /// Records the timing of every member of `I` that has one, so that a read
+    /// of a signal of `I` reports `Fresh` or `Stale` against the member's
+    /// staleness bound instead of `Unbounded`.
+    ///
+    /// The call first removes every entry recorded under `I::NUMBER`, so
+    /// calling it again for the same interface number replaces the entries
+    /// fully. A member with no timing keeps no entry. A signal reads
+    /// `Unbounded` when its timing declares no `max`, and when nothing has
+    /// published it yet, because it then has no stamp to measure.
+    ///
+    /// It takes `&self` because the store is shared: registering through one
+    /// attached aggregate affects every aggregate on that store.
+    pub fn register<I: ridl_rt::contract::Interface>(&self) {
+        let mut store = lock(&self.shared);
+        store.clear_timings(I::NUMBER);
+        for member in I::MEMBERS {
+            if let Some(timing) = member.timing {
+                store.set_timing((I::NUMBER, member.ordinal), timing);
+            }
+        }
     }
 
     /// Makes the next `Handler::settle` on this runtime fail with

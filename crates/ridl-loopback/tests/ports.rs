@@ -14,10 +14,11 @@
 //! - `the_clock_refuses_to_run_backwards` — what `advance` does with a
 //!   negative duration is left to a runtime. This panic is
 //!   `Loopback::advance`'s own precondition.
-//! - `every_value_is_unbounded_because_the_runtime_has_no_member_table` —
-//!   a report from a catalog descriptor. `Freshness::Unbounded` follows from
-//!   this runtime holding none; a runtime that reads a staleness bound
-//!   reports `Fresh` or `Stale`.
+//! - `an_unregistered_member_reads_unbounded` — a report from the timing of a
+//!   member. `Freshness::Unbounded` follows from this runtime holding no timing
+//!   for the member, because nothing called `Loopback::register`; a runtime
+//!   that reads a staleness bound reports `Fresh` or `Stale`.
+//!   `tests/freshness.rs` pins the registered case.
 //! - `a_sink_counts_its_own_channel_and_not_another_sinks` — two sinks on one
 //!   event channel. An event channel has one provider (ridl §5), so another
 //!   runtime may refuse the second sink; this runtime does not police the
@@ -282,7 +283,7 @@ fn the_clock_refuses_to_run_backwards() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn every_value_is_unbounded_because_the_runtime_has_no_member_table() {
+fn an_unregistered_member_reads_unbounded() {
     let mut rt = runtime();
     rt.set(IFACE, ORD, &[1]).expect("set");
     rt.commit();
@@ -290,7 +291,7 @@ fn every_value_is_unbounded_because_the_runtime_has_no_member_table() {
     assert_eq!(
         rt.read(IFACE, ORD, &mut out).expect("read").freshness,
         Freshness::Unbounded,
-        "freshness is measured against a staleness bound this runtime cannot read"
+        "freshness is measured against a staleness bound, and none was registered"
     );
 }
 

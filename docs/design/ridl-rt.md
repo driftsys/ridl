@@ -232,14 +232,15 @@ pub struct StreamInfo { pub no: StreamNo, pub form: StreamForm, pub element: &'s
 half-open side unset (`@[..500ms]` gives only a `max`, `@[20ms..]` only a
 `min`); a strict period (`@Xms`) is its own `TimingMode` because both bounds
 then hold the same value. `max` is a signal's staleness bound, an event's time
-to live, and a call's response bound, depending on the member's `kind`.
-`Member`, `PayloadInfo` and `StreamInfo` are not `#[non_exhaustive]`, because
-generated code in another crate builds all three as struct literals — which is
-why a field added to any of them is a breaking change (ADR-0021 decision 10).
-`StreamForm` is `#[non_exhaustive]`, because generated code only constructs it
-and never matches it, so a form added later is not a breaking change. `Command`
-and `Query` return `Result<(), ()>` from `require`/`ensure`: the value is
-decided in ADR-0021 decision 4.
+to live, and a call's response bound, depending on the member's `kind`; under a
+strict period a signal's staleness bound is twice `max`. `Member`, `PayloadInfo`
+and `StreamInfo` are not `#[non_exhaustive]`, because generated code in another
+crate builds all three as struct literals — which is why a field added to any of
+them is a breaking change (ADR-0021 decision 10). `StreamForm` is
+`#[non_exhaustive]`, because generated code only constructs it and never matches
+it, so a form added later is not a breaking change. `Command` and `Query` return
+`Result<(), ()>` from `require`/`ensure`: the value is decided in ADR-0021
+decision 4.
 
 **The default ceilings are values of the catalog rule, not a guard of a codec.**
 `SIGNAL_EVENT_CEILING` (3,840 bytes), `CALL_CEILING` (16,128 bytes) and
@@ -367,7 +368,7 @@ impl Member {
 }
 impl Timing {
     pub const fn rate_floor(&self) -> Option<Duration>;       // min
-    pub const fn staleness_bound(&self) -> Option<Duration>;  // max
+    pub const fn staleness_bound(&self) -> Option<Duration>;  // max, or 2 x period
 }
 
 pub trait Sizes<E: Encoding>: Interface {
@@ -385,12 +386,13 @@ pub const fn table_budget<I: Sizes<E>, E: Encoding>() -> u64;
 
 - **Freshness** (ridl §4, §9;
   [frame specification](../specification/frame-specification.md) §8): with
-  `stamp` the envelope's timestamp, `Fresh` while `now − stamp ≤ max`,
-  `Stale { by: now − stamp − max }` past it, `Unbounded` when the member has no
-  timing or its timing has no `max`. The function takes the envelope rather than
-  its timestamp, so a call site cannot transpose the stamp and `now`. A stamp
-  later than `now` is `Fresh`, which follows from the formula; the age
-  subtraction `now − stamp` saturates.
+  `stamp` the envelope's timestamp and `bound` the staleness bound, `Fresh`
+  while `now − stamp ≤ bound`, `Stale { by: now − stamp − bound }` past it,
+  `Unbounded` when the member has no timing or its timing has no `max`. The
+  bound is `max`; under a strict period it is twice the period. The function
+  takes the envelope rather than its timestamp, so a call site cannot transpose
+  the stamp and `now`. A stamp later than `now` is `Fresh`, which follows from
+  the formula; the age subtraction `now − stamp` saturates.
 - **Event loss** (ridl §3.1; frame specification §5.2, §7): the tracker holds
   the last accepted `seq` per channel, keyed on `(InterfaceNo, Ordinal)`,
   because the counter is per channel and per provider instance — a per-interface
@@ -405,11 +407,12 @@ pub const fn table_budget<I: Sizes<E>, E: Encoding>() -> u64;
   when the timing or its `max` is absent. It takes no position on what a caller
   does with `None`.
 - **The rate floor and the staleness bound** (ridl §9): the `min` and the `max`
-  of the member's timing, named for their meaning on a signal, so that a
-  producer that runs its own debounce or refresh timer reads them without the
-  descriptor path. Each is `None` when the timing or that bound is absent, and
-  each is a `const fn`, so a bound can be read into a `const` item. Like
-  `call_deadline`, they read the field whatever the member's kind.
+  of the member's timing (under a strict period, the staleness bound is twice
+  the period), named for their meaning on a signal, so that a producer that runs
+  its own debounce or refresh timer reads them without the descriptor path. Each
+  is `None` when the timing or that bound is absent, and each is a `const fn`,
+  so a bound can be read into a `const` item. Like `call_deadline`, they read
+  the field whatever the member's kind.
 - **The size table and the in-flight budget**: no specification defines the
   budget. `Sizes<E>` is the size table of one interface in one encoding, which
   generated code implements once per interface per codec the package carries.

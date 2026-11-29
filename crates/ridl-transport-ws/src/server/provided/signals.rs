@@ -88,15 +88,13 @@ impl Consumer {
         // flush a group or extend its idle deadline.
         self.begin(backend, target, envelope.stamp, now);
         let channel = &self.channels[&(target.iface, target.ord)];
-        let max = backend
-            .members()
-            .member(target.iface, target.ord)
-            .and_then(|(_, max)| max);
-        let freshness = match max {
+        let bound = backend.members().staleness_bound(target.iface, target.ord);
+        let freshness = match bound {
             None => Freshness::Unbounded,
-            Some(max) => {
+            Some(bound) => {
                 let age = backend.ports().now().0.saturating_sub(envelope.stamp.0);
-                let excess = age.saturating_sub(i64::try_from(max.as_micros()).unwrap_or(i64::MAX));
+                let excess =
+                    age.saturating_sub(i64::try_from(bound.as_micros()).unwrap_or(i64::MAX));
                 if excess > 0 {
                     Freshness::Stale {
                         by: ridl_rt::sample::Duration(excess),

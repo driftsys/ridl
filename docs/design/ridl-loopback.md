@@ -517,29 +517,30 @@ fails whichever handler settles next.
 the chunks pushed and not yet pulled, whether its producer ended it, and the
 outcome it stopped with and the side that stopped it; a stream has state from
 the first operation that names it, and a pull of a stream nothing named yet
-answers `Pull::Pending`. The loopback has no member table, so it accepts every
-stream number on every call, and a stream number is unknown only when its call
-is. A claim only offered through `ReadError::ShortClaim` has no streams: the
-handler takes it before a stream operation on it, which otherwise answers
-`Contract::UnknownInteraction`, so an offer that moves to another handler or
-stays among the waiting calls carries no stream one holder has partly read. A
-stream parameter that an operation named and that the provider never reads, such
-as a stream number the member does not declare, holds the call's slot after a
-forget until the handler drops. The loopback also accepts `REPLY_STREAM` on a
-command's claim, and `end_claim(REPLY_STREAM)` there acknowledges the command.
-Each stream has one producer: the provider pushes the reply stream
-(`REPLY_STREAM`) and the caller pushes each stream parameter, and a push, an end
-or a pull from the other side answers `Contract::UnknownInteraction`; an abort
-is accepted from either side. A receiver's abort drops the chunks it has not
-read, so its later pulls answer `Failed` with its own outcome, or `End` or the
-earlier outcome when the stream had already finished, in which case the abort
-answers `Ended`. A stream holds `Loopback::STREAM_WINDOW` — four — non-empty
-chunks; a push of a non-empty chunk into a full stream answers 0 and takes
-nothing, and an empty chunk is always taken. Because an empty chunk is always
-taken, as the contract requires, the window does not bound a producer that
-pushes empty chunks and never ends the stream: each one is stored until it is
-pulled. A chunk longer than the member's limit is refused with
-`PushError::TooLarge`, under the limit a settlement's reply has.
+answers `Pull::Pending`. The loopback holds no table of the members' streams, so
+it accepts every stream number on every call, and a stream number is unknown
+only when its call is. A claim only offered through `ReadError::ShortClaim` has
+no streams: the handler takes it before a stream operation on it, which
+otherwise answers `Contract::UnknownInteraction`, so an offer that moves to
+another handler or stays among the waiting calls carries no stream one holder
+has partly read. A stream parameter that an operation named and that the
+provider never reads, such as a stream number the member does not declare, holds
+the call's slot after a forget until the handler drops. The loopback also
+accepts `REPLY_STREAM` on a command's claim, and `end_claim(REPLY_STREAM)` there
+acknowledges the command. Each stream has one producer: the provider pushes the
+reply stream (`REPLY_STREAM`) and the caller pushes each stream parameter, and a
+push, an end or a pull from the other side answers
+`Contract::UnknownInteraction`; an abort is accepted from either side. A
+receiver's abort drops the chunks it has not read, so its later pulls answer
+`Failed` with its own outcome, or `End` or the earlier outcome when the stream
+had already finished, in which case the abort answers `Ended`. A stream holds
+`Loopback::STREAM_WINDOW` — four — non-empty chunks; a push of a non-empty chunk
+into a full stream answers 0 and takes nothing, and an empty chunk is always
+taken. Because an empty chunk is always taken, as the contract requires, the
+window does not bound a producer that pushes empty chunks and never ends the
+stream: each one is stored until it is pulled. A chunk longer than the member's
+limit is refused with `PushError::TooLarge`, under the limit a settlement's
+reply has.
 
 The caller addresses a call's streams by its correlation while the table holds
 it and the caller has not forgotten it. The provider addresses them by the claim
@@ -579,10 +580,10 @@ a caller still pushing to an acknowledged command learns the provider is gone.
 After the caller refused the reply stream, `end_claim` settles the claim with
 that refusal rather than `Ok`. This holds a slot no longer than the provider's
 reading, and uses no storage beyond the slot, at the cost of a caller finding
-the table full sooner. With no member table, the store counts only the stream
-parameters an operation has already named: after the forget of a settled call
-none of whose stream parameters was named, the forget completes at once, the
-claim is no longer known, and a stream operation on it answers
+the table full sooner. With no table of members, the store counts only the
+stream parameters an operation has already named: after the forget of a settled
+call none of whose stream parameters was named, the forget completes at once,
+the claim is no longer known, and a stream operation on it answers
 `Contract::UnknownInteraction`. After every settlement and every forget that the
 table does not answer `Unknown`, the store takes the slot's `Stream` wakers with
 `Table::take_streams`, and a reclaim also takes the provider's wakers, before
@@ -851,7 +852,8 @@ comparison on receive would never refuse anything.
 
 The loopback holds no catalog descriptor. driftsys/ridl#381 writes the
 descriptor file; giving the loopback one is not yet assigned to a story. So
-there is no member table, and therefore:
+there is no table of members, only the timings `register` records, and
+therefore:
 
 - **no unknown ordinal.** Nothing here can tell an ordinal that names no member
   from one that names a member with no value yet, so no port error's `Contract`
@@ -867,9 +869,16 @@ there is no member table, and therefore:
   `ServeError::NotOwner` are never returned by raw loopback handles. A `Node`
   attachment for the debug listener refuses publishing, raising and serving with
   those errors. Other attachments have no per-member write ownership check.
-- **no freshness and no remaining time.** Every sample reads
-  `Freshness::Unbounded` and every claim reads `remaining: None`, because both
-  are measured against a member's timing annotation.
+- **no remaining time, and freshness only for a registered interface.**
+  `Loopback::register::<I>()` records the timing of every member of `I` that has
+  one, replacing every entry recorded under the interface number of `I`. A
+  signal of such a member reads `Fresh` or `Stale` against its staleness bound
+  (`max`, or twice the period under a strict period). Every other sample reads
+  `Freshness::Unbounded`: a member of an interface that was not registered, a
+  member whose timing declares no `max`, and a signal nothing has published yet.
+  Every claim reads `remaining: None`, because it is measured against a member's
+  timing annotation. A `Node` store offers no registration yet
+  (driftsys/ridl#1496), so it reads `Unbounded`.
 - **no time to live.** `EventSource::next` discards nothing: the age at which an
   occurrence is discarded is a member's, too.
 
