@@ -16,6 +16,7 @@
 
 use super::bindings::bindings;
 use super::depth::ceil_ratio;
+use super::uses::component_interfaces;
 use super::v1;
 use crate::v2;
 
@@ -85,14 +86,16 @@ fn regions(system: &v2::System) -> Vec<v1::Region> {
 
 /// One entry per placement, in the system IR's placement order.
 ///
-/// `offers` is every region interface whose listing service the component
-/// offers, walked in region order and then interface number order. `maps` is
+/// `offers` is the provided keys of the component's interface set
+/// ([`component_interfaces`]): every region interface whose listing service
+/// the component offers, in region order and then interface number order. `maps` is
 /// the component's grant: the catalogs its `requires` lines reach. A
 /// placement whose component is not in the closure, or a component with no
 /// grant, contributes an empty list rather than being dropped: the instance is
 /// placed either way, and a plugin that lays out its memory needs the
 /// placement.
 fn instances(system: &v2::System, deployment: &v2::Deployment) -> Vec<v1::Instance> {
+    let interfaces = component_interfaces(system);
     deployment
         .placements
         .iter()
@@ -101,31 +104,19 @@ fn instances(system: &v2::System, deployment: &v2::Deployment) -> Vec<v1::Instan
                 .components
                 .iter()
                 .find(|component| component.qualified_name() == placement.component);
-            let offered: Vec<&str> = component
-                .map(|component| {
-                    component
-                        .offers
+            let offers = component
+                .and_then(|component| {
+                    let name = component.qualified_name();
+                    interfaces.iter().find(|set| set.component == name)
+                })
+                .map(|set| {
+                    set.interfaces
                         .iter()
-                        .map(|offer| offer.service.as_str())
+                        .filter(|used| used.provided)
+                        .map(|used| used.key.clone())
                         .collect()
                 })
                 .unwrap_or_default();
-            let offers = system
-                .regions
-                .iter()
-                .flat_map(|region| {
-                    region
-                        .interfaces
-                        .iter()
-                        .filter(|interface| offered.contains(&interface.service.as_str()))
-                        .map(|interface| v1::InterfaceKey {
-                            catalog: region.catalog.clone(),
-                            number: interface.number,
-                            name: interface.name.clone(),
-                            inline: interface.inline,
-                        })
-                })
-                .collect();
             let maps = system
                 .grants
                 .iter()
