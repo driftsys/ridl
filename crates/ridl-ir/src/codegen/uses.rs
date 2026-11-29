@@ -323,4 +323,31 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn a_requires_line_matches_only_the_catalog_it_names() {
+        let system = system(
+            vec![
+                region(
+                    "aaa.first",
+                    vec![entry("Horn", 1, false, "aaa.first.Signals")],
+                ),
+                region(
+                    "bbb.second",
+                    vec![entry("Horn", 2, false, "bbb.second.Signals")],
+                ),
+            ],
+            vec![component(
+                &[],
+                vec![
+                    requires("bbb.second", "Horn", false),
+                    requires("ccc.third", "Horn", false),
+                ],
+            )],
+        );
+        assert_eq!(
+            component_interfaces(&system)[0].interfaces,
+            vec![used(key("bbb.second", 2, "Horn", false), false, true)]
+        );
+    }
 }

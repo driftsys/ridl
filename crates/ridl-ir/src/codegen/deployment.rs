@@ -88,8 +88,8 @@ fn regions(system: &v2::System) -> Vec<v1::Region> {
 ///
 /// `offers` is the provided keys of the component's interface set
 /// ([`component_interfaces`]): every region interface whose listing service
-/// the component offers, in region order and then interface number order. `maps` is
-/// the component's grant: the catalogs its `requires` lines reach. A
+/// the component offers, in region order and then interface number order.
+/// `maps` is the component's grant: the catalogs its `requires` lines reach. A
 /// placement whose component is not in the closure, or a component with no
 /// grant, contributes an empty list rather than being dropped: the instance is
 /// placed either way, and a plugin that lays out its memory needs the
