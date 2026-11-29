@@ -197,6 +197,22 @@ binds to its raw producer port, because `serve` takes the user's provider
 implementation. A crate shared by several components stays generic over the
 component with a `Provides<I>` or `Requires<I>` bound.
 
+### Refinements made by the plan
+
+The plan (`2026-11-29-component-attach-plan.md`, section "Decisions this plan
+adds to the design") fixes the forms this design leaves open, after a reading of
+the code. Where a sketch above differs, the plan holds:
+
+- the generated items are in the `instances` module tree, not in a new
+  `components` module, because a new top-level module name would refuse existing
+  packages of that name;
+- the binds are provided methods of a `Component` trait in `ridl-rt`, generic
+  over the face type (`let c: cabin::Client<_> = Panel::require(&source)?;`),
+  and the table is `Component::CATALOGS`;
+- the timed bind is an extension trait in the timed crate, with no feature in
+  the generated crate, and has its own plan;
+- `ridl-rt-conformance` is not extended.
+
 ### With the timed producer
 
 The timed producer (`2026-11-26-timed-producer-design.md`, a separate design)
