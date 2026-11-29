@@ -101,22 +101,23 @@ impl Freshness {
     /// past it, and `Unbounded` when `timing` is `None` or carries no `max`.
     /// `min` plays no part. The bound is `max`, except under a strict period
     /// `@Xms`, where it is `2 × X`: a signal published every `X` is still
-    /// fresh after one lost sample, and stale after two. A `stamp` later than `now` gives a negative age,
-    /// which the formula makes `Fresh`. The age subtraction `now − stamp`
-    /// saturates at the ends of the `i64` range instead of overflowing.
+    /// fresh after one lost sample, and stale after two. A `stamp` later than
+    /// `now` gives a negative age, which the formula makes `Fresh`. The age
+    /// subtraction `now − stamp` saturates at the ends of the `i64` range
+    /// instead of overflowing.
     ///
     /// Pass the member's `timing` as the descriptor holds it:
     /// `Freshness::of(&envelope, now, member.timing)`.
     pub fn of(envelope: &Envelope, now: Timestamp, timing: Option<Timing>) -> Freshness {
-        let Some(max) = timing.and_then(|timing| timing.staleness_bound()) else {
+        let Some(bound) = timing.and_then(|timing| timing.staleness_bound()) else {
             return Freshness::Unbounded;
         };
         let age = now.0.saturating_sub(envelope.stamp.0);
-        if age <= max.0 {
+        if age <= bound.0 {
             Freshness::Fresh
         } else {
             Freshness::Stale {
-                by: Duration(age.saturating_sub(max.0)),
+                by: Duration(age.saturating_sub(bound.0)),
             }
         }
     }

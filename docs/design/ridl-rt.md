@@ -385,12 +385,13 @@ pub const fn table_budget<I: Sizes<E>, E: Encoding>() -> u64;
 
 - **Freshness** (ridl §4, §9;
   [frame specification](../specification/frame-specification.md) §8): with
-  `stamp` the envelope's timestamp, `Fresh` while `now − stamp ≤ max`,
-  `Stale { by: now − stamp − max }` past it, `Unbounded` when the member has no
-  timing or its timing has no `max`. The function takes the envelope rather than
-  its timestamp, so a call site cannot transpose the stamp and `now`. A stamp
-  later than `now` is `Fresh`, which follows from the formula; the age
-  subtraction `now − stamp` saturates.
+  `stamp` the envelope's timestamp and `bound` the staleness bound, `Fresh`
+  while `now − stamp ≤ bound`, `Stale { by: now − stamp − bound }` past it,
+  `Unbounded` when the member has no timing or its timing has no `max`. The
+  bound is `max`; under a strict period it is twice the period. The function
+  takes the envelope rather than its timestamp, so a call site cannot transpose
+  the stamp and `now`. A stamp later than `now` is `Fresh`, which follows from
+  the formula; the age subtraction `now − stamp` saturates.
 - **Event loss** (ridl §3.1; frame specification §5.2, §7): the tracker holds
   the last accepted `seq` per channel, keyed on `(InterfaceNo, Ordinal)`,
   because the counter is per channel and per provider instance — a per-interface
