@@ -254,7 +254,7 @@ async fn abort_abandons_held() {
     assert_eq!(port.set(NO, A, &[3]), Err(WriteError::Detached));
 }
 
-/// D-46: a timer that was called but not yet polled counts as started.
+/// A timer that was called but not yet polled counts as started.
 #[tokio::test(flavor = "current_thread")]
 async fn late_poll_is_not_detached() {
     let lb = Loopback::new(CAT);

@@ -238,6 +238,11 @@ fn packages_at_baseline(root: &Path, baseline: &str) -> Result<Vec<&'static str>
             present.push(name);
         }
     }
+    if present.is_empty() {
+        return Err(format!(
+            "the baseline {baseline} holds none of the runtime crates, so the comparison would check nothing"
+        ));
+    }
     Ok(present)
 }
 
@@ -768,6 +773,21 @@ ridl-rt = { version = \"0.8\", features = [\"flatbuffers\"] }\nregex = \"1\"\n";
         git_in(&dir, &["commit", "-q", "-m", "base"]);
         git_in(&dir, &["tag", "base"]);
         assert_eq!(packages_at_baseline(&dir, "base").unwrap(), vec![held]);
+    }
+
+    #[test]
+    fn packages_at_baseline_refuses_a_baseline_with_no_runtime_crate() {
+        let dir = std::env::temp_dir().join(format!("xtask-freeze-{}-nopkgs", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dir = Scratch(dir);
+        std::fs::create_dir_all(&*dir).unwrap();
+        std::fs::write(dir.join("README"), "a").unwrap();
+        git_in(&dir, &["init", "-q", "-b", "main"]);
+        git_in(&dir, &["add", "-A"]);
+        git_in(&dir, &["commit", "-q", "-m", "base"]);
+        git_in(&dir, &["tag", "base"]);
+        let err = packages_at_baseline(&dir, "base").unwrap_err();
+        assert!(err.contains("none of the runtime crates"), "{err}");
     }
 
     #[test]
