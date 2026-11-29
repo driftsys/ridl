@@ -34,7 +34,7 @@ adds:
 | `payload`     | `Payload<E>`, `check`, `Ref`, `View<'a>`, `Encoded`, `EncodeError`, `VerifyError`, `Malformed`, `Violation`, `Rule`, `TranscodeError`, `transcode`                                                                                                                                                                                                             |
 | `sample`      | `Timestamp`, `Duration`, `Envelope`, `Provenance`, `Cause`, `Detection`, `Freshness`, `Sample`, `Occurrence`, `EventSeqTracker`, `Continuity`, `TrackerFull`                                                                                                                                                                                                   |
 | `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule |
-| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                                        |
+| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                          |
 | `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                          |
 | `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                           |
 | `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                          |
@@ -1029,9 +1029,9 @@ Semantics each implementation presents:
   unread — resizes and reads the same item again. `next_claim` never returns
   `Short` (amended 2026-09-28, driftsys/ridl#569).
 
-`ScannableSignals`, `CoherentSignals` and `Wakeable` are extensions: they
-describe mechanisms some runtimes have, not interaction semantics every runtime
-must present, so a runtime may omit any of them.
+`ScannableSignals`, `CoherentSignals`, `SignalWake` and `Wakeable` are
+extensions: they describe mechanisms some runtimes have, not interaction
+semantics every runtime must present, so a runtime may omit any of them.
 
 **`Wakeable` is the extension a face that waits is built on**
 ([ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) decision 13).
@@ -1077,19 +1077,20 @@ none to offer and does not implement the trait;
 for `&P`.** For each port trait `T`, the crate provides
 `impl<P: T + ?Sized> T for &mut P`; for the traits whose methods all take
 `&self`, or that have no methods — `Attached`, `Clock`, `SignalReader`,
-`FixedReader`, `ScannableSignals`, `CoherentSignals`, `Wakeable` and `Encoded` —
-it also provides `impl<P: T + ?Sized> T for &P`. A generated face holds its port
-by value ([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md)
-decision 5), so these impls are what let it be built over a borrow of a handle.
-An owned handle, a `Clone` handle and a wrapper that adds tracing or a test
-double are accepted by the face's trait bounds with or without them, because
-such a type implements the port traits itself rather than borrowing through
-them. The impls are additive, except that the `&P` impl of `Encoded` is recorded
-as a break for a downstream impl that overlaps with it (ADR-0021 decision 11,
-amended 2026-10-12), and need no `alloc`; `Box<P>` is not forwarded, under `std`
-either, although that feature brings `alloc` in: nothing needs a boxed port,
-because a face holds its port by value or by `&mut`, and an impl nothing uses is
-not added (ADR-0021 decision 11, amended 2026-09-26).
+`FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `Wakeable`
+and `Encoded` — it also provides `impl<P: T + ?Sized> T for &P`. A generated
+face holds its port by value
+([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 5),
+so these impls are what let it be built over a borrow of a handle. An owned
+handle, a `Clone` handle and a wrapper that adds tracing or a test double are
+accepted by the face's trait bounds with or without them, because such a type
+implements the port traits itself rather than borrowing through them. The impls
+are additive, except that the `&P` impl of `Encoded` is recorded as a break for
+a downstream impl that overlaps with it (ADR-0021 decision 11, amended
+2026-10-12), and need no `alloc`; `Box<P>` is not forwarded, under `std` either,
+although that feature brings `alloc` in: nothing needs a boxed port, because a
+face holds its port by value or by `&mut`, and an impl nothing uses is not added
+(ADR-0021 decision 11, amended 2026-09-26).
 [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) decision 11
 records them and the reasoning.
 

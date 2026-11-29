@@ -22,14 +22,14 @@
 //! what each handle adds to them, and the split follows the receiver of those
 //! methods, as ADR-0021 decision 12 derives it:
 //!
-//! | Handle            | Port roles beside `Attached`, `Encoded` and `Wakeable`                        | Kinds of key it stores                                         | Threading     |
-//! | ----------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------- |
-//! | [`ReaderHandle`]  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` | none                                                           | `Send + Sync` |
-//! | [`WriterHandle`]  | `SignalWriter`                                                                | none                                                           | `Send`        |
-//! | [`SourceHandle`]  | `EventSource`                                                                 | `Event`, one waker                                             | `Send`        |
-//! | [`SinkHandle`]    | `EventSink`                                                                   | none                                                           | `Send`        |
-//! | [`CallerHandle`]  | `Clock`, `Caller`, `StreamCaller`                                             | `Outcome` and `Stream`, kept with each call; `Slot`, one waker | `Send`        |
-//! | [`HandlerHandle`] | `Handler`, `StreamHandler`                                                    | `Claim`, one waker; `ClaimStream`, kept with each claim's call; one forget waker per claim | `Send`        |
+//! | Handle            | Port roles beside `Attached`, `Encoded` and `Wakeable`                                      | Kinds of key it stores                                                                     | Threading     |
+//! | ----------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------- |
+//! | [`ReaderHandle`]  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` | none                                                                                       | `Send + Sync` |
+//! | [`WriterHandle`]  | `SignalWriter`                                                                              | none                                                                                       | `Send`        |
+//! | [`SourceHandle`]  | `EventSource`                                                                               | `Event`, one waker                                                                         | `Send`        |
+//! | [`SinkHandle`]    | `EventSink`                                                                                 | none                                                                                       | `Send`        |
+//! | [`CallerHandle`]  | `Clock`, `Caller`, `StreamCaller`                                                           | `Outcome` and `Stream`, kept with each call; `Slot`, one waker                             | `Send`        |
+//! | [`HandlerHandle`] | `Handler`, `StreamHandler`                                                                  | `Claim`, one waker; `ClaimStream`, kept with each claim's call; one forget waker per claim | `Send`        |
 //!
 //! A handle stores a waker only under a kind of key one of its roles
 //! observes. For `Event` and `Claim` that is one waker per kind, and a

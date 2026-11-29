@@ -14,11 +14,11 @@
 //!
 //! [`ScannableSignals`], [`CoherentSignals`] and [`SignalWake`] are extensions.
 //! They describe mechanisms some runtimes have, not interaction semantics every
-//! runtime must present, so a runtime may omit them. [`Wakeable`] is an extension too: it
-//! is how a face that waits learns when to read a port again, and a runtime
-//! that serves a generated async client implements it. [`StreamCaller`] and
-//! [`StreamHandler`] are extensions as well: they carry the streams of a call
-//! (ridl §12), and a runtime without streams omits them.
+//! runtime must present, so a runtime may omit them. [`Wakeable`] is an
+//! extension too: it is how a face that waits learns when to read a port again,
+//! and a runtime that serves a generated async client implements it.
+//! [`StreamCaller`] and [`StreamHandler`] are extensions as well: they carry the
+//! streams of a call (ridl §12), and a runtime without streams omits them.
 //!
 //! Each trait below names the generated method it backs, so a reader who
 //! arrived from generated code can find the port under it. The crate-level
@@ -863,7 +863,9 @@ pub trait CoherentSignals: SignalReader {
 /// this trait, and the consumer falls back to polling.
 pub trait SignalWake: SignalReader {
     /// Registers `waker` to be woken once, after the next commit that
-    /// publishes, invalidates or touches a signal of `iface`. The waker is
+    /// sets or invalidates a signal of `iface`, or touches one that already
+    /// has a publication. A touch of a signal with no publication changes
+    /// nothing and wakes nothing. The waker is
     /// dropped after it wakes, so a consumer registers again before it waits
     /// again. A second registration for the same interface before a wake adds
     /// a waker; it does not replace the first.

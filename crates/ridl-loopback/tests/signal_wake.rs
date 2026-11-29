@@ -87,3 +87,26 @@ fn waker_fires_once() {
     rt.commit();
     assert_eq!(woken(&count), 1);
 }
+
+#[test]
+fn dropped_touch_does_not_wake() {
+    let mut rt = Loopback::new(CAT);
+    let (count, waker) = counting();
+    rt.wake_on_publish(NO, &waker);
+    rt.touch(NO, ORD).unwrap();
+    rt.commit();
+    assert_eq!(woken(&count), 0);
+}
+
+#[test]
+fn two_wakers_are_both_woken() {
+    let mut rt = Loopback::new(CAT);
+    let (first, first_waker) = counting();
+    let (second, second_waker) = counting();
+    rt.wake_on_publish(NO, &first_waker);
+    rt.wake_on_publish(NO, &second_waker);
+    rt.set(NO, ORD, &[1]).unwrap();
+    rt.commit();
+    assert_eq!(woken(&first), 1);
+    assert_eq!(woken(&second), 1);
+}
