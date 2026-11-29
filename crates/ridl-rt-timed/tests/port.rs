@@ -430,3 +430,27 @@ fn started_timer_is_not_detached_by_lateness() {
     port.__set_now(1_100 * MS);
     assert_eq!(port.set(NO, A, &[3]), Ok(()));
 }
+
+#[test]
+fn notification_wake_sends_no_early_refresh() {
+    let lb = Loopback::new(CAT);
+    let (mut port, timer) = wrap(&lb);
+    port.set(NO, A, &[1]).unwrap();
+    port.commit(); // the refresh of `a` falls due at 900 ms; early window 100 ms
+    port.__set_now(750 * MS);
+    port.set(NO, B, &[1]).unwrap();
+    port.commit(); // `b` opens a window until 850 ms
+    port.__set_now(820 * MS);
+    port.set(NO, B, &[2]).unwrap();
+    port.commit(); // held: deadline 850 ms
+    timer.__wake(820 * MS);
+    assert_eq!(seq_of(&lb, A), 1, "no deadline is due at 820 ms");
+    assert_eq!(read(&lb, B), Some(vec![1]));
+    timer.__step(850 * MS);
+    assert_eq!(read(&lb, B), Some(vec![2]));
+    assert_eq!(
+        seq_of(&lb, A),
+        2,
+        "the refresh rides the deadline at 850 ms"
+    );
+}

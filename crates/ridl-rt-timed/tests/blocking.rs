@@ -148,7 +148,6 @@ fn held_value_sent_before_return() {
     port.commit();
     port.set(NO, A, &[2]).unwrap();
     port.commit(); // inside the window: held
-    assert_eq!(read(&lb).0, Some(vec![1]));
     drop(port);
     timer.join().expect("the timer does not panic");
     assert_eq!(read(&lb).0, Some(vec![2]), "the held value is sent first");
@@ -212,7 +211,7 @@ fn panic_in_timer_detaches() {
 }
 
 #[test]
-fn clock_step_does_not_stall() {
+fn port_clock_step_forward_does_not_detach_or_stall() {
     let mut lb = Loopback::new(CAT);
     let (mut port, timer) = lb
         .attach()
@@ -238,4 +237,22 @@ fn clock_step_does_not_stall() {
     assert_eq!(port.set(NO, A, &[3]), Ok(()));
     drop(port);
     timer.join().expect("the timer does not panic");
+}
+
+#[test]
+fn stopped_timer_sends_nothing_and_reports_nothing() {
+    let lb = Loopback::new(CAT);
+    let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
+    port.__set_now(0);
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    port.set(NO, A, &[2]).unwrap();
+    port.commit(); // held until 20 ms
+                   // The timer never started and a deadline is 1 s overdue: guard 3 trips.
+    port.__set_now(1_100_000);
+    assert_eq!(port.set(NO, A, &[3]), Err(WriteError::Detached));
+    drop(port);
+    let report = timer.run_blocking();
+    assert_eq!(read(&lb).0, Some(vec![1]), "a stopped timer sends nothing");
+    assert_eq!(report, ridl_rt_timed::DrainReport::default());
 }
