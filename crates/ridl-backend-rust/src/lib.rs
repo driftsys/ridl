@@ -150,9 +150,7 @@ pub fn generate_face_with(
             .iter()
             .copied()
             .enumerate()
-            .filter(|(_, interface)| {
-                !descriptors::is_inline_shape(interface) && face::emits_module(interface)
-            })
+            .filter(|(_, interface)| face::emits_module(interface))
             .map(|(index, _)| index),
     );
     let mut items = package_items(&ctx, &interfaces, encodings, false)?;
@@ -269,7 +267,6 @@ pub(crate) fn generate_pipeline_over(
         .interfaces
         .iter()
         .enumerate()
-        .filter(|(_, interface)| !descriptors::is_inline_shape(interface))
         .map(|(index, interface)| {
             let produced = descriptors::one_interface_items(&ctx, interface);
             (index, interface, produced)
@@ -380,10 +377,7 @@ fn skipped_interface_note(
 ) -> Result<TokenStream, GenerateError> {
     let shape = descriptors::shape_name(ctx.model, interface)?;
     let iface_name = shape.declared();
-    let kind = match shape.kind() {
-        "service" => "Service",
-        _ => "Interface",
-    };
+    let kind = shape.kind_capitalized();
     let name = format_ident!("__RIDL_NO_FACE_{}", ident(iface_name));
     let internal = face::is_internal(interface);
     let headline = if internal {

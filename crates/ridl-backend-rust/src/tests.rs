@@ -6997,6 +6997,7 @@ fn a_skipped_interface_note_without_an_owner_names_no_issue() {
     let interface = v1::Interface {
         identity: Some(v1::interface::Identity::Declared(v1::Spellings {
             declared: "Cabin".to_string(),
+            snake: "cabin".to_string(),
             ..Default::default()
         })),
         ..Default::default()
@@ -7034,6 +7035,7 @@ fn a_face_refused_after_linking_is_an_internal_error() {
     let interface = v1::Interface {
         identity: Some(v1::interface::Identity::Declared(v1::Spellings {
             declared: "Cabin".to_string(),
+            snake: "cabin".to_string(),
             ..Default::default()
         })),
         ..Default::default()
@@ -7075,6 +7077,7 @@ mod skipped_interface_note {
         v1::Interface {
             identity: Some(v1::interface::Identity::Declared(v1::Spellings {
                 declared: "Cabin".to_string(),
+                snake: "cabin".to_string(),
                 ..Default::default()
             })),
             visibility: visibility as i32,

@@ -961,3 +961,59 @@ interface Cabin {
         ],
     );
 }
+
+/// An inline service's member descriptors are claimed like an interface's:
+/// `PanelTemperature` is the member descriptor of `temperature` and also a
+/// declaration.
+#[test]
+fn a_member_descriptor_of_an_inline_service_named_like_a_declaration_is_refused() {
+    let message = refusal(
+        "inline_member",
+        "package probe.inline_member
+
+type PanelTemperature : integer [-40..85]
+
+service Panel {
+  signal temperature : PanelTemperature @10ms
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`PanelTemperature`",
+            "declaration `PanelTemperature`",
+            "member `temperature`",
+            "service `Panel`",
+        ],
+    );
+}
+
+/// The face module of an inline service is claimed by the snake case of its
+/// declared name, in the same namespace as a named interface's.
+#[test]
+fn an_inline_service_and_an_interface_equal_under_snake_case_are_refused() {
+    let message = refusal(
+        "inline_module",
+        "package probe.inline_module
+
+type Level : integer [0..100]
+
+interface HttpServer {
+  signal level : Level @10ms
+}
+
+service HTTPServer {
+  signal level : Level @10ms
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`http_server`",
+            "interface `HttpServer`",
+            "service `HTTPServer`",
+        ],
+    );
+}

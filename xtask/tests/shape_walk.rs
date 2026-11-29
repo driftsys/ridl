@@ -101,8 +101,8 @@ const ALLOWED: &[Allowed] = &[
         why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not of \
               `Package::interfaces`: this backend reads the lowered \
               model, whose list is `Package::shapes()` order and \
-              already holds an inline shape, which this walk skips by its \
-              identity",
+              already holds an inline shape, which this walk handles like a \
+              declared interface",
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/docs.rs",
@@ -110,7 +110,7 @@ const ALLOWED: &[Allowed] = &[
         why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, for \
               the reason the descriptor layer's is: a doc link to an \
               interface resolves against the lowered model's list, and an \
-              inline shape, which has no declared identity, is skipped",
+              inline shape resolves under the service's declared name",
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/face.rs",
@@ -131,8 +131,8 @@ const ALLOWED: &[Allowed] = &[
               for the reason the descriptor layer's is: the pipeline's \
               check that every shape carries its name, the pipeline's \
               per-interface walk, and `generate_face_with` handing every \
-              interface to the claim table, which skips an inline shape as \
-              the descriptor layer does (the encoding alias's collision \
+              interface to the claim table, which claims the names of an \
+              inline shape as it does for a declared interface (the encoding alias's collision \
               check, an earlier second read, was retired with the alias on \
               2026-09-29)",
     },

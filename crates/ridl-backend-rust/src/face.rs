@@ -125,9 +125,8 @@
 //! its future, and `blocking` the `blocking` module.
 
 use crate::descriptors::{
-    descriptor_ident, has_stream, interactions, is_inline_shape, query_param_type,
-    query_reply_type, shape_name, single_param_type, supported_stream_command,
-    supported_stream_query, supported_stream_reply,
+    descriptor_ident, has_stream, interactions, query_param_type, query_reply_type, shape_name,
+    single_param_type, supported_stream_command, supported_stream_query, supported_stream_reply,
 };
 use crate::docs::{self, DocLines, DocParts, Links};
 use crate::{
@@ -154,12 +153,12 @@ use self::futures::futures;
 use self::poll::plumbing;
 use self::serve::serve;
 
-/// The face module for every named interface of the lowered model, in source
+/// The face module for every interface shape of the lowered model, in source
 /// order, with doc links resolved by `links`.
 ///
 /// The model's `interfaces` list is `Package::shapes()` order, and a service's
-/// inline shape is skipped, for the same two reasons the descriptor layer
-/// gives.
+/// inline shape is walked like a named interface, as the descriptor layer
+/// does.
 pub(crate) fn interface_items(
     ctx: &Ctx,
     model: &v1::Model,
@@ -167,9 +166,6 @@ pub(crate) fn interface_items(
 ) -> Result<Vec<TokenStream>, GenerateError> {
     let mut items = Vec::new();
     for interface in &model.interfaces {
-        if is_inline_shape(interface) {
-            continue;
-        }
         if let Some(module) = one_interface(ctx, interface, links)? {
             items.push(module);
         }
@@ -510,8 +506,8 @@ pub(crate) fn one_interface(
     body.extend(blocking);
 
     let module_doc = format!("The generated interaction face of {subject}.");
-    let module_doc =
-        DocLines::new(&DocParts::interface(interface), links).render(Some(&module_doc), &[]);
+    let module_doc = DocLines::new(&docs::shape_doc_parts(ctx.model, interface), links)
+        .render(Some(&module_doc), &[]);
     // The module is named after the interface, and a package named after the
     // same word (`veh.cabin` and `Cabin`) gives `veh::cabin::cabin`, which
     // clippy reads as `module_inception`.

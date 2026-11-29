@@ -604,3 +604,34 @@ struct Reading {
         "{source}"
     );
 }
+
+/// A link to an inline service and to one of its members resolves to the
+/// face module and the client method, as for a named interface.
+#[test]
+fn a_link_to_an_inline_service_member_resolves_to_its_face() {
+    let source = pipeline_source(
+        "inline_links",
+        r#"
+package veh.svc
+
+/// A level, in percent. See [Panel.level] and [Panel].
+type Level: integer [0..100]
+
+/// A cabin panel.
+service Panel {
+  /// The level.
+  signal level : Level @10ms
+  /// Sets the level.
+  command setLevel(level: Level)
+}
+"#,
+    );
+    assert!(
+        source.contains("[Panel.level](crate::veh::svc::panel::Client::level)"),
+        "{source}"
+    );
+    assert!(
+        source.contains("[Panel](crate::veh::svc::panel)"),
+        "{source}"
+    );
+}

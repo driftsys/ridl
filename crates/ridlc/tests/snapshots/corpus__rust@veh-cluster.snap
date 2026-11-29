@@ -8149,3 +8149,718 @@ pub mod fault_log {
         pub use ::ridl_rt::face::Bind;
     }
 }
+/// Descriptor for service `Wheels`: its catalog, number, name and members, as `ridl_rt::contract::Interface`.
+///
+/// Its size table in FlatBuffers is `<Wheels as Sizes<FlatBuffers>>`: the space each member reserves, and the largest buffer a call or an event of this interface needs.
+pub struct Wheels;
+impl ::ridl_rt::contract::Interface for Wheels {
+    const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
+        name: "veh.cluster",
+        hash: ::ridl_rt::contract::CatalogHash([
+            105, 92, 204, 248, 141, 62, 221, 15, 168, 44, 50, 207, 158, 137, 202, 140,
+            237, 33, 217, 101, 130, 85, 176, 142, 92, 201, 235, 111, 239, 207, 124, 179,
+        ]),
+    };
+    const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(7);
+    const PROVISIONAL: ::core::primitive::bool = true;
+    const NAME: &'static ::core::primitive::str = "Wheels";
+    const MEMBERS: &'static [::ridl_rt::contract::Member] = &[
+        ::ridl_rt::contract::Member {
+            ordinal: ::ridl_rt::contract::Ordinal(1),
+            kind: ::ridl_rt::contract::Kind::Signal,
+            name: "ticks",
+            timing: ::core::option::Option::Some(::ridl_rt::contract::Timing {
+                mode: ::ridl_rt::contract::TimingMode::Range,
+                min: ::core::option::Option::Some(::ridl_rt::sample::Duration(100000)),
+                max: ::core::option::Option::Some(::ridl_rt::sample::Duration(1000000)),
+            }),
+            payloads: &[
+                ::ridl_rt::contract::PayloadInfo {
+                    type_name: "FanLevel",
+                },
+            ],
+            streams: &[],
+        },
+        ::ridl_rt::contract::Member {
+            ordinal: ::ridl_rt::contract::Ordinal(4),
+            kind: ::ridl_rt::contract::Kind::Event,
+            name: "slipped",
+            timing: ::core::option::Option::Some(::ridl_rt::contract::Timing {
+                mode: ::ridl_rt::contract::TimingMode::Range,
+                min: ::core::option::Option::Some(::ridl_rt::sample::Duration(50000)),
+                max: ::core::option::Option::Some(::ridl_rt::sample::Duration(500000)),
+            }),
+            payloads: &[
+                ::ridl_rt::contract::PayloadInfo {
+                    type_name: "FilterState",
+                },
+            ],
+            streams: &[],
+        },
+    ];
+}
+impl ::ridl_rt::contract::Sizes<::ridl_rt::encoding::FlatBuffers> for Wheels {
+    const RESERVATIONS: &'static [::core::primitive::u64] = &[
+        <FanLevel as ::ridl_rt::payload::Payload<
+            ::ridl_rt::encoding::FlatBuffers,
+        >>::MAX_SIZE as ::core::primitive::u64,
+        <FilterState as ::ridl_rt::payload::Payload<
+            ::ridl_rt::encoding::FlatBuffers,
+        >>::MAX_SIZE as ::core::primitive::u64,
+    ];
+    const MAX_BUFFER_SIZE: ::core::primitive::usize = 0usize;
+    const EVENT_SOURCE_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <FilterState as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    type ClaimBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::MAX_BUFFER_SIZE];
+    type EventBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+    const CLAIM_BUFFER: Self::ClaimBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::MAX_BUFFER_SIZE];
+    const EVENT_BUFFER: Self::EventBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+}
+#[doc(hidden)]
+pub struct WheelsTicks;
+impl ::ridl_rt::contract::Interaction for WheelsTicks {
+    type Iface = Wheels;
+    const MEMBER: &'static ::ridl_rt::contract::Member = &<Wheels as ::ridl_rt::contract::Interface>::MEMBERS[0];
+    const ROW: ::core::primitive::usize = 0;
+}
+impl ::ridl_rt::contract::Signal for WheelsTicks {
+    type Payload = FanLevel;
+    fn init() -> Self::Payload {
+        <FanLevel as ::core::default::Default>::default()
+    }
+}
+#[doc(hidden)]
+pub struct WheelsSlipped;
+impl ::ridl_rt::contract::Interaction for WheelsSlipped {
+    type Iface = Wheels;
+    const MEMBER: &'static ::ridl_rt::contract::Member = &<Wheels as ::ridl_rt::contract::Interface>::MEMBERS[1];
+    const ROW: ::core::primitive::usize = 1;
+}
+impl ::ridl_rt::contract::Event for WheelsSlipped {
+    type Payload = FilterState;
+}
+/// The same two forms inside a service's inline shape.
+///
+///The generated interaction face of service `Wheels`.
+#[allow(clippy::module_inception)]
+pub mod wheels {
+    #[track_caller]
+    fn check_catalog(found: &::ridl_rt::contract::CatalogRef) {
+        let expected = <super::Wheels as ::ridl_rt::contract::Interface>::CATALOG;
+        if *found != *expected {
+            ::core::panic!(
+                "the face of service `Wheels` was generated from catalog {:?}, but the port is attached to catalog {:?}",
+                expected, found
+            );
+        }
+    }
+    ///Starts delivery of one event of service `Wheels`: one method per event, implemented by `Client` and by `blocking::Client`. A trait rather than inherent methods so that a member of the interface may be named `subscribe<Event>`; `prelude` brings it into scope anonymously.
+    pub trait Subscribe {
+        ///Starts delivery of event `slipped`.
+        fn subscribe_slipped(
+            &mut self,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError>;
+    }
+    ///The consumer face of service `Wheels`, generic over exactly the ports the interface's interactions need. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `next_event` is `ridl_rt::face::Events`'s and `subscribe_<event>` is this module's `Subscribe`'s, all in scope through `prelude`.
+    pub struct Client<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+    > {
+        port: P,
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+    > Client<P>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        ///Reads signal `ticks` and returns its value with the provenance, the freshness and the envelope the runtime resolved. Before the first publication, and when the channel is invalidated with no prior publication, there is no payload to check and the value is the channel's init value, under `Provenance::Init` or `Provenance::Invalid(Cause::Declared)` respectively (ridl §4.4, §4.5). A payload that fails its check is reported as `Provenance::Invalid` with the detection; the runtime keeps the last good value, or the init value when there is none (`SignalReader::check_with`).
+        ///
+        /// # Rules
+        ///
+        /// - interval 100000 ..= 1000000 us
+        pub fn ticks(
+            &self,
+        ) -> ::core::result::Result<
+            ::ridl_rt::sample::Sample<super::FanLevel>,
+            ::ridl_rt::port::ReadError,
+        > {
+            let mut __buf = <super::FanLevel as ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >>::BUFFER;
+            let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+                &mut __buf,
+            );
+            let raw = self
+                .port
+                .read(
+                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+                    ::ridl_rt::contract::Ordinal(1u32),
+                    buf,
+                )?;
+            let (value, provenance) = match raw.provenance {
+                ::ridl_rt::sample::Provenance::Init
+                | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
+                    (
+                        <super::WheelsTicks as ::ridl_rt::contract::Signal>::init(),
+                        raw.provenance,
+                    )
+                }
+                _ => {
+                    match ::ridl_rt::payload::Ref::<
+                        super::FanLevel,
+                        P::Encoding,
+                    >::verify(&buf[..raw.len]) {
+                        Ok(checked) => (checked.decode(), raw.provenance),
+                        Err(error) => {
+                            (
+                                <super::WheelsTicks as ::ridl_rt::contract::Signal>::init(),
+                                ::ridl_rt::sample::Provenance::Invalid(
+                                    ::ridl_rt::sample::Cause::Detected(
+                                        match error {
+                                            ::ridl_rt::payload::VerifyError::Contract(violation) => {
+                                                ::ridl_rt::sample::Detection::InvalidValue(violation)
+                                            }
+                                            _ => ::ridl_rt::sample::Detection::Corrupt,
+                                        },
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                }
+            };
+            Ok(::ridl_rt::sample::Sample {
+                value,
+                provenance,
+                freshness: raw.freshness,
+                envelope: raw.envelope,
+            })
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Bind for Client<P>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Port = P;
+        /// Binds the face to a port. The port is held by value: pass a handle, or a `&mut` borrow of one.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before the port is stored. A program that must not panic makes the same comparison first, `port.catalog() == <Wheels as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Wheels` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        fn new(port: P) -> Self {
+            check_catalog(::ridl_rt::port::Attached::catalog(&port));
+            ::ridl_rt::port::SignalReader::check_with(
+                &port,
+                <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::FanLevel, P::Encoding>,
+            );
+            Client { port }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Events for Client<P>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Next<'a> = NextEvent<'a, P> where Self: 'a;
+        /// Takes the next occurrence of any subscribed event of service `Wheels`, routed to its variant by ordinal, as a future: it resolves when an occurrence is waiting and is `Pending` while none is. One method serves every event, because the payload type is not known until the occurrence's ordinal is read. The future holds this client's port until it is dropped.
+        ///
+        /// The interface number is checked before the ordinal, for the reason `serve` checks it: a port is attached to a whole catalog, ordinals restart at 1 in each interface, and an occurrence of a sibling interface at the same ordinal would otherwise be decoded as this interface's payload. Such an occurrence is reported as `Contract::UnknownInteraction`; `EventSource::next` has already consumed it, so this face cannot hand it back to the interface it belongs to. Subscribe on a port this interface owns.
+        fn next_event(&mut self) -> NextEvent<'_, P> {
+            NextEvent { port: &mut self.port }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+    > Subscribe for Client<P>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        ///Starts delivery of event `slipped`.
+        ///
+        /// # Rules
+        ///
+        /// - interval 50000 ..= 500000 us
+        fn subscribe_slipped(
+            &mut self,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError> {
+            self.port
+                .subscribe(
+                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+                    &[::ridl_rt::contract::Ordinal(4u32)],
+                )
+        }
+    }
+    ///One occurrence of an event of service `Wheels`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Event {
+        ///An occurrence of event `slipped`.
+        Slipped(::ridl_rt::sample::Occurrence<super::FilterState>),
+    }
+    ///The future of `ridl_rt::face::Events::next_event` on the `Client` of service `Wheels`. Each poll registers its interest in the interface's events, reads the queue once, and returns: an occurrence resolves it, and a read failure resolves it with that failure. It can be polled again after it resolved, for the next occurrence.
+    #[must_use = "an occurrence is taken only when the future is polled"]
+    pub struct NextEvent<
+        'a,
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
+            + ::ridl_rt::port::Wakeable,
+    > {
+        port: &'a mut P,
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
+            + ::ridl_rt::port::Wakeable,
+    > ::core::future::Future for NextEvent<'_, P>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Output = ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            cx: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            let this = self.get_mut();
+            this.port
+                .wake_on(
+                    ::ridl_rt::port::Interest::Event(
+                        <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+                    ),
+                    cx.waker(),
+                );
+            match poll_next_event(&mut *this.port) {
+                Ok(Some(event)) => ::core::task::Poll::Ready(Ok(event)),
+                Ok(None) => ::core::task::Poll::Pending,
+                Err(error) => ::core::task::Poll::Ready(Err(error)),
+            }
+        }
+    }
+    pub(crate) fn poll_next_event<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource,
+    >(
+        port: &mut P,
+    ) -> ::core::result::Result<
+        ::core::option::Option<Event>,
+        ::ridl_rt::port::ReadError,
+    >
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        let mut __buf = <super::Wheels as ::ridl_rt::contract::Sizes<
+            P::Encoding,
+        >>::EVENT_BUFFER;
+        let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+            &mut __buf,
+        );
+        let Some(occurrence) = port.next(buf)? else {
+            return Ok(None);
+        };
+        if occurrence.iface != <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER
+        {
+            return Err(
+                ::ridl_rt::port::ReadError::Contract(
+                    ::ridl_rt::error::Contract::UnknownInteraction,
+                ),
+            );
+        }
+        match occurrence.ord {
+            ::ridl_rt::contract::Ordinal(4u32) => {
+                Ok(
+                    Some(
+                        Event::Slipped(::ridl_rt::sample::Occurrence {
+                            payload: match ::ridl_rt::payload::Ref::<
+                                super::FilterState,
+                                P::Encoding,
+                            >::verify(&buf[..occurrence.len]) {
+                                Ok(checked) => Ok(checked.decode()),
+                                Err(
+                                    ::ridl_rt::payload::VerifyError::Contract(violation),
+                                ) => {
+                                    Err(::ridl_rt::sample::Detection::InvalidValue(violation))
+                                }
+                                Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
+                            },
+                            envelope: occurrence.envelope,
+                        }),
+                    ),
+                )
+            }
+            _ => {
+                Err(
+                    ::ridl_rt::port::ReadError::Contract(
+                        ::ridl_rt::error::Contract::UnknownInteraction,
+                    ),
+                )
+            }
+        }
+    }
+    ///Stages the invalid state of one signal of service `Wheels`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
+    pub trait Invalidate {
+        ///Stages the invalid state for signal `ticks`, with `Cause::Declared`. It is published by `commit`.
+        fn invalidate_ticks(
+            &mut self,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError>;
+    }
+    ///The provider face of service `Wheels`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this module's `Invalidate`'s, all in scope through `prelude`.
+    pub struct Publisher<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > {
+        port: W,
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > Publisher<W>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        ///Stages a new value for signal `ticks`. It is published by `commit`.
+        ///
+        /// # Rules
+        ///
+        /// - interval 100000 ..= 1000000 us
+        pub fn ticks(
+            &mut self,
+            value: super::FanLevel,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
+            let mut __buf = <super::FanLevel as ::ridl_rt::payload::Payload<
+                W::Encoding,
+            >>::BUFFER;
+            let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+                &mut __buf,
+            );
+            let bytes = match ::ridl_rt::payload::Ref::<
+                super::FanLevel,
+                W::Encoding,
+            >::encode(&value, buf) {
+                Ok(encoded) => encoded.bytes(),
+                Err(::ridl_rt::payload::EncodeError::Contract(__violation)) => {
+                    return ::core::result::Result::Err(
+                        ::ridl_rt::port::WriteError::Contract(
+                            ::ridl_rt::error::Contract::InvalidValue(__violation),
+                        ),
+                    );
+                }
+                Err(::ridl_rt::payload::EncodeError::Capacity { needed, available }) => {
+                    unreachable!(
+                        "encoding `FanLevel` needs {} bytes and the payload buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                        needed, available
+                    )
+                }
+                Err(_) => unreachable!("encoding `FanLevel` failed"),
+            };
+            self.port
+                .set(
+                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+                    ::ridl_rt::contract::Ordinal(1u32),
+                    bytes,
+                )
+        }
+        ///Raises one occurrence of event `slipped`.
+        ///
+        /// # Rules
+        ///
+        /// - interval 50000 ..= 500000 us
+        pub fn slipped(
+            &mut self,
+            value: super::FilterState,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::RaiseError> {
+            let mut __buf = <super::FilterState as ::ridl_rt::payload::Payload<
+                W::Encoding,
+            >>::BUFFER;
+            let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+                &mut __buf,
+            );
+            let bytes = match ::ridl_rt::payload::Ref::<
+                super::FilterState,
+                W::Encoding,
+            >::encode(&value, buf) {
+                Ok(encoded) => encoded.bytes(),
+                Err(::ridl_rt::payload::EncodeError::Contract(__violation)) => {
+                    return ::core::result::Result::Err(
+                        ::ridl_rt::port::RaiseError::Contract(
+                            ::ridl_rt::error::Contract::InvalidValue(__violation),
+                        ),
+                    );
+                }
+                Err(::ridl_rt::payload::EncodeError::Capacity { needed, available }) => {
+                    unreachable!(
+                        "encoding `FilterState` needs {} bytes and the payload buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                        needed, available
+                    )
+                }
+                Err(_) => unreachable!("encoding `FilterState` failed"),
+            };
+            self.port
+                .raise(
+                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+                    ::ridl_rt::contract::Ordinal(4u32),
+                    bytes,
+                    ::core::option::Option::None,
+                )
+        }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Bind for Publisher<W>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Port = W;
+        /// Binds the face to a port. The port is held by value: pass a handle, or a `&mut` borrow of one.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before the port is stored. A program that must not panic makes the same comparison first, `port.catalog() == <Wheels as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Wheels` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        fn new(port: W) -> Self {
+            check_catalog(::ridl_rt::port::Attached::catalog(&port));
+            Publisher { port }
+        }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Publish for Publisher<W>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        /// Publishes every staged signal change.
+        fn commit(&mut self) {
+            self.port.commit()
+        }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > Invalidate for Publisher<W>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        fn invalidate_ticks(
+            &mut self,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
+            self.port
+                .invalidate(
+                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+                    ::ridl_rt::contract::Ordinal(1u32),
+                )
+        }
+    }
+    ///The traits a consumer of service `Wheels`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `subscribe_<event>`, `commit`, `invalidate_<signal>`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
+    pub mod prelude {
+        pub use ::ridl_rt::face::Bind;
+        pub use ::ridl_rt::face::Events;
+        pub use super::Subscribe as _;
+        pub use ::ridl_rt::face::Publish;
+        pub use super::Invalidate as _;
+        #[cfg(feature = "std")]
+        pub use ::ridl_rt::face::Timeout;
+    }
+    ///The blocking face of service `Wheels`, under the crate's `std` feature: `Client`, and `serve` when the interface declares a command or a query, as `ridl_rt::task::block_on` over the async face's futures, each bounded by a timeout. What a call does is the future's; this module adds the thread's wait and the timeout.
+    #[cfg(feature = "std")]
+    pub mod blocking {
+        fn __deadline_after(
+            timeout: ::core::option::Option<::std::time::Duration>,
+        ) -> ::core::option::Option<::std::time::Instant> {
+            timeout.and_then(|timeout| ::std::time::Instant::now().checked_add(timeout))
+        }
+        ///The blocking consumer face of service `Wheels`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The member's `max` is measured by the future on the port's clock, and read only when the port wakes the call: a runtime that measures the bound and wakes the waiter when it passes ends the call at `max`; one that does not, `ridl-loopback` among them, leaves an unserved call waiting until this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or at `max` on a runtime that wakes at it. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, `next_event` is `ridl_rt::face::Events`'s and `subscribe_<event>` is the parent module's `Subscribe`'s, all in scope through the parent module's `prelude`.
+        pub struct Client<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+        > {
+            inner: super::Client<P>,
+            timeout: ::core::option::Option<::std::time::Duration>,
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+        > Client<P>
+        where
+            super::super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            ///Reads signal `ticks`, as `Client::ticks` does: a read never waits.
+            ///
+            /// # Rules
+            ///
+            /// - interval 100000 ..= 1000000 us
+            pub fn ticks(
+                &self,
+            ) -> ::core::result::Result<
+                ::ridl_rt::sample::Sample<super::super::FanLevel>,
+                ::ridl_rt::port::ReadError,
+            > {
+                self.inner.ticks()
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Bind for Client<P>
+        where
+            super::super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Port = P;
+            /// Binds the face to a port, with no timeout. The port is held by value: pass a handle, or a `&mut` borrow of one.
+            ///
+            /// # Panics
+            ///
+            /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, by `super::Client`'s `new`. A program that must not panic makes the same comparison first, `port.catalog() == <Wheels as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Wheels` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+            #[track_caller]
+            fn new(port: P) -> Self {
+                Client {
+                    inner: <super::Client<P> as ::ridl_rt::face::Bind>::new(port),
+                    timeout: None,
+                }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Timeout for Client<P>
+        where
+            super::super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            /// Sets the timeout every waiting method of this client is
+            /// bounded by, and returns the client. A timeout shorter than a
+            /// member's `max` is accepted, and ends the call first; a longer
+            /// one ends an unserved call at `max` only on a runtime that
+            /// wakes the call when its bound passes.
+            fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
+                self.timeout = Some(timeout);
+                self
+            }
+            /// Sets or clears the timeout every waiting method of this
+            /// client is bounded by.
+            fn set_timeout(
+                &mut self,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) {
+                self.timeout = timeout;
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Events for Client<P>
+        where
+            super::super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Next<'a> = ::core::result::Result<
+                ::core::option::Option<super::Event>,
+                ::ridl_rt::port::ReadError,
+            >
+            where
+                Self: 'a;
+            ///Waits for the next occurrence of any subscribed event of service `Wheels` and returns it, routed to its variant by ordinal, or `Ok(None)` when this client's timeout passes first. With no timeout it returns only with an occurrence or a read failure. It is `block_on` over the async client's `ridl_rt::face::Events::next_event`.
+            fn next_event(
+                &mut self,
+            ) -> ::core::result::Result<
+                ::core::option::Option<super::Event>,
+                ::ridl_rt::port::ReadError,
+            > {
+                let __deadline = __deadline_after(self.timeout);
+                let mut __next = ::ridl_rt::face::Events::next_event(&mut self.inner);
+                match ::ridl_rt::task::block_on(&mut __next, __deadline) {
+                    Some(Ok(event)) => Ok(Some(event)),
+                    Some(Err(error)) => Err(error),
+                    None => Ok(None),
+                }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+        > super::Subscribe for Client<P>
+        where
+            super::super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            ///Starts delivery of event `slipped`, as the async client's `Subscribe::subscribe_slipped` does.
+            ///
+            /// # Rules
+            ///
+            /// - interval 50000 ..= 500000 us
+            fn subscribe_slipped(
+                &mut self,
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError> {
+                super::Subscribe::subscribe_slipped(&mut self.inner)
+            }
+        }
+    }
+}
+/// Service `HvacCabin` carries no generated interaction face.
+///
+/// The emitter refused it: cannot translate contract clause `t >= -10.0`: the subject's scalar is declared in another package that was not given to the backend
+///
+/// A contract clause outside what the narrow translator accepts — `<subject> <comparison> <numeric literal>`, conjoined with `&&`. Write each `require` and `ensure` clause in that form to get a face. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
+///
+/// Its descriptors are absent for the reason above: the refusal is
+/// raised by the descriptor emitter, which the face is built on. The
+/// rest of this package — its domain types, its codec, and every
+/// other interface — is unaffected, which is why the build succeeded
+/// (interaction-face design rule 2).
+#[allow(dead_code, non_upper_case_globals)]
+const __RIDL_NO_FACE_HvacCabin: () = ();

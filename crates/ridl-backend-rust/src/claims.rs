@@ -31,7 +31,7 @@
 //! refused with both sources named rather than by the FlatBuffers projection,
 //! whose message named neither (X-11).
 
-use crate::descriptors::{self, interactions, is_inline_shape, shape_name};
+use crate::descriptors::{self, interactions, shape_name};
 use crate::face::{self, CALL_SUFFIXES, STREAM_SUFFIX};
 use crate::{
     Ctx, GenerateError, WireEncoding, camel_of, declared, ident, snake_of, tuple_collision,
@@ -210,9 +210,6 @@ pub(crate) fn check(ctx: &Ctx, interfaces: &[&v1::Interface]) -> Result<(), Gene
     }
 
     for interface in interfaces {
-        if is_inline_shape(interface) {
-            continue;
-        }
         let shape = shape_name(ctx.model, interface)?;
         let iface = ident(shape.declared());
         let subject = shape.subject();

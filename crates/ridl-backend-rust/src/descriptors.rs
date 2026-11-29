@@ -2,7 +2,8 @@
 //! (`docs/design/interaction-face.md`; the approved design is
 //! `docs/archive/2026-09-16-interaction-face-v0-design.md` §6).
 //!
-//! For each named interface in a package this module emits, over the
+//! For each interface shape in a package, a declared interface or the inline
+//! shape of a service, this module emits, over the
 //! `ridl-rt` runtime crate named by its absolute path (`::ridl_rt::…`):
 //!
 //! - one unit struct per interface with an [`Interface`](::ridl_rt) impl
@@ -42,20 +43,16 @@ use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 use ridl_ir::codegen::v1;
 
-/// The descriptor and face items for every named interface of the lowered
-/// model, in source order.
+/// The descriptor items for every interface shape of the lowered model, in
+/// source order.
 ///
 /// The model's `interfaces` list is `Package::shapes()` order, so an interface
 /// enumerated here is never accidentally the incomplete `Package::interfaces`
-/// field (the shape-walk guard). A service's inline shape is skipped: its
-/// identity name is the global service name, which is not a single Rust
-/// identifier, and descriptors for an inline shape are not emitted.
+/// field (the shape-walk guard). A service's inline shape is walked like a
+/// named interface and is named by the service's declared name.
 pub(crate) fn interface_items(ctx: &Ctx) -> Result<Vec<TokenStream>, GenerateError> {
     let mut items = Vec::new();
     for interface in &ctx.model.interfaces {
-        if is_inline_shape(interface) {
-            continue;
-        }
         one_interface(ctx, interface, &mut items)?;
     }
     Ok(items)
@@ -81,6 +78,11 @@ impl ShapeName<'_> {
     /// The word a generated doc uses for the shape: `interface` or `service`.
     pub(crate) fn kind(&self) -> &'static str {
         if self.service { "service" } else { "interface" }
+    }
+
+    /// The kind word at the start of a sentence: `Interface` or `Service`.
+    pub(crate) fn kind_capitalized(&self) -> &'static str {
+        if self.service { "Service" } else { "Interface" }
     }
 
     /// The kind and the declared name, as a generated doc writes them:
@@ -119,20 +121,17 @@ pub(crate) fn shape_name<'m>(
         None => return Err(malformed("an interface has no identity".to_string())),
     };
     match spellings {
-        Some(spellings) if !spellings.declared.is_empty() => Ok(ShapeName { spellings, service }),
-        _ => Err(malformed(
+        Some(spellings) if spellings.declared.is_empty() => Err(malformed(
+            "an interface shape has no `declared` spelling".to_string(),
+        )),
+        Some(spellings) if spellings.snake.is_empty() => Err(malformed(
+            "an interface shape has no `snake` spelling".to_string(),
+        )),
+        Some(spellings) => Ok(ShapeName { spellings, service }),
+        None => Err(malformed(
             "an interface shape has no `declared` spelling".to_string(),
         )),
     }
-}
-
-/// Whether `interface` is the inline shape of a service: the skip condition
-/// of the descriptor and face walks, which do not emit one.
-pub(crate) fn is_inline_shape(interface: &v1::Interface) -> bool {
-    !matches!(
-        interface.identity.as_ref(),
-        Some(v1::interface::Identity::Declared(_))
-    )
 }
 
 /// The live interactions of one interface, in slot order. A reserved
@@ -1229,6 +1228,11 @@ mod tests {
                 &service_model(Some(spellings("", ""))),
                 inline_shape(Some(0)),
                 "declared",
+            ),
+            (
+                &service_model(Some(spellings("HvacCabin", ""))),
+                inline_shape(Some(0)),
+                "snake",
             ),
         ];
         for (model, interface, quoted) in cases {

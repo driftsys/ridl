@@ -2676,3 +2676,16 @@ impl ::ridl_rt::payload::Payload<::ridl_rt::encoding::FlatBuffers> for DoorFault
 
 
 // ===== package fleet.vehicle =====
+/// Service `Mirrors` carries no generated interaction face.
+///
+/// The emitter refused it: cannot translate contract clause `door <= 7`: the subject's scalar is declared in another package that was not given to the backend
+///
+/// A contract clause outside what the narrow translator accepts — `<subject> <comparison> <numeric literal>`, conjoined with `&&`. Write each `require` and `ensure` clause in that form to get a face. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
+///
+/// Its descriptors are absent for the reason above: the refusal is
+/// raised by the descriptor emitter, which the face is built on. The
+/// rest of this package — its domain types, its codec, and every
+/// other interface — is unaffected, which is why the build succeeded
+/// (interaction-face design rule 2).
+#[allow(dead_code, non_upper_case_globals)]
+const __RIDL_NO_FACE_Mirrors: () = ();
