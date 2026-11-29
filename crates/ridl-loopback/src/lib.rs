@@ -70,7 +70,9 @@
 //! The raw `Loopback` holds no catalog descriptor. With `node`, `Node` reads
 //! deployment grants and returns restricted attachments; a debug listener
 //! attachment returns `WriteError::NotOwner`, `RaiseError::NotOwner` and
-//! `ServeError::NotOwner`. The raw loopback has no member table, and no ordinal
+//! `ServeError::NotOwner`. `Node` offers no timing registration yet, so a
+//! `Node` store reports `Freshness::Unbounded` (driftsys/ridl#1489). The raw
+//! loopback has no member table, and no ordinal
 //! it can call unknown, no member it can call unowned, and no timing
 //! annotation it can measure a call's remaining time against. It measures a
 //! signal's freshness only against a timing that [`Loopback::register`]
@@ -450,6 +452,9 @@ impl<E: Encoding> Loopback<E> {
     /// with no timing keeps no entry. A channel that nothing has published
     /// yet has no stamp to measure, so it reads as `Unbounded` whatever its
     /// timing is.
+    ///
+    /// It takes `&self` because the store is shared: registering through one
+    /// attached aggregate affects every aggregate on that store.
     pub fn register<I: ridl_rt::contract::Interface>(&self) {
         let mut store = lock(&self.shared);
         for member in I::MEMBERS {
