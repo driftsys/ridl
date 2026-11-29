@@ -126,7 +126,8 @@ pub fn generate(package: &v2::Package) -> Result<Generated, GenerateError> {
 ///
 /// Total for the same reason [`generate`] is: it returns [`GenerateError`]
 /// rather than panicking, and additionally refuses a contract clause outside
-/// the accepted form and a call the one-parameter restriction cannot represent.
+/// the accepted form and a call the one-parameter restriction cannot represent,
+/// in a declared interface or in a service's inline shape alike.
 pub fn generate_face_with(
     package: &v2::Package,
     encodings: &[WireEncoding],
@@ -255,7 +256,9 @@ pub(crate) fn generate_pipeline_over(
     // A malformed catalog hash refuses the whole model here; inside the
     // per-interface walk below it would only skip each interface.
     descriptors::catalog_hash(&ctx)?;
-    // Likewise a model that does not carry the name of an interface shape.
+    // A model that does not carry the name of an interface shape is refused
+    // here too, before any interface is built. The walk below would refuse it
+    // as well, because the skip note reads the name through the same function.
     for interface in &model.interfaces {
         descriptors::shape_name(model, interface)?;
     }

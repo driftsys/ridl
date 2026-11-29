@@ -407,9 +407,20 @@ fn each_interaction_descriptor_has_its_row() {
         .collect();
     assert_eq!(
         descriptors.len(),
-        20,
-        "the fixture's twenty interactions have a descriptor each: {descriptors:?}"
+        24,
+        "the fixture's twenty-four interactions have a descriptor each: {descriptors:?}"
     );
+    for name in [
+        "PanelLevel",
+        "PanelTripped",
+        "PanelSetLevel",
+        "PanelAverage",
+    ] {
+        assert!(
+            descriptors.contains(&name),
+            "the inline service Panel has the member descriptor {name}: {descriptors:?}"
+        );
+    }
 
     let checks: String = descriptors
         .iter()
@@ -431,7 +442,7 @@ fn each_interaction_descriptor_has_its_row() {
 fn the_fixture_compiles_clean() {
     let package = ir::compile_fixture("interaction_face.ridl");
     assert_eq!(package.name, "face.demo");
-    assert_eq!(package.shapes().count(), 8);
+    assert_eq!(package.shapes().count(), 9);
 }
 
 #[test]
@@ -1778,9 +1789,17 @@ service Panel {
     let module = source
         .find("pub mod panel")
         .expect("the face module is emitted");
+    let doc_lines: Vec<&str> = source[..module]
+        .lines()
+        .rev()
+        .map(str::trim)
+        .skip_while(|line| line.starts_with("#["))
+        .take_while(|line| line.starts_with("///"))
+        .collect();
     assert!(
-        source[..module].contains("A cabin panel."),
-        "the module doc carries the service's documentation:\n{source}"
+        doc_lines.iter().any(|line| line.contains("A cabin panel.")),
+        "the doc lines directly before the module carry the service's documentation: \
+         {doc_lines:?}\n{source}"
     );
 }
 

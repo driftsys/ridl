@@ -8414,9 +8414,11 @@ fn a_constant_of_a_package_not_given_is_not_typed_by_another_foreign_declaration
     assert!(!source.contains("const LIMIT"), "got:\n{source}");
 }
 
-/// A model whose inline service shape does not carry its name is refused
-/// before the per-interface walk, where the same error would be turned into
-/// a skip note.
+/// A model whose inline service shape does not carry its name is refused with
+/// the malformed-model error, not turned into a skip note. The refusal is
+/// the same whether the check before the per-interface walk raises it or the
+/// walk does: `skipped_interface_note` reads the name through `shape_name`
+/// too, so the error propagates from there.
 #[test]
 fn a_service_without_declared_spellings_refuses_the_pipeline() {
     let package = v2::Package {
@@ -8438,5 +8440,9 @@ fn a_service_without_declared_spellings_refuses_the_pipeline() {
     model.services[0].declared = None;
     let err = super::generate_pipeline_over(&model, &[super::WireEncoding::FlatBuffers], false)
         .expect_err("a service with no declared spellings must refuse the model");
-    assert!(err.message.contains("declared"), "got: {}", err.message);
+    assert_eq!(
+        err.message, "malformed codegen model: an interface shape has no `declared` spelling",
+        "got: {}",
+        err.message
+    );
 }

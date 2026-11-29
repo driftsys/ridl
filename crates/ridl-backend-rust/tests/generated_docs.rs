@@ -635,3 +635,89 @@ service Panel {
         "{source}"
     );
 }
+
+/// The face module doc of an inline service carries the service's doc link,
+/// its `@see` section and its `@since` line, as a named interface's module
+/// doc does.
+#[test]
+fn an_inline_service_module_doc_carries_its_links_see_and_since() {
+    let source = pipeline_source(
+        "inline_doc_parts",
+        r#"
+package veh.svc
+
+/// A level, in percent.
+type Level: integer [0..100]
+
+/// A cabin panel that reports [Panel.level].
+/// @see Level
+/// @since 1.2
+service Panel {
+  signal level : Level @10ms
+  command setLevel(level: Level)
+}
+"#,
+    );
+    let module = source
+        .find("pub mod panel")
+        .expect("the face module is emitted");
+    let doc: Vec<String> = source[..module]
+        .lines()
+        .rev()
+        .map(str::trim)
+        .skip_while(|line| line.starts_with("#["))
+        .take_while(|line| line.starts_with("///"))
+        .map(|line| line.trim_start_matches("///").trim().to_string())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    assert!(
+        doc.contains(
+            &"A cabin panel that reports [Panel.level](crate::veh::svc::panel::Client::level)."
+                .to_string()
+        ),
+        "the doc link: {doc:#?}"
+    );
+    assert!(
+        doc.contains(&"# See also".to_string()) && doc.contains(&"- [Level]".to_string()),
+        "the `@see` section: {doc:#?}"
+    );
+    assert!(
+        doc.contains(&"Available since 1.2.".to_string()),
+        "the `@since` line: {doc:#?}"
+    );
+}
+
+/// `generate_face_with` counts an inline service's shape among the faced
+/// interfaces, so a link to one of its members resolves to the face.
+#[test]
+fn generate_face_with_resolves_a_link_to_an_inline_service_member() {
+    let output = ridlc::compile(
+        "inline_face_links.ridl",
+        r#"
+package veh.svc
+
+/// A level, in percent. See [Panel.level].
+type Level: integer [0..100]
+
+/// A cabin panel.
+service Panel {
+  /// The level.
+  signal level : Level @10ms
+  /// Sets the level.
+  command setLevel(level: Level)
+}
+"#,
+    );
+    let source = ridl_backend_rust::generate_face_with(
+        &output.package,
+        &[ridl_backend_rust::WireEncoding::FlatBuffers],
+    )
+    .expect("the face generates")
+    .rust_source;
+    assert!(
+        source.contains("[Panel.level](crate::veh::svc::panel::Client::level)"),
+        "{source}"
+    );
+}

@@ -1697,6 +1697,8 @@ impl<'a> Lowering<'a> {
                     })
                     .flatten();
                 let name = dotted_name(&service.name);
+                // A service name is a dotted path with at least one segment,
+                // so the last segment is always present for a valid package.
                 let declared = name.segments.last().map(|last| spellings(last));
                 v1::Service {
                     name: Some(name),

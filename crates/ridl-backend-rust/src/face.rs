@@ -2,8 +2,9 @@
 //! (`docs/design/interaction-face.md`; the approved design is
 //! `docs/archive/2026-09-16-interaction-face-v0-design.md` §6).
 //!
-//! For each named interface this module emits one `pub mod`, named after the
-//! interface, holding what the design note's §8 calls the face, as the async
+//! For each interface shape, a declared interface or the inline shape of a
+//! service, this module emits one `pub mod`, named after the interface or, for
+//! an inline shape, after the service's declared name, holding what the design note's §8 calls the face, as the async
 //! face reshaped it (`docs/archive/2026-09-25-async-face-design.md`, notes
 //! F-2 to F-7, F-10 and F-11):
 //!
