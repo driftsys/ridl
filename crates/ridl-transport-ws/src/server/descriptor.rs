@@ -4,7 +4,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use ridl_descriptor::{verify, Kind as DescriptorKind, VerifyError};
+use ridl_descriptor::{verify, Kind as DescriptorKind, TimingMode, VerifyError};
 use ridl_rt::contract::{CatalogHash, InterfaceNo, Kind, Ordinal};
 
 use super::members::MemberTable;
@@ -149,7 +149,12 @@ impl MemberTable {
                     });
                 }
                 let ord = Ordinal(ordinal);
-                let max_us = match member.timing().map_err(invalid)? {
+                let timing = member.timing().map_err(invalid)?;
+                let strict = match &timing {
+                    Some(timing) => timing.mode().map_err(invalid)? == TimingMode::StrictPeriodic,
+                    None => false,
+                };
+                let max_us = match timing {
                     Some(timing) => timing.max_us().map_err(invalid)?,
                     None => None,
                 };
@@ -164,6 +169,9 @@ impl MemberTable {
                     None => None,
                 };
                 table.insert(iface, ord, kind(member.kind().map_err(invalid)?), max);
+                if strict {
+                    table.set_strict_period(iface, ord);
+                }
                 if let Some(limit) = member.limit().map_err(invalid)? {
                     table.set_limit(iface, ord, limit);
                 }

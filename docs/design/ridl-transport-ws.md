@@ -1513,7 +1513,8 @@ result:
   `Invalid(Detected(Corrupt))` before any verification (ADR-0030 decisions 15
   and 19), and the last good value stays. Any other live payload is `Live` and
   becomes the last good value. Freshness is computed against the local clock and
-  the member's bound from the remote stamp.
+  the member's staleness bound from the remote stamp: the `max` of its timing,
+  or twice the `max` under a strict period (`MemberTable::staleness_bound`).
 - **Events.** A gap in the `seq` is counted and delivered with the next
   occurrence, and recorded as `Note::EventGap`. An occurrence older than the
   member's bound is not delivered, and its gap is still recorded, because the
