@@ -188,6 +188,12 @@ member, which is additive, and a plugin renders `Rule.text` for a member it does
 not know. What each field holds is in
 [the book's chapter](../book/codegen-plugins.md#the-documentation-fields).
 
+`Service.declared` (field 12) holds the spellings of the service's declared
+name, for the inline form and the named form. The `Interface.identity` of an
+inline shape stays the global name of the service, so a plugin reaches the
+spellings of the declared name through `Interface.inline_of_service`, the index
+of the `Service` in `Model.services`.
+
 **The path rule** every host applies before it writes a file
 (`ridl_ir::codegen::check_path`): `/`-separated components, none empty, none `.`
 or `..`, no leading `/`, no drive letter, no backslash, no NUL. A response with

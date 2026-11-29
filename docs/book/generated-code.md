@@ -129,6 +129,14 @@ An upload command or an upload query with a plain reply adds blocking `serve`,
 but no blocking client method. Where the module is emitted, it has a blocking
 `Client` only when the interface also has a signal, an event or a plain call.
 
+A `service` with an inline body gets the same descriptor and face as an
+`interface` with that body, named by the service's name: `service Panel { ... }`
+gives the descriptor `Panel` and the module `panel`, and `Interface::NAME` is
+`"Panel"`. A `service` that lists interfaces (`service Control: Cabin, Horn`)
+adds no item, because each listed interface has its own. The TypeScript backend
+emits no client class for an inline body
+([driftsys/ridl#1486](https://github.com/driftsys/ridl/issues/1486)).
+
 An interface the face cannot carry gets none of these items and no interaction
 descriptor. In their place, the package module holds a `__RIDL_NO_FACE_<NAME>`
 constant whose documentation names the interface and the reason; the

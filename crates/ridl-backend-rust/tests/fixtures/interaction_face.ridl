@@ -183,3 +183,14 @@ struct InlinePayload {
 interface ZonePayload {
   query read(window: Window): InlinePayload @[..200ms]
 }
+
+// A service declared with an inline body. The face is named by the service's
+// name: the descriptor `Panel` and the module `panel`.
+
+/// A panel declared as an inline service.
+service Panel {
+  signal level : Level @10ms
+  event tripped : Warning @[100ms..1s]
+  command setLevel(level: Level)
+  query average(window: Window): Average
+}

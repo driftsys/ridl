@@ -55,10 +55,8 @@ into `generate` is
 ## The descriptors
 
 An `internal` interface's descriptors are `pub(crate)` (see "The consumer
-face"). For each named interface reached through `Package::shapes()` (a
-service's inline shape is skipped — its identity name is the global service
-name, not a single Rust identifier, and descriptors for one are a follow-up),
-the emitter writes:
+face"). For each interface shape reached through `Package::shapes()`, the
+emitter writes:
 
 - a unit struct with an `Interface` impl carrying `CATALOG`, `NUMBER`,
   `PROVISIONAL`, `NAME` and `MEMBERS`, and one `Sizes<E>` impl per encoding the
@@ -68,6 +66,17 @@ the emitter writes:
 - a unit struct per interaction with an `Interaction` impl (`type Iface`,
   `const MEMBER`, `const ROW`) and the kind's trait — `Signal`, `Event`,
   `Command`, `Query` or `Fixed`.
+
+**An inline service body gets the same items, named by the service's declared
+name.** For `service HvacCabin { signal cabinTemp : … }` the descriptor is
+`HvacCabin`, the member descriptor is `HvacCabinCabinTemp` and the face module
+is `hvac_cabin`. `Interface::NAME` is the declared name, not the global name
+that the shape's `identity` carries. The descriptor, the member descriptors and
+the face module are claimed in the name-collision tables like those of a named
+interface, with sources that say "service `HvacCabin`". The face module's
+documentation is read from the model's `Service`, because the inline `Interface`
+carries none. A shape whose face cannot be emitted gets the note
+`__RIDL_NO_FACE_<Declared>`, as a named interface does.
 
 **The interface number is the IR's own, never invented.** The example package
 carries no `interfaces.lock`, so `Interface::NUMBER` and

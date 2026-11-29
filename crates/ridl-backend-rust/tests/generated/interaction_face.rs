@@ -4536,8 +4536,8 @@ impl ::ridl_rt::contract::Interface for Cabin {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "face.demo",
         hash: ::ridl_rt::contract::CatalogHash([
-            218, 186, 230, 38, 201, 167, 61, 206, 216, 120, 49, 24, 200, 138, 159, 61,
-            70, 79, 210, 123, 6, 85, 149, 148, 66, 47, 153, 161, 102, 222, 121, 217,
+            115, 3, 67, 141, 190, 222, 197, 236, 118, 226, 142, 13, 41, 239, 233, 110,
+            90, 202, 150, 124, 62, 38, 44, 46, 163, 254, 71, 54, 210, 194, 72, 96,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
@@ -4826,8 +4826,8 @@ impl ::ridl_rt::contract::Interface for Horn {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "face.demo",
         hash: ::ridl_rt::contract::CatalogHash([
-            218, 186, 230, 38, 201, 167, 61, 206, 216, 120, 49, 24, 200, 138, 159, 61,
-            70, 79, 210, 123, 6, 85, 149, 148, 66, 47, 153, 161, 102, 222, 121, 217,
+            115, 3, 67, 141, 190, 222, 197, 236, 118, 226, 142, 13, 41, 239, 233, 110,
+            90, 202, 150, 124, 62, 38, 44, 46, 163, 254, 71, 54, 210, 194, 72, 96,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(2);
@@ -4916,8 +4916,8 @@ impl ::ridl_rt::contract::Interface for Siren {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "face.demo",
         hash: ::ridl_rt::contract::CatalogHash([
-            218, 186, 230, 38, 201, 167, 61, 206, 216, 120, 49, 24, 200, 138, 159, 61,
-            70, 79, 210, 123, 6, 85, 149, 148, 66, 47, 153, 161, 102, 222, 121, 217,
+            115, 3, 67, 141, 190, 222, 197, 236, 118, 226, 142, 13, 41, 239, 233, 110,
+            90, 202, 150, 124, 62, 38, 44, 46, 163, 254, 71, 54, 210, 194, 72, 96,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(3);
@@ -5033,8 +5033,8 @@ impl ::ridl_rt::contract::Interface for Valve {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "face.demo",
         hash: ::ridl_rt::contract::CatalogHash([
-            218, 186, 230, 38, 201, 167, 61, 206, 216, 120, 49, 24, 200, 138, 159, 61,
-            70, 79, 210, 123, 6, 85, 149, 148, 66, 47, 153, 161, 102, 222, 121, 217,
+            115, 3, 67, 141, 190, 222, 197, 236, 118, 226, 142, 13, 41, 239, 233, 110,
+            90, 202, 150, 124, 62, 38, 44, 46, 163, 254, 71, 54, 210, 194, 72, 96,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(4);
@@ -5319,8 +5319,8 @@ impl ::ridl_rt::contract::Interface for Wiper {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "face.demo",
         hash: ::ridl_rt::contract::CatalogHash([
-            218, 186, 230, 38, 201, 167, 61, 206, 216, 120, 49, 24, 200, 138, 159, 61,
-            70, 79, 210, 123, 6, 85, 149, 148, 66, 47, 153, 161, 102, 222, 121, 217,
+            115, 3, 67, 141, 190, 222, 197, 236, 118, 226, 142, 13, 41, 239, 233, 110,
+            90, 202, 150, 124, 62, 38, 44, 46, 163, 254, 71, 54, 210, 194, 72, 96,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(5);
@@ -5433,8 +5433,8 @@ impl ::ridl_rt::contract::Interface for Zone {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "face.demo",
         hash: ::ridl_rt::contract::CatalogHash([
-            218, 186, 230, 38, 201, 167, 61, 206, 216, 120, 49, 24, 200, 138, 159, 61,
-            70, 79, 210, 123, 6, 85, 149, 148, 66, 47, 153, 161, 102, 222, 121, 217,
+            115, 3, 67, 141, 190, 222, 197, 236, 118, 226, 142, 13, 41, 239, 233, 110,
+            90, 202, 150, 124, 62, 38, 44, 46, 163, 254, 71, 54, 210, 194, 72, 96,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(6);
@@ -5649,8 +5649,8 @@ impl ::ridl_rt::contract::Interface for ZoneLog {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "face.demo",
         hash: ::ridl_rt::contract::CatalogHash([
-            218, 186, 230, 38, 201, 167, 61, 206, 216, 120, 49, 24, 200, 138, 159, 61,
-            70, 79, 210, 123, 6, 85, 149, 148, 66, 47, 153, 161, 102, 222, 121, 217,
+            115, 3, 67, 141, 190, 222, 197, 236, 118, 226, 142, 13, 41, 239, 233, 110,
+            90, 202, 150, 124, 62, 38, 44, 46, 163, 254, 71, 54, 210, 194, 72, 96,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(7);
@@ -5918,8 +5918,8 @@ impl ::ridl_rt::contract::Interface for ZonePayload {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "face.demo",
         hash: ::ridl_rt::contract::CatalogHash([
-            218, 186, 230, 38, 201, 167, 61, 206, 216, 120, 49, 24, 200, 138, 159, 61,
-            70, 79, 210, 123, 6, 85, 149, 148, 66, 47, 153, 161, 102, 222, 121, 217,
+            115, 3, 67, 141, 190, 222, 197, 236, 118, 226, 142, 13, 41, 239, 233, 110,
+            90, 202, 150, 124, 62, 38, 44, 46, 163, 254, 71, 54, 210, 194, 72, 96,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(8);
@@ -6040,6 +6040,283 @@ impl ::ridl_rt::contract::Interaction for ZonePayloadRead {
 impl ::ridl_rt::contract::Query for ZonePayloadRead {
     type Args = Window;
     type Reply = InlinePayload;
+    fn require(_args: &Self::Args) -> ::core::result::Result<(), ()> {
+        ::core::result::Result::Ok(())
+    }
+    fn ensure(
+        _args: &Self::Args,
+        _reply: &Self::Reply,
+    ) -> ::core::result::Result<(), ()> {
+        ::core::result::Result::Ok(())
+    }
+}
+/// Descriptor for service `Panel`: its catalog, number, name and members, as `ridl_rt::contract::Interface`.
+///
+/// Its size table in FlatBuffers is `<Panel as Sizes<FlatBuffers>>`: the space each member reserves, and the largest buffer a call or an event of this interface needs.
+///
+/// Its size table in proto3 is `<Panel as Sizes<Proto3>>`: the space each member reserves, and the largest buffer a call or an event of this interface needs.
+pub struct Panel;
+impl ::ridl_rt::contract::Interface for Panel {
+    const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
+        name: "face.demo",
+        hash: ::ridl_rt::contract::CatalogHash([
+            115, 3, 67, 141, 190, 222, 197, 236, 118, 226, 142, 13, 41, 239, 233, 110,
+            90, 202, 150, 124, 62, 38, 44, 46, 163, 254, 71, 54, 210, 194, 72, 96,
+        ]),
+    };
+    const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(9);
+    const PROVISIONAL: ::core::primitive::bool = true;
+    const NAME: &'static ::core::primitive::str = "Panel";
+    const MEMBERS: &'static [::ridl_rt::contract::Member] = &[
+        ::ridl_rt::contract::Member {
+            ordinal: ::ridl_rt::contract::Ordinal(1),
+            kind: ::ridl_rt::contract::Kind::Signal,
+            name: "level",
+            timing: ::core::option::Option::Some(::ridl_rt::contract::Timing {
+                mode: ::ridl_rt::contract::TimingMode::StrictPeriodic,
+                min: ::core::option::Option::Some(::ridl_rt::sample::Duration(10000)),
+                max: ::core::option::Option::Some(::ridl_rt::sample::Duration(10000)),
+            }),
+            payloads: &[
+                ::ridl_rt::contract::PayloadInfo {
+                    type_name: "Level",
+                },
+            ],
+            streams: &[],
+        },
+        ::ridl_rt::contract::Member {
+            ordinal: ::ridl_rt::contract::Ordinal(2),
+            kind: ::ridl_rt::contract::Kind::Event,
+            name: "tripped",
+            timing: ::core::option::Option::Some(::ridl_rt::contract::Timing {
+                mode: ::ridl_rt::contract::TimingMode::Range,
+                min: ::core::option::Option::Some(::ridl_rt::sample::Duration(100000)),
+                max: ::core::option::Option::Some(::ridl_rt::sample::Duration(1000000)),
+            }),
+            payloads: &[
+                ::ridl_rt::contract::PayloadInfo {
+                    type_name: "Warning",
+                },
+            ],
+            streams: &[],
+        },
+        ::ridl_rt::contract::Member {
+            ordinal: ::ridl_rt::contract::Ordinal(3),
+            kind: ::ridl_rt::contract::Kind::Command,
+            name: "setLevel",
+            timing: ::core::option::Option::Some(::ridl_rt::contract::Timing {
+                mode: ::ridl_rt::contract::TimingMode::Range,
+                min: ::core::option::Option::None,
+                max: ::core::option::Option::Some(::ridl_rt::sample::Duration(1000000)),
+            }),
+            payloads: &[
+                ::ridl_rt::contract::PayloadInfo {
+                    type_name: "Level",
+                },
+            ],
+            streams: &[],
+        },
+        ::ridl_rt::contract::Member {
+            ordinal: ::ridl_rt::contract::Ordinal(4),
+            kind: ::ridl_rt::contract::Kind::Query,
+            name: "average",
+            timing: ::core::option::Option::Some(::ridl_rt::contract::Timing {
+                mode: ::ridl_rt::contract::TimingMode::Range,
+                min: ::core::option::Option::None,
+                max: ::core::option::Option::Some(::ridl_rt::sample::Duration(3000000)),
+            }),
+            payloads: &[
+                ::ridl_rt::contract::PayloadInfo {
+                    type_name: "Window",
+                },
+                ::ridl_rt::contract::PayloadInfo {
+                    type_name: "Average",
+                },
+            ],
+            streams: &[],
+        },
+    ];
+}
+impl ::ridl_rt::contract::Sizes<::ridl_rt::encoding::FlatBuffers> for Panel {
+    const RESERVATIONS: &'static [::core::primitive::u64] = &[
+        <Level as ::ridl_rt::payload::Payload<
+            ::ridl_rt::encoding::FlatBuffers,
+        >>::MAX_SIZE as ::core::primitive::u64,
+        <Warning as ::ridl_rt::payload::Payload<
+            ::ridl_rt::encoding::FlatBuffers,
+        >>::MAX_SIZE as ::core::primitive::u64,
+        <Level as ::ridl_rt::payload::Payload<
+            ::ridl_rt::encoding::FlatBuffers,
+        >>::MAX_SIZE as ::core::primitive::u64,
+        <Window as ::ridl_rt::payload::Payload<
+            ::ridl_rt::encoding::FlatBuffers,
+        >>::MAX_SIZE as ::core::primitive::u64
+            + <Average as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_SIZE as ::core::primitive::u64,
+    ];
+    const MAX_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <Level as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_SIZE,
+            <Window as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_SIZE,
+            <Average as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    const EVENT_SOURCE_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <Warning as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    type ClaimBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::MAX_BUFFER_SIZE];
+    type EventBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+    const CLAIM_BUFFER: Self::ClaimBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::MAX_BUFFER_SIZE];
+    const EVENT_BUFFER: Self::EventBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+}
+impl ::ridl_rt::contract::Sizes<::ridl_rt::encoding::Proto3> for Panel {
+    const RESERVATIONS: &'static [::core::primitive::u64] = &[
+        <Level as ::ridl_rt::payload::Payload<::ridl_rt::encoding::Proto3>>::MAX_SIZE
+            as ::core::primitive::u64,
+        <Warning as ::ridl_rt::payload::Payload<::ridl_rt::encoding::Proto3>>::MAX_SIZE
+            as ::core::primitive::u64,
+        <Level as ::ridl_rt::payload::Payload<::ridl_rt::encoding::Proto3>>::MAX_SIZE
+            as ::core::primitive::u64,
+        <Window as ::ridl_rt::payload::Payload<::ridl_rt::encoding::Proto3>>::MAX_SIZE
+            as ::core::primitive::u64
+            + <Average as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::Proto3,
+            >>::MAX_SIZE as ::core::primitive::u64,
+    ];
+    const MAX_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <Level as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::Proto3,
+            >>::MAX_SIZE,
+            <Window as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::Proto3,
+            >>::MAX_SIZE,
+            <Average as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::Proto3,
+            >>::MAX_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    const EVENT_SOURCE_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <Warning as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::Proto3,
+            >>::MAX_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    type ClaimBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::Proto3,
+    >>::MAX_BUFFER_SIZE];
+    type EventBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::Proto3,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+    const CLAIM_BUFFER: Self::ClaimBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::Proto3,
+    >>::MAX_BUFFER_SIZE];
+    const EVENT_BUFFER: Self::EventBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::Proto3,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+}
+#[doc(hidden)]
+pub struct PanelLevel;
+impl ::ridl_rt::contract::Interaction for PanelLevel {
+    type Iface = Panel;
+    const MEMBER: &'static ::ridl_rt::contract::Member = &<Panel as ::ridl_rt::contract::Interface>::MEMBERS[0];
+    const ROW: ::core::primitive::usize = 0;
+}
+impl ::ridl_rt::contract::Signal for PanelLevel {
+    type Payload = Level;
+    fn init() -> Self::Payload {
+        <Level as ::core::default::Default>::default()
+    }
+}
+#[doc(hidden)]
+pub struct PanelTripped;
+impl ::ridl_rt::contract::Interaction for PanelTripped {
+    type Iface = Panel;
+    const MEMBER: &'static ::ridl_rt::contract::Member = &<Panel as ::ridl_rt::contract::Interface>::MEMBERS[1];
+    const ROW: ::core::primitive::usize = 1;
+}
+impl ::ridl_rt::contract::Event for PanelTripped {
+    type Payload = Warning;
+}
+#[doc(hidden)]
+pub struct PanelSetLevel;
+impl ::ridl_rt::contract::Interaction for PanelSetLevel {
+    type Iface = Panel;
+    const MEMBER: &'static ::ridl_rt::contract::Member = &<Panel as ::ridl_rt::contract::Interface>::MEMBERS[2];
+    const ROW: ::core::primitive::usize = 2;
+}
+impl ::ridl_rt::contract::Command for PanelSetLevel {
+    type Args = Level;
+    fn require(_args: &Self::Args) -> ::core::result::Result<(), ()> {
+        ::core::result::Result::Ok(())
+    }
+}
+#[doc(hidden)]
+pub struct PanelAverage;
+impl ::ridl_rt::contract::Interaction for PanelAverage {
+    type Iface = Panel;
+    const MEMBER: &'static ::ridl_rt::contract::Member = &<Panel as ::ridl_rt::contract::Interface>::MEMBERS[3];
+    const ROW: ::core::primitive::usize = 3;
+}
+impl ::ridl_rt::contract::Query for PanelAverage {
+    type Args = Window;
+    type Reply = Average;
     fn require(_args: &Self::Args) -> ::core::result::Result<(), ()> {
         ::core::result::Result::Ok(())
     }
@@ -14544,6 +14821,1653 @@ pub mod zone_payload {
             super::super::ZonePayload: ::ridl_rt::contract::Sizes<H::Encoding>,
             super::super::Window: ::ridl_rt::payload::Payload<H::Encoding>,
             super::super::InlinePayload: ::ridl_rt::payload::Payload<H::Encoding>,
+        {
+            let __deadline = __deadline_after(timeout);
+            let mut __serve = super::serve(h, p);
+            match ::ridl_rt::task::block_on(&mut __serve, __deadline) {
+                Some(Ok(never)) => match never {}
+                Some(Err(error)) => Err(error),
+                None => Ok(()),
+            }
+        }
+    }
+}
+/// A panel declared as an inline service.
+///
+///The generated interaction face of service `Panel`.
+#[allow(clippy::module_inception)]
+pub mod panel {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+    pub(crate) struct SetLevelCorrelation(pub ::ridl_rt::port::Correlation);
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+    pub(crate) struct AverageCorrelation(pub ::ridl_rt::port::Correlation);
+    #[track_caller]
+    fn check_catalog(found: &::ridl_rt::contract::CatalogRef) {
+        let expected = <super::Panel as ::ridl_rt::contract::Interface>::CATALOG;
+        if *found != *expected {
+            ::core::panic!(
+                "the face of service `Panel` was generated from catalog {:?}, but the port is attached to catalog {:?}",
+                expected, found
+            );
+        }
+    }
+    ///Starts delivery of one event of service `Panel`: one method per event, implemented by `Client` and by `blocking::Client`. A trait rather than inherent methods so that a member of the interface may be named `subscribe<Event>`; `prelude` brings it into scope anonymously.
+    pub trait Subscribe {
+        ///Starts delivery of event `tripped`.
+        fn subscribe_tripped(
+            &mut self,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError>;
+    }
+    ///The consumer face of service `Panel`, generic over exactly the ports the interface's interactions need. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `next_event` is `ridl_rt::face::Events`'s and `subscribe_<event>` is this module's `Subscribe`'s, all in scope through `prelude`.
+    pub struct Client<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+    > {
+        port: P,
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+    > Client<P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        ///Reads signal `level` and returns its value with the provenance, the freshness and the envelope the runtime resolved. Before the first publication, and when the channel is invalidated with no prior publication, there is no payload to check and the value is the channel's init value, under `Provenance::Init` or `Provenance::Invalid(Cause::Declared)` respectively (ridl §4.4, §4.5). A payload that fails its check is reported as `Provenance::Invalid` with the detection; the runtime keeps the last good value, or the init value when there is none (`SignalReader::check_with`).
+        ///
+        /// # Rules
+        ///
+        /// - period 10000 us
+        pub fn level(
+            &self,
+        ) -> ::core::result::Result<
+            ::ridl_rt::sample::Sample<super::Level>,
+            ::ridl_rt::port::ReadError,
+        > {
+            let mut __buf = <super::Level as ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >>::BUFFER;
+            let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+                &mut __buf,
+            );
+            let raw = self
+                .port
+                .read(
+                    <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                    ::ridl_rt::contract::Ordinal(1u32),
+                    buf,
+                )?;
+            let (value, provenance) = match raw.provenance {
+                ::ridl_rt::sample::Provenance::Init
+                | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
+                    (
+                        <super::PanelLevel as ::ridl_rt::contract::Signal>::init(),
+                        raw.provenance,
+                    )
+                }
+                _ => {
+                    match ::ridl_rt::payload::Ref::<
+                        super::Level,
+                        P::Encoding,
+                    >::verify(&buf[..raw.len]) {
+                        Ok(checked) => (checked.decode(), raw.provenance),
+                        Err(error) => {
+                            (
+                                <super::PanelLevel as ::ridl_rt::contract::Signal>::init(),
+                                ::ridl_rt::sample::Provenance::Invalid(
+                                    ::ridl_rt::sample::Cause::Detected(
+                                        match error {
+                                            ::ridl_rt::payload::VerifyError::Contract(violation) => {
+                                                ::ridl_rt::sample::Detection::InvalidValue(violation)
+                                            }
+                                            _ => ::ridl_rt::sample::Detection::Corrupt,
+                                        },
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                }
+            };
+            Ok(::ridl_rt::sample::Sample {
+                value,
+                provenance,
+                freshness: raw.freshness,
+                envelope: raw.envelope,
+            })
+        }
+        /// Sends command `setLevel` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
+        ///
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        ///
+        /// # Rules
+        ///
+        /// - response within 1000000 us
+        ///
+        /// # Parameters
+        ///
+        /// - `level`
+        ///   - range 0 ..= 100
+        pub fn set_level(&mut self, level: super::Level) -> SetLevelCall<'_, P> {
+            let __arg = level;
+            let deadline = <super::PanelSetLevel as ::ridl_rt::contract::Interaction>::MEMBER
+                .call_deadline()
+                .map(|max| ::ridl_rt::sample::Timestamp(
+                    self.port.now().0.saturating_add(max.0),
+                ));
+            let phase = match send_set_level(&mut self.port, &__arg) {
+                Ok(correlation) => SetLevelPhase::Waiting(correlation),
+                Err(::ridl_rt::port::SendError::Busy) => SetLevelPhase::Unsent(__arg),
+                Err(error) => SetLevelPhase::Failed(error),
+            };
+            SetLevelCall {
+                port: &mut self.port,
+                phase,
+                deadline,
+            }
+        }
+        /// Sends query `average` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
+        ///
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        ///
+        /// # Rules
+        ///
+        /// - response within 3000000 us
+        ///
+        /// # Parameters
+        ///
+        /// - `window`
+        ///   - range 0 ..= 100000
+        pub fn average(&mut self, window: super::Window) -> AverageCall<'_, P> {
+            let __arg = window;
+            let deadline = <super::PanelAverage as ::ridl_rt::contract::Interaction>::MEMBER
+                .call_deadline()
+                .map(|max| ::ridl_rt::sample::Timestamp(
+                    self.port.now().0.saturating_add(max.0),
+                ));
+            let phase = match send_average(&mut self.port, &__arg) {
+                Ok(correlation) => AveragePhase::Waiting(correlation),
+                Err(::ridl_rt::port::SendError::Busy) => AveragePhase::Unsent(__arg),
+                Err(error) => AveragePhase::Failed(error),
+            };
+            AverageCall {
+                port: &mut self.port,
+                phase,
+                deadline,
+            }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Bind for Client<P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Port = P;
+        /// Binds the face to a port. The port is held by value: pass a handle, or a `&mut` borrow of one.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before the port is stored. A program that must not panic makes the same comparison first, `port.catalog() == <Panel as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Panel` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        fn new(port: P) -> Self {
+            check_catalog(::ridl_rt::port::Attached::catalog(&port));
+            ::ridl_rt::port::SignalReader::check_with(
+                &port,
+                <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::Level, P::Encoding>,
+            );
+            Client { port }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Events for Client<P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Next<'a> = NextEvent<'a, P> where Self: 'a;
+        /// Takes the next occurrence of any subscribed event of service `Panel`, routed to its variant by ordinal, as a future: it resolves when an occurrence is waiting and is `Pending` while none is. One method serves every event, because the payload type is not known until the occurrence's ordinal is read. The future holds this client's port until it is dropped.
+        ///
+        /// The interface number is checked before the ordinal, for the reason `serve` checks it: a port is attached to a whole catalog, ordinals restart at 1 in each interface, and an occurrence of a sibling interface at the same ordinal would otherwise be decoded as this interface's payload. Such an occurrence is reported as `Contract::UnknownInteraction`; `EventSource::next` has already consumed it, so this face cannot hand it back to the interface it belongs to. Subscribe on a port this interface owns.
+        fn next_event(&mut self) -> NextEvent<'_, P> {
+            NextEvent { port: &mut self.port }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+    > Subscribe for Client<P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        ///Starts delivery of event `tripped`.
+        ///
+        /// # Rules
+        ///
+        /// - interval 100000 ..= 1000000 us
+        fn subscribe_tripped(
+            &mut self,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError> {
+            self.port
+                .subscribe(
+                    <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                    &[::ridl_rt::contract::Ordinal(2u32)],
+                )
+        }
+    }
+    ///One occurrence of an event of service `Panel`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Event {
+        ///An occurrence of event `tripped`.
+        Tripped(::ridl_rt::sample::Occurrence<super::Warning>),
+    }
+    ///The future of command `setLevel`, returned by `Client::set_level`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
+    pub struct SetLevelCall<
+        'a,
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > {
+        port: &'a mut P,
+        phase: SetLevelPhase,
+        deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
+    }
+    enum SetLevelPhase {
+        Unsent(super::Level),
+        Waiting(SetLevelCorrelation),
+        Failed(::ridl_rt::port::SendError),
+        Done,
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > SetLevelCall<'_, P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        fn expired(&self) -> bool {
+            self.deadline.is_some_and(|deadline| self.port.now() > deadline)
+        }
+        #[cfg(feature = "std")]
+        fn sent(&self) -> bool {
+            matches!(self.phase, SetLevelPhase::Waiting(_))
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::core::future::Future for SetLevelCall<'_, P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Output = ::core::result::Result<(), ::ridl_rt::error::ClientError>;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            cx: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            let this = self.get_mut();
+            loop {
+                match ::core::mem::replace(&mut this.phase, SetLevelPhase::Done) {
+                    SetLevelPhase::Done => {
+                        panic!("`SetLevelCall` polled after completion")
+                    }
+                    SetLevelPhase::Failed(error) => {
+                        return ::core::task::Poll::Ready(
+                            Err(::ridl_rt::error::ClientError::Send(error)),
+                        );
+                    }
+                    SetLevelPhase::Unsent(__arg) => {
+                        if this.expired() {
+                            return ::core::task::Poll::Ready(
+                                Err(
+                                    ::ridl_rt::error::ClientError::Send(
+                                        ::ridl_rt::port::SendError::Busy,
+                                    ),
+                                ),
+                            );
+                        }
+                        this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
+                        match send_set_level(&mut *this.port, &__arg) {
+                            Ok(correlation) => {
+                                this.phase = SetLevelPhase::Waiting(correlation);
+                            }
+                            Err(::ridl_rt::port::SendError::Busy) => {
+                                this.phase = SetLevelPhase::Unsent(__arg);
+                                return ::core::task::Poll::Pending;
+                            }
+                            Err(error) => {
+                                return ::core::task::Poll::Ready(
+                                    Err(::ridl_rt::error::ClientError::Send(error)),
+                                );
+                            }
+                        }
+                    }
+                    SetLevelPhase::Waiting(correlation) => {
+                        this.port
+                            .wake_on(
+                                ::ridl_rt::port::Interest::Outcome(correlation.0),
+                                cx.waker(),
+                            );
+                        let outcome = match poll_set_level_ack(
+                            &mut *this.port,
+                            correlation,
+                        ) {
+                            Some(outcome) => {
+                                outcome.map_err(::ridl_rt::error::ClientError::Call)
+                            }
+                            None => {
+                                if !this.expired() {
+                                    this.phase = SetLevelPhase::Waiting(correlation);
+                                    return ::core::task::Poll::Pending;
+                                }
+                                Err(
+                                    ::ridl_rt::error::ClientError::Call(
+                                        ::ridl_rt::error::CallError::Transport(
+                                            ::ridl_rt::error::Transport::Undelivered,
+                                        ),
+                                    ),
+                                )
+                            }
+                        };
+                        this.port.forget(correlation.0);
+                        return ::core::task::Poll::Ready(outcome);
+                    }
+                }
+            }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::core::ops::Drop for SetLevelCall<'_, P> {
+        fn drop(&mut self) {
+            if let SetLevelPhase::Waiting(correlation) = &self.phase {
+                self.port.forget(correlation.0);
+            }
+        }
+    }
+    ///The future of query `average`, returned by `Client::average`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
+    pub struct AverageCall<
+        'a,
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > {
+        port: &'a mut P,
+        phase: AveragePhase,
+        deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
+    }
+    enum AveragePhase {
+        Unsent(super::Window),
+        Waiting(AverageCorrelation),
+        Failed(::ridl_rt::port::SendError),
+        Done,
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > AverageCall<'_, P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        fn expired(&self) -> bool {
+            self.deadline.is_some_and(|deadline| self.port.now() > deadline)
+        }
+        #[cfg(feature = "std")]
+        fn sent(&self) -> bool {
+            matches!(self.phase, AveragePhase::Waiting(_))
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::core::future::Future for AverageCall<'_, P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Output = ::core::result::Result<
+            super::Average,
+            ::ridl_rt::error::ClientError,
+        >;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            cx: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            let this = self.get_mut();
+            loop {
+                match ::core::mem::replace(&mut this.phase, AveragePhase::Done) {
+                    AveragePhase::Done => panic!("`AverageCall` polled after completion"),
+                    AveragePhase::Failed(error) => {
+                        return ::core::task::Poll::Ready(
+                            Err(::ridl_rt::error::ClientError::Send(error)),
+                        );
+                    }
+                    AveragePhase::Unsent(__arg) => {
+                        if this.expired() {
+                            return ::core::task::Poll::Ready(
+                                Err(
+                                    ::ridl_rt::error::ClientError::Send(
+                                        ::ridl_rt::port::SendError::Busy,
+                                    ),
+                                ),
+                            );
+                        }
+                        this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
+                        match send_average(&mut *this.port, &__arg) {
+                            Ok(correlation) => {
+                                this.phase = AveragePhase::Waiting(correlation);
+                            }
+                            Err(::ridl_rt::port::SendError::Busy) => {
+                                this.phase = AveragePhase::Unsent(__arg);
+                                return ::core::task::Poll::Pending;
+                            }
+                            Err(error) => {
+                                return ::core::task::Poll::Ready(
+                                    Err(::ridl_rt::error::ClientError::Send(error)),
+                                );
+                            }
+                        }
+                    }
+                    AveragePhase::Waiting(correlation) => {
+                        this.port
+                            .wake_on(
+                                ::ridl_rt::port::Interest::Outcome(correlation.0),
+                                cx.waker(),
+                            );
+                        let outcome = match poll_average_reply(
+                            &mut *this.port,
+                            correlation,
+                        ) {
+                            Ok(Some(outcome)) => {
+                                outcome.map_err(::ridl_rt::error::ClientError::Call)
+                            }
+                            Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
+                            Ok(None) => {
+                                if !this.expired() {
+                                    this.phase = AveragePhase::Waiting(correlation);
+                                    return ::core::task::Poll::Pending;
+                                }
+                                Err(
+                                    ::ridl_rt::error::ClientError::Call(
+                                        ::ridl_rt::error::CallError::Transport(
+                                            ::ridl_rt::error::Transport::Timeout,
+                                        ),
+                                    ),
+                                )
+                            }
+                        };
+                        this.port.forget(correlation.0);
+                        return ::core::task::Poll::Ready(outcome);
+                    }
+                }
+            }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::core::ops::Drop for AverageCall<'_, P> {
+        fn drop(&mut self) {
+            if let AveragePhase::Waiting(correlation) = &self.phase {
+                self.port.forget(correlation.0);
+            }
+        }
+    }
+    ///The future of `ridl_rt::face::Events::next_event` on the `Client` of service `Panel`. Each poll registers its interest in the interface's events, reads the queue once, and returns: an occurrence resolves it, and a read failure resolves it with that failure. It can be polled again after it resolved, for the next occurrence.
+    #[must_use = "an occurrence is taken only when the future is polled"]
+    pub struct NextEvent<
+        'a,
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
+            + ::ridl_rt::port::Wakeable,
+    > {
+        port: &'a mut P,
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
+            + ::ridl_rt::port::Wakeable,
+    > ::core::future::Future for NextEvent<'_, P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Output = ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            cx: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            let this = self.get_mut();
+            this.port
+                .wake_on(
+                    ::ridl_rt::port::Interest::Event(
+                        <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                    ),
+                    cx.waker(),
+                );
+            match poll_next_event(&mut *this.port) {
+                Ok(Some(event)) => ::core::task::Poll::Ready(Ok(event)),
+                Ok(None) => ::core::task::Poll::Pending,
+                Err(error) => ::core::task::Poll::Ready(Err(error)),
+            }
+        }
+    }
+    pub(crate) fn send_set_level<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
+        __port: &mut P,
+        level: &super::Level,
+    ) -> ::core::result::Result<SetLevelCorrelation, ::ridl_rt::port::SendError>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        let __arg = level;
+        <super::PanelSetLevel as ::ridl_rt::contract::Command>::require(__arg)
+            .map_err(|()| {
+                ::ridl_rt::port::SendError::Contract(
+                    ::ridl_rt::error::Contract::PreconditionFailed,
+                )
+            })?;
+        let mut __buf = <super::Level as ::ridl_rt::payload::Payload<
+            P::Encoding,
+        >>::BUFFER;
+        let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+            &mut __buf,
+        );
+        let bytes = match ::ridl_rt::payload::Ref::<
+            super::Level,
+            P::Encoding,
+        >::encode(__arg, buf) {
+            Ok(encoded) => encoded.bytes(),
+            Err(::ridl_rt::payload::EncodeError::Contract(__violation)) => {
+                return ::core::result::Result::Err(
+                    ::ridl_rt::port::SendError::Contract(
+                        ::ridl_rt::error::Contract::InvalidValue(__violation),
+                    ),
+                );
+            }
+            Err(::ridl_rt::payload::EncodeError::Capacity { needed, available }) => {
+                unreachable!(
+                    "encoding `Level` needs {} bytes and the argument buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                    needed, available
+                )
+            }
+            Err(_) => unreachable!("encoding `Level` failed"),
+        };
+        __port
+            .command(
+                <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                ::ridl_rt::contract::Ordinal(3u32),
+                bytes,
+                ::core::option::Option::None,
+            )
+            .map(SetLevelCorrelation)
+    }
+    pub(crate) fn poll_set_level_ack<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller,
+    >(
+        port: &mut P,
+        correlation: SetLevelCorrelation,
+    ) -> ::core::option::Option<::core::result::Result<(), ::ridl_rt::error::CallError>>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        port.ack(correlation.0)
+    }
+    pub(crate) fn send_average<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
+        __port: &mut P,
+        window: &super::Window,
+    ) -> ::core::result::Result<AverageCorrelation, ::ridl_rt::port::SendError>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        let __arg = window;
+        <super::PanelAverage as ::ridl_rt::contract::Query>::require(__arg)
+            .map_err(|()| {
+                ::ridl_rt::port::SendError::Contract(
+                    ::ridl_rt::error::Contract::PreconditionFailed,
+                )
+            })?;
+        let mut __buf = <super::Window as ::ridl_rt::payload::Payload<
+            P::Encoding,
+        >>::BUFFER;
+        let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+            &mut __buf,
+        );
+        let bytes = match ::ridl_rt::payload::Ref::<
+            super::Window,
+            P::Encoding,
+        >::encode(__arg, buf) {
+            Ok(encoded) => encoded.bytes(),
+            Err(::ridl_rt::payload::EncodeError::Contract(__violation)) => {
+                return ::core::result::Result::Err(
+                    ::ridl_rt::port::SendError::Contract(
+                        ::ridl_rt::error::Contract::InvalidValue(__violation),
+                    ),
+                );
+            }
+            Err(::ridl_rt::payload::EncodeError::Capacity { needed, available }) => {
+                unreachable!(
+                    "encoding `Window` needs {} bytes and the argument buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                    needed, available
+                )
+            }
+            Err(_) => unreachable!("encoding `Window` failed"),
+        };
+        __port
+            .query(
+                <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                ::ridl_rt::contract::Ordinal(4u32),
+                bytes,
+                ::core::option::Option::None,
+            )
+            .map(AverageCorrelation)
+    }
+    pub(crate) fn poll_average_reply<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller,
+    >(
+        port: &mut P,
+        correlation: AverageCorrelation,
+    ) -> ::core::result::Result<
+        ::core::option::Option<
+            ::core::result::Result<super::Average, ::ridl_rt::error::CallError>,
+        >,
+        ::ridl_rt::port::ReadError,
+    >
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        let mut __buf = <super::Average as ::ridl_rt::payload::Payload<
+            P::Encoding,
+        >>::BUFFER;
+        let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+            &mut __buf,
+        );
+        match port.reply(correlation.0, buf)? {
+            None => Ok(None),
+            Some(Err(error)) => Ok(Some(Err(error))),
+            Some(Ok(len)) => {
+                Ok(
+                    Some(
+                        match ::ridl_rt::payload::Ref::<
+                            super::Average,
+                            P::Encoding,
+                        >::verify(&buf[..len]) {
+                            Ok(checked) => Ok(checked.decode()),
+                            Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                                Err(
+                                    ::ridl_rt::error::CallError::Contract(
+                                        ::ridl_rt::error::Contract::InvalidValue(violation),
+                                    ),
+                                )
+                            }
+                            Err(_) => {
+                                Err(
+                                    ::ridl_rt::error::CallError::Transport(
+                                        ::ridl_rt::error::Transport::Corrupt,
+                                    ),
+                                )
+                            }
+                        },
+                    ),
+                )
+            }
+        }
+    }
+    pub(crate) fn poll_next_event<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource,
+    >(
+        port: &mut P,
+    ) -> ::core::result::Result<
+        ::core::option::Option<Event>,
+        ::ridl_rt::port::ReadError,
+    >
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        let mut __buf = <super::Panel as ::ridl_rt::contract::Sizes<
+            P::Encoding,
+        >>::EVENT_BUFFER;
+        let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+            &mut __buf,
+        );
+        let Some(occurrence) = port.next(buf)? else {
+            return Ok(None);
+        };
+        if occurrence.iface != <super::Panel as ::ridl_rt::contract::Interface>::NUMBER {
+            return Err(
+                ::ridl_rt::port::ReadError::Contract(
+                    ::ridl_rt::error::Contract::UnknownInteraction,
+                ),
+            );
+        }
+        match occurrence.ord {
+            ::ridl_rt::contract::Ordinal(2u32) => {
+                Ok(
+                    Some(
+                        Event::Tripped(::ridl_rt::sample::Occurrence {
+                            payload: match ::ridl_rt::payload::Ref::<
+                                super::Warning,
+                                P::Encoding,
+                            >::verify(&buf[..occurrence.len]) {
+                                Ok(checked) => Ok(checked.decode()),
+                                Err(
+                                    ::ridl_rt::payload::VerifyError::Contract(violation),
+                                ) => {
+                                    Err(::ridl_rt::sample::Detection::InvalidValue(violation))
+                                }
+                                Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
+                            },
+                            envelope: occurrence.envelope,
+                        }),
+                    ),
+                )
+            }
+            _ => {
+                Err(
+                    ::ridl_rt::port::ReadError::Contract(
+                        ::ridl_rt::error::Contract::UnknownInteraction,
+                    ),
+                )
+            }
+        }
+    }
+    ///Stages the invalid state of one signal of service `Panel`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
+    pub trait Invalidate {
+        ///Stages the invalid state for signal `level`, with `Cause::Declared`. It is published by `commit`.
+        fn invalidate_level(
+            &mut self,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError>;
+    }
+    ///The provider face of service `Panel`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this module's `Invalidate`'s, all in scope through `prelude`.
+    pub struct Publisher<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > {
+        port: W,
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > Publisher<W>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        ///Stages a new value for signal `level`. It is published by `commit`.
+        ///
+        /// # Rules
+        ///
+        /// - period 10000 us
+        pub fn level(
+            &mut self,
+            value: super::Level,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
+            let mut __buf = <super::Level as ::ridl_rt::payload::Payload<
+                W::Encoding,
+            >>::BUFFER;
+            let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+                &mut __buf,
+            );
+            let bytes = match ::ridl_rt::payload::Ref::<
+                super::Level,
+                W::Encoding,
+            >::encode(&value, buf) {
+                Ok(encoded) => encoded.bytes(),
+                Err(::ridl_rt::payload::EncodeError::Contract(__violation)) => {
+                    return ::core::result::Result::Err(
+                        ::ridl_rt::port::WriteError::Contract(
+                            ::ridl_rt::error::Contract::InvalidValue(__violation),
+                        ),
+                    );
+                }
+                Err(::ridl_rt::payload::EncodeError::Capacity { needed, available }) => {
+                    unreachable!(
+                        "encoding `Level` needs {} bytes and the payload buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                        needed, available
+                    )
+                }
+                Err(_) => unreachable!("encoding `Level` failed"),
+            };
+            self.port
+                .set(
+                    <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                    ::ridl_rt::contract::Ordinal(1u32),
+                    bytes,
+                )
+        }
+        ///Raises one occurrence of event `tripped`.
+        ///
+        /// # Rules
+        ///
+        /// - interval 100000 ..= 1000000 us
+        pub fn tripped(
+            &mut self,
+            value: super::Warning,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::RaiseError> {
+            let mut __buf = <super::Warning as ::ridl_rt::payload::Payload<
+                W::Encoding,
+            >>::BUFFER;
+            let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+                &mut __buf,
+            );
+            let bytes = match ::ridl_rt::payload::Ref::<
+                super::Warning,
+                W::Encoding,
+            >::encode(&value, buf) {
+                Ok(encoded) => encoded.bytes(),
+                Err(::ridl_rt::payload::EncodeError::Contract(__violation)) => {
+                    return ::core::result::Result::Err(
+                        ::ridl_rt::port::RaiseError::Contract(
+                            ::ridl_rt::error::Contract::InvalidValue(__violation),
+                        ),
+                    );
+                }
+                Err(::ridl_rt::payload::EncodeError::Capacity { needed, available }) => {
+                    unreachable!(
+                        "encoding `Warning` needs {} bytes and the payload buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                        needed, available
+                    )
+                }
+                Err(_) => unreachable!("encoding `Warning` failed"),
+            };
+            self.port
+                .raise(
+                    <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                    ::ridl_rt::contract::Ordinal(2u32),
+                    bytes,
+                    ::core::option::Option::None,
+                )
+        }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Bind for Publisher<W>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Port = W;
+        /// Binds the face to a port. The port is held by value: pass a handle, or a `&mut` borrow of one.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before the port is stored. A program that must not panic makes the same comparison first, `port.catalog() == <Panel as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Panel` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        fn new(port: W) -> Self {
+            check_catalog(::ridl_rt::port::Attached::catalog(&port));
+            Publisher { port }
+        }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Publish for Publisher<W>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        /// Publishes every staged signal change.
+        fn commit(&mut self) {
+            self.port.commit()
+        }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > Invalidate for Publisher<W>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        fn invalidate_level(
+            &mut self,
+        ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
+            self.port
+                .invalidate(
+                    <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                    ::ridl_rt::contract::Ordinal(1u32),
+                )
+        }
+    }
+    /// What an application implements to serve service `Panel`'s calls.
+    ///
+    /// An argument is taken by reference because `serve` reads it again when it evaluates a query's `ensure` clauses.
+    pub trait Provider {
+        ///Serves command `setLevel`. It returns nothing: a command has no failure the application reports (ridl §6.1). Arguments that break their typl constraints or the `require` clauses never reach it.
+        ///
+        /// # Rules
+        ///
+        /// - response within 1000000 us
+        ///
+        /// # Parameters
+        ///
+        /// - `level`
+        ///   - range 0 ..= 100
+        fn set_level(&mut self, level: &super::Level);
+        ///Serves query `average`. A reply that breaks an `ensure` clause is discarded by `serve`, which settles `ContractBroken` instead.
+        ///
+        /// # Rules
+        ///
+        /// - response within 3000000 us
+        ///
+        /// # Parameters
+        ///
+        /// - `window`
+        ///   - range 0 ..= 100000
+        fn average(&mut self, window: &super::Window) -> super::Average;
+    }
+    pub(crate) fn dispatch<H, P>(
+        h: &mut H,
+        p: &mut P,
+        buf: &mut [u8],
+        budget: &mut usize,
+    ) -> ::core::result::Result<usize, ::ridl_rt::port::ReadError>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler,
+        P: Provider,
+        super::Panel: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        if buf.len()
+            < <super::Panel as ::ridl_rt::contract::Sizes<H::Encoding>>::MAX_BUFFER_SIZE
+        {
+            return Ok(0);
+        }
+        let mut settled = 0usize;
+        while *budget > 0 {
+            let settlement = match h.next_claim(buf) {
+                Ok(None) => break,
+                Err(::ridl_rt::port::ReadError::ShortClaim { claim, .. }) => {
+                    let settlement = h
+                        .settle(
+                            claim,
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            ),
+                        );
+                    if settlement.is_err() {
+                        return Ok(settled);
+                    }
+                    settlement
+                }
+                Err(error) => return Err(error),
+                Ok(Some(claim)) => {
+                    if claim.iface
+                        != <super::Panel as ::ridl_rt::contract::Interface>::NUMBER
+                    {
+                        h.settle(
+                            claim.id,
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::UnknownInteraction,
+                                ),
+                            ),
+                        )
+                    } else {
+                        match claim.ord {
+                            ::ridl_rt::contract::Ordinal(3u32) => {
+                                let decoded = match ::ridl_rt::payload::Ref::<
+                                    super::Level,
+                                    H::Encoding,
+                                >::verify(&buf[..claim.len]) {
+                                    Ok(checked) => Ok(checked.decode()),
+                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                                        Err(
+                                            ::ridl_rt::error::CallError::Transport(
+                                                ::ridl_rt::error::Transport::Corrupt,
+                                            ),
+                                        )
+                                    }
+                                    Err(
+                                        ::ridl_rt::payload::VerifyError::Contract(violation),
+                                    ) => {
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::InvalidValue(violation),
+                                            ),
+                                        )
+                                    }
+                                    Err(_) => {
+                                        Err(
+                                            ::ridl_rt::error::CallError::Transport(
+                                                ::ridl_rt::error::Transport::Corrupt,
+                                            ),
+                                        )
+                                    }
+                                };
+                                match decoded {
+                                    Err(error) => h.settle(claim.id, Err(error)),
+                                    Ok(__arg) => {
+                                        match <super::PanelSetLevel as ::ridl_rt::contract::Command>::require(
+                                            &__arg,
+                                        ) {
+                                            Err(()) => {
+                                                h.settle(
+                                                    claim.id,
+                                                    Err(
+                                                        ::ridl_rt::error::CallError::Contract(
+                                                            ::ridl_rt::error::Contract::PreconditionFailed,
+                                                        ),
+                                                    ),
+                                                )
+                                            }
+                                            Ok(()) => {
+                                                let accepted = h.settle(claim.id, Ok(&[]));
+                                                p.set_level(&__arg);
+                                                accepted
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            ::ridl_rt::contract::Ordinal(4u32) => {
+                                let decoded = match ::ridl_rt::payload::Ref::<
+                                    super::Window,
+                                    H::Encoding,
+                                >::verify(&buf[..claim.len]) {
+                                    Ok(checked) => Ok(checked.decode()),
+                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                                        Err(
+                                            ::ridl_rt::error::CallError::Transport(
+                                                ::ridl_rt::error::Transport::Corrupt,
+                                            ),
+                                        )
+                                    }
+                                    Err(
+                                        ::ridl_rt::payload::VerifyError::Contract(violation),
+                                    ) => {
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::InvalidValue(violation),
+                                            ),
+                                        )
+                                    }
+                                    Err(_) => {
+                                        Err(
+                                            ::ridl_rt::error::CallError::Transport(
+                                                ::ridl_rt::error::Transport::Corrupt,
+                                            ),
+                                        )
+                                    }
+                                };
+                                match decoded {
+                                    Err(error) => h.settle(claim.id, Err(error)),
+                                    Ok(__arg) => {
+                                        match <super::PanelAverage as ::ridl_rt::contract::Query>::require(
+                                            &__arg,
+                                        ) {
+                                            Err(()) => {
+                                                h.settle(
+                                                    claim.id,
+                                                    Err(
+                                                        ::ridl_rt::error::CallError::Contract(
+                                                            ::ridl_rt::error::Contract::PreconditionFailed,
+                                                        ),
+                                                    ),
+                                                )
+                                            }
+                                            Ok(()) => {
+                                                let reply = p.average(&__arg);
+                                                match <super::PanelAverage as ::ridl_rt::contract::Query>::ensure(
+                                                    &__arg,
+                                                    &reply,
+                                                ) {
+                                                    Err(()) => {
+                                                        h.settle(
+                                                            claim.id,
+                                                            Err(
+                                                                ::ridl_rt::error::CallError::Contract(
+                                                                    ::ridl_rt::error::Contract::ContractBroken,
+                                                                ),
+                                                            ),
+                                                        )
+                                                    }
+                                                    Ok(()) => {
+                                                        match ::ridl_rt::payload::Ref::<
+                                                            super::Average,
+                                                            H::Encoding,
+                                                        >::encode(&reply, buf) {
+                                                            Ok(encoded) => {
+                                                                let bytes = encoded.bytes();
+                                                                match h.settle(claim.id, Ok(bytes)) {
+                                                                    Err(::ridl_rt::port::SettleError::TooLarge { .. }) => {
+                                                                        h.settle(
+                                                                            claim.id,
+                                                                            Err(
+                                                                                ::ridl_rt::error::CallError::Transport(
+                                                                                    ::ridl_rt::error::Transport::Corrupt,
+                                                                                ),
+                                                                            ),
+                                                                        )
+                                                                    }
+                                                                    settled => settled,
+                                                                }
+                                                            }
+                                                            Err(
+                                                                ::ridl_rt::payload::EncodeError::Contract(__violation),
+                                                            ) => {
+                                                                h.settle(
+                                                                    claim.id,
+                                                                    Err(
+                                                                        ::ridl_rt::error::CallError::Contract(
+                                                                            ::ridl_rt::error::Contract::InvalidValue(__violation),
+                                                                        ),
+                                                                    ),
+                                                                )
+                                                            }
+                                                            Err(
+                                                                ::ridl_rt::payload::EncodeError::Capacity {
+                                                                    needed,
+                                                                    available,
+                                                                },
+                                                            ) => {
+                                                                unreachable!(
+                                                                    "encoding `Average` needs {} bytes and the dispatch buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                                                                    needed, available
+                                                                )
+                                                            }
+                                                            Err(_) => unreachable!("encoding `Average` failed"),
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {
+                                h.settle(
+                                    claim.id,
+                                    Err(
+                                        ::ridl_rt::error::CallError::Contract(
+                                            ::ridl_rt::error::Contract::UnknownInteraction,
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            };
+            *budget -= 1;
+            if settlement.is_ok() {
+                settled += 1;
+            }
+        }
+        Ok(settled)
+    }
+    const SERVE_BUDGET: usize = 32;
+    /// Serves service `Panel`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending` without waking it. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `h` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before `Handler::serve` is called. A program that must not panic makes the same comparison first, `h.catalog() == <Panel as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Panel` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+    #[track_caller]
+    pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+        super::Panel: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        check_catalog(::ridl_rt::port::Attached::catalog(&h));
+        let state = match h
+            .serve(
+                <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                &[::ridl_rt::contract::Ordinal(3u32), ::ridl_rt::contract::Ordinal(4u32)],
+            )
+        {
+            Ok(()) => ServeState::Serving,
+            Err(error) => ServeState::Refused(error),
+        };
+        Serve {
+            handler: h,
+            provider: p,
+            buf: <super::Panel as ::ridl_rt::contract::Sizes<H::Encoding>>::CLAIM_BUFFER,
+            state,
+        }
+    }
+    ///The future `serve` returns over service `Panel`. It holds the handler, the provider, and the claim buffer of `<Panel as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the encoding the handler port carries. It never resolves to `Ok`, and polling it again after it resolved panics.
+    #[must_use = "claims are served only while the future is polled"]
+    pub struct Serve<
+        'a,
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+    >
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<H::Encoding>,
+    {
+        handler: H,
+        provider: &'a mut P,
+        buf: <super::Panel as ::ridl_rt::contract::Sizes<H::Encoding>>::ClaimBuffer,
+        state: ServeState,
+    }
+    #[derive(Clone, Copy)]
+    enum ServeState {
+        Refused(::ridl_rt::port::ServeError),
+        Serving,
+        Done,
+    }
+    /// `Unpin` whatever `H` is: nothing in the future is pinned, and a
+    /// frame loop that stores it in its own state polls it through
+    /// `Pin::new`.
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+    > ::core::marker::Unpin for Serve<'_, H, P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<H::Encoding>,
+    {}
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+    > ::core::future::Future for Serve<'_, H, P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        type Output = ::core::result::Result<
+            ::core::convert::Infallible,
+            ::ridl_rt::error::ProviderError,
+        >;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            cx: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            let this = self.get_mut();
+            match this.state {
+                ServeState::Done => panic!("`Serve` polled after completion"),
+                ServeState::Refused(error) => {
+                    this.state = ServeState::Done;
+                    ::core::task::Poll::Ready(
+                        Err(::ridl_rt::error::ProviderError::Serve(error)),
+                    )
+                }
+                ServeState::Serving => {
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Panel as ::ridl_rt::contract::Interface>::NUMBER,
+                            ),
+                            cx.waker(),
+                        );
+                    let mut budget = SERVE_BUDGET;
+                    match dispatch(
+                        &mut this.handler,
+                        &mut *this.provider,
+                        ::core::convert::AsMut::as_mut(&mut this.buf),
+                        &mut budget,
+                    ) {
+                        Ok(_) => {
+                            if budget == 0 {
+                                cx.waker().wake_by_ref();
+                            }
+                            ::core::task::Poll::Pending
+                        }
+                        Err(error) => {
+                            this.state = ServeState::Done;
+                            ::core::task::Poll::Ready(
+                                Err(::ridl_rt::error::ProviderError::Claim(error)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ///The traits a consumer of service `Panel`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `subscribe_<event>`, `commit`, `invalidate_<signal>`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
+    pub mod prelude {
+        pub use ::ridl_rt::face::Bind;
+        pub use ::ridl_rt::face::Events;
+        pub use super::Subscribe as _;
+        pub use ::ridl_rt::face::Publish;
+        pub use super::Invalidate as _;
+        #[cfg(feature = "std")]
+        pub use ::ridl_rt::face::Timeout;
+    }
+    ///The blocking face of service `Panel`, under the crate's `std` feature: `Client`, and `serve` when the interface declares a command or a query, as `ridl_rt::task::block_on` over the async face's futures, each bounded by a timeout. What a call does is the future's; this module adds the thread's wait and the timeout.
+    #[cfg(feature = "std")]
+    pub mod blocking {
+        fn __deadline_after(
+            timeout: ::core::option::Option<::std::time::Duration>,
+        ) -> ::core::option::Option<::std::time::Instant> {
+            timeout.and_then(|timeout| ::std::time::Instant::now().checked_add(timeout))
+        }
+        ///The blocking consumer face of service `Panel`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The member's `max` is measured by the future on the port's clock, and read only when the port wakes the call: a runtime that measures the bound and wakes the waiter when it passes ends the call at `max`; one that does not, `ridl-loopback` among them, leaves an unserved call waiting until this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or at `max` on a runtime that wakes at it. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, `next_event` is `ridl_rt::face::Events`'s and `subscribe_<event>` is the parent module's `Subscribe`'s, all in scope through the parent module's `prelude`.
+        pub struct Client<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > {
+            inner: super::Client<P>,
+            timeout: ::core::option::Option<::std::time::Duration>,
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > Client<P>
+        where
+            super::super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            ///Reads signal `level`, as `Client::level` does: a read never waits.
+            ///
+            /// # Rules
+            ///
+            /// - period 10000 us
+            pub fn level(
+                &self,
+            ) -> ::core::result::Result<
+                ::ridl_rt::sample::Sample<super::super::Level>,
+                ::ridl_rt::port::ReadError,
+            > {
+                self.inner.level()
+            }
+            ///Sends command `setLevel` and waits for its outcome, as `block_on` over `Client::set_level`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Undelivered`; either way nothing is left waiting at the port.
+            ///
+            /// # Rules
+            ///
+            /// - response within 1000000 us
+            ///
+            /// # Parameters
+            ///
+            /// - `level`
+            ///   - range 0 ..= 100
+            pub fn set_level(
+                &mut self,
+                level: super::super::Level,
+            ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
+                let __deadline = __deadline_after(self.timeout);
+                let mut __call = self.inner.set_level(level);
+                match ::ridl_rt::task::block_on(&mut __call, __deadline) {
+                    Some(outcome) => outcome,
+                    None if __call.sent() => {
+                        Err(
+                            ::ridl_rt::error::ClientError::Call(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Undelivered,
+                                ),
+                            ),
+                        )
+                    }
+                    None => {
+                        Err(
+                            ::ridl_rt::error::ClientError::Send(
+                                ::ridl_rt::port::SendError::Busy,
+                            ),
+                        )
+                    }
+                }
+            }
+            ///Sends query `average` and waits for its outcome, as `block_on` over `Client::average`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Timeout`; either way nothing is left waiting at the port.
+            ///
+            /// # Rules
+            ///
+            /// - response within 3000000 us
+            ///
+            /// # Parameters
+            ///
+            /// - `window`
+            ///   - range 0 ..= 100000
+            pub fn average(
+                &mut self,
+                window: super::super::Window,
+            ) -> ::core::result::Result<
+                super::super::Average,
+                ::ridl_rt::error::ClientError,
+            > {
+                let __deadline = __deadline_after(self.timeout);
+                let mut __call = self.inner.average(window);
+                match ::ridl_rt::task::block_on(&mut __call, __deadline) {
+                    Some(outcome) => outcome,
+                    None if __call.sent() => {
+                        Err(
+                            ::ridl_rt::error::ClientError::Call(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Timeout,
+                                ),
+                            ),
+                        )
+                    }
+                    None => {
+                        Err(
+                            ::ridl_rt::error::ClientError::Send(
+                                ::ridl_rt::port::SendError::Busy,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Bind for Client<P>
+        where
+            super::super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Port = P;
+            /// Binds the face to a port, with no timeout. The port is held by value: pass a handle, or a `&mut` borrow of one.
+            ///
+            /// # Panics
+            ///
+            /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, by `super::Client`'s `new`. A program that must not panic makes the same comparison first, `port.catalog() == <Panel as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Panel` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+            #[track_caller]
+            fn new(port: P) -> Self {
+                Client {
+                    inner: <super::Client<P> as ::ridl_rt::face::Bind>::new(port),
+                    timeout: None,
+                }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Timeout for Client<P>
+        where
+            super::super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            /// Sets the timeout every waiting method of this client is
+            /// bounded by, and returns the client. A timeout shorter than a
+            /// member's `max` is accepted, and ends the call first; a longer
+            /// one ends an unserved call at `max` only on a runtime that
+            /// wakes the call when its bound passes.
+            fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
+                self.timeout = Some(timeout);
+                self
+            }
+            /// Sets or clears the timeout every waiting method of this
+            /// client is bounded by.
+            fn set_timeout(
+                &mut self,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) {
+                self.timeout = timeout;
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Events for Client<P>
+        where
+            super::super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Next<'a> = ::core::result::Result<
+                ::core::option::Option<super::Event>,
+                ::ridl_rt::port::ReadError,
+            >
+            where
+                Self: 'a;
+            ///Waits for the next occurrence of any subscribed event of service `Panel` and returns it, routed to its variant by ordinal, or `Ok(None)` when this client's timeout passes first. With no timeout it returns only with an occurrence or a read failure. It is `block_on` over the async client's `ridl_rt::face::Events::next_event`.
+            fn next_event(
+                &mut self,
+            ) -> ::core::result::Result<
+                ::core::option::Option<super::Event>,
+                ::ridl_rt::port::ReadError,
+            > {
+                let __deadline = __deadline_after(self.timeout);
+                let mut __next = ::ridl_rt::face::Events::next_event(&mut self.inner);
+                match ::ridl_rt::task::block_on(&mut __next, __deadline) {
+                    Some(Ok(event)) => Ok(Some(event)),
+                    Some(Err(error)) => Err(error),
+                    None => Ok(None),
+                }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > super::Subscribe for Client<P>
+        where
+            super::super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            ///Starts delivery of event `tripped`, as the async client's `Subscribe::subscribe_tripped` does.
+            ///
+            /// # Rules
+            ///
+            /// - interval 100000 ..= 1000000 us
+            fn subscribe_tripped(
+                &mut self,
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError> {
+                super::Subscribe::subscribe_tripped(&mut self.inner)
+            }
+        }
+        /// Serves service `Panel`'s commands and queries with `p`, over the handler port `h`, on the calling thread, until the handler port fails or `timeout` passes: it is `block_on` over `serve`. A failure is returned as `serve`'s future resolves to it; the timeout is `Ok(())`, so a loop that also does other work can call this repeatedly. With `None` it returns only on a failure. `h` is dropped when this returns.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `h` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, by `super::serve`. A program that must not panic makes the same comparison first, `h.catalog() == <Panel as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Panel` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        pub fn serve<H, P>(
+            h: H,
+            p: &mut P,
+            timeout: ::core::option::Option<::std::time::Duration>,
+        ) -> ::core::result::Result<(), ::ridl_rt::error::ProviderError>
+        where
+            H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable,
+            P: super::Provider,
+            super::super::Panel: ::ridl_rt::contract::Sizes<H::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<H::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<H::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<H::Encoding>,
         {
             let __deadline = __deadline_after(timeout);
             let mut __serve = super::serve(h, p);
