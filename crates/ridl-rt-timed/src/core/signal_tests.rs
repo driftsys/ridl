@@ -408,6 +408,6 @@ fn refused_refresh_min_beyond() {
     core.on_send_failed(A, refused(), ms(800));
     assert_eq!(due(&mut core, 800), [Send::Touch(A)]);
     core.on_send_failed(A, refused(), ms(800));
-    assert!(core.next_deadline().is_some_and(|d| d > ms(800)));
+    assert_eq!(core.next_deadline(), Some(ms(1_300)));
     assert_eq!(due(&mut core, 800), []);
 }

@@ -284,6 +284,8 @@ fn run_blocking_returns_when_every_touch_is_refused() {
 
 /// `run_blocking` needs no tokio runtime: with every feature on, it sends a
 /// held value at the end of `min` on a plain thread.
+/// Gated on `tokio`: it guards against `run_blocking` needing a tokio runtime
+/// when the `tokio` feature is on, which the other tests here do not cover.
 #[cfg(feature = "tokio")]
 #[test]
 fn run_blocking_without_a_runtime_sends_the_held_value() {
