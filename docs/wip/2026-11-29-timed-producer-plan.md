@@ -193,8 +193,14 @@ whose window is closed.
     call `due` at each `next_deadline()` + 2 ms lateness for 100 periods; assert
     every gap between publications ≤ 1000 ms.
   - `early_refresh_batches`: two `@[..1s]` signals written at 0 and 50 ms; after
-    the first `due(900)`, both are sent (the second is within one margin);
-    afterwards their refreshes share each wake-up.
+    the first `due(900)`, both are sent (the second is within the early window,
+    `min(100, 450)` = 100 ms); afterwards their refreshes share each wake-up.
+  - `early_refresh_lower_bound` (D-45): `@[..20ms]` (margin 10 ms, early window
+    `min(10, 5)` = 5 ms) beside a `@1ms` strict signal on the same core; drive
+    `due` at every deadline for 1 s → the range signal is sent at most 100
+    times, and no two of its publications are closer than 5 ms.
+  - `notification_wake_sends_no_early_refresh`: a commit of another member 50 ms
+    before a refresh deadline → that commit's `Sends` holds no `Touch`.
   - `batching_estimate` (risk 5): 200 `@[..1s]` signals written at uniformly
     spread times over 1 s; drive `due` at each deadline for 10 s; after the
     first 2 s, assert at most 12 `due` calls per simulated second.
@@ -233,8 +239,14 @@ Rules: §6.2 and D-33.
     `[Set(c)]`; commits never send directly after `t0`.
   - `ticks_anchored`: `due` called at 140 (3 ms late) → next deadline 237,
     not 240.
-  - `missed_tick_skipped`: `due(250)` (tick 237 missed) → one send, next
-    deadline 337; no burst.
+    - `late_tick_within_half_sent`: `due(250)` (tick 237, 13 ms late, ≤ X/2) →
+      one send, next deadline 337.
+  - `late_tick_beyond_half_skipped` (D-44): `due(300)` (tick 237, 63 ms late) →
+    no send, next deadline 337; `due(340)` → one send, next deadline 437; no
+    burst.
+  - `first_send_refused_sets_no_t0`: the core is told the first send failed
+    (`Core::on_send_failed(ord, now)`) → `next_deadline()` = `None`; the next
+    commit is a first write.
   - `no_send_before_first_write`.
   - `shutdown_sends_unsent_value`: `has_pending()` is true while a committed
     value is unsent and false when only touches would remain.
@@ -260,7 +272,13 @@ Rules: §6.2 and D-33.
   - `Core::on_raise(&mut self, ord: Ordinal, bytes: &[u8], trace: Option<TraceContext>, now: Micros) -> Result<Admit, RaiseError>`
     — `SendNow` means the caller sends to the inner port itself, at once.
   - `Core::on_inner_busy(&mut self, ord: Ordinal, send: Send, now: Micros)` —
-    puts the occurrence back at the head, retry `min` later (D-35).
+    puts the occurrence back at the head, retry after `margin_floor` (D-48).
+  - `Core::on_send_failed(&mut self, ord: Ordinal, err: SendError, now: Micros)`
+    — records the first failure for `take_error`, counts it in the report, opens
+    no window.
+  - `pub struct DrainReport` (`#[non_exhaustive]`, `Default`, `Debug`):
+    per-ordinal counts `ttl_dropped`, `drain_dropped`, `refused`, `send_failed`;
+    `Core::report(&self) -> &DrainReport`.
   - `Core::begin_drain(&mut self, now: Micros)` — from now on `drain_limit`
     applies to events with no TTL (§5).
   - `Core::room_freed(&self, ord: Ordinal) -> bool` for sink wake-ups (Task 7).
@@ -283,11 +301,13 @@ Rules: §7 (D-15, D-37), TTL at send, admission by projected send time,
   - `ttl_drop_at_send`: `due` called 600 ms late → expired occurrences are
     dropped, not sent.
   - `trace_context_kept`: the queued `Raise` carries the `TraceContext` given.
-  - `inner_busy_retries_in_order`: `on_inner_busy` on the head → next
-    `due(+min)` sends the same occurrence first.
+  - `inner_busy_retries_in_order`: `on_inner_busy` on the head at 50 → `due(60)`
+    (50 + 10 ms floor) sends the same occurrence first.
+  - `admits_zero_when_max_minus_margin_below_min` (§7): `@[100ms..100ms]`, send
+    at 0, raise at 5 ms → `Busy`; build logs a warning.
   - `drain_limit_drops_no_ttl` (Review Focus 4 at core level): `@[10ms..]`,
-    `begin_drain(0)`, `on_inner_busy` repeatedly → after 5 s `has_pending()` is
-    false.
+    `begin_drain(0)`, `on_inner_busy` repeatedly → after 5 s
+    `report().drain_dropped` counts it and `has_pending()` is false.
 - [ ] **Step 2: Run** `cargo test -p ridl-rt-timed core::event`. Expected: FAIL.
 - [ ] **Step 3: Implement.** One `VecDeque` per event member.
 - [ ] **Step 4: Run.** Expected: PASS; `--no-default-features` build passes.
@@ -312,7 +332,7 @@ Rules: §7 (D-15, D-37), TTL at send, admission by projected send time,
 
 - Consumes: `Core` (Tasks 2–4), `build_plan` (Task 1).
 - Produces:
-  - `pub trait TimedExt: Attached + Encoded + Sized { fn timed<I: Interface>(self) -> Result<Timed<I, Self>, TimedError>; ... }`
+  - `pub trait TimedExt: Attached + Encoded + Sized { fn timed<I: Interface>(self) -> Result<(Timed<I, Self>, Timer<Self>), TimedError>; ... }`
     — blanket impl for every `W: Attached + Encoded`.
     - `timed` and `timed_with` return
       `Result<(Timed<I, Self>, Timer<Self>), TimedError>` (D-43).
@@ -345,12 +365,17 @@ first `TooLarge`; `Detached` global and sticky; non-member →
     event's window and vice versa.
   - `split_commit_per_signal`: `a` inside window, `b` outside → `b` visible now,
     `a` at its window end.
-  - `deferred_error_keeps_new_value`: inner rejects `v_big` with `TooLarge` (use
-    a loopback size cap below the value); next `set(v_ok)` returns
-    `TooLarge { cap }` and `v_ok` is still sent at its turn.
+    - `send_error_not_returned_by_next_call` (D-39 revised): inner rejects
+      `v_big` with `TooLarge` (use a loopback size cap below the value); next
+      `set(v_ok)` returns `Ok`, `v_ok` is sent at its turn, and
+      `take_error(ord)` returns `Some(SendError::Write(TooLarge { cap }))` once,
+      then `None`.
+  - `immediate_raise_returns_inner_error`: an inner sink double answering `Busy`
+    → a `raise` sent at once returns `Err(Busy)` and nothing is queued.
   - `cap_cached_after_first_refusal`: a later oversized `set` returns `TooLarge`
     at once without reaching the inner port.
-  - `error_not_reported_on_other_member`.
+  - `take_error_is_per_member`: a failure on one member leaves `take_error` of
+    another `None`.
   - `dropped_timer_detaches`: drop the `Timer` unrun → next `set`, `touch`,
     `invalidate`, `raise` each return `Detached`.
   - `never_started_timer_detaches_after_1s` (guard 3, needs a crate-private
@@ -372,10 +397,12 @@ first `TooLarge`; `Detached` global and sticky; non-member →
 **Interfaces:**
 
 - Produces:
-  - `Timer::run_blocking(self)` (feature `std`).
+  - `Timer::run_blocking(self) -> DrainReport` (feature `std`); sets "started"
+    on entry.
   - `TimedPairExt::spawn_thread(self) -> (Timed<I, W>, ThreadTimer)` where
     `#[must_use] pub struct ThreadTimer` has
-    `join(self) -> std::thread::Result<()>` (D-42).
+    `join(self) -> std::thread::Result<DrainReport>` (D-42, D-47);
+    `spawn_thread` sets "started" before spawning.
   - Shared `Condvar` notified on: an earlier deadline from a commit, the first
     queued occurrence of an event, the last clone dropped (§8.3, D-28).
 
@@ -410,12 +437,14 @@ first `TooLarge`; `Detached` global and sticky; non-member →
 **Interfaces:**
 
 - Produces:
-  - `async fn Timer::run(self)` (sleeps with `tokio::time::sleep_until`;
-    registers its waker and reads `next_deadline` under the same lock).
+  - `fn Timer::run(self) -> impl Future<Output = DrainReport> + Send` — a plain
+    `fn` that sets "started" when called (D-46) (sleeps with
+    `tokio::time::sleep_until`; registers its waker and reads `next_deadline`
+    under the same lock).
   - `TimedPairExt::spawn(self) -> (Timed<I, W>, TaskTimer)`;
     `#[must_use] pub struct
     TaskTimer` with
-    `async fn join(self) -> Result<(), tokio::task::JoinError>` and
+    `async fn join(self) -> Result<DrainReport, tokio::task::JoinError>` and
     `abort(&self)`.
   - `Timed::sink<M: Signal + Interaction>(self) -> SignalSink<I, W, M>` and
     `Timed::sink<M: Event + Interaction>(self) -> EventSink<I, W, M>` — if one
@@ -436,7 +465,10 @@ first `TooLarge`; `Detached` global and sticky; non-member →
   - `event_sink_waits_for_room`: two sinks on one `@[50ms..500ms]` event
     forwarding 20 occurrences each → no occurrence lost, none refused, all
     delivered in per-sink order.
-  - `abort_abandons_held`.
+    - `abort_abandons_held`.
+  - `late_poll_is_not_detached` (D-46): current-thread runtime; build,
+    `spawn()`, then block the thread 1.2 s with a held value → next `set`
+    returns `Ok` and the held value is delivered.
 - [ ] **Step 2: Run**
       `cargo test -p ridl-rt-timed --features tokio --test
       tokio`.

@@ -50,9 +50,12 @@ Anti-goals — the work fails if it does any of these, even if it runs:
 - Loses the latest value of a signal.
 - Changes a frozen surface (ADR-0029): the generated face, the `ridl-rt` port
   traits, `ridl-rt`'s public API.
-- Sends faster than a member's `min`, or lets a range signal's age at the
-  consumer pass `max` when the transport delay is within the margin.
-- Drops an event without the producer being told, except by the TTL.
+- Sends faster than a member's `min` (one stated exception: a strict tick may
+  follow a late tick after X/2 or more, §6.2), or lets a range signal's age at
+  the consumer pass `max` when the transport delay is within the margin.
+- Drops an event without the producer being told. A drop by the TTL, by
+  `drain_limit` (§5), or after a refusal by the inner port (§5) is told through
+  the drain report and `tracing::warn!`, not through the `raise` that queued it.
 - Lets options loosen the contract: `min` and `max` come from the IR, and both
   sides read them from the catalog.
 
@@ -155,28 +158,37 @@ timer_task.await?;          // or timer_thread.join(), or timer.join() after spa
   on the clone without taking the shared lock, and the clone's `commit` hands
   its staged values to the core under the lock. The checks a `set` makes before
   staging read only atomics shared by the clones: the "stopped" flag, the
-  "started" flag and the creation time (guard 3), one "error pending" bit per
-  member, and the member's cached `cap`. Only when the error bit is set does the
-  call take the lock, to read and clear the kept error. Only committed values
-  are ever sent or held; one clone's `commit` never publishes another clone's
-  staged values. A `set` or `raise` on an `(interface, ordinal)` that is not a
-  member of `I` is refused with the `Contract` error of `WriteError` or
-  `RaiseError`, never passed through without timing.
+  "started" flag, the creation time and the earliest deadline (guard 3; the core
+  stores its `next_deadline` in that atomic each time it changes), and the
+  member's cached `cap`. Only committed values are ever sent or held; one
+  clone's `commit` never publishes another clone's staged values. A `set` or
+  `raise` on an `(interface, ordinal)` that is not a member of `I` is refused
+  with the `Contract` error of `WriteError` or `RaiseError`, never passed
+  through without timing.
 - **`TimingOptions`** has builder methods, not public fields, so that a field
   can be added later without a breaking change: `margin_ratio` (default 0.10),
   `margin_floor` (default 10 ms), `max_queue` (default 64), `drain_limit`
   (default 5 s).
-- **`Timer<W>`** is `#[must_use]`. `run(self)` is an `async fn` (feature
-  `tokio`; spawning it needs `W: Send + 'static`); `run_blocking(self)` blocks
-  the calling thread (feature `std`). Each returns after the last port clone is
-  dropped and the last pending sends are done. Draining takes up to one `min`
-  for a held signal value and up to queue length × `min` for an event queue.
-  While draining, an occurrence that the inner port keeps refusing with `Busy`
-  is dropped once its TTL passes; an event with no `max` (`@[min..]`) has no
-  TTL, so during the drain it is dropped after `drain_limit` (an option, default
-  5 s) of refusals. The timer therefore always returns. Aborting the task or
-  killing the thread abandons what is still held. The names follow tokio's
-  convention: the async method has the plain name.
+- **`Timer<W>`** is `#[must_use]`.
+  `run(self) -> impl Future<Output = DrainReport>` is a plain `fn` that sets the
+  "started" flag when it is called and returns the future (feature `tokio`;
+  spawning it needs `W: Send + 'static`). It is not an `async fn`, because an
+  `async fn` would set the flag only when the task is first polled, which on a
+  busy runtime can be after guard 3's delay (D-46).
+  `run_blocking(self) -> DrainReport` blocks the calling thread (feature `std`)
+  and sets the flag on entry. Each returns after the last port clone is dropped
+  and the last pending sends are done. `DrainReport` is `#[non_exhaustive]` and
+  counts, per member, the occurrences dropped by TTL, by `drain_limit` and after
+  an inner refusal, and the signal values whose send failed; it exists now so
+  that adding fields later is not a breaking change (D-47). The `join` of the
+  `spawn` handles returns it too. Draining takes up to one `min` for a held
+  signal value and up to queue length × `min` for an event queue. While
+  draining, an occurrence that the inner port keeps refusing with `Busy` is
+  dropped once its TTL passes; an event with no `max` (`@[min..]`) has no TTL,
+  so during the drain it is dropped after `drain_limit` (an option, default 5 s)
+  of refusals. The timer therefore always returns. Aborting the task or killing
+  the thread abandons what is still held. The names follow tokio's convention:
+  the async method has the plain name.
 - **`spawn()` and `spawn_thread()`** are shortcuts on the `(Timed, Timer)` pair
   returned by `timed` and `timed_with`, so the common case needs one line:
 
@@ -226,29 +238,32 @@ The wrapper keeps its own copy of each written value and calls the inner port
 only when it publishes. It never stages a held value in the inner port, because
 the inner port's next `commit` (for another member's leading edge) would publish
 it early and break `min`. As a result, the inner port checks a value only when
-it is sent. An error from that send is kept **per member** and returned by the
-next `set` or `invalidate` of the same signal (as a `WriteError`), or by the
-next `raise` of the same event (as a `RaiseError`). The call that returns a
-deferred error still stages or queues its own value: the error describes an
-earlier value, so the new value is not refused because of it and the latest
-value is not lost. The kept error is that of the first value that failed; a
-second failure before it is reported does not replace it. A failed value is not
-retried, and a failed send opens no `min` window, because nothing was published.
-When the inner port refuses a value with `TooLarge { cap }`, the wrapper caches
-`cap` for that member and checks later values against it at `set` or `raise`,
-returning `TooLarge` at once. It cannot check before the first refusal: the
-limit lives in the runtime, and `Sizes` exposes only `MAX_SIZE`. It is never
-returned on another member's call, where its member and its `TooLarge { cap }`
-would be misleading. `Detached` is the one exception: it is global and sticky,
-and every later call on any member returns it. `commit` reports nothing, as
-`SignalWriter::commit` specifies. Leading-edge sends follow the same rule,
-because they are made inside `commit`. The wrapper checks membership itself at
-`set` (a non-member is refused at once). A timing that the wrapper can meet only
-in part is logged with `tracing::warn!` once, when the wrapper is built, naming
-the interface and the member; it is not returned, because the caller has nothing
-to act on (D-43). `tracing` is a dependency with its default features off, so
-the core stays `no_std`. Such a log line is not a compiler diagnostic, so it
-takes no lint code (ADR-0024 codes are for compiler diagnostics).
+it is sent. An error from that send is **not** returned by a later `set`,
+`invalidate` or `raise`: the port contracts say a call that returns `TooLarge`
+did not stage or raise its value, and a producer using `?` or retrying on `Err`
+would then lose or repeat a value that was in fact accepted (D-39, as revised).
+Instead the error is logged with `tracing::warn!`, counted in the drain report,
+and kept per member, first failure first, for
+`Timed::take_error(&self, ord: Ordinal) -> Option<SendError>`, where `SendError`
+holds the `WriteError` or `RaiseError` the inner port returned. A failed value
+is not retried, and a failed send opens no `min` window, because nothing was
+published. When the inner port refuses a value with `TooLarge { cap }`, the
+wrapper caches `cap` for that member and checks later values against it at `set`
+or `raise`, returning `TooLarge` at once; that value really is refused, so the
+contract holds. The wrapper cannot check before the first refusal: the limit
+lives in the runtime, and the generated constants give only each payload's
+`Payload::MAX_SIZE`. A `raise` sent at once (§7) returns the inner port's error
+directly, including `Busy`, because the call itself made the send. `Detached` is
+different: it is global and sticky, and every later call on any member returns
+it. `commit` reports nothing, as `SignalWriter::commit` specifies. Leading-edge
+sends follow the same rule, because they are made inside `commit`. The wrapper
+checks membership itself at `set` (a non-member is refused at once). A timing
+that the wrapper can meet only in part is logged with `tracing::warn!` once,
+when the wrapper is built, naming the interface and the member; it is not
+returned, because the caller has nothing to act on (D-43). `tracing` is a
+dependency with its default features off, so the core stays `no_std`. Such a log
+line is not a compiler diagnostic, so it takes no lint code (ADR-0024 codes are
+for compiler diagnostics).
 
 **A timer that does not run.** Three guards turn a forgotten timer into an
 error, not into a silent loss of the latest value:
@@ -256,9 +271,10 @@ error, not into a silent loss of the latest value:
 1. `Timer` is `#[must_use]`.
 2. Dropping a `Timer` without running it sets a shared "stopped" flag; the next
    `set`, `invalidate`, `touch` or `raise` returns `Detached`.
-3. `run` and `run_blocking` set a "started" flag when entered. If a deadline
-   falls due while the timer has never started, and the wrapper was created more
-   than 1 s earlier, the next call returns `Detached`.
+3. `run` (when called), `run_blocking` (on entry), `spawn()` and
+   `spawn_thread()` (before spawning) set a "started" flag. If a deadline falls
+   due while the timer has never started, and the wrapper was created more than
+   1 s earlier, the next call returns `Detached`.
 
 `Detached` from guard 3 is sticky like any other `Detached`, and does not clear
 if the timer starts afterwards: `run` and `run_blocking` find the "stopped" flag
@@ -369,28 +385,30 @@ publish     a        t        t b        t
 
 The timer sends the latest committed value every X ms; `set` and `invalidate`
 only stage. There is no leading edge and no throttle. The first committed `set`
-or `invalidate` is sent inside that `commit`, and that send is `t0`; an
-`invalidate` counts as a first write like a `set`. Ticks are anchored at
-`t0 + n·X`, where `t0` is the first send, so lateness does not accumulate. A
-tick that is missed (the timer woke after the next tick was already due) is
-skipped, never sent in a burst. A tick with no new value since the previous one
-sends a `touch`. Because ticks are anchored, the interval after a late tick is
-shorter than X by that tick's lateness; the average rate is exactly X, and no
-interval is shorter than X minus the timer's lateness. The owner's "every X
-exactly" (D-9) is read as this rate, which is what an rmdl base clock needs. On
-shutdown, the timer sends a committed value that was not yet sent at its next
-tick, then returns; an unchanged signal sends no final `touch`. The period is
-never shortened by a margin: `@Xms` promises the rate itself (it drives rmdl
-base clocks, and a consumer may integrate samples assuming `dt = X`). The age a
-consumer sees just before the next sample is X plus the transport delay; the
-tolerance for that belongs to the consumer and is a step-2 item (§11). An author
-who wants only freshness declares `@[..X]` instead.
+or `invalidate` is sent inside that `commit`, and that send is `t0`. If the
+inner port refuses that first send, no `t0` is set and the next committed write
+is again a first write; an `invalidate` counts as a first write like a `set`.
+Ticks are anchored at `t0 + n·X`, where `t0` is the first send, so lateness does
+not accumulate. A tick served more than X/2 after its due time is skipped, never
+sent late, so two sends are never closer than X/2 (D-44). A tick that is skipped
+does not move the anchor. A tick with no new value since the previous one sends
+a `touch`. Because ticks are anchored, the interval after a late tick is shorter
+than X by that tick's lateness; the average rate is exactly X, and no interval
+is shorter than X/2. The owner's "every X exactly" (D-9) is read as this rate,
+which is what an rmdl base clock needs. On shutdown, the timer sends a committed
+value that was not yet sent at its next tick, then returns; an unchanged signal
+sends no final `touch`. The period is never shortened by a margin: `@Xms`
+promises the rate itself (it drives rmdl base clocks, and a consumer may
+integrate samples assuming `dt = X`). The age a consumer sees just before the
+next sample is X plus the transport delay; the tolerance for that belongs to the
+consumer and is a step-2 item (§11). An author who wants only freshness declares
+`@[..X]` instead.
 
 ### 6.3 Margin
 
 `margin = max(margin_ratio × max, min(margin_floor, max / 2))`, by default
 `max(10 % of max, min(10 ms, max / 2))`. The floor is capped at half of `max`,
-so that a signal with `max ≤ 10 ms` is not refused by the default options (with
+so that a signal with `max < 20 ms` is not refused by the default options (with
 a plain 10 ms floor, one such signal would make the whole interface a
 `TimedError`); for such a signal the margin is smaller than the floor, and
 §6.3's warning names it. The margin covers timer lateness and transport delay.
@@ -433,12 +451,14 @@ occurrences are queued, not coalesced").
   ("cannot accept now, retryable"). A fixed queue length cannot do this, because
   the head of the queue may already have waited part of its `max` when a new
   occurrence arrives. With an empty queue and a fresh window this admits
-  `max(1, (max − margin) / min)` occurrences, rounded down. The margin covers
-  the timer's lateness, so an admitted occurrence is not expected to expire.
+  `(max − margin) / min` queued occurrences, rounded down, which is 0 when
+  `max − margin < min`; the wrapper logs a warning at build for such an event,
+  as §6.3 does for signals. The margin covers the timer's lateness, so an
+  admitted occurrence is not expected to expire.
 - **`max_queue`** (default 64) caps the queue length as well. It bounds
   `@[min..]` (no TTL, so no projected-time limit) and very large ratios. Memory
-  is at most `max_queue ×` the event's size limit (3,840 bytes by default) per
-  event, allocated as the queue fills.
+  is at most `max_queue × Payload::MAX_SIZE` of the event per event, allocated
+  as the queue fills.
 - **No `min`** (`@[..max]`): no throttle and no queue; `raise` goes straight to
   the inner port.
 - **No annotation**: an untimed event receives the default `@[100ms..1000ms]` in
@@ -450,8 +470,11 @@ occurrences are queued, not coalesced").
   comes (a timer far behind, repeated `Busy` from the inner port) is dropped. In
   normal operation the queue size prevents this; a test covers the boundary.
 - **`Busy` from the inner port** when the timer sends: the occurrence stays at
-  the head of its queue and is retried `min` later. Occurrences behind it wait
-  (order is kept), their projected send times move, and the TTL applies to each.
+  the head of its queue and is retried after `margin_floor`, not after `min`: no
+  publication happened, so no window applies, and waiting a full `min` would
+  push the occurrences behind it towards their TTL (D-48). Occurrences behind it
+  wait (order is kept), their projected send times move, and the TTL applies to
+  each.
 - **`Sink`**: `poll_ready` is `Pending` while the queue is full, so a forwarded
   stream waits for room.
 
@@ -534,18 +557,21 @@ move:
 | strict tick   | never                | by the timer's lateness |
 
 Batching uses the one free direction: when the timer wakes for any deadline, it
-also sends every refresh due within one margin of `now`, in the same inner
-`commit`. A refresh sent early is still a publication (it restarts the countdown
-and opens a `min` window), and it costs one frame less than a separate wake-up.
-Only refreshes ride this way; a trailing send, an event and a strict tick wait
-for their own deadline. A refresh is never sent early inside an open `min`
-window (§6.1 still holds).
+also sends every refresh due within the early window of `now`, in the same inner
+`commit`. The early window is `min(margin, (max − margin) / 2)`, so an early
+refresh never comes sooner than `(max − margin) / 2` after the last publication
+(D-45). A wake-up by a notification (a commit or a raise), with no deadline due,
+sends no early refresh. A refresh sent early is still a publication (it restarts
+the countdown and opens a `min` window), and it costs one frame less than a
+separate wake-up. Only refreshes ride this way; a trailing send, an event and a
+strict tick wait for their own deadline. A refresh is never sent early inside an
+open `min` window (§6.1 still holds).
 
 Quiet signals on one port therefore pull their refreshes together over time:
-after one early send, their countdowns are within one margin of each other, and
-they stay grouped while they stay quiet. Rough estimate, to be measured (§10):
-200 quiet signals with `max = 1 s` (margin 100 ms) settle at about 10 wake-ups
-per second instead of 200.
+after one early send, their countdowns are within one early window of each
+other, and they stay grouped while they stay quiet. Rough estimate, to be
+measured (§10): 200 quiet signals with `max = 1 s` (margin 100 ms) settle at
+about 10 wake-ups per second instead of 200.
 
 The crate does not build a timer wheel: tokio already has one, and deadlines in
 the same millisecond already share one wake-up.
@@ -598,51 +624,56 @@ of threads.
 
 ## 9. Decisions
 
-| #    | Decision                                                                                                                  | By                         |
-| ---- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| D-1  | Approach A: a new crate with a port wrapper                                                                               | owner                      |
-| D-2  | Producer side, signals and events; consumer side and lifecycle signals later                                              | owner                      |
-| D-3  | Leading edge immediate; trailing send by the timer; latest value always sent                                              | owner                      |
-| D-4  | Refresh by `touch` at `max − margin`                                                                                      | owner                      |
-| D-5  | Margin = max(10 % of `max`, min(10 ms, `max` / 2)), both overridable (cap at `max` / 2 added by Claude)                   | owner                      |
-| D-6  | (replaced by D-36) Slot step by decade of the bound                                                                       | owner                      |
-| D-7  | No second timer wheel; batching by early refreshes (§8.2)                                                                 | owner                      |
-| D-8  | A refresh opens a `min` window                                                                                            | owner                      |
-| D-9  | Strict periodic: send every X exactly; consumer tolerance in step 2                                                       | owner                      |
-| D-10 | `(port, timer) = inner.timed::<I>()?`; `timed_with`; `TimingOptions` builder                                              | owner                      |
-| D-11 | `Timer::run` (tokio) and `Timer::run_blocking` (std); no hidden spawn                                                     | owner                      |
-| D-12 | `sink::<M>()` under `tokio`, in this work (was `into_sink(setter)`, which cannot be built)                                | owner                      |
-| D-13 | Equal-value writes count as writes                                                                                        | owner                      |
-| D-14 | The timer finishes the last pending send before it returns                                                                | owner                      |
-| D-15 | Events: FIFO queue, admission by projected send time, cap `max_queue`, `Busy` when refused, TTL drop at send              | owner                      |
-| D-16 | One wrapper per interface; a second interface uses `attach()`                                                             | owner (proposed by Claude) |
-| D-17 | Options only tighten the contract                                                                                         | owner (proposed by Claude) |
-| D-18 | The core runs on monotonic time; the port's `Clock` only stamps envelopes                                                 | Claude                     |
-| D-19 | A non-member `(interface, ordinal)` is refused with `Contract`                                                            | Claude                     |
-| D-20 | Core written for `core` + `alloc`; no embedded driver now                                                                 | Claude                     |
-| D-21 | A dropped, stopped or never-started timer surfaces as `Detached`; a late timer does not                                   | Claude                     |
-| D-22 | A commit can be split per signal; consistency goes in one struct signal                                                   | owner                      |
-| D-23 | The crate is built to be published on crates.io                                                                           | owner                      |
-| D-24 | Timing from the generated constants; catalog mismatch is the face's check                                                 | Claude                     |
-| D-25 | Own copy of values; an inner-port error comes back on the next call for the same member; only `Detached` is global        | Claude                     |
-| D-26 | A never-written signal sends nothing until its first write                                                                | Claude                     |
-| D-27 | A queued event keeps its `TraceContext`                                                                                   | Claude                     |
-| D-28 | Condition variable and waker both notified; works with both features on                                                   | Claude                     |
-| D-29 | Queued events are stamped at send: a known deviation from §5 and §9 until a "raised at" stamp exists                      | owner                      |
-| D-30 | (replaced by D-36) Keep the slot grid; the refresh is ordered after the window end                                        | owner                      |
-| D-31 | The refresh never fires inside a window; at the window end a held value is the refresh; `min` wins over the margin        | Claude                     |
-| D-32 | Staging per clone; only committed values are held or sent                                                                 | Claude                     |
-| D-33 | Strict ticks anchored at `t0 + n·X`; missed ticks skipped; an unchanged tick sends `touch`                                | Claude                     |
-| D-34 | `Timed` forwards `Attached` and `Encoded`; implements `SignalWriter` or `EventSink` when the inner port does              | Claude                     |
-| D-35 | An inner `Busy` on a queued event: retry `min` later, order kept, TTL applies                                             | Claude                     |
-| D-36 | The slot grid is dropped: exact deadlines; refreshes due within one margin are sent with any wake-up (replaces D-6, D-30) | owner                      |
-| D-37 | A raise is sent at once only when no window is open and its queue is empty                                                | Claude                     |
-| D-38 | A producer `touch` never replaces a held value                                                                            | Claude                     |
-| D-39 | A deferred error does not refuse the new value; first failure kept; `cap` cached after the first `TooLarge`               | Claude                     |
-| D-40 | Guard-3 `Detached` is sticky; a write with no later call is not reported; atomics for the lock-free checks                | Claude                     |
-| D-41 | Event sinks: one-item buffer, a waker list per event; drain bounded by TTL or `drain_limit`                               | Claude                     |
-| D-42 | Shortcuts `spawn()` (tokio) and `spawn_thread()` (std) on the `(Timed, Timer)` pair                                       | owner                      |
-| D-43 | Partial-timing warnings go to `tracing::warn!` at build; `timed` returns `Result<(Timed, Timer), TimedError>`             | owner                      |
+| #    | Decision                                                                                                                                                | By                         |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| D-1  | Approach A: a new crate with a port wrapper                                                                                                             | owner                      |
+| D-2  | Producer side, signals and events; consumer side and lifecycle signals later                                                                            | owner                      |
+| D-3  | Leading edge immediate; trailing send by the timer; latest value always sent                                                                            | owner                      |
+| D-4  | Refresh by `touch` at `max − margin`                                                                                                                    | owner                      |
+| D-5  | Margin = max(10 % of `max`, min(10 ms, `max` / 2)), both overridable (cap at `max` / 2 added by Claude)                                                 | owner                      |
+| D-6  | (replaced by D-36) Slot step by decade of the bound                                                                                                     | owner                      |
+| D-7  | No second timer wheel; batching by early refreshes (§8.2)                                                                                               | owner                      |
+| D-8  | A refresh opens a `min` window                                                                                                                          | owner                      |
+| D-9  | Strict periodic: send every X exactly; consumer tolerance in step 2                                                                                     | owner                      |
+| D-10 | `(port, timer) = inner.timed::<I>()?`; `timed_with`; `TimingOptions` builder                                                                            | owner                      |
+| D-11 | `Timer::run` (tokio) and `Timer::run_blocking` (std); no hidden spawn                                                                                   | owner                      |
+| D-12 | `sink::<M>()` under `tokio`, in this work (was `into_sink(setter)`, which cannot be built)                                                              | owner                      |
+| D-13 | Equal-value writes count as writes                                                                                                                      | owner                      |
+| D-14 | The timer finishes the last pending send before it returns                                                                                              | owner                      |
+| D-15 | Events: FIFO queue, admission by projected send time, cap `max_queue`, `Busy` when refused, TTL drop at send                                            | owner                      |
+| D-16 | One wrapper per interface; a second interface uses `attach()`                                                                                           | owner (proposed by Claude) |
+| D-17 | Options only tighten the contract                                                                                                                       | owner (proposed by Claude) |
+| D-18 | The core runs on monotonic time; the port's `Clock` only stamps envelopes                                                                               | Claude                     |
+| D-19 | A non-member `(interface, ordinal)` is refused with `Contract`                                                                                          | Claude                     |
+| D-20 | Core written for `core` + `alloc`; no embedded driver now                                                                                               | Claude                     |
+| D-21 | A dropped, stopped or never-started timer surfaces as `Detached`; a late timer does not                                                                 | Claude                     |
+| D-22 | A commit can be split per signal; consistency goes in one struct signal                                                                                 | owner                      |
+| D-23 | The crate is built to be published on crates.io                                                                                                         | owner                      |
+| D-24 | Timing from the generated constants; catalog mismatch is the face's check                                                                               | Claude                     |
+| D-25 | Own copy of values; send errors per member (see D-39 as revised); only `Detached` is global                                                             | Claude                     |
+| D-26 | A never-written signal sends nothing until its first write                                                                                              | Claude                     |
+| D-27 | A queued event keeps its `TraceContext`                                                                                                                 | Claude                     |
+| D-28 | Condition variable and waker both notified; works with both features on                                                                                 | Claude                     |
+| D-29 | Queued events are stamped at send: a known deviation from §5 and §9 until a "raised at" stamp exists                                                    | owner                      |
+| D-30 | (replaced by D-36) Keep the slot grid; the refresh is ordered after the window end                                                                      | owner                      |
+| D-31 | The refresh never fires inside a window; at the window end a held value is the refresh; `min` wins over the margin                                      | Claude                     |
+| D-32 | Staging per clone; only committed values are held or sent                                                                                               | Claude                     |
+| D-33 | Strict ticks anchored at `t0 + n·X`; missed ticks skipped; an unchanged tick sends `touch`                                                              | Claude                     |
+| D-34 | `Timed` forwards `Attached` and `Encoded`; implements `SignalWriter` or `EventSink` when the inner port does                                            | Claude                     |
+| D-35 | (replaced by D-48) An inner `Busy` on a queued event: retry `min` later                                                                                 | Claude                     |
+| D-36 | The slot grid is dropped: exact deadlines; refreshes due within one margin are sent with any wake-up (replaces D-6, D-30)                               | owner                      |
+| D-37 | A raise is sent at once only when no window is open and its queue is empty                                                                              | Claude                     |
+| D-38 | A producer `touch` never replaces a held value                                                                                                          | Claude                     |
+| D-39 | (revised 2026-11-29) A send error is logged, counted and kept for `take_error`, never returned by a later call; `cap` cached after the first `TooLarge` | owner                      |
+| D-40 | Guard-3 `Detached` is sticky; a write with no later call is not reported; atomics for the lock-free checks                                              | Claude                     |
+| D-41 | Event sinks: one-item buffer, a waker list per event; drain bounded by TTL or `drain_limit`                                                             | Claude                     |
+| D-42 | Shortcuts `spawn()` (tokio) and `spawn_thread()` (std) on the `(Timed, Timer)` pair                                                                     | owner                      |
+| D-43 | Partial-timing warnings go to `tracing::warn!` at build; `timed` returns `Result<(Timed, Timer), TimedError>`                                           | owner                      |
+| D-44 | A strict tick served more than X/2 late is skipped; no interval below X/2                                                                               | owner                      |
+| D-45 | Early window `min(margin, (max − margin) / 2)`; notification wake-ups send no early refresh                                                             | owner                      |
+| D-46 | `run` is a plain `fn` returning a future; it and the spawn shortcuts set "started" when called                                                          | owner                      |
+| D-47 | `run`, `run_blocking` and `join` return a `#[non_exhaustive]` `DrainReport`                                                                             | owner                      |
+| D-48 | An inner `Busy` on a queued event is retried after `margin_floor` (replaces the `min` of D-35)                                                          | owner                      |
 
 ## 10. Risks to verify first
 
@@ -662,8 +693,8 @@ of threads.
    that the timer neither stalls nor reports `Detached`.
 3. **Locking.** No lock held across an `.await`; a test runs a sync producer and
    the tokio timer together.
-4. **Memory.** One held copy per signal, up to `MAX_SIZE`; up to
-   `max_queue × MAX_SIZE` per event.
+4. **Memory.** One held copy per signal, up to its `Payload::MAX_SIZE`; up to
+   `max_queue × Payload::MAX_SIZE` per event.
 5. **The batching estimate** in §8.2 is an estimate until a fake-clock benchmark
    of the core measures wake-ups and frames for quiet signals.
 
