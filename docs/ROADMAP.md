@@ -1510,35 +1510,35 @@ reopening is an observation rather than an argument.
 
 # Milestone summary
 
-| Epic   | Milestone                        | Step                                                                                    |
-| ------ | -------------------------------- | --------------------------------------------------------------------------------------- |
-| E0     | walking skeleton                 | landed — internal                                                                       |
-| E1     | typl schema language             | landed — **v0.1 preview**                                                               |
-| E2     | ridl contract boundary           | landed — v0.x                                                                           |
-| E9     | wire SSOT                        | **step 1** — the hash over the IR and the R5 drift removed; the projections landed      |
-| E15    | interface identity and the lock  | **step 1** — an interface's number is recorded in its package                           |
-| E16    | the catalog descriptor           | **step 1**, landed — an engine reads a catalog without decoding the IR                  |
-| E17    | layout inputs for plugins        | **step 1**, landed                                                                      |
-| E6     | rsdl, rewritten                  | **step 1** — a system is described and lowered to the IR                                |
-| E11    | the runtime library              | **step 1** — generated code links a library                                             |
-| E14    | typl and ridl finalization       | **step 1** — the references stop being drafts                                           |
-| E10    | typl value objects               | **step 1** — types that cannot hold an invalid value                                    |
-| none   | Rust codegen finalized           | **step 1** — the three payload codecs, byte-conformant                                  |
-| E3     | boundary model, core             | **step 1** — the attribute layer enforced                                               |
-| E8     | agent enablement                 | closed 2026-11-22 by the maintainer — a skill, rules and the MCP tools; the rest parked |
-| E12    | the TypeScript framework         | **step 2** — a second language, and an emulator                                         |
-| E4.5   | the plugin protocol              | **step 2** — the extension seam every domain reaches through                            |
-| E7     | the `.rxdl` profile, trimmed     | **step 2** — types, interfaces and wiring in one file                                   |
-| none   | Kotlin, the first plugin         | after step 2                                                                            |
-| E18    | exact numerics                   | the next two breaking releases — the design and the policy, then the type and the wire  |
-| E19    | deployment and instance identity | MVP 0 with #1179, then MVP 1 — production, then the debug socket                        |
-| E11.23 | the stream forget signal         | landed in #1298; shipped in 0.18.0                                                      |
-| none   | the next breaking release        | LIM3 shipped in 0.15.0; E2.14 and E7.1 are scheduled for 0.24.0; E6.20 has no release   |
+| Epic   | Milestone                        | Step                                                                                           |
+| ------ | -------------------------------- | ---------------------------------------------------------------------------------------------- |
+| E0     | walking skeleton                 | landed — internal                                                                              |
+| E1     | typl schema language             | landed — **v0.1 preview**                                                                      |
+| E2     | ridl contract boundary           | landed — v0.x                                                                                  |
+| E9     | wire SSOT                        | **step 1** — the hash over the IR and the R5 drift removed; the projections landed             |
+| E15    | interface identity and the lock  | **step 1** — an interface's number is recorded in its package                                  |
+| E16    | the catalog descriptor           | **step 1**, landed — an engine reads a catalog without decoding the IR                         |
+| E17    | layout inputs for plugins        | **step 1**, landed                                                                             |
+| E6     | rsdl, rewritten                  | **step 1** — a system is described and lowered to the IR                                       |
+| E11    | the runtime library              | **step 1** — generated code links a library                                                    |
+| E14    | typl and ridl finalization       | **step 1** — the references stop being drafts                                                  |
+| E10    | typl value objects               | **step 1** — types that cannot hold an invalid value                                           |
+| none   | Rust codegen finalized           | **step 1** — the three payload codecs, byte-conformant                                         |
+| E3     | boundary model, core             | **step 1** — the attribute layer enforced                                                      |
+| E8     | agent enablement                 | closed 2026-11-22 by the maintainer — a skill, rules and the MCP tools; the rest parked        |
+| E12    | the TypeScript framework         | **step 2** — a second language, and an emulator                                                |
+| E4.5   | the plugin protocol              | **step 2** — the extension seam every domain reaches through                                   |
+| E7     | the `.rxdl` profile, trimmed     | **step 2** — types, interfaces and wiring in one file                                          |
+| none   | Kotlin, the first plugin         | after step 2                                                                                   |
+| E18    | exact numerics                   | the next two breaking releases — the design and the policy, then the type and the wire         |
+| E19    | deployment and instance identity | MVP 0 with #1179, then MVP 1 — production, then the debug socket                               |
+| E11.23 | the stream forget signal         | landed in #1298; shipped in 0.18.0                                                             |
+| none   | the next breaking release        | LIM3 shipped in 0.15.0; #1487 is on main for 0.24.0, with E2.14 and E7.1; E6.20 has no release |
 
 Rows are in step order, not numeric order, except the last two, which are
 releases rather than steps — the numbering is identity, as the tracker section
 above explains. Three rows have no epic: the Rust codegen section is a section
 of this page holding three Epic 11 stories (E11.7, E11.8, E11.12), and Kotlin is
 a plugin written outside this workspace with no story identifier here, and the
-row for the next breaking release groups the last limits stage and two stories,
-of Epics 2 and 6.
+row for the next breaking release groups the last limits stage, the breaking
+change of #1487, and three stories, of Epics 2, 6 and 7.
