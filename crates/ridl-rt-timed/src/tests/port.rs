@@ -451,6 +451,6 @@ fn notification_wake_sends_no_early_refresh() {
     assert_eq!(
         seq_of(&lb, A),
         2,
-        "the refresh rides the deadline at 850 ms"
+        "the refresh is sent with the deadline at 850 ms"
     );
 }

@@ -49,3 +49,13 @@ pub(crate) enum TimedWarning {
     /// half of `max`.
     MarginBelowFloor { ordinal: Ordinal },
 }
+
+impl TimedWarning {
+    /// The ordinal of the member that the warning is about.
+    pub(crate) fn ordinal(&self) -> Ordinal {
+        match self {
+            TimedWarning::MinBeyondRefresh { ordinal }
+            | TimedWarning::MarginBelowFloor { ordinal } => *ordinal,
+        }
+    }
+}

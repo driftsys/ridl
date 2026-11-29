@@ -8,7 +8,7 @@ use std::vec::Vec;
 use ridl_rt::contract::{InterfaceNo, Ordinal};
 use ridl_rt::port::{EventSink, RaiseError, SignalWriter, WriteError};
 
-use crate::core::{Core, DeferredError, Send, Sends};
+use crate::engine::{Core, DeferredError, Send, Sends};
 use crate::plan::Micros;
 
 /// The clock the wrapper reads. With the `tokio` feature the wrapper reads
@@ -153,9 +153,12 @@ impl<W> State<W> {
     }
 
     /// Takes the wakers of the sinks to wake at `now`: those of an event whose
-    /// queue has room, and those of an event whose retry time has come. The
-    /// caller wakes them after it releases the lock.
-    pub(crate) fn due_wakers(&mut self, now: Micros) -> Vec<Waker> {
+    /// retry time has come, and, when `freed` is set because a queue shrank
+    /// during this wake-up, those of an event whose queue has room. Without
+    /// `freed` a sink that waits for a send from the queue is not woken, so
+    /// that a refusal that no send can change does not cost a wake-up at every
+    /// timer wake. The caller wakes them after it releases the lock.
+    pub(crate) fn due_wakers(&mut self, now: Micros, freed: bool) -> Vec<Waker> {
         let mut out = Vec::new();
         let mut due = Vec::new();
         self.admit_at.retain(|(ordinal, at)| {
@@ -171,7 +174,7 @@ impl<W> State<W> {
             }
         }
         for (ordinal, list) in &mut self.room_wakers {
-            if !list.is_empty() && self.core.room_freed(*ordinal) {
+            if freed && !list.is_empty() && self.core.room_freed(*ordinal) {
                 out.append(list);
             }
         }

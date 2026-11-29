@@ -377,12 +377,13 @@ every crate the workspace holds — see `AGENTS.md` for that.
   which implements the same traits, and a `Timer`. The wrapper derives one
   timing plan per member from the member descriptors of the interface, holds a
   signal value or queues an event that arrives inside its `min` window, and the
-  timer sends it when the window ends. The timer runs on a thread
+  timer sends the held value when the window ends and the queued events one
+  `min` apart, the first when the window ends. The timer runs on a thread
   (`spawn_thread`, `std`) or as a tokio task (`spawn`, `Timer::run`, feature
   `tokio`), and `signal_sink` and `event_sink` adapt one member to a
   `futures_sink::Sink` under that feature. The core compiles with `no_std` and
-  `alloc`. See the crate documentation for the split-commit and event-stamp
-  limits.
+  `alloc`; the wrapper and the timer need `std`. See the crate documentation for
+  the split-commit and event-stamp limits.
 
 - **`crates/ridl-transport-ws`** — the WebSocket binding of the frame. A
   `no_std` codec for the frame (`frame`) and, under the default `server`

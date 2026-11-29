@@ -62,7 +62,7 @@ pub struct SignalSink<I, W, M> {
 /// A sink for the occurrences of event `M`. It holds one occurrence in a
 /// buffer of its own, so that `start_send` never fails because another sink
 /// took the last place in the queue after `poll_ready`.
-pub struct EventSink<I, W, M> {
+pub struct OccurrenceSink<I, W, M> {
     port: Timed<I, W>,
     buffered: Option<Vec<u8>>,
     marker: PhantomData<fn() -> M>,
@@ -83,11 +83,11 @@ impl<I: Interface, W> Timed<I, W> {
 
     /// A sink for event `M`, built from this clone. The event has to be a
     /// member of the interface `I`.
-    pub fn event_sink<M>(self) -> EventSink<I, W, M>
+    pub fn event_sink<M>(self) -> OccurrenceSink<I, W, M>
     where
         M: Event + Interaction<Iface = I>,
     {
-        EventSink {
+        OccurrenceSink {
             port: self,
             buffered: None,
             marker: PhantomData,
@@ -128,7 +128,7 @@ where
     }
 }
 
-impl<I, W, M> EventSink<I, W, M>
+impl<I, W, M> OccurrenceSink<I, W, M>
 where
     I: Interface,
     W: PortEventSink,
@@ -155,7 +155,7 @@ where
     }
 }
 
-impl<I, W, M> Sink<M::Payload> for EventSink<I, W, M>
+impl<I, W, M> Sink<M::Payload> for OccurrenceSink<I, W, M>
 where
     I: Interface,
     W: PortEventSink + Encoded,

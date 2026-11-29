@@ -3,7 +3,9 @@
 //! The crate reads the timing of every signal and event from the member
 //! descriptors of the interface and derives one timing plan per member. It
 //! compiles with `no_std` and `alloc`; the `std` feature links the standard
-//! library. The `tokio` feature adds `Timer::run`, `TimedPairExt::spawn`
+//! library and gates the wrapper (`Timed`, `TimedExt`, `TimedPairExt` and
+//! `Timer`): without it the crate exports only `TimingOptions` and the error
+//! and report types. The `tokio` feature adds `Timer::run`, `TimedPairExt::spawn`
 //! and the `futures_sink::Sink` adapters of one signal or one event. The
 //! adapters are built with `Timed::signal_sink::<M>()` and
 //! `Timed::event_sink::<M>()`, two names because one generic name cannot cover
@@ -135,7 +137,7 @@
 //! The envelope of an event is stamped when the occurrence is sent, not when
 //! it is raised, because `EventSink::raise` takes no timestamp. A queued
 //! occurrence therefore looks newer to the consumer than it is, by up to
-//! `max` minus the margin. A consumer that applies the time to live from the
+//! `max`. A consumer that applies the time to live from the
 //! envelope stamp can accept an occurrence up to about twice `max` after it
 //! was raised. Tracking issue: driftsys/ridl#1122.
 //!
@@ -153,7 +155,7 @@ extern crate std;
 
 // Without `std` no wrapper uses the core, so nothing calls it outside tests.
 #[cfg_attr(not(feature = "std"), allow(dead_code))]
-mod core;
+mod engine;
 #[cfg_attr(not(feature = "std"), allow(dead_code))]
 mod error;
 mod options;
@@ -173,11 +175,11 @@ mod timer;
 #[cfg(all(test, feature = "std"))]
 mod tests;
 
-pub use crate::core::{DeferredError, DrainReport};
+pub use crate::engine::{DeferredError, DrainReport};
 pub use error::TimedError;
 pub use options::TimingOptions;
 #[cfg(feature = "tokio")]
-pub use sink::{EventSink, SignalSink, SinkError};
+pub use sink::{OccurrenceSink, SignalSink, SinkError};
 #[cfg(feature = "tokio")]
 pub use spawn::TaskTimer;
 #[cfg(feature = "std")]

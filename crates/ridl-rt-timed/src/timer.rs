@@ -12,7 +12,7 @@ use std::{
     task::{Context, Poll},
 };
 
-use crate::core::DrainReport;
+use crate::engine::DrainReport;
 use crate::plan::Micros;
 use crate::shared::{lock, Shared, State};
 
@@ -44,13 +44,16 @@ impl<W> Timer<W> {
     /// Returns the wakers of the sinks to wake. The caller wakes them after it
     /// releases the lock.
     fn wake(shared: &Shared<W>, state: &mut State<W>, now: Micros) -> Vec<Waker> {
+        let queued = state.core.queued();
         if state.core.next_deadline().is_some_and(|d| d <= now) {
             let sends = state.core.due(now);
             shared.apply(state, sends, now);
         }
         shared.publish_deadline(&state.core);
-        // A send frees room in a queue, and a retry time may have come.
-        state.due_wakers(now)
+        // A send or a drop frees room in a queue, and a retry time may have
+        // come.
+        let freed = state.core.queued() < queued;
+        state.due_wakers(now, freed)
     }
 
     /// One wake-up at the monotonic time `now`: sends every member whose

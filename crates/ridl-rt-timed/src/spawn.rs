@@ -2,7 +2,7 @@
 
 use std::thread::JoinHandle;
 
-use crate::core::DrainReport;
+use crate::engine::DrainReport;
 
 /// The thread that [`TimedPairExt::spawn_thread`] starts.
 ///

@@ -10,7 +10,7 @@ use ridl_rt::error::Contract;
 use ridl_rt::port::{Attached, Encoded, EventSink, RaiseError, SignalWriter, WriteError};
 use ridl_rt::trace::TraceContext;
 
-use crate::core::{Admit, Core, DeferredError, DrainReport, Staged, Write};
+use crate::engine::{Admit, Core, DeferredError, DrainReport, Staged, Write};
 use crate::error::TimedError;
 use crate::options::TimingOptions;
 use crate::plan::build_plan;
@@ -64,8 +64,12 @@ pub trait TimedExt: Attached + Encoded + Sized {
     ) -> Result<(Timed<I, Self>, Timer<Self>), TimedError> {
         let (plan, warnings) = build_plan(I::MEMBERS, &opts)?;
         for warning in warnings {
+            let member = I::MEMBERS.iter().find(|m| m.ordinal == warning.ordinal());
             tracing::warn!(
                 interface = I::NAME,
+                member = member.map(|m| m.name),
+                min = ?member.and_then(|m| m.timing).and_then(|t| t.min),
+                max = ?member.and_then(|m| m.timing).and_then(|t| t.max),
                 ?warning,
                 "a timing is met only in part"
             );

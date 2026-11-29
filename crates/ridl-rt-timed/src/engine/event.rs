@@ -80,6 +80,10 @@ impl EventState {
         !self.queue.is_empty()
     }
 
+    pub(super) fn queued(&self) -> usize {
+        self.queue.len()
+    }
+
     pub(super) fn room(&self) -> bool {
         self.queue.len() < self.max_queue
     }

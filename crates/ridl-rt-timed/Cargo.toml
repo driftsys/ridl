@@ -9,10 +9,11 @@ repository.workspace = true
 readme = "README.md"
 description = "A wrapper that enforces the timing contract of an interface's signals and events on the provider side."
 keywords = ["ridl", "runtime", "timing", "reactive"]
-categories = ["no-std"]
 
 # The core compiles with `no_std` and `alloc`. `std` links the standard library
-# and `tokio` adds the timer that runs on the tokio runtime.
+# and gates the wrapper and the timer, so a build without it exports only the
+# options and the error and report types. `tokio` adds the timer that runs on
+# the tokio runtime.
 [features]
 default = ["std"]
 std = ["ridl-rt/std"]

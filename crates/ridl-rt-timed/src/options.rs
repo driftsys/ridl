@@ -44,13 +44,18 @@ impl TimingOptions {
         self
     }
 
-    /// Sets the number of events that one queue holds.
+    /// Sets the number of events that one queue holds. A value of 0 is
+    /// treated as 1, because a queue that holds nothing would refuse every
+    /// occurrence that arrives inside a `min` window.
     pub fn max_queue(mut self, max_queue: usize) -> Self {
-        self.max_queue = max_queue;
+        self.max_queue = max_queue.max(1);
         self
     }
 
-    /// Sets the longest time that a drain waits for queued events.
+    /// Sets how long the drain keeps the queue of an event that has no TTL
+    /// after the inner port refused an occurrence with `Busy`. The queue that
+    /// remains after that time is dropped and counted in the report. An event
+    /// with a TTL is bounded by its TTL, not by this limit.
     pub fn drain_limit(mut self, limit: Duration) -> Self {
         self.drain_limit = Micros::from_duration(limit);
         self

@@ -257,8 +257,10 @@ impl Core {
         }
     }
 
-    /// From `now` on, an event with no TTL keeps its queue for `drain_limit`
-    /// at most; `due` drops what remains after that.
+    /// Starts the drain at `now`. The queue of an event with no TTL that the
+    /// inner port refused with `Busy` is dropped by `due` `drain_limit` after
+    /// the later of `now` and the first refusal of the current run of
+    /// refusals.
     pub(crate) fn begin_drain(&mut self, now: Micros) {
         for (_, slot) in &mut self.members {
             if let Slot::Event(state) = slot {
@@ -270,6 +272,17 @@ impl Core {
     /// What was dropped, refused or failed so far.
     pub(crate) fn report(&self) -> &DrainReport {
         &self.report
+    }
+
+    /// The number of occurrences that wait in the queues of all events.
+    pub(crate) fn queued(&self) -> usize {
+        self.members
+            .iter()
+            .map(|(_, slot)| match slot {
+                Slot::Event(state) => state.queued(),
+                _ => 0,
+            })
+            .sum()
     }
 
     /// Whether the queue of an event has room for one more occurrence, as far

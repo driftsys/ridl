@@ -122,7 +122,7 @@ impl RangeState {
         Some((last + max - self.margin).max(self.window_end))
     }
 
-    /// `min(margin, (max - margin) / 2)`: how early a refresh may ride along
+    /// `min(margin, (max - margin) / 2)`: how early a refresh may be sent
     /// with another wake-up.
     fn early_window(&self) -> Micros {
         match self.max {
