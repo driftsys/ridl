@@ -11039,7 +11039,14 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Wheels",
+        "snake": "wheels",
+        "camel": "Wheels",
+        "screaming": "WHEELS",
+        "pascal": "Wheels"
+      }
     },
     {
       "name": {
@@ -11061,7 +11068,14 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Status",
+        "snake": "status",
+        "camel": "Status",
+        "screaming": "STATUS",
+        "pascal": "Status"
+      }
     },
     {
       "name": {
@@ -11083,7 +11097,14 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Standby",
+        "snake": "standby",
+        "camel": "Standby",
+        "screaming": "STANDBY",
+        "pascal": "Standby"
+      }
     },
     {
       "name": {
@@ -11107,7 +11128,14 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "HvacCabin",
+        "snake": "hvac_cabin",
+        "camel": "HvacCabin",
+        "screaming": "HVAC_CABIN",
+        "pascal": "HvacCabin"
+      }
     }
   ],
   "catalog": {
