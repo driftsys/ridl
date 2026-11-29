@@ -2904,7 +2904,14 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "DoorsFront",
+        "snake": "doors_front",
+        "camel": "DoorsFront",
+        "screaming": "DOORS_FRONT",
+        "pascal": "DoorsFront"
+      }
     },
     {
       "name": {
@@ -2926,7 +2933,14 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "DoorsRear",
+        "snake": "doors_rear",
+        "camel": "DoorsRear",
+        "screaming": "DOORS_REAR",
+        "pascal": "DoorsRear"
+      }
     },
     {
       "name": {
@@ -2948,7 +2962,14 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Telemetry",
+        "snake": "telemetry",
+        "camel": "Telemetry",
+        "screaming": "TELEMETRY",
+        "pascal": "Telemetry"
+      }
     },
     {
       "name": {
@@ -2971,7 +2992,14 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Cockpit",
+        "snake": "cockpit",
+        "camel": "Cockpit",
+        "screaming": "COCKPIT",
+        "pascal": "Cockpit"
+      }
     },
     {
       "name": {
@@ -2992,7 +3020,14 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Mirrors",
+        "snake": "mirrors",
+        "camel": "Mirrors",
+        "screaming": "MIRRORS",
+        "pascal": "Mirrors"
+      }
     }
   ],
   "catalog": {

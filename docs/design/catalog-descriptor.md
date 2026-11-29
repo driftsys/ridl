@@ -601,10 +601,6 @@ methods and `serve` are `#[track_caller]`, so the panic reports the program's
 binding call. A program that must not panic compares
 `port.catalog() == <Iface as Interface>::CATALOG` itself before it binds.
 
-The Rust backend emits no interface descriptor type and no face for a service's
-inline shape, although the catalog descriptor carries that shape
-(`crates/ridl-backend-rust/src/descriptors.rs`).
-
 ## Tests
 
 | What                                                                                | Where                                                                                                 |

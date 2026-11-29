@@ -27,8 +27,9 @@ cited below by decision number (F-1 to F-15). Read this record together with
 function beside the domain-type emission:
 
 - `src/descriptors.rs` — one `ridl_rt::contract::Interface` implementation per
-  named interface, one `Interaction` implementation per member, and the
-  generated buffer-size constants.
+  interface shape (a declared interface or a service's inline shape, which the
+  service's declared name names), one `Interaction` implementation per member,
+  and the generated buffer-size constants.
 - `src/face.rs`, with its submodules under `src/face/` — `Client`, `Publisher`,
   `Provider` and the `Event` enum in `face.rs`; the named futures in
   `futures.rs`; the internal poll face in `poll.rs`; the internal one-pass step
@@ -52,13 +53,17 @@ below is the record. Why a companion entry point rather than folding the face
 into `generate` is
 [ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 2.
 
+`generate_face_with` refuses an interface shape whose face it cannot carry,
+where `generate_pipeline` skips it with a `__RIDL_NO_FACE_<NAME>` note. The
+refusal covers a service's inline shape as it covers a declared interface: a
+package whose inline shape holds a call the face cannot carry is refused by
+`generate_face_with`, and the pipeline emits the note.
+
 ## The descriptors
 
 An `internal` interface's descriptors are `pub(crate)` (see "The consumer
-face"). For each named interface reached through `Package::shapes()` (a
-service's inline shape is skipped — its identity name is the global service
-name, not a single Rust identifier, and descriptors for one are a follow-up),
-the emitter writes:
+face"). For each interface shape reached through `Package::shapes()`, the
+emitter writes:
 
 - a unit struct with an `Interface` impl carrying `CATALOG`, `NUMBER`,
   `PROVISIONAL`, `NAME` and `MEMBERS`, and one `Sizes<E>` impl per encoding the
@@ -68,6 +73,17 @@ the emitter writes:
 - a unit struct per interaction with an `Interaction` impl (`type Iface`,
   `const MEMBER`, `const ROW`) and the kind's trait — `Signal`, `Event`,
   `Command`, `Query` or `Fixed`.
+
+**An inline service body gets the same items, named by the service's declared
+name.** For `service HvacCabin { signal cabinTemp : … }` the descriptor is
+`HvacCabin`, the member descriptor is `HvacCabinCabinTemp` and the face module
+is `hvac_cabin`. `Interface::NAME` is the declared name, not the global name
+that the shape's `identity` carries. The descriptor, the member descriptors and
+the face module are claimed in the name-collision tables like those of a named
+interface, with sources that say "service `HvacCabin`". The face module's
+documentation is read from the model's `Service`, because the inline `Interface`
+carries none. A shape whose face cannot be emitted gets the note
+`__RIDL_NO_FACE_<Declared>`, as a named interface does.
 
 **The interface number is the IR's own, never invented.** The example package
 carries no `interfaces.lock`, so `Interface::NUMBER` and
@@ -215,8 +231,10 @@ the sizer's cause. The pipeline skips that interface with the same refusal
 marker, leaving the package's domain types and its other interfaces unaffected
 (`tests/induced_call_refusals.rs`).
 
-`src/face.rs` emits, per named interface that is not `internal` and has at least
-one member the face covers, one `pub mod` named after the interface.
+`src/face.rs` emits, per interface shape that is not `internal` and has at least
+one member the face covers, one `pub mod`. A declared interface's module is
+named after the interface; an inline shape's module is named after the service's
+declared name.
 
 `Bind::new` registers `payload::check::<T, P::Encoding>` through
 `SignalReader::check_with` once per signal, before storing the port (before
@@ -1006,8 +1024,9 @@ one all-fixed-size struct, no optional field, sequence, map, union, string or
 bytes. The stand-in is gone and the generated codec carries every typl shape, so
 the cut is now a limit on what this fixture exercises rather than on what the
 face can carry; the codec's own suites (`tests/flatbuffers_roundtrip.rs`,
-`tests/flatbuffers_conformance.rs`) run the wider corpus. It declares four
-interfaces:
+`tests/flatbuffers_conformance.rs`) run the wider corpus. It declares eight
+interfaces and the inline service `Panel`, which has the four members of
+`Cabin`. The first four interfaces are:
 
 - **`Cabin`** — one signal, one event, one command (`setLevel`, with a `require`
   clause and `@[..50ms]`) and one query (`average`, with a `require` and an

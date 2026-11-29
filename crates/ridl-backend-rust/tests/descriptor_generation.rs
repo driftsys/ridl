@@ -407,9 +407,20 @@ fn each_interaction_descriptor_has_its_row() {
         .collect();
     assert_eq!(
         descriptors.len(),
-        20,
-        "the fixture's twenty interactions have a descriptor each: {descriptors:?}"
+        24,
+        "the fixture's twenty-four interactions have a descriptor each: {descriptors:?}"
     );
+    for name in [
+        "PanelLevel",
+        "PanelTripped",
+        "PanelSetLevel",
+        "PanelAverage",
+    ] {
+        assert!(
+            descriptors.contains(&name),
+            "the inline service Panel has the member descriptor {name}: {descriptors:?}"
+        );
+    }
 
     let checks: String = descriptors
         .iter()
@@ -431,7 +442,7 @@ fn each_interaction_descriptor_has_its_row() {
 fn the_fixture_compiles_clean() {
     let package = ir::compile_fixture("interaction_face.ridl");
     assert_eq!(package.name, "face.demo");
-    assert_eq!(package.shapes().count(), 8);
+    assert_eq!(package.shapes().count(), 9);
 }
 
 #[test]
@@ -1725,4 +1736,111 @@ fn a_member_row_lists_its_streams() {
          }}\n"
     );
     rustc::run_program("stream_rows", &program);
+}
+
+/// The pipeline's output for `text`, which must compile with no error.
+fn inline_pipeline_source(label: &str, text: &str) -> String {
+    let output = ridlc::compile(&format!("{label}.ridl"), text);
+    let errors: Vec<_> = output
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| matches!(diagnostic.severity, ridl_core::diag::Severity::Error))
+        .collect();
+    assert!(errors.is_empty(), "the source compiles: {errors:?}");
+    ridl_backend_rust::generate_pipeline(&output.package, &[WireEncoding::FlatBuffers], false, &[])
+        .expect("the source generates")
+        .rust_source
+}
+
+/// A service with an inline body has the descriptor, the member descriptors
+/// and the face of an interface with the same body, named by the service's
+/// declared name.
+#[test]
+fn an_inline_service_gets_the_items_of_a_named_interface() {
+    let source = inline_pipeline_source(
+        "inline_panel",
+        r#"
+package probe.inline
+
+type Level : integer [0..100]
+
+/// A cabin panel.
+service Panel {
+  signal level : Level @10ms
+  command setLevel(level: Level)
+}
+"#,
+    );
+    let d = dense(&source);
+    assert!(source.contains("pub struct Panel;"), "{source}");
+    assert!(
+        d.contains("impl::ridl_rt::contract::InterfaceforPanel"),
+        "{source}"
+    );
+    assert!(
+        d.contains("constNAME:&'static::core::primitive::str=\"Panel\";"),
+        "{source}"
+    );
+    assert!(!d.contains("\"probe.inline.Panel\""), "{source}");
+    assert!(source.contains("pub struct PanelLevel;"), "{source}");
+    assert!(source.contains("pub struct PanelSetLevel;"), "{source}");
+    assert!(source.contains("pub mod panel"), "{source}");
+    assert!(source.contains("service `Panel`"), "{source}");
+    let module = source
+        .find("pub mod panel")
+        .expect("the face module is emitted");
+    let doc_lines: Vec<&str> = source[..module]
+        .lines()
+        .rev()
+        .map(str::trim)
+        .skip_while(|line| line.starts_with("#["))
+        .take_while(|line| line.starts_with("///"))
+        .collect();
+    assert!(
+        doc_lines.iter().any(|line| line.contains("A cabin panel.")),
+        "the doc lines directly before the module carry the service's documentation: \
+         {doc_lines:?}\n{source}"
+    );
+}
+
+/// The named form of a service has no shape of its own, so it gets no item.
+#[test]
+fn a_named_form_service_gets_no_item() {
+    let source = inline_pipeline_source(
+        "named_form",
+        r#"
+package probe.named
+
+type Level : integer [0..100]
+
+interface Cabin {
+  signal level : Level @10ms
+}
+
+service Control : Cabin
+"#,
+    );
+    assert!(!source.contains("pub struct Control"), "{source}");
+    assert!(!source.contains("pub mod control"), "{source}");
+    assert!(source.contains("pub struct Cabin;"), "{source}");
+}
+
+/// The face carries no method for a fixed, so a service with only fixed
+/// members has a descriptor and no face module.
+#[test]
+fn an_inline_service_with_only_fixed_members_has_a_descriptor_and_no_face() {
+    let source = inline_pipeline_source(
+        "inline_info",
+        r#"
+package probe.info
+
+type Level : integer [0..100]
+
+service Info {
+  fixed version : Level
+}
+"#,
+    );
+    assert!(source.contains("pub struct Info;"), "{source}");
+    assert!(!source.contains("pub mod info"), "{source}");
 }

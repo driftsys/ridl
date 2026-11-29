@@ -23,6 +23,7 @@ const SERVE_BUDGET: usize = 32;
 pub(super) fn serve(
     iface: &Ident,
     iface_name: &str,
+    subject: &str,
     payloads: &[&str],
     commands: &[Call],
     queries: &[Call],
@@ -196,7 +197,7 @@ pub(super) fn serve(
     });
 
     let serve_doc = format!(
-        "Serves interface `{iface_name}`'s commands and queries with `p`, over \
+        "Serves {subject}'s commands and queries with `p`, over \
          the handler port `h`, and returns the future that does the serving. \
          `Handler::serve` is called with the interface's command and query \
          ordinals when this function runs; a refusal is a future that is ready \
@@ -311,7 +312,7 @@ pub(super) fn serve(
         serve_doc
     };
     let future_doc = format!(
-        "The future `serve` returns over interface `{iface_name}`. It holds \
+        "The future `serve` returns over {subject}. It holds \
          the handler, the provider, and the claim buffer of \
          `<{iface_name} as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the \
          encoding the handler port carries. It never resolves to `Ok`, and \

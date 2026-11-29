@@ -201,7 +201,14 @@ input_file: crates/ridlc/tests/corpus/instance-numbers/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "CruiseService",
+        "snake": "cruise_service",
+        "camel": "CruiseService",
+        "screaming": "CRUISE_SERVICE",
+        "pascal": "CruiseService"
+      }
     }
   ],
   "catalog": {
@@ -496,7 +503,14 @@ input_file: crates/ridlc/tests/corpus/instance-numbers/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Status",
+        "snake": "status",
+        "camel": "Status",
+        "screaming": "STATUS",
+        "pascal": "Status"
+      }
     }
   ],
   "catalog": {

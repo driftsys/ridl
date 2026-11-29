@@ -604,3 +604,156 @@ struct Reading {
         "{source}"
     );
 }
+
+/// A link to an inline service and to one of its members resolves to the
+/// face module and the client method, as for a named interface.
+#[test]
+fn a_link_to_an_inline_service_member_resolves_to_its_face() {
+    let source = pipeline_source(
+        "inline_links",
+        r#"
+package veh.svc
+
+/// A level, in percent. See [Panel.level] and [Panel].
+type Level: integer [0..100]
+
+/// A cabin panel.
+service Panel {
+  /// The level.
+  signal level : Level @10ms
+  /// Sets the level.
+  command setLevel(level: Level)
+}
+"#,
+    );
+    assert!(
+        source.contains("[Panel.level](crate::veh::svc::panel::Client::level)"),
+        "{source}"
+    );
+    assert!(
+        source.contains("[Panel](crate::veh::svc::panel)"),
+        "{source}"
+    );
+}
+
+/// The face module doc of an inline service carries the service's doc link,
+/// its `@see` section and its `@since` line, as a named interface's module
+/// doc does.
+#[test]
+fn an_inline_service_module_doc_carries_its_links_see_and_since() {
+    let source = pipeline_source(
+        "inline_doc_parts",
+        r#"
+package veh.svc
+
+/// A level, in percent.
+type Level: integer [0..100]
+
+/// A cabin panel that reports [Panel.level].
+/// @see Level
+/// @since 1.2
+service Panel {
+  signal level : Level @10ms
+  command setLevel(level: Level)
+}
+"#,
+    );
+    let module = source
+        .find("pub mod panel")
+        .expect("the face module is emitted");
+    let doc: Vec<String> = source[..module]
+        .lines()
+        .rev()
+        .map(str::trim)
+        .skip_while(|line| line.starts_with("#["))
+        .take_while(|line| line.starts_with("///"))
+        .map(|line| line.trim_start_matches("///").trim().to_string())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    assert!(
+        doc.contains(
+            &"A cabin panel that reports [Panel.level](crate::veh::svc::panel::Client::level)."
+                .to_string()
+        ),
+        "the doc link: {doc:#?}"
+    );
+    assert!(
+        doc.contains(&"# See also".to_string()) && doc.contains(&"- [Level]".to_string()),
+        "the `@see` section: {doc:#?}"
+    );
+    assert!(
+        doc.contains(&"Available since 1.2.".to_string()),
+        "the `@since` line: {doc:#?}"
+    );
+}
+
+/// `generate_face_with` counts an inline service's shape among the faced
+/// interfaces, so a link to one of its members resolves to the face.
+#[test]
+fn generate_face_with_resolves_a_link_to_an_inline_service_member() {
+    let output = ridlc::compile(
+        "inline_face_links.ridl",
+        r#"
+package veh.svc
+
+/// A level, in percent. See [Panel.level].
+type Level: integer [0..100]
+
+/// A cabin panel.
+service Panel {
+  /// The level.
+  signal level : Level @10ms
+  /// Sets the level.
+  command setLevel(level: Level)
+}
+"#,
+    );
+    let source = ridl_backend_rust::generate_face_with(
+        &output.package,
+        &[ridl_backend_rust::WireEncoding::FlatBuffers],
+    )
+    .expect("the face generates")
+    .rust_source;
+    assert!(
+        source.contains("[Panel.level](crate::veh::svc::panel::Client::level)"),
+        "{source}"
+    );
+}
+
+/// `generate_face_with` refuses, rather than skips, an inline service whose
+/// face cannot be carried: a `require` clause of `setTarget` names the
+/// shape's own signal, which the clause translator cannot translate.
+#[test]
+fn generate_face_with_refuses_an_inline_service_it_cannot_carry() {
+    let output = ridlc::compile(
+        "inline_refused.ridl",
+        r#"
+package veh.svc
+
+type Temperature: float [-40.0..85.0]
+
+service Hvac {
+  signal cabinTemp : Temperature @10ms
+  command setTarget(t: Temperature) [
+    require t >= -10.0
+    require cabinTemp >= -40.0
+  ] @[..50ms]
+}
+"#,
+    );
+    let err = ridl_backend_rust::generate_face_with(
+        &output.package,
+        &[ridl_backend_rust::WireEncoding::FlatBuffers],
+    )
+    .expect_err("the face of the inline service cannot be carried");
+    // The refusal names the clause, as it does for a declared interface; it
+    // does not name the shape.
+    assert!(
+        err.message
+            .contains("cannot translate contract clause `cabinTemp >= -40.0`"),
+        "{}",
+        err.message
+    );
+}

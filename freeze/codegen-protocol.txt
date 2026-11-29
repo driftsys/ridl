@@ -642,6 +642,7 @@ ridl.codegen.v1.ScalarClass.SCALAR_CLASS_STRING = 4
 ridl.codegen.v1.ScalarClass.SCALAR_CLASS_UNSPECIFIED = 0
 ridl.codegen.v1.Scope.others = 2 repeated string
 ridl.codegen.v1.Scope.package = 1 singular string
+ridl.codegen.v1.Service.declared = 12 singular ridl.codegen.v1.Spellings
 ridl.codegen.v1.Service.deprecated = 5 optional string
 ridl.codegen.v1.Service.doc = 3 singular string
 ridl.codegen.v1.Service.inline_shape = 7 optional uint32

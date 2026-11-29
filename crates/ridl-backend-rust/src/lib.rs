@@ -126,7 +126,8 @@ pub fn generate(package: &v2::Package) -> Result<Generated, GenerateError> {
 ///
 /// Total for the same reason [`generate`] is: it returns [`GenerateError`]
 /// rather than panicking, and additionally refuses a contract clause outside
-/// the accepted form and a call the one-parameter restriction cannot represent.
+/// the accepted form and a call the one-parameter restriction cannot represent,
+/// in a declared interface or in a service's inline shape alike.
 pub fn generate_face_with(
     package: &v2::Package,
     encodings: &[WireEncoding],
@@ -137,19 +138,18 @@ pub fn generate_face_with(
         return render(package_items(&ctx, &[], encodings, false)?);
     }
     ctx.encodings = encodings.to_vec();
-    // This entry point refuses rather than skips, so every named interface's
-    // descriptors are emitted, and the face of every interface that has one,
-    // and each one claims its names. A refusal returns before any output, so
-    // the faced interfaces are every named one that emits a module.
+    // This entry point refuses rather than skips, so every interface shape's
+    // descriptors are emitted (a declared interface or a service's inline
+    // shape), and the face of every shape that has one, and each one claims
+    // its names. A refusal returns before any output, so the faced interfaces
+    // are every shape that emits a module.
     let interfaces: Vec<&v1::Interface> = model.interfaces.iter().collect();
     ctx.faced = faced_indices(
         interfaces
             .iter()
             .copied()
             .enumerate()
-            .filter(|(_, interface)| {
-                descriptors::declared_name(interface).is_some() && face::emits_module(interface)
-            })
+            .filter(|(_, interface)| face::emits_module(interface))
             .map(|(index, _)| index),
     );
     let mut items = package_items(&ctx, &interfaces, encodings, false)?;
@@ -262,7 +262,6 @@ pub(crate) fn generate_pipeline_over(
         .interfaces
         .iter()
         .enumerate()
-        .filter(|(_, interface)| descriptors::declared_name(interface).is_some())
         .map(|(index, interface)| {
             let produced = descriptors::one_interface_items(&ctx, interface);
             (index, interface, produced)
@@ -293,8 +292,8 @@ pub(crate) fn generate_pipeline_over(
                 interface_items.extend(produced);
             }
             Err(err) => {
-                face_refused_after_linking(&ctx.faced, index, interface, &err)?;
-                interface_items.push(skipped_interface_note(&ctx, interface, &err));
+                face_refused_after_linking(&ctx.faced, index, model, interface, &err)?;
+                interface_items.push(skipped_interface_note(&ctx, interface, &err)?);
             }
         }
     }
@@ -334,6 +333,7 @@ fn faced_indices(indices: impl Iterator<Item = usize>) -> BTreeSet<u32> {
 fn face_refused_after_linking(
     faced: &BTreeSet<u32>,
     index: usize,
+    model: &v1::Model,
     interface: &v1::Interface,
     err: &GenerateError,
 ) -> Result<(), GenerateError> {
@@ -341,10 +341,10 @@ fn face_refused_after_linking(
     if !linked {
         return Ok(());
     }
-    let name = descriptors::declared_name(interface).unwrap_or_default();
+    let subject = descriptors::shape_name(model, interface)?.subject();
     Err(GenerateError {
         message: format!(
-            "internal error: the face of interface `{name}` was refused after its \
+            "internal error: the face of {subject} was refused after its \
              descriptors were accepted, and doc links to it were already rendered: {}",
             err.message
         ),
@@ -369,14 +369,16 @@ fn skipped_interface_note(
     ctx: &Ctx,
     interface: &v1::Interface,
     err: &GenerateError,
-) -> TokenStream {
-    let iface_name = descriptors::declared_name(interface).unwrap_or_default();
+) -> Result<TokenStream, GenerateError> {
+    let shape = descriptors::shape_name(ctx.model, interface)?;
+    let iface_name = shape.declared();
+    let kind = shape.kind_capitalized();
     let name = format_ident!("__RIDL_NO_FACE_{}", ident(iface_name));
     let internal = face::is_internal(interface);
     let headline = if internal {
-        format!(" Interface `{iface_name}` carries no generated interaction descriptors.")
+        format!(" {kind} `{iface_name}` carries no generated interaction descriptors.")
     } else {
-        format!(" Interface `{iface_name}` carries no generated interaction face.")
+        format!(" {kind} `{iface_name}` carries no generated interaction face.")
     };
     let reason = format!(" The emitter refused it: {}", err.message);
     let owner = match face_gap(ctx, interface, err) {
@@ -429,7 +431,7 @@ fn skipped_interface_note(
         .iter()
         .chain(trailer_tail.iter())
         .chain(core::iter::once(&citation));
-    quote! {
+    Ok(quote! {
         #[doc = #headline]
         ///
         #[doc = #reason]
@@ -439,7 +441,7 @@ fn skipped_interface_note(
         #(#[doc = #trailer])*
         #[allow(dead_code, non_upper_case_globals)]
         const #name: () = ();
-    }
+    })
 }
 
 /// Which of design rule 2's two owners a skipped interface belongs to.

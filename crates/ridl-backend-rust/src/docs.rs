@@ -10,11 +10,24 @@
 //! item, renders as a code span of the target's qualified name, so that no
 //! generated doc carries a link rustdoc cannot resolve.
 
+use crate::descriptors::shape_name;
 use crate::{camel_of, declared, face, ident, package_prefix, pascal_of, snake_of, type_path};
 use proc_macro2::TokenStream;
 use quote::quote;
 use ridl_ir::codegen::v1;
 use std::collections::BTreeSet;
+
+/// The doc fields of an interface shape: the service's own for a service's
+/// inline shape, which carries none, and the interface's otherwise.
+pub(crate) fn shape_doc_parts<'m>(
+    model: &'m v1::Model,
+    interface: &'m v1::Interface,
+) -> DocParts<'m> {
+    interface
+        .inline_of_service
+        .and_then(|index| model.services.get(usize::try_from(index).ok()?))
+        .map_or_else(|| DocParts::interface(interface), DocParts::service)
+}
 
 /// The doc fields of one carrier in the model.
 pub(crate) struct DocParts<'a> {
@@ -73,6 +86,16 @@ impl<'a> DocParts<'a> {
             see: &interface.see,
             since: &interface.since,
             rules: &interface.rules,
+        }
+    }
+
+    pub(crate) fn service(service: &'a v1::Service) -> Self {
+        DocParts {
+            doc: &service.doc,
+            links: &service.links,
+            see: &service.see,
+            since: &service.since,
+            rules: &service.rules,
         }
     }
 
@@ -198,10 +221,10 @@ impl<'a> Links<'a> {
         }
 
         for (index, interface) in self.model.interfaces.iter().enumerate() {
-            let Some(v1::interface::Identity::Declared(name)) = interface.identity.as_ref() else {
+            let Ok(shape) = shape_name(self.model, interface) else {
                 continue;
             };
-            let qualified = format!("{package}.{}", name.declared);
+            let qualified = format!("{package}.{}", shape.declared());
             let Some(rest) = target.strip_prefix(qualified.as_str()) else {
                 continue;
             };
@@ -212,7 +235,9 @@ impl<'a> Links<'a> {
             if !faced || face::is_internal(interface) {
                 return None;
             }
-            let module = face::module_ident(interface);
+            let Ok(module) = face::module_ident(self.model, interface) else {
+                return None;
+            };
             let prefix = package_prefix(package, &module);
             let module_path = spelled(quote! { #prefix #module });
             let Some(member) = rest.strip_prefix('.') else {

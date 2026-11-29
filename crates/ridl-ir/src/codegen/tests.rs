@@ -5893,6 +5893,40 @@ fn a_service_global_name_reaches_the_codegen_model() {
 }
 
 #[test]
+fn a_service_carries_the_spellings_of_its_declared_name() {
+    // One inline service and one named-form service.
+    let package = v2::Package {
+        name: "veh.cluster".to_owned(),
+        services: vec![
+            v2::Service {
+                name: "veh.cluster.HvacCabin".to_owned(),
+                shapes: vec![v2::ServiceShape {
+                    kind: Some(v2::service_shape::Kind::Inline(v2::Interface::default())),
+                }],
+                ..Default::default()
+            },
+            v2::Service {
+                name: "veh.cluster.HTTPControl".to_owned(),
+                shapes: vec![v2::ServiceShape {
+                    kind: Some(v2::service_shape::Kind::InterfaceRef("Cabin".to_owned())),
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let model = lower(&package, &[]);
+    let inline = model.services[0].declared.as_ref().expect("inline form");
+    assert_eq!(inline.declared, "HvacCabin");
+    assert_eq!(inline.snake, "hvac_cabin");
+    assert_eq!(inline.camel, "HvacCabin");
+    let named = model.services[1].declared.as_ref().expect("named form");
+    assert_eq!(named.declared, "HTTPControl");
+    assert_eq!(named.snake, "http_control");
+    assert_eq!(named.screaming, "HTTP_CONTROL");
+}
+
+#[test]
 #[allow(deprecated)]
 fn match_clauses_lower_all_bodies_and_preserve_legacy_search_input() {
     for legacy in [false, true] {
