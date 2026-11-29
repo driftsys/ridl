@@ -793,3 +793,30 @@ fn room_waiter_is_not_woken_without_a_send() {
     assert_eq!(woken.len(), 1, "a queue shrank and has room");
     assert!(state.due_wakers(Micros(MS), true).is_empty(), "taken once");
 }
+
+/// A hand-written stand-in for the generated `Publisher`, which owns a port
+/// `W: SignalWriter + EventSink` and calls `set`, `commit` and `raise` on it.
+/// The generated face cannot be built in these tests without a codegen step,
+/// so this one checks that `Timed` satisfies the same bounds and that the call
+/// sequence of a publisher works through it.
+struct Publisher<W: SignalWriter + EventSink> {
+    port: W,
+}
+
+impl<W: SignalWriter + EventSink> Publisher<W> {
+    fn publish(&mut self, value: u8) -> Result<(), RaiseError> {
+        self.port.set(NO, A, &[value]).expect("a signal write");
+        self.port.raise(NO, E, &[value], None)?;
+        self.port.commit();
+        Ok(())
+    }
+}
+
+#[test]
+fn a_publisher_shaped_owner_works_through_the_wrapper() {
+    let lb = Loopback::new(CAT);
+    let (port, _timer) = wrap(&lb);
+    let mut publisher = Publisher { port };
+    assert_eq!(publisher.publish(7), Ok(()));
+    assert_eq!(read(&lb, A), Some(vec![7]));
+}
