@@ -42,8 +42,6 @@ impl RangeState {
         }
     }
 
-    // The timers of a later change call this.
-    #[allow(dead_code)]
     pub(super) fn has_held(&self) -> bool {
         self.held.is_some()
     }

@@ -22,6 +22,8 @@ mod plan;
 #[cfg(feature = "std")]
 mod shared;
 #[cfg(feature = "std")]
+mod spawn;
+#[cfg(feature = "std")]
 mod timed;
 #[cfg(feature = "std")]
 mod timer;
@@ -29,6 +31,8 @@ mod timer;
 pub use crate::core::{DeferredError, DrainReport};
 pub use error::TimedError;
 pub use options::TimingOptions;
+#[cfg(feature = "std")]
+pub use spawn::ThreadTimer;
 #[cfg(feature = "std")]
 pub use timed::{Timed, TimedExt, TimedPairExt};
 #[cfg(feature = "std")]

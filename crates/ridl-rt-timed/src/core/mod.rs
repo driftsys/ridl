@@ -191,8 +191,6 @@ impl Core {
     }
 
     /// Whether a held value remains.
-    // The timers of a later change call this.
-    #[allow(dead_code)]
     pub(crate) fn has_pending(&self) -> bool {
         self.members.iter().any(|(_, slot)| match slot {
             Slot::Range(state) => state.has_held(),
@@ -252,8 +250,6 @@ impl Core {
 
     /// From `now` on, an event with no TTL keeps its queue for `drain_limit`
     /// at most; `due` drops what remains after that.
-    // The timers of a later change call this.
-    #[allow(dead_code)]
     pub(crate) fn begin_drain(&mut self, now: Micros) {
         for (_, slot) in &mut self.members {
             if let Slot::Event(state) = slot {

@@ -153,6 +153,16 @@ impl<W> Shared<W> {
         }
     }
 
+    /// Whether every `Timed` clone is dropped.
+    pub(crate) fn no_clones(&self) -> bool {
+        self.clones.load(Ordering::Acquire) == 0
+    }
+
+    /// Whether the timer was dropped or the inner port is gone.
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Acquire)
+    }
+
     pub(crate) fn mark_started(&self) {
         self.started.store(true, Ordering::Release);
     }
@@ -164,8 +174,11 @@ impl<W> Shared<W> {
 
     /// Wakes a blocking timer and an async timer.
     pub(crate) fn notify(&self) {
-        self.wake.notify_all();
+        // The lock is taken before the notification, so that a blocking timer
+        // is either before its check of the state, and sees the change, or
+        // already waiting, and receives the notification.
         let waker = lock(&self.state).waker.take();
+        self.wake.notify_all();
         if let Some(waker) = waker {
             waker.wake();
         }

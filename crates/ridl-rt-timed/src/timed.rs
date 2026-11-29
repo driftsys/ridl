@@ -14,6 +14,7 @@ use crate::error::TimedError;
 use crate::options::TimingOptions;
 use crate::plan::{build_plan, Micros};
 use crate::shared::{lock, EventOps, Shared, SignalOps};
+use crate::spawn::ThreadTimer;
 use crate::timer::Timer;
 
 /// A port that sends the signals and events of interface `I` through the
@@ -85,9 +86,27 @@ pub trait TimedExt: Attached + Encoded + Sized {
 impl<W: Attached + Encoded> TimedExt for W {}
 
 /// Shortcuts on the pair that [`TimedExt::timed`] returns.
-pub trait TimedPairExt {}
+pub trait TimedPairExt {
+    /// The wrapper that the pair holds.
+    type Port;
 
-impl<I, W> TimedPairExt for (Timed<I, W>, Timer<W>) {}
+    /// Runs the timer on a new thread with [`Timer::run_blocking`] and returns
+    /// the wrapper and the handle of the thread. The timer is marked as started
+    /// before the thread exists. Drop every clone of the wrapper, then call
+    /// [`ThreadTimer::join`] to wait for the drain.
+    fn spawn_thread(self) -> (Self::Port, ThreadTimer);
+}
+
+impl<I, W: Send + 'static> TimedPairExt for (Timed<I, W>, Timer<W>) {
+    type Port = Timed<I, W>;
+
+    fn spawn_thread(self) -> (Timed<I, W>, ThreadTimer) {
+        let (port, timer) = self;
+        timer.mark_started();
+        let handle = std::thread::spawn(move || timer.run_blocking());
+        (port, ThreadTimer { handle })
+    }
+}
 
 impl<I, W> Timed<I, W> {
     /// The first failure of an inner send of member `ord` that no caller
