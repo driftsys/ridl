@@ -23,3 +23,35 @@ impl ThreadTimer {
         self.handle.join()
     }
 }
+
+/// The task that [`TimedPairExt::spawn`] starts.
+///
+/// Dropping the handle without `join` leaves the timer running, as a detached
+/// task does.
+///
+/// [`TimedPairExt::spawn`]: crate::TimedPairExt::spawn
+#[cfg(feature = "tokio")]
+#[must_use = "a task timer that is not joined cannot report its drain"]
+pub struct TaskTimer {
+    pub(crate) handle: tokio::task::JoinHandle<DrainReport>,
+}
+
+#[cfg(feature = "tokio")]
+impl TaskTimer {
+    /// Waits for the timer task to return, which happens after every clone of
+    /// the wrapper is dropped and the pending sends are done.
+    ///
+    /// # Errors
+    ///
+    /// The [`JoinError`](tokio::task::JoinError) of the task: it panicked or
+    /// was aborted.
+    pub async fn join(self) -> Result<DrainReport, tokio::task::JoinError> {
+        self.handle.await
+    }
+
+    /// Aborts the task. What the timer still holds is abandoned, and the
+    /// wrapper refuses later calls as `Detached`.
+    pub fn abort(&self) {
+        self.handle.abort();
+    }
+}

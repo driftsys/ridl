@@ -2,6 +2,7 @@
 
 use std::marker::PhantomData;
 use std::sync::Arc;
+use std::task::Waker;
 use std::vec::Vec;
 
 use ridl_rt::contract::{CatalogRef, Interface, InterfaceNo, Kind, Ordinal};
@@ -14,6 +15,8 @@ use crate::error::TimedError;
 use crate::options::TimingOptions;
 use crate::plan::{build_plan, Micros};
 use crate::shared::{lock, EventOps, Shared, SignalOps};
+#[cfg(feature = "tokio")]
+use crate::spawn::TaskTimer;
 use crate::spawn::ThreadTimer;
 use crate::timer::Timer;
 
@@ -95,6 +98,16 @@ pub trait TimedPairExt {
     /// before the thread exists. Drop every clone of the wrapper, then call
     /// [`ThreadTimer::join`] to wait for the drain.
     fn spawn_thread(self) -> (Self::Port, ThreadTimer);
+
+    /// Runs the timer as a tokio task with [`Timer::run`] and returns the
+    /// wrapper and the handle of the task. The timer is marked as started
+    /// before the task is polled. Like `tokio::spawn`, it panics outside a
+    /// tokio runtime. Drop every clone of the wrapper, then call
+    /// [`TaskTimer::join`] to wait for the drain.
+    ///
+    /// [`Timer::run`]: crate::Timer::run
+    #[cfg(feature = "tokio")]
+    fn spawn(self) -> (Self::Port, TaskTimer);
 }
 
 impl<I, W: Send + 'static> TimedPairExt for (Timed<I, W>, Timer<W>) {
@@ -105,6 +118,13 @@ impl<I, W: Send + 'static> TimedPairExt for (Timed<I, W>, Timer<W>) {
         timer.mark_started();
         let handle = std::thread::spawn(move || timer.run_blocking());
         (port, ThreadTimer { handle })
+    }
+
+    #[cfg(feature = "tokio")]
+    fn spawn(self) -> (Timed<I, W>, TaskTimer) {
+        let (port, timer) = self;
+        let handle = tokio::spawn(timer.run());
+        (port, TaskTimer { handle })
     }
 }
 
@@ -244,6 +264,24 @@ impl<I: Interface, W: EventSink> EventSink for Timed<I, W> {
         bytes: &[u8],
         trace: Option<TraceContext>,
     ) -> Result<(), RaiseError> {
+        self.raise_waiting(iface, ord, bytes, trace, None)
+    }
+}
+
+impl<I: Interface, W: EventSink> Timed<I, W> {
+    /// `raise`, and when `waiter` is set and the result is `Busy`, the waker
+    /// is registered under the same lock that decided `Busy`, so a place that
+    /// frees afterwards wakes it. A `Busy` that the inner port returned for a
+    /// send made at once has no queued occurrence that would free a place, so
+    /// that case wakes the waker at once and the sink tries again.
+    pub(crate) fn raise_waiting(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+        waiter: Option<&Waker>,
+    ) -> Result<(), RaiseError> {
         if !self.shared.attached() {
             return Err(RaiseError::Detached);
         }
@@ -258,7 +296,15 @@ impl<I: Interface, W: EventSink> EventSink for Timed<I, W> {
         let mut state = lock(&self.shared.state);
         let now = self.shared.now();
         state.event.get_or_insert_with(EventOps::new);
-        let admitted = state.core.on_raise(ord, bytes, trace, now)?;
+        let admitted = match state.core.on_raise(ord, bytes, trace, now) {
+            Ok(admitted) => admitted,
+            Err(err) => {
+                if let (RaiseError::Busy, Some(waker)) = (err, waiter) {
+                    state.wait_for_room(ord, waker);
+                }
+                return Err(err);
+            }
+        };
         let result = match admitted {
             Admit::Queued => Ok(()),
             Admit::SendNow => {
@@ -266,6 +312,9 @@ impl<I: Interface, W: EventSink> EventSink for Timed<I, W> {
                 if let Err(err) = sent {
                     state.core.on_raise_refused(ord);
                     self.shared.note_refusal(ord, &DeferredError::Raise(err));
+                    if let (RaiseError::Busy, Some(waker)) = (err, waiter) {
+                        waker.wake_by_ref();
+                    }
                 }
                 sent
             }

@@ -3,7 +3,11 @@
 //! The crate reads the timing of every signal and event from the member
 //! descriptors of the interface and derives one timing plan per member. It
 //! compiles with `no_std` and `alloc`; the `std` feature links the standard
-//! library.
+//! library. The `tokio` feature adds [`Timer::run`], [`TimedPairExt::spawn`]
+//! and the `futures_sink::Sink` adapters of one signal or one event. The
+//! adapters are built with `Timed::signal_sink::<M>()` and
+//! `Timed::event_sink::<M>()`, two names because one generic name cannot cover
+//! both kinds on stable Rust.
 
 #![no_std]
 
@@ -21,6 +25,8 @@ mod options;
 mod plan;
 #[cfg(feature = "std")]
 mod shared;
+#[cfg(feature = "tokio")]
+mod sink;
 #[cfg(feature = "std")]
 mod spawn;
 #[cfg(feature = "std")]
@@ -31,6 +37,10 @@ mod timer;
 pub use crate::core::{DeferredError, DrainReport};
 pub use error::TimedError;
 pub use options::TimingOptions;
+#[cfg(feature = "tokio")]
+pub use sink::{EventSink, SignalSink, SinkError};
+#[cfg(feature = "tokio")]
+pub use spawn::TaskTimer;
 #[cfg(feature = "std")]
 pub use spawn::ThreadTimer;
 #[cfg(feature = "std")]

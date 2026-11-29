@@ -2,6 +2,13 @@
 
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
+#[cfg(feature = "tokio")]
+use std::{
+    boxed::Box,
+    future::Future,
+    pin::Pin,
+    task::{Context, Poll},
+};
 
 use crate::core::DrainReport;
 use crate::plan::Micros;
@@ -37,6 +44,11 @@ impl<W> Timer<W> {
             shared.apply(state, sends, now);
         }
         shared.publish_deadline(&state.core);
+        // A send frees room in a queue. The wakers run under the lock, which
+        // is safe because waking only schedules the sink's task.
+        for waker in state.take_room_wakers() {
+            waker.wake();
+        }
     }
 
     /// One wake-up at the monotonic time `now`: sends every member whose
@@ -102,6 +114,32 @@ impl<W> Timer<W> {
         state.core.report().clone()
     }
 
+    /// Sends held values and queued events when their time comes, on the tokio
+    /// runtime. It returns the same report as [`Timer::run_blocking`], after
+    /// every clone of the wrapper is dropped and the pending sends are done,
+    /// or at once when the wrapper is stopped.
+    ///
+    /// This is a plain function that returns a future, not an `async fn`: the
+    /// timer counts as started when `run` is called, not when the future is
+    /// first polled, so a busy runtime that polls it late does not make the
+    /// wrapper refuse calls as `Detached`. Dropping the future, before or
+    /// after its first poll, stops the wrapper and abandons what is still held.
+    ///
+    /// The lock of the wrapper is never held across an `.await`. Spawning the
+    /// future needs `W: Send + 'static`.
+    #[cfg(feature = "tokio")]
+    pub fn run(self) -> impl Future<Output = DrainReport> + Send
+    where
+        W: Send,
+    {
+        self.shared.mark_started();
+        Run {
+            timer: self,
+            draining: false,
+            sleep: None,
+        }
+    }
+
     /// Runs one wake-up that a notification causes, at `micros` microseconds
     /// after the creation of the wrapper: it sends only if a deadline has come.
     /// It exists for the tests of this crate.
@@ -123,5 +161,70 @@ impl<W> Timer<W> {
 impl<W> Drop for Timer<W> {
     fn drop(&mut self) {
         self.shared.stop();
+    }
+}
+
+/// The future that [`Timer::run`] returns. Each poll does what one iteration
+/// of `run_blocking` does, and the wait is a tokio sleep and a registered
+/// waker instead of a condition variable.
+#[cfg(feature = "tokio")]
+struct Run<W> {
+    timer: Timer<W>,
+    draining: bool,
+    /// The sleep, and the deadline it was last set to.
+    sleep: Option<(Pin<Box<tokio::time::Sleep>>, Micros)>,
+}
+
+#[cfg(feature = "tokio")]
+impl<W> Future for Run<W> {
+    type Output = DrainReport;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<DrainReport> {
+        let this = &mut *self;
+        let shared = Arc::clone(&this.timer.shared);
+        loop {
+            let deadline = {
+                let mut state = lock(&shared.state);
+                if shared.is_stopped() {
+                    // A stopped wrapper sends nothing more.
+                    return Poll::Ready(DrainReport::default());
+                }
+                let now = shared.now();
+                if !this.draining && shared.no_clones() {
+                    this.draining = true;
+                    state.core.begin_drain(now);
+                }
+                Timer::wake(&shared, &mut state, now);
+                if shared.is_stopped() || (this.draining && !state.core.has_pending()) {
+                    return Poll::Ready(state.core.report().clone());
+                }
+                let deadline = state.core.next_deadline();
+                if deadline.is_none() && this.draining {
+                    debug_assert!(!state.core.has_pending(), "a pending send has a deadline");
+                    return Poll::Ready(state.core.report().clone());
+                }
+                // The waker is registered under the same lock that read the
+                // deadline, so a notification between the two is not lost.
+                state.waker = Some(cx.waker().clone());
+                deadline
+            };
+            let Some(deadline) = deadline else {
+                this.sleep = None;
+                return Poll::Pending;
+            };
+            let at = shared.epoch + Duration::from_micros(deadline.0);
+            let (sleep, armed) = this
+                .sleep
+                .get_or_insert_with(|| (Box::pin(tokio::time::sleep_until(at)), deadline));
+            if *armed != deadline {
+                sleep.as_mut().reset(at);
+                *armed = deadline;
+            }
+            if sleep.as_mut().poll(cx).is_pending() {
+                return Poll::Pending;
+            }
+            // The deadline has come: send, then wait again.
+            this.sleep = None;
+        }
     }
 }

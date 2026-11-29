@@ -15,14 +15,31 @@ categories = ["no-std"]
 [features]
 default = ["std"]
 std = ["ridl-rt/std"]
-tokio = ["std"]
+tokio = ["std", "dep:tokio", "dep:futures-sink"]
 
 [dependencies]
 ridl-rt.workspace = true
 tracing = { version = "0.1", default-features = false }
+# `rt` is `tokio::spawn` and `JoinHandle`, `time` is `sleep` and the `Instant`
+# that the timer reads. The feature set is the least that `Timer::run` needs.
+tokio = { version = "1.53.1", optional = true, default-features = false, features = [
+  "rt",
+  "time",
+] }
+futures-sink = { version = "0.3", optional = true, default-features = false }
 
 [dev-dependencies]
 ridl-loopback.workspace = true
+# `test-util` pauses the clock of a test, `macros` is `#[tokio::test]` and
+# `rt-multi-thread` runs the timer and a producer thread side by side.
+tokio = { version = "1.53.1", features = [
+  "macros",
+  "rt",
+  "rt-multi-thread",
+  "test-util",
+  "time",
+] }
+futures = "0.3"
 
 # The freeze check denies the major-level lints that cargo-semver-checks only
 # warns about by default (`[workspace.metadata.cargo-semver-checks.lints]`).

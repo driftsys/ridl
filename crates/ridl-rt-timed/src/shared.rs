@@ -3,7 +3,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::task::Waker;
-use std::time::Instant;
 use std::vec::Vec;
 
 use ridl_rt::contract::{InterfaceNo, Ordinal};
@@ -11,6 +10,15 @@ use ridl_rt::port::{EventSink, RaiseError, SignalWriter, WriteError};
 
 use crate::core::{Core, DeferredError, Send, Sends};
 use crate::plan::Micros;
+
+/// The clock the wrapper reads. With the `tokio` feature it is tokio's clock,
+/// so that a test which pauses the tokio clock moves the timer's `now` and its
+/// sleeps together. It is the standard monotonic clock outside a paused
+/// runtime in both cases.
+#[cfg(feature = "tokio")]
+pub(crate) type Instant = tokio::time::Instant;
+#[cfg(not(feature = "tokio"))]
+pub(crate) type Instant = std::time::Instant;
 
 /// The deadline atomic holds this value when the core has no deadline.
 const NO_DEADLINE: u64 = u64::MAX;
@@ -76,6 +84,40 @@ pub(crate) struct State<W> {
     pub(crate) event: Option<EventOps<W>>,
     /// The waker of an async timer that waits for a deadline.
     pub(crate) waker: Option<Waker>,
+    /// The wakers of the event sinks that wait for room in the queue of an
+    /// event, per ordinal.
+    pub(crate) room_wakers: Vec<(Ordinal, Vec<Waker>)>,
+}
+
+impl<W> State<W> {
+    /// Registers the waker of a sink that waits for room in the queue of
+    /// `ordinal`. A waker that wakes the same task as a registered one is not
+    /// added twice.
+    pub(crate) fn wait_for_room(&mut self, ordinal: Ordinal, waker: &Waker) {
+        let index = match self.room_wakers.iter().position(|(o, _)| *o == ordinal) {
+            Some(index) => index,
+            None => {
+                self.room_wakers.push((ordinal, Vec::new()));
+                self.room_wakers.len() - 1
+            }
+        };
+        let list = &mut self.room_wakers[index].1;
+        if !list.iter().any(|w| w.will_wake(waker)) {
+            list.push(waker.clone());
+        }
+    }
+
+    /// Takes the wakers of the events whose queue has room, so that the caller
+    /// wakes them.
+    pub(crate) fn take_room_wakers(&mut self) -> Vec<Waker> {
+        let mut out = Vec::new();
+        for (ordinal, list) in &mut self.room_wakers {
+            if !list.is_empty() && self.core.room_freed(*ordinal) {
+                out.append(list);
+            }
+        }
+        out
+    }
 }
 
 pub(crate) struct Shared<W> {
@@ -95,7 +137,7 @@ pub(crate) struct Shared<W> {
     /// The cap that the inner port reported for a member, per ordinal.
     caps: Vec<(Ordinal, AtomicUsize)>,
     /// The origin of the monotonic clock. The wrapper was created at 0.
-    epoch: Instant,
+    pub(crate) epoch: Instant,
     /// Whether `manual_now` replaces the monotonic clock.
     manual: AtomicBool,
     manual_now: AtomicU64,
@@ -110,6 +152,7 @@ impl<W> Shared<W> {
                 signal: None,
                 event: None,
                 waker: None,
+                room_wakers: Vec::new(),
             }),
             wake: Condvar::new(),
             iface,
@@ -172,15 +215,27 @@ impl<W> Shared<W> {
         self.notify();
     }
 
-    /// Wakes a blocking timer and an async timer.
+    /// Wakes a blocking timer, an async timer and every sink that waits for
+    /// room, so that a sink sees a stop at once.
     pub(crate) fn notify(&self) {
         // The lock is taken before the notification, so that a blocking timer
         // is either before its check of the state, and sees the change, or
         // already waiting, and receives the notification.
-        let waker = lock(&self.state).waker.take();
+        let (waker, sinks) = {
+            let mut state = lock(&self.state);
+            let sinks: Vec<Waker> = state
+                .room_wakers
+                .iter_mut()
+                .flat_map(|(_, list)| list.drain(..))
+                .collect();
+            (state.waker.take(), sinks)
+        };
         self.wake.notify_all();
         if let Some(waker) = waker {
             waker.wake();
+        }
+        for sink in sinks {
+            sink.wake();
         }
     }
 
