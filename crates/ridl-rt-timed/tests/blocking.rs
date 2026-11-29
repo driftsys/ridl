@@ -75,6 +75,17 @@ fn read(lb: &Loopback<FlatBuffers>) -> (Option<Vec<u8>>, u64) {
     (bytes, sample.envelope.seq)
 }
 
+/// Polls `condition` every 5 ms until it holds. A loaded machine delays the
+/// timer thread, so the tests wait for an effect and fail only after 10 s
+/// instead of sleeping for a fixed time and asserting a count.
+fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Wall::from_secs(10);
+    while !condition() {
+        assert!(Instant::now() < deadline, "no {what} within 10 s");
+        std::thread::sleep(Wall::from_millis(5));
+    }
+}
+
 /// A port that refuses on request, for the timer thread.
 struct Double {
     commits: Arc<AtomicUsize>,
@@ -177,11 +188,9 @@ fn refresh_happens_while_running() {
         .spawn_thread();
     port.set(NO, A, &[1]).unwrap();
     port.commit();
-    std::thread::sleep(Wall::from_millis(600));
-    let (_, seq) = read(&lb);
+    wait_until("second refresh", || read(&lb).1 >= 3);
     drop(port);
     timer.join().expect("the timer does not panic");
-    assert!(seq >= 3, "one write and at least two touches, seq {seq}");
 }
 
 #[test]
@@ -245,9 +254,7 @@ fn port_clock_step_forward_does_not_detach_or_stall() {
         Some(vec![2]),
         "sent at once, outside the window"
     );
-    std::thread::sleep(Wall::from_millis(450));
-    let (_, seq) = read(&lb);
-    assert!(seq >= 3, "the refreshes keep their schedule, seq {seq}");
+    wait_until("refresh after the step", || read(&lb).1 >= 3);
     assert_eq!(port.set(NO, A, &[3]), Ok(()));
     drop(port);
     timer.join().expect("the timer does not panic");
@@ -264,9 +271,11 @@ fn run_blocking_returns_when_every_touch_is_refused() {
         .spawn_thread();
     port.set(NO, A, &[1]).unwrap();
     port.commit();
-    // The refresh is due after 200 ms less the margin, so one or more
-    // refreshes are refused in this time.
-    std::thread::sleep(Wall::from_millis(450));
+    // The refresh is due after 200 ms less the margin, so a refresh is
+    // refused once the timer thread has run.
+    wait_until("refused refresh", || {
+        port.report().send_failed.iter().any(|(o, _)| *o == A)
+    });
     drop(port);
     let (done, result) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -297,8 +306,7 @@ fn run_blocking_without_a_runtime_sends_the_held_value() {
     port.set(NO, A, &[2]).unwrap();
     port.commit(); // inside the 20 ms window: held
     assert_eq!(read(&lb).0, Some(vec![1]), "the value is still held");
-    std::thread::sleep(Wall::from_millis(150));
-    assert_eq!(read(&lb).0, Some(vec![2]), "sent at the end of min");
+    wait_until("value at the end of min", || read(&lb).0 == Some(vec![2]));
     drop(port);
     thread.join().expect("the timer does not panic");
 }

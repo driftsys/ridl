@@ -3,11 +3,13 @@
 //! The tests set the clock of the wrapper by hand (`set_now`) and drive the
 //! timer with `step`, so no test depends on the time it takes to run.
 
+use std::string::String;
 use std::sync::{Arc, Mutex};
+use std::task::{Wake, Waker};
 use std::{vec, vec::Vec};
 
 use crate::plan::Micros;
-use crate::{DeferredError, Timed, TimedExt, Timer};
+use crate::{DeferredError, Timed, TimedExt, Timer, TimingOptions};
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
@@ -17,7 +19,7 @@ use ridl_rt::error::Contract;
 use ridl_rt::port::{
     Attached, Encoded, EventSink, EventSource, RaiseError, SignalReader, SignalWriter, WriteError,
 };
-use ridl_rt::sample::{Duration, Provenance};
+use ridl_rt::sample::{Cause, Duration, Provenance};
 
 const CAT: CatalogRef = CatalogRef {
     name: "timed-test",
@@ -155,12 +157,15 @@ impl EventSink for Probe {
         &mut self,
         _: InterfaceNo,
         _: Ordinal,
-        _: &[u8],
+        bytes: &[u8],
         _: Option<ridl_rt::trace::TraceContext>,
     ) -> Result<(), RaiseError> {
         self.log.lock().unwrap().raises += 1;
         if self.busy_raise {
             return Err(RaiseError::Busy);
+        }
+        if bytes.len() > self.cap {
+            return Err(RaiseError::TooLarge { cap: self.cap });
         }
         Ok(())
     }
@@ -453,4 +458,338 @@ fn notification_wake_sends_no_early_refresh() {
         2,
         "the refresh is sent with the deadline at 850 ms"
     );
+}
+
+fn provenance(lb: &Loopback<FlatBuffers>, ord: Ordinal) -> Provenance {
+    let mut out = [0u8; 16];
+    lb.reader()
+        .read(NO, ord, &mut out)
+        .expect("a read")
+        .provenance
+}
+
+#[test]
+fn touch_refreshes_the_published_value() {
+    let lb = Loopback::new(CAT);
+    let (mut port, _timer) = wrap(&lb);
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    let first = seq_of(&lb, A);
+    port.set_now(Micros(150 * MS));
+    port.touch(NO, A).unwrap();
+    port.commit();
+    assert_eq!(read(&lb, A), Some(vec![1]), "the value is unchanged");
+    assert_eq!(seq_of(&lb, A), first + 1, "the touch is one publication");
+}
+
+#[test]
+fn invalidate_marks_the_signal_invalid() {
+    let lb = Loopback::new(CAT);
+    let (mut port, _timer) = wrap(&lb);
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    assert_eq!(provenance(&lb, A), Provenance::Live);
+    port.set_now(Micros(150 * MS));
+    port.invalidate(NO, A).unwrap();
+    port.commit();
+    assert!(matches!(provenance(&lb, A), Provenance::Invalid(_)));
+}
+
+/// A `touch` stages only when nothing else is staged for the signal, and a
+/// `set` or an `invalidate` replaces what is staged.
+#[test]
+fn staging_follows_the_signal_writer_rules() {
+    let lb = Loopback::new(CAT);
+    let (mut port, _timer) = wrap(&lb);
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    let first = seq_of(&lb, A);
+
+    // A set, then a touch: the value is kept, in one publication.
+    port.set_now(Micros(150 * MS));
+    port.set(NO, A, &[2]).unwrap();
+    port.touch(NO, A).unwrap();
+    port.commit();
+    assert_eq!(read(&lb, A), Some(vec![2]), "the touch did not replace it");
+    assert_eq!(seq_of(&lb, A), first + 1);
+
+    // A touch, then a set: the set wins.
+    port.set_now(Micros(300 * MS));
+    port.touch(NO, A).unwrap();
+    port.set(NO, A, &[3]).unwrap();
+    port.commit();
+    assert_eq!(read(&lb, A), Some(vec![3]));
+    assert_eq!(provenance(&lb, A), Provenance::Live);
+
+    // An invalidate, then a touch: the invalidate is kept.
+    port.set_now(Micros(450 * MS));
+    port.invalidate(NO, A).unwrap();
+    port.touch(NO, A).unwrap();
+    port.commit();
+    assert!(matches!(provenance(&lb, A), Provenance::Invalid(_)));
+
+    // A set, then an invalidate: the invalidate wins.
+    port.set_now(Micros(600 * MS));
+    port.set(NO, A, &[4]).unwrap();
+    port.invalidate(NO, A).unwrap();
+    port.commit();
+    assert_eq!(provenance(&lb, A), Provenance::Invalid(Cause::Declared));
+}
+
+/// A `touch` before the first write publishes nothing and is not an error.
+#[test]
+fn touch_before_the_first_write_sends_nothing() {
+    let lb = Loopback::new(CAT);
+    let (mut port, _timer) = wrap(&lb);
+    assert_eq!(port.touch(NO, A), Ok(()));
+    port.commit();
+    assert_eq!(read(&lb, A), None);
+    assert_eq!(provenance(&lb, A), Provenance::Init);
+}
+
+/// A staged write that is committed after the timer stopped is not sent.
+#[test]
+fn commit_after_stop_sends_nothing() {
+    let lb = Loopback::new(CAT);
+    let (mut port, timer) = wrap(&lb);
+    port.set(NO, A, &[1]).unwrap();
+    drop(timer);
+    port.commit();
+    assert_eq!(read(&lb, A), None);
+}
+
+/// A port that is a `SignalWriter` and not an `EventSink` can be wrapped, and
+/// its signals are timed (D-34).
+struct WriterOnly(Arc<Mutex<usize>>);
+
+impl Attached for WriterOnly {
+    fn catalog(&self) -> &CatalogRef {
+        &CAT
+    }
+}
+
+impl Encoded for WriterOnly {
+    type Encoding = FlatBuffers;
+}
+
+impl SignalWriter for WriterOnly {
+    fn set(&mut self, _: InterfaceNo, _: Ordinal, _: &[u8]) -> Result<(), WriteError> {
+        *self.0.lock().unwrap() += 1;
+        Ok(())
+    }
+    fn invalidate(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+        Ok(())
+    }
+    fn touch(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+        Ok(())
+    }
+    fn commit(&mut self) {}
+}
+
+#[test]
+fn a_port_that_only_writes_signals_can_be_wrapped() {
+    let sets = Arc::new(Mutex::new(0));
+    let (mut port, timer) = WriterOnly(Arc::clone(&sets)).timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    port.set(NO, A, &[2]).unwrap();
+    port.commit(); // inside the window: held
+    assert_eq!(*sets.lock().unwrap(), 1);
+    timer.step(Micros(100 * MS));
+    assert_eq!(*sets.lock().unwrap(), 2, "the held value is sent");
+}
+
+#[test]
+fn report_counts_a_refused_send() {
+    let mut lb = Loopback::new(CAT);
+    lb.set_limit(NO, A, 4);
+    let (mut port, _timer) = wrap(&lb);
+    assert_eq!(port.report().send_failed, vec![]);
+    port.set(NO, A, &[0; 8]).unwrap();
+    port.commit(); // the inner port refuses the value
+    assert_eq!(port.report().send_failed, vec![(A, 1)]);
+}
+
+/// A strict signal through the wrapper and the timer: the first value goes at
+/// once, the newest value goes at the tick, and a tick with no new value is a
+/// touch.
+#[test]
+fn strict_signal_through_the_wrapper_and_the_timer() {
+    let lb = Loopback::new(CAT);
+    let (mut port, timer) = wrap(&lb);
+    port.set(NO, S, &[1]).unwrap();
+    port.commit();
+    assert_eq!(read(&lb, S), Some(vec![1]), "the first write goes at once");
+    port.set_now(Micros(10 * MS));
+    port.set(NO, S, &[2]).unwrap();
+    port.commit();
+    port.set(NO, S, &[3]).unwrap();
+    port.commit();
+    assert_eq!(read(&lb, S), Some(vec![1]), "held for the tick");
+    timer.step(Micros(50 * MS));
+    assert_eq!(read(&lb, S), Some(vec![3]), "the newest value at the tick");
+    let at_tick = seq_of(&lb, S);
+    timer.step(Micros(100 * MS));
+    assert_eq!(read(&lb, S), Some(vec![3]));
+    assert_eq!(seq_of(&lb, S), at_tick + 1, "an unchanged tick is a touch");
+}
+
+/// The cap that an inner port reports for an event is cached, as it is for a
+/// signal.
+#[test]
+fn raise_cap_cached_after_first_refusal() {
+    let (probe, log) = Probe::new(4, false);
+    let (mut port, _timer) = probe.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(
+        port.raise(NO, E, &[0; 8], None),
+        Err(RaiseError::TooLarge { cap: 4 })
+    );
+    assert_eq!(log.lock().unwrap().raises, 1);
+    // A short occurrence is sent and opens the window of `min`.
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()));
+    assert_eq!(
+        port.raise(NO, E, &[0; 8], None),
+        Err(RaiseError::TooLarge { cap: 4 }),
+        "the wrapper refuses it, so nothing is queued"
+    );
+    assert_eq!(log.lock().unwrap().raises, 2);
+}
+
+/// The build warning names the interface, the member, and its bounds.
+#[test]
+fn partial_timing_warning_names_the_member_and_its_bounds() {
+    struct Narrow;
+    impl Interface for Narrow {
+        const CATALOG: &'static CatalogRef = &CAT;
+        const NUMBER: InterfaceNo = NO;
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "Narrow";
+        const MEMBERS: &'static [Member] = &[Member {
+            ordinal: A,
+            kind: Kind::Signal,
+            name: "temperature",
+            timing: Some(Timing {
+                mode: TimingMode::Range,
+                min: None,
+                max: Some(Duration(8_000)),
+            }),
+            payloads: &[],
+            streams: &[],
+        }];
+    }
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let subscriber = Collect(Arc::clone(&lines));
+    let lb = Loopback::new(CAT);
+    tracing::subscriber::with_default(subscriber, || {
+        let _ = lb.attach().timed::<Narrow>().expect("a valid timing");
+    });
+    let lines = lines.lock().unwrap();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    for part in ["Narrow", "temperature", "8000", "MarginBelowFloor"] {
+        assert!(lines[0].contains(part), "{part} is not in {}", lines[0]);
+    }
+}
+
+/// A subscriber that keeps the fields of every event as one line.
+struct Collect(Arc<Mutex<Vec<String>>>);
+
+struct Fields(String);
+
+impl tracing::field::Visit for Fields {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn core::fmt::Debug) {
+        use core::fmt::Write;
+        let _ = write!(self.0, "{}={:?} ", field.name(), value);
+    }
+}
+
+impl tracing::Subscriber for Collect {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut fields = Fields(String::new());
+        event.record(&mut fields);
+        self.0.lock().unwrap().push(fields.0);
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// A deadline in the future does not detach a timer that never started, even
+/// when the wrapper is older than 1 s.
+#[test]
+fn never_started_timer_with_a_future_deadline_is_not_detached() {
+    let lb = Loopback::new(CAT);
+    let (mut port, _timer) = wrap(&lb);
+    port.set_now(Micros(1_050 * MS));
+    port.set(NO, A, &[1]).unwrap();
+    port.commit(); // the refresh falls due at 1,950 ms
+    port.set_now(Micros(1_100 * MS));
+    assert_eq!(port.set(NO, A, &[2]), Ok(()), "no deadline is due");
+}
+
+/// A waker that counts its wake-ups.
+struct Count(std::sync::atomic::AtomicUsize);
+
+impl Count {
+    fn woken(&self) -> usize {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl Wake for Count {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// A sink that waits for room is woken when the timer takes an occurrence out
+/// of the queue, not at a wake-up that frees nothing.
+#[test]
+fn room_waiter_is_woken_when_a_queue_shrinks() {
+    let (probe, _log) = Probe::new(64, false);
+    let opts = TimingOptions::default().max_queue(1);
+    let (mut port, timer) = probe.timed_with::<T>(opts).unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()), "sent at once");
+    port.set_now(Micros(MS));
+    assert_eq!(port.raise(NO, E, &[2], None), Ok(()), "queued: full now");
+    let count = Arc::new(Count(Default::default()));
+    let waker = Waker::from(Arc::clone(&count));
+    assert_eq!(
+        port.raise_waiting(NO, E, &[3], None, Some(&waker)),
+        Err(RaiseError::Busy)
+    );
+    timer.wake_at(Micros(10 * MS));
+    assert_eq!(count.woken(), 0, "nothing was sent at 10 ms");
+    timer.wake_at(Micros(50 * MS));
+    assert_eq!(count.woken(), 1, "the queued occurrence was sent");
+}
+
+/// A waiter for a send from the queue is not woken at a wake-up that sends
+/// nothing, although the queue has room: no send can change its refusal.
+#[test]
+fn room_waiter_is_not_woken_without_a_send() {
+    use crate::engine::Core;
+    use crate::plan::build_plan;
+    use crate::shared::{lock, Shared};
+
+    let opts = TimingOptions::default();
+    let (plan, _) = build_plan(T::MEMBERS, &opts).unwrap();
+    let shared = Shared::new(Core::new(plan, &opts), (), NO, vec![E]);
+    let count = Arc::new(Count(Default::default()));
+    let waker = Waker::from(Arc::clone(&count));
+    let mut state = lock(&shared.state);
+    state.wait_for_room(E, &waker);
+    assert!(state.due_wakers(Micros(MS), false).is_empty());
+    let woken = state.due_wakers(Micros(MS), true);
+    assert_eq!(woken.len(), 1, "a queue shrank and has room");
+    assert!(state.due_wakers(Micros(MS), true).is_empty(), "taken once");
 }

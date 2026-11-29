@@ -124,3 +124,15 @@ async fn stop_during_the_run_keeps_the_counts() {
         .expect("the task does not panic");
     assert_eq!(report.send_failed, [(A, 1)]);
 }
+
+/// A wrapper that is stopped before `run` is polled, after counts exist, gives
+/// an empty report.
+#[tokio::test]
+async fn stopped_before_the_run_reports_nothing_after_a_counted_failure() {
+    let (mut port, timer) = Gone.timed::<Tm>().expect("a valid timing");
+    port.set(NO, A, &[1]).unwrap();
+    port.commit(); // the inner port refuses with `Detached`: counted, stopped
+    assert_eq!(port.report().send_failed, [(A, 1)]);
+    drop(port);
+    assert_eq!(timer.run().await, crate::DrainReport::default());
+}

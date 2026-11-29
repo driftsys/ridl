@@ -175,3 +175,34 @@ fn stop_during_the_run_keeps_the_counts() {
     assert_eq!(report.send_failed, [(G, 1)]);
     handle.join().unwrap().unwrap();
 }
+
+/// A wrapper that is stopped before the timer runs, after counts exist, gives
+/// an empty report: the timer did not run.
+#[test]
+fn stopped_before_the_run_reports_nothing_after_a_counted_failure() {
+    let (mut port, timer) = Gone.timed::<Gs>().expect("a valid timing");
+    port.set(NO, G, &[1]).unwrap();
+    port.commit(); // the inner port refuses with `Detached`: counted, stopped
+    assert_eq!(port.report().send_failed, [(G, 1)]);
+    drop(port);
+    assert_eq!(timer.run_blocking(), crate::DrainReport::default());
+}
+
+/// The timer counts as started when `spawn_thread` returns, before the thread
+/// runs, so a deadline that is already due does not detach the wrapper.
+#[test]
+fn spawn_thread_marks_the_timer_started_before_the_thread_runs() {
+    use crate::TimedPairExt;
+    for _ in 0..50 {
+        let lb = Loopback::new(CAT);
+        let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
+        port.set_now(Micros(0));
+        port.set(NO, A, &[1]).unwrap();
+        port.commit(); // the refresh falls due at 180 ms
+        port.set_now(Micros(1_100_000));
+        let (mut port, thread) = (port, timer).spawn_thread();
+        assert_eq!(port.set(NO, A, &[2]), Ok(()), "not detached");
+        drop(port);
+        thread.join().expect("the timer does not panic");
+    }
+}

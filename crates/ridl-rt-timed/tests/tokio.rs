@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration as Wall;
 
-use futures::{stream, StreamExt};
+use futures::{stream, Sink, StreamExt};
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Event, Interaction, Interface, InterfaceNo, Kind, Member, Ordinal,
@@ -22,7 +22,9 @@ use ridl_rt::port::{
     SignalReader, SignalWriter, WriteError,
 };
 use ridl_rt::sample::{Duration, Provenance};
-use ridl_rt_timed::{TimedExt, TimedPairExt, TimingOptions};
+use ridl_rt_timed::{SinkError, TimedExt, TimedPairExt, TimingOptions};
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
 const CAT: CatalogRef = CatalogRef {
     name: "tokio-test",
@@ -458,4 +460,120 @@ async fn paused_clock_sends_one_trailing_value_at_the_end_of_min() {
     );
     drop(port);
     task.await.expect("the task does not panic");
+}
+
+/// `max_queue(0)` is treated as 1: a sink forwards a stream through the queue
+/// instead of waiting for a wake-up that nothing sends.
+#[tokio::test(start_paused = true)]
+async fn max_queue_of_zero_behaves_as_one() {
+    let lb = Loopback::new(CAT);
+    let mut source = lb.source();
+    source.subscribe(NO, &[E]).unwrap();
+    let opts = TimingOptions::default().max_queue(0);
+    let (port, task) = lb
+        .attach()
+        .timed_with::<Tm>(opts)
+        .expect("a valid timing")
+        .spawn();
+    let sink = port.event_sink::<MarkE>();
+    tokio::time::timeout(
+        Wall::from_secs(5),
+        stream::iter((1..=3).map(|n| Ok(Byte(n)))).forward(sink),
+    )
+    .await
+    .expect("the sink is woken")
+    .expect("nothing is lost");
+    task.join().await.expect("the task does not panic");
+    let mut got = Vec::new();
+    let mut out = [0u8; 8];
+    while let Some(occurrence) = source.next(&mut out).unwrap() {
+        got.push(out[..occurrence.len][0]);
+    }
+    assert_eq!(got, vec![1, 2, 3]);
+}
+
+/// A value that is committed after a trailing send goes out at its own
+/// deadline, the end of the new window, and not at the next refresh.
+#[tokio::test(start_paused = true)]
+async fn value_after_a_trailing_send_goes_out_at_its_own_deadline() {
+    let lb = Loopback::new(CAT);
+    let (mut port, timer) = lb.attach().timed::<Tm>().expect("a valid timing");
+    let task = tokio::spawn(timer.run());
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    port.set(NO, A, &[2]).unwrap();
+    port.commit(); // held until 20 ms
+    tokio::time::advance(Wall::from_millis(20)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(read(&lb).0, Some(vec![2]), "the trailing value is sent");
+    // The window of the trailing send runs to 40 ms; the refresh is at 200 ms.
+    tokio::time::advance(Wall::from_millis(5)).await;
+    port.set(NO, A, &[3]).unwrap();
+    port.commit(); // held until 40 ms
+    tokio::time::advance(Wall::from_millis(15)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(read(&lb).0, Some(vec![3]), "sent at 40 ms, not at 200 ms");
+    drop(port);
+    task.await.expect("the task does not panic");
+}
+
+/// An occurrence that the sink buffered is not replaced by `start_send`.
+#[tokio::test(start_paused = true)]
+async fn start_send_with_a_buffered_occurrence_is_busy() {
+    let lb = Loopback::new(CAT);
+    let (port, _task) = lb.attach().timed::<Tm>().expect("a valid timing").spawn();
+    let mut sink = port.event_sink::<MarkE>();
+    assert_eq!(Pin::new(&mut sink).start_send(Byte(1)), Ok(()));
+    assert_eq!(
+        Pin::new(&mut sink).start_send(Byte(2)),
+        Err(SinkError::Raise(RaiseError::Busy))
+    );
+}
+
+/// A port that refuses every occurrence for good.
+struct Refuse {
+    raises: Arc<AtomicUsize>,
+}
+
+impl Attached for Refuse {
+    fn catalog(&self) -> &CatalogRef {
+        &CAT
+    }
+}
+
+impl PortEncoded for Refuse {
+    type Encoding = FlatBuffers;
+}
+
+impl PortEventSink for Refuse {
+    fn raise(
+        &mut self,
+        _: InterfaceNo,
+        _: Ordinal,
+        _: &[u8],
+        _: Option<ridl_rt::trace::TraceContext>,
+    ) -> Result<(), RaiseError> {
+        self.raises.fetch_add(1, Ordering::SeqCst);
+        Err(RaiseError::NotOwner)
+    }
+}
+
+/// A final refusal is returned once and the occurrence is discarded, so the
+/// next poll does not raise it again.
+#[tokio::test(start_paused = true)]
+async fn a_final_refusal_discards_the_buffered_occurrence() {
+    let raises = Arc::new(AtomicUsize::new(0));
+    let port = Refuse {
+        raises: Arc::clone(&raises),
+    };
+    let (port, _timer) = port.timed::<Tm>().expect("a valid timing");
+    let mut sink = port.event_sink::<MarkE>();
+    let mut cx = Context::from_waker(futures::task::noop_waker_ref());
+    assert_eq!(Pin::new(&mut sink).start_send(Byte(1)), Ok(()));
+    assert_eq!(
+        Pin::new(&mut sink).poll_ready(&mut cx),
+        Poll::Ready(Err(SinkError::Raise(RaiseError::NotOwner)))
+    );
+    assert_eq!(Pin::new(&mut sink).poll_ready(&mut cx), Poll::Ready(Ok(())));
+    assert_eq!(raises.load(Ordering::SeqCst), 1, "raised once");
 }
