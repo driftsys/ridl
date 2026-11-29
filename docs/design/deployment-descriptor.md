@@ -35,7 +35,7 @@ one file per deployment.
 | `finish`, `verify`, `VerifyError`, `SCHEMA_VERSION`, `FILE_IDENTIFIER`, `FILE_SUFFIX`, `MAX_ATTRIBUTE_DEPTH` | `crates/ridl-descriptor/src/deployment.rs`                   |
 | The lowering from the system IR (`lower`, `DeploymentLowerError`)                                            | `crates/ridl-descriptor/src/deployment/lower.rs`             |
 | The JSON view (`to_json`)                                                                                    | `crates/ridl-descriptor/src/deployment/describe.rs`          |
-| `offers` and `maps` of an instance (`lower_deployment`)                                                      | `crates/ridl-ir/src/codegen.rs`                              |
+| `offers` and `maps` of an instance (`lower_deployment`)                                                      | `crates/ridl-ir/src/codegen/deployment.rs`                   |
 | `Emit::Deployment`, `write_deployments`                                                                      | `crates/ridlc/src/lib.rs`                                    |
 | `ridl describe` (`run_describe`)                                                                             | `crates/ridl/src/main.rs`                                    |
 | The placement's backend keys in the codegen deployment section (`Instance.attributes`)                       | `crates/ridl-ir/proto/ridl/codegen/v1/deployment.proto`      |

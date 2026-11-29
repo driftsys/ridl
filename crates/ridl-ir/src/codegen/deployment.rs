@@ -16,7 +16,7 @@
 
 use super::bindings::bindings;
 use super::depth::ceil_ratio;
-use super::uses::component_interfaces;
+use super::uses::{UsedInterface, component_interfaces};
 use super::v1;
 use crate::v2;
 
@@ -104,19 +104,21 @@ fn instances(system: &v2::System, deployment: &v2::Deployment) -> Vec<v1::Instan
                 .components
                 .iter()
                 .find(|component| component.qualified_name() == placement.component);
-            let offers = component
+            let used = component
                 .and_then(|component| {
                     let name = component.qualified_name();
                     interfaces.iter().find(|set| set.component == name)
                 })
-                .map(|set| {
-                    set.interfaces
-                        .iter()
-                        .filter(|used| used.provided)
-                        .map(|used| used.key.clone())
-                        .collect()
-                })
+                .map(|set| set.interfaces.as_slice())
                 .unwrap_or_default();
+            let keys = |wanted: fn(&UsedInterface) -> bool| -> Vec<v1::InterfaceKey> {
+                used.iter()
+                    .filter(|used| wanted(used))
+                    .map(|used| used.key.clone())
+                    .collect()
+            };
+            let offers = keys(|used| used.provided);
+            let requires = keys(|used| used.required);
             let maps = system
                 .grants
                 .iter()
@@ -143,6 +145,7 @@ fn instances(system: &v2::System, deployment: &v2::Deployment) -> Vec<v1::Instan
                 attributes: placement.attributes.iter().map(attribute).collect(),
                 number,
                 provisional,
+                requires,
             }
         })
         .collect()
@@ -1685,6 +1688,39 @@ mod tests {
                     .map(|name| (*name).to_string())
                     .collect::<Vec<_>>()
             );
+        }
+    }
+
+    #[test]
+    fn an_instance_lists_the_interfaces_it_requires() {
+        let section = section();
+        let key = v1::InterfaceKey {
+            catalog: CATALOG.to_string(),
+            number: 1,
+            name: INTERFACE.to_string(),
+            inline: false,
+        };
+        for instance in &section.instances {
+            let consumes = [DASH, LOGGER, FLEET].contains(&instance.component.as_str());
+            let expected = if consumes { vec![key.clone()] } else { vec![] };
+            assert_eq!(instance.requires, expected, "{}", instance.component);
+            let mut touched: Vec<&str> = instance
+                .offers
+                .iter()
+                .chain(&instance.requires)
+                .map(|key| key.catalog.as_str())
+                .collect();
+            let mut mapped_or_offered: Vec<&str> = instance
+                .offers
+                .iter()
+                .map(|key| key.catalog.as_str())
+                .chain(instance.maps.iter().map(String::as_str))
+                .collect();
+            touched.sort_unstable();
+            touched.dedup();
+            mapped_or_offered.sort_unstable();
+            mapped_or_offered.dedup();
+            assert_eq!(touched, mapped_or_offered, "{}", instance.component);
         }
     }
 

@@ -2444,6 +2444,12 @@ fn populated_deployment() -> v1::Deployment {
             }],
             number: 5,
             provisional: true,
+            requires: vec![v1::InterfaceKey {
+                catalog: "veh.cabin".to_string(),
+                number: 2,
+                name: "Telemetry".to_string(),
+                inline: false,
+            }],
         }],
         channels: vec![v1::Channel {
             catalog: "veh.cabin".to_string(),
@@ -2559,7 +2565,15 @@ fn a_populated_deployment_section_renders_the_keys_a_plugin_reads() {
           }
         ],
         "number": 5,
-        "provisional": true
+        "provisional": true,
+        "requires": [
+          {
+            "catalog": "veh.cabin",
+            "number": 2,
+            "name": "Telemetry",
+            "inline": false
+          }
+        ]
       }
     ],
     "channels": [
@@ -2692,6 +2706,7 @@ fn the_deployment_sections_field_numbers_are_the_schemas() {
             ("attributes", 7),
             ("number", 8),
             ("provisional", 9),
+            ("requires", 10),
         ])
     );
     assert_eq!(
