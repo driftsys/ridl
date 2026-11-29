@@ -325,3 +325,32 @@ fn refused_later_write_keeps_the_earlier_window_and_refresh_countdown() {
     // No window: the next write goes at once.
     assert_eq!(commit(&mut core, 210, vec![set(A, "c")]), [sent(A, "c")]);
 }
+
+fn refused() -> DeferredError {
+    DeferredError::Write(ridl_rt::port::WriteError::NotOwner)
+}
+
+/// A refused value publishes nothing, so the refresh of the last published
+/// value keeps its time: 900 ms for a publication at 0 on `@[100ms..1s]`.
+#[test]
+fn refused_value_does_not_postpone_the_refresh() {
+    let mut core = standard();
+    assert_eq!(commit(&mut core, 0, vec![set(A, "a")]), [sent(A, "a")]);
+    assert_eq!(commit(&mut core, 800, vec![set(A, "b")]), [sent(A, "b")]);
+    core.on_send_failed(A, refused(), ms(800));
+    assert_eq!(core.next_deadline(), Some(ms(900)));
+    assert_eq!(due(&mut core, 900), [Send::Touch(A)]);
+}
+
+/// A refused marked refresh is not retried at once: the next attempt waits for
+/// the next refresh time.
+#[test]
+fn refused_marked_refresh_is_not_retried_at_once() {
+    let mut core = standard();
+    commit(&mut core, 0, vec![set(A, "a")]);
+    assert_eq!(commit(&mut core, 50, vec![(A, Write::Touch)]), []);
+    assert_eq!(due(&mut core, 100), [Send::Touch(A)]);
+    core.on_send_failed(A, refused(), ms(100));
+    assert_eq!(due(&mut core, 100), []);
+    assert!(core.next_deadline().is_none_or(|d| d > ms(100)));
+}

@@ -26,6 +26,8 @@ pub(super) struct RangeState {
     touch_marked: bool,
     /// `last`, `window_end` and `touch_marked` before the most recent send.
     before_send: (Option<Micros>, Micros, bool),
+    /// Whether the most recent send was a `touch`.
+    sent_touch: bool,
 }
 
 impl RangeState {
@@ -39,6 +41,7 @@ impl RangeState {
             held: None,
             touch_marked: false,
             before_send: (None, Micros(0), false),
+            sent_touch: false,
         }
     }
 
@@ -47,19 +50,29 @@ impl RangeState {
     }
 
     /// The most recent send was refused, so nothing was published: no `min`
-    /// window applies. A refused first write leaves the signal unwritten. After
-    /// an earlier publication, `last` stays at the time of the refused send, so
-    /// that the refresh countdown restarts and the timer does not retry at once.
+    /// window applies. A refused first write leaves the signal unwritten.
+    ///
+    /// A refused value leaves the state as it was before the send, so the
+    /// refresh of the last published value keeps its time. A refused `touch`
+    /// is a refresh that did not reach the consumer; it is not retried at once,
+    /// so `last` stays at the time of the refused send and the next refresh
+    /// comes after `max - margin`, and a mark that asked for it is cleared.
     pub(super) fn send_failed(&mut self) {
         let (last, window_end, touch_marked) = self.before_send;
+        self.window_end = window_end;
         if last.is_none() {
             self.last = None;
         }
-        self.window_end = window_end;
-        self.touch_marked = touch_marked;
+        if self.sent_touch {
+            self.touch_marked = false;
+        } else {
+            self.last = last;
+            self.touch_marked = touch_marked;
+        }
     }
 
-    fn publish(&mut self, now: Micros) {
+    fn publish(&mut self, now: Micros, touch: bool) {
+        self.sent_touch = touch;
         self.before_send = (self.last, self.window_end, self.touch_marked);
         self.last = Some(now);
         self.window_end = now + self.min;
@@ -82,7 +95,7 @@ impl RangeState {
                     self.touch_marked = true;
                 } else {
                     out.push(Send::Touch(ordinal));
-                    self.publish(now);
+                    self.publish(now, true);
                 }
             }
             Write::Set(bytes) => self.value(Held::Set(bytes), ordinal, now, out),
@@ -95,7 +108,7 @@ impl RangeState {
             self.held = Some(value);
         } else {
             out.push(send_of(ordinal, value));
-            self.publish(now);
+            self.publish(now, false);
         }
     }
 
@@ -127,11 +140,12 @@ impl RangeState {
         if deadline > now && !early {
             return;
         }
-        out.push(match self.held.take() {
-            Some(value) => send_of(ordinal, value),
-            None => Send::Touch(ordinal),
-        });
-        self.publish(now);
+        let (send, touch) = match self.held.take() {
+            Some(value) => (send_of(ordinal, value), false),
+            None => (Send::Touch(ordinal), true),
+        };
+        out.push(send);
+        self.publish(now, touch);
     }
 }
 
