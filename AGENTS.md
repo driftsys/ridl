@@ -7,15 +7,16 @@ A shared vocabulary layer (`typl`) plus three description languages over it
 `uxdl` as a family member and gave `ridl` a boundary model instead.
 
 This repository holds the specifications, the architecture decision records
-(ADRs), the implementation roadmap, and the compiler workspace: twenty-two
+(ADRs), the implementation roadmap, and the compiler workspace: twenty-three
 crates under `crates/` — `ridl-syntax`, `ridl-core`, `ridl-sem`, `ridl-ir`,
 `ridl-descriptor` (the schemas, accessors and verifiers of the catalog and
 deployment descriptors), `ridlc`, `ridl`, `ridl-lsp`, `ridl-mcp`,
 `ridl-backend-rust`, `ridl-backend-ts`, `ridl-backend-proto`,
 `ridl-backend-flatbuffers`, `ridl-backend-podbuf` (the C header of the podbuf
 layout), `ridl-diff`, `ridl-fmt`, `ridl-rt`, `ridl-loopback`,
-`ridl-transport-ws` (the WebSocket binding of the frame), `ridl-rt-conformance`
-(the port contract tests any runtime runs, published for runtimes outside this
+`ridl-transport-ws` (the WebSocket binding of the frame), `ridl-rt-timed` (the
+producer-side timing of signals and events), `ridl-rt-conformance` (the port
+contract tests any runtime runs, published for runtimes outside this
 repository), and `ridlc-gen-model` and `ridlc-gen-rust` (the reference codegen
 plugins, test-only) — plus `xtask` at the root, `packages/` (the TypeScript
 packages; `packages/ridl-transport-ws` is the Deno and browser client of the
@@ -201,9 +202,10 @@ member; rsdl is the apex.
                          default features and with all features; ridl-loopback
                          with node (conformance dev-dependencies enable ridl-rt
                          debug) and with debug; ridl-rt-conformance
-                         with debug; ridl-transport-ws with descriptor; and the
-                         docstore server tests, after generating its Rust API
-                         and catalog
+                         with debug; ridl-rt-timed without default features
+                         and with all features; ridl-transport-ws with
+                         descriptor; and the docstore server tests, after
+                         generating its Rust API and catalog
     just test-backend    the first of the four parts of test, which CI runs
                          as parallel jobs: ridl-backend-rust's tests
     just test-cli        ridl-cli's and ridlc's tests
@@ -214,7 +216,8 @@ member; rsdl is the apex.
                          with node and ridl-rt debug off, all targets with node
                          (conformance dev-dependencies enable ridl-rt debug),
                          and all targets with debug; ridl-rt-conformance with debug,
-                         and ridl-transport-ws with descriptor
+                         ridl-rt-timed without default features and with all
+                         features, and ridl-transport-ws with descriptor
     just wasm-check      cargo check for wasm32 with --no-default-features,
                          and ridl-descriptor with its default features off,
                          and with only dedup on, for a
@@ -224,7 +227,9 @@ member; rsdl is the apex.
                          thumbv7em-none-eabihf; cargo check -p ridl-rt
                          --no-default-features --features debug
                          --target thumbv7em-none-eabihf; and cargo check
-                         -p ridl-rt --all-features for wasm32
+                         -p ridl-rt --all-features for wasm32; and cargo check
+                         -p ridl-rt-timed --no-default-features --target
+                         thumbv7em-none-eabihf
     just compat-check    build and test the packaged ridl-rt and
                          ridl-rt-conformance crates as edition
                          2021 with the rust-version in crates/ridl-rt/Cargo.toml
@@ -232,6 +237,9 @@ member; rsdl is the apex.
                          check both crates' LICENSE files, build the packaged
                          ridl-loopback, ridl-transport-ws (with its default
                          features on, off, and with its descriptor feature),
+                         ridl-rt-timed (default features, none, and all
+                         features; its manifest must set the same
+                         rust-version and edition 2021),
                          ridl-ir and ridl-descriptor at that rust-version, and
                          check the crate ridl build emits for examples/cabin
                          (built with rustc, with only the std feature on) and
@@ -458,9 +466,12 @@ them.
   is `ridl-loopback`, which runs in process, is reached only from a test or a
   program that links it, and is not reachable from anything the CLI emits (the
   section "The face is emitted by `ridl build`" of
-  `docs/design/interaction-face.md` says what the CLI does emit). So prose about
-  delivery, timing behaviour, or provider-side contract enforcement is still
-  describing the specification — say so where it appears.
+  `docs/design/interaction-face.md` says what the CLI does emit). The crate
+  `ridl-rt-timed` adds opt-in producer-side signal coalescing, refresh, strict
+  periodic ticks, event throttling, an event queue cap and a drop of queued
+  events past their TTL over a port, and no runtime applies them by itself. So
+  prose about delivery, other timing behaviour, or provider-side contract
+  enforcement is still describing the specification — say so where it appears.
 - **Prose — comments, commit messages, docs, PR descriptions — is plain and
   literal**: no idioms, no figures of speech. Technical terms and acronyms stay
   as they are.

@@ -157,6 +157,11 @@ test-features:
         cargo test --locked -p ridl-loopback --no-default-features --features node
         cargo test --locked -p ridl-loopback --features debug
         cargo test --locked -p ridl-rt-conformance --features debug
+        # The workspace build resolves `ridl-rt-timed` with default features
+        # (`std`), so the `tokio` feature and the `no_std` core are otherwise
+        # never tested.
+        cargo test --locked -p ridl-rt-timed --no-default-features
+        cargo test --locked -p ridl-rt-timed --all-features
         # No workspace member turns on the `descriptor` feature of
         # `ridl-transport-ws`, so its test target `descriptor`, which requires
         # the feature, runs only from this line.
@@ -249,6 +254,10 @@ wasm-check:
         # the `alloc` half is the crate's own tests/constraints.rs.
         cargo check --target wasm32-unknown-unknown -p ridl-transport-ws --no-default-features
         cargo check --target thumbv7em-none-eabihf -p ridl-transport-ws --no-default-features
+        # `ridl-rt-timed` with `std` off is the core of the timing wrapper, which
+        # compiles with `no_std` and `alloc`; the target with no standard
+        # library is the proof.
+        cargo check -p ridl-rt-timed --no-default-features --target thumbv7em-none-eabihf
     else
         echo "wasm-check: no Rust workspace yet — see docs/ROADMAP.md (epic E0)."
     fi
@@ -354,6 +363,12 @@ wasm-check:
 # outside the package) and the doctests do not run at the minimum, and the
 # pin runs all of them in the workspace.
 #
+# ridl-rt-timed is held to the same minimum and to edition 2021, and the recipe
+# fails when its manifest sets other values. The packaged manifest is built
+# with its dev-dependency tables removed and ridl-rt resolved to the packaged
+# crate, in three feature sets: the defaults, none, and all. Its tests do not
+# run at the minimum, and `just test` runs them in the workspace.
+#
 # The lockfiles of ridl-descriptor, of ridl-transport-ws and of the veh-cluster
 # crate are resolved with the pin's cargo and CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback,
 # so that a dependency release with a higher minimum is not selected, and the
@@ -368,8 +383,8 @@ wasm-check:
 # ridl-descriptor manifest that does not set the same rust-version as ridl-rt
 # and edition 2024; a workspace
 # dependency, other than a dev-dependency, of ridl-rt, ridl-rt-conformance,
-# ridl-loopback, ridl-transport-ws, ridl-ir or ridl-descriptor outside those
-# six; a packaged ridl-descriptor that names
+# ridl-loopback, ridl-transport-ws, ridl-rt-timed, ridl-ir or ridl-descriptor
+# outside those seven; a packaged ridl-descriptor that names
 # ridl-backend-rust; or a
 # packaged ridl-descriptor test list that differs from the one the recipe
 # expects.
@@ -458,6 +473,15 @@ compat-check: toolchain-check
         exit 1
     fi
 
+    # ridl-rt-timed is held to the same minimum and edition.
+    timed_manifest="crates/ridl-rt-timed/Cargo.toml"
+    if ! grep -qxF "rust-version = \"$minimum\"" "$timed_manifest" \
+        || ! grep -qxF 'edition = "2021"' "$timed_manifest"; then
+        echo "compat-check: $timed_manifest must set edition = \"2021\" and" >&2
+        echo "compat-check: rust-version = \"$minimum\", the same as $manifest." >&2
+        exit 1
+    fi
+
     # ridl-descriptor is held to the same minimum, and states its edition,
     # 2024, as a literal, so that a change to the workspace edition does not
     # change it.
@@ -494,7 +518,7 @@ compat-check: toolchain-check
                 | select(.name as $name | $crates | any(. == $name) | not)
                 | "\($from) -> \(.name)"'
     }
-    for set in "ridl-rt ridl-rt-conformance ridl-loopback ridl-transport-ws ridl-ir ridl-descriptor"; do
+    for set in "ridl-rt ridl-rt-conformance ridl-loopback ridl-transport-ws ridl-rt-timed ridl-ir ridl-descriptor"; do
         extra="$(unpackaged_deps "$set")"
         if [ -n "$extra" ]; then
             echo "compat-check: one of $set now depends on another workspace crate;" >&2
@@ -504,13 +528,13 @@ compat-check: toolchain-check
         fi
     done
 
-    # All six crates in one command: the packaged ridl-rt-conformance,
-    # ridl-loopback and ridl-transport-ws depend on ridl-rt, and
+    # All seven crates in one command: the packaged ridl-rt-conformance,
+    # ridl-loopback, ridl-transport-ws and ridl-rt-timed depend on ridl-rt, and
     # ridl-descriptor on ridl-ir, at this version, which is not on the
     # registry until the release publishes it, so the single-crate form fails
     # while the version is unpublished.
-    echo "compat-check: packaging ridl-rt, ridl-rt-conformance, ridl-loopback, ridl-transport-ws, ridl-ir and ridl-descriptor $version"
-    cargo package -p ridl-rt -p ridl-rt-conformance -p ridl-loopback -p ridl-transport-ws -p ridl-ir -p ridl-descriptor \
+    echo "compat-check: packaging ridl-rt, ridl-rt-conformance, ridl-loopback, ridl-transport-ws, ridl-rt-timed, ridl-ir and ridl-descriptor $version"
+    cargo package -p ridl-rt -p ridl-rt-conformance -p ridl-loopback -p ridl-transport-ws -p ridl-rt-timed -p ridl-ir -p ridl-descriptor \
         --no-verify --allow-dirty
 
     package_dir="${CARGO_TARGET_DIR:-target}/package"
@@ -544,12 +568,14 @@ compat-check: toolchain-check
     pkg_conformance="$PWD/target/compat-check/pkg-conformance"
     pkg_loopback="$PWD/target/compat-check/pkg-loopback"
     pkg_transport="$PWD/target/compat-check/pkg-transport"
+    pkg_timed="$PWD/target/compat-check/pkg-timed"
     pkg_ir="$PWD/target/compat-check/pkg-ir"
     pkg_descriptor="$PWD/target/compat-check/pkg-descriptor"
     extract ridl-rt "$pkg"
     extract ridl-rt-conformance "$pkg_conformance"
     extract ridl-loopback "$pkg_loopback"
     extract ridl-transport-ws "$pkg_transport"
+    extract ridl-rt-timed "$pkg_timed"
     extract ridl-ir "$pkg_ir"
     extract ridl-descriptor "$pkg_descriptor"
 
@@ -741,6 +767,32 @@ compat-check: toolchain-check
     CARGO_HOME="$descriptor_home" cargo "+$minimum" build --offline --locked --no-default-features --manifest-path "$pkg_transport/Cargo.toml"
     echo "compat-check: $minimum, edition 2021 (packaged ridl-transport-ws, descriptor feature)"
     CARGO_HOME="$descriptor_home" cargo "+$minimum" build --offline --locked --features descriptor --manifest-path "$pkg_transport/Cargo.toml"
+
+    # ridl-rt-timed as published, except that its dev-dependency tables are
+    # removed: the tests are not run here (the pin runs them in the workspace),
+    # and the dev-dependencies are tokio with its test features, futures and
+    # ridl-loopback, which would need their own patches. The recipe fails when
+    # a dev-dependency table remains. Built at the minimum with the default
+    # features, with none (the core, with no `std`) and with every feature
+    # (the tokio timer). The lockfile is resolved and the sources are fetched
+    # as for ridl-descriptor, in ridl-descriptor's CARGO_HOME.
+    sed -i.bak '/^\[dev-dependencies\./,/^$/d' "$pkg_timed/Cargo.toml"
+    rm -f "$pkg_timed/Cargo.toml.bak"
+    if grep -q '^\[dev-dependencies' "$pkg_timed/Cargo.toml"; then
+        echo "compat-check: the packaged ridl-rt-timed manifest has a dev-dependency table" >&2
+        echo "compat-check: in a form this recipe does not remove." >&2
+        exit 1
+    fi
+    append_tables "$pkg_timed/Cargo.toml" "ridl-rt=$pkg"
+    resolve_for "$descriptor_home" "$pkg_timed/Cargo.toml" "$minimum" ridl-rt-timed
+    CARGO_HOME="$descriptor_home" \
+        cargo "+$minimum" fetch --locked --manifest-path "$pkg_timed/Cargo.toml"
+    echo "compat-check: $minimum, edition 2021 (packaged ridl-rt-timed, default features)"
+    CARGO_HOME="$descriptor_home" cargo "+$minimum" build --offline --locked --manifest-path "$pkg_timed/Cargo.toml"
+    echo "compat-check: $minimum, edition 2021 (packaged ridl-rt-timed, no default features)"
+    CARGO_HOME="$descriptor_home" cargo "+$minimum" build --offline --locked --no-default-features --manifest-path "$pkg_timed/Cargo.toml"
+    echo "compat-check: $minimum, edition 2021 (packaged ridl-rt-timed, all features)"
+    CARGO_HOME="$descriptor_home" cargo "+$minimum" build --offline --locked --all-features --manifest-path "$pkg_timed/Cargo.toml"
 
     # The crate `ridl build` emits for the veh-cluster corpus, as edition 2021
     # at the minimum with every feature on, so the regex dependency of
@@ -1132,6 +1184,10 @@ lint:
         cargo clippy -p ridl-loopback --no-default-features --features node --all-targets -- -D warnings
         cargo clippy -p ridl-loopback --features debug --all-targets -- -D warnings
         cargo clippy -p ridl-rt-conformance --features debug --all-targets -- -D warnings
+        # As in `just test`: the workspace build leaves the `tokio` feature of
+        # `ridl-rt-timed` off, and the `no_std` core is linted on its own.
+        cargo clippy -p ridl-rt-timed --no-default-features --all-targets -- -D warnings
+        cargo clippy -p ridl-rt-timed --all-features --all-targets -- -D warnings
         # As in `just test`: no workspace member turns on the `descriptor`
         # feature of `ridl-transport-ws`.
         cargo clippy -p ridl-transport-ws --features descriptor --all-targets -- -D warnings

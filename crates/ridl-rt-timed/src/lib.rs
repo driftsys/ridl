@@ -1,0 +1,190 @@
+//! Provider-side enforcement of the timing contract of an interface.
+//!
+//! The crate reads the timing of every signal and event from the member
+//! descriptors of the interface and derives one timing plan per member. It
+//! compiles with `no_std` and `alloc`; the `std` feature links the standard
+//! library and gates the wrapper (`Timed`, `TimedExt`, `TimedPairExt` and
+//! `Timer`): without it the crate exports only `TimingOptions` and the error
+//! and report types. The `tokio` feature adds `Timer::run`, `TimedPairExt::spawn`
+//! and the `futures_sink::Sink` adapters of one signal or one event. The
+//! adapters are built with `Timed::signal_sink::<M>()` and
+//! `Timed::event_sink::<M>()`, two names because one generic name cannot cover
+//! both kinds on stable Rust.
+//!
+//! # Usage
+//!
+//! `TimedExt::timed::<I>()` consumes a port and returns the wrapper `Timed`,
+//! which a generated `Publisher` can own, and the `Timer`, which sends the
+//! values that the wrapper holds. `spawn_thread()` runs the timer on a thread
+//! and needs `std` only. Drop every clone of the wrapper, then call `join` to
+//! wait for the drain. The example writes raw bytes through the
+//! `SignalWriter` trait; a generated `Publisher` calls the same methods.
+//!
+#![cfg_attr(feature = "std", doc = "```")]
+#![cfg_attr(not(feature = "std"), doc = "```ignore")]
+//! # use ridl_loopback::Loopback;
+//! # use ridl_rt::contract::*;
+//! # use ridl_rt::encoding::FlatBuffers;
+//! # use ridl_rt::port::{SignalReader, SignalWriter};
+//! # use ridl_rt::sample::Duration;
+//! use ridl_rt_timed::{TimedExt, TimedPairExt};
+//! # const CAT: CatalogRef = CatalogRef { name: "doc", hash: CatalogHash([1; 32]) };
+//! # const A: Ordinal = Ordinal(1);
+//! # struct Climate;
+//! # impl Interface for Climate {
+//! #     const CATALOG: &'static CatalogRef = &CAT;
+//! #     const NUMBER: InterfaceNo = InterfaceNo(1);
+//! #     const PROVISIONAL: bool = false;
+//! #     const NAME: &'static str = "Climate";
+//! #     const MEMBERS: &'static [Member] = &[Member {
+//! #         ordinal: A,
+//! #         kind: Kind::Signal,
+//! #         name: "temperature",
+//! #         timing: Some(Timing {
+//! #             mode: TimingMode::Range,
+//! #             min: Some(Duration(20_000)),
+//! #             max: Some(Duration(200_000)),
+//! #         }),
+//! #         payloads: &[],
+//! #         streams: &[],
+//! #     }];
+//! # }
+//! let loopback: Loopback<FlatBuffers> = Loopback::new(CAT);
+//! let (mut port, timer) = loopback
+//!     .attach()
+//!     .timed::<Climate>()
+//!     .expect("every timing can be met")
+//!     .spawn_thread();
+//! port.set(InterfaceNo(1), A, &[1]).unwrap();
+//! port.commit(); // sent at once, opens the window of `min`
+//! port.set(InterfaceNo(1), A, &[2]).unwrap();
+//! port.commit(); // inside the window: held
+//! drop(port);
+//! timer.join().expect("the timer thread does not panic");
+//! let mut out = [0u8; 16];
+//! let sample = loopback.reader().read(InterfaceNo(1), A, &mut out).unwrap();
+//! assert_eq!(&out[..sample.len], &[2], "the held value was sent before join returned");
+//! ```
+//!
+//! With the `tokio` feature, `spawn()` runs the timer as a tokio task and
+//! `join` is `async`. Like `tokio::spawn`, it panics outside a tokio runtime.
+//!
+#![cfg_attr(feature = "tokio", doc = "```no_run")]
+#![cfg_attr(not(feature = "tokio"), doc = "```ignore")]
+//! # use ridl_loopback::Loopback;
+//! # use ridl_rt::contract::*;
+//! # use ridl_rt::encoding::FlatBuffers;
+//! # use ridl_rt::port::SignalWriter;
+//! # use ridl_rt::sample::Duration;
+//! use ridl_rt_timed::{TimedExt, TimedPairExt};
+//! # const CAT: CatalogRef = CatalogRef { name: "doc", hash: CatalogHash([1; 32]) };
+//! # const A: Ordinal = Ordinal(1);
+//! # struct Climate;
+//! # impl Interface for Climate {
+//! #     const CATALOG: &'static CatalogRef = &CAT;
+//! #     const NUMBER: InterfaceNo = InterfaceNo(1);
+//! #     const PROVISIONAL: bool = false;
+//! #     const NAME: &'static str = "Climate";
+//! #     const MEMBERS: &'static [Member] = &[Member {
+//! #         ordinal: A,
+//! #         kind: Kind::Signal,
+//! #         name: "temperature",
+//! #         timing: Some(Timing {
+//! #             mode: TimingMode::Range,
+//! #             min: Some(Duration(20_000)),
+//! #             max: Some(Duration(200_000)),
+//! #         }),
+//! #         payloads: &[],
+//! #         streams: &[],
+//! #     }];
+//! # }
+//! # async fn produce() {
+//! let loopback: Loopback<FlatBuffers> = Loopback::new(CAT);
+//! let (mut port, task) = loopback.attach().timed::<Climate>().unwrap().spawn();
+//! port.set(InterfaceNo(1), A, &[1]).unwrap();
+//! port.commit();
+//! drop(port); // every clone is dropped before `join`
+//! let report = task.join().await.expect("the timer task does not panic");
+//! # let _ = report;
+//! # }
+//! ```
+//!
+//! `TimedExt::timed_with` takes `TimingOptions`, and `Timer::run` or
+//! `Timer::run_blocking` run a timer that the application spawns itself.
+//!
+//! # A commit can be split
+//!
+//! Each signal keeps its own `min`. When one commit holds two signals and one
+//! of them is inside its window, the other is sent at once and the first is
+//! sent when its window ends. A consumer can read the new value of one signal
+//! next to the old value of the other. Values that must stay consistent belong
+//! in one signal with a struct payload.
+//!
+//! # A timer that does not run
+//!
+//! `Timer` is `#[must_use]`. Dropping a timer without running it, or a timer
+//! task that stops for any reason, makes the next `set`, `invalidate`, `touch`
+//! or `raise` return `Detached`. The same holds when a deadline is due, the
+//! timer has never started and the wrapper is more than 1 s old. This
+//! `Detached` is sticky: it does not clear if the timer starts afterwards. A
+//! last write that no later call follows is not reported, so a producer that
+//! stops writing while its timer never runs loses that write without an error.
+//! `#[must_use]` is the only guard for that case. A timer that runs late is
+//! not detached.
+//!
+//! # Event timestamps
+//!
+//! The envelope of an event is stamped when the occurrence is sent, not when
+//! it is raised, because `EventSink::raise` takes no timestamp. A queued
+//! occurrence therefore looks newer to the consumer than it is, by up to
+//! `max`. A consumer that applies the time to live from the
+//! envelope stamp can accept an occurrence up to about twice `max` after it
+//! was raised. Tracking issue: driftsys/ridl#1122.
+//!
+//! # Send errors
+//!
+//! An error that the inner port returns for a held value is logged with
+//! `tracing::warn!`, counted in the `DrainReport` and kept for
+//! `Timed::take_error`; it is not returned by a later call.
+
+#![no_std]
+
+extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
+
+// Without `std` no wrapper uses the core, so nothing calls it outside tests.
+#[cfg_attr(not(feature = "std"), allow(dead_code))]
+mod engine;
+#[cfg_attr(not(feature = "std"), allow(dead_code))]
+mod error;
+mod options;
+#[cfg_attr(not(feature = "std"), allow(dead_code))]
+mod plan;
+#[cfg(feature = "std")]
+mod shared;
+#[cfg(feature = "tokio")]
+mod sink;
+#[cfg(feature = "std")]
+mod spawn;
+#[cfg(feature = "std")]
+mod timed;
+#[cfg(feature = "std")]
+mod timer;
+
+#[cfg(all(test, feature = "std"))]
+mod tests;
+
+pub use crate::engine::{DeferredError, DrainReport};
+pub use error::TimedError;
+pub use options::TimingOptions;
+#[cfg(feature = "tokio")]
+pub use sink::{OccurrenceSink, SignalSink, SinkError};
+#[cfg(feature = "tokio")]
+pub use spawn::TaskTimer;
+#[cfg(feature = "std")]
+pub use spawn::ThreadTimer;
+#[cfg(feature = "std")]
+pub use timed::{Timed, TimedExt, TimedPairExt};
+#[cfg(feature = "std")]
+pub use timer::Timer;
