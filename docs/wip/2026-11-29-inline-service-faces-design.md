@@ -59,9 +59,11 @@ emits for a named interface. It lands before the component attach pull request.
 ## Constraints
 
 - **ADR-0029.** `freeze/generated/veh-cluster` has two inline services
-  (`HvacCabin` and `Wheels`, both in `veh.cluster`). Its dump gains lines and
-  loses none. `freeze/generated/cabin` has no inline service and does not
-  change. The codegen model is a frozen surface too; an added field is allowed.
+  (`HvacCabin` and `Wheels`, both in `veh.cluster`). The generated crates are
+  compared with `cargo semver-checks`, which accepts an added item and refuses a
+  removed or changed one. `freeze/generated/cabin` has no inline service and
+  does not change. The codegen model is a frozen surface too; an added field is
+  allowed.
 - **Existing induced types keep their names.** The lowering names an induced
   type of an inline shape from the service's global name, for example
   `VehClusterHvacCabinGetBoundsParams`. These are emitted and frozen today, and
@@ -224,13 +226,15 @@ The front end puts the documentation of an inline service on the `Service`
 (`lower_service` in `crates/ridl-sem/src/check.rs`), and the inline `Interface`
 carries none. So for an inline shape the backend reads `doc`, `links`, `see`,
 `since`, `labels` and `deprecated` from `model.services[inline_of_service]`, and
-the descriptor and the face module carry them as they carry an `Interface`'s.
-The model and the lowering do not change for this; copying the text onto the
-`Interface` would change the model output that existing plugins read. A doc link
-whose target is the service or one of its members
-(`[veh.cluster.HvacCabin.cabinTemp]`) resolves to the generated item, by the
-rule `docs.rs` applies to a named interface. The qualified name it matches is
-the package, `.` and the declared name, which equals the service's global name.
+the face module carries them as it carries an `Interface`'s. The descriptor's
+doc comment is a generated sentence that reads no doc field, for a named
+interface too, and that does not change. The model and the lowering do not
+change for this; copying the text onto the `Interface` would change the model
+output that existing plugins read. A doc link whose target is the service or one
+of its members (`[veh.cluster.HvacCabin.cabinTemp]`) resolves to the generated
+item, by the rule `docs.rs` applies to a named interface. The qualified name it
+matches is the package, `.` and the declared name, which equals the service's
+global name.
 
 ### Collisions
 
@@ -294,18 +298,23 @@ the package segments.
 - `docs/design/interaction-face.md`, "The descriptors": remove the skip, state
   the naming rule and where the documentation is read from. The superseded rule
   5 further down is a historical record and is left as written.
-- `docs/book/generated-code.md`: an inline `service` body is no longer in the
-  list of interfaces with no generated Rust type; the advice to declare an
-  `interface` to get the attach table goes.
+- `docs/book/generated-code.md`: one paragraph that says an inline `service`
+  body gets the descriptor and the face of an `interface` with that body. The
+  list of interfaces with no generated Rust type, and the advice to declare an
+  `interface` to get the attach table, are on the attach branch and not on
+  `main`; that branch removes them when it is rebased.
 - `docs/design/catalog-descriptor.md`: remove the sentence that says the Rust
   backend emits nothing for an inline shape.
 - `docs/design/codegen-plugins.md`: the new model field, where it describes
   `Service`.
 - `docs/technotes/rust-backend-name-collisions.md`: the claims of an inline
-  shape.
-- The specification text of RSDL-808 and `docs/design/deployment-descriptor.md`
-  are checked; they name "an interface that has no generated Rust type" and stay
-  true for the no-face case.
+  shape. Its sentence that the tables reject no package that built becomes false
+  and is replaced.
+- `xtask/tests/shape_walk.rs` holds justification texts that say the inline
+  shape is skipped; they are rewritten.
+- The specification text of RSDL-808 and its mention in
+  `docs/design/deployment-descriptor.md` are on the attach branch, not on
+  `main`. They stay true for the no-face case.
 
 ## Left to the builder
 
