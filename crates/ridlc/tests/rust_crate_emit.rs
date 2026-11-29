@@ -2624,7 +2624,121 @@ fn the_level_of_the_untyped_interface_lint_applies() {
         assert_eq!(run.has_error(), errors, "{level}: {:?}", run.diagnostics);
         assert_eq!(raised > 0, warned, "{level}: {:?}", run.diagnostics);
         assert_eq!(out.path().join("lib.rs").exists(), !errors, "{level}");
+        if errors {
+            let written: Vec<_> = std::fs::read_dir(out.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            assert!(written.is_empty(), "{level} wrote {written:?}");
+        }
     }
+}
+
+/// A workspace of two members: `veh.pump` (the entry), which holds the typed
+/// interface, and `veh.plant`, which holds a component that uses an interface
+/// of a service with no generated type. `lints` is the `[lints]` table of
+/// `veh.plant`.
+fn write_two_member_pump_workspace(src: &Path, lints: &str) -> (PathBuf, PathBuf) {
+    std::fs::write(
+        src.join("ridl.toml"),
+        "[workspace]\nmembers = [\"pump\", \"plant\"]\n\n[backend.rust]\nencodings = [\"flatbuffers\"]\n",
+    )
+    .unwrap();
+    let pump = src.join("pump");
+    let plant = src.join("plant");
+    std::fs::create_dir_all(&pump).unwrap();
+    std::fs::create_dir_all(&plant).unwrap();
+    std::fs::write(
+        pump.join("ridl.toml"),
+        "[package]\nname = \"veh.pump\"\nversion = \"1.0.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        pump.join("pump.ridl"),
+        "package veh.pump\n\
+         type Level : integer [0..100]\n\
+         interface Gauge {\n  signal level: Level @10ms\n}\n\
+         interface Pump {\n  command set(level: Level) @[..50ms] [\n    \
+         require level < 10 || level > 20\n  ]\n}\n\
+         service Gauging: Gauge\nservice Pumping: Pump\n",
+    )
+    .unwrap();
+    std::fs::write(
+        plant.join("ridl.toml"),
+        format!(
+            "[package]\nname = \"veh.plant\"\nversion = \"1.0.0\"\n\n\
+             {lints}"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        plant.join("plant.rsdl"),
+        "package veh.plant\n\
+         import veh.pump.Gauging\nimport veh.pump.Pumping\nimport veh.pump.Pump\n\
+         component Sensor { offers Gauging }\n\
+         component Driver { offers Pumping }\n\
+         component Panel { requires Pump }\n\
+         system Plant { Sensor, Driver, Panel }\n",
+    )
+    .unwrap();
+    (pump, plant)
+}
+
+/// The level of RSDL-808 that a member sets applies to the member's own
+/// component even when the entry is inside another member: the build stops
+/// and writes nothing, as it does for any lint at `deny`.
+#[test]
+fn a_deny_of_another_member_stops_the_build_before_any_artifact() {
+    let src = tempfile::tempdir().expect("temp dir");
+    let (pump, _plant) = write_two_member_pump_workspace(
+        src.path(),
+        "\n[lints]\ncomponent-not-attachable = \"deny\"\n",
+    );
+    let out = tempfile::tempdir().expect("temp dir");
+    let run = ridlc::run_build(&pump, out.path(), &[Emit::Rust], false.into()).expect("build runs");
+    assert!(run.has_error(), "{:?}", run.diagnostics);
+    let written: Vec<_> = std::fs::read_dir(out.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert!(written.is_empty(), "wrote {written:?}");
+}
+
+/// A `// lint: allow` directive silences RSDL-808 on its line, and a directive
+/// for a component that has an attach table is reported as unused, because the
+/// build ran the check.
+#[test]
+fn a_directive_on_the_untyped_interface_lint_is_used_or_unused() {
+    let src = tempfile::tempdir().expect("temp dir");
+    let dir = write_pump_workspace(src.path(), "");
+    let plant = dir.join("plant.rsdl");
+    let text = std::fs::read_to_string(&plant).unwrap();
+    let directive = " // lint: allow component-not-attachable -- test";
+    let text = text
+        .replace(
+            "component Driver { offers Pumping }",
+            &format!("component Driver {{ offers Pumping }}{directive}"),
+        )
+        .replace(
+            "component Panel { requires Gauge",
+            &format!("component Panel {{{directive}\n  requires Gauge"),
+        )
+        .replace(
+            "component Display { requires Gauge }",
+            &format!("component Display {{ requires Gauge }}{directive}"),
+        );
+    std::fs::write(&plant, text).unwrap();
+    let out = tempfile::tempdir().expect("temp dir");
+    let run = ridlc::run_build(&dir, out.path(), &[Emit::Rust], false.into()).expect("build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    let count = |code: &str| {
+        run.diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code.as_str() == code)
+            .count()
+    };
+    assert_eq!(count("RSDL-808"), 0, "{:?}", run.diagnostics);
+    assert_eq!(count("TYPL-411"), 1, "{:?}", run.diagnostics);
 }
 
 /// A build whose `[backend.rust]` table names no encoding has no generated

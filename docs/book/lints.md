@@ -165,10 +165,10 @@ backend's `encodings` against the links raises RSDL-807
 (`link-encoding-not-emitted`), so a directive that names it is used or unused
 only in such a build, where a link of any declared deployment counts; a build
 that selects no deployment or compares no backend, and every other entry point,
-does not run that check. The other entry points do not run those checks. A build
-that emits Rust for a workspace with a system raises RSDL-808
-(`component-not-attachable`) after it has reported the directives, so a
-directive that names it is never reported as unused.
+does not run that check. A build that emits Rust with a `[backend.rust]`
+`encodings` list for a workspace with a system raises RSDL-808
+(`component-not-attachable`), so a directive that names it is used or unused
+only in such a build. The other entry points do not run those checks.
 
 Two lints report the mistakes of directives. Both are `info` by default, and
 `[lints]` sets their level:
@@ -330,23 +330,23 @@ table at all is still compared. See [`ridl build`](cli-reference.md#ridl-build)
 for the rule in full.
 
 `component-not-attachable` (RSDL-808) is raised by `ridl build` when it emits
-Rust for a workspace that declares a system, once for each component that has no
-attach table. The generated `instances` module holds a marker type with an
-attach table for a component only when every interface the component provides or
-requires has a generated Rust type. When one has none, the module holds no
-marker type for the component, and the warning names the component and that
-interface. Two kinds of interface have no generated Rust type: the inline body
-of a `service`, which has no descriptor, and an interface that the Rust backend
-skips because its face cannot carry it, which leaves a note named
-`__RIDL_NO_FACE_<Interface>` in the generated file of its package that gives the
-reason. A build whose `[backend.rust]` table names no `encodings` generates no
-descriptor at all, so it gets no marker type and raises no warning: the lint is
-raised only when the crate has typed interfaces. To get the table, give the
-interface a generated type: declare it with `interface` and list it in a
-`service`, or repair the reason in the note. For a component that nothing
+Rust for a workspace that declares a system, once for each component that uses
+an interface with no generated Rust type. The generated `instances` module holds
+a marker type with an attach table for a component only when every interface the
+component provides or requires has a generated Rust type. When one has none, the
+module holds no marker type for the component, and the warning names the
+component and that interface. Two kinds of interface have no generated Rust
+type: the inline body of a `service`, which has no descriptor, and an interface
+that the Rust backend skips because its face cannot carry it, which leaves a
+note named `__RIDL_NO_FACE_<Interface>` in the generated file of its package
+that gives the reason. A build whose `[backend.rust]` table names no `encodings`
+generates no descriptor at all, so it gets no marker type and raises no warning:
+the lint is raised only when the crate has typed interfaces. To get the table,
+give the interface a generated type: declare it with `interface` and list it in
+a `service`, or repair the reason in the note. For a component that nothing
 attaches to from Rust, set the lint to `allow`. Set it to `deny` to make it an
-error: the build then writes no `lib.rs`, no `Cargo.toml` and no `instances`
-module. See
+error, which stops the build before it writes any artifact, as for every other
+lint. See
 [Generated code](generated-code.md#when-a-component-has-no-attach-table).
 
 ## How the design lints' levels were set

@@ -1419,8 +1419,9 @@ diag_codes! {
         /// when the Rust backend skips it because its face cannot carry it. A
         /// build that names no `[backend.rust] encodings` has no generated type
         /// at all and raises nothing. Warning: the crate is still written,
-        /// without the marker type of the component. Raised by `ridlc` on a
-        /// build that emits Rust for a workspace with a system.
+        /// without the marker type of the component. Raised by `ridlc`, before
+        /// the lint levels apply, on a build that emits Rust with encodings for
+        /// a workspace with a system.
         RSDL_808 = "RSDL-808", Warning,
             "a component uses an interface that has no generated Rust type, so the Rust crate has \
              no attach table for the component",

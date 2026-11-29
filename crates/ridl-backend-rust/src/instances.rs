@@ -89,6 +89,44 @@ pub struct InstancesModule {
     pub unattachable: Vec<Unattachable>,
 }
 
+/// The components of `system` that get no marker type, with the interface that
+/// causes it, in system order.
+///
+/// A component is listed when the crate has typed interfaces (`encodings` is
+/// not empty) and the component uses an interface that has no generated Rust
+/// type. The result depends on the system, the packages and the encodings
+/// only, so a caller can compute it before it has any catalog bytes.
+/// [`generate_instances_module_with`] skips exactly these components.
+pub fn unattachable_components(
+    system: &v2::System,
+    packages: &[&v2::Package],
+    encodings: &[WireEncoding],
+) -> Vec<Unattachable> {
+    unattachable_in(system, &mut TypedPaths::new(packages, encodings))
+}
+
+fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unattachable> {
+    // With no encoding the crate has no descriptor, so no interface has a
+    // generated type and nothing is reported: a component is reported when the
+    // crate has typed interfaces and the component uses one that has none.
+    if paths.encodings.is_empty() {
+        return Vec::new();
+    }
+    component_interfaces(system)
+        .into_iter()
+        .filter_map(|set| {
+            let interface = set
+                .interfaces
+                .iter()
+                .find(|used| paths.path_of(&used.key).is_none())?;
+            Some(Unattachable {
+                component: set.component.clone(),
+                interface: interface.key.name.clone(),
+            })
+        })
+        .collect()
+}
+
 /// [`generate_instances_module`], plus a marker type for each component.
 ///
 /// A marker type is named by the component's name in Pascal case, in the
@@ -113,26 +151,16 @@ pub fn generate_instances_module_with(
     attach: &AttachInputs<'_>,
 ) -> Result<InstancesModule, GenerateError> {
     let mut root = constants_tree(system)?;
-    let mut paths = TypedPaths::new(attach);
-    let mut unattachable = Vec::new();
+    let mut paths = TypedPaths::new(attach.packages, attach.encodings);
+    let unattachable = unattachable_in(system, &mut paths);
     let mut catalogs: BTreeMap<String, String> = BTreeMap::new();
-    // With no encoding the crate has no descriptor, so no interface has a
-    // generated type and nothing is reported: a component is reported when the
-    // crate has typed interfaces and the component uses one that has none.
-    let typed_crate = !attach.encodings.is_empty();
     for set in component_interfaces(system) {
-        if set.interfaces.is_empty() || !typed_crate {
-            continue;
-        }
-        if let Some(interface) = set
-            .interfaces
-            .iter()
-            .find(|used| paths.path_of(&used.key).is_none())
+        if set.interfaces.is_empty()
+            || attach.encodings.is_empty()
+            || unattachable
+                .iter()
+                .any(|entry| entry.component == set.component)
         {
-            unattachable.push(Unattachable {
-                component: set.component.clone(),
-                interface: interface.key.name.clone(),
-            });
             continue;
         }
         let items = marker_items(&set, &mut paths, attach, &mut catalogs)?;
@@ -323,16 +351,18 @@ fn catalog_constant(catalog: &str) -> String {
 /// The Rust path of the generated type of each interface, resolved against the
 /// packages of the crate and cached by package.
 struct TypedPaths<'a> {
-    attach: &'a AttachInputs<'a>,
+    packages: &'a [&'a v2::Package],
+    encodings: &'a [WireEncoding],
     /// Per package name, the path of each declared interface that the
     /// pipeline gives a descriptor, by declared name.
     cache: BTreeMap<String, BTreeMap<String, TokenStream>>,
 }
 
 impl<'a> TypedPaths<'a> {
-    fn new(attach: &'a AttachInputs<'a>) -> Self {
+    fn new(packages: &'a [&'a v2::Package], encodings: &'a [WireEncoding]) -> Self {
         Self {
-            attach,
+            packages,
+            encodings,
             cache: BTreeMap::new(),
         }
     }
@@ -345,8 +375,8 @@ impl<'a> TypedPaths<'a> {
         if key.inline {
             return None;
         }
-        let attach = self.attach;
-        let (package, shape) = v2::members_of_unit(&key.catalog, attach.packages)
+        let (packages, encodings) = (self.packages, self.encodings);
+        let (package, shape) = v2::members_of_unit(&key.catalog, packages)
             .flat_map(|package| package.shapes().map(move |shape| (package, shape)))
             .find(|(package, shape)| {
                 !shape.is_inline() && package.catalog_name(shape) == key.name
@@ -354,7 +384,7 @@ impl<'a> TypedPaths<'a> {
         let typed = self
             .cache
             .entry(package.name.clone())
-            .or_insert_with(|| typed_interfaces(package, attach));
+            .or_insert_with(|| typed_interfaces(package, packages, encodings));
         typed.get(shape.name).cloned()
     }
 }
@@ -362,17 +392,22 @@ impl<'a> TypedPaths<'a> {
 /// The path of each interface of `package` that the pipeline emits a
 /// descriptor for, by declared name. The descriptors are built as
 /// `generate_pipeline` builds them, so an interface it skips is absent.
+///
+/// The skip decision depends only on the encodings: the descriptor builder
+/// reads the model and the encoding list of the context, and the `wasm` and
+/// `transcode` options only change what the package items hold.
 fn typed_interfaces(
     package: &v2::Package,
-    attach: &AttachInputs<'_>,
+    packages: &[&v2::Package],
+    encodings: &[WireEncoding],
 ) -> BTreeMap<String, TokenStream> {
     let mut typed = BTreeMap::new();
-    if attach.encodings.is_empty() {
+    if encodings.is_empty() {
         return typed;
     }
-    let model = ridl_ir::codegen::lower(package, attach.packages);
+    let model = ridl_ir::codegen::lower(package, packages);
     let mut ctx = Ctx::over(&model);
-    ctx.encodings = attach.encodings.to_vec();
+    ctx.encodings = encodings.to_vec();
     if descriptors::catalog_hash(&ctx).is_err() {
         return typed;
     }

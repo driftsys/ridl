@@ -29,14 +29,15 @@ package, and a build from one names the crate `ridl_generated`.
 
 A workspace that declares a `system` adds an `instances` module to the crate,
 written to `__ridl_instances.rs`. It holds one `pub const <NAME>: i32` for the
-number of each instance of the system, from `instances.lock`. A component is a
-module, named by its qualified name in snake case, and an instance is a
-constant, named by its instance name in screaming snake case: instance `primary`
-of component `veh.adas.Cruise` is `instances::veh::adas::cruise::PRIMARY`. The
-documentation of a constant names its key in `instances.lock`, and says so when
-the number is provisional, which means that the lock holds no entry for it yet
-and `ridl lock` writes it. A package whose first name segment is `instances`
-makes the build fail, because the module name is taken.
+number of each instance of the system, from `instances.lock`, and the marker
+types described below. A component is a module, named by its qualified name in
+snake case, and an instance is a constant, named by its instance name in
+screaming snake case: instance `primary` of component `veh.adas.Cruise` is
+`instances::veh::adas::cruise::PRIMARY`. The documentation of a constant names
+its key in `instances.lock`, and says so when the number is provisional, which
+means that the lock holds no entry for it yet and `ridl lock` writes it. A
+package whose first name segment is `instances` makes the build fail, because
+the module name is taken.
 
 For each component that provides or requires an interface, the module also holds
 a marker type, named by the component's name in Pascal case and placed in the
@@ -146,8 +147,8 @@ raised only when the crate has typed interfaces.
 To get the table, give the interface a generated type: declare it with
 `interface` and list it in a `service`, or repair the reason that the note
 gives. For a component that nothing attaches to from Rust, set the lint to
-`allow` in `[lints]`. Set it to `deny` to make it an error, and the build then
-writes no `lib.rs`, no `Cargo.toml` and no `instances` module. The
+`allow` in `[lints]`. Set it to `deny` to make it an error, which stops the
+build before it writes any artifact, as for every other lint. The
 [lints page](lints.md) lists the lint.
 
 ## The face

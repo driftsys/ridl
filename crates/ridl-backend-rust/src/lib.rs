@@ -51,7 +51,7 @@ pub use codec_proto3::{Label as Proto3Label, MessageLayout as Proto3MessageLayou
 pub use contract::{Backend, ENCODINGS_OPTION, TRANSCODE_OPTION, WASM_OPTION};
 pub use instances::{
     AttachInputs, InstancesModule, Unattachable, generate_instances_module,
-    generate_instances_module_with,
+    generate_instances_module_with, unattachable_components,
 };
 pub use wasm::{PAYLOAD_TYPES_CONST, RULES_CONST, generate_wasm_module};
 

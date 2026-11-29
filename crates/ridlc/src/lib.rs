@@ -955,10 +955,10 @@ pub fn run_check(entry: &Path, frozen: Frozen) -> std::io::Result<CliRun> {
 
 /// The lint codes the compile entry points never raise: RIDL-407 is the
 /// baseline desk check and RIDL-156 is the podbuf padding check, both run by
-/// `ridl check` only, and RSDL-807 is the link-encoding check, run by a build
+/// `ridl check` only, RSDL-807 is the link-encoding check, run by a build
 /// that selects a deployment only, and RSDL-808 is the attach-table check, run
-/// by a build that emits Rust for a workspace with a system. A directive that
-/// names one of them is not unused there.
+/// by a build that emits Rust with encodings for a workspace with a system. A
+/// directive that names one of them is not unused there.
 pub const NOT_RAISED_BY_COMPILE: &[DiagCode] = &[
     DiagCode::RIDL_407,
     DiagCode::RIDL_156,
@@ -966,12 +966,19 @@ pub const NOT_RAISED_BY_COMPILE: &[DiagCode] = &[
     DiagCode::RSDL_808,
 ];
 
-/// [`NOT_RAISED_BY_COMPILE`] without RSDL-807: the list of a build that
-/// compared at least one backend's encodings against the links. RSDL-808
-/// stays in it, because the build raises that lint after it has reported the
-/// directives, while it writes the crate.
-const NOT_RAISED_BY_BUILD_WITH_DEPLOYMENT: &[DiagCode] =
-    &[DiagCode::RIDL_407, DiagCode::RIDL_156, DiagCode::RSDL_808];
+/// [`NOT_RAISED_BY_COMPILE`] without the codes a build raised: RSDL-807 when
+/// it compared at least one backend's encodings against the links, and
+/// RSDL-808 when it checked the attach tables of a Rust crate.
+fn not_raised_by_build(link_check_ran: bool, attach_check_ran: bool) -> Vec<DiagCode> {
+    NOT_RAISED_BY_COMPILE
+        .iter()
+        .copied()
+        .filter(|code| {
+            !(link_check_ran && *code == DiagCode::RSDL_807)
+                && !(attach_check_ran && *code == DiagCode::RSDL_808)
+        })
+        .collect()
+}
 
 /// Reports the lint directives of `run` ([`report_lint_directives`]) over the
 /// diagnostics of the whole workspace, so that a directive in a file outside
@@ -1527,6 +1534,50 @@ fn run_build_inner<E: From<std::io::Error>>(
         }
     }
 
+    // RSDL-808: a component uses an interface that has no generated Rust
+    // type, so the crate gets no attach table for it. Raised here, on the path
+    // of RSDL-807, so that a level at `deny` is an error before the emit gate
+    // and the other members' levels apply. The set depends on the system, the
+    // packages and the Rust encodings only. A compile error stops the build
+    // anyway, and the packages are not lowered over error-bearing IR.
+    let mut attach_check_ran = false;
+    let writes_crate = !(entry.is_file() && manifest_root_of(entry).is_none());
+    if writes_crate
+        && emits.contains(&Emit::Rust)
+        && !diagnostics
+            .iter()
+            .chain(&outside_scope)
+            .any(blocks_every_artifact)
+    {
+        let encodings: Vec<ridl_backend_rust::WireEncoding> = backends
+            .get("rust")
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .filter_map(|name| ridl_backend_rust::WireEncoding::parse(name))
+            .collect();
+        let packages: Vec<&ridl_ir::v2::Package> =
+            checked.iter().map(|package| &package.ir).collect();
+        if !encodings.is_empty()
+            && let Some(lowered) = lower_system(&system, &packages, &instances)
+        {
+            attach_check_ran = true;
+            let std_ir =
+                references_std(&packages).then(|| check_package(&db, workspace, std, std).ir);
+            let others = catalog_scope(&packages, std_ir.as_ref());
+            let unattachable =
+                ridl_backend_rust::unattachable_components(&lowered, &others, &encodings);
+            for report in
+                attach_lint::component_not_attachable(&db, &system, &unattachable, &mut sources)
+            {
+                if in_report_scope(&report, &sources, report_scope.as_deref(), &remote_dirs) {
+                    diagnostics.push(report);
+                } else {
+                    outside_scope.push(report);
+                }
+            }
+        }
+    }
+
     // The levels are applied before the emit gate below, so a lint at `deny`
     // is an error by the time the gate reads the list and no artifact is
     // written for it. `ridl.lock` is already written by the load; the
@@ -1544,12 +1595,8 @@ fn run_build_inner<E: From<std::io::Error>>(
         let elsewhere_len = raised_elsewhere.len();
         diagnostics.append(&mut outside_scope);
         diagnostics.append(&mut raised_elsewhere);
-        let not_raised = if link_check_ran {
-            NOT_RAISED_BY_BUILD_WITH_DEPLOYMENT
-        } else {
-            NOT_RAISED_BY_COMPILE
-        };
-        report_lint_directives(&mut diagnostics, &sources, not_raised);
+        let not_raised = not_raised_by_build(link_check_ran, attach_check_ran);
+        report_lint_directives(&mut diagnostics, &sources, &not_raised);
         let mut reports = diagnostics.split_off(in_len + out_len + elsewhere_len);
         diagnostics.truncate(in_len + out_len);
         // No report is made for a remote unit's file, as for `run_check`.
@@ -1963,21 +2010,6 @@ fn run_build_inner<E: From<std::io::Error>>(
                 };
                 let module =
                     instances_module_source(lowered, &package_names, &attach, &mut diagnostics)?;
-                let mut raised = attach_lint::component_not_attachable(
-                    &db,
-                    &system,
-                    &module.unattachable,
-                    &mut sources,
-                );
-                if apply_lints == ApplyLints::Yes {
-                    apply_lint_levels(&mut raised, &sources, &lints);
-                } else {
-                    drop_allowed_by_default(&mut raised);
-                }
-                raised.retain(|diagnostic| {
-                    in_report_scope(diagnostic, &sources, report_scope.as_deref(), &remote_dirs)
-                });
-                diagnostics.extend(raised);
                 Some(module.generated.rust_source)
             });
             write_crate_files(
