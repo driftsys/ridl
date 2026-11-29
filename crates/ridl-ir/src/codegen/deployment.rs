@@ -1743,11 +1743,13 @@ mod tests {
             name: INTERFACE.to_string(),
             inline: false,
         };
-        for instance in section
+        let providers: Vec<&v1::Instance> = section
             .instances
             .iter()
             .filter(|instance| instance.component == PROVIDER)
-        {
+            .collect();
+        assert_eq!(providers.len(), 2, "both provider instances are placed");
+        for instance in providers {
             assert_eq!(
                 instance.offers,
                 std::slice::from_ref(&key),

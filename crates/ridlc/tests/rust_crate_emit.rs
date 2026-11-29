@@ -2790,6 +2790,61 @@ fn a_crate_with_only_unattachable_components_still_builds() {
     assert!(!instances.contains("pub struct"), "{instances}");
 }
 
+/// A build that emits no Rust does not run the attach check: it raises no
+/// RSDL-808, and a directive that names the lint is not reported as unused.
+#[test]
+fn a_build_that_emits_no_rust_does_not_run_the_attach_check() {
+    for allow in [false, true] {
+        let src = tempfile::tempdir().expect("temp dir");
+        let dir = if allow {
+            write_pump_workspace_allowing_untyped(src.path())
+        } else {
+            write_pump_workspace(src.path(), "")
+        };
+        let out = tempfile::tempdir().expect("temp dir");
+        let run =
+            ridlc::run_build(&dir, out.path(), &[Emit::IrJson], false.into()).expect("build runs");
+        assert!(!run.has_error(), "{:?}", run.diagnostics);
+        assert!(
+            run.diagnostics
+                .iter()
+                .all(|diagnostic| !matches!(diagnostic.code.as_str(), "TYPL-411" | "RSDL-808")),
+            "allow={allow}: {:?}",
+            run.diagnostics
+        );
+    }
+}
+
+/// A Rust build with encodings for a workspace that declares no system does
+/// not run the attach check, so a directive that names the lint is not
+/// reported as unused.
+#[test]
+fn a_workspace_without_a_system_does_not_run_the_attach_check() {
+    let src = tempfile::tempdir().expect("temp dir");
+    let dir = write_pump_workspace(src.path(), "");
+    std::fs::remove_file(dir.join("plant.rsdl")).unwrap();
+    let pump = dir.join("pump.ridl");
+    let text = std::fs::read_to_string(&pump).unwrap();
+    std::fs::write(
+        &pump,
+        text.replace(
+            "interface Gauge {",
+            "interface Gauge { // lint: allow component-not-attachable -- test",
+        ),
+    )
+    .unwrap();
+    let out = tempfile::tempdir().expect("temp dir");
+    let run = ridlc::run_build(&dir, out.path(), &[Emit::Rust], false.into()).expect("build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    assert!(
+        run.diagnostics
+            .iter()
+            .all(|diagnostic| !matches!(diagnostic.code.as_str(), "TYPL-411" | "RSDL-808")),
+        "{:?}",
+        run.diagnostics
+    );
+}
+
 /// `check` emits no crate, so it does not run the attach check: a directive
 /// that names `component-not-attachable` is not unused there.
 #[test]

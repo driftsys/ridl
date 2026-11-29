@@ -53,8 +53,9 @@ implements `Payload` for two encodings.
 
 ## The face traits
 
-`face` is the module of traits that a generated face implements to carry its
-fixed methods (ADR-0021 decision 19; ADR-0023 decision 7). Generated code
+`face` holds the traits that a generated face implements to carry its fixed
+methods (ADR-0021 decision 19; ADR-0023 decision 7), and the stream traits and
+`Interrupted` that an application implements or supplies. Generated code
 implements items of other modules too, such as `attach::Component`. A generated
 `Client` or `Publisher` has member methods, one per signal, event, command and
 query, named after the member, and fixed methods the emitter owns. Rust gives

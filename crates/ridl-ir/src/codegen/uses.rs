@@ -293,23 +293,25 @@ mod tests {
 
     #[test]
     fn entries_follow_region_order_then_number() {
+        // The offered interface (`R`) is in the last region, after the
+        // required ones, so the order is not "offered first".
         let system = system(
             vec![
                 region(
                     "aaa.first",
                     vec![
-                        entry("P", 1, false, "aaa.first.S"),
+                        entry("P", 1, false, "other.Service"),
                         entry("Q", 4, false, "other.Service"),
                     ],
                 ),
-                region("bbb.second", vec![entry("R", 2, false, "other.Service")]),
+                region("bbb.second", vec![entry("R", 2, false, "bbb.second.S")]),
             ],
             vec![component(
-                &["aaa.first.S"],
+                &["bbb.second.S"],
                 // The lines are written in the reverse of the region order.
                 vec![
-                    requires("bbb.second", "R", false),
                     requires("aaa.first", "Q", false),
+                    requires("aaa.first", "P", false),
                 ],
             )],
         );
