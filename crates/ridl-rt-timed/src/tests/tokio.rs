@@ -13,7 +13,7 @@ use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
 };
 use ridl_rt::encoding::FlatBuffers;
-use ridl_rt::port::{SignalReader, SignalWriter, WriteError};
+use ridl_rt::port::{Attached, Encoded, SignalReader, SignalWriter, WriteError};
 use ridl_rt::sample::{Duration, Provenance};
 
 const CAT: CatalogRef = CatalogRef {
@@ -81,4 +81,46 @@ async fn run_returns_at_once_when_stopped() {
     assert_eq!(read(&lb).0, Some(vec![1]), "a stopped timer sends nothing");
     assert_eq!(report, crate::DrainReport::default());
     drop(port);
+}
+
+/// A port whose runtime is gone.
+struct Gone;
+
+impl Attached for Gone {
+    fn catalog(&self) -> &CatalogRef {
+        &CAT
+    }
+}
+
+impl Encoded for Gone {
+    type Encoding = FlatBuffers;
+}
+
+impl SignalWriter for Gone {
+    fn set(&mut self, _: InterfaceNo, _: Ordinal, _: &[u8]) -> Result<(), WriteError> {
+        Err(WriteError::Detached)
+    }
+    fn invalidate(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+        Err(WriteError::Detached)
+    }
+    fn touch(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+        Err(WriteError::Detached)
+    }
+    fn commit(&mut self) {}
+}
+
+/// A timer that finds the wrapper stopped in the middle of its run reports
+/// what was counted, and a stop by the inner port wakes it.
+#[tokio::test]
+async fn stop_during_the_run_keeps_the_counts() {
+    let (mut port, timer) = Gone.timed::<Tm>().expect("a valid timing");
+    let task = tokio::spawn(timer.run());
+    tokio::task::yield_now().await; // the timer waits with no deadline
+    port.set(NO, A, &[1]).unwrap();
+    port.commit(); // the leading edge is sent at once, and the port is gone
+    let report = tokio::time::timeout(Wall::from_secs(5), task)
+        .await
+        .expect("the timer returns although a clone of the wrapper is alive")
+        .expect("the task does not panic");
+    assert_eq!(report.send_failed, [(A, 1)]);
 }

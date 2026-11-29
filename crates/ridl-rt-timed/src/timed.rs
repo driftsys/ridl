@@ -239,7 +239,9 @@ impl<I: Interface, W: SignalWriter> SignalWriter for Timed<I, W> {
         self.shared.apply(&mut state, sends, now);
         let earlier = self.shared.publish_deadline(&state.core);
         drop(state);
-        if earlier {
+        // A stop that the inner port caused needs the timer awake as well: it
+        // may wait with no deadline.
+        if earlier || self.shared.is_stopped() {
             self.shared.notify();
         }
     }
@@ -338,7 +340,7 @@ impl<I: Interface, W: EventSink> Timed<I, W> {
         };
         let earlier = self.shared.publish_deadline(&state.core);
         drop(state);
-        if earlier {
+        if earlier || self.shared.is_stopped() {
             self.shared.notify();
         } else if wake_timer {
             self.shared.wake_timer();

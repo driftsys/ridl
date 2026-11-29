@@ -79,11 +79,19 @@ impl<W> Timer<W> {
         let shared = &self.shared;
         let mut state = lock(&shared.state);
         let mut draining = false;
+        let mut ran = false;
         loop {
             if shared.is_stopped() {
-                // A stopped wrapper sends nothing more.
-                return DrainReport::default();
+                // A stopped wrapper sends nothing more. A wrapper that was
+                // already stopped when the timer started has nothing to report;
+                // after a run, the report counts what was not sent.
+                return if ran {
+                    state.core.report().clone()
+                } else {
+                    DrainReport::default()
+                };
             }
+            ran = true;
             let now = shared.now();
             if !draining && shared.no_clones() {
                 draining = true;
@@ -132,7 +140,8 @@ impl<W> Timer<W> {
     /// Sends held values and queued events when their time comes, on the tokio
     /// runtime. It returns the same report as [`Timer::run_blocking`], after
     /// every clone of the wrapper is dropped and the pending sends are done,
-    /// or at once when the wrapper is stopped.
+    /// or when the wrapper is stopped. A wrapper that was already stopped
+    /// before the run gives an empty report at once.
     ///
     /// This is a plain function that returns a future, not an `async fn`: the
     /// timer counts as started when `run` is called, not when the future is
@@ -151,6 +160,7 @@ impl<W> Timer<W> {
         Run {
             timer: self,
             draining: false,
+            ran: false,
             sleep: None,
         }
     }
@@ -180,6 +190,8 @@ impl<W> Drop for Timer<W> {
 struct Run<W> {
     timer: Timer<W>,
     draining: bool,
+    /// Whether a poll found the wrapper running.
+    ran: bool,
     /// The sleep, and the deadline it was last set to.
     sleep: Option<(Pin<Box<tokio::time::Sleep>>, Micros)>,
 }
@@ -195,9 +207,15 @@ impl<W> Future for Run<W> {
             let deadline = {
                 let mut state = lock(&shared.state);
                 if shared.is_stopped() {
-                    // A stopped wrapper sends nothing more.
-                    return Poll::Ready(DrainReport::default());
+                    // As in `run_blocking`: nothing to report when the wrapper
+                    // was stopped before the run, the counts after it.
+                    return Poll::Ready(if this.ran {
+                        state.core.report().clone()
+                    } else {
+                        DrainReport::default()
+                    });
                 }
+                this.ran = true;
                 let now = shared.now();
                 if !this.draining && shared.no_clones() {
                     this.draining = true;

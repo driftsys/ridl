@@ -9,7 +9,9 @@ use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
 };
 use ridl_rt::encoding::FlatBuffers;
-use ridl_rt::port::{SignalReader, SignalWriter, WriteError};
+use ridl_rt::port::{
+    Attached, Encoded, EventSink, RaiseError, SignalReader, SignalWriter, WriteError,
+};
 use ridl_rt::sample::{Duration, Provenance};
 
 const CAT: CatalogRef = CatalogRef {
@@ -74,4 +76,102 @@ fn stopped_timer_sends_nothing_and_reports_nothing() {
     let report = timer.run_blocking();
     assert_eq!(read(&lb).0, Some(vec![1]), "a stopped timer sends nothing");
     assert_eq!(report, crate::DrainReport::default());
+}
+
+/// `event e @[20ms..200ms]`
+const E: Ordinal = Ordinal(2);
+struct Ev;
+
+impl Interface for Ev {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Ev";
+    const MEMBERS: &'static [Member] = &[member(E, Kind::Event, 20_000, Some(200_000))];
+}
+
+/// A port whose runtime is gone.
+struct Gone;
+
+impl Attached for Gone {
+    fn catalog(&self) -> &CatalogRef {
+        &CAT
+    }
+}
+
+impl Encoded for Gone {
+    type Encoding = FlatBuffers;
+}
+
+impl EventSink for Gone {
+    fn raise(
+        &mut self,
+        _: InterfaceNo,
+        _: Ordinal,
+        _: &[u8],
+        _: Option<ridl_rt::trace::TraceContext>,
+    ) -> Result<(), RaiseError> {
+        Err(RaiseError::Detached)
+    }
+}
+
+/// An inner `Detached` stops the wrapper and wakes a timer that waits with no
+/// deadline, although a clone of the wrapper is still alive.
+#[test]
+fn inner_detached_wakes_a_waiting_timer() {
+    let (mut port, timer) = Gone.timed::<Ev>().expect("a valid timing");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || sender.send(timer.run_blocking()));
+    // Let the timer reach its wait: no deadline exists.
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(port.raise(NO, E, &[1], None), Err(RaiseError::Detached));
+    let report = receiver
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the timer returns although a clone of the wrapper is alive");
+    assert_eq!(report, crate::DrainReport::default());
+    handle.join().unwrap().unwrap();
+    assert_eq!(port.raise(NO, E, &[1], None), Err(RaiseError::Detached));
+}
+
+/// `signal g @[20ms..200ms]`
+const G: Ordinal = Ordinal(3);
+struct Gs;
+
+impl Interface for Gs {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Gs";
+    const MEMBERS: &'static [Member] = &[member(G, Kind::Signal, 20_000, Some(200_000))];
+}
+
+impl SignalWriter for Gone {
+    fn set(&mut self, _: InterfaceNo, _: Ordinal, _: &[u8]) -> Result<(), WriteError> {
+        Err(WriteError::Detached)
+    }
+    fn invalidate(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+        Err(WriteError::Detached)
+    }
+    fn touch(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+        Err(WriteError::Detached)
+    }
+    fn commit(&mut self) {}
+}
+
+/// A timer that finds the wrapper stopped in the middle of its run reports
+/// what was counted: here the send that the inner port refused with
+/// `Detached`.
+#[test]
+fn stop_during_the_run_keeps_the_counts() {
+    let (mut port, timer) = Gone.timed::<Gs>().expect("a valid timing");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || sender.send(timer.run_blocking()));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    port.set(NO, G, &[1]).unwrap();
+    port.commit(); // the leading edge is sent at once, and the port is gone
+    let report = receiver
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the timer returns although a clone of the wrapper is alive");
+    assert_eq!(report.send_failed, [(G, 1)]);
+    handle.join().unwrap().unwrap();
 }
