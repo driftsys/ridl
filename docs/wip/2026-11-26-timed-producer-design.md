@@ -683,6 +683,32 @@ of threads.
   change.
 - The call throttle of a `command` or `query`.
 
+### 11.1 Pause and resume: checked to need no API break
+
+The service lifecycle design (a later release) needs a started wrapper to take
+two inputs: **pause** (stop refreshes and strict ticks, hold queued events, when
+the service deactivates) and **resume** (send every published signal once, then
+restart the deadlines from that send, when the service activates or after a
+suspend to RAM, during which monotonic time stops). `run` and `run_blocking`
+consume the `Timer`, so the input cannot go through it. It can go through the
+state that the port clones and the timer already share (§8.4), as additive API
+only:
+
+- New methods on `Timed` (for example `pause(&self)` and `resume(&self)`), or a
+  small control handle that `Timed` returns. `Timed`'s fields are private and
+  `TimedError` is `#[non_exhaustive]`, so neither is a breaking change.
+- The core gains a paused state; while paused, `next_deadline` reports no
+  refresh, tick or event release. Resume touches every published signal in one
+  inner `commit` and resets each refresh countdown and tick anchor from it. The
+  core's types are crate-private, so this is internal.
+- The timer already wakes on a shared condition variable and a waker (§8.3,
+  D-28); pause and resume notify both.
+
+Two rules a later design must settle, not this work: a paused wrapper is not
+`Detached` (guard 3 must not count paused time), and what a write or a raise
+does while paused (held as in a window, or refused with `Busy`). Nothing in this
+work's API needs to change for either.
+
 ## 12. Left to the builder
 
 - The crate's final name and its scope in `.git-std.toml`.
