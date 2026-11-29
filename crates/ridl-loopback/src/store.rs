@@ -47,7 +47,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::task::Waker;
 
-use ridl_rt::contract::{default_ceiling, InterfaceNo, Kind, Ordinal, StreamNo};
+use ridl_rt::contract::{default_ceiling, InterfaceNo, Kind, Ordinal, StreamNo, Timing};
 use ridl_rt::correlate::{Forgotten, Settled, Table, Waiters};
 use ridl_rt::error::{CallError, Contract, Transport};
 use ridl_rt::port::{
@@ -374,6 +374,9 @@ pub(crate) struct Store {
     /// The limit of each member `set_limit` was given, in bytes. A member
     /// with no entry has the default ceiling of its kind.
     limits: BTreeMap<Key, usize>,
+    /// The timing of each member `register` recorded. A member with no entry
+    /// reads as `Freshness::Unbounded`.
+    timings: BTreeMap<Key, Timing>,
     sources: BTreeMap<usize, SourceState>,
     next_source_id: usize,
     table: Calls,
@@ -408,6 +411,7 @@ impl Store {
             generations: BTreeMap::new(),
             fixed: BTreeMap::new(),
             limits: BTreeMap::new(),
+            timings: BTreeMap::new(),
             sources: BTreeMap::new(),
             next_source_id: 0,
             table: Calls::new(None),
@@ -422,6 +426,12 @@ impl Store {
             next_handler_id: 0,
             fail_next_settle: false,
         }
+    }
+
+    // -- the member timings ------------------------------------------------
+
+    pub(crate) fn set_timing(&mut self, key: Key, timing: Timing) {
+        self.timings.insert(key, timing);
     }
 
     // -- the member limits -------------------------------------------------
@@ -491,7 +501,11 @@ impl Store {
             });
         }
         out[..entry.bytes.len()].copy_from_slice(&entry.bytes);
-        Ok(sample_of(entry))
+        Ok(sample_of(
+            entry,
+            self.now,
+            self.timings.get(&(iface, ord)).copied(),
+        ))
     }
 
     /// Applies one writer handle's staged changes: one generation increment
@@ -626,7 +640,8 @@ impl Store {
                 Some(entry) => {
                     out[written..written + entry.bytes.len()].copy_from_slice(&entry.bytes);
                     written += entry.bytes.len();
-                    samples[index] = sample_of(entry);
+                    samples[index] =
+                        sample_of(entry, self.now, self.timings.get(&(iface, *ord)).copied());
                 }
             }
         }
@@ -1988,7 +2003,8 @@ fn register(
 
 /// The sample a channel with no publication answers with: the consumer's
 /// binding supplies the init value, so the port reports `Init` and copies
-/// nothing (ridl §4.4).
+/// nothing (ridl §4.4). It has no stamp to measure, so its freshness is
+/// `Unbounded` whatever the member's timing is.
 fn unpublished() -> RawSample {
     RawSample {
         provenance: Provenance::Init,
@@ -2001,13 +2017,13 @@ fn unpublished() -> RawSample {
     }
 }
 
-fn sample_of(entry: &SignalEntry) -> RawSample {
+/// The sample of a published channel. Its freshness is measured against the
+/// member's staleness bound when `register` recorded a timing, and is
+/// `Unbounded` otherwise.
+fn sample_of(entry: &SignalEntry, now: Timestamp, timing: Option<Timing>) -> RawSample {
     RawSample {
         provenance: entry.provenance,
-        // Every value is `Unbounded`: freshness is measured against a member's
-        // staleness bound, and the loopback has no member table to read one
-        // from.
-        freshness: Freshness::Unbounded,
+        freshness: Freshness::of(&entry.envelope, now, timing),
         envelope: entry.envelope,
         len: entry.bytes.len(),
     }
