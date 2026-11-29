@@ -163,8 +163,8 @@ and report — §6.1 refresh rests on it.
 
 Rules to implement are §6.1's state table exactly, including the `touch` rows
 (D-38), the refresh deadline `max(last + max − margin, window end)` (D-31), and
-§8.2 batching: in `due`, also send every refresh due within one margin of `now`
-whose window is closed.
+§8.2 batching: in `due`, also send every refresh due within the early window
+`min(margin, (max − margin) / 2)` of `now` (D-45) whose window is closed.
 
 - [ ] **Step 1: Write failing tests**, each a timeline on a fake clock (one per
       §6.1 example and rule):
@@ -197,7 +197,7 @@ whose window is closed.
     `min(100, 450)` = 100 ms); afterwards their refreshes share each wake-up.
   - `early_refresh_lower_bound` (D-45): `@[..20ms]` (margin 10 ms, early window
     `min(10, 5)` = 5 ms) beside a `@1ms` strict signal on the same core; drive
-    `due` at every deadline for 1 s → the range signal is sent at most 100
+    `due` at every deadline for 1 s → the range signal is sent at most 200
     times, and no two of its publications are closer than 5 ms.
   - `notification_wake_sends_no_early_refresh`: a commit of another member 50 ms
     before a refresh deadline → that commit's `Sends` holds no `Touch`.
@@ -245,8 +245,9 @@ Rules: §6.2 and D-33.
     no send, next deadline 337; `due(340)` → one send, next deadline 437; no
     burst.
   - `first_send_refused_sets_no_t0`: the core is told the first send failed
-    (`Core::on_send_failed(ord, now)`) → `next_deadline()` = `None`; the next
-    commit is a first write.
+    (`Core::on_send_failed(ord, err, now)`, defined in Task 4; implement it here
+    if Task 3 lands first) → `next_deadline()` = `None`; the next commit is a
+    first write.
   - `no_send_before_first_write`.
   - `shutdown_sends_unsent_value`: `has_pending()` is true while a committed
     value is unsent and false when only touches would remain.
@@ -272,8 +273,9 @@ Rules: §6.2 and D-33.
   - `Core::on_raise(&mut self, ord: Ordinal, bytes: &[u8], trace: Option<TraceContext>, now: Micros) -> Result<Admit, RaiseError>`
     — `SendNow` means the caller sends to the inner port itself, at once.
   - `Core::on_inner_busy(&mut self, ord: Ordinal, send: Send, now: Micros)` —
-    puts the occurrence back at the head, retry after `margin_floor` (D-48).
-  - `Core::on_send_failed(&mut self, ord: Ordinal, err: SendError, now: Micros)`
+    puts the occurrence back at the head, retry after
+    `max(1 ms, min(margin_floor, min))` (D-48 revised).
+  - `Core::on_send_failed(&mut self, ord: Ordinal, err: DeferredError, now: Micros)`
     — records the first failure for `take_error`, counts it in the report, opens
     no window.
   - `pub struct DrainReport` (`#[non_exhaustive]`, `Default`, `Debug`):
@@ -347,8 +349,8 @@ Rules: §7 (D-15, D-37), TTL at send, admission by projected send time,
   - `#[must_use] pub struct Timer<W>`.
 
 Rules: §5 (staging per clone without the lock; atomic pre-checks; deferred error
-per member, first failure kept, new value still staged; `cap` cached after the
-first `TooLarge`; `Detached` global and sticky; non-member →
+per member, first failure kept in one slot, new value still staged; `cap` cached
+after the first `TooLarge`; `Detached` global and sticky; non-member →
 `Contract(UnknownInteraction)`; guards 1–3, D-21, D-40), §6.1 split commit
 (D-22), §8.4 locking.
 
@@ -368,8 +370,8 @@ first `TooLarge`; `Detached` global and sticky; non-member →
     - `send_error_not_returned_by_next_call` (D-39 revised): inner rejects
       `v_big` with `TooLarge` (use a loopback size cap below the value); next
       `set(v_ok)` returns `Ok`, `v_ok` is sent at its turn, and
-      `take_error(ord)` returns `Some(SendError::Write(TooLarge { cap }))` once,
-      then `None`.
+      `take_error(ord)` returns `Some(DeferredError::Write(TooLarge { cap }))`
+      once, then `None`.
   - `immediate_raise_returns_inner_error`: an inner sink double answering `Busy`
     → a `raise` sent at once returns `Err(Busy)` and nothing is queued.
   - `cap_cached_after_first_refusal`: a later oversized `set` returns `TooLarge`

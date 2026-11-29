@@ -105,33 +105,57 @@ The owner chose A: tokio support now without touching a frozen surface.
 The crate is `ridl-rt-timed` (working name). Feature `tokio` adds the async
 timer and the `Sink` adapter; feature `std` adds the blocking timer.
 
+Three alternative forms. In each, the producer keeps one port clone (`errors`)
+to read `take_error`, because the `Publisher` owns its port privately; every
+clone, that one included, is dropped before `join`. `AppError` stands for the
+application's own error type: `WriteError` and `RaiseError` do not implement
+`std::error::Error`.
+
+Tokio, one line (feature `tokio`):
+
 ```rust
+use ridl_rt::face::{Bind, Publish};
 use ridl_rt_timed::{TimedExt, TimedPairExt};
 
-// One line: wrap the port and start its timer.
-let (port, timer) = loopback.attach().timed::<Climate>()?.spawn();        // feature tokio
-let (port, timer) = loopback.attach().timed::<Climate>()?.spawn_thread(); // feature std
+async fn produce(loopback: &Loopback<Proto3>, t: Celsius) -> Result<DrainReport, AppError> {
+    let (port, handle) = loopback.attach().timed::<Climate>()?.spawn();
+    let errors = port.clone();
+    let mut publisher = Publisher::new(port);
+    publisher.set_temperature(t)?;
+    publisher.commit();
+    // ... later: errors.take_error(ordinal)
+    drop(publisher);
+    drop(errors);
+    Ok(handle.join().await?) // waits for the drain
+}
+```
 
-// Or keep the timer and run it yourself. Contract timing, default options.
-let (port, timer) = loopback.attach().timed::<Climate>()?;
+Thread, one line (feature `std`, no tokio):
 
-// With options. Options only tighten how the contract is met.
-let (port, timer) = loopback.attach().timed_with::<Climate>(
-    TimingOptions::default().margin_floor(Duration::from_millis(2)),
-)?;
-
-// Run the timer: as a tokio task, or on a thread the application owns.
-let timer_task = tokio::spawn(timer.run());                         // feature tokio
-let timer_thread = std::thread::spawn(move || timer.run_blocking()); // feature std
-
-// The generated face, unchanged.
+```rust
+let (port, handle) = loopback.attach().timed::<Climate>()?.spawn_thread();
 let mut publisher = Publisher::new(port);
 publisher.set_temperature(t)?;
 publisher.commit();
-
-// Shutdown: drop every port clone, then wait for the timer.
 drop(publisher);
-timer_task.await?;          // or timer_thread.join(), or timer.join() after spawn
+let report = handle.join().expect("timer thread panicked");
+```
+
+Long form, with options and a timer the application runs itself:
+
+```rust
+use ridl_rt_timed::{TimedExt, TimingOptions};
+use core::time::Duration;
+
+let (port, timer) = loopback.attach().timed_with::<Climate>(
+    TimingOptions::default().margin_floor(Duration::from_millis(2)),
+)?;
+let task = tokio::spawn(timer.run()); // or: std::thread::spawn(move || timer.run_blocking())
+let mut publisher = Publisher::new(port);
+publisher.set_temperature(t)?;
+publisher.commit();
+drop(publisher);
+let report = task.await?; // JoinHandle<DrainReport>
 ```
 
 - **`TimedExt`** is an extension trait with a blanket impl for every port that
@@ -243,27 +267,34 @@ it is sent. An error from that send is **not** returned by a later `set`,
 did not stage or raise its value, and a producer using `?` or retrying on `Err`
 would then lose or repeat a value that was in fact accepted (D-39, as revised).
 Instead the error is logged with `tracing::warn!`, counted in the drain report,
-and kept per member, first failure first, for
-`Timed::take_error(&self, ord: Ordinal) -> Option<SendError>`, where `SendError`
-holds the `WriteError` or `RaiseError` the inner port returned. A failed value
-is not retried, and a failed send opens no `min` window, because nothing was
-published. When the inner port refuses a value with `TooLarge { cap }`, the
-wrapper caches `cap` for that member and checks later values against it at `set`
-or `raise`, returning `TooLarge` at once; that value really is refused, so the
-contract holds. The wrapper cannot check before the first refusal: the limit
-lives in the runtime, and the generated constants give only each payload's
-`Payload::MAX_SIZE`. A `raise` sent at once (§7) returns the inner port's error
-directly, including `Busy`, because the call itself made the send. `Detached` is
-different: it is global and sticky, and every later call on any member returns
-it. `commit` reports nothing, as `SignalWriter::commit` specifies. Leading-edge
-sends follow the same rule, because they are made inside `commit`. The wrapper
-checks membership itself at `set` (a non-member is refused at once). A timing
-that the wrapper can meet only in part is logged with `tracing::warn!` once,
-when the wrapper is built, naming the interface and the member; it is not
-returned, because the caller has nothing to act on (D-43). `tracing` is a
-dependency with its default features off, so the core stays `no_std`. Such a log
-line is not a compiler diagnostic, so it takes no lint code (ADR-0024 codes are
-for compiler diagnostics).
+and kept per member, in one slot holding the first failure, for
+`Timed::take_error(&self, ord: Ordinal) -> Option<DeferredError>`, where
+`DeferredError` holds the `WriteError` or `RaiseError` the inner port returned.
+A failed value is not retried, and a failed send opens no `min` window, because
+nothing was published. When the inner port refuses a value with
+`TooLarge { cap }`, the wrapper caches `cap` for that member and checks later
+values against it at `set` or `raise`, returning `TooLarge` at once; that value
+really is refused, so the contract holds. The wrapper cannot check before the
+first refusal: the limit lives in the runtime, and the cached `cap` assumes the
+runtime's limits do not change after start; the generated constants give only
+each payload's `Payload::MAX_SIZE`. A `raise` sent at once (§7) returns the
+inner port's error directly, including `Busy`, because the call itself made the
+send. `Detached` is different: it is global and sticky, and every later call on
+any member returns it. `commit` reports nothing, as `SignalWriter::commit`
+specifies. Leading-edge sends follow the same rule, because they are made inside
+`commit`. The wrapper checks membership itself at `set` (a non-member is refused
+at once). A timing that the wrapper can meet only in part is logged with
+`tracing::warn!` once, when the wrapper is built, naming the interface and the
+member; it is not returned, because the caller has nothing to act on (D-43).
+`tracing` is a dependency with its default features off, so the core stays
+`no_std`. Such a log line is not a compiler diagnostic, so it takes no lint code
+(ADR-0024 codes are for compiler diagnostics).
+
+`Timed::report(&self) -> DrainReport` returns a snapshot of the counts while the
+timer runs, so TTL drops are visible before shutdown. `run` and `run_blocking`
+return an empty report at once when they find the "stopped" flag set. The drop
+guard of guard 2 lives inside the future returned by `run`, so a future dropped
+before its first poll also sets "stopped".
 
 **A timer that does not run.** Three guards turn a forgotten timer into an
 error, not into a silent loss of the latest value:
@@ -389,10 +420,13 @@ or `invalidate` is sent inside that `commit`, and that send is `t0`. If the
 inner port refuses that first send, no `t0` is set and the next committed write
 is again a first write; an `invalidate` counts as a first write like a `set`.
 Ticks are anchored at `t0 + n·X`, where `t0` is the first send, so lateness does
-not accumulate. A tick served more than X/2 after its due time is skipped, never
-sent late, so two sends are never closer than X/2 (D-44). A tick that is skipped
-does not move the anchor. A tick with no new value since the previous one sends
-a `touch`. Because ticks are anchored, the interval after a late tick is shorter
+not accumulate. When the timer wakes for a due tick, it sends if at least X/2
+has passed since the last send of that signal; otherwise it sends nothing and
+waits for the next anchored tick (D-44, as revised). So two sends are never
+closer than X/2, and a timer that is always late (for example 0.7·X late on
+every wake-up) still sends once per period. A tick that is not sent does not
+move the anchor. A tick with no new value since the previous one sends a
+`touch`. Because ticks are anchored, the interval after a late tick is shorter
 than X by that tick's lateness; the average rate is exactly X, and no interval
 is shorter than X/2. The owner's "every X exactly" (D-9) is read as this rate,
 which is what an rmdl base clock needs. On shutdown, the timer sends a committed
@@ -470,11 +504,12 @@ occurrences are queued, not coalesced").
   comes (a timer far behind, repeated `Busy` from the inner port) is dropped. In
   normal operation the queue size prevents this; a test covers the boundary.
 - **`Busy` from the inner port** when the timer sends: the occurrence stays at
-  the head of its queue and is retried after `margin_floor`, not after `min`: no
-  publication happened, so no window applies, and waiting a full `min` would
-  push the occurrences behind it towards their TTL (D-48). Occurrences behind it
-  wait (order is kept), their projected send times move, and the TTL applies to
-  each.
+  the head of its queue and is retried after
+  `max(1 ms, min(margin_floor, min))`: no publication happened, so no window
+  applies; waiting a full `min` or `margin_floor` could push an occurrence past
+  its TTL, and the 1 ms lower bound stops a retry loop with a zero floor (D-48,
+  as revised). Occurrences behind it wait (order is kept), their projected send
+  times move, and the TTL applies to each.
 - **`Sink`**: `poll_ready` is `Pending` while the queue is full, so a forwarded
   stream waits for room.
 
@@ -549,12 +584,12 @@ Every deadline is exact; the core does not round to a grid (D-36). The timer
 wakes at the earliest deadline. Each kind of deadline has one direction it may
 move:
 
-| Deadline      | May go early         | May go late             |
-| ------------- | -------------------- | ----------------------- |
-| trailing send | never (breaks `min`) | by the timer's lateness |
-| event release | never (breaks `min`) | by the timer's lateness |
-| refresh       | by up to one margin  | never by design         |
-| strict tick   | never                | by the timer's lateness |
+| Deadline      | May go early                     | May go late             |
+| ------------- | -------------------------------- | ----------------------- |
+| trailing send | never (breaks `min`)             | by the timer's lateness |
+| event release | never (breaks `min`)             | by the timer's lateness |
+| refresh       | by up to the early window (D-45) | never by design         |
+| strict tick   | never                            | by the timer's lateness |
 
 Batching uses the one free direction: when the timer wakes for any deadline, it
 also sends every refresh due within the early window of `now`, in the same inner
@@ -592,8 +627,8 @@ the same millisecond already share one wake-up.
    less than `min` on the stamps. That difference is accepted and is not
    corrected by the wrapper.
 3. It calls `set(bytes)`, `touch` or `raise` on the inner port for each due
-   member and each refresh due within one margin (§8.2), then one `commit`, and
-   unlocks.
+   member and each refresh due within the early window (§8.2, D-45), then one
+   `commit`, and unlocks.
 
 The timer is woken when a `commit` creates an earlier deadline, when a `raise`
 queues the first occurrence of an event, and when the last clone is dropped (so
@@ -661,7 +696,7 @@ of threads.
 | D-33 | Strict ticks anchored at `t0 + n·X`; missed ticks skipped; an unchanged tick sends `touch`                                                              | Claude                     |
 | D-34 | `Timed` forwards `Attached` and `Encoded`; implements `SignalWriter` or `EventSink` when the inner port does                                            | Claude                     |
 | D-35 | (replaced by D-48) An inner `Busy` on a queued event: retry `min` later                                                                                 | Claude                     |
-| D-36 | The slot grid is dropped: exact deadlines; refreshes due within one margin are sent with any wake-up (replaces D-6, D-30)                               | owner                      |
+| D-36 | The slot grid is dropped: exact deadlines; early refreshes ride any deadline wake-up (window amended by D-45; replaces D-6, D-30)                       | owner                      |
 | D-37 | A raise is sent at once only when no window is open and its queue is empty                                                                              | Claude                     |
 | D-38 | A producer `touch` never replaces a held value                                                                                                          | Claude                     |
 | D-39 | (revised 2026-11-29) A send error is logged, counted and kept for `take_error`, never returned by a later call; `cap` cached after the first `TooLarge` | owner                      |
@@ -669,11 +704,11 @@ of threads.
 | D-41 | Event sinks: one-item buffer, a waker list per event; drain bounded by TTL or `drain_limit`                                                             | Claude                     |
 | D-42 | Shortcuts `spawn()` (tokio) and `spawn_thread()` (std) on the `(Timed, Timer)` pair                                                                     | owner                      |
 | D-43 | Partial-timing warnings go to `tracing::warn!` at build; `timed` returns `Result<(Timed, Timer), TimedError>`                                           | owner                      |
-| D-44 | A strict tick served more than X/2 late is skipped; no interval below X/2                                                                               | owner                      |
+| D-44 | (revised) A due strict tick is sent only if X/2 has passed since the last send; no interval below X/2; a constantly late timer still sends each period  | owner                      |
 | D-45 | Early window `min(margin, (max − margin) / 2)`; notification wake-ups send no early refresh                                                             | owner                      |
 | D-46 | `run` is a plain `fn` returning a future; it and the spawn shortcuts set "started" when called                                                          | owner                      |
 | D-47 | `run`, `run_blocking` and `join` return a `#[non_exhaustive]` `DrainReport`                                                                             | owner                      |
-| D-48 | An inner `Busy` on a queued event is retried after `margin_floor` (replaces the `min` of D-35)                                                          | owner                      |
+| D-48 | (revised) An inner `Busy` on a queued event is retried after `max(1 ms, min(margin_floor, min))` (replaces D-35)                                        | owner                      |
 
 ## 10. Risks to verify first
 
@@ -707,10 +742,22 @@ of threads.
   interfaces.
 - A "raised at" timestamp for queued events, which removes the deviation of
   D-29.
-- A Kotlin version of the wrapper in `ridlc-gen-kotlin`, following the same
-  rules. Its producer side has no timing today, and its consumer side only
-  polls; `Flow` operators such as `debounce`, `sample` and `conflate` each drop
-  the leading edge or the last value, so they do not meet D-3.
+- A Kotlin version of the wrapper: a `TimedWriter` decorator over the existing
+  `SignalWriter` and `EventSink` ports of `ridl-rt-kt`, driven by
+  `Member.timing` and passed to the generated `<Iface>Publisher(port)`, so no
+  generator change and no change to the existing API (checked 2026-11-29 against
+  ridlc-gen-kotlin 0.6.1, which follows ridl 0.22.0). Its producer side has no
+  timing today, and its consumer side only polls; `Flow` operators such as
+  `debounce`, `sample` and `conflate` each drop the leading edge or the last
+  value, so they do not meet D-3.
+- TypeScript (checked 2026-11-29): no TypeScript code applies producer timing or
+  checks freshness, and the generated TS client is consumer-only. A TS producer
+  publishes only through the WebSocket provider (`provide`), which reaches a
+  Rust runtime through the server's `Providing<P>`; when `P` is a `Timed` port,
+  data published from TypeScript is timed too, and `Timed` under `Providing` is
+  a supported combination. A refresh re-sends the last remote value under the
+  Rust port's own stamp and sequence number. A TypeScript version of the wrapper
+  for the provider is a separate later item.
 - One wrapper over several interfaces (`timed::<(A, B)>()`) with one `commit`.
 - A thread-free mode (`next_deadline` and `run_due`) for a producer's own loop
   or a target with no operating system.
