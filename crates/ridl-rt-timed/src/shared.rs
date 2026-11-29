@@ -198,7 +198,9 @@ pub(crate) struct Shared<W> {
     /// The origin of the monotonic clock. The wrapper was created at 0.
     pub(crate) epoch: Instant,
     /// Whether `manual_now` replaces the monotonic clock.
+    #[cfg(test)]
     manual: AtomicBool,
+    #[cfg(test)]
     manual_now: AtomicU64,
 }
 
@@ -226,13 +228,16 @@ impl<W> Shared<W> {
                 .map(|ordinal| (ordinal, AtomicUsize::new(NO_CAP)))
                 .collect(),
             epoch: Instant::now(),
+            #[cfg(test)]
             manual: AtomicBool::new(false),
+            #[cfg(test)]
             manual_now: AtomicU64::new(0),
         }
     }
 
     /// The monotonic time in microseconds since the wrapper was created.
     pub(crate) fn now(&self) -> Micros {
+        #[cfg(test)]
         if self.manual.load(Ordering::Acquire) {
             return Micros(self.manual_now.load(Ordering::Acquire));
         }
