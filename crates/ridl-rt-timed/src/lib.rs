@@ -143,13 +143,61 @@
 //!
 //! # Consumer side
 //!
-//! A consumer of an interface will receive `Update` items: the samples and
-//! occurrences of the port, `Update::Stale` once when the staleness bound of a
-//! signal (`Timing::staleness_bound`: `max`, or twice the period under a
-//! strict period) passes with no newer sample, and `Update::Fresh` with the
-//! next newer sample. The deadline logic is an internal core that reads the
-//! stamps of the port, not a clock, and has no public entry point yet; only
-//! `Update` is public. The module needs `std`.
+//! `ConsumeExt::consume::<I>()` takes a port and returns a `Consumer`, which
+//! yields `Update` items: the samples and occurrences of the port,
+//! `Update::Stale` once when the staleness bound of a signal
+//! (`Timing::staleness_bound`: `max`, or twice the period under a strict
+//! period) passes with no newer sample, and `Update::Fresh` before the next
+//! newer sample. It subscribes every event of the interface and watches every
+//! signal. `try_next` does not wait, `next_blocking` waits on a thread, and
+//! with the `tokio` feature the consumer is a `futures_core::Stream`. A value
+//! that the port holds when the consumer is built is yielded first.
+//!
+//! The deadlines are in the clock of the port (`Clock::now`). The wait is the
+//! distance to the next deadline in microseconds of real time, and each wake
+//! decides again from the port's clock. A port whose clock does not follow real
+//! time, such as the loopback, never makes a signal stale by waiting: advance
+//! its clock and call `try_next`. A `Stream` over such a port under a paused
+//! tokio clock polls again at each deadline and does not wait.
+//!
+#![cfg_attr(feature = "std", doc = "```")]
+#![cfg_attr(not(feature = "std"), doc = "```ignore")]
+//! # use ridl_loopback::Loopback;
+//! # use ridl_rt::contract::*;
+//! # use ridl_rt::encoding::FlatBuffers;
+//! # use ridl_rt::port::SignalWriter;
+//! # use ridl_rt::sample::Duration;
+//! use ridl_rt_timed::{ConsumeExt, Update};
+//! # const CAT: CatalogRef = CatalogRef { name: "doc", hash: CatalogHash([2; 32]) };
+//! # const A: Ordinal = Ordinal(1);
+//! # struct Climate;
+//! # impl Interface for Climate {
+//! #     const CATALOG: &'static CatalogRef = &CAT;
+//! #     const NUMBER: InterfaceNo = InterfaceNo(1);
+//! #     const PROVISIONAL: bool = false;
+//! #     const NAME: &'static str = "Climate";
+//! #     const MEMBERS: &'static [Member] = &[Member {
+//! #         ordinal: A,
+//! #         kind: Kind::Signal,
+//! #         name: "temperature",
+//! #         timing: Some(Timing {
+//! #             mode: TimingMode::Range,
+//! #             min: None,
+//! #             max: Some(Duration(100_000)),
+//! #         }),
+//! #         payloads: &[],
+//! #         streams: &[],
+//! #     }];
+//! # }
+//! let mut loopback: Loopback<FlatBuffers> = Loopback::new(CAT);
+//! let mut port = loopback.attach();
+//! let mut consumer = loopback.attach().consume::<Climate>().unwrap();
+//! port.set(InterfaceNo(1), A, &[7]).unwrap();
+//! port.commit();
+//! assert!(matches!(consumer.try_next(), Some(Update::Sample { .. })));
+//! loopback.advance(Duration(100_001));
+//! assert_eq!(consumer.try_next(), Some(Update::Stale { ord: A }));
+//! ```
 //!
 //! An event occurrence that waits in the producer's queue is stamped when it
 //! is sent, so a check on that stamp can accept it up to about `2 × max` after
@@ -194,7 +242,7 @@ mod tests;
 
 pub use crate::engine::{DeferredError, DrainReport};
 #[cfg(feature = "std")]
-pub use consumer::Update;
+pub use consumer::{ConsumeExt, Consumer, Update};
 pub use error::TimedError;
 pub use options::TimingOptions;
 #[cfg(feature = "tokio")]

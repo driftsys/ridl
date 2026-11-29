@@ -17,7 +17,7 @@ keywords = ["ridl", "runtime", "timing", "reactive"]
 [features]
 default = ["std"]
 std = ["ridl-rt/std"]
-tokio = ["std", "dep:tokio", "dep:futures-sink"]
+tokio = ["std", "dep:tokio", "dep:futures-sink", "dep:futures-core"]
 
 [dependencies]
 ridl-rt.workspace = true
@@ -29,6 +29,7 @@ tokio = { version = "1.53.1", optional = true, default-features = false, feature
   "time",
 ] }
 futures-sink = { version = "0.3", optional = true, default-features = false }
+futures-core = { version = "0.3", optional = true, default-features = false }
 
 [dev-dependencies]
 ridl-loopback.workspace = true

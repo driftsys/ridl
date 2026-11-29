@@ -1,0 +1,126 @@
+//! The consumer as a stream, on tokio with a paused clock.
+
+#![cfg(feature = "tokio")]
+
+use futures::task::noop_waker;
+use futures::StreamExt;
+use ridl_loopback::Loopback;
+use ridl_rt::contract::{
+    CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
+};
+use ridl_rt::encoding::FlatBuffers;
+use ridl_rt::port::SignalWriter;
+use ridl_rt::sample::Duration;
+use ridl_rt_timed::{ConsumeExt, Update};
+use std::future::Future;
+use std::pin::pin;
+use std::task::{Context, Poll};
+
+const CAT: CatalogRef = CatalogRef {
+    name: "consumer-tokio-test",
+    hash: CatalogHash([7; 32]),
+};
+const NO: InterfaceNo = InterfaceNo(1);
+/// `signal a @[10ms]`, strict: the staleness bound is 20 ms.
+const A: Ordinal = Ordinal(1);
+/// `event e`
+const E: Ordinal = Ordinal(2);
+/// `signal b`, with no bound.
+const B: Ordinal = Ordinal(3);
+
+struct Disp;
+
+const STRICT: Timing = Timing {
+    mode: TimingMode::StrictPeriodic,
+    min: Some(Duration(10_000)),
+    max: Some(Duration(10_000)),
+};
+
+impl Interface for Disp {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Disp";
+    const MEMBERS: &'static [Member] = &[
+        Member {
+            ordinal: A,
+            kind: Kind::Signal,
+            name: "a",
+            timing: Some(STRICT),
+            payloads: &[],
+            streams: &[],
+        },
+        Member {
+            ordinal: E,
+            kind: Kind::Event,
+            name: "e",
+            timing: None,
+            payloads: &[],
+            streams: &[],
+        },
+        Member {
+            ordinal: B,
+            kind: Kind::Signal,
+            name: "b",
+            timing: None,
+            payloads: &[],
+            streams: &[],
+        },
+    ];
+}
+
+fn publish(port: &mut impl SignalWriter, ord: Ordinal, value: &[u8]) {
+    port.set(NO, ord, value).unwrap();
+    port.commit();
+}
+
+#[tokio::test(start_paused = true)]
+async fn stream_yields_samples_from_a_provider_task() {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    let provider = tokio::spawn(async move {
+        for n in 1..=3u8 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            publish(&mut producer, B, &[n]);
+        }
+    });
+    let mut seen = Vec::new();
+    while seen.len() < 3 {
+        match consumer.next().await.expect("the stream does not end") {
+            Update::Sample { ord, bytes, .. } => {
+                assert_eq!(ord, B);
+                seen.push(bytes[0]);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    provider.await.unwrap();
+    assert_eq!(seen.last(), Some(&3), "the stream ends on the latest value");
+}
+
+#[tokio::test(start_paused = true)]
+async fn stream_goes_stale_when_the_port_clock_passes_the_bound() {
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, A, &[1]);
+    assert!(matches!(
+        consumer.next().await,
+        Some(Update::Sample { ord: A, .. })
+    ));
+    // The loopback clock is virtual, so the stream sleeps in tokio time and
+    // decides from the port clock when it is polled again.
+    let waker = noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    {
+        let mut next = pin!(consumer.next());
+        assert!(next.as_mut().poll(&mut cx).is_pending());
+    }
+    lb.advance(Duration(20_001));
+    let mut next = pin!(consumer.next());
+    assert!(matches!(
+        next.as_mut().poll(&mut cx),
+        Poll::Ready(Some(Update::Stale { ord: A }))
+    ));
+}
