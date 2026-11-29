@@ -762,12 +762,13 @@ of threads.
   checks freshness, and the generated TS client is consumer-only. A TS producer
   publishes only through the WebSocket provider (`provide`), which reaches a
   Rust runtime through the server's `Providing<P>`. `Timed` cannot be used as
-  the `P` of `Providing`: `Providing<P>` requires `P: Attached + Encoded + Clock
-  - SignalWriter + EventSink +
-    Handler`, and`Timed`implements only`Attached`,`Encoded`,`SignalWriter`and`EventSink`, for one interface, while`Providing`serves a whole catalog. So a TypeScript provider's data is
-  untimed:`Providing`discards the remote stamp, and the node stamps the
-  commit. Timing for it, if needed, would be a TypeScript wrapper over`Provision`
-    (driftsys/ridl#1490).
+  the `P` of `Providing`. `Providing<P>` requires `P` to implement `Attached`,
+  `Encoded`, `Clock`, `SignalWriter`, `EventSink` and `Handler`; `Timed`
+  implements only `Attached`, `Encoded`, `SignalWriter` and `EventSink`, for one
+  interface, while `Providing` serves a whole catalog. So a TypeScript
+  provider's data is untimed: `Providing` discards the remote stamp, and the
+  node stamps the commit. Timing for it, if needed, would be a TypeScript
+  wrapper over `Provision` (driftsys/ridl#1490).
 - One wrapper over several interfaces (`timed::<(A, B)>()`) with one `commit`.
 - A thread-free mode (`next_deadline` and `run_due`) for a producer's own loop
   or a target with no operating system.
