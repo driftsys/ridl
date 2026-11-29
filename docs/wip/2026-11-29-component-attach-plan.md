@@ -52,6 +52,11 @@ confirms them when reviewing this plan.
    `ridl-rt` (with a hand-written component), in `ridl-loopback`, and by the
    cabin example.
 
+The owner confirmed on 2026-11-29 two points of the design that had been
+defaults: `--emit rust` embeds the catalog descriptor bytes in the generated
+crate, and a component that cannot be attached from Rust draws a lint at `warn`,
+not an error.
+
 ## Global Constraints
 
 - No name of a private project, runtime or consumer in any file. Use "a runtime
@@ -448,7 +453,22 @@ confirms them when reviewing this plan.
 - [ ] **Step 9: Update** `docs/book/generated-code.md` and
       `docs/design/deployment-descriptor.md` to describe the marker type and the
       table as built.
-- [ ] **Step 10: Commit**
+- [ ] **Step 10: Explain the lint where a user looks for it.** A missing table
+      is otherwise hard to explain, so write the same three facts in three
+      places: what the lint means (the component has no attach table and no
+      binds in the Rust crate), why (one of its interfaces has no generated Rust
+      type, and which kinds of interface have none), and what to do (give the
+      interface a generated type, or set the lint to `allow` for a component
+      nothing attaches from Rust, or to `deny` to make it an error).
+  - `docs/book/lints.md`: the table row, and a paragraph in the section that
+    describes the lints `ridl build` raises.
+  - `docs/book/generated-code.md`: a paragraph "When a component has no attach
+    table", beside the description of the marker type, that names the lint.
+  - The `ridl-authoring` skill under `skills/`: one note where the skill covers
+    rsdl components. Read ADR-0035 and `docs/design/authoring-skill.md` first
+    and follow the skill's gates; if they require an eval change for a new note,
+    make it in this task.
+- [ ] **Step 11: Commit**
       `feat(ridl-backend-rust): emit an attach table per component`.
 
 Open pull request 1 after task 4's review.
