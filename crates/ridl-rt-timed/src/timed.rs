@@ -13,7 +13,9 @@ use ridl_rt::trace::TraceContext;
 use crate::core::{Admit, Core, DeferredError, DrainReport, Staged, Write};
 use crate::error::TimedError;
 use crate::options::TimingOptions;
-use crate::plan::{build_plan, Micros};
+use crate::plan::build_plan;
+#[cfg(test)]
+use crate::plan::Micros;
 use crate::shared::{lock, EventOps, Shared, SignalOps};
 #[cfg(feature = "tokio")]
 use crate::spawn::TaskTimer;
@@ -140,11 +142,10 @@ impl<I, W> Timed<I, W> {
         lock(&self.shared.state).core.report().clone()
     }
 
-    /// Sets the monotonic clock of the wrapper to `micros` microseconds after
-    /// its creation. It exists for the tests of this crate.
-    #[doc(hidden)]
-    pub fn __set_now(&self, micros: u64) {
-        self.shared.set_now(Micros(micros));
+    /// Sets the monotonic clock of the wrapper to `now`.
+    #[cfg(test)]
+    pub(crate) fn set_now(&self, now: Micros) {
+        self.shared.set_now(now);
     }
 }
 

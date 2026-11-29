@@ -1,11 +1,12 @@
 //! The blocking timer and the thread shortcut, in real time with short bounds.
 
-#![cfg(feature = "std")]
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration as Wall, Instant};
+use std::{vec, vec::Vec};
 
+use crate::plan::Micros;
+use crate::{TimedExt, TimedPairExt, TimingOptions};
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
@@ -15,7 +16,6 @@ use ridl_rt::port::{
     Attached, Encoded, EventSink, RaiseError, SignalReader, SignalWriter, WriteError,
 };
 use ridl_rt::sample::{Duration, Provenance};
-use ridl_rt_timed::{TimedExt, TimedPairExt, TimingOptions};
 
 const CAT: CatalogRef = CatalogRef {
     name: "blocking-test",
@@ -243,16 +243,16 @@ fn port_clock_step_forward_does_not_detach_or_stall() {
 fn stopped_timer_sends_nothing_and_reports_nothing() {
     let lb = Loopback::new(CAT);
     let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
-    port.__set_now(0);
+    port.set_now(Micros(0));
     port.set(NO, A, &[1]).unwrap();
     port.commit();
     port.set(NO, A, &[2]).unwrap();
     port.commit(); // held until 20 ms
                    // The timer never started and a deadline is 1 s overdue: guard 3 trips.
-    port.__set_now(1_100_000);
+    port.set_now(Micros(1_100_000));
     assert_eq!(port.set(NO, A, &[3]), Err(WriteError::Detached));
     drop(port);
     let report = timer.run_blocking();
     assert_eq!(read(&lb).0, Some(vec![1]), "a stopped timer sends nothing");
-    assert_eq!(report, ridl_rt_timed::DrainReport::default());
+    assert_eq!(report, crate::DrainReport::default());
 }

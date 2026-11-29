@@ -55,6 +55,7 @@ impl<W> Timer<W> {
 
     /// One wake-up at the monotonic time `now`: sends every member whose
     /// deadline has come, then publishes the next deadline.
+    #[cfg(test)]
     pub(crate) fn step(&self, now: Micros) {
         self.shared.mark_started();
         let mut state = lock(&self.shared.state);
@@ -154,23 +155,15 @@ impl<W> Timer<W> {
         }
     }
 
-    /// Runs one wake-up that a notification causes, at `micros` microseconds
-    /// after the creation of the wrapper: it sends only if a deadline has come.
-    /// It exists for the tests of this crate.
-    #[doc(hidden)]
-    pub fn __wake(&self, micros: u64) {
+    /// Runs one wake-up that a notification causes, at the monotonic time
+    /// `now`: it sends only if a deadline has come.
+    #[cfg(test)]
+    pub(crate) fn wake_at(&self, now: Micros) {
         self.shared.mark_started();
         let mut state = lock(&self.shared.state);
-        let wakers = Self::wake(&self.shared, &mut state, Micros(micros));
+        let wakers = Self::wake(&self.shared, &mut state, now);
         drop(state);
         wakers.into_iter().for_each(Waker::wake);
-    }
-
-    /// Runs one wake-up at `micros` microseconds after the creation of the
-    /// wrapper. It exists for the tests of this crate.
-    #[doc(hidden)]
-    pub fn __step(&self, micros: u64) {
-        self.step(Micros(micros));
     }
 }
 

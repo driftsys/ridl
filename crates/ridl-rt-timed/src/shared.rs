@@ -240,6 +240,7 @@ impl<W> Shared<W> {
     }
 
     /// Replaces the monotonic clock with a value that the caller sets.
+    #[cfg(test)]
     pub(crate) fn set_now(&self, now: Micros) {
         self.manual_now.store(now.0, Ordering::Release);
         self.manual.store(true, Ordering::Release);

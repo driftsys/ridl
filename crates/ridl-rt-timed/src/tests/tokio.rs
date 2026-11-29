@@ -3,12 +3,13 @@
 //! Tests that depend on timing run on a paused tokio clock, so the sleeps of
 //! the timer advance without waiting. The wrapper reads the same clock.
 
-#![cfg(feature = "tokio")]
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration as Wall;
+use std::{vec, vec::Vec};
 
+use crate::plan::Micros;
+use crate::{TimedExt, TimedPairExt, TimingOptions};
 use futures::{stream, StreamExt};
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
@@ -22,7 +23,6 @@ use ridl_rt::port::{
     SignalReader, SignalWriter, WriteError,
 };
 use ridl_rt::sample::{Duration, Provenance};
-use ridl_rt_timed::{TimedExt, TimedPairExt, TimingOptions};
 
 const CAT: CatalogRef = CatalogRef {
     name: "tokio-test",
@@ -142,7 +142,7 @@ async fn spawn_flow() {
     drop(port);
     let report = task.join().await.expect("the task does not panic");
     assert_eq!(read(&lb).0, Some(vec![2]), "the held value is delivered");
-    assert_eq!(report, ridl_rt_timed::DrainReport::default());
+    assert_eq!(report, crate::DrainReport::default());
 }
 
 /// Risk 3: a producer on a plain thread and the timer as a task share the
@@ -397,18 +397,18 @@ async fn event_sink_retries_an_inner_busy_after_the_delay() {
 async fn run_returns_at_once_when_stopped() {
     let lb = Loopback::new(CAT);
     let (mut port, timer) = lb.attach().timed::<Tm>().expect("a valid timing");
-    port.__set_now(0);
+    port.set_now(Micros(0));
     port.set(NO, A, &[1]).unwrap();
     port.commit();
     port.set(NO, A, &[2]).unwrap();
     port.commit(); // held until 20 ms
-    port.__set_now(1_100_000);
+    port.set_now(Micros(1_100_000));
     assert_eq!(port.set(NO, A, &[3]), Err(WriteError::Detached));
     let report = tokio::time::timeout(Wall::from_secs(1), timer.run())
         .await
         .expect("the timer returns at once");
     assert_eq!(read(&lb).0, Some(vec![1]), "a stopped timer sends nothing");
-    assert_eq!(report, ridl_rt_timed::DrainReport::default());
+    assert_eq!(report, crate::DrainReport::default());
     drop(port);
 }
 

@@ -34,6 +34,9 @@ mod timed;
 #[cfg(feature = "std")]
 mod timer;
 
+#[cfg(all(test, feature = "std"))]
+mod tests;
+
 pub use crate::core::{DeferredError, DrainReport};
 pub use error::TimedError;
 pub use options::TimingOptions;

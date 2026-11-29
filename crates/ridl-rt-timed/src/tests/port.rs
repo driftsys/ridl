@@ -1,12 +1,13 @@
 //! The timed port wrapper over the loopback runtime and over a scripted port.
 //!
-//! The tests set the clock of the wrapper by hand (`__set_now`) and drive the
-//! timer with `__step`, so no test depends on the time it takes to run.
-
-#![cfg(feature = "std")]
+//! The tests set the clock of the wrapper by hand (`set_now`) and drive the
+//! timer with `step`, so no test depends on the time it takes to run.
 
 use std::sync::{Arc, Mutex};
+use std::{vec, vec::Vec};
 
+use crate::plan::Micros;
+use crate::{DeferredError, Timed, TimedExt, Timer};
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
@@ -17,7 +18,6 @@ use ridl_rt::port::{
     Attached, Encoded, EventSink, EventSource, RaiseError, SignalReader, SignalWriter, WriteError,
 };
 use ridl_rt::sample::{Duration, Provenance};
-use ridl_rt_timed::{DeferredError, Timed, TimedExt, Timer};
 
 const CAT: CatalogRef = CatalogRef {
     name: "timed-test",
@@ -70,7 +70,7 @@ type Port = Timed<T, Loopback<FlatBuffers>>;
 
 fn wrap(lb: &Loopback<FlatBuffers>) -> (Port, Timer<Loopback<FlatBuffers>>) {
     let (port, timer) = lb.attach().timed::<T>().expect("a valid timing");
-    port.__set_now(0);
+    port.set_now(Micros(0));
     (port, timer)
 }
 
@@ -218,21 +218,21 @@ fn last_committed_wins_across_clones() {
     a.commit(); // leading edge: the window of `a` is 0..100 ms
 
     // Inside the window: clone `b` commits first, clone `a` last.
-    a.__set_now(10 * MS);
+    a.set_now(Micros(10 * MS));
     a.set(NO, A, &[2]).unwrap();
     b.set(NO, A, &[3]).unwrap();
     b.commit();
     a.commit();
-    timer.__step(100 * MS);
+    timer.step(Micros(100 * MS));
     assert_eq!(read(&lb, A), Some(vec![2]), "the last commit wins");
 
     // The reverse order in the next window: clone `b` commits last.
-    a.__set_now(110 * MS);
+    a.set_now(Micros(110 * MS));
     a.set(NO, A, &[4]).unwrap();
     b.set(NO, A, &[5]).unwrap();
     a.commit();
     b.commit();
-    timer.__step(200 * MS);
+    timer.step(Micros(200 * MS));
     assert_eq!(read(&lb, A), Some(vec![5]), "the last commit wins");
 }
 
@@ -253,14 +253,14 @@ fn signal_and_event_one_cycle() {
 
     // The next cycle, 10 ms later: the event is inside its window and waits;
     // the signal `b` is outside its window and goes at once.
-    port.__set_now(10 * MS);
+    port.set_now(Micros(10 * MS));
     port.set(NO, B, &[7]).unwrap();
     assert_eq!(port.raise(NO, E, &[8], None), Ok(()));
     port.commit();
     assert_eq!(read(&lb, B), Some(vec![7]), "not delayed by the event");
     assert!(source.next(&mut out).unwrap().is_none(), "the event waits");
 
-    timer.__step(50 * MS);
+    timer.step(Micros(50 * MS));
     let second = source.next(&mut out).unwrap().expect("the queued event");
     assert_eq!(&out[..second.len], &[8], "not delayed by the signal");
 }
@@ -269,7 +269,7 @@ fn signal_and_event_one_cycle() {
 fn one_inner_commit_per_cycle() {
     let (probe, log) = Probe::new(64, false);
     let (mut port, _timer) = probe.timed::<T>().unwrap();
-    port.__set_now(0);
+    port.set_now(Micros(0));
     port.set(NO, A, &[1]).unwrap();
     port.raise(NO, E, &[9], None).unwrap();
     port.commit();
@@ -284,15 +284,15 @@ fn split_commit_per_signal() {
     port.set(NO, A, &[1]).unwrap();
     port.commit();
 
-    port.__set_now(10 * MS);
+    port.set_now(Micros(10 * MS));
     port.set(NO, A, &[2]).unwrap();
     port.set(NO, B, &[3]).unwrap();
     port.commit();
     assert_eq!(read(&lb, B), Some(vec![3]), "`b` is outside its window");
     assert_eq!(read(&lb, A), Some(vec![1]), "`a` waits for its window end");
 
-    port.__set_now(100 * MS);
-    timer.__step(100 * MS);
+    port.set_now(Micros(100 * MS));
+    timer.step(Micros(100 * MS));
     assert_eq!(read(&lb, A), Some(vec![2]));
 }
 
@@ -316,7 +316,7 @@ fn send_error_not_returned_by_next_call() {
         Some(vec![1, 2]),
         "a refused send opens no window"
     );
-    timer.__step(0);
+    timer.step(Micros(0));
 
     assert_eq!(
         port.take_error(A),
@@ -332,12 +332,12 @@ fn refused_first_write_opens_no_window() {
     let (mut port, timer) = wrap(&lb);
     port.set(NO, A, &[0; 8]).unwrap();
     port.commit(); // refused at 0 ms
-    port.__set_now(10 * MS);
+    port.set_now(Micros(10 * MS));
     port.set(NO, A, &[5]).unwrap();
     port.commit();
     assert_eq!(read(&lb, A), Some(vec![5]), "visible at 10 ms, not 100 ms");
     // The refused value scheduled no refresh: nothing is sent at 500 ms.
-    timer.__step(500 * MS);
+    timer.step(Micros(500 * MS));
     assert_eq!(seq_of(&lb, A), 1);
 }
 
@@ -345,12 +345,12 @@ fn refused_first_write_opens_no_window() {
 fn immediate_raise_returns_inner_error() {
     let (probe, log) = Probe::new(64, true);
     let (mut port, timer) = probe.timed::<T>().unwrap();
-    port.__set_now(0);
+    port.set_now(Micros(0));
     assert_eq!(port.raise(NO, E, &[1], None), Err(RaiseError::Busy));
     // Nothing is queued and no window is open: the next raise reaches the
     // inner port at once.
     assert_eq!(port.raise(NO, E, &[2], None), Err(RaiseError::Busy));
-    timer.__step(1_000 * MS);
+    timer.step(Micros(1_000 * MS));
     assert_eq!(log.lock().unwrap().raises, 2, "nothing was queued");
     assert_eq!(
         port.take_error(E),
@@ -363,7 +363,7 @@ fn immediate_raise_returns_inner_error() {
 fn cap_cached_after_first_refusal() {
     let (probe, log) = Probe::new(4, false);
     let (mut port, _timer) = probe.timed::<T>().unwrap();
-    port.__set_now(0);
+    port.set_now(Micros(0));
     port.set(NO, A, &[0; 8]).unwrap(); // the wrapper cannot know the limit yet
     port.commit();
     assert_eq!(log.lock().unwrap().sets, 1);
@@ -412,11 +412,11 @@ fn never_started_timer_detaches_after_1s() {
     let (mut port, _timer) = wrap(&lb);
     port.set(NO, A, &[1]).unwrap();
     port.commit(); // the refresh of `a` falls due at 900 ms
-    port.__set_now(950 * MS);
+    port.set_now(Micros(950 * MS));
     assert_eq!(port.set(NO, A, &[2]), Ok(()), "created less than 1 s ago");
-    port.__set_now(1_100 * MS);
+    port.set_now(Micros(1_100 * MS));
     assert_eq!(port.set(NO, A, &[3]), Err(WriteError::Detached));
-    port.__set_now(1_101 * MS);
+    port.set_now(Micros(1_101 * MS));
     assert_eq!(port.touch(NO, A), Err(WriteError::Detached), "sticky");
 }
 
@@ -426,8 +426,8 @@ fn started_timer_is_not_detached_by_lateness() {
     let (mut port, timer) = wrap(&lb);
     port.set(NO, A, &[1]).unwrap();
     port.commit();
-    timer.__step(10 * MS); // the timer has started
-    port.__set_now(1_100 * MS);
+    timer.step(Micros(10 * MS)); // the timer has started
+    port.set_now(Micros(1_100 * MS));
     assert_eq!(port.set(NO, A, &[3]), Ok(()));
 }
 
@@ -437,16 +437,16 @@ fn notification_wake_sends_no_early_refresh() {
     let (mut port, timer) = wrap(&lb);
     port.set(NO, A, &[1]).unwrap();
     port.commit(); // the refresh of `a` falls due at 900 ms; early window 100 ms
-    port.__set_now(750 * MS);
+    port.set_now(Micros(750 * MS));
     port.set(NO, B, &[1]).unwrap();
     port.commit(); // `b` opens a window until 850 ms
-    port.__set_now(820 * MS);
+    port.set_now(Micros(820 * MS));
     port.set(NO, B, &[2]).unwrap();
     port.commit(); // held: deadline 850 ms
-    timer.__wake(820 * MS);
+    timer.wake_at(Micros(820 * MS));
     assert_eq!(seq_of(&lb, A), 1, "no deadline is due at 820 ms");
     assert_eq!(read(&lb, B), Some(vec![1]));
-    timer.__step(850 * MS);
+    timer.step(Micros(850 * MS));
     assert_eq!(read(&lb, B), Some(vec![2]));
     assert_eq!(
         seq_of(&lb, A),
