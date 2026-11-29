@@ -1,0 +1,27 @@
+[package]
+name = "ridl-rt-timed"
+version.workspace = true
+# Edition 2021 and rust-version 1.88 as literals, the same as `ridl-rt`.
+edition = "2021"
+rust-version = "1.88"
+license.workspace = true
+repository.workspace = true
+description = "A wrapper that enforces the timing contract of an interface's signals and events on the provider side."
+keywords = ["ridl", "runtime", "timing", "reactive"]
+categories = ["no-std"]
+
+# The core compiles with `no_std` and `alloc`. `std` links the standard library
+# and `tokio` adds the timer that runs on the tokio runtime.
+[features]
+default = ["std"]
+std = ["ridl-rt/std"]
+tokio = ["std"]
+
+[dependencies]
+ridl-rt.workspace = true
+tracing = { version = "0.1", default-features = false }
+
+# The freeze check denies the major-level lints that cargo-semver-checks only
+# warns about by default (`[workspace.metadata.cargo-semver-checks.lints]`).
+[package.metadata.cargo-semver-checks.lints]
+workspace = true

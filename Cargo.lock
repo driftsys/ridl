@@ -2291,6 +2291,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ridl-rt-timed"
+version = "0.23.0"
+dependencies = [
+ "ridl-rt",
+ "tracing",
+]
+
+[[package]]
 name = "ridl-sem"
 version = "0.23.0"
 dependencies = [
