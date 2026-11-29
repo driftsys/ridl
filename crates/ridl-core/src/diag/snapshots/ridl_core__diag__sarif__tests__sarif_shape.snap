@@ -1485,6 +1485,16 @@ expression: log
               }
             },
             {
+              "id": "RSDL-808",
+              "name": "component-not-attachable",
+              "shortDescription": {
+                "text": "a component uses an interface that has no generated Rust type, so the Rust crate has no attach table for the component"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
               "id": "RSDL-901",
               "shortDescription": {
                 "text": "a `PLATFORM` distribution holds a component whose `requires` resolves into an `APPLICATION` distribution"
@@ -1960,7 +1970,7 @@ expression: log
         },
         {
           "ruleId": "MANI-101",
-          "ruleIndex": 193,
+          "ruleIndex": 194,
           "level": "error",
           "message": {
             "text": "could not fetch `demo`"

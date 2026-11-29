@@ -1,24 +1,35 @@
 //! The `instances` module of a generated crate: one constant for the number of
-//! each instance of the system (rsdl reference §7).
+//! each instance of the system (rsdl reference §7), and, for each component
+//! that has an interface set, a marker type with its attach table.
 //!
 //! The module is one per crate, because the numbers belong to the root
 //! workspace's system and not to one package. `ridlc` calls
-//! [`generate_instances_module`] once with the lowered system and writes the
-//! result beside the crate root.
+//! [`generate_instances_module_with`] once with the lowered system and writes
+//! the result beside the crate root. [`generate_instances_module`] is the same
+//! module without the marker types.
 
 use std::collections::BTreeMap;
 
 use proc_macro2::{Literal, TokenStream};
 use quote::{format_ident, quote};
+use ridl_ir::codegen::{ComponentInterfaces, UsedInterface, component_interfaces, v1};
 use ridl_ir::v2;
 
-use crate::{GenerateError, Generated, ident, render};
+use crate::{Ctx, GenerateError, Generated, WireEncoding, descriptors, ident, render, type_path};
 
-/// A module of the tree: the constants it holds and the modules below it.
+/// A module of the tree: the constants and marker types it holds and the
+/// modules below it.
 #[derive(Default)]
 struct Node {
     children: BTreeMap<String, Node>,
     constants: BTreeMap<String, Constant>,
+    markers: BTreeMap<String, Marker>,
+}
+
+/// One marker type: the qualified name of its component and its items.
+struct Marker {
+    component: String,
+    items: TokenStream,
 }
 
 /// One constant: the lock key it comes from, its value, and whether the lock
@@ -40,6 +51,142 @@ struct Constant {
 /// system in which two instances map to one constant path, and names both lock
 /// keys.
 pub fn generate_instances_module(system: &v2::System) -> Result<Generated, GenerateError> {
+    let root = constants_tree(system)?;
+    render(items_of(&root, MODULE))
+}
+
+/// What the attach part of the `instances` module needs.
+pub struct AttachInputs<'a> {
+    /// Every package of the crate, to resolve an interface's Rust type. These
+    /// are the packages the per-package files are generated over.
+    pub packages: &'a [&'a v2::Package],
+    /// The descriptor bytes of each catalog, by catalog name.
+    pub catalogs: &'a BTreeMap<String, Vec<u8>>,
+    /// The encodings the crate's Rust backend emits a codec for. An interface
+    /// has a generated type only when the list names an encoding, because the
+    /// descriptors are emitted beside the codec.
+    pub encodings: &'a [WireEncoding],
+}
+
+/// A component that got no marker type, and the interface that caused it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unattachable {
+    /// The component's qualified name.
+    pub component: String,
+    /// The interface of the component that has no generated Rust type, as the
+    /// region map names it: the name relative to its catalog, or the owning
+    /// service's global name for an inline interface.
+    pub interface: String,
+}
+
+/// The `instances` module with its attach tables, and the components that got
+/// none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstancesModule {
+    /// The source of the module.
+    pub generated: Generated,
+    /// The components that got no marker type, in system order.
+    pub unattachable: Vec<Unattachable>,
+}
+
+/// [`generate_instances_module`], plus a marker type for each component.
+///
+/// A marker type is named by the component's name in Pascal case, in the
+/// module of the component, and implements `::ridl_rt::attach::Component`.
+/// Its table has one entry per catalog the component uses, with the bytes of
+/// the catalog descriptor and one entry per interface with the component's
+/// role on it. The bytes are one constant per catalog at the root of the
+/// module, named `__CATALOG_<NAME>`.
+///
+/// A component with no interface gets no marker type. A component that uses
+/// an interface with no generated Rust type gets none either, and is returned
+/// in [`InstancesModule::unattachable`] instead of refused: the backend skips
+/// an interface it cannot give a face, an inline service has no descriptor
+/// struct, and a build with no `encodings` emits no descriptor at all.
+///
+/// Refuses a catalog that has no entry in [`AttachInputs::catalogs`], two
+/// marker types with one path, and a marker type that has the name of an
+/// instance constant, and names both owners.
+pub fn generate_instances_module_with(
+    system: &v2::System,
+    attach: &AttachInputs<'_>,
+) -> Result<InstancesModule, GenerateError> {
+    let mut root = constants_tree(system)?;
+    let mut paths = TypedPaths::new(attach);
+    let mut unattachable = Vec::new();
+    let mut catalogs: BTreeMap<String, String> = BTreeMap::new();
+    for set in component_interfaces(system) {
+        if set.interfaces.is_empty() {
+            continue;
+        }
+        if let Some(interface) = set
+            .interfaces
+            .iter()
+            .find(|used| paths.path_of(&used.key).is_none())
+        {
+            unattachable.push(Unattachable {
+                component: set.component.clone(),
+                interface: interface.key.name.clone(),
+            });
+            continue;
+        }
+        let items = marker_items(&set, &mut paths, attach, &mut catalogs)?;
+        let qualified = &set.component;
+        let name = ridl_ir::name::pascal_case(qualified.rsplit('.').next().unwrap_or(qualified));
+        let mut node = &mut root;
+        for segment in qualified.split('.') {
+            node = node
+                .children
+                .entry(ridl_ir::name::snake_case(segment))
+                .or_default();
+        }
+        if let Some(constant) = node.constants.get(&name) {
+            return Err(GenerateError {
+                message: format!(
+                    "the component `{qualified}` gives a marker type `{name}` that has the name \
+                     of the constant of instance `{}` in the `instances` module",
+                    constant.key
+                ),
+            });
+        }
+        if let Some(existing) = node.markers.get(&name) {
+            return Err(GenerateError {
+                message: format!(
+                    "the components `{}` and `{qualified}` both map to the marker type `{name}` \
+                     of the `instances` module",
+                    existing.component
+                ),
+            });
+        }
+        node.markers.insert(
+            name,
+            Marker {
+                component: qualified.clone(),
+                items,
+            },
+        );
+    }
+    let mut items = items_of(&root, MODULE);
+    for (name, catalog) in &catalogs {
+        let constant = format_ident!("{name}");
+        let bytes = attach.catalogs[catalog]
+            .iter()
+            .map(|byte| Literal::u8_unsuffixed(*byte));
+        let doc = format!(" The bytes of the catalog descriptor of `{catalog}`.");
+        items.push(quote! {
+            #[doc = #doc]
+            #[doc(hidden)]
+            pub const #constant: &[u8] = &[#(#bytes),*];
+        });
+    }
+    Ok(InstancesModule {
+        generated: render(items)?,
+        unattachable,
+    })
+}
+
+/// The module tree of the instance constants of `system`.
+fn constants_tree(system: &v2::System) -> Result<Node, GenerateError> {
     let mut root = Node::default();
     for component in &system.components {
         let qualified = component.qualified_name();
@@ -70,7 +217,172 @@ pub fn generate_instances_module(system: &v2::System) -> Result<Generated, Gener
             );
         }
     }
-    render(items_of(&root, MODULE))
+    Ok(root)
+}
+
+/// The marker type and its `Component` impl for one component, every
+/// interface of which has a generated type. Records the constant name of each
+/// catalog it embeds in `catalogs`.
+fn marker_items(
+    set: &ComponentInterfaces,
+    paths: &mut TypedPaths<'_>,
+    attach: &AttachInputs<'_>,
+    catalogs: &mut BTreeMap<String, String>,
+) -> Result<TokenStream, GenerateError> {
+    // The interfaces of each catalog, in the order of the first appearance of
+    // the catalog.
+    let mut by_catalog: Vec<(&str, Vec<&UsedInterface>)> = Vec::new();
+    for used in &set.interfaces {
+        match by_catalog
+            .iter_mut()
+            .find(|(catalog, _)| *catalog == used.key.catalog)
+        {
+            Some((_, group)) => group.push(used),
+            None => by_catalog.push((&used.key.catalog, vec![used])),
+        }
+    }
+    let module = format_ident!("{MODULE}");
+    let mut uses = Vec::new();
+    for (catalog, group) in by_catalog {
+        if !attach.catalogs.contains_key(catalog) {
+            return Err(GenerateError {
+                message: format!(
+                    "the component `{}` uses catalog `{catalog}`, which has no descriptor bytes",
+                    set.component
+                ),
+            });
+        }
+        let constant = catalog_constant(catalog);
+        match catalogs.get(&constant) {
+            Some(owner) if owner != catalog => {
+                return Err(GenerateError {
+                    message: format!(
+                        "the catalogs `{owner}` and `{catalog}` both map to the constant \
+                         `{constant}` of the `instances` module"
+                    ),
+                });
+            }
+            _ => {
+                catalogs.insert(constant.clone(), catalog.to_string());
+            }
+        }
+        let constant = format_ident!("{constant}");
+        let first = paths.path_of(&group[0].key);
+        let entries = group.iter().map(|used| {
+            let path = paths.path_of(&used.key);
+            let role = match (used.provided, used.required) {
+                (true, true) => format_ident!("Both"),
+                (true, false) => format_ident!("Provided"),
+                (false, _) => format_ident!("Required"),
+            };
+            quote! {
+                ::ridl_rt::attach::InterfaceUse::of::<#path>(::ridl_rt::attach::Role::#role)
+            }
+        });
+        uses.push(quote! {
+            ::ridl_rt::attach::CatalogUse::new(
+                <#first as ::ridl_rt::contract::Interface>::CATALOG,
+                crate::#module::#constant,
+                &[#(#entries),*],
+            )
+        });
+    }
+    let qualified = &set.component;
+    let last = qualified.rsplit('.').next().unwrap_or(qualified);
+    let name = ident(&ridl_ir::name::pascal_case(last));
+    let doc = format!(" The component `{qualified}`.");
+    Ok(quote! {
+        #[doc = #doc]
+        pub struct #name;
+        impl ::ridl_rt::attach::Component for #name {
+            const CATALOGS: &'static [::ridl_rt::attach::CatalogUse] = &[#(#uses),*];
+        }
+    })
+}
+
+/// The name of the constant that holds the descriptor bytes of `catalog`.
+fn catalog_constant(catalog: &str) -> String {
+    let name: String = catalog
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("__CATALOG_{name}")
+}
+
+/// The Rust path of the generated type of each interface, resolved against the
+/// packages of the crate and cached by package.
+struct TypedPaths<'a> {
+    attach: &'a AttachInputs<'a>,
+    /// Per package name, the path of each declared interface that the
+    /// pipeline gives a descriptor, by declared name.
+    cache: BTreeMap<String, BTreeMap<String, TokenStream>>,
+}
+
+impl<'a> TypedPaths<'a> {
+    fn new(attach: &'a AttachInputs<'a>) -> Self {
+        Self {
+            attach,
+            cache: BTreeMap::new(),
+        }
+    }
+
+    /// The path of the type that implements `::ridl_rt::contract::Interface`
+    /// for `key`, or `None` when the pipeline emits none: the inline shape of
+    /// a service, an interface whose descriptors the pipeline skipped, and
+    /// every interface of a build with no encoding.
+    fn path_of(&mut self, key: &v1::InterfaceKey) -> Option<TokenStream> {
+        if key.inline {
+            return None;
+        }
+        let attach = self.attach;
+        let (package, shape) = v2::members_of_unit(&key.catalog, attach.packages)
+            .flat_map(|package| package.shapes().map(move |shape| (package, shape)))
+            .find(|(package, shape)| {
+                !shape.is_inline() && package.catalog_name(shape) == key.name
+            })?;
+        let typed = self
+            .cache
+            .entry(package.name.clone())
+            .or_insert_with(|| typed_interfaces(package, attach));
+        typed.get(shape.name).cloned()
+    }
+}
+
+/// The path of each interface of `package` that the pipeline emits a
+/// descriptor for, by declared name. The descriptors are built as
+/// `generate_pipeline` builds them, so an interface it skips is absent.
+fn typed_interfaces(
+    package: &v2::Package,
+    attach: &AttachInputs<'_>,
+) -> BTreeMap<String, TokenStream> {
+    let mut typed = BTreeMap::new();
+    if attach.encodings.is_empty() {
+        return typed;
+    }
+    let model = ridl_ir::codegen::lower(package, attach.packages);
+    let mut ctx = Ctx::over(&model);
+    ctx.encodings = attach.encodings.to_vec();
+    if descriptors::catalog_hash(&ctx).is_err() {
+        return typed;
+    }
+    for interface in &model.interfaces {
+        let Some(name) = descriptors::declared_name(interface) else {
+            continue;
+        };
+        if descriptors::one_interface_items(&ctx, interface).is_ok() {
+            typed.insert(
+                name.to_string(),
+                type_path(&format!("{}.{name}", package.name)),
+            );
+        }
+    }
+    typed
 }
 
 /// The name `ridlc` mounts the generated module under.
@@ -98,6 +410,9 @@ fn items_of(node: &Node, parent: &str) -> Vec<TokenStream> {
             pub const #name: i32 = #number;
         });
     }
+    for marker in node.markers.values() {
+        items.push(marker.items.clone());
+    }
     for (segment, child) in &node.children {
         let module = ident(segment);
         let inner = items_of(child, segment);
@@ -118,6 +433,7 @@ fn items_of(node: &Node, parent: &str) -> Vec<TokenStream> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::generate_pipeline;
 
     /// One component: its package, its name and its `(instance, number,
     /// provisional)` entries.
@@ -210,6 +526,322 @@ mod tests {
         assert!(source.contains("pub mod r#match {"), "{source}");
         assert!(source.contains("pub mod self_ {"), "{source}");
         syn::parse_file(&source).expect("the module parses as Rust");
+    }
+
+    // The attach part: one marker type per component.
+
+    /// The package every attach test uses: two declared interfaces, a service
+    /// that lists both, an inline service, and an interface the descriptors
+    /// refuse (its parameter is an unbounded string).
+    const ATTACH_SOURCE: &str = "package veh.cabin\n\
+        type Level : integer [0..100]\n\
+        interface Cabin {\n  signal level: Level @10ms\n}\n\
+        interface Horn {\n  signal active: Level @10ms\n}\n\
+        interface Pump {\n  command push(text: string) @[..50ms]\n}\n\
+        service Control: Cabin, Horn\n\
+        service Solo {\n  signal flow: Level @10ms\n}\n";
+
+    const FLATBUFFERS: &[crate::WireEncoding] = &[crate::WireEncoding::FlatBuffers];
+
+    /// `source` with no whitespace and no trailing comma before `>`, which the
+    /// formatter inserts when it breaks a turbofish across lines.
+    fn flat(source: &str) -> String {
+        source
+            .split_whitespace()
+            .collect::<String>()
+            .replace(",>", ">")
+    }
+
+    fn attach_package() -> v2::Package {
+        ridlc::compile("veh.cabin.ridl", ATTACH_SOURCE).package
+    }
+
+    fn entry(name: &str, number: u32, inline: bool, service: &str) -> v2::RegionInterface {
+        v2::RegionInterface {
+            name: name.to_string(),
+            number,
+            inline,
+            service: service.to_string(),
+            ..Default::default()
+        }
+    }
+
+    fn cabin_region() -> v2::Region {
+        v2::Region {
+            catalog: "veh.cabin".to_string(),
+            interfaces: vec![
+                entry("Cabin", 1, false, "veh.cabin.Control"),
+                entry("Horn", 2, false, "veh.cabin.Control"),
+                entry("Pump", 3, false, "veh.cabin.Pumping"),
+                entry("veh.cabin.Solo", 4, true, "veh.cabin.Solo"),
+            ],
+            ..Default::default()
+        }
+    }
+
+    fn requires(name: &str, inline: bool) -> v2::Require {
+        v2::Require {
+            interface: Some(v2::InterfaceRef {
+                catalog: "veh.cabin".to_string(),
+                name: name.to_string(),
+                inline,
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn component(
+        package: &str,
+        name: &str,
+        offers: &[&str],
+        requires: Vec<v2::Require>,
+    ) -> v2::Component {
+        v2::Component {
+            package: package.to_string(),
+            name: name.to_string(),
+            offers: offers
+                .iter()
+                .map(|service| v2::Offer {
+                    service: service.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            requires,
+            ..Default::default()
+        }
+    }
+
+    fn attach_system(components: Vec<v2::Component>) -> v2::System {
+        v2::System {
+            regions: vec![cabin_region()],
+            components,
+            ..Default::default()
+        }
+    }
+
+    fn cabin_catalogs() -> BTreeMap<String, Vec<u8>> {
+        BTreeMap::from([("veh.cabin".to_string(), vec![1, 2, 3])])
+    }
+
+    /// The attach part of `system` over the cabin package, FlatBuffers only.
+    fn attached(
+        system: &v2::System,
+        catalogs: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<InstancesModule, GenerateError> {
+        let package = attach_package();
+        let packages = [&package];
+        generate_instances_module_with(
+            system,
+            &AttachInputs {
+                packages: &packages,
+                catalogs,
+                encodings: FLATBUFFERS,
+            },
+        )
+    }
+
+    #[test]
+    fn a_component_gets_a_marker_type_with_its_table() {
+        let system = attach_system(vec![
+            component("veh.cabin", "Climate", &["veh.cabin.Control"], vec![]),
+            component(
+                "veh.cabin",
+                "Panel",
+                &[],
+                vec![requires("Cabin", false), requires("Horn", false)],
+            ),
+        ]);
+        let module = attached(&system, &cabin_catalogs()).unwrap();
+        let source = module.generated.rust_source;
+        assert!(module.unattachable.is_empty());
+        assert!(source.contains("pub struct Panel;"), "{source}");
+        assert!(source.contains("pub struct Climate;"), "{source}");
+        assert!(
+            source.contains("impl ::ridl_rt::attach::Component for Panel"),
+            "{source}"
+        );
+        assert_eq!(source.matches("CatalogUse::new(").count(), 2, "{source}");
+        assert_eq!(source.matches("Role::Required").count(), 2, "{source}");
+        assert_eq!(source.matches("Role::Provided").count(), 2, "{source}");
+        assert!(
+            flat(&source).contains(
+                "InterfaceUse::of::<crate::veh::cabin::Cabin>(::ridl_rt::attach::Role::Required)"
+            ),
+            "{source}"
+        );
+        assert!(
+            source
+                .contains("<crate::veh::cabin::Cabin as ::ridl_rt::contract::Interface>::CATALOG"),
+            "{source}"
+        );
+        assert!(
+            source.contains("crate::instances::__CATALOG_VEH_CABIN"),
+            "{source}"
+        );
+        syn::parse_file(&source).expect("the module parses as Rust");
+    }
+
+    #[test]
+    fn an_offered_and_required_interface_has_the_role_both() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Relay",
+            &["veh.cabin.Control"],
+            vec![requires("Cabin", false)],
+        )]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        assert_eq!(source.matches("Role::Both").count(), 1, "{source}");
+        assert_eq!(source.matches("Role::Provided").count(), 1, "{source}");
+        assert_eq!(source.matches("Role::Required").count(), 0, "{source}");
+        assert!(
+            flat(&source).contains(
+                "InterfaceUse::of::<crate::veh::cabin::Cabin>(::ridl_rt::attach::Role::Both)"
+            ),
+            "{source}"
+        );
+    }
+
+    /// The backend gives an inline service no descriptor struct, so an
+    /// interface of one has no generated type to name in the table.
+    #[test]
+    fn an_inline_interface_has_no_generated_type_and_is_reported() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Panel",
+            &[],
+            vec![requires("veh.cabin.Solo", true)],
+        )]);
+        let module = attached(&system, &cabin_catalogs()).unwrap();
+        assert!(!module.generated.rust_source.contains("pub struct"));
+        assert_eq!(module.unattachable.len(), 1);
+        assert_eq!(module.unattachable[0].component, "veh.cabin.Panel");
+        assert_eq!(module.unattachable[0].interface, "veh.cabin.Solo");
+    }
+
+    #[test]
+    fn a_component_without_interfaces_has_no_marker_type() {
+        let system = attach_system(vec![component("veh.cabin", "Idle", &[], vec![])]);
+        let module = attached(&system, &BTreeMap::new()).unwrap();
+        assert!(!module.generated.rust_source.contains("pub struct"));
+        assert!(module.unattachable.is_empty());
+    }
+
+    #[test]
+    fn a_component_with_an_untyped_interface_is_reported_and_skipped() {
+        // The backend skips `Pump`: the pipeline leaves the marker note and
+        // no descriptor, which is what the table must not name.
+        let package = attach_package();
+        let pipeline = generate_pipeline(&package, FLATBUFFERS, false, &[])
+            .unwrap()
+            .rust_source;
+        assert!(pipeline.contains("__RIDL_NO_FACE_Pump"), "{pipeline}");
+        assert!(
+            pipeline.contains("impl ::ridl_rt::contract::Interface for Cabin"),
+            "{pipeline}"
+        );
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Panel",
+            &[],
+            vec![requires("Cabin", false), requires("Pump", false)],
+        )]);
+        let module = attached(&system, &cabin_catalogs()).unwrap();
+        assert!(!module.generated.rust_source.contains("pub struct"));
+        assert_eq!(module.unattachable.len(), 1);
+        assert_eq!(module.unattachable[0].component, "veh.cabin.Panel");
+        assert_eq!(module.unattachable[0].interface, "Pump");
+    }
+
+    #[test]
+    fn a_build_without_encodings_has_no_generated_interface_type() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Panel",
+            &[],
+            vec![requires("Cabin", false)],
+        )]);
+        let package = attach_package();
+        let packages = [&package];
+        let module = generate_instances_module_with(
+            &system,
+            &AttachInputs {
+                packages: &packages,
+                catalogs: &cabin_catalogs(),
+                encodings: &[],
+            },
+        )
+        .unwrap();
+        assert!(!module.generated.rust_source.contains("pub struct"));
+        assert_eq!(module.unattachable.len(), 1);
+    }
+
+    #[test]
+    fn a_catalog_without_descriptor_bytes_is_refused() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Panel",
+            &[],
+            vec![requires("Cabin", false)],
+        )]);
+        let error = attached(&system, &BTreeMap::new()).err().unwrap();
+        assert!(error.message.contains("veh.cabin"), "{}", error.message);
+    }
+
+    #[test]
+    fn the_descriptor_bytes_are_embedded_once_per_catalog() {
+        let system = attach_system(vec![
+            component("veh.cabin", "Climate", &["veh.cabin.Control"], vec![]),
+            component("veh.cabin", "Panel", &[], vec![requires("Cabin", false)]),
+        ]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        assert_eq!(
+            source.matches("pub const __CATALOG_VEH_CABIN").count(),
+            1,
+            "{source}"
+        );
+        assert!(source.contains("#[doc(hidden)]"), "{source}");
+        assert!(
+            flat(&source).contains("__CATALOG_VEH_CABIN:&[u8]=&[1,2,3]"),
+            "{source}"
+        );
+    }
+
+    #[test]
+    fn two_markers_with_one_path_are_refused() {
+        let system = attach_system(vec![
+            component("veh.cabin", "LaneKeep", &[], vec![requires("Cabin", false)]),
+            component(
+                "veh.cabin",
+                "lane_keep",
+                &[],
+                vec![requires("Cabin", false)],
+            ),
+        ]);
+        let error = attached(&system, &cabin_catalogs()).err().unwrap();
+        assert!(
+            error.message.contains("veh.cabin.LaneKeep")
+                && error.message.contains("veh.cabin.lane_keep"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn the_table_free_module_is_unchanged() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Panel",
+            &[],
+            vec![requires("Cabin", false)],
+        )]);
+        let source = generate_instances_module(&system).unwrap().rust_source;
+        assert!(!source.contains("attach"), "{source}");
     }
 
     #[test]

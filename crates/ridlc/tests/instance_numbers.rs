@@ -451,3 +451,59 @@ fn an_exhausted_number_range_stops_the_build_with_rsdl_315() {
     );
     assert_eq!(std::fs::read_dir(out.path()).unwrap().count(), 0);
 }
+
+/// The bytes of the constant `name` in the generated source `source`, which is
+/// written as `pub const <name>: &[u8] = &[1, 2, 3];`.
+fn embedded_bytes(source: &str, name: &str) -> Vec<u8> {
+    let at = source
+        .find(&format!("pub const {name}: &[u8] = &["))
+        .unwrap_or_else(|| panic!("the source has no constant `{name}`:\n{source}"));
+    let list = &source[at..];
+    let list = &list[list.find("= &[").unwrap() + 4..];
+    let list = &list[..list.find("];").unwrap()];
+    list.split(',')
+        .map(str::trim)
+        .filter(|byte| !byte.is_empty())
+        .map(|byte| byte.parse().expect("a byte literal"))
+        .collect()
+}
+
+/// The `cabin` example is the one entry of this file that gives its
+/// components generated interface types, because it names `encodings` and
+/// declares its interfaces by name.
+fn cabin_entry() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/cabin")
+}
+
+#[test]
+fn the_rust_crate_embeds_the_catalog_descriptor() {
+    let with_catalog = tempfile::tempdir().unwrap();
+    let output = build(&cabin_entry(), with_catalog.path(), "rust,catalog");
+    assert!(output.status.success(), "{}", printed(&output));
+    let written = std::fs::read(with_catalog.path().join("veh.cabin.catalog.binfb"))
+        .expect("the catalog descriptor is written");
+    let instances =
+        std::fs::read_to_string(with_catalog.path().join("__ridl_instances.rs")).unwrap();
+    let embedded = embedded_bytes(&instances, "__CATALOG_VEH_CABIN");
+    assert_eq!(embedded, written);
+
+    // The hash the descriptor carries is the hash of the region of the system.
+    let mut db = RidlDatabase::default();
+    let compiled = ridlc::compile_workspace(&mut db, &cabin_entry()).expect("the entry loads");
+    let system = compiled.system.expect("the entry lowers a system");
+    let region = system
+        .regions
+        .iter()
+        .find(|region| region.catalog == "veh.cabin")
+        .expect("the system has the region");
+    let descriptor = ridl_descriptor::verify(&embedded).expect("the embedded bytes verify");
+    assert_eq!(descriptor.hash().unwrap(), region.hash.as_slice());
+
+    // The same bytes are embedded when the catalog is not written.
+    let rust_only = tempfile::tempdir().unwrap();
+    let output = build(&cabin_entry(), rust_only.path(), "rust");
+    assert!(output.status.success(), "{}", printed(&output));
+    assert!(!rust_only.path().join("veh.cabin.catalog.binfb").exists());
+    let instances = std::fs::read_to_string(rust_only.path().join("__ridl_instances.rs")).unwrap();
+    assert_eq!(embedded_bytes(&instances, "__CATALOG_VEH_CABIN"), written);
+}

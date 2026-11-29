@@ -165,7 +165,10 @@ backend's `encodings` against the links raises RSDL-807
 (`link-encoding-not-emitted`), so a directive that names it is used or unused
 only in such a build, where a link of any declared deployment counts; a build
 that selects no deployment or compares no backend, and every other entry point,
-does not run that check. The other entry points do not run those checks.
+does not run that check. The other entry points do not run those checks. A build
+that emits Rust for a workspace with a system raises RSDL-808
+(`component-not-attachable`) after it has reported the directives, so a
+directive that names it is never reported as unused.
 
 Two lints report the mistakes of directives. Both are `info` by default, and
 `[lints]` sets their level:
@@ -202,53 +205,54 @@ MANI-010 is itself a lint, so the table can set its level.
 
 ## The lints
 
-| Lint                           | Code     | Default | Summary                                                                                                    |
-| ------------------------------ | -------- | ------- | ---------------------------------------------------------------------------------------------------------- |
-| `unused-import`                | TYPL-007 | warn    | unused import                                                                                              |
-| `unneeded-import-alias`        | TYPL-008 | warn    | import alias without an actual collision                                                                   |
-| `unbounded-integer`            | TYPL-101 | warn    | `integer` without a range constraint                                                                       |
-| `unbounded-float`              | TYPL-102 | warn    | `float` without both a range and a `step`                                                                  |
-| `unbounded-length`             | TYPL-103 | warn    | `string`/`bytes` without explicit bounds                                                                   |
-| `no-init-value`                | TYPL-115 | info    | type has no derivable init value and no declared `= value`                                                 |
-| `bound-above-transfer`         | TYPL-116 | warn    | `string`/`bytes` bound above what the largest payload of any kind can carry                                |
-| `duplicate-reserved`           | TYPL-211 | warn    | duplicate `reserved` entry                                                                                 |
-| `inconsistent-unit`            | TYPL-222 | info    | one field name used with different units                                                                   |
-| `duplicate-shape`              | TYPL-224 | info    | duplicate declaration shape                                                                                |
-| `broken-doc-link`              | TYPL-401 | warn    | doc link or `@see` target that does not resolve                                                            |
-| `detached-doc-comment`         | TYPL-404 | warn    | blank line between a doc comment and its carrier                                                           |
-| `deprecated-without-reason`    | TYPL-405 | warn    | `@deprecated` doc tag without a reason string                                                              |
-| `missing-docs`                 | TYPL-406 | warn    | item without a doc comment                                                                                 |
-| `misplaced-doc-comment`        | TYPL-407 | warn    | doc comment in a position that is not a carrier                                                            |
-| `unknown-doc-tag`              | TYPL-408 | warn    | doc tag other than `@see`, `@since`, `@deprecated` and `@labels`                                           |
-| `malformed-doc-tag`            | TYPL-409 | warn    | `@see` or `@since` with a missing or malformed value                                                       |
-| `doc-comment-style`            | TYPL-410 | allow   | doc comment written as `/** */`                                                                            |
-| `unused-lint-directive`        | TYPL-411 | info    | lint directive allows a lint that no diagnostic in its scope raises                                        |
-| `malformed-lint-directive`     | TYPL-412 | info    | malformed lint directive                                                                                   |
-| `open-enum-without-values`     | TYPL-413 | warn    | open enum or enum set declares no value or bit                                                             |
-| `missing-timing`               | RIDL-100 | warn    | `signal` or `event` without a timing annotation                                                            |
-| `degenerate-timing-range`      | RIDL-108 | warn    | degenerate timing range `@[X..X]`                                                                          |
-| `missing-response-bound`       | RIDL-112 | warn    | `command` or `query` takes the default response bound                                                      |
-| `podbuf-padding-order`         | RIDL-156 | info    | struct field order wastes podbuf padding                                                                   |
-| `error-typed-parameter`        | RIDL-304 | warn    | `error`-typed or result-union parameter on a `command` or `query`                                          |
-| `ensure-without-result`        | RIDL-305 | warn    | `ensure` clause that never references `result`                                                             |
-| `contract-error-name-in-enum`  | RIDL-307 | warn    | contract-error category name declared in an `error` enum                                                   |
-| `named-result-union-in-query`  | RIDL-308 | warn    | named result union in query return position                                                                |
-| `query-named-like-mutation`    | RIDL-404 | warn    | query named like a mutation                                                                                |
-| `shared-error-type`            | RIDL-405 | info    | one `error` type shared across unrelated failure domains                                                   |
-| `redeclared-envelope-metadata` | RIDL-406 | info    | payload struct re-declares envelope metadata                                                               |
-| `ordinal-changed`              | RIDL-407 | warn    | interaction, struct field, or union arm ordinal changed against the published baseline                     |
-| `low-cohesion-interface`       | RIDL-414 | info    | interface members form disconnected type-sharing groups                                                    |
-| `lock-in-subdirectory`         | RIDL-416 | warn    | `interfaces.lock` in a subdirectory of a unit is not read                                                  |
-| `unsupported-source-file`      | RIDL-417 | warn    | `.rxdl` or `.rmdl` file is not compiled: its profile is not supported                                      |
-| `redundant-provider-set`       | RSDL-409 | warn    | a `requires` resolves to a redundant provider set                                                          |
-| `unclaimed-backend-key`        | RSDL-804 | warn    | a backend key whose namespace no configured backend claims                                                 |
-| `depth-below-bound`            | RSDL-805 | warn    | a declared `depth` is below `ceil(max / min)` for an event a covered link consumes                         |
-| `depth-underivable`            | RSDL-806 | warn    | an event whose contract bound is not derivable is consumed by a link with no declared `depth`              |
-| `link-encoding-not-emitted`    | RSDL-807 | warn    | a link of the selected deployment carries an encoding the emitted backend's `encodings` list does not name |
-| `unknown-manifest-key`         | MANI-005 | warn    | unknown manifest key                                                                                       |
-| `unknown-lint`                 | MANI-010 | warn    | `[lints]` entry names no lint, or its value is not a level                                                 |
-| `vendor-source-not-loaded`     | MANI-018 | warn    | a source file under the root's `vendor/` is not loaded                                                     |
-| `member-ridl-version`          | MANI-027 | warn    | `ridl-version` in a member manifest is ignored                                                             |
+| Lint                           | Code     | Default | Summary                                                                                                                |
+| ------------------------------ | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `unused-import`                | TYPL-007 | warn    | unused import                                                                                                          |
+| `unneeded-import-alias`        | TYPL-008 | warn    | import alias without an actual collision                                                                               |
+| `unbounded-integer`            | TYPL-101 | warn    | `integer` without a range constraint                                                                                   |
+| `unbounded-float`              | TYPL-102 | warn    | `float` without both a range and a `step`                                                                              |
+| `unbounded-length`             | TYPL-103 | warn    | `string`/`bytes` without explicit bounds                                                                               |
+| `no-init-value`                | TYPL-115 | info    | type has no derivable init value and no declared `= value`                                                             |
+| `bound-above-transfer`         | TYPL-116 | warn    | `string`/`bytes` bound above what the largest payload of any kind can carry                                            |
+| `duplicate-reserved`           | TYPL-211 | warn    | duplicate `reserved` entry                                                                                             |
+| `inconsistent-unit`            | TYPL-222 | info    | one field name used with different units                                                                               |
+| `duplicate-shape`              | TYPL-224 | info    | duplicate declaration shape                                                                                            |
+| `broken-doc-link`              | TYPL-401 | warn    | doc link or `@see` target that does not resolve                                                                        |
+| `detached-doc-comment`         | TYPL-404 | warn    | blank line between a doc comment and its carrier                                                                       |
+| `deprecated-without-reason`    | TYPL-405 | warn    | `@deprecated` doc tag without a reason string                                                                          |
+| `missing-docs`                 | TYPL-406 | warn    | item without a doc comment                                                                                             |
+| `misplaced-doc-comment`        | TYPL-407 | warn    | doc comment in a position that is not a carrier                                                                        |
+| `unknown-doc-tag`              | TYPL-408 | warn    | doc tag other than `@see`, `@since`, `@deprecated` and `@labels`                                                       |
+| `malformed-doc-tag`            | TYPL-409 | warn    | `@see` or `@since` with a missing or malformed value                                                                   |
+| `doc-comment-style`            | TYPL-410 | allow   | doc comment written as `/** */`                                                                                        |
+| `unused-lint-directive`        | TYPL-411 | info    | lint directive allows a lint that no diagnostic in its scope raises                                                    |
+| `malformed-lint-directive`     | TYPL-412 | info    | malformed lint directive                                                                                               |
+| `open-enum-without-values`     | TYPL-413 | warn    | open enum or enum set declares no value or bit                                                                         |
+| `missing-timing`               | RIDL-100 | warn    | `signal` or `event` without a timing annotation                                                                        |
+| `degenerate-timing-range`      | RIDL-108 | warn    | degenerate timing range `@[X..X]`                                                                                      |
+| `missing-response-bound`       | RIDL-112 | warn    | `command` or `query` takes the default response bound                                                                  |
+| `podbuf-padding-order`         | RIDL-156 | info    | struct field order wastes podbuf padding                                                                               |
+| `error-typed-parameter`        | RIDL-304 | warn    | `error`-typed or result-union parameter on a `command` or `query`                                                      |
+| `ensure-without-result`        | RIDL-305 | warn    | `ensure` clause that never references `result`                                                                         |
+| `contract-error-name-in-enum`  | RIDL-307 | warn    | contract-error category name declared in an `error` enum                                                               |
+| `named-result-union-in-query`  | RIDL-308 | warn    | named result union in query return position                                                                            |
+| `query-named-like-mutation`    | RIDL-404 | warn    | query named like a mutation                                                                                            |
+| `shared-error-type`            | RIDL-405 | info    | one `error` type shared across unrelated failure domains                                                               |
+| `redeclared-envelope-metadata` | RIDL-406 | info    | payload struct re-declares envelope metadata                                                                           |
+| `ordinal-changed`              | RIDL-407 | warn    | interaction, struct field, or union arm ordinal changed against the published baseline                                 |
+| `low-cohesion-interface`       | RIDL-414 | info    | interface members form disconnected type-sharing groups                                                                |
+| `lock-in-subdirectory`         | RIDL-416 | warn    | `interfaces.lock` in a subdirectory of a unit is not read                                                              |
+| `unsupported-source-file`      | RIDL-417 | warn    | `.rxdl` or `.rmdl` file is not compiled: its profile is not supported                                                  |
+| `redundant-provider-set`       | RSDL-409 | warn    | a `requires` resolves to a redundant provider set                                                                      |
+| `unclaimed-backend-key`        | RSDL-804 | warn    | a backend key whose namespace no configured backend claims                                                             |
+| `depth-below-bound`            | RSDL-805 | warn    | a declared `depth` is below `ceil(max / min)` for an event a covered link consumes                                     |
+| `depth-underivable`            | RSDL-806 | warn    | an event whose contract bound is not derivable is consumed by a link with no declared `depth`                          |
+| `link-encoding-not-emitted`    | RSDL-807 | warn    | a link of the selected deployment carries an encoding the emitted backend's `encodings` list does not name             |
+| `component-not-attachable`     | RSDL-808 | warn    | a component uses an interface that has no generated Rust type, so the Rust crate has no attach table for the component |
+| `unknown-manifest-key`         | MANI-005 | warn    | unknown manifest key                                                                                                   |
+| `unknown-lint`                 | MANI-010 | warn    | `[lints]` entry names no lint, or its value is not a level                                                             |
+| `vendor-source-not-loaded`     | MANI-018 | warn    | a source file under the root's `vendor/` is not loaded                                                                 |
+| `member-ridl-version`          | MANI-027 | warn    | `ridl-version` in a member manifest is ignored                                                                         |
 
 `vendor-source-not-loaded` (MANI-018) is raised in standalone mode only; a
 workspace has no such warning.
@@ -324,6 +328,25 @@ empty `encodings` list, or no `encodings` key at all — declares that the backe
 emits no codec, and that backend's links are not compared. A backend with no
 table at all is still compared. See [`ridl build`](cli-reference.md#ridl-build)
 for the rule in full.
+
+`component-not-attachable` (RSDL-808) is raised by `ridl build` when it emits
+Rust for a workspace that declares a system, once for each component that has no
+attach table. The generated `instances` module holds a marker type with an
+attach table for a component only when every interface the component provides or
+requires has a generated Rust type. When one has none, the module holds no
+marker type for the component, and the warning names the component and that
+interface. Three kinds of interface have no generated Rust type: the inline body
+of a `service`, which has no descriptor; an interface that the Rust backend
+skips because its face cannot carry it, which leaves a note named
+`__RIDL_NO_FACE_<Interface>` in the generated file of its package that gives the
+reason; and every interface of a build whose `[backend.rust]` table names no
+`encodings`, because the descriptors are generated beside the codec. To get the
+table, give the interface a generated type: declare it with `interface` and list
+it in a `service`, repair the reason in the note, or name an encoding. For a
+component that nothing attaches to from Rust, set the lint to `allow`. Set it to
+`deny` to make it an error: the build then writes no `lib.rs`, no `Cargo.toml`
+and no `instances` module. See
+[Generated code](generated-code.md#when-a-component-has-no-attach-table).
 
 ## How the design lints' levels were set
 

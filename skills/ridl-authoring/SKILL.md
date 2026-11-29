@@ -110,6 +110,14 @@ component ClimateControl { offers Control }
 system Cabin { ClimateControl }
 ```
 
+A Rust program attaches to a component through a table that the Rust emit of
+`ridl build` generates for it, and the table lists only interfaces that have a
+generated Rust type. Declare each interface the component uses with `interface`
+and list it in a `service`, because the inline body of a service has no type,
+and name an encoding in `[backend.rust] encodings`. The warning
+`component-not-attachable` (RSDL-808) says that a component has no table; see
+[When a component has no attach table](https://driftsys.github.io/ridl/generated-code.html#when-a-component-has-no-attach-table).
+
 ## Where to find the docs
 
 Read a reference before using a new construct; `ridl_explain` a code, never

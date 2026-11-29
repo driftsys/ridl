@@ -2320,7 +2320,7 @@ fn generated_instances_remain_positive_i32() {
     let constants: Vec<_> = source
         .lines()
         .map(str::trim)
-        .filter(|line| line.starts_with("pub const "))
+        .filter(|line| line.starts_with("pub const ") && !line.starts_with("pub const __CATALOG_"))
         .collect();
     assert_eq!(
         constants,
@@ -2528,4 +2528,101 @@ fn a_clause_on_a_scalar_of_another_package_compiles_in_the_emitted_crate() {
         "the face of Svc must be emitted, or this proof compiles nothing:\n{pb}"
     );
     compile_crate_root(out.path());
+}
+
+/// A package `veh.pump` whose components `Panel` and `Driver` use the
+/// interface `Pump`, which the backend skips: its call carries a contract
+/// clause that the face cannot translate. `Sensor` and `Display` use `Gauge`,
+/// which has a generated type. `lints` is appended to the manifest.
+fn write_pump_workspace(src: &Path, lints: &str) -> PathBuf {
+    let dir = write_package_fixture(src, "veh.pump", "");
+    std::fs::remove_file(dir.join("source.typl")).unwrap();
+    std::fs::write(
+        dir.join("ridl.toml"),
+        format!(
+            "[package]\nname = \"veh.pump\"\nversion = \"1.0.0\"\n\n\
+             [backend.rust]\nencodings = [\"flatbuffers\"]\n{lints}"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("pump.ridl"),
+        "package veh.pump\n\
+         /// A level.\ntype Level : integer [0..100]\n\
+         /// The gauge.\ninterface Gauge {\n  /// The level.\n  signal level: Level @10ms\n}\n\
+         /// The pump.\ninterface Pump {\n  /// Sets the level.\n  \
+         command set(level: Level) @[..50ms] [\n    require level < 10 || level > 20\n  ]\n}\n\
+         /// The gauge service.\nservice Gauging: Gauge\n\
+         /// The pump service.\nservice Pumping: Pump\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("plant.rsdl"),
+        "package veh.pump\n\
+         /// The sensor.\ncomponent Sensor { offers Gauging }\n\
+         /// The driver.\ncomponent Driver { offers Pumping }\n\
+         /// The panel.\ncomponent Panel { requires Gauge\n  requires Pump }\n\
+         /// The display.\ncomponent Display { requires Gauge }\n\
+         /// The plant.\nsystem Plant { Sensor, Driver, Panel, Display }\n",
+    )
+    .unwrap();
+    dir
+}
+
+/// A component that uses an interface with no generated Rust type draws
+/// RSDL-808 and gets no attach table, and the crate still builds with the
+/// tables of the other components.
+#[test]
+fn a_component_with_an_untyped_interface_draws_the_lint_and_still_builds() {
+    let src = tempfile::tempdir().expect("temp dir");
+    let dir = write_pump_workspace(src.path(), "");
+    let out = tempfile::tempdir().expect("temp dir");
+    let run = ridlc::run_build(&dir, out.path(), &[Emit::Rust], false.into()).expect("build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    let mut warned: Vec<&str> = run
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code.as_str() == "RSDL-808")
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect();
+    warned.sort_unstable();
+    assert_eq!(warned.len(), 2, "{:?}", run.diagnostics);
+    assert!(
+        warned[0].contains("veh.pump.Driver") && warned[0].contains("`Pump`"),
+        "{warned:?}"
+    );
+    assert!(
+        warned[1].contains("veh.pump.Panel") && warned[1].contains("`Pump`"),
+        "{warned:?}"
+    );
+    let instances = std::fs::read_to_string(out.path().join("__ridl_instances.rs")).unwrap();
+    assert!(instances.contains("pub struct Sensor;"), "{instances}");
+    assert!(instances.contains("pub struct Display;"), "{instances}");
+    assert!(!instances.contains("pub struct Panel;"), "{instances}");
+    assert!(!instances.contains("pub struct Driver;"), "{instances}");
+    compile_crate_root_denying_warnings(out.path());
+}
+
+/// `deny` makes RSDL-808 an error, so the build writes no crate files, and
+/// `allow` removes it and leaves the other components their tables.
+#[test]
+fn the_level_of_the_untyped_interface_lint_applies() {
+    for (level, errors, warned) in [("deny", true, true), ("allow", false, false)] {
+        let src = tempfile::tempdir().expect("temp dir");
+        let dir = write_pump_workspace(
+            src.path(),
+            &format!("\n[lints]\ncomponent-not-attachable = \"{level}\"\n"),
+        );
+        let out = tempfile::tempdir().expect("temp dir");
+        let run =
+            ridlc::run_build(&dir, out.path(), &[Emit::Rust], false.into()).expect("build runs");
+        let raised = run
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code.as_str() == "RSDL-808")
+            .count();
+        assert_eq!(run.has_error(), errors, "{level}: {:?}", run.diagnostics);
+        assert_eq!(raised > 0, warned, "{level}: {:?}", run.diagnostics);
+        assert_eq!(out.path().join("lib.rs").exists(), !errors, "{level}");
+    }
 }

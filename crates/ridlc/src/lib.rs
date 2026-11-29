@@ -46,6 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod attach_lint;
 pub mod deps;
 mod design_lints;
 mod link_encodings;
@@ -955,14 +956,22 @@ pub fn run_check(entry: &Path, frozen: Frozen) -> std::io::Result<CliRun> {
 /// The lint codes the compile entry points never raise: RIDL-407 is the
 /// baseline desk check and RIDL-156 is the podbuf padding check, both run by
 /// `ridl check` only, and RSDL-807 is the link-encoding check, run by a build
-/// that selects a deployment only. A directive that names one of them is not
-/// unused there.
-pub const NOT_RAISED_BY_COMPILE: &[DiagCode] =
-    &[DiagCode::RIDL_407, DiagCode::RIDL_156, DiagCode::RSDL_807];
+/// that selects a deployment only, and RSDL-808 is the attach-table check, run
+/// by a build that emits Rust for a workspace with a system. A directive that
+/// names one of them is not unused there.
+pub const NOT_RAISED_BY_COMPILE: &[DiagCode] = &[
+    DiagCode::RIDL_407,
+    DiagCode::RIDL_156,
+    DiagCode::RSDL_807,
+    DiagCode::RSDL_808,
+];
 
 /// [`NOT_RAISED_BY_COMPILE`] without RSDL-807: the list of a build that
-/// compared at least one backend's encodings against the links.
-const NOT_RAISED_BY_BUILD_WITH_DEPLOYMENT: &[DiagCode] = &[DiagCode::RIDL_407, DiagCode::RIDL_156];
+/// compared at least one backend's encodings against the links. RSDL-808
+/// stays in it, because the build raises that lint after it has reported the
+/// directives, while it writes the crate.
+const NOT_RAISED_BY_BUILD_WITH_DEPLOYMENT: &[DiagCode] =
+    &[DiagCode::RIDL_407, DiagCode::RIDL_156, DiagCode::RSDL_808];
 
 /// Reports the lint directives of `run` ([`report_lint_directives`]) over the
 /// diagnostics of the whole workspace, so that a directive in a file outside
@@ -1834,17 +1843,33 @@ fn run_build_inner<E: From<std::io::Error>>(
         }
 
         let writes_deployments = emits.contains(&Emit::Deployment) && !single_file;
-        if emits.contains(&Emit::Catalog) || writes_deployments {
+        // The catalogs a generated crate embeds in the attach tables of its
+        // components: the catalogs the components use, which only a build with
+        // a codec can give a generated interface type.
+        let rust_encodings: &[String] = backends.get("rust").map_or(&[], Vec::as_slice);
+        let attach_units: BTreeSet<&str> = match &lowered_system {
+            Some(lowered) if writes_crate_files && !rust_encodings.is_empty() => {
+                attach_catalog_units(lowered)
+            }
+            _ => BTreeSet::new(),
+        };
+        let mut catalogs: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        if emits.contains(&Emit::Catalog) || writes_deployments || !attach_units.is_empty() {
             // The catalog bytes of each unit are lowered once and shared by
-            // the catalog files and the catalogs a deployment embeds. A
-            // deployment's regions can name a unit the build does not own (a
-            // dependency), so those units are lowered here too.
+            // the catalog files, the catalogs a deployment embeds and the
+            // catalogs the attach tables embed. A deployment's regions can name
+            // a unit the build does not own (a dependency), so those units are
+            // lowered here too.
             let own_units = catalog_units(&own);
-            let mut units: BTreeSet<&str> = own_units.clone();
+            let mut units: BTreeSet<&str> = BTreeSet::new();
+            if emits.contains(&Emit::Catalog) || writes_deployments {
+                units.extend(own_units.iter().copied());
+            }
             if writes_deployments && let Some(lowered) = &lowered_system {
                 units.extend(lowered.regions.iter().map(|region| region.catalog.as_str()));
             }
-            let catalogs = lower_catalogs(&units, &others, compatible)?;
+            units.extend(attach_units);
+            catalogs = lower_catalogs(&units, &others, compatible)?;
             if emits.contains(&Emit::Catalog) {
                 write_catalogs(out_dir, &own_units, &catalogs)?;
             }
@@ -1907,8 +1932,7 @@ fn run_build_inner<E: From<std::io::Error>>(
 
             // The Rust backend's own table: the manifest enables one `ridl-rt`
             // feature per encoding the backend was asked to emit a codec for,
-            // and none when it was asked for none.
-            let rust_encodings: &[String] = backends.get("rust").map_or(&[], Vec::as_slice);
+            // and none when it was asked for none. `rust_encodings` holds them.
             // The `wasm` module is one per crate, over every package the crate
             // holds, so it is generated here rather than per package.
             let wasm_source = if wasm_backends.contains("rust") {
@@ -1928,7 +1952,33 @@ fn run_build_inner<E: From<std::io::Error>>(
             // The `instances` module is one per crate, over the system of the
             // root workspace.
             let instances_source = lowered_system.as_ref().and_then(|lowered| {
-                instances_module_source(lowered, &package_names, &mut diagnostics)
+                let encodings: Vec<ridl_backend_rust::WireEncoding> = rust_encodings
+                    .iter()
+                    .filter_map(|name| ridl_backend_rust::WireEncoding::parse(name))
+                    .collect();
+                let attach = ridl_backend_rust::AttachInputs {
+                    packages: &others,
+                    catalogs: &catalogs,
+                    encodings: &encodings,
+                };
+                let module =
+                    instances_module_source(lowered, &package_names, &attach, &mut diagnostics)?;
+                let mut raised = attach_lint::component_not_attachable(
+                    &db,
+                    &system,
+                    &module.unattachable,
+                    &mut sources,
+                );
+                if apply_lints == ApplyLints::Yes {
+                    apply_lint_levels(&mut raised, &sources, &lints);
+                } else {
+                    drop_allowed_by_default(&mut raised);
+                }
+                raised.retain(|diagnostic| {
+                    in_report_scope(diagnostic, &sources, report_scope.as_deref(), &remote_dirs)
+                });
+                diagnostics.extend(raised);
+                Some(module.generated.rust_source)
             });
             write_crate_files(
                 out_dir,
@@ -2497,15 +2547,17 @@ fn write_typescript_instances(
     Ok(())
 }
 
-/// The source of the `instances` module for the lowered `system`, or `None`
-/// with an error diagnostic pushed when the build cannot have one: a package
-/// whose first segment is `instances` already uses the module name, and two
-/// instances can map to one constant.
+/// The `instances` module for the lowered `system`, with the components that
+/// got no attach table, or `None` with an error diagnostic pushed when the
+/// build cannot have one: a package whose first segment is `instances` already
+/// uses the module name, two instances can map to one constant, and two
+/// components can map to one marker type.
 fn instances_module_source(
     system: &ridl_ir::v2::System,
     package_names: &[String],
+    attach: &ridl_backend_rust::AttachInputs<'_>,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Option<String> {
+) -> Option<ridl_backend_rust::InstancesModule> {
     let mut refuse = |message: String| {
         diagnostics.push(error_diagnostic(
             "",
@@ -2524,10 +2576,26 @@ fn instances_module_source(
              crate, and package `{name}` already uses that module name"
         ));
     }
-    match ridl_backend_rust::generate_instances_module(system) {
-        Ok(generated) => Some(generated.rust_source),
+    match ridl_backend_rust::generate_instances_module_with(system, attach) {
+        Ok(module) => Some(module),
         Err(err) => refuse(err.message),
     }
+}
+
+/// The catalogs the attach tables of the components of `system` can embed: the
+/// catalog of every interface a component provides or requires.
+fn attach_catalog_units(system: &ridl_ir::v2::System) -> BTreeSet<&str> {
+    let used: BTreeSet<String> = ridl_ir::codegen::component_interfaces(system)
+        .into_iter()
+        .flat_map(|set| set.interfaces)
+        .map(|used| used.key.catalog)
+        .collect();
+    system
+        .regions
+        .iter()
+        .map(|region| region.catalog.as_str())
+        .filter(|catalog| used.contains(*catalog))
+        .collect()
 }
 
 /// The file the `wasm` module of the generated crate is written to. No package
