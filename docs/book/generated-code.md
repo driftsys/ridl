@@ -39,9 +39,12 @@ means that the lock holds no entry for it yet and `ridl lock` writes it. A
 package whose first name segment is `instances` makes the build fail, because
 the module name is taken.
 
-For each component that provides or requires an interface, the module also holds
-a marker type, named by the component's name in Pascal case and placed in the
-component's module: `instances::veh::cabin::panel::Panel` for the component
+When `[backend.rust] encodings` names an encoding, the module also holds a
+marker type for each component that provides or requires an interface, provided
+that every one of those interfaces has a generated Rust type (see
+[When a component has no attach table](#when-a-component-has-no-attach-table)).
+The marker type is named by the component's name in Pascal case and placed in
+the component's module: `instances::veh::cabin::panel::Panel` for the component
 `veh.cabin.Panel`. The marker type implements `ridl_rt::attach::Component`, and
 its `CATALOGS` constant is the attach table of the component. The table has one
 entry per catalog that the component uses, and each entry holds the catalog
@@ -142,8 +145,9 @@ service's declared name, as a declared interface with the same body has, so a
 component that uses it gets its table.
 
 A build whose `[backend.rust]` table names no `encodings` generates no
-descriptor at all, so it gets no marker type and raises no warning: the lint is
-raised only when the crate has typed interfaces.
+descriptor at all, so it gets no marker type and raises no warning. The lint is
+raised only when the table names at least one encoding, whether or not an
+interface of the crate has a generated type.
 
 To get the table, repair the reason that the note gives, so that the interface
 gets a generated type. For a component that nothing attaches to from Rust, set

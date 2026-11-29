@@ -168,8 +168,8 @@ build, held once per catalog as a hidden constant of the module, so a build that
 emits Rust lowers the catalogs of the components even without `--emit catalog`.
 A component with an interface that has no generated Rust type gets no marker
 type and draws RSDL-808 (`component-not-attachable`), unless the build names no
-`[backend.rust]` encoding: then the crate has no descriptor at all, and no
-component gets a marker type or a warning. The
+`[backend.rust]` encoding, in which case no component gets a marker type or a
+warning. The
 [generated-code chapter](../book/generated-code.md#when-a-component-has-no-attach-table)
 says which interfaces have none: those whose face the backend cannot carry. The
 marker types are per system, as the constants are.

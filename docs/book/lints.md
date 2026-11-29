@@ -340,12 +340,10 @@ one that the Rust backend skips because its face cannot carry it, whether it is
 declared with `interface` or is the inline body of a `service`. The backend
 leaves a note named `__RIDL_NO_FACE_<Name>` in the generated file of its package
 that gives the reason. A build whose `[backend.rust]` table names no `encodings`
-generates no descriptor at all, so it gets no marker type and raises no warning:
-the lint is raised only when the crate has typed interfaces. To get the table,
-repair the reason in the note, so that the interface gets a generated type. For
-a component that nothing attaches to from Rust, set the lint to `allow`. Set it
-to `deny` to make it an error, which stops the build before it writes any
-artifact, as for every other lint. See
+does not raise it. To get the table, repair the reason in the note, so that the
+interface gets a generated type. For a component that nothing attaches to from
+Rust, set the lint to `allow`. Set it to `deny` to make it an error, which stops
+the build before it writes any artifact, as for every other lint. See
 [Generated code](generated-code.md#when-a-component-has-no-attach-table).
 
 ## How the design lints' levels were set
