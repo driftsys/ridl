@@ -1,0 +1,335 @@
+//! The per-member timing plan, derived from the member descriptors.
+
+use alloc::vec::Vec;
+use core::ops::{Add, Sub};
+
+use ridl_rt::contract::{Kind, Member, Ordinal, TimingMode};
+
+use crate::error::{TimedError, TimedWarning};
+use crate::options::TimingOptions;
+
+/// Monotonic microseconds. The operators saturate instead of overflowing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Micros(pub u64);
+
+impl Micros {
+    pub(crate) fn from_duration(duration: core::time::Duration) -> Self {
+        Micros(u64::try_from(duration.as_micros()).unwrap_or(u64::MAX))
+    }
+}
+
+impl Add for Micros {
+    type Output = Micros;
+    fn add(self, rhs: Micros) -> Micros {
+        Micros(self.0.saturating_add(rhs.0))
+    }
+}
+
+impl Sub for Micros {
+    type Output = Micros;
+    fn sub(self, rhs: Micros) -> Micros {
+        Micros(self.0.saturating_sub(rhs.0))
+    }
+}
+
+/// How the wrapper handles one member.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MemberPlan {
+    /// The wrapper never handles the member.
+    Untimed,
+    /// A signal under `@[min..max]`.
+    Range {
+        min: Option<Micros>,
+        max: Option<Micros>,
+        margin: Micros,
+    },
+    /// A signal under `@Xms`.
+    Strict { period: Micros },
+    /// An event.
+    Event {
+        min: Option<Micros>,
+        ttl: Option<Micros>,
+        margin: Micros,
+    },
+}
+
+/// The shortest refresh interval and strict period the timer resolves.
+const ONE_MS: Micros = Micros(1_000);
+
+fn bound(duration: Option<ridl_rt::sample::Duration>) -> Option<Micros> {
+    duration.map(|d| Micros(u64::try_from(d.0).unwrap_or(0)))
+}
+
+/// `max(margin_ratio * max, min(margin_floor, max / 2))`.
+fn margin_of(max: Micros, opts: &TimingOptions) -> Micros {
+    let by_ratio = Micros((max.0 as f64 * f64::from(opts.margin_ratio)) as u64);
+    let floor = opts.margin_floor.min(Micros(max.0 / 2));
+    by_ratio.max(floor)
+}
+
+/// The plan of every member, in descriptor order, and the build warnings.
+pub(crate) type BuiltPlan = (Vec<(Ordinal, MemberPlan)>, Vec<TimedWarning>);
+
+/// Derives the plan of every member, and the warnings for timings that the
+/// wrapper meets only in part.
+pub(crate) fn build_plan(
+    members: &[Member],
+    opts: &TimingOptions,
+) -> Result<BuiltPlan, TimedError> {
+    let mut plans = Vec::with_capacity(members.len());
+    let mut warnings = Vec::new();
+    for member in members {
+        let ordinal = member.ordinal;
+        let plan = match member.kind {
+            Kind::Command | Kind::Query | Kind::Fixed => MemberPlan::Untimed,
+            Kind::Signal | Kind::Event => {
+                let timing = member.timing;
+                let min = timing.and_then(|t| bound(t.min));
+                let max = timing.and_then(|t| bound(t.max));
+                let strict = timing.is_some_and(|t| t.mode == TimingMode::StrictPeriodic);
+                if strict && member.kind == Kind::Signal {
+                    let period = max.or(min).unwrap_or(Micros(0));
+                    if period < ONE_MS {
+                        return Err(TimedError::PeriodTooShort { ordinal });
+                    }
+                    MemberPlan::Strict { period }
+                } else {
+                    let margin = match max {
+                        Some(max) => margin_of(max, opts),
+                        None => Micros(0),
+                    };
+                    if let Some(max) = max {
+                        let refresh = max - margin;
+                        if member.kind == Kind::Signal && refresh < ONE_MS {
+                            return Err(TimedError::RefreshUnmeetable { ordinal });
+                        }
+                        if margin < opts.margin_floor {
+                            warnings.push(TimedWarning::MarginBelowFloor { ordinal });
+                        }
+                        if min.is_some_and(|min| refresh < min) {
+                            warnings.push(TimedWarning::MinBeyondRefresh { ordinal });
+                        }
+                    }
+                    if member.kind == Kind::Signal {
+                        MemberPlan::Range { min, max, margin }
+                    } else {
+                        MemberPlan::Event {
+                            min,
+                            ttl: max,
+                            margin,
+                        }
+                    }
+                }
+            }
+        };
+        plans.push((ordinal, plan));
+    }
+    Ok((plans, warnings))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::time::Duration;
+    use ridl_rt::contract::Timing;
+    use ridl_rt::sample::Duration as Us;
+
+    fn member(kind: Kind, mode: TimingMode, min: Option<u64>, max: Option<u64>) -> Member {
+        Member {
+            ordinal: Ordinal(1),
+            kind,
+            name: "m",
+            timing: Some(Timing {
+                mode,
+                min: min.map(|v| Us(v as i64)),
+                max: max.map(|v| Us(v as i64)),
+            }),
+            payloads: &[],
+            streams: &[],
+        }
+    }
+
+    fn signal(min: Option<u64>, max: Option<u64>) -> Member {
+        member(Kind::Signal, TimingMode::Range, min, max)
+    }
+
+    fn plan_of(
+        m: Member,
+        opts: &TimingOptions,
+    ) -> Result<(MemberPlan, Vec<TimedWarning>), TimedError> {
+        let (plans, warnings) = build_plan(&[m], opts)?;
+        Ok((plans[0].1, warnings))
+    }
+
+    fn margin(plan: MemberPlan) -> Micros {
+        match plan {
+            MemberPlan::Range { margin, .. } | MemberPlan::Event { margin, .. } => margin,
+            other => panic!("no margin in {other:?}"),
+        }
+    }
+
+    #[test]
+    fn margin_default_is_ten_percent_above_100ms() {
+        let (plan, warnings) =
+            plan_of(signal(None, Some(1_000_000)), &TimingOptions::default()).unwrap();
+        assert_eq!(margin(plan), Micros(100_000));
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn margin_floor_applies_between_20_and_100ms() {
+        let (plan, warnings) =
+            plan_of(signal(None, Some(50_000)), &TimingOptions::default()).unwrap();
+        assert_eq!(margin(plan), Micros(10_000));
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn margin_floor_capped_at_half_max() {
+        let (plan, warnings) =
+            plan_of(signal(None, Some(8_000)), &TimingOptions::default()).unwrap();
+        assert_eq!(margin(plan), Micros(4_000));
+        assert_eq!(
+            warnings,
+            [TimedWarning::MarginBelowFloor {
+                ordinal: Ordinal(1)
+            }]
+        );
+    }
+
+    #[test]
+    fn refresh_unmeetable_errors() {
+        let opts = TimingOptions::default().margin_ratio(0.9995);
+        assert_eq!(
+            plan_of(signal(None, Some(1_000_000)), &opts),
+            Err(TimedError::RefreshUnmeetable {
+                ordinal: Ordinal(1)
+            })
+        );
+    }
+
+    #[test]
+    fn min_beyond_refresh_warns() {
+        let opts = TimingOptions::default();
+        let (_, warnings) = plan_of(signal(Some(950_000), Some(1_000_000)), &opts).unwrap();
+        assert_eq!(
+            warnings,
+            [TimedWarning::MinBeyondRefresh {
+                ordinal: Ordinal(1)
+            }]
+        );
+        let (_, warnings) = plan_of(signal(Some(1_000_000), Some(1_000_000)), &opts).unwrap();
+        assert_eq!(
+            warnings,
+            [TimedWarning::MinBeyondRefresh {
+                ordinal: Ordinal(1)
+            }]
+        );
+    }
+
+    /// A refresh exactly as long as `min` is met, so it does not warn.
+    #[test]
+    fn min_equal_to_refresh_does_not_warn() {
+        let opts = TimingOptions::default();
+        let (_, warnings) = plan_of(signal(Some(900_000), Some(1_000_000)), &opts).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// A refresh of exactly 1 ms is meetable; one microsecond less is not.
+    #[test]
+    fn refresh_of_exactly_1ms_is_meetable() {
+        let opts = TimingOptions::default()
+            .margin_ratio(0.0)
+            .margin_floor(Duration::ZERO);
+        assert!(plan_of(signal(None, Some(1_000)), &opts).is_ok());
+        assert_eq!(
+            plan_of(signal(None, Some(999)), &opts),
+            Err(TimedError::RefreshUnmeetable {
+                ordinal: Ordinal(1)
+            })
+        );
+    }
+
+    /// The 1 ms bound on the refresh is for signals: an event has no refresh,
+    /// so an event with a tiny `max` is accepted.
+    #[test]
+    fn event_with_a_tiny_max_is_accepted() {
+        let m = member(Kind::Event, TimingMode::Range, None, Some(1_000));
+        let (plan, _) = plan_of(m, &TimingOptions::default()).unwrap();
+        assert!(matches!(plan, MemberPlan::Event { .. }));
+    }
+
+    #[test]
+    fn strict_below_1ms_errors() {
+        let m = member(
+            Kind::Signal,
+            TimingMode::StrictPeriodic,
+            Some(500),
+            Some(500),
+        );
+        assert_eq!(
+            plan_of(m, &TimingOptions::default()),
+            Err(TimedError::PeriodTooShort {
+                ordinal: Ordinal(1)
+            })
+        );
+    }
+
+    #[test]
+    fn strict_has_no_margin_check() {
+        let m = member(
+            Kind::Signal,
+            TimingMode::StrictPeriodic,
+            Some(10_000),
+            Some(10_000),
+        );
+        let (plan, warnings) = plan_of(m, &TimingOptions::default()).unwrap();
+        assert_eq!(
+            plan,
+            MemberPlan::Strict {
+                period: Micros(10_000)
+            }
+        );
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn untimed_kinds_and_events_map_as_specified() {
+        let opts = TimingOptions::default();
+        for kind in [Kind::Command, Kind::Query, Kind::Fixed] {
+            let m = member(kind, TimingMode::Range, None, Some(1_000_000));
+            assert_eq!(plan_of(m, &opts).unwrap().0, MemberPlan::Untimed);
+        }
+        let m = member(Kind::Event, TimingMode::Range, Some(50_000), Some(500_000));
+        assert_eq!(
+            plan_of(m, &opts).unwrap().0,
+            MemberPlan::Event {
+                min: Some(Micros(50_000)),
+                ttl: Some(Micros(500_000)),
+                margin: Micros(50_000),
+            }
+        );
+    }
+
+    #[test]
+    fn option_defaults_and_builders() {
+        let d = TimingOptions::default();
+        assert_eq!(d.margin_floor, Micros(10_000));
+        assert_eq!(d.max_queue, 64);
+        assert_eq!(d.drain_limit, Micros(5_000_000));
+        let o = d
+            .margin_ratio(0.2)
+            .margin_floor(Duration::from_millis(2))
+            .max_queue(8)
+            .drain_limit(Duration::from_secs(1));
+        assert_eq!(o.margin_ratio, 0.2);
+        assert_eq!(o.margin_floor, Micros(2_000));
+        assert_eq!(o.max_queue, 8);
+        assert_eq!(o.drain_limit, Micros(1_000_000));
+    }
+
+    #[test]
+    fn max_queue_of_zero_is_one() {
+        assert_eq!(TimingOptions::default().max_queue(0).max_queue, 1);
+    }
+}

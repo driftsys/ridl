@@ -21,8 +21,8 @@ promise covers them from the first release that contains them.
 - **The generated Rust crate.** The domain types and the interaction face
   (`Client`, `Provider`, `Publisher`, `Event`, `serve` and `Bind`).
 - **The runtime crates.** The public API of `ridl-rt`, `ridl-rt-conformance`,
-  `ridl-loopback`, `ridl-descriptor` and `ridl-transport-ws`, and the names of
-  their cargo features, `podbuf` among them.
+  `ridl-loopback`, `ridl-descriptor`, `ridl-transport-ws` and `ridl-rt-timed`,
+  and the names of their cargo features, `podbuf` among them.
 - **The codegen plugin protocol.** The messages `ridl.ir.v2` and
   `ridl.codegen.v1`, as a plugin reads and writes them. An enum of the protocol
   gains a value only in a minor release, such as 0.11, because a plugin rejects
@@ -33,13 +33,14 @@ promise covers them from the first release that contains them.
   and the offset and size of every field of the podbuf head of every struct and
   union of the frozen corpus.
 - **The minimum Rust version.** Rust 1.88 for `ridl-rt`, `ridl-rt-conformance`,
-  `ridl-loopback`, `ridl-transport-ws` (with every cargo feature) and
-  `ridl-descriptor`, with edition 2021 for the first four and edition 2024 for
-  `ridl-descriptor`. The generated crate compiles as edition 2021 with Rust 1.88
-  with every cargo feature on and with default features off, and `ridl build`
-  writes `edition = "2021"` and `rust-version = "1.88"` in its manifest. A
-  0.10.x release does not raise a minimum. Releases before the one that raised
-  it to 1.88 had a minimum of Rust 1.83.
+  `ridl-loopback`, `ridl-transport-ws` (with every cargo feature),
+  `ridl-rt-timed` and `ridl-descriptor`, with edition 2021 for the first five
+  and edition 2024 for `ridl-descriptor`. The generated crate compiles as
+  edition 2021 with Rust 1.88 with every cargo feature on and with default
+  features off, and `ridl build` writes `edition = "2021"` and
+  `rust-version = "1.88"` in its manifest. A 0.10.x release does not raise a
+  minimum. Releases before the one that raised it to 1.88 had a minimum of Rust
+  1.83.
 
 The minimum covers the crates RIDL publishes and emits, not later releases of
 their dependencies. A dependency, such as `regex`, can publish a release that
