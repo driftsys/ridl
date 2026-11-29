@@ -376,7 +376,8 @@ every crate the workspace holds — see `AGENTS.md` for that.
   wraps a port that is `Attached` and `Encoded` and returns a `Timed` wrapper,
   which implements the same traits, and a `Timer`. The wrapper derives one
   timing plan per member from the member descriptors of the interface, holds a
-  signal value or queues an event that arrives inside its `min` window, and the
+  signal value, or queues an event that arrives inside its `min` window (or
+  refuses it with `Busy` at `max_queue` or past `max` less the margin), and the
   timer sends the held value when the window ends and the queued events one
   `min` apart, the first when the window ends. The timer runs on a thread
   (`spawn_thread`, `std`) or as a tokio task (`spawn`, `Timer::run`, feature

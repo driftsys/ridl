@@ -467,10 +467,11 @@ them.
   program that links it, and is not reachable from anything the CLI emits (the
   section "The face is emitted by `ridl build`" of
   `docs/design/interaction-face.md` says what the CLI does emit). The crate
-  `ridl-rt-timed` adds opt-in producer-side signal coalescing, refresh and event
-  throttling over a port, and no runtime applies them by itself. So prose about
-  delivery, other timing behaviour, or provider-side contract enforcement is
-  still describing the specification — say so where it appears.
+  `ridl-rt-timed` adds opt-in producer-side signal coalescing, refresh, strict
+  periodic ticks, event throttling, an event queue cap and a drop of queued
+  events past their TTL over a port, and no runtime applies them by itself. So
+  prose about delivery, other timing behaviour, or provider-side contract
+  enforcement is still describing the specification — say so where it appears.
 - **Prose — comments, commit messages, docs, PR descriptions — is plain and
   literal**: no idioms, no figures of speech. Technical terms and acronyms stay
   as they are.

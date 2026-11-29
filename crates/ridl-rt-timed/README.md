@@ -9,10 +9,12 @@ and a `Timer`. The wrapper reads the timing of every signal and event of the
 interface `I` from its member descriptors. A generated `Publisher` can own the
 wrapper in place of the port. A signal value that arrives inside its `min`
 window is held and sent when the window ends; an event that arrives inside its
-window is queued, and the queued events are sent one `min` apart, the first when
-the window ends. The timer sends the held values: `spawn_thread()` runs it on a
-thread, and with the `tokio` feature `spawn()` runs it as a tokio task. Drop
-every clone of the wrapper, then wait for the timer with `join`.
+window is queued, or refused with `Busy` when the queue holds `max_queue` events
+or when its projected send time is later than `max` less the margin. The queued
+events are sent one `min` apart, the first when the window ends. The timer sends
+the held values: `spawn_thread()` runs it on a thread, and with the `tokio`
+feature `spawn()` runs it as a tokio task. Drop every clone of the wrapper, then
+wait for the timer with `join`.
 
 The core compiles with `no_std` and `alloc`. The crate declares two cargo
 features. `std` is on by default; it links the standard library and gates the

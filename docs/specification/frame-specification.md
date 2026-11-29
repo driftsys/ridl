@@ -37,13 +37,14 @@ Version: 0.2.0
 > handle to a consumer handle over one in-memory store, opens no socket, and has
 > no wire format ([its design record](../design/ridl-loopback.md)). Neither the
 > crate nor `ridl-loopback` enforces a timing rule or a contract clause on the
-> provider side. Producer-side signal coalescing, refresh and event throttling
-> are available opt-in through `ridl-rt-timed`, a wrapper over a port that no
-> runtime applies by itself, so every other sentence below about those describes
-> the specification, not behaviour a shipped runtime performs. The first binding
-> is the WebSocket transport (driftsys/ridl#265); the second is a runtime's own
-> binder contract on Android, outside this repository (§11.2, which reverses an
-> earlier AIDL binding generated per interface).
+> provider side. Producer-side signal coalescing, refresh, strict periodic
+> ticks, event throttling, an event queue cap and a drop of queued events past
+> their TTL are available opt-in through `ridl-rt-timed`, a wrapper over a port
+> that no runtime applies by itself, so every other sentence below about those
+> describes the specification, not behaviour a shipped runtime performs. The
+> first binding is the WebSocket transport (driftsys/ridl#265); the second is a
+> runtime's own binder contract on Android, outside this repository (§11.2,
+> which reverses an earlier AIDL binding generated per interface).
 >
 > The catalog descriptor carries the list of compatible earlier catalog hashes
 > that §6.1 names. `ridl-transport-ws` applies the list when its embedder gives
