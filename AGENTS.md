@@ -7,15 +7,16 @@ A shared vocabulary layer (`typl`) plus three description languages over it
 `uxdl` as a family member and gave `ridl` a boundary model instead.
 
 This repository holds the specifications, the architecture decision records
-(ADRs), the implementation roadmap, and the compiler workspace: twenty-two
+(ADRs), the implementation roadmap, and the compiler workspace: twenty-three
 crates under `crates/` — `ridl-syntax`, `ridl-core`, `ridl-sem`, `ridl-ir`,
 `ridl-descriptor` (the schemas, accessors and verifiers of the catalog and
 deployment descriptors), `ridlc`, `ridl`, `ridl-lsp`, `ridl-mcp`,
 `ridl-backend-rust`, `ridl-backend-ts`, `ridl-backend-proto`,
 `ridl-backend-flatbuffers`, `ridl-backend-podbuf` (the C header of the podbuf
 layout), `ridl-diff`, `ridl-fmt`, `ridl-rt`, `ridl-loopback`,
-`ridl-transport-ws` (the WebSocket binding of the frame), `ridl-rt-conformance`
-(the port contract tests any runtime runs, published for runtimes outside this
+`ridl-transport-ws` (the WebSocket binding of the frame), `ridl-rt-timed` (the
+producer-side timing of signals and events), `ridl-rt-conformance` (the port
+contract tests any runtime runs, published for runtimes outside this
 repository), and `ridlc-gen-model` and `ridlc-gen-rust` (the reference codegen
 plugins, test-only) — plus `xtask` at the root, `packages/` (the TypeScript
 packages; `packages/ridl-transport-ws` is the Deno and browser client of the

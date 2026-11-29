@@ -36,11 +36,11 @@ is TypeScript and is not a workspace member.
 The crates below arrived in three waves: seven from the typl spine, grown in
 place by the interface layer; two more from the interface layer —
 `ridl-backend-ts` and `ridl-diff`; and `ridl-mcp`, most recently. `ridl-rt`,
-`ridl-loopback`, `ridl-rt-conformance` and `ridl-transport-ws` landed after
-those three waves, from the runtime-library work rather than from the typl
-toolchain or the interface layer, and are listed with the others because a
-newcomer will look for them here. This list is not a standing count of every
-crate the workspace holds — see `AGENTS.md` for that.
+`ridl-loopback`, `ridl-rt-conformance`, `ridl-transport-ws` and `ridl-rt-timed`
+landed after those three waves, from the runtime-library work rather than from
+the typl toolchain or the interface layer, and are listed with the others
+because a newcomer will look for them here. This list is not a standing count of
+every crate the workspace holds — see `AGENTS.md` for that.
 
 - **`crates/ridl-syntax`** — the surface layer, and the one grammar. A `logos`
   lexer over the full family token set; a hand-written recursive-descent parser
@@ -370,6 +370,19 @@ crate the workspace holds — see `AGENTS.md` for that.
   `identity_debug` adds twins and listeners and requires the crate's `debug`
   feature. `ridl-loopback` runs these groups with `node` and `debug`,
   respectively.
+
+- **`crates/ridl-rt-timed`** — the producer-side timing of signals and events, a
+  layer above `ridl-rt`'s port traits (ADR-0020 decision 6). `TimedExt::timed`
+  wraps a port that is `Attached` and `Encoded` and returns a `Timed` wrapper,
+  which implements the same traits, and a `Timer`. The wrapper derives one
+  timing plan per member from the member descriptors of the interface, holds a
+  signal value or queues an event that arrives inside its `min` window, and the
+  timer sends it when the window ends. The timer runs on a thread
+  (`spawn_thread`, `std`) or as a tokio task (`spawn`, `Timer::run`, feature
+  `tokio`), and `signal_sink` and `event_sink` adapt one member to a
+  `futures_sink::Sink` under that feature. The core compiles with `no_std` and
+  `alloc`. See the crate documentation for the split-commit and event-stamp
+  limits.
 
 - **`crates/ridl-transport-ws`** — the WebSocket binding of the frame. A
   `no_std` codec for the frame (`frame`) and, under the default `server`

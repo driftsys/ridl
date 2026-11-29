@@ -6,6 +6,7 @@ edition = "2021"
 rust-version = "1.88"
 license.workspace = true
 repository.workspace = true
+readme = "README.md"
 description = "A wrapper that enforces the timing contract of an interface's signals and events on the provider side."
 keywords = ["ridl", "runtime", "timing", "reactive"]
 categories = ["no-std"]
