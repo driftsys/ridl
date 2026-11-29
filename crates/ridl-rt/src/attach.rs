@@ -88,6 +88,7 @@ pub trait Component {
     /// One entry per catalog the component uses.
     const CATALOGS: &'static [CatalogUse];
 }
+
 #[cfg(test)]
 mod tests {
     use super::{CatalogUse, InterfaceUse, Role};
@@ -134,6 +135,8 @@ mod tests {
             b"x",
             &[InterfaceUse::of::<Speed>(Role::Both)],
         )];
+        assert_eq!(T[0].catalog.name, "vehicle");
+        assert_eq!(T[0].descriptor, b"x");
         assert_eq!(T[0].interfaces[0].role, Role::Both);
     }
 }
