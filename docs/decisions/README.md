@@ -734,6 +734,10 @@ other entry below is Accepted.
   `service:` lock key, the implicit component name and every name derived from
   an inline shape follow the global name. Amends ADR-0015 decisions 12, 14, 15
   and 16, and adds dated notes to ADR-0008, ADR-0016, ADR-0022 and ADR-0002.
+  Amended 2026-11-29: decision 8 no longer holds for Rust, which emits the
+  interaction face and the descriptors for an inline shape too
+  (driftsys/ridl#1485); the TypeScript client classes stay for declared
+  interfaces only.
 
 - **ADR-0035 — The authoring skill, its gates, its distribution and its evals.**
   _Accepted 2026-11-22._ The `ridl-authoring` skill is `SKILL.md` and

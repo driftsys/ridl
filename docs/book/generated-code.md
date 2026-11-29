@@ -139,8 +139,9 @@ emits no client class for an inline body
 
 An interface the face cannot carry gets none of these items and no interaction
 descriptor. In their place, the package module holds a `__RIDL_NO_FACE_<NAME>`
-constant whose documentation names the interface and the reason; the
-[CLI reference](cli-reference.md#ridl-build) lists the cases.
+constant whose documentation names the interface (the service, for an inline
+service body) and the reason; the [CLI reference](cli-reference.md#ridl-build)
+lists the cases.
 
 A call always sends one named type. A command or query with exactly one
 parameter of a named type sends that type. Any other parameter list gets an
@@ -150,13 +151,15 @@ documentation. A call with no parameter sends the same kind of struct with no
 field. A query whose reply is a tuple, or that declares no return type, gets a
 reply struct named `<Interface><Call>Reply` in the same way. These structs are
 generated types of the package module, and the face methods take and return them
-like any other payload. The wire backends emit the matching positional `.proto`
-messages and `.fbs` tables under the names assigned by lowering. When an induced
-payload has no finite bound in an encoding the manifest names — no finite
-FlatBuffers bound under `flatbuffers`; no finite proto3 bound, or a member
-proto3 cannot represent, under `proto3` — its interface is skipped with the
-refusal constant described above rather than emitting a descriptor that names a
-missing codec.
+like any other payload. For an inline service body the compiler names them from
+the service's global name, so the `getBounds` call of `HvacCabin` in package
+`veh.cluster` sends `VehClusterHvacCabinGetBoundsParams`. The wire backends emit
+the matching positional `.proto` messages and `.fbs` tables under the names
+assigned by lowering. When an induced payload has no finite bound in an encoding
+the manifest names — no finite FlatBuffers bound under `flatbuffers`; no finite
+proto3 bound, or a member proto3 cannot represent, under `proto3` — its
+interface is skipped with the refusal constant described above rather than
+emitting a descriptor that names a missing codec.
 
 The face opens no socket and holds no runtime. Each `Client`, `Publisher` and
 `serve` runs over a _port_ that the application passes in, and a port comes from

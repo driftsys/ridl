@@ -27,8 +27,9 @@ cited below by decision number (F-1 to F-15). Read this record together with
 function beside the domain-type emission:
 
 - `src/descriptors.rs` — one `ridl_rt::contract::Interface` implementation per
-  named interface, one `Interaction` implementation per member, and the
-  generated buffer-size constants.
+  interface shape (a declared interface or a service's inline shape, which the
+  service's declared name names), one `Interaction` implementation per member,
+  and the generated buffer-size constants.
 - `src/face.rs`, with its submodules under `src/face/` — `Client`, `Publisher`,
   `Provider` and the `Event` enum in `face.rs`; the named futures in
   `futures.rs`; the internal poll face in `poll.rs`; the internal one-pass step
@@ -51,6 +52,12 @@ the face of each it can carry; the "The face is emitted by `ridl build`" section
 below is the record. Why a companion entry point rather than folding the face
 into `generate` is
 [ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 2.
+
+`generate_face_with` refuses an interface shape whose face it cannot carry,
+where `generate_pipeline` skips it with a `__RIDL_NO_FACE_<NAME>` note. The
+refusal covers a service's inline shape as it covers a declared interface: a
+package whose inline shape holds a call the face cannot carry is refused by
+`generate_face_with`, and the pipeline emits the note.
 
 ## The descriptors
 
@@ -224,8 +231,10 @@ the sizer's cause. The pipeline skips that interface with the same refusal
 marker, leaving the package's domain types and its other interfaces unaffected
 (`tests/induced_call_refusals.rs`).
 
-`src/face.rs` emits, per named interface that is not `internal` and has at least
-one member the face covers, one `pub mod` named after the interface.
+`src/face.rs` emits, per interface shape that is not `internal` and has at least
+one member the face covers, one `pub mod`. A declared interface's module is
+named after the interface; an inline shape's module is named after the service's
+declared name.
 
 `Bind::new` registers `payload::check::<T, P::Encoding>` through
 `SignalReader::check_with` once per signal, before storing the port (before

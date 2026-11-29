@@ -13,6 +13,12 @@ package name (`a.b/` and `a/b/`) are refused when the unit loads (MANI-023), so
 two packages of one name cannot load and the premise of the retirement of
 RIDL-140 holds.
 
+Decision 8 was amended on 2026-11-29 (driftsys/ridl#1485): the Rust interaction
+face and the Rust descriptors are emitted for the inline shape of a service as
+well as for a declared interface, and they name it by the service's declared
+name. The TypeScript client classes are still emitted for declared interfaces
+only (driftsys/ridl#1486).
+
 Scope: the name a `service` declaration carries, the namespace that name lives
 in, how every other declaration refers to a service, the diagnostic for the
 dotted form, the `interfaces.lock` key of an inline shape, and every generated
@@ -277,11 +283,18 @@ TYPL-009.
    because they hold the global name as written: `veh.cluster.wheels` and
    `veh.cluster.Wheels` are different strings.
 
-   Outputs that do not derive from a service name do not change: the Rust
-   interaction face, the Rust descriptors and the TypeScript client classes
-   (`CabinClient`) are emitted for declared interfaces only. The catalog hash of
-   a unit without an inline shape does not change: it reads the declared
-   interfaces under their catalog names and no service (ADR-0014 decision 15).
+   Outputs that do not derive from a service name do not change: the TypeScript
+   client classes (`CabinClient`) are emitted for declared interfaces only
+   (driftsys/ridl#1486). The catalog hash of a unit without an inline shape does
+   not change: it reads the declared interfaces under their catalog names and no
+   service (ADR-0014 decision 15).
+
+   _Amended 2026-11-29 (driftsys/ridl#1485)._ This paragraph first listed the
+   Rust interaction face and the Rust descriptors with the TypeScript client
+   classes. The Rust backend now emits both for the inline shape of a service,
+   named by the service's declared name (`HvacCabin`, not the global name), as
+   it does for a declared interface; the interaction face design record states
+   the items and their names.
 
    The change of the fallible-return identity and of the generated names of an
    inline shape is breaking by design: the identity derives from the name the
