@@ -103,9 +103,13 @@ The crate is `ridl-rt-timed` (working name). Feature `tokio` adds the async
 timer and the `Sink` adapter; feature `std` adds the blocking timer.
 
 ```rust
-use ridl_rt_timed::TimedExt;
+use ridl_rt_timed::{TimedExt, TimedPairExt};
 
-// Contract timing, default options.
+// One line: wrap the port and start its timer.
+let (port, timer) = loopback.attach().timed::<Climate>()?.spawn();        // feature tokio
+let (port, timer) = loopback.attach().timed::<Climate>()?.spawn_thread(); // feature std
+
+// Or keep the timer and run it yourself. Contract timing, default options.
 let (port, timer) = loopback.attach().timed::<Climate>()?;
 
 // With options. Options only tighten how the contract is met.
@@ -124,7 +128,7 @@ publisher.commit();
 
 // Shutdown: drop every port clone, then wait for the timer.
 drop(publisher);
-timer_task.await?;          // or timer_thread.join()
+timer_task.await?;          // or timer_thread.join(), or timer.join() after spawn
 ```
 
 - **`TimedExt`** is an extension trait with a blanket impl for every port that
