@@ -796,6 +796,35 @@ fn room_waiter_is_not_woken_without_a_send() {
     assert!(state.due_wakers(Micros(MS), true).is_empty(), "taken once");
 }
 
+/// The same refusal through `Timer::wake_at`: the queue has room, but only a
+/// send from the queue admits the raise, so a wake-up that sends nothing does
+/// not wake the sink.
+#[test]
+fn room_waiter_with_room_is_not_woken_by_a_wake_that_sends_nothing() {
+    let (probe, _log) = Probe::new(64, false);
+    let (mut port, timer) = probe.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[0], None), Ok(()), "sent at once");
+    for tag in 1..=9 {
+        assert_eq!(port.raise(NO, E, &[tag], None), Ok(()), "queued");
+    }
+    // The window of the first send ends at 50 ms. The tenth occurrence is the
+    // last one the budget admits (`max` less the margin, 450 ms).
+    port.set_now(Micros(50 * MS));
+    assert_eq!(port.raise(NO, E, &[10], None), Ok(()), "queued");
+    let count = Arc::new(Count(Default::default()));
+    let waker = Waker::from(Arc::clone(&count));
+    assert_eq!(
+        port.raise_waiting(NO, E, &[11], None, Some(&waker)),
+        Err(RaiseError::Busy),
+        "the backlog alone exceeds the budget although the queue has room"
+    );
+    timer.wake_at(Micros(49 * MS));
+    assert_eq!(count.woken(), 0, "nothing was sent at 49 ms");
+    timer.wake_at(Micros(50 * MS));
+    assert_eq!(count.woken(), 1, "the head of the queue was sent");
+}
+
 /// A payload for the stand-in publisher: one byte.
 struct Level(u8);
 
