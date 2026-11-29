@@ -139,8 +139,8 @@ fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unatt
 /// A component with no interface gets no marker type. A component that uses
 /// an interface with no generated Rust type gets none either, and is returned
 /// in [`InstancesModule::unattachable`] instead of refused: the backend skips
-/// an interface it cannot give a face, and an inline service has no descriptor
-/// struct. A build with no `encodings` emits no descriptor at all: it gets no
+/// an interface it cannot give a face, whether declared or the inline body of
+/// a service. A build with no `encodings` emits no descriptor at all: it gets no
 /// marker type and reports no component.
 ///
 /// Refuses a catalog that has no entry in [`AttachInputs::catalogs`], two
@@ -353,8 +353,9 @@ fn catalog_constant(catalog: &str) -> String {
 struct TypedPaths<'a> {
     packages: &'a [&'a v2::Package],
     encodings: &'a [WireEncoding],
-    /// Per package name, the path of each declared interface that the
-    /// pipeline gives a descriptor, by declared name.
+    /// Per package name, the path of each interface shape that the pipeline
+    /// gives a descriptor, by the name the shape has in the package: the
+    /// declared name of an interface, the global name of an inline service.
     cache: BTreeMap<String, BTreeMap<String, TokenStream>>,
 }
 
@@ -368,18 +369,15 @@ impl<'a> TypedPaths<'a> {
     }
 
     /// The path of the type that implements `::ridl_rt::contract::Interface`
-    /// for `key`, or `None` when the pipeline emits none: the inline shape of
-    /// a service, an interface whose descriptors the pipeline skipped, and
-    /// every interface of a build with no encoding.
+    /// for `key`, or `None` when the pipeline emits none: an interface or an
+    /// inline service whose descriptors the pipeline skipped, and every
+    /// interface of a build with no encoding.
     fn path_of(&mut self, key: &v1::InterfaceKey) -> Option<TokenStream> {
-        if key.inline {
-            return None;
-        }
         let (packages, encodings) = (self.packages, self.encodings);
         let (package, shape) = v2::members_of_unit(&key.catalog, packages)
             .flat_map(|package| package.shapes().map(move |shape| (package, shape)))
             .find(|(package, shape)| {
-                !shape.is_inline() && package.catalog_name(shape) == key.name
+                shape.is_inline() == key.inline && package.catalog_name(shape) == key.name
             })?;
         let typed = self
             .cache
@@ -389,8 +387,9 @@ impl<'a> TypedPaths<'a> {
     }
 }
 
-/// The path of each interface of `package` that the pipeline emits a
-/// descriptor for, by declared name. The descriptors are built as
+/// The path of each interface shape of `package` that the pipeline emits a
+/// descriptor for, by the name the shape has in the package (see
+/// [`TypedPaths`]). The descriptors are built as
 /// `generate_pipeline` builds them, so an interface it skips is absent.
 ///
 /// The skip decision depends only on the encodings: the descriptor builder
@@ -412,12 +411,17 @@ fn typed_interfaces(
         return typed;
     }
     for interface in &model.interfaces {
-        let Some(name) = descriptors::declared_name(interface) else {
+        let Ok(shape) = descriptors::shape_name(&model, interface) else {
             continue;
+        };
+        let name = shape.declared();
+        let key = match interface.identity.as_ref() {
+            Some(v1::interface::Identity::Service(global)) => global.dotted.as_str(),
+            _ => name,
         };
         if descriptors::one_interface_items(&ctx, interface).is_ok() {
             typed.insert(
-                name.to_string(),
+                key.to_string(),
                 type_path(&format!("{}.{name}", package.name)),
             );
         }
@@ -571,15 +575,17 @@ mod tests {
     // The attach part: one marker type per component.
 
     /// The package every attach test uses: two declared interfaces, a service
-    /// that lists both, an inline service, and an interface the descriptors
-    /// refuse (its parameter is an unbounded string).
+    /// that lists both, an inline service, and an interface and an inline
+    /// service the descriptors refuse (their parameter is an unbounded
+    /// string).
     const ATTACH_SOURCE: &str = "package veh.cabin\n\
         type Level : integer [0..100]\n\
         interface Cabin {\n  signal level: Level @10ms\n}\n\
         interface Horn {\n  signal active: Level @10ms\n}\n\
         interface Pump {\n  command push(text: string) @[..50ms]\n}\n\
         service Control: Cabin, Horn\n\
-        service Solo {\n  signal flow: Level @10ms\n}\n";
+        service Solo {\n  signal flow: Level @10ms\n}\n\
+        service Leak {\n  command push(text: string) @[..50ms]\n}\n";
 
     const FLATBUFFERS: &[crate::WireEncoding] = &[crate::WireEncoding::FlatBuffers];
 
@@ -614,6 +620,7 @@ mod tests {
                 entry("Horn", 2, false, "veh.cabin.Control"),
                 entry("Pump", 3, false, "veh.cabin.Pumping"),
                 entry("veh.cabin.Solo", 4, true, "veh.cabin.Solo"),
+                entry("veh.cabin.Leak", 5, true, "veh.cabin.Leak"),
             ],
             ..Default::default()
         }
@@ -744,21 +751,78 @@ mod tests {
         );
     }
 
-    /// The backend gives an inline service no descriptor struct, so an
-    /// interface of one has no generated type to name in the table.
+    /// An inline service has a descriptor named by the service's declared
+    /// name, so a component that provides or requires one gets its table.
     #[test]
-    fn an_inline_interface_has_no_generated_type_and_is_reported() {
-        let system = attach_system(vec![component(
-            "veh.cabin",
-            "Panel",
-            &[],
-            vec![requires("veh.cabin.Solo", true)],
-        )]);
+    fn a_component_using_an_inline_service_gets_its_table() {
+        let system = attach_system(vec![
+            component(
+                "veh.cabin",
+                "Panel",
+                &[],
+                vec![requires("veh.cabin.Solo", true)],
+            ),
+            component("veh.cabin", "Pipe", &["veh.cabin.Solo"], vec![]),
+        ]);
         let module = attached(&system, &cabin_catalogs()).unwrap();
-        assert!(!module.generated.rust_source.contains("pub struct"));
+        let source = module.generated.rust_source;
+        assert!(module.unattachable.is_empty(), "{:?}", module.unattachable);
+        assert!(source.contains("pub struct Panel;"), "{source}");
+        assert!(source.contains("pub struct Pipe;"), "{source}");
+        assert!(
+            flat(&source).contains(
+                "InterfaceUse::of::<crate::veh::cabin::Solo>(::ridl_rt::attach::Role::Required)"
+            ),
+            "{source}"
+        );
+        assert!(
+            flat(&source).contains(
+                "InterfaceUse::of::<crate::veh::cabin::Solo>(::ridl_rt::attach::Role::Provided)"
+            ),
+            "{source}"
+        );
+        syn::parse_file(&source).expect("the module parses as Rust");
+    }
+
+    /// The face of `Leak` cannot be carried, so the pipeline leaves the marker
+    /// note and no descriptor. The component that uses it gets no table and is
+    /// reported; a component of the same system that uses only typed
+    /// interfaces still gets one.
+    #[test]
+    fn a_component_using_an_inline_service_without_a_face_is_reported_and_skipped() {
+        let package = attach_package();
+        let pipeline = generate_pipeline(&package, FLATBUFFERS, false, &[])
+            .unwrap()
+            .rust_source;
+        assert!(pipeline.contains("__RIDL_NO_FACE_Leak"), "{pipeline}");
+        assert!(
+            pipeline.contains("impl ::ridl_rt::contract::Interface for Solo"),
+            "{pipeline}"
+        );
+        let system = attach_system(vec![
+            component(
+                "veh.cabin",
+                "Panel",
+                &[],
+                vec![
+                    requires("veh.cabin.Solo", true),
+                    requires("veh.cabin.Leak", true),
+                ],
+            ),
+            component(
+                "veh.cabin",
+                "Gauge",
+                &[],
+                vec![requires("veh.cabin.Solo", true)],
+            ),
+        ]);
+        let module = attached(&system, &cabin_catalogs()).unwrap();
+        let source = module.generated.rust_source;
+        assert!(!source.contains("pub struct Panel;"), "{source}");
+        assert!(source.contains("pub struct Gauge;"), "{source}");
         assert_eq!(module.unattachable.len(), 1);
         assert_eq!(module.unattachable[0].component, "veh.cabin.Panel");
-        assert_eq!(module.unattachable[0].interface, "veh.cabin.Solo");
+        assert_eq!(module.unattachable[0].interface, "veh.cabin.Leak");
     }
 
     #[test]
