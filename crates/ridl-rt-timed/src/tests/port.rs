@@ -704,7 +704,7 @@ fn partial_timing_warning_names_the_member_and_its_bounds() {
     ];
     for (line, (member, min, max, warning)) in lines.iter().zip(expected) {
         for part in [
-            format!("interface=\"Narrow\""),
+            String::from("interface=\"Narrow\""),
             format!("member=\"{member}\""),
             format!("min=Some(Duration({min}))"),
             format!("max=Some(Duration({max}))"),
