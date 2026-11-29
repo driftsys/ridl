@@ -126,15 +126,15 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/lib.rs",
-        lines: 3,
-        why: "all three reads are of `ridl_ir::codegen::v1::Model::interfaces`, \
+        lines: 2,
+        why: "both reads are of `ridl_ir::codegen::v1::Model::interfaces`, \
               for the reason the descriptor layer's is: the pipeline's \
-              check that every shape carries its name, the pipeline's \
               per-interface walk, and `generate_face_with` handing every \
               interface to the claim table, which claims the names of an \
               inline shape as it does for a declared interface (the encoding alias's collision \
-              check, an earlier second read, was retired with the alias on \
-              2026-09-29)",
+              check, an earlier read, was retired with the alias on \
+              2026-09-29, and so was the pipeline's separate check that every \
+              shape carries its name, which the walk makes itself)",
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/tests.rs",
