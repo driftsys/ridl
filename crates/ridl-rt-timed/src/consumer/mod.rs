@@ -193,6 +193,8 @@ where
                         .push_back(Update::Occurrence { occurrence, bytes });
                 }
                 Err(ReadError::Short { needed }) => self.buf.resize(needed, 0),
+                // Any other error ends the drain on purpose: the consumer
+                // reads the port again at the next wake.
                 Ok(None) | Err(_) => break,
             }
         }
@@ -204,6 +206,8 @@ where
                     other => break other,
                 }
             };
+            // A read error other than `Short` skips the signal on purpose: the
+            // next scan reads it again.
             let Ok(sample) = sample else { continue };
             if sample.provenance == Provenance::Init {
                 continue;
@@ -244,14 +248,13 @@ where
         }
     }
 
-    /// The wait until the next deadline in microseconds of the port's clock,
-    /// at least 1, or `None` when no signal has a deadline.
-    fn wait_micros(&self) -> Option<u64> {
-        let deadline = self.core.next_deadline()?;
+    /// The next deadline and the wait until it in microseconds of the port's
+    /// clock (at least 1), or `None` when no signal has a deadline.
+    fn next_wait(&self) -> Option<(i64, u64)> {
+        let deadline = self.core.next_deadline()?.0;
         let now = self.port.now();
-        Some(
-            u64::try_from(deadline.0.saturating_sub(now.0).saturating_add(1))
-                .map_or(1, |w| w.max(1)),
-        )
+        let wait =
+            u64::try_from(deadline.saturating_sub(now.0).saturating_add(1)).map_or(1, |w| w.max(1));
+        Some((deadline, wait))
     }
 }

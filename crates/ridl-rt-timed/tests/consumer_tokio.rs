@@ -86,15 +86,20 @@ async fn stream_yields_samples_from_a_provider_task() {
         }
     });
     let mut seen = Vec::new();
-    while seen.len() < 3 {
-        match consumer.next().await.expect("the stream does not end") {
-            Update::Sample { ord, bytes, .. } => {
-                assert_eq!(ord, B);
-                seen.push(bytes[0]);
+    // A regression that never wakes the stream fails here instead of hanging.
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while seen.len() < 3 {
+            match consumer.next().await.expect("the stream does not end") {
+                Update::Sample { ord, bytes, .. } => {
+                    assert_eq!(ord, B);
+                    seen.push(bytes[0]);
+                }
+                other => panic!("unexpected {other:?}"),
             }
-            other => panic!("unexpected {other:?}"),
         }
-    }
+    })
+    .await
+    .expect("three samples arrive within 5 s");
     provider.await.unwrap();
     assert_eq!(seen.last(), Some(&3), "the stream ends on the latest value");
 }

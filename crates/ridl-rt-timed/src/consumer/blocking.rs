@@ -47,8 +47,8 @@ where
             }
             let mut woken = parker.woken.lock().unwrap_or_else(PoisonError::into_inner);
             if !*woken {
-                woken = match self.wait_micros() {
-                    Some(micros) => {
+                woken = match self.next_wait() {
+                    Some((_, micros)) => {
                         parker
                             .cv
                             .wait_timeout(woken, Duration::from_micros(micros))

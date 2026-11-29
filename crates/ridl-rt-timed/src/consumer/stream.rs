@@ -25,11 +25,10 @@ where
             this.sleep = None;
             return Poll::Ready(Some(update));
         }
-        let Some(micros) = this.wait_micros() else {
+        let Some((deadline, micros)) = this.next_wait() else {
             this.sleep = None;
             return Poll::Pending;
         };
-        let deadline = this.core.next_deadline().map_or(0, |d| d.0);
         let at = tokio::time::Instant::now() + Duration::from_micros(micros);
         let (sleep, armed) = this
             .sleep
