@@ -226,16 +226,20 @@ fn early_refresh_never_inside_a_window() {
 
 #[test]
 fn early_refresh_lower_bound() {
-    // A strict signal at 1 ms wakes the timer every millisecond. The core
-    // holds no strict state yet, so the test calls `due` at every millisecond.
+    // A strict signal at 1 ms wakes the timer every millisecond.
     let mut core = core_of(vec![
         range(None, Some(20), 10),
         MemberPlan::Strict { period: ms(1) },
     ]);
     let mut times = vec![0];
     commit(&mut core, 0, vec![set(A, "a")]);
-    for now in 1..1_000 {
-        if !due(&mut core, now).is_empty() {
+    commit(&mut core, 0, vec![set(B, "b")]);
+    while let Some(next) = core.next_deadline() {
+        if next >= ms(1_000) {
+            break;
+        }
+        let now = next.0 / 1_000;
+        if due(&mut core, now).contains(&Send::Touch(A)) {
             times.push(now);
         }
     }

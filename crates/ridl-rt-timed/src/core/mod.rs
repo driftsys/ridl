@@ -6,6 +6,7 @@
 use alloc::vec::Vec;
 
 use ridl_rt::contract::Ordinal;
+use ridl_rt::port::{RaiseError, WriteError};
 use ridl_rt::trace::TraceContext;
 
 use crate::options::TimingOptions;
@@ -14,8 +15,12 @@ use crate::plan::{MemberPlan, Micros};
 mod signal;
 #[cfg(test)]
 mod signal_tests;
+mod strict;
+#[cfg(test)]
+mod strict_tests;
 
 use signal::RangeState;
+use strict::StrictState;
 
 /// One write that a clone's `commit` hands to the core.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,6 +43,13 @@ pub(crate) enum Send {
     Raise(Ordinal, Vec<u8>, Option<TraceContext>),
 }
 
+/// A failure of an inner send that the wrapper reports to the core.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DeferredError {
+    Write(WriteError),
+    Raise(RaiseError),
+}
+
 /// The sends of one core call. One inner `commit` follows a non-empty `Sends`
 /// that contains a signal send.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -47,6 +59,7 @@ enum Slot {
     /// A member that the core does not time.
     Passive,
     Range(RangeState),
+    Strict(StrictState),
 }
 
 /// The state of every member that the wrapper times.
@@ -63,6 +76,7 @@ impl Core {
                     MemberPlan::Range { min, max, margin } => {
                         Slot::Range(RangeState::new(min, max, margin))
                     }
+                    MemberPlan::Strict { period } => Slot::Strict(StrictState::new(period)),
                     _ => Slot::Passive,
                 };
                 (ordinal, slot)
@@ -82,10 +96,14 @@ impl Core {
             {
                 continue;
             }
-            if let Some((_, Slot::Range(state))) =
-                self.members.iter_mut().find(|(o, _)| o == ordinal)
-            {
-                state.write(*ordinal, write.clone(), now, &mut out);
+            match self.members.iter_mut().find(|(o, _)| o == ordinal) {
+                Some((_, Slot::Range(state))) => {
+                    state.write(*ordinal, write.clone(), now, &mut out);
+                }
+                Some((_, Slot::Strict(state))) => {
+                    state.write(*ordinal, write.clone(), now, &mut out);
+                }
+                _ => {}
             }
         }
         Sends(out)
@@ -96,8 +114,10 @@ impl Core {
     pub(crate) fn due(&mut self, now: Micros) -> Sends {
         let mut out = Vec::new();
         for (ordinal, slot) in &mut self.members {
-            if let Slot::Range(state) = slot {
-                state.due(*ordinal, now, &mut out);
+            match slot {
+                Slot::Range(state) => state.due(*ordinal, now, &mut out),
+                Slot::Strict(state) => state.due(*ordinal, now, &mut out),
+                Slot::Passive => {}
             }
         }
         Sends(out)
@@ -109,6 +129,7 @@ impl Core {
             .iter()
             .filter_map(|(_, slot)| match slot {
                 Slot::Range(state) => state.deadline(),
+                Slot::Strict(state) => state.deadline(),
                 Slot::Passive => None,
             })
             .min()
@@ -118,7 +139,17 @@ impl Core {
     pub(crate) fn has_pending(&self) -> bool {
         self.members.iter().any(|(_, slot)| match slot {
             Slot::Range(state) => state.has_held(),
+            Slot::Strict(state) => state.has_unsent(),
             Slot::Passive => false,
         })
+    }
+
+    /// An inner send failed. A strict signal whose first send failed has no
+    /// `t0`, so its next committed write is a first write again.
+    pub(crate) fn on_send_failed(&mut self, ordinal: Ordinal, _err: DeferredError, _now: Micros) {
+        if let Some((_, Slot::Strict(state))) = self.members.iter_mut().find(|(o, _)| *o == ordinal)
+        {
+            state.first_send_failed();
+        }
     }
 }
