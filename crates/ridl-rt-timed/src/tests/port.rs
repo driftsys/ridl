@@ -817,6 +817,80 @@ fn room_waiter_is_not_woken_without_a_send() {
     assert!(state.due_wakers(Micros(MS), true).is_empty(), "taken once");
 }
 
+/// A port whose event answers come from a script; after the script, `Busy`.
+struct Script {
+    answers: std::collections::VecDeque<Result<(), RaiseError>>,
+}
+
+impl Attached for Script {
+    fn catalog(&self) -> &CatalogRef {
+        &CAT
+    }
+}
+
+impl Encoded for Script {
+    type Encoding = FlatBuffers;
+}
+
+impl EventSink for Script {
+    fn raise(
+        &mut self,
+        _: InterfaceNo,
+        _: Ordinal,
+        _: &[u8],
+        _: Option<ridl_rt::trace::TraceContext>,
+    ) -> Result<(), RaiseError> {
+        self.answers.pop_front().unwrap_or(Err(RaiseError::Busy))
+    }
+}
+
+/// `event e @[50ms..]`: no TTL, so the drain limit bounds the drain.
+struct NoTtl;
+
+impl Interface for NoTtl {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "NoTtl";
+    const MEMBERS: &'static [Member] = &[Member {
+        ordinal: E,
+        kind: Kind::Event,
+        name: "e",
+        timing: Some(Timing {
+            mode: TimingMode::Range,
+            min: Some(Duration(50_000)),
+            max: None,
+        }),
+        payloads: &[],
+        streams: &[],
+    }];
+}
+
+/// An inner port that accepts a send between two runs of `Busy` ends the first
+/// run: the drain limit counts from the first refusal of the second run.
+#[test]
+fn drain_limit_counts_from_the_run_of_refusals_after_an_accepted_send() {
+    let script = Script {
+        answers: [Ok(()), Err(RaiseError::Busy), Ok(())].into(),
+    };
+    let opts = TimingOptions::default().drain_limit(core::time::Duration::from_secs(1));
+    let (mut port, timer) = script.timed_with::<NoTtl>(opts).unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()), "sent at once");
+    assert_eq!(port.raise(NO, E, &[2], None), Ok(()), "queued");
+    assert_eq!(port.raise(NO, E, &[3], None), Ok(()), "queued");
+    timer.begin_drain(Micros(0));
+    timer.step(Micros(50 * MS)); // the second occurrence: refused, retried
+    timer.step(Micros(60 * MS)); // accepted: the run of refusals ends
+    timer.step(Micros(110 * MS)); // the third occurrence: refused again
+                                  // The limit of the first run would be 1,050 ms; the second run began at
+                                  // 110 ms, so the limit is 1,110 ms.
+    timer.step(Micros(1_050 * MS));
+    assert_eq!(port.report().drain_dropped, vec![], "not dropped yet");
+    timer.step(Micros(1_110 * MS));
+    assert_eq!(port.report().drain_dropped, vec![(E, 1)]);
+}
+
 /// The same refusal through `Timer::wake_at`: the queue has room, but only a
 /// send from the queue admits the raise, so a wake-up that sends nothing does
 /// not wake the sink.

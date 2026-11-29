@@ -67,6 +67,13 @@ impl<W> Timer<W> {
         self.shared.publish_deadline(&state.core);
     }
 
+    /// Starts the drain at the monotonic time `now`, as `run` does when the
+    /// last clone of the wrapper is dropped.
+    #[cfg(test)]
+    pub(crate) fn begin_drain(&self, now: Micros) {
+        lock(&self.shared.state).core.begin_drain(now);
+    }
+
     /// Blocks the calling thread and sends held values and queued events when
     /// their time comes. It returns after every clone of the wrapper is
     /// dropped and the pending sends are done, or when the inner port is gone.
