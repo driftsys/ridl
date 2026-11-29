@@ -48,10 +48,14 @@ pub(crate) enum Send {
     Raise(Ordinal, Vec<u8>, Option<TraceContext>),
 }
 
-/// A failure of an inner send that the wrapper reports to the core.
+/// The failure of an inner send that no caller received: the first one of a
+/// member is kept for `Timed::take_error`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DeferredError {
+#[non_exhaustive]
+pub enum DeferredError {
+    /// The inner port refused a signal send.
     Write(WriteError),
+    /// The inner port refused an event send.
     Raise(RaiseError),
 }
 
@@ -187,6 +191,8 @@ impl Core {
     }
 
     /// Whether a held value remains.
+    // The timers of a later change call this.
+    #[allow(dead_code)]
     pub(crate) fn has_pending(&self) -> bool {
         self.members.iter().any(|(_, slot)| match slot {
             Slot::Range(state) => state.has_held(),
@@ -233,8 +239,21 @@ impl Core {
         }
     }
 
+    /// The inner port refused an occurrence that `on_raise` admitted with
+    /// `Admit::SendNow`, and the caller returns that refusal to its own caller.
+    /// The occurrence is not queued, no window applies, and no deferred error
+    /// is recorded.
+    pub(crate) fn on_raise_refused(&mut self, ordinal: Ordinal) {
+        if let Some((_, Slot::Event(state))) = self.members.iter_mut().find(|(o, _)| *o == ordinal)
+        {
+            state.send_failed();
+        }
+    }
+
     /// From `now` on, an event with no TTL keeps its queue for `drain_limit`
     /// at most; `due` drops what remains after that.
+    // The timers of a later change call this.
+    #[allow(dead_code)]
     pub(crate) fn begin_drain(&mut self, now: Micros) {
         for (_, slot) in &mut self.members {
             if let Slot::Event(state) = slot {
@@ -251,6 +270,8 @@ impl Core {
     /// Whether the queue of an event has room for one more occurrence, as far
     /// as `max_queue` goes. A `raise` can still return `Busy` for its
     /// projected send time. An ordinal that is not an event has no room.
+    // The timers of a later change call this.
+    #[allow(dead_code)]
     pub(crate) fn room_freed(&self, ordinal: Ordinal) -> bool {
         match self.members.iter().find(|(o, _)| *o == ordinal) {
             Some((_, Slot::Event(state))) => state.room(),

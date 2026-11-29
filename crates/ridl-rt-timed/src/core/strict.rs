@@ -42,6 +42,8 @@ impl StrictState {
 
     /// Whether a committed value is not sent yet. A tick that would only
     /// send a `touch` is not pending.
+    // The timers of a later change call this.
+    #[allow(dead_code)]
     pub(super) fn has_unsent(&self) -> bool {
         self.latest.is_some()
     }

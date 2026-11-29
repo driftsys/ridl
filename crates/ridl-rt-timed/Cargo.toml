@@ -21,6 +21,9 @@ tokio = ["std"]
 ridl-rt.workspace = true
 tracing = { version = "0.1", default-features = false }
 
+[dev-dependencies]
+ridl-loopback.workspace = true
+
 # The freeze check denies the major-level lints that cargo-semver-checks only
 # warns about by default (`[workspace.metadata.cargo-semver-checks.lints]`).
 [package.metadata.cargo-semver-checks.lints]

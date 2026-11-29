@@ -1,0 +1,259 @@
+//! The port wrapper that enforces the timing contract of an interface.
+
+use std::marker::PhantomData;
+use std::sync::Arc;
+use std::vec::Vec;
+
+use ridl_rt::contract::{CatalogRef, Interface, InterfaceNo, Kind, Ordinal};
+use ridl_rt::error::Contract;
+use ridl_rt::port::{Attached, Encoded, EventSink, RaiseError, SignalWriter, WriteError};
+use ridl_rt::trace::TraceContext;
+
+use crate::core::{Admit, Core, DeferredError, DrainReport, Staged, Write};
+use crate::error::TimedError;
+use crate::options::TimingOptions;
+use crate::plan::{build_plan, Micros};
+use crate::shared::{lock, EventOps, Shared, SignalOps};
+use crate::timer::Timer;
+
+/// A port that sends the signals and events of interface `I` through the
+/// inner port `W` at the times the timing contract allows.
+///
+/// A clone shares the core and the timer of the wrapper it came from, and
+/// keeps its own staged values. `commit` hands the staged values of that clone
+/// to the core, so one clone's `commit` never publishes another clone's staged
+/// values.
+///
+/// A commit can be split: each signal keeps its own `min`, so a signal inside
+/// its window waits for the end of the window while another signal of the same
+/// commit is sent at once. Values that must stay consistent belong in one
+/// signal with a struct payload.
+pub struct Timed<I, W> {
+    shared: Arc<Shared<W>>,
+    staged: Vec<(Ordinal, Write)>,
+    catalog: CatalogRef,
+    interface: PhantomData<fn() -> I>,
+}
+
+/// Wraps a port in a [`Timed`] and returns the [`Timer`] that sends its held
+/// values.
+pub trait TimedExt: Attached + Encoded + Sized {
+    /// Wraps the port with the default [`TimingOptions`].
+    ///
+    /// # Errors
+    ///
+    /// A [`TimedError`] when a member's timing cannot be met.
+    fn timed<I: Interface>(self) -> Result<(Timed<I, Self>, Timer<Self>), TimedError> {
+        self.timed_with::<I>(TimingOptions::default())
+    }
+
+    /// Wraps the port with `opts`.
+    ///
+    /// # Errors
+    ///
+    /// A [`TimedError`] when a member's timing cannot be met.
+    fn timed_with<I: Interface>(
+        self,
+        opts: TimingOptions,
+    ) -> Result<(Timed<I, Self>, Timer<Self>), TimedError> {
+        let (plan, warnings) = build_plan(I::MEMBERS, &opts)?;
+        for warning in warnings {
+            tracing::warn!(
+                interface = I::NAME,
+                ?warning,
+                "a timing is met only in part"
+            );
+        }
+        let catalog = *self.catalog();
+        let ordinals = I::MEMBERS.iter().map(|m| m.ordinal).collect();
+        let shared = Arc::new(Shared::new(
+            Core::new(plan, &opts),
+            self,
+            I::NUMBER,
+            ordinals,
+        ));
+        let timed = Timed {
+            shared: Arc::clone(&shared),
+            staged: Vec::new(),
+            catalog,
+            interface: PhantomData,
+        };
+        Ok((timed, Timer::new(shared)))
+    }
+}
+
+impl<W: Attached + Encoded> TimedExt for W {}
+
+/// Shortcuts on the pair that [`TimedExt::timed`] returns.
+pub trait TimedPairExt {}
+
+impl<I, W> TimedPairExt for (Timed<I, W>, Timer<W>) {}
+
+impl<I, W> Timed<I, W> {
+    /// The first failure of an inner send of member `ord` that no caller
+    /// received, or `None`. The failure is returned once.
+    pub fn take_error(&self, ord: Ordinal) -> Option<DeferredError> {
+        lock(&self.shared.state).core.take_error(ord)
+    }
+
+    /// What was dropped, refused or failed so far.
+    pub fn report(&self) -> DrainReport {
+        lock(&self.shared.state).core.report().clone()
+    }
+
+    /// Sets the monotonic clock of the wrapper to `micros` microseconds after
+    /// its creation. It exists for the tests of this crate.
+    #[doc(hidden)]
+    pub fn __set_now(&self, micros: u64) {
+        self.shared.set_now(Micros(micros));
+    }
+}
+
+impl<I: Interface, W> Timed<I, W> {
+    /// The checks that `set`, `invalidate`, `touch` and `raise` share: the
+    /// wrapper is attached, and `(iface, ord)` is a member of `kind`.
+    fn admit(&self, iface: InterfaceNo, ord: Ordinal, kind: Kind) -> bool {
+        iface == I::NUMBER
+            && I::MEMBERS
+                .iter()
+                .any(|m| m.ordinal == ord && m.kind == kind)
+    }
+
+    /// Stages a write on this clone, as a `SignalWriter` handle does: a `set`
+    /// or an `invalidate` replaces what is staged for the ordinal, and a
+    /// `touch` stages only when nothing else is.
+    fn stage(&mut self, ord: Ordinal, write: Write) {
+        let staged = self.staged.iter().any(|(o, _)| *o == ord);
+        if write == Write::Touch && staged {
+            return;
+        }
+        self.staged.retain(|(o, _)| *o != ord);
+        self.staged.push((ord, write));
+    }
+}
+
+impl<I, W> Clone for Timed<I, W> {
+    fn clone(&self) -> Self {
+        self.shared.add_clone();
+        Timed {
+            shared: Arc::clone(&self.shared),
+            staged: Vec::new(),
+            catalog: self.catalog,
+            interface: PhantomData,
+        }
+    }
+}
+
+impl<I, W> Drop for Timed<I, W> {
+    fn drop(&mut self) {
+        self.shared.drop_clone();
+    }
+}
+
+impl<I, W> Attached for Timed<I, W> {
+    fn catalog(&self) -> &CatalogRef {
+        &self.catalog
+    }
+}
+
+impl<I, W: Encoded> Encoded for Timed<I, W> {
+    type Encoding = W::Encoding;
+}
+
+impl<I: Interface, W: SignalWriter> SignalWriter for Timed<I, W> {
+    fn set(&mut self, iface: InterfaceNo, ord: Ordinal, bytes: &[u8]) -> Result<(), WriteError> {
+        self.check_write(iface, ord)?;
+        if let Some(cap) = self.shared.cap(ord) {
+            if bytes.len() > cap {
+                return Err(WriteError::TooLarge { cap });
+            }
+        }
+        self.stage(ord, Write::Set(bytes.to_vec()));
+        Ok(())
+    }
+
+    fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.check_write(iface, ord)?;
+        self.stage(ord, Write::Invalidate);
+        Ok(())
+    }
+
+    fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.check_write(iface, ord)?;
+        self.stage(ord, Write::Touch);
+        Ok(())
+    }
+
+    fn commit(&mut self) {
+        if self.staged.is_empty() || !self.shared.attached() {
+            self.staged.clear();
+            return;
+        }
+        let staged = Staged(core::mem::take(&mut self.staged));
+        let now = self.shared.now();
+        let mut state = lock(&self.shared.state);
+        state.signal.get_or_insert_with(SignalOps::new);
+        let sends = state.core.on_commit(staged, now);
+        self.shared.apply(&mut state, sends, now);
+        let earlier = self.shared.publish_deadline(&state.core);
+        drop(state);
+        if earlier {
+            self.shared.notify();
+        }
+    }
+}
+
+impl<I: Interface, W: SignalWriter> Timed<I, W> {
+    fn check_write(&self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        if !self.shared.attached() {
+            return Err(WriteError::Detached);
+        }
+        if !self.admit(iface, ord, Kind::Signal) {
+            return Err(WriteError::Contract(Contract::UnknownInteraction));
+        }
+        Ok(())
+    }
+}
+
+impl<I: Interface, W: EventSink> EventSink for Timed<I, W> {
+    fn raise(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+    ) -> Result<(), RaiseError> {
+        if !self.shared.attached() {
+            return Err(RaiseError::Detached);
+        }
+        if !self.admit(iface, ord, Kind::Event) {
+            return Err(RaiseError::Contract(Contract::UnknownInteraction));
+        }
+        if let Some(cap) = self.shared.cap(ord) {
+            if bytes.len() > cap {
+                return Err(RaiseError::TooLarge { cap });
+            }
+        }
+        let now = self.shared.now();
+        let mut state = lock(&self.shared.state);
+        state.event.get_or_insert_with(EventOps::new);
+        let admitted = state.core.on_raise(ord, bytes, trace, now)?;
+        let result = match admitted {
+            Admit::Queued => Ok(()),
+            Admit::SendNow => {
+                let sent = state.port.raise(iface, ord, bytes, trace);
+                if let Err(err) = sent {
+                    state.core.on_raise_refused(ord);
+                    self.shared.note_refusal(ord, &DeferredError::Raise(err));
+                }
+                sent
+            }
+        };
+        let earlier = self.shared.publish_deadline(&state.core);
+        drop(state);
+        if earlier {
+            self.shared.notify();
+        }
+        result
+    }
+}

@@ -1,0 +1,265 @@
+//! The state that the clones of a `Timed` and its `Timer` share.
+
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::task::Waker;
+use std::time::Instant;
+use std::vec::Vec;
+
+use ridl_rt::contract::{InterfaceNo, Ordinal};
+use ridl_rt::port::{EventSink, RaiseError, SignalWriter, WriteError};
+
+use crate::core::{Core, DeferredError, Send, Sends};
+use crate::plan::Micros;
+
+/// The deadline atomic holds this value when the core has no deadline.
+const NO_DEADLINE: u64 = u64::MAX;
+
+/// The cached cap atomic holds this value until an inner port reports a cap.
+const NO_CAP: usize = usize::MAX;
+
+/// A wrapper that no timer started within this time of its creation is
+/// detached once a deadline has fallen due.
+const START_GRACE: Micros = Micros(1_000_000);
+
+/// Locks a mutex and ignores poisoning, as the loopback's `lock` does: a
+/// panic of the timer sets the "stopped" flag, and the producer then sees
+/// `Detached`, not a panic of its own.
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// How the wrapper sends a signal to a port that is a `SignalWriter`. The
+/// functions are stored when the first call through the `SignalWriter` impl of
+/// `Timed` is made, because `timed` takes a port that has only the
+/// `Attached` and `Encoded` capabilities.
+pub(crate) struct SignalOps<W> {
+    send: fn(&mut W, InterfaceNo, &Send) -> Result<(), WriteError>,
+    commit: fn(&mut W),
+}
+
+/// How the wrapper sends an event to a port that is an `EventSink`.
+pub(crate) struct EventOps<W> {
+    send: fn(&mut W, InterfaceNo, &Send) -> Result<(), RaiseError>,
+}
+
+impl<W: SignalWriter> SignalOps<W> {
+    pub(crate) fn new() -> Self {
+        SignalOps {
+            send: |port, iface, send| match send {
+                Send::Set(ordinal, bytes) => port.set(iface, *ordinal, bytes),
+                Send::Invalidate(ordinal) => port.invalidate(iface, *ordinal),
+                Send::Touch(ordinal) => port.touch(iface, *ordinal),
+                Send::Raise(..) => Ok(()),
+            },
+            commit: |port| port.commit(),
+        }
+    }
+}
+
+impl<W: EventSink> EventOps<W> {
+    pub(crate) fn new() -> Self {
+        EventOps {
+            send: |port, iface, send| match send {
+                Send::Raise(ordinal, bytes, trace) => port.raise(iface, *ordinal, bytes, *trace),
+                _ => Ok(()),
+            },
+        }
+    }
+}
+
+/// What the lock protects: the core and the inner port.
+pub(crate) struct State<W> {
+    pub(crate) core: Core,
+    pub(crate) port: W,
+    pub(crate) signal: Option<SignalOps<W>>,
+    pub(crate) event: Option<EventOps<W>>,
+    /// The waker of an async timer that waits for a deadline.
+    pub(crate) waker: Option<Waker>,
+}
+
+pub(crate) struct Shared<W> {
+    pub(crate) state: Mutex<State<W>>,
+    /// Wakes a blocking timer.
+    pub(crate) wake: Condvar,
+    pub(crate) iface: InterfaceNo,
+    /// Set when the timer is dropped, stopped, or when the inner port is gone.
+    stopped: AtomicBool,
+    /// Set when a timer starts running.
+    started: AtomicBool,
+    /// The number of live `Timed` clones.
+    clones: AtomicUsize,
+    /// The earliest deadline of the core, for the checks that do not take the
+    /// lock.
+    next_deadline: AtomicU64,
+    /// The cap that the inner port reported for a member, per ordinal.
+    caps: Vec<(Ordinal, AtomicUsize)>,
+    /// The origin of the monotonic clock. The wrapper was created at 0.
+    epoch: Instant,
+    /// Whether `manual_now` replaces the monotonic clock.
+    manual: AtomicBool,
+    manual_now: AtomicU64,
+}
+
+impl<W> Shared<W> {
+    pub(crate) fn new(core: Core, port: W, iface: InterfaceNo, ordinals: Vec<Ordinal>) -> Self {
+        Shared {
+            state: Mutex::new(State {
+                core,
+                port,
+                signal: None,
+                event: None,
+                waker: None,
+            }),
+            wake: Condvar::new(),
+            iface,
+            stopped: AtomicBool::new(false),
+            started: AtomicBool::new(false),
+            clones: AtomicUsize::new(1),
+            next_deadline: AtomicU64::new(NO_DEADLINE),
+            caps: ordinals
+                .into_iter()
+                .map(|ordinal| (ordinal, AtomicUsize::new(NO_CAP)))
+                .collect(),
+            epoch: Instant::now(),
+            manual: AtomicBool::new(false),
+            manual_now: AtomicU64::new(0),
+        }
+    }
+
+    /// The monotonic time in microseconds since the wrapper was created.
+    pub(crate) fn now(&self) -> Micros {
+        if self.manual.load(Ordering::Acquire) {
+            return Micros(self.manual_now.load(Ordering::Acquire));
+        }
+        Micros(u64::try_from(self.epoch.elapsed().as_micros()).unwrap_or(u64::MAX))
+    }
+
+    /// Replaces the monotonic clock with a value that the caller sets.
+    pub(crate) fn set_now(&self, now: Micros) {
+        self.manual_now.store(now.0, Ordering::Release);
+        self.manual.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn add_clone(&self) {
+        self.clones.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Counts a dropped clone. The last one wakes the timer, so that it
+    /// drains and returns.
+    pub(crate) fn drop_clone(&self) {
+        if self.clones.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.notify();
+        }
+    }
+
+    pub(crate) fn mark_started(&self) {
+        self.started.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn stop(&self) {
+        self.stopped.store(true, Ordering::Release);
+        self.notify();
+    }
+
+    /// Wakes a blocking timer and an async timer.
+    pub(crate) fn notify(&self) {
+        self.wake.notify_all();
+        let waker = lock(&self.state).waker.take();
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+
+    /// Guards 2 and 3: a call on a stopped wrapper, or on a wrapper whose
+    /// timer has never started although a deadline has fallen due more than
+    /// 1 s after creation, is refused. The refusal is sticky.
+    pub(crate) fn attached(&self) -> bool {
+        if self.stopped.load(Ordering::Acquire) {
+            return false;
+        }
+        if !self.started.load(Ordering::Acquire) {
+            let deadline = self.next_deadline.load(Ordering::Acquire);
+            let now = self.now();
+            if deadline != NO_DEADLINE && deadline <= now.0 && now > START_GRACE {
+                self.stopped.store(true, Ordering::Release);
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The cap that an inner port reported for a member, if any.
+    pub(crate) fn cap(&self, ordinal: Ordinal) -> Option<usize> {
+        let (_, cap) = self.caps.iter().find(|(o, _)| *o == ordinal)?;
+        match cap.load(Ordering::Acquire) {
+            NO_CAP => None,
+            cap => Some(cap),
+        }
+    }
+
+    fn remember_cap(&self, ordinal: Ordinal, cap: usize) {
+        if let Some((_, slot)) = self.caps.iter().find(|(o, _)| *o == ordinal) {
+            slot.store(cap, Ordering::Release);
+        }
+    }
+
+    /// Stores the core's earliest deadline and reports whether it moved
+    /// earlier, so that the caller wakes the timer.
+    pub(crate) fn publish_deadline(&self, core: &Core) -> bool {
+        let new = core.next_deadline().map_or(NO_DEADLINE, |m| m.0);
+        new < self.next_deadline.swap(new, Ordering::AcqRel)
+    }
+
+    /// Sends what the core decided, on the inner port, in order. One inner
+    /// `commit` follows when a signal was sent.
+    pub(crate) fn apply(&self, state: &mut State<W>, sends: Sends, now: Micros) {
+        let mut signal_sent = false;
+        for send in sends.0 {
+            let ordinal = match &send {
+                Send::Set(o, _) | Send::Invalidate(o) | Send::Touch(o) | Send::Raise(o, ..) => *o,
+            };
+            if matches!(send, Send::Raise(..)) {
+                let Some(ops) = &state.event else { continue };
+                match (ops.send)(&mut state.port, self.iface, &send) {
+                    Ok(()) => {}
+                    Err(RaiseError::Busy) => state.core.on_inner_busy(ordinal, send, now),
+                    Err(err) => self.failed(state, ordinal, DeferredError::Raise(err), now),
+                }
+            } else {
+                let Some(ops) = &state.signal else { continue };
+                signal_sent = true;
+                if let Err(err) = (ops.send)(&mut state.port, self.iface, &send) {
+                    self.failed(state, ordinal, DeferredError::Write(err), now);
+                }
+            }
+        }
+        if signal_sent {
+            if let Some(ops) = &state.signal {
+                (ops.commit)(&mut state.port);
+            }
+        }
+    }
+
+    /// The inner port refused the most recent send of a member.
+    fn failed(&self, state: &mut State<W>, ordinal: Ordinal, err: DeferredError, now: Micros) {
+        tracing::warn!(ordinal = ordinal.0, error = ?err, "the inner port refused a send");
+        self.note_refusal(ordinal, &err);
+        state.core.on_send_failed(ordinal, err, now);
+    }
+
+    /// Caches a reported cap, and makes a gone runtime sticky.
+    pub(crate) fn note_refusal(&self, ordinal: Ordinal, err: &DeferredError) {
+        match err {
+            DeferredError::Write(WriteError::TooLarge { cap })
+            | DeferredError::Raise(RaiseError::TooLarge { cap }) => {
+                self.remember_cap(ordinal, *cap);
+            }
+            DeferredError::Write(WriteError::Detached)
+            | DeferredError::Raise(RaiseError::Detached) => {
+                self.stopped.store(true, Ordering::Release);
+            }
+            _ => {}
+        }
+    }
+}

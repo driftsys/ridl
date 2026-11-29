@@ -72,6 +72,8 @@ impl EventState {
         }
     }
 
+    // The timers of a later change call this.
+    #[allow(dead_code)]
     pub(super) fn has_queued(&self) -> bool {
         !self.queue.is_empty()
     }
@@ -80,6 +82,8 @@ impl EventState {
         self.queue.len() < self.max_queue
     }
 
+    // The timers of a later change call this.
+    #[allow(dead_code)]
     pub(super) fn begin_drain(&mut self, now: Micros) {
         self.drain_start.get_or_insert(now);
     }

@@ -11,14 +11,25 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
-// The core is used by the wrapper that later tasks add.
-#[allow(dead_code)]
+// Without `std` no wrapper uses the core, so nothing calls it outside tests.
+#[cfg_attr(not(feature = "std"), allow(dead_code))]
 mod core;
+#[cfg_attr(not(feature = "std"), allow(dead_code))]
 mod error;
 mod options;
-// The wrapper that later tasks add calls `build_plan`.
-#[allow(dead_code)]
+#[cfg_attr(not(feature = "std"), allow(dead_code))]
 mod plan;
+#[cfg(feature = "std")]
+mod shared;
+#[cfg(feature = "std")]
+mod timed;
+#[cfg(feature = "std")]
+mod timer;
 
+pub use crate::core::{DeferredError, DrainReport};
 pub use error::TimedError;
 pub use options::TimingOptions;
+#[cfg(feature = "std")]
+pub use timed::{Timed, TimedExt, TimedPairExt};
+#[cfg(feature = "std")]
+pub use timer::Timer;

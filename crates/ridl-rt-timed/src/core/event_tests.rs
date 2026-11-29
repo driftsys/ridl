@@ -338,3 +338,14 @@ fn raise_on_a_member_that_is_not_an_event_is_refused() {
         Err(RaiseError::Contract(Contract::UnknownInteraction))
     );
 }
+
+#[test]
+fn refused_immediate_raise_opens_no_window_and_queues_nothing() {
+    let mut core = core_50_500();
+    assert_eq!(raise(&mut core, 0, 1), Ok(Admit::SendNow));
+    core.on_raise_refused(A);
+    // No window applies and nothing is queued: the next raise is sent at once.
+    assert_eq!(raise(&mut core, 0, 2), Ok(Admit::SendNow));
+    assert!(core.take_error(A).is_none(), "the caller got the refusal");
+    assert_eq!(count(&core.report().send_failed), 0);
+}
