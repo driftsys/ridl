@@ -12,10 +12,12 @@ use crate::plan::Micros;
 use crate::{DeferredError, Timed, TimedExt, Timer, TimingOptions};
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
-    CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
+    CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Sizes, Timing,
+    TimingMode,
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::error::Contract;
+use ridl_rt::payload::{EncodeError, Encoded as PayloadEncoded, Payload, Ref, VerifyError};
 use ridl_rt::port::{
     Attached, Encoded, EventSink, EventSource, RaiseError, SignalReader, SignalWriter, WriteError,
 };
@@ -794,19 +796,69 @@ fn room_waiter_is_not_woken_without_a_send() {
     assert!(state.due_wakers(Micros(MS), true).is_empty(), "taken once");
 }
 
+/// A payload for the stand-in publisher: one byte.
+struct Level(u8);
+
+impl Payload<FlatBuffers> for Level {
+    const MAX_SIZE: usize = 1;
+    type Buffer = [u8; 1];
+    const BUFFER: [u8; 1] = [0];
+    type View<'a> = &'a [u8];
+
+    fn encode<'o>(&self, out: &'o mut [u8]) -> Result<PayloadEncoded<'o, &'o [u8]>, EncodeError> {
+        let last = out.len() - 1;
+        out[last] = self.0;
+        let bytes: &'o [u8] = &out[last..];
+        Ok(PayloadEncoded { bytes, view: bytes })
+    }
+
+    fn verify(buf: &[u8]) -> Result<&[u8], VerifyError> {
+        Ok(buf)
+    }
+
+    fn decode(r: Ref<'_, Self, FlatBuffers>) -> Self {
+        Level(r.bytes()[0])
+    }
+}
+
+impl Sizes<FlatBuffers> for T {
+    const RESERVATIONS: &'static [u64] = &[1, 1, 1, 1];
+    const MAX_BUFFER_SIZE: usize = 0;
+    const EVENT_SOURCE_BUFFER_SIZE: usize = 1;
+    type ClaimBuffer = [u8; 0];
+    type EventBuffer = [u8; 1];
+    const CLAIM_BUFFER: [u8; 0] = [];
+    const EVENT_BUFFER: [u8; 1] = [0];
+}
+
 /// A hand-written stand-in for the generated `Publisher`, which owns a port
-/// `W: SignalWriter + EventSink` and calls `set`, `commit` and `raise` on it.
-/// The generated face cannot be built in these tests without a codegen step,
-/// so this one checks that `Timed` satisfies the same bounds and that the call
+/// `W` and calls `set`, `commit` and `raise` on it. It carries the bounds of
+/// the generated struct (`ridl-backend-rust`, `face.rs`): `W: Encoded +
+/// SignalWriter + EventSink`, the interface's `Sizes` and one `Payload` per
+/// value type, all in `W::Encoding`. The generated face cannot be built in
+/// these tests without a codegen step, so this one checks that `Timed`
+/// satisfies the same bounds, in particular `Encoded`, and that the call
 /// sequence of a publisher works through it.
-struct Publisher<W: SignalWriter + EventSink> {
+struct Publisher<W: Encoded + SignalWriter + EventSink>
+where
+    T: Sizes<W::Encoding>,
+    Level: Payload<W::Encoding>,
+{
     port: W,
 }
 
-impl<W: SignalWriter + EventSink> Publisher<W> {
+impl<W: Encoded + SignalWriter + EventSink> Publisher<W>
+where
+    T: Sizes<W::Encoding>,
+    Level: Payload<W::Encoding>,
+{
     fn publish(&mut self, value: u8) -> Result<(), RaiseError> {
-        self.port.set(NO, A, &[value]).expect("a signal write");
-        self.port.raise(NO, E, &[value], None)?;
+        let mut buffer = <Level as Payload<W::Encoding>>::BUFFER;
+        let buf: &mut [u8] = AsMut::as_mut(&mut buffer);
+        let encoded = Ref::<Level, W::Encoding>::encode(&Level(value), buf).expect("an encode");
+        let bytes = encoded.bytes();
+        self.port.set(NO, A, bytes).expect("a signal write");
+        self.port.raise(NO, E, bytes, None)?;
         self.port.commit();
         Ok(())
     }
@@ -815,8 +867,16 @@ impl<W: SignalWriter + EventSink> Publisher<W> {
 #[test]
 fn a_publisher_shaped_owner_works_through_the_wrapper() {
     let lb = Loopback::new(CAT);
+    let mut source = lb.source();
+    source.subscribe(NO, &[E]).unwrap();
     let (port, _timer) = wrap(&lb);
     let mut publisher = Publisher { port };
     assert_eq!(publisher.publish(7), Ok(()));
     assert_eq!(read(&lb, A), Some(vec![7]));
+    let mut out = [0u8; 8];
+    let event = source
+        .next(&mut out)
+        .unwrap()
+        .expect("the raise is delivered");
+    assert_eq!(&out[..event.len], &[7]);
 }
