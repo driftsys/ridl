@@ -22,6 +22,14 @@ placed behind a browser playground. The in-place amendments this record causes
 are listed in **Documents amended**; each is written into the record it belongs
 to, not here.
 
+**Amended 2026-11-29 — decision 6, `ridl-rt-timed` is the layer above the port
+traits.** The crate wraps an attached port and sends the signals and events a
+provider writes at the times the timing contract of their members allows. It
+depends on `ridl-rt` and `tracing`, and on `tokio` and `futures-sink` under its
+`tokio` feature, which is off by default. A row is added to decision 6's table;
+the as-built record is
+[`walking-skeleton-architecture.md`](../technotes/walking-skeleton-architecture.md).
+
 **Amended 2026-11-12 (driftsys/ridl#1262) — decisions 6 and 7, the TypeScript
 port interfaces are named and the transport package depends on the runtime
 package.** `@driftsys/ridl-runtime` carries the consumer port interfaces

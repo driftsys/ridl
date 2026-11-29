@@ -202,9 +202,10 @@ member; rsdl is the apex.
                          default features and with all features; ridl-loopback
                          with node (conformance dev-dependencies enable ridl-rt
                          debug) and with debug; ridl-rt-conformance
-                         with debug; ridl-transport-ws with descriptor; and the
-                         docstore server tests, after generating its Rust API
-                         and catalog
+                         with debug; ridl-rt-timed without default features
+                         and with all features; ridl-transport-ws with
+                         descriptor; and the docstore server tests, after
+                         generating its Rust API and catalog
     just test-backend    the first of the four parts of test, which CI runs
                          as parallel jobs: ridl-backend-rust's tests
     just test-cli        ridl-cli's and ridlc's tests
@@ -215,7 +216,8 @@ member; rsdl is the apex.
                          with node and ridl-rt debug off, all targets with node
                          (conformance dev-dependencies enable ridl-rt debug),
                          and all targets with debug; ridl-rt-conformance with debug,
-                         and ridl-transport-ws with descriptor
+                         ridl-rt-timed without default features and with all
+                         features, and ridl-transport-ws with descriptor
     just wasm-check      cargo check for wasm32 with --no-default-features,
                          and ridl-descriptor with its default features off,
                          and with only dedup on, for a
@@ -225,7 +227,9 @@ member; rsdl is the apex.
                          thumbv7em-none-eabihf; cargo check -p ridl-rt
                          --no-default-features --features debug
                          --target thumbv7em-none-eabihf; and cargo check
-                         -p ridl-rt --all-features for wasm32
+                         -p ridl-rt --all-features for wasm32; and cargo check
+                         -p ridl-rt-timed --no-default-features --target
+                         thumbv7em-none-eabihf
     just compat-check    build and test the packaged ridl-rt and
                          ridl-rt-conformance crates as edition
                          2021 with the rust-version in crates/ridl-rt/Cargo.toml
@@ -233,6 +237,9 @@ member; rsdl is the apex.
                          check both crates' LICENSE files, build the packaged
                          ridl-loopback, ridl-transport-ws (with its default
                          features on, off, and with its descriptor feature),
+                         ridl-rt-timed (default features, none, and all
+                         features; its manifest must set the same
+                         rust-version and edition 2021),
                          ridl-ir and ridl-descriptor at that rust-version, and
                          check the crate ridl build emits for examples/cabin
                          (built with rustc, with only the std feature on) and

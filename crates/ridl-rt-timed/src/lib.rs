@@ -66,6 +66,47 @@
 //!
 //! With the `tokio` feature, `spawn()` runs the timer as a tokio task and
 //! `join` is `async`. Like `tokio::spawn`, it panics outside a tokio runtime.
+//!
+#![cfg_attr(feature = "tokio", doc = "```no_run")]
+#![cfg_attr(not(feature = "tokio"), doc = "```ignore")]
+//! # use ridl_loopback::Loopback;
+//! # use ridl_rt::contract::*;
+//! # use ridl_rt::encoding::FlatBuffers;
+//! # use ridl_rt::port::SignalWriter;
+//! # use ridl_rt::sample::Duration;
+//! use ridl_rt_timed::{TimedExt, TimedPairExt};
+//! # const CAT: CatalogRef = CatalogRef { name: "doc", hash: CatalogHash([1; 32]) };
+//! # const A: Ordinal = Ordinal(1);
+//! # struct Climate;
+//! # impl Interface for Climate {
+//! #     const CATALOG: &'static CatalogRef = &CAT;
+//! #     const NUMBER: InterfaceNo = InterfaceNo(1);
+//! #     const PROVISIONAL: bool = false;
+//! #     const NAME: &'static str = "Climate";
+//! #     const MEMBERS: &'static [Member] = &[Member {
+//! #         ordinal: A,
+//! #         kind: Kind::Signal,
+//! #         name: "temperature",
+//! #         timing: Some(Timing {
+//! #             mode: TimingMode::Range,
+//! #             min: Some(Duration(20_000)),
+//! #             max: Some(Duration(200_000)),
+//! #         }),
+//! #         payloads: &[],
+//! #         streams: &[],
+//! #     }];
+//! # }
+//! # async fn produce() {
+//! let loopback: Loopback<FlatBuffers> = Loopback::new(CAT);
+//! let (mut port, task) = loopback.attach().timed::<Climate>().unwrap().spawn();
+//! port.set(InterfaceNo(1), A, &[1]).unwrap();
+//! port.commit();
+//! drop(port); // every clone is dropped before `join`
+//! let report = task.join().await.expect("the timer task does not panic");
+//! # let _ = report;
+//! # }
+//! ```
+//!
 //! `TimedExt::timed_with` takes `TimingOptions`, and `Timer::run` or
 //! `Timer::run_blocking` run a timer that the application spawns itself.
 //!
