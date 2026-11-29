@@ -74,10 +74,10 @@ fn min_does_not_affect_freshness() {
 /// ridl §9.2: under a strict period `@10ms`, a signal tolerates one lost
 /// sample, so it is stale once its age passes twice the period.
 #[test]
-fn a_strict_period_is_the_staleness_bound() {
+fn a_strict_period_makes_twice_the_period_the_staleness_bound() {
     let period = Timing {
         mode: TimingMode::StrictPeriodic,
-        min: Some(Duration(10_000)),
+        min: Some(Duration(5_000)),
         max: Some(Duration(10_000)),
     };
     for (now, expected) in [

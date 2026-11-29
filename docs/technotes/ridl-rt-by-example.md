@@ -35,11 +35,11 @@ against: it holds every value in a map behind one lock, in one process, and its
 clock is a counter a test advances by hand. It carries no frame and opens no
 socket, so everything in this note that describes delivery over a transport,
 timing or staleness is still describing what the specification requires of a
-runtime rather than behaviour `ridl-loopback` produces — it measures nothing
-against a staleness bound and discards nothing for age, because it holds no
-member table to read a bound from. The other implementations of the ports in the
-tree are test doubles, not runtimes: `MinimalSignalOnlyPort` in
-`crates/ridl-backend-rust/tests/interaction_face.rs`, and `Stub` and `Memory`
+runtime rather than behaviour `ridl-loopback` produces — it measures a signal
+against a staleness bound only for an interface a program registered with
+`Loopback::register`, and it discards nothing for age. The other implementations
+of the ports in the tree are test doubles, not runtimes: `MinimalSignalOnlyPort`
+in `crates/ridl-backend-rust/tests/interaction_face.rs`, and `Stub` and `Memory`
 inside `ridl-rt`'s own `tests/ports.rs` and `examples/read_sample.rs`.
 
 **One `use` line for the prelude.** The fixed methods of a generated face —

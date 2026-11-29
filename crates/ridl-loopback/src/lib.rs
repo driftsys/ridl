@@ -72,11 +72,11 @@
 //! attachment returns `WriteError::NotOwner`, `RaiseError::NotOwner` and
 //! `ServeError::NotOwner`. `Node` offers no timing registration yet, so a
 //! `Node` store reports `Freshness::Unbounded` (driftsys/ridl#1496). The raw
-//! loopback has no member table, and no ordinal
-//! it can call unknown, no member it can call unowned, and no timing
-//! annotation it can measure a call's remaining time against. It measures a
-//! signal's freshness only against a timing that [`Loopback::register`]
-//! recorded. The raw `Loopback` therefore never returns:
+//! loopback holds no table of members. It has no ordinal it can call unknown,
+//! no member it can call unowned, and no timing annotation it can measure a
+//! call's remaining time against. It measures a signal's freshness only against
+//! a timing that [`Loopback::register`] recorded. The raw `Loopback` therefore
+//! never returns:
 //! `WriteError::NotOwner`, `RaiseError::NotOwner`, `ServeError::NotOwner`, any
 //! port error's `Contract` variant except
 //! [`FixedReader::read_fixed`]'s and the stream ports'
@@ -448,15 +448,17 @@ impl<E: Encoding> Loopback<E> {
     /// of a signal of `I` reports `Fresh` or `Stale` against the member's
     /// staleness bound instead of `Unbounded`.
     ///
-    /// Calling it again for the same interface replaces its entries. A member
-    /// with no timing keeps no entry. A channel that nothing has published
-    /// yet has no stamp to measure, so it reads as `Unbounded` whatever its
-    /// timing is.
+    /// The call first removes every entry recorded under `I::NUMBER`, so
+    /// calling it again for the same interface number replaces the entries
+    /// fully. A member with no timing keeps no entry. A signal reads
+    /// `Unbounded` when its timing declares no `max`, and when nothing has
+    /// published it yet, because it then has no stamp to measure.
     ///
     /// It takes `&self` because the store is shared: registering through one
     /// attached aggregate affects every aggregate on that store.
     pub fn register<I: ridl_rt::contract::Interface>(&self) {
         let mut store = lock(&self.shared);
+        store.clear_timings(I::NUMBER);
         for member in I::MEMBERS {
             if let Some(timing) = member.timing {
                 store.set_timing((I::NUMBER, member.ordinal), timing);

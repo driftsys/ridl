@@ -386,7 +386,8 @@ impl Member {
     /// This function takes no position on what a caller does with `None`.
     ///
     /// The function reads `max` whatever the member's `kind`. On a `signal`
-    /// `max` is the staleness bound and on an `event` the time to live
+    /// `max` is the staleness bound (twice the period under a strict period,
+    /// see [`Timing::staleness_bound`]) and on an `event` the time to live
     /// (ridl §9), neither of which is a call deadline, so call it on a
     /// `command` or a `query`.
     pub fn call_deadline(&self) -> Option<Duration> {
@@ -429,7 +430,8 @@ pub enum TimingMode {
 /// A member's timing (ridl §9).
 ///
 /// `max` is the staleness bound of a signal, the time to live of an event, and
-/// the response bound of a call.
+/// the response bound of a call. Under a strict period the staleness bound is
+/// twice `max` ([`Timing::staleness_bound`]).
 ///
 /// Under `StrictPeriodic`, `min` and `max` both hold the period.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -550,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rate_floor_is_min_and_the_staleness_bound_is_max() {
+    fn the_rate_floor_is_min_and_a_range_staleness_bound_is_max() {
         let both = timing(Some(100_000), Some(1_000_000));
         assert_eq!(both.rate_floor(), Some(Duration(100_000)));
         assert_eq!(both.staleness_bound(), Some(Duration(1_000_000)));
@@ -566,10 +568,10 @@ mod tests {
     fn a_strict_period_doubles_the_staleness_bound() {
         let strict = Timing {
             mode: TimingMode::StrictPeriodic,
-            min: Some(Duration(10_000)),
+            min: Some(Duration(5_000)),
             max: Some(Duration(10_000)),
         };
-        assert_eq!(strict.rate_floor(), Some(Duration(10_000)));
+        assert_eq!(strict.rate_floor(), Some(Duration(5_000)));
         assert_eq!(strict.staleness_bound(), Some(Duration(20_000)));
         assert_eq!(
             timing(None, Some(500_000)).staleness_bound(),

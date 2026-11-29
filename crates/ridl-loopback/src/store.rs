@@ -434,6 +434,11 @@ impl Store {
         self.timings.insert(key, timing);
     }
 
+    /// Removes every timing recorded under the interface number `iface`.
+    pub(crate) fn clear_timings(&mut self, iface: InterfaceNo) {
+        self.timings.retain(|&(number, _), _| number != iface);
+    }
+
     // -- the member limits -------------------------------------------------
 
     pub(crate) fn set_limit(&mut self, key: Key, limit: usize) {

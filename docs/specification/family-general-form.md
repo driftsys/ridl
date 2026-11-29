@@ -500,7 +500,7 @@ debounce/refresh; event: throttle/TTL). Respecified **once, generically**:
 
 > **`min` = rate floor** — minimum interval between publications. **`max` =
 > staleness bound** — maximum age (on envelope sender timestamps) before the
-> value/occurrence is stale.
+> value/occurrence is stale; under a strict period `@X` the bound is `2 × X`.
 
 The per-kind behavioral difference — a stale _state_ value is refreshed and a
 fast one coalesced; a stale _occurrence_ is discarded and a fast one throttled —

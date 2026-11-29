@@ -958,10 +958,10 @@ stamp is in the platform's synchronized time base (ridl §3.1), so a receiver's
 clock and a sender's stamp are comparable. Loss of synchronization is a system
 failure outside this document (ridl §10.4).
 
-| Bound                  | On a signal                                                                                                                                                        | On an event                                                                                          | On a command or a query                                                                                                                                                                                                                                                                   |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `max`, staleness bound | the **consuming** runtime computes `Freshness` on every read: `Fresh` while `now − stamp ≤ max`, else `Stale { by: now − stamp − max }`; `Unbounded` with no `max` | the **consuming** runtime discards an occurrence with `now − stamp > max` inside `EventSource::next` | the **calling** runtime reports `Transport::Undelivered` (command) or `Transport::Timeout` (query) through `ack` or `reply` once `now − request stamp > max` with no `response`; the **providing** runtime presents `Claim.remaining = max − (now − request stamp)`, `None` with no `max` |
-| `min`, rate floor      | the **providing** runtime coalesces a faster `set` into the next publication                                                                                       | the **providing** runtime refuses a faster `raise` with `RaiseError::Busy`, or delays it             | the **providing** runtime may refuse a faster call at admission, and answers with `busy`                                                                                                                                                                                                  |
+| Bound                  | On a signal                                                                                                                                                                                                                             | On an event                                                                                          | On a command or a query                                                                                                                                                                                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `max`, staleness bound | the **consuming** runtime computes `Freshness` on every read: `Fresh` while `now − stamp ≤ bound`, else `Stale { by: now − stamp − bound }`, where `bound` is `max`, or `2 × X` under a strict period `@Xms`; `Unbounded` with no `max` | the **consuming** runtime discards an occurrence with `now − stamp > max` inside `EventSource::next` | the **calling** runtime reports `Transport::Undelivered` (command) or `Transport::Timeout` (query) through `ack` or `reply` once `now − request stamp > max` with no `response`; the **providing** runtime presents `Claim.remaining = max − (now − request stamp)`, `None` with no `max` |
+| `min`, rate floor      | the **providing** runtime coalesces a faster `set` into the next publication                                                                                                                                                            | the **providing** runtime refuses a faster `raise` with `RaiseError::Busy`, or delays it             | the **providing** runtime may refuse a faster call at admission, and answers with `busy`                                                                                                                                                                                                  |
 
 The plain-reply upload exception is in [§5.4](#54-query).
 
@@ -979,11 +979,13 @@ Under `@Xms`, the strict period, the providing runtime publishes the signal
 every `X` whether or not it changed, which is a `touch` when nothing changed
 (§5.1).
 
-**None of this is built.** `ridl-loopback` holds no member table, so it reports
-every sample `Unbounded`, every claim `remaining: None`, discards no occurrence,
-and enforces no rate floor ([its design record](../design/ridl-loopback.md),
-"What it cannot report"). The one timing fact a shipped runtime does produce is
-the stamp, from a clock a test advances by hand.
+**Only the signal freshness is built, and only in one runtime.** `ridl-loopback`
+reports a signal `Fresh` or `Stale` against a timing that `Loopback::register`
+recorded, and every other sample `Unbounded`. It reports every claim
+`remaining: None`, discards no occurrence, and enforces no rate floor
+([its design record](../design/ridl-loopback.md), "What it cannot report"). The
+one timing fact a shipped runtime does produce is the stamp, from a clock a test
+advances by hand.
 
 ## 9. Invalid Payloads
 
