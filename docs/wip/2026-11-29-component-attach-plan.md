@@ -91,6 +91,13 @@ not an error.
    The set has one entry, not two. Test in task 1.
 4. **An interface of an inline service** (`InterfaceKey.inline` is true). The
    set, the table and the type path are correct for it. Tests in tasks 1 and 4.
+
+   Note, 2026-11-29: inline services now have generated types
+   (driftsys/ridl#1485), so a component that uses an inline service the face can
+   carry gets its table, and the table names the descriptor by the service's
+   declared name. A component gets no table only when an interface it uses has
+   no generated type because its face cannot be carried, inline body or not. The
+   owner decided that the table stays all-or-nothing: there is no partial table.
 5. **A component with no interface at all**, and a `requires` line whose catalog
    has no region. Neither produces an entry, a marker type or a panic. Tests in
    tasks 1 and 4.

@@ -133,22 +133,22 @@ it provides or requires has a generated Rust type, which is a descriptor that
 implements `ridl_rt::contract::Interface`. When one of its interfaces has none,
 the module holds no marker type for the component, and the build raises the lint
 `component-not-attachable` (RSDL-808), which names the component and the
-interface. Two kinds of interface have no generated Rust type:
-
-- the inline body of a `service`, because it has no descriptor;
-- an interface that the Rust backend skips because its face cannot carry it,
-  which leaves a note named `__RIDL_NO_FACE_<Interface>` in the generated file
-  of its package, with the reason.
+interface. One kind of interface has no generated Rust type: one that the Rust
+backend skips because its face cannot carry it, whether it is declared with
+`interface` or is the inline body of a `service`. The backend leaves a note
+named `__RIDL_NO_FACE_<Name>` in the generated file of its package, with the
+reason. An inline service that the face can carry has a descriptor named by the
+service's declared name, as a declared interface with the same body has, so a
+component that uses it gets its table.
 
 A build whose `[backend.rust]` table names no `encodings` generates no
 descriptor at all, so it gets no marker type and raises no warning: the lint is
 raised only when the crate has typed interfaces.
 
-To get the table, give the interface a generated type: declare it with
-`interface` and list it in a `service`, or repair the reason that the note
-gives. For a component that nothing attaches to from Rust, set the lint to
-`allow` in `[lints]`. Set it to `deny` to make it an error, which stops the
-build before it writes any artifact, as for every other lint. The
+To get the table, repair the reason that the note gives, so that the interface
+gets a generated type. For a component that nothing attaches to from Rust, set
+the lint to `allow` in `[lints]`. Set it to `deny` to make it an error, which
+stops the build before it writes any artifact, as for every other lint. The
 [lints page](lints.md) lists the lint.
 
 ## The face

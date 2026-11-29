@@ -293,6 +293,12 @@ producer alone if this design is late.
 - Whether the codegen request should carry the catalog descriptor bytes for
   plugins. Default: not in this work; decide it with the Kotlin plugin change.
 
+Note, 2026-11-29: inline services now have generated types (driftsys/ridl#1485),
+so an inline service whose face can be carried is attached like a declared
+interface. The owner decided that the attach table stays all-or-nothing: a
+component whose interfaces do not all have a generated type gets no table and
+the lint, and there is no partial table.
+
 ## Left to the builder
 
 - The exact names of modules, types, fields and constants.
