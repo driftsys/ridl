@@ -305,8 +305,16 @@ fn run_blocking_without_a_runtime_sends_the_held_value() {
     port.commit();
     port.set(NO, A, &[2]).unwrap();
     port.commit(); // inside the 20 ms window: held
+    let held_at = Instant::now();
     assert_eq!(read(&lb).0, Some(vec![1]), "the value is still held");
     wait_until("value at the end of min", || read(&lb).0 == Some(vec![2]));
+    // The wait is 20 ms. The bound is wide for a loaded machine and still far
+    // below a wait that is many times too long.
+    assert!(
+        held_at.elapsed() < Wall::from_secs(2),
+        "the timer waited too long: {:?}",
+        held_at.elapsed()
+    );
     drop(port);
     thread.join().expect("the timer does not panic");
 }
