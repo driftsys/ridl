@@ -71,8 +71,8 @@ fn min_does_not_affect_freshness() {
     }
 }
 
-/// ridl §4.1 and §9: under a strict period `@10ms`, `max` holds the period, so
-/// the period is the staleness bound.
+/// ridl §9.2: under a strict period `@10ms`, a signal tolerates one lost
+/// sample, so it is stale once its age passes twice the period.
 #[test]
 fn a_strict_period_is_the_staleness_bound() {
     let period = Timing {
@@ -80,13 +80,30 @@ fn a_strict_period_is_the_staleness_bound() {
         min: Some(Duration(10_000)),
         max: Some(Duration(10_000)),
     };
+    for (now, expected) in [
+        (10_000, Freshness::Fresh),
+        (20_000, Freshness::Fresh),
+        (20_001, Freshness::Stale { by: Duration(1) }),
+        (20_500, Freshness::Stale { by: Duration(500) }),
+    ] {
+        assert_eq!(
+            Freshness::of(&stamped(0, 100), Timestamp(now), Some(period)),
+            expected
+        );
+    }
+}
+
+/// The doubled bound saturates instead of overflowing.
+#[test]
+fn a_huge_strict_period_saturates() {
+    let period = Timing {
+        mode: TimingMode::StrictPeriodic,
+        min: Some(Duration(i64::MAX)),
+        max: Some(Duration(i64::MAX)),
+    };
     assert_eq!(
-        Freshness::of(&stamped(0, 100), Timestamp(10_000), Some(period)),
+        Freshness::of(&stamped(0, 100), Timestamp(i64::MAX), Some(period)),
         Freshness::Fresh
-    );
-    assert_eq!(
-        Freshness::of(&stamped(0, 100), Timestamp(10_500), Some(period)),
-        Freshness::Stale { by: Duration(500) }
     );
 }
 

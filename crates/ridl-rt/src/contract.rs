@@ -404,8 +404,9 @@ impl Member {
     }
 
     /// The staleness bound of the member's `timing`
-    /// ([`Timing::staleness_bound`]). `None` when the member has no timing
-    /// (see [`Member::timing`]) or when its timing declares no `max`.
+    /// ([`Timing::staleness_bound`]): `max`, or twice the period under a
+    /// strict period. `None` when the member has no timing (see
+    /// [`Member::timing`]) or when its timing declares no `max`.
     pub const fn staleness_bound(&self) -> Option<Duration> {
         match self.timing {
             Some(timing) => timing.staleness_bound(),
@@ -453,16 +454,24 @@ impl Timing {
         self.min
     }
 
-    /// The staleness bound: `max`, the longest a signal's value stays fresh
-    /// without a new publication (ridl §9). `None` when the range declares no
-    /// upper bound, as in `@[200ms..]`. Under `StrictPeriodic` it is the
-    /// period.
+    /// The staleness bound: the longest a signal's value stays fresh without
+    /// a new publication (ridl §9). `None` when `max` is absent, as in
+    /// `@[200ms..]`.
+    ///
+    /// Under `Range` it is `max`. Under `StrictPeriodic` it is twice the
+    /// period, so that a consumer tolerates one lost sample before it reports
+    /// the value stale; the doubling saturates at the end of the `i64` range.
     ///
     /// The function reads `max` whatever the member's kind; on an `event`
     /// `max` is the time to live, and on a `command` or a `query` it is the
     /// response bound, which [`Member::call_deadline`] reads.
     pub const fn staleness_bound(&self) -> Option<Duration> {
-        self.max
+        match (self.mode, self.max) {
+            (TimingMode::StrictPeriodic, Some(period)) => {
+                Some(Duration(period.0.saturating_mul(2)))
+            }
+            (_, max) => max,
+        }
     }
 }
 
@@ -554,6 +563,21 @@ mod tests {
     }
 
     #[test]
+    fn a_strict_period_doubles_the_staleness_bound() {
+        let strict = Timing {
+            mode: TimingMode::StrictPeriodic,
+            min: Some(Duration(10_000)),
+            max: Some(Duration(10_000)),
+        };
+        assert_eq!(strict.rate_floor(), Some(Duration(10_000)));
+        assert_eq!(strict.staleness_bound(), Some(Duration(20_000)));
+        assert_eq!(
+            timing(None, Some(500_000)).staleness_bound(),
+            Some(Duration(500_000))
+        );
+    }
+
+    #[test]
     fn a_member_reads_its_bounds_from_its_timing() {
         let signal = member(Kind::Signal, Some(timing(Some(20_000), Some(100_000))));
         assert_eq!(signal.rate_floor(), Some(Duration(20_000)));
@@ -592,7 +616,7 @@ mod tests {
             None => None,
         };
         assert_eq!(FLOOR, Some(Duration(10_000)));
-        assert_eq!(BOUND, Some(Duration(10_000)));
+        assert_eq!(BOUND, Some(Duration(20_000)));
         assert_eq!(PERIOD, Some(core::time::Duration::from_millis(10)));
     }
 
