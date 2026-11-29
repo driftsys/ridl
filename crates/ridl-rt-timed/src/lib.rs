@@ -11,9 +11,12 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
+// The core is used by the wrapper that later tasks add.
+#[allow(dead_code)]
+mod core;
 mod error;
 mod options;
-// The plan is read by the core of the wrapper.
+// The wrapper that later tasks add calls `build_plan`.
 #[allow(dead_code)]
 mod plan;
 

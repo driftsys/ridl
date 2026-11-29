@@ -1,0 +1,124 @@
+//! The timing core: pure code with no clock, no thread and no executor.
+//!
+//! The time is an argument, a monotonic count of microseconds. The core holds
+//! the state of each member and decides what to send; the wrapper sends it.
+
+use alloc::vec::Vec;
+
+use ridl_rt::contract::Ordinal;
+use ridl_rt::trace::TraceContext;
+
+use crate::options::TimingOptions;
+use crate::plan::{MemberPlan, Micros};
+
+mod signal;
+#[cfg(test)]
+mod signal_tests;
+
+use signal::RangeState;
+
+/// One write that a clone's `commit` hands to the core.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Write {
+    Set(Vec<u8>),
+    Invalidate,
+    Touch,
+}
+
+/// The writes of one clone's `commit`. The last write of an ordinal wins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Staged(pub Vec<(Ordinal, Write)>);
+
+/// One send that the core asks the wrapper to make on the inner port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Send {
+    Set(Ordinal, Vec<u8>),
+    Invalidate(Ordinal),
+    Touch(Ordinal),
+    Raise(Ordinal, Vec<u8>, Option<TraceContext>),
+}
+
+/// The sends of one core call. One inner `commit` follows a non-empty `Sends`
+/// that contains a signal send.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Sends(pub Vec<Send>);
+
+enum Slot {
+    /// A member that the core does not time.
+    Passive,
+    Range(RangeState),
+}
+
+/// The state of every member that the wrapper times.
+pub(crate) struct Core {
+    members: Vec<(Ordinal, Slot)>,
+}
+
+impl Core {
+    pub(crate) fn new(plan: Vec<(Ordinal, MemberPlan)>, _opts: &TimingOptions) -> Core {
+        let members = plan
+            .into_iter()
+            .map(|(ordinal, plan)| {
+                let slot = match plan {
+                    MemberPlan::Range { min, max, margin } => {
+                        Slot::Range(RangeState::new(min, max, margin))
+                    }
+                    _ => Slot::Passive,
+                };
+                (ordinal, slot)
+            })
+            .collect();
+        Core { members }
+    }
+
+    /// A clone's commit: its staged writes reach the members.
+    pub(crate) fn on_commit(&mut self, staged: Staged, now: Micros) -> Sends {
+        let mut out = Vec::new();
+        let writes = staged.0;
+        for (index, (ordinal, write)) in writes.iter().enumerate() {
+            if writes[index + 1..]
+                .iter()
+                .any(|(later, _)| later == ordinal)
+            {
+                continue;
+            }
+            if let Some((_, Slot::Range(state))) =
+                self.members.iter_mut().find(|(o, _)| o == ordinal)
+            {
+                state.write(*ordinal, write.clone(), now, &mut out);
+            }
+        }
+        Sends(out)
+    }
+
+    /// The timer woke up: send every member whose deadline has come, and
+    /// every refresh that is due within its early window.
+    pub(crate) fn due(&mut self, now: Micros) -> Sends {
+        let mut out = Vec::new();
+        for (ordinal, slot) in &mut self.members {
+            if let Slot::Range(state) = slot {
+                state.due(*ordinal, now, &mut out);
+            }
+        }
+        Sends(out)
+    }
+
+    /// The earliest time at which `due` has something to send.
+    pub(crate) fn next_deadline(&self) -> Option<Micros> {
+        self.members
+            .iter()
+            .filter_map(|(_, slot)| match slot {
+                Slot::Range(state) => state.deadline(),
+                Slot::Passive => None,
+            })
+            .min()
+    }
+
+    /// Whether a held value remains.
+    pub(crate) fn has_pending(&self) -> bool {
+        self.members.iter().any(|(_, slot)| match slot {
+            Slot::Range(state) => state.has_held(),
+            Slot::Passive => false,
+        })
+    }
+}
