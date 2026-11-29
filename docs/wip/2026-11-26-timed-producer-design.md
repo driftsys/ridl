@@ -271,24 +271,27 @@ and kept per member, in one slot holding the first failure, for
 `Timed::take_error(&self, ord: Ordinal) -> Option<DeferredError>`, where
 `DeferredError` holds the `WriteError` or `RaiseError` the inner port returned.
 A failed value is not retried, and a failed send opens no `min` window, because
-nothing was published. When the inner port refuses a value with
-`TooLarge { cap }`, the wrapper caches `cap` for that member and checks later
-values against it at `set` or `raise`, returning `TooLarge` at once; that value
-really is refused, so the contract holds. The wrapper cannot check before the
-first refusal: the limit lives in the runtime, and the cached `cap` assumes the
-runtime's limits do not change after start; the generated constants give only
-each payload's `Payload::MAX_SIZE`. A `raise` sent at once (§7) returns the
-inner port's error directly, including `Busy`, because the call itself made the
-send. `Detached` is different: it is global and sticky, and every later call on
-any member returns it. `commit` reports nothing, as `SignalWriter::commit`
-specifies. Leading-edge sends follow the same rule, because they are made inside
-`commit`. The wrapper checks membership itself at `set` (a non-member is refused
-at once). A timing that the wrapper can meet only in part is logged with
-`tracing::warn!` once, when the wrapper is built, naming the interface and the
-member; it is not returned, because the caller has nothing to act on (D-43).
-`tracing` is a dependency with its default features off, so the core stays
-`no_std`. Such a log line is not a compiler diagnostic, so it takes no lint code
-(ADR-0024 codes are for compiler diagnostics).
+nothing was published. A refused refresh (`touch`) follows the same rule: it is
+logged, counted in `send_failed` and kept for `take_error`, and the next attempt
+comes `max - margin` after the refusal, with no short retry, because no
+`WriteError` that a port returns from `touch` can clear (D-49). When the inner
+port refuses a value with `TooLarge { cap }`, the wrapper caches `cap` for that
+member and checks later values against it at `set` or `raise`, returning
+`TooLarge` at once; that value really is refused, so the contract holds. The
+wrapper cannot check before the first refusal: the limit lives in the runtime,
+and the cached `cap` assumes the runtime's limits do not change after start; the
+generated constants give only each payload's `Payload::MAX_SIZE`. A `raise` sent
+at once (§7) returns the inner port's error directly, including `Busy`, because
+the call itself made the send. `Detached` is different: it is global and sticky,
+and every later call on any member returns it. `commit` reports nothing, as
+`SignalWriter::commit` specifies. Leading-edge sends follow the same rule,
+because they are made inside `commit`. The wrapper checks membership itself at
+`set` (a non-member is refused at once). A timing that the wrapper can meet only
+in part is logged with `tracing::warn!` once, when the wrapper is built, naming
+the interface and the member; it is not returned, because the caller has nothing
+to act on (D-43). `tracing` is a dependency with its default features off, so
+the core stays `no_std`. Such a log line is not a compiler diagnostic, so it
+takes no lint code (ADR-0024 codes are for compiler diagnostics).
 
 `Timed::report(&self) -> DrainReport` returns a snapshot of the counts while the
 timer runs, so TTL drops are visible before shutdown. `run` and `run_blocking`
@@ -371,6 +374,10 @@ passes `max` when `min ≥ max` or when the transport delay exceeds `max − min
 - **A `touch` by the producer** is a refresh requested now. It never replaces a
   held `set` or `invalidate`: a held value is newer than the last sent one, and
   sending it is the refresh. A `touch` before the first write is ignored.
+- **A refused refresh is not retried at once.** A `touch` that the inner port
+  refuses opens no `min` window, and the next refresh comes `max - margin` after
+  the refusal (D-49). A `WriteError` that is retryable, if one is added later,
+  gets the delay of D-48.
 - **A refresh is a publication**: it opens a `min` window (§9 defines `min` as
   the minimum interval between publications). A change just after a refresh
   waits up to `min`.
@@ -709,6 +716,7 @@ of threads.
 | D-46 | `run` is a plain `fn` returning a future; it and the spawn shortcuts set "started" when called                                                          | owner                      |
 | D-47 | `run`, `run_blocking` and `join` return a `#[non_exhaustive]` `DrainReport`                                                                             | owner                      |
 | D-48 | (revised) An inner `Busy` on a queued event is retried after `max(1 ms, min(margin_floor, min))` (replaces D-35)                                        | owner                      |
+| D-49 | A refused refresh follows the refused-set rule; next attempt after `max - margin`; a retryable `WriteError` would get the D-48 delay                    | owner                      |
 
 ## 10. Risks to verify first
 
