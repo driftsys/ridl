@@ -155,10 +155,13 @@ These were settled without the owner; each can be corrected in review.
   `timed::<I>()` does on the producer side), so its wakers do not conflict with
   another user of the port. It watches every signal and every event of `I`. A
   subset selector is not in scope.
-- C3. **New publication.** Add `Interest::Signal(InterfaceNo)`: woken when any
-  signal of the interface has a new publication. It is a 0.x minor under
-  ADR-0021 decision 13; the loopback implements it. Polling `generation` is
-  rejected (latency and CPU use for a display).
+- C3. **New publication.** (Replaced by the plan: an additive `SignalWake`
+  extension trait, because a new `Interest` variant breaks the semver check; see
+  docs/superpowers/plans/2026-11-29-consumer-timing.md.) Original call: Add
+  `Interest::Signal(InterfaceNo)`: woken when any signal of the interface has a
+  new publication. It is a 0.x minor under ADR-0021 decision 13; the loopback
+  implements it. Polling `generation` is rejected (latency and CPU use for a
+  display).
 - C4. **What resets a deadline.** Any publication: a new value, a refresh
   (`touch`) and an `invalidate` all carry a new stamp and reset the deadline; a
   publication after `Stale` emits `Fresh`. An `invalidate` yields a `Sample`
