@@ -299,6 +299,7 @@ impl Core {
         }
         bump(&mut self.report.send_failed, ordinal, 1);
         match self.members.iter_mut().find(|(o, _)| *o == ordinal) {
+            Some((_, Slot::Range(state))) => state.send_failed(),
             Some((_, Slot::Strict(state))) => state.send_failed(),
             Some((_, Slot::Event(state))) => state.send_failed(),
             _ => {}

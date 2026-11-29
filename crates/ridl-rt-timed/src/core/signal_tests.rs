@@ -297,3 +297,31 @@ fn batching_estimate() {
         assert!(*count <= 12, "{count} due calls in second {second}");
     }
 }
+
+#[test]
+fn refused_first_write_opens_no_window_and_no_refresh() {
+    let mut core = standard();
+    assert_eq!(commit(&mut core, 0, vec![set(A, "a")]), [sent(A, "a")]);
+    core.on_send_failed(
+        A,
+        DeferredError::Write(ridl_rt::port::WriteError::NotOwner),
+        ms(0),
+    );
+    assert_eq!(core.next_deadline(), None, "no value, no refresh");
+    assert_eq!(commit(&mut core, 10, vec![set(A, "b")]), [sent(A, "b")]);
+}
+
+#[test]
+fn refused_later_write_keeps_the_earlier_window_and_refresh_countdown() {
+    let mut core = standard();
+    commit(&mut core, 0, vec![set(A, "a")]);
+    due(&mut core, 100);
+    commit(&mut core, 200, vec![set(A, "b")]);
+    core.on_send_failed(
+        A,
+        DeferredError::Write(ridl_rt::port::WriteError::NotOwner),
+        ms(200),
+    );
+    // No window: the next write goes at once.
+    assert_eq!(commit(&mut core, 210, vec![set(A, "c")]), [sent(A, "c")]);
+}

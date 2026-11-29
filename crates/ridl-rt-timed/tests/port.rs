@@ -84,6 +84,15 @@ fn read(lb: &Loopback<FlatBuffers>, ord: Ordinal) -> Option<Vec<u8>> {
     }
 }
 
+fn seq_of(lb: &Loopback<FlatBuffers>, ord: Ordinal) -> u64 {
+    let mut out = [0u8; 16];
+    lb.reader()
+        .read(NO, ord, &mut out)
+        .expect("a read")
+        .envelope
+        .seq
+}
+
 #[derive(Default)]
 struct Log {
     sets: usize,
@@ -302,15 +311,34 @@ fn send_error_not_returned_by_next_call() {
         "the old failure is not returned"
     );
     port.commit();
-    port.__set_now(100 * MS);
-    timer.__step(100 * MS);
-    assert_eq!(read(&lb, A), Some(vec![1, 2]));
+    assert_eq!(
+        read(&lb, A),
+        Some(vec![1, 2]),
+        "a refused send opens no window"
+    );
+    timer.__step(0);
 
     assert_eq!(
         port.take_error(A),
         Some(DeferredError::Write(WriteError::TooLarge { cap: 4 }))
     );
     assert_eq!(port.take_error(A), None, "the error is returned once");
+}
+
+#[test]
+fn refused_first_write_opens_no_window() {
+    let mut lb = Loopback::new(CAT);
+    lb.set_limit(NO, A, 4);
+    let (mut port, timer) = wrap(&lb);
+    port.set(NO, A, &[0; 8]).unwrap();
+    port.commit(); // refused at 0 ms
+    port.__set_now(10 * MS);
+    port.set(NO, A, &[5]).unwrap();
+    port.commit();
+    assert_eq!(read(&lb, A), Some(vec![5]), "visible at 10 ms, not 100 ms");
+    // The refused value scheduled no refresh: nothing is sent at 500 ms.
+    timer.__step(500 * MS);
+    assert_eq!(seq_of(&lb, A), 1);
 }
 
 #[test]

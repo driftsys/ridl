@@ -30,15 +30,15 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// How the wrapper sends a signal to a port that is a `SignalWriter`. The
-/// functions are stored when the first call through the `SignalWriter` impl of
-/// `Timed` is made, because `timed` takes a port that has only the
-/// `Attached` and `Encoded` capabilities.
+/// functions are stored at the first `commit` of a `Timed`, because `timed`
+/// takes a port that has only the `Attached` and `Encoded` capabilities.
 pub(crate) struct SignalOps<W> {
     send: fn(&mut W, InterfaceNo, &Send) -> Result<(), WriteError>,
     commit: fn(&mut W),
 }
 
-/// How the wrapper sends an event to a port that is an `EventSink`.
+/// How the wrapper sends an event to a port that is an `EventSink`. The
+/// function is stored at the first `raise` of a `Timed`.
 pub(crate) struct EventOps<W> {
     send: fn(&mut W, InterfaceNo, &Send) -> Result<(), RaiseError>,
 }

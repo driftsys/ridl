@@ -24,6 +24,8 @@ pub(super) struct RangeState {
     held: Option<Held>,
     /// A `touch` arrived inside the window: the refresh is due at its end.
     touch_marked: bool,
+    /// `last`, `window_end` and `touch_marked` before the most recent send.
+    before_send: (Option<Micros>, Micros, bool),
 }
 
 impl RangeState {
@@ -36,6 +38,7 @@ impl RangeState {
             window_end: Micros(0),
             held: None,
             touch_marked: false,
+            before_send: (None, Micros(0), false),
         }
     }
 
@@ -45,7 +48,21 @@ impl RangeState {
         self.held.is_some()
     }
 
+    /// The most recent send was refused, so nothing was published: no `min`
+    /// window applies. A refused first write leaves the signal unwritten. After
+    /// an earlier publication, `last` stays at the time of the refused send, so
+    /// that the refresh countdown restarts and the timer does not retry at once.
+    pub(super) fn send_failed(&mut self) {
+        let (last, window_end, touch_marked) = self.before_send;
+        if last.is_none() {
+            self.last = None;
+        }
+        self.window_end = window_end;
+        self.touch_marked = touch_marked;
+    }
+
     fn publish(&mut self, now: Micros) {
+        self.before_send = (self.last, self.window_end, self.touch_marked);
         self.last = Some(now);
         self.window_end = now + self.min;
         self.touch_marked = false;

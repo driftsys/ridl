@@ -110,8 +110,8 @@ impl<I, W> Timed<I, W> {
 }
 
 impl<I: Interface, W> Timed<I, W> {
-    /// The checks that `set`, `invalidate`, `touch` and `raise` share: the
-    /// wrapper is attached, and `(iface, ord)` is a member of `kind`.
+    /// Whether `(iface, ord)` is a member of `kind` of the interface `I`.
+    /// The callers check attachment themselves.
     fn admit(&self, iface: InterfaceNo, ord: Ordinal, kind: Kind) -> bool {
         iface == I::NUMBER
             && I::MEMBERS
@@ -190,8 +190,10 @@ impl<I: Interface, W: SignalWriter> SignalWriter for Timed<I, W> {
             return;
         }
         let staged = Staged(core::mem::take(&mut self.staged));
-        let now = self.shared.now();
         let mut state = lock(&self.shared.state);
+        // The time is read under the lock, so that a wait for another clone
+        // does not leave it stale.
+        let now = self.shared.now();
         state.signal.get_or_insert_with(SignalOps::new);
         let sends = state.core.on_commit(staged, now);
         self.shared.apply(&mut state, sends, now);
@@ -234,8 +236,8 @@ impl<I: Interface, W: EventSink> EventSink for Timed<I, W> {
                 return Err(RaiseError::TooLarge { cap });
             }
         }
-        let now = self.shared.now();
         let mut state = lock(&self.shared.state);
+        let now = self.shared.now();
         state.event.get_or_insert_with(EventOps::new);
         let admitted = state.core.on_raise(ord, bytes, trace, now)?;
         let result = match admitted {
