@@ -137,10 +137,11 @@ pub fn generate_face_with(
         return render(package_items(&ctx, &[], encodings, false)?);
     }
     ctx.encodings = encodings.to_vec();
-    // This entry point refuses rather than skips, so every named interface's
-    // descriptors are emitted, and the face of every interface that has one,
-    // and each one claims its names. A refusal returns before any output, so
-    // the faced interfaces are every named one that emits a module.
+    // This entry point refuses rather than skips, so every interface shape's
+    // descriptors are emitted (a declared interface or a service's inline
+    // shape), and the face of every shape that has one, and each one claims
+    // its names. A refusal returns before any output, so the faced interfaces
+    // are every shape that emits a module.
     let interfaces: Vec<&v1::Interface> = model.interfaces.iter().collect();
     for interface in &interfaces {
         descriptors::shape_name(&model, interface)?;

@@ -13616,7 +13616,9 @@ impl ::ridl_rt::contract::Query for FaultLogFaults {
 }
 /// The fault history as a stream of `FaultResult`. It is a top-level
 /// interface with a stream in return position, which the Rust face carries,
-/// beside the inline shape below, whose face the Rust backend skips.
+/// beside the inline shape below, which gets no Rust face: a `require` clause
+/// of its `setTarget` command names the shape's own signal instead of the
+/// command's parameter, and the face translator cannot translate that.
 ///
 ///The generated interaction face of interface `FaultLog`.
 #[allow(clippy::module_inception)]

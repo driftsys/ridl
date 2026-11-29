@@ -87,7 +87,8 @@ impl Table {
 ///
 /// `interfaces` are the interfaces whose descriptors and face this call's
 /// entry point emits: none for [`crate::generate`] and
-/// [`crate::generate_with`], every named interface for
+/// [`crate::generate_with`], every interface shape (a declared interface or a
+/// service's inline shape) for
 /// [`crate::generate_face_with`], and the ones not skipped for
 /// [`crate::generate_pipeline`].
 ///
