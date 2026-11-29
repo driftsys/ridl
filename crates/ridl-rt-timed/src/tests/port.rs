@@ -3,6 +3,7 @@
 //! The tests set the clock of the wrapper by hand (`set_now`) and drive the
 //! timer with `step`, so no test depends on the time it takes to run.
 
+use std::format;
 use std::string::String;
 use std::sync::{Arc, Mutex};
 use std::task::{Wake, Waker};
@@ -659,27 +660,34 @@ fn raise_cap_cached_after_first_refusal() {
     assert_eq!(log.lock().unwrap().raises, 2);
 }
 
-/// The build warning names the interface, the member, and its bounds.
+/// The build warning names the interface, the member, and its bounds, one
+/// line for each warning, in the order of the members.
 #[test]
 fn partial_timing_warning_names_the_member_and_its_bounds() {
+    const fn narrow(ordinal: Ordinal, name: &'static str, min: i64, max: i64) -> Member {
+        Member {
+            ordinal,
+            kind: Kind::Signal,
+            name,
+            timing: Some(Timing {
+                mode: TimingMode::Range,
+                min: Some(Duration(min)),
+                max: Some(Duration(max)),
+            }),
+            payloads: &[],
+            streams: &[],
+        }
+    }
     struct Narrow;
     impl Interface for Narrow {
         const CATALOG: &'static CatalogRef = &CAT;
         const NUMBER: InterfaceNo = NO;
         const PROVISIONAL: bool = false;
         const NAME: &'static str = "Narrow";
-        const MEMBERS: &'static [Member] = &[Member {
-            ordinal: A,
-            kind: Kind::Signal,
-            name: "temperature",
-            timing: Some(Timing {
-                mode: TimingMode::Range,
-                min: None,
-                max: Some(Duration(8_000)),
-            }),
-            payloads: &[],
-            streams: &[],
-        }];
+        const MEMBERS: &'static [Member] = &[
+            narrow(A, "temperature", 6_000, 8_000),
+            narrow(B, "pressure", 3_000, 9_000),
+        ];
     }
     let lines = Arc::new(Mutex::new(Vec::new()));
     let subscriber = Collect(Arc::clone(&lines));
@@ -688,9 +696,22 @@ fn partial_timing_warning_names_the_member_and_its_bounds() {
         let _ = lb.attach().timed::<Narrow>().expect("a valid timing");
     });
     let lines = lines.lock().unwrap();
-    assert_eq!(lines.len(), 1, "{lines:?}");
-    for part in ["Narrow", "temperature", "8000", "MarginBelowFloor"] {
-        assert!(lines[0].contains(part), "{part} is not in {}", lines[0]);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    let expected = [
+        ("temperature", "6000", "8000", "MarginBelowFloor"),
+        ("temperature", "6000", "8000", "MinBeyondRefresh"),
+        ("pressure", "3000", "9000", "MarginBelowFloor"),
+    ];
+    for (line, (member, min, max, warning)) in lines.iter().zip(expected) {
+        for part in [
+            format!("interface=\"Narrow\""),
+            format!("member=\"{member}\""),
+            format!("min=Some(Duration({min}))"),
+            format!("max=Some(Duration({max}))"),
+            format!("{warning} {{"),
+        ] {
+            assert!(line.contains(&part), "{part} is not in {line}");
+        }
     }
 }
 
