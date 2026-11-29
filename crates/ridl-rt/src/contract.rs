@@ -568,10 +568,10 @@ mod tests {
     fn a_strict_period_doubles_the_staleness_bound() {
         let strict = Timing {
             mode: TimingMode::StrictPeriodic,
-            min: Some(Duration(5_000)),
+            min: Some(Duration(10_000)),
             max: Some(Duration(10_000)),
         };
-        assert_eq!(strict.rate_floor(), Some(Duration(5_000)));
+        assert_eq!(strict.rate_floor(), Some(Duration(10_000)));
         assert_eq!(strict.staleness_bound(), Some(Duration(20_000)));
         assert_eq!(
             timing(None, Some(500_000)).staleness_bound(),

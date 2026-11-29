@@ -1,5 +1,10 @@
 //! The member table of a catalog: which interactions it holds, under which
 //! kind, with which bound, and with which payload limit.
+//!
+//! An entry also records whether its timing is a strict period (`@Xms`). A
+//! table built with `new` and `insert` alone marks no entry, so a strict signal
+//! has a staleness bound of `max`; `set_strict_period`, or `from_descriptor`
+//! with the `descriptor` feature, marks it and makes the bound `2 × max`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -113,6 +118,14 @@ impl MemberTable {
         if let Some(entry) = self.members.get_mut(&(iface, ord)) {
             entry.strict_period = true;
         }
+    }
+
+    /// Whether the member under `(iface, ord)` is marked with a strict period;
+    /// `false` for an unmarked member and for a key the catalog does not hold.
+    pub fn strict_period(&self, iface: InterfaceNo, ord: Ordinal) -> bool {
+        self.members
+            .get(&(iface, ord))
+            .is_some_and(|entry| entry.strict_period)
     }
 
     /// The staleness bound of a signal: its `max`, or twice its `max` for a
@@ -233,6 +246,29 @@ impl MemberTable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_later_insert_clears_the_strict_period_mark() {
+        let (i, o) = (InterfaceNo(1), Ordinal(1));
+        let period = Duration::from_millis(10);
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.insert(i, o, Kind::Signal, Some(period));
+        t.set_strict_period(i, o);
+        assert_eq!(t.staleness_bound(i, o), Some(period * 2));
+        t.insert(i, o, Kind::Signal, Some(period));
+        assert!(!t.strict_period(i, o));
+        assert_eq!(t.staleness_bound(i, o), Some(period));
+    }
+
+    #[test]
+    fn marking_a_missing_key_stores_nothing() {
+        let (i, o) = (InterfaceNo(1), Ordinal(1));
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.set_strict_period(i, o);
+        assert!(t.is_empty());
+        assert!(!t.strict_period(i, o));
+        assert_eq!(t.staleness_bound(i, o), None);
+    }
 
     #[test]
     fn a_new_table_is_empty_and_knows_no_member() {

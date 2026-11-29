@@ -18,7 +18,7 @@ const CAT: CatalogRef = CatalogRef {
 const NO: InterfaceNo = InterfaceNo(3);
 /// A second interface number, for tests that tell two interfaces apart.
 const OTHER_NO: InterfaceNo = InterfaceNo(4);
-/// `signal strict @10ms`, with a rate floor of 5 ms below the period
+/// `signal strict @10ms`
 const STRICT: Ordinal = Ordinal(1);
 /// `signal range @[..500ms]`
 const RANGE: Ordinal = Ordinal(2);
@@ -48,7 +48,7 @@ impl Interface for Timed {
             STRICT,
             Timing {
                 mode: TimingMode::StrictPeriodic,
-                min: Some(Duration(5_000)),
+                min: Some(Duration(10_000)),
                 max: Some(Duration(10_000)),
             },
         ),

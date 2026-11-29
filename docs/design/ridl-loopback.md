@@ -580,10 +580,10 @@ a caller still pushing to an acknowledged command learns the provider is gone.
 After the caller refused the reply stream, `end_claim` settles the claim with
 that refusal rather than `Ok`. This holds a slot no longer than the provider's
 reading, and uses no storage beyond the slot, at the cost of a caller finding
-the table full sooner. With no member table, the store counts only the stream
-parameters an operation has already named: after the forget of a settled call
-none of whose stream parameters was named, the forget completes at once, the
-claim is no longer known, and a stream operation on it answers
+the table full sooner. With no table of members, the store counts only the
+stream parameters an operation has already named: after the forget of a settled
+call none of whose stream parameters was named, the forget completes at once,
+the claim is no longer known, and a stream operation on it answers
 `Contract::UnknownInteraction`. After every settlement and every forget that the
 table does not answer `Unknown`, the store takes the slot's `Stream` wakers with
 `Table::take_streams`, and a reclaim also takes the provider's wakers, before

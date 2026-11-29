@@ -77,7 +77,7 @@ fn min_does_not_affect_freshness() {
 fn a_strict_period_makes_twice_the_period_the_staleness_bound() {
     let period = Timing {
         mode: TimingMode::StrictPeriodic,
-        min: Some(Duration(5_000)),
+        min: Some(Duration(10_000)),
         max: Some(Duration(10_000)),
     };
     for (now, expected) in [

@@ -12,7 +12,7 @@
 //! read once and cached for the session (§5.5).
 //!
 //! It is not a full runtime: it computes no freshness (every sample is
-//! `Unbounded`, as on `ridl-loopback`), applies no time to live, records no
+//! `Unbounded`), applies no time to live, records no
 //! loss, and detects no `Undelivered` or `Timeout`. A wait it makes for the
 //! peer, and a connection that fails, fail the test.
 

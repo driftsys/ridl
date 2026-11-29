@@ -1440,7 +1440,7 @@ impl Store {
             envelope: entry.envelope,
             trace: entry.trace,
             // No response bound: a bound is a member's timing annotation, and
-            // the loopback has no member table to read one from.
+            // the loopback has no table of members to read one from.
             remaining: None,
             len: entry.args.len(),
         };

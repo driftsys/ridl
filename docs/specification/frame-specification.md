@@ -979,9 +979,10 @@ Under `@Xms`, the strict period, the providing runtime publishes the signal
 every `X` whether or not it changed, which is a `touch` when nothing changed
 (§5.1).
 
-**Only the signal freshness is built, and only in one runtime.** `ridl-loopback`
-reports a signal `Fresh` or `Stale` against a timing that `Loopback::register`
-recorded, and every other sample `Unbounded`. It reports every claim
+**Only the signal freshness is built.** `ridl-loopback` reports a signal `Fresh`
+or `Stale` against a timing that `Loopback::register` recorded, and every other
+sample `Unbounded`. The provided session of `ridl-transport-ws` does the same
+against the timing of its member table. `ridl-loopback` reports every claim
 `remaining: None`, discards no occurrence, and enforces no rate floor
 ([its design record](../design/ridl-loopback.md), "What it cannot report"). The
 one timing fact a shipped runtime does produce is the stamp, from a clock a test

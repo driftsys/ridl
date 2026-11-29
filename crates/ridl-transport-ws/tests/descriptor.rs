@@ -91,6 +91,46 @@ fn a_descriptor_gives_the_members_their_kinds_and_bounds_and_no_entry_for_reserv
     assert_eq!(t.compatible(), &[CatalogHash([6; 32])]);
 }
 
+fn strict_member(ordinal: u32, kind: ridl_descriptor::Kind, period_us: &str) -> Member {
+    let mut m = member(ordinal, kind, Some(period_us));
+    let timing = m.timing.as_mut().unwrap();
+    timing.mode = TimingMode::StrictPeriodic;
+    timing.min_us = Some(period_us.to_owned());
+    m
+}
+
+#[test]
+fn a_strict_period_signal_has_twice_its_period_as_the_staleness_bound() {
+    let bytes = descriptor_with(|c| {
+        c.interfaces[0].members[0] = strict_member(1, ridl_descriptor::Kind::Signal, "10000");
+    });
+    let t = MemberTable::from_descriptor(&bytes).unwrap();
+    let i = InterfaceNo(1);
+    assert!(t.strict_period(i, Ordinal(1)));
+    assert_eq!(
+        t.staleness_bound(i, Ordinal(1)),
+        Some(Duration::from_millis(20))
+    );
+    // A range timing keeps `max`.
+    assert!(!t.strict_period(i, Ordinal(3)));
+    assert_eq!(
+        t.staleness_bound(i, Ordinal(3)),
+        Some(Duration::from_secs(1))
+    );
+}
+
+#[test]
+fn a_strict_timing_on_an_event_keeps_the_time_to_live_at_max() {
+    let bytes = descriptor_with(|c| {
+        c.interfaces[0].members[1] = strict_member(2, ridl_descriptor::Kind::Event, "10000");
+    });
+    let t = MemberTable::from_descriptor(&bytes).unwrap();
+    assert_eq!(
+        t.member(InterfaceNo(1), Ordinal(2)),
+        Some((Kind::Event, Some(Duration::from_millis(10))))
+    );
+}
+
 #[test]
 fn each_members_limit_is_read_and_an_absent_one_is_none() {
     let bytes = descriptor_with(|c| c.interfaces[0].members[0].limit = Some(64));

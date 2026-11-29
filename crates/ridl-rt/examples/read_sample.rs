@@ -330,7 +330,7 @@ fn publish(runtime: &mut Memory, speed: Speed) {
 
 /// Moves `speed` through six states and returns the sample read after each:
 /// the init value; a live value; the same value once its staleness bound has
-/// passed (twice the period under a strict period); the invalid state the provider declares; a value the accessor's
+/// passed; the invalid state the provider declares; a value the accessor's
 /// check rejects; and bytes the accessor cannot decode.
 pub fn walk() -> [Sample<Speed>; 6] {
     let mut init = [0u8; <Speed as Payload<Podbuf>>::MAX_SIZE];
