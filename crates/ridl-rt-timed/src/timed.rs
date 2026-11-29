@@ -99,6 +99,9 @@ pub trait TimedPairExt {
     /// the wrapper and the handle of the thread. The timer is marked as started
     /// before the thread exists. Drop every clone of the wrapper, then call
     /// [`ThreadTimer::join`] to wait for the drain.
+    ///
+    /// The thread reads real time. Under a paused tokio clock (`test-util`),
+    /// use `TimedPairExt::spawn` or `Timer::run` instead.
     fn spawn_thread(self) -> (Self::Port, ThreadTimer);
 
     /// Runs the timer as a tokio task with [`Timer::run`] and returns the

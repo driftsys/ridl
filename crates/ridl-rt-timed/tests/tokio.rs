@@ -433,3 +433,29 @@ async fn run_drops_a_refused_event_after_the_drain_limit() {
         .expect("the task does not panic");
     assert_eq!(report.drain_dropped, vec![(E, 1)]);
 }
+
+/// On the paused clock, `Timer::run` sends the trailing value when the clock
+/// reaches the end of `min`, and sends exactly one.
+#[tokio::test(start_paused = true)]
+async fn paused_clock_sends_one_trailing_value_at_the_end_of_min() {
+    let lb = Loopback::new(CAT);
+    let (mut port, timer) = lb.attach().timed::<Tm>().expect("a valid timing");
+    let task = tokio::spawn(timer.run());
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    let (_, first) = read(&lb);
+    for n in [2, 3] {
+        port.set(NO, A, &[n]).unwrap();
+        port.commit(); // inside the 20 ms window: held, the newest wins
+    }
+    assert_eq!(read(&lb), (Some(vec![1]), first), "still held");
+    tokio::time::advance(Wall::from_millis(20)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(
+        read(&lb),
+        (Some(vec![3]), first + 1),
+        "one trailing value, the newest"
+    );
+    drop(port);
+    task.await.expect("the task does not panic");
+}

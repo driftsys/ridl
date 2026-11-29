@@ -354,3 +354,60 @@ fn refused_marked_refresh_is_not_retried_at_once() {
     assert_eq!(due(&mut core, 100), []);
     assert!(core.next_deadline().is_none_or(|d| d > ms(100)));
 }
+
+/// The owner's rule for a refused refresh: it is handled like a refused set.
+/// It opens no `min` window, and the next attempt comes `max - margin` after
+/// the refusal, which is 900 ms later on `@[100ms..1s]` with a margin of
+/// 100 ms.
+#[test]
+fn refused_refresh_next_deadline() {
+    let mut core = standard();
+    commit(&mut core, 0, vec![set(A, "a")]);
+    assert_eq!(due(&mut core, 900), [Send::Touch(A)]);
+    core.on_send_failed(A, refused(), ms(900));
+    assert_eq!(core.next_deadline(), Some(ms(1_800)));
+    assert_eq!(due(&mut core, 1_699), [], "not before the early window");
+    // No window: a write just after the refusal is sent at once.
+    assert_eq!(commit(&mut core, 901, vec![set(A, "b")]), [sent(A, "b")]);
+}
+
+#[test]
+fn refused_refresh_counted_and_kept() {
+    let mut core = standard();
+    commit(&mut core, 0, vec![set(A, "a")]);
+    assert_eq!(due(&mut core, 900), [Send::Touch(A)]);
+    core.on_send_failed(A, refused(), ms(900));
+    assert_eq!(core.report().send_failed, vec![(A, 1)]);
+    assert_eq!(core.take_error(A), Some(refused()));
+    assert_eq!(core.take_error(A), None, "returned once");
+}
+
+/// A refused trailing value is not kept: the next send is a refresh, at the
+/// refresh time of the last published value.
+#[test]
+fn refused_trailing_then_touch() {
+    let mut core = standard();
+    commit(&mut core, 0, vec![set(A, "a")]);
+    commit(&mut core, 30, vec![set(A, "b")]);
+    assert_eq!(due(&mut core, 100), [sent(A, "b")]);
+    core.on_send_failed(A, refused(), ms(100));
+    assert!(!core.has_pending());
+    assert_eq!(core.next_deadline(), Some(ms(900)));
+    assert_eq!(due(&mut core, 900), [Send::Touch(A)]);
+}
+
+/// `max - margin` (500 ms) is shorter than `min` (800 ms). After two refused
+/// sends the next deadline is still in the future, so the timer does not
+/// loop.
+#[test]
+fn refused_refresh_min_beyond() {
+    let mut core = core_of(vec![range(Some(800), Some(600), 100)]);
+    commit(&mut core, 0, vec![set(A, "a")]);
+    commit(&mut core, 100, vec![set(A, "b")]);
+    assert_eq!(due(&mut core, 800), [sent(A, "b")]);
+    core.on_send_failed(A, refused(), ms(800));
+    assert_eq!(due(&mut core, 800), [Send::Touch(A)]);
+    core.on_send_failed(A, refused(), ms(800));
+    assert!(core.next_deadline().is_some_and(|d| d > ms(800)));
+    assert_eq!(due(&mut core, 800), []);
+}

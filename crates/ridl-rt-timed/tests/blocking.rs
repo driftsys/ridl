@@ -81,6 +81,7 @@ struct Double {
     raises: Arc<AtomicUsize>,
     panic_on_commit: Option<usize>,
     busy_after: Option<usize>,
+    refuse_touch: bool,
 }
 
 impl Double {
@@ -90,6 +91,15 @@ impl Double {
             raises: Arc::default(),
             panic_on_commit,
             busy_after,
+            refuse_touch: false,
+        }
+    }
+
+    /// A port that refuses every `touch` with `NotOwner`.
+    fn refusing_touch() -> Double {
+        Double {
+            refuse_touch: true,
+            ..Double::new(None, None)
         }
     }
 }
@@ -112,7 +122,11 @@ impl SignalWriter for Double {
         Ok(())
     }
     fn touch(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
-        Ok(())
+        if self.refuse_touch {
+            Err(WriteError::NotOwner)
+        } else {
+            Ok(())
+        }
     }
     fn commit(&mut self) {
         let n = self.commits.fetch_add(1, Ordering::SeqCst) + 1;
@@ -237,4 +251,52 @@ fn port_clock_step_forward_does_not_detach_or_stall() {
     assert_eq!(port.set(NO, A, &[3]), Ok(()));
     drop(port);
     timer.join().expect("the timer does not panic");
+}
+
+/// A port that refuses every refresh does not keep the timer from returning:
+/// the refused refreshes are counted, and the drain ends when the last clone
+/// is dropped.
+#[test]
+fn run_blocking_returns_when_every_touch_is_refused() {
+    let (mut port, timer) = Double::refusing_touch()
+        .timed::<Sig>()
+        .expect("a valid timing")
+        .spawn_thread();
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    // The refresh is due after 200 ms less the margin, so one or more
+    // refreshes are refused in this time.
+    std::thread::sleep(Wall::from_millis(450));
+    drop(port);
+    let (done, result) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = done.send(timer.join());
+    });
+    let report = result
+        .recv_timeout(Wall::from_secs(5))
+        .expect("the timer returns")
+        .expect("the timer does not panic");
+    assert!(
+        report.send_failed.iter().any(|(o, n)| *o == A && *n >= 1),
+        "the refused refreshes are counted: {report:?}"
+    );
+}
+
+/// `run_blocking` needs no tokio runtime: with every feature on, it sends a
+/// held value at the end of `min` on a plain thread.
+#[cfg(feature = "tokio")]
+#[test]
+fn run_blocking_without_a_runtime_sends_the_held_value() {
+    let lb = Loopback::new(CAT);
+    let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
+    let thread = std::thread::spawn(move || timer.run_blocking());
+    port.set(NO, A, &[1]).unwrap();
+    port.commit();
+    port.set(NO, A, &[2]).unwrap();
+    port.commit(); // inside the 20 ms window: held
+    assert_eq!(read(&lb).0, Some(vec![1]), "the value is still held");
+    std::thread::sleep(Wall::from_millis(150));
+    assert_eq!(read(&lb).0, Some(vec![2]), "sent at the end of min");
+    drop(port);
+    thread.join().expect("the timer does not panic");
 }

@@ -74,6 +74,10 @@ impl<W> Timer<W> {
     /// the inner port keeps refusing is dropped after the `drain_limit` of the
     /// options, so the call always returns. The report counts what was not
     /// sent.
+    ///
+    /// The thread waits on the real clock, with no tokio runtime. Under a
+    /// paused tokio clock (`test-util`), use `Timer::run`: `run_blocking` on
+    /// a plain thread reads real time and does not follow `advance`.
     pub fn run_blocking(self) -> DrainReport {
         self.shared.mark_started();
         let shared = &self.shared;
