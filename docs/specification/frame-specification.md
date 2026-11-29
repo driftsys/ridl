@@ -37,9 +37,11 @@ Version: 0.2.0
 > handle to a consumer handle over one in-memory store, opens no socket, and has
 > no wire format ([its design record](../design/ridl-loopback.md)). Neither the
 > crate nor `ridl-loopback` enforces a timing rule or a contract clause on the
-> provider side, so every sentence below about those describes the
-> specification, not behaviour a shipped runtime performs. The first binding is
-> the WebSocket transport (driftsys/ridl#265); the second is a runtime's own
+> provider side. Producer-side signal coalescing, refresh and event throttling
+> are available opt-in through `ridl-rt-timed`, a wrapper over a port that no
+> runtime applies by itself, so every other sentence below about those describes
+> the specification, not behaviour a shipped runtime performs. The first binding
+> is the WebSocket transport (driftsys/ridl#265); the second is a runtime's own
 > binder contract on Android, outside this repository (§11.2, which reverses an
 > earlier AIDL binding generated per interface).
 >

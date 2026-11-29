@@ -363,6 +363,12 @@ wasm-check:
 # outside the package) and the doctests do not run at the minimum, and the
 # pin runs all of them in the workspace.
 #
+# ridl-rt-timed is held to the same minimum and to edition 2021, and the recipe
+# fails when its manifest sets other values. The packaged manifest is built
+# with its dev-dependency tables removed and ridl-rt resolved to the packaged
+# crate, in three feature sets: the defaults, none, and all. Its tests do not
+# run at the minimum, and `just test` runs them in the workspace.
+#
 # The lockfiles of ridl-descriptor, of ridl-transport-ws and of the veh-cluster
 # crate are resolved with the pin's cargo and CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback,
 # so that a dependency release with a higher minimum is not selected, and the
@@ -377,8 +383,8 @@ wasm-check:
 # ridl-descriptor manifest that does not set the same rust-version as ridl-rt
 # and edition 2024; a workspace
 # dependency, other than a dev-dependency, of ridl-rt, ridl-rt-conformance,
-# ridl-loopback, ridl-transport-ws, ridl-ir or ridl-descriptor outside those
-# six; a packaged ridl-descriptor that names
+# ridl-loopback, ridl-transport-ws, ridl-rt-timed, ridl-ir or ridl-descriptor
+# outside those seven; a packaged ridl-descriptor that names
 # ridl-backend-rust; or a
 # packaged ridl-descriptor test list that differs from the one the recipe
 # expects.

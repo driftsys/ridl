@@ -466,9 +466,11 @@ them.
   is `ridl-loopback`, which runs in process, is reached only from a test or a
   program that links it, and is not reachable from anything the CLI emits (the
   section "The face is emitted by `ridl build`" of
-  `docs/design/interaction-face.md` says what the CLI does emit). So prose about
-  delivery, timing behaviour, or provider-side contract enforcement is still
-  describing the specification — say so where it appears.
+  `docs/design/interaction-face.md` says what the CLI does emit). The crate
+  `ridl-rt-timed` adds opt-in producer-side signal coalescing, refresh and event
+  throttling over a port, and no runtime applies them by itself. So prose about
+  delivery, other timing behaviour, or provider-side contract enforcement is
+  still describing the specification — say so where it appears.
 - **Prose — comments, commit messages, docs, PR descriptions — is plain and
   literal**: no idioms, no figures of speech. Technical terms and acronyms stay
   as they are.
