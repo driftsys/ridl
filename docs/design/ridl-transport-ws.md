@@ -1484,6 +1484,12 @@ archived plan
   The WebSocket layer, the pings, the write timeout and the close codes are
   those of the providing role (D-21 to D-23).
 
+The TypeScript provider applies no producer timing: no `min` throttle, no
+refresh before `max`, and no event time to live beyond the host's existing bound
+check. `publish` sends at once. The node stamps each commit, so the stamp of a
+value is the host's commit time, not the time the client gave. Timing for a
+TypeScript provider is tracked in driftsys/ridl#1490.
+
 **D-29. The provided session is a full consumer.** Writing a remote provider's
 frames straight into `SignalWriter` and `EventSink` cannot follow the consumer
 rules of frame specification §5 to §9, which the "Reversed role" section applies
