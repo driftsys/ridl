@@ -185,3 +185,29 @@ fn odd_period_spacing_rounds_up() {
     assert_eq!(core.due(Micros(2_002)).0, []);
     assert_eq!(core.next_deadline(), Some(Micros(3_003)));
 }
+
+/// A value that is committed before a tick that the X/2 spacing rule skips
+/// stays for the next tick: the skipped tick sends nothing and takes nothing.
+#[test]
+fn value_committed_before_a_skipped_tick_goes_at_the_next_tick() {
+    let mut core = core_of(100);
+    commit(&mut core, 0, set("a"));
+    // The timer is late: the tick at 100 ms is served at 199 ms.
+    assert_eq!(due(&mut core, 199), [Send::Touch(A)]);
+    assert_eq!(commit(&mut core, 199, set("b")), []);
+    assert_eq!(core.next_deadline(), Some(ms(200)));
+    // 1 ms after the last send is below X/2: the tick at 200 ms sends nothing.
+    assert_eq!(due(&mut core, 200), []);
+    assert!(core.has_pending(), "the newest value is still held");
+    assert_eq!(due(&mut core, 300), [sent("b")]);
+}
+
+/// An interval of exactly X/2 is allowed.
+#[test]
+fn interval_of_exactly_half_a_period_is_sent() {
+    let mut core = core_of(100);
+    commit(&mut core, 0, set("a"));
+    assert_eq!(due(&mut core, 150), [Send::Touch(A)]);
+    commit(&mut core, 160, set("b"));
+    assert_eq!(due(&mut core, 200), [sent("b")]);
+}

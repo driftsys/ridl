@@ -227,6 +227,38 @@ mod tests {
         );
     }
 
+    /// A refresh exactly as long as `min` is met, so it does not warn.
+    #[test]
+    fn min_equal_to_refresh_does_not_warn() {
+        let opts = TimingOptions::default();
+        let (_, warnings) = plan_of(signal(Some(900_000), Some(1_000_000)), &opts).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// A refresh of exactly 1 ms is meetable; one microsecond less is not.
+    #[test]
+    fn refresh_of_exactly_1ms_is_meetable() {
+        let opts = TimingOptions::default()
+            .margin_ratio(0.0)
+            .margin_floor(Duration::ZERO);
+        assert!(plan_of(signal(None, Some(1_000)), &opts).is_ok());
+        assert_eq!(
+            plan_of(signal(None, Some(999)), &opts),
+            Err(TimedError::RefreshUnmeetable {
+                ordinal: Ordinal(1)
+            })
+        );
+    }
+
+    /// The 1 ms bound on the refresh is for signals: an event has no refresh,
+    /// so an event with a tiny `max` is accepted.
+    #[test]
+    fn event_with_a_tiny_max_is_accepted() {
+        let m = member(Kind::Event, TimingMode::Range, None, Some(1_000));
+        let (plan, _) = plan_of(m, &TimingOptions::default()).unwrap();
+        assert!(matches!(plan, MemberPlan::Event { .. }));
+    }
+
     #[test]
     fn strict_below_1ms_errors() {
         let m = member(
@@ -294,5 +326,10 @@ mod tests {
         assert_eq!(o.margin_floor, Micros(2_000));
         assert_eq!(o.max_queue, 8);
         assert_eq!(o.drain_limit, Micros(1_000_000));
+    }
+
+    #[test]
+    fn max_queue_of_zero_is_one() {
+        assert_eq!(TimingOptions::default().max_queue(0).max_queue, 1);
     }
 }

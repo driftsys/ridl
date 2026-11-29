@@ -322,8 +322,26 @@ fn refused_later_write_keeps_the_earlier_window_and_refresh_countdown() {
         DeferredError::Write(ridl_rt::port::WriteError::NotOwner),
         ms(200),
     );
+    // The refresh of the published value keeps its time: 900 ms after the
+    // publication at 0 ms.
+    assert_eq!(core.next_deadline(), Some(ms(900)));
     // No window: the next write goes at once.
     assert_eq!(commit(&mut core, 210, vec![set(A, "c")]), [sent(A, "c")]);
+}
+
+/// A refused value restores the mark of a `touch` that arrived inside the
+/// window, so the refresh that the touch asked for is still due.
+#[test]
+fn refused_value_keeps_the_mark_of_an_earlier_touch() {
+    let mut core = standard();
+    commit(&mut core, 0, vec![set(A, "a")]);
+    assert_eq!(commit(&mut core, 50, vec![(A, Write::Touch)]), []);
+    assert_eq!(core.next_deadline(), Some(ms(100)), "the touch is marked");
+    // The window has ended, but no wake-up ran: the value goes at once.
+    assert_eq!(commit(&mut core, 120, vec![set(A, "b")]), [sent(A, "b")]);
+    core.on_send_failed(A, refused(), ms(120));
+    assert_eq!(core.next_deadline(), Some(ms(100)), "the mark is back");
+    assert_eq!(due(&mut core, 100), [Send::Touch(A)]);
 }
 
 fn refused() -> DeferredError {

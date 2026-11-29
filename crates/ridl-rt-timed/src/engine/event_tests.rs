@@ -329,6 +329,66 @@ fn drain_limit_counts_from_the_first_refusal() {
     assert_eq!(count(&core.report().drain_dropped), 1);
 }
 
+/// The limit counts from the start of the drain when the drain starts after
+/// the first refusal.
+#[test]
+fn drain_limit_counts_from_the_start_of_the_drain_when_that_is_later() {
+    let opts = TimingOptions::default().drain_limit(Duration::from_secs(1));
+    let mut core = core_with(Some(10), None, 0, &opts);
+    assert_eq!(raise(&mut core, 0, 1), Ok(Admit::SendNow));
+    core.on_inner_busy(A, sent(1), ms(0));
+    core.begin_drain(ms(800));
+    assert_eq!(
+        due(&mut core, 1_500),
+        [sent(1)],
+        "1 s after 0 ms has passed"
+    );
+    core.on_inner_busy(A, sent(1), ms(1_500));
+    assert_eq!(due(&mut core, 1_799), [sent(1)]);
+    core.on_inner_busy(A, sent(1), ms(1_799));
+    assert_eq!(count(&core.report().drain_dropped), 0);
+    assert_eq!(due(&mut core, 1_800), []);
+    assert_eq!(count(&core.report().drain_dropped), 1);
+}
+
+/// An accepted send ends a run of refusals, so the limit counts again from
+/// the next refusal.
+#[test]
+fn an_accepted_send_ends_the_run_of_refusals() {
+    let opts = TimingOptions::default().drain_limit(Duration::from_secs(1));
+    let mut core = core_with(Some(10), None, 0, &opts);
+    assert_eq!(raise(&mut core, 0, 1), Ok(Admit::SendNow));
+    assert_eq!(raise(&mut core, 0, 2), Ok(Admit::Queued));
+    assert_eq!(raise(&mut core, 0, 3), Ok(Admit::Queued));
+    core.begin_drain(ms(0));
+    assert_eq!(due(&mut core, 10), [sent(2)]);
+    core.on_inner_busy(A, sent(2), ms(10));
+    assert_eq!(due(&mut core, 20), [sent(2)]);
+    core.on_inner_sent(A);
+    assert_eq!(due(&mut core, 600), [sent(3)]);
+    core.on_inner_busy(A, sent(3), ms(600));
+    // The first run began at 10 ms and the second began at 600 ms.
+    assert_eq!(due(&mut core, 1_200), [sent(3)]);
+    assert_eq!(count(&core.report().drain_dropped), 0);
+}
+
+/// `admit_after` is the time at which the projected send time of a new
+/// occurrence fits the admission budget of 450 ms.
+#[test]
+fn admit_after_is_the_time_the_projection_fits_the_budget() {
+    let mut core = core_50_500();
+    assert_eq!(raise(&mut core, 0, 0), Ok(Admit::SendNow));
+    for tag in 1..=9 {
+        assert_eq!(raise(&mut core, 1, tag), Ok(Admit::Queued));
+    }
+    assert_eq!(raise(&mut core, 1, 10), Err(RaiseError::Busy));
+    // Nine queued occurrences project the next send at 50 + 450 = 500 ms, which
+    // is the budget from 50 ms on.
+    assert_eq!(core.admit_after(A, ms(1)), Some(ms(50)));
+    assert_eq!(core.admit_after(A, ms(60)), None, "already admissible");
+    assert_eq!(core.admit_after(Ordinal(9), ms(1)), None, "not an event");
+}
+
 #[test]
 fn drain_keeps_ttl_events_to_their_ttl() {
     let mut core = core_50_500();
