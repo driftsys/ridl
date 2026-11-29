@@ -677,6 +677,13 @@ carries the `BREAKING CHANGE:` paragraph, because the merge is a squash.
 - [ ] The owner runs `ridl build` from the branch on their own systems and
       reports the result. Any claim refusal names both sources; each one is a
       pair the breaking change describes.
+- [ ] The owner also counts the `__RIDL_NO_FACE_<Service>` constants the build
+      leaves for inline services. Each one is an inline service the face cannot
+      carry, for the reason its doc comment states, and a component that uses
+      one still gets no attach table. In the corpora of this repository, two
+      inline services out of the ones present (`HvacCabin`, `Mirrors`) are in
+      that case. The count decides whether the attach design needs a partial
+      attach table before its first pull request.
 - [ ] The pull request merges only after that report.
 
 ## Steps for the driver, outside the tasks
