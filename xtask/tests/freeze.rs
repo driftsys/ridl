@@ -635,9 +635,22 @@ fn repo_with_runtime_baseline(tag: &str, lib_rs: &str) -> Repo {
 /// As [`repo_with_runtime_baseline`]. With `base_lock`, the tag `base` holds
 /// that text as `Cargo.lock`, and HEAD holds a correct lockfile.
 fn repo_with_runtime_baseline_lock(tag: &str, lib_rs: &str, base_lock: Option<&str>) -> Repo {
-    let repo = Repo::new(tag);
+    build_runtime_repo(tag, lib_rs, base_lock, None)
+}
+
+/// As [`repo_with_runtime_baseline`], with the crate `absent` missing from the
+/// tag `base`: the baseline workspace has five crates and HEAD has six, as a
+/// release that adds a runtime crate does.
+fn repo_with_runtime_baseline_without(tag: &str, lib_rs: &str, absent: &str) -> Repo {
+    build_runtime_repo(tag, lib_rs, None, Some(absent))
+}
+
+/// Writes the manifest of a workspace of the runtime crates except `skipped`,
+/// and its lockfile.
+fn write_runtime_workspace(repo: &Repo, skipped: Option<&str>) {
     let members: Vec<String> = RUNTIME_CRATES
         .iter()
+        .filter(|name| Some(**name) != skipped)
         .map(|name| format!("\"crates/{name}\""))
         .collect();
     repo.write(
@@ -647,16 +660,8 @@ fn repo_with_runtime_baseline_lock(tag: &str, lib_rs: &str, base_lock: Option<&s
             members.join(", ")
         ),
     );
-    for name in RUNTIME_CRATES {
-        std::fs::create_dir_all(repo.dir.join("crates").join(name).join("src")).unwrap();
-        repo.write(
-            &format!("crates/{name}/Cargo.toml"),
-            &format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
-        );
-        repo.write(
-            &format!("crates/{name}/src/lib.rs"),
-            &api_fixture("src/lib.rs"),
-        );
+    for name in RUNTIME_CRATES.iter().filter(|n| Some(**n) != skipped) {
+        write_runtime_crate(repo, name);
     }
     let status = Command::new("cargo")
         .args(["generate-lockfile", "--offline", "--manifest-path"])
@@ -664,14 +669,38 @@ fn repo_with_runtime_baseline_lock(tag: &str, lib_rs: &str, base_lock: Option<&s
         .status()
         .unwrap();
     assert!(status.success(), "cargo generate-lockfile failed");
-    let good_lock = std::fs::read_to_string(repo.dir.join("Cargo.lock")).unwrap();
+}
+
+fn write_runtime_crate(repo: &Repo, name: &str) {
+    std::fs::create_dir_all(repo.dir.join("crates").join(name).join("src")).unwrap();
+    repo.write(
+        &format!("crates/{name}/Cargo.toml"),
+        &format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+    );
+    repo.write(
+        &format!("crates/{name}/src/lib.rs"),
+        &api_fixture("src/lib.rs"),
+    );
+}
+
+fn build_runtime_repo(
+    tag: &str,
+    lib_rs: &str,
+    base_lock: Option<&str>,
+    absent: Option<&str>,
+) -> Repo {
+    let repo = Repo::new(tag);
+    write_runtime_workspace(&repo, absent);
+    repo.write("freeze/surfaces.toml", "");
+    repo.write(".gitignore", "/target\n");
     if let Some(lock) = base_lock {
         repo.write("Cargo.lock", lock);
     }
-    repo.write("freeze/surfaces.toml", "");
-    repo.write(".gitignore", "/target\n");
     repo.commit();
     repo.git(&["tag", "base"]);
+    // HEAD holds every crate and a lockfile that names them.
+    write_runtime_workspace(&repo, None);
+    let good_lock = std::fs::read_to_string(repo.dir.join("Cargo.lock")).unwrap();
     repo.write("Cargo.lock", &good_lock);
     repo.write(
         "freeze/surfaces.toml",
@@ -699,6 +728,33 @@ fn semver_check_flags_a_break_in_a_runtime_crate() {
     );
     // The check compares every runtime crate, not only the broken one.
     for name in RUNTIME_CRATES {
+        assert!(
+            err.lines()
+                .any(|l| l.trim_start().starts_with(&format!("Checking {name} v"))),
+            "`{name}` was not compared: {err}"
+        );
+    }
+}
+
+/// A runtime crate that the baseline does not hold has no earlier API to
+/// compare with: the check compares the other crates and does not fail on it.
+#[test]
+fn semver_check_compares_the_crates_the_baseline_holds() {
+    let lib_rs = api_fixture("src/lib.rs").replace("pub fn removed() {}", "");
+    let repo = repo_with_runtime_baseline_without("runtime-new-crate", &lib_rs, "ridl-rt-timed");
+    let output = check_api_semver(&repo, "runtime-crates");
+    assert!(!output.status.success());
+    let err = stderr(&output);
+    assert!(
+        err.contains("finds a break in the crates ridl-rt, ridl-rt-conformance")
+            && err.contains("ridl_rt::removed"),
+        "{err}"
+    );
+    assert!(
+        !err.contains("ridl-rt-timed"),
+        "the new crate is not compared: {err}"
+    );
+    for name in RUNTIME_CRATES.iter().filter(|n| **n != "ridl-rt-timed") {
         assert!(
             err.lines()
                 .any(|l| l.trim_start().starts_with(&format!("Checking {name} v"))),

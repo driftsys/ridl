@@ -1,7 +1,8 @@
 //! The Rust API surfaces, compared with `cargo semver-checks`.
 //!
 //! - `runtime-crates`: the published runtime crates, compared with the same
-//!   crates at the baseline ref (`--baseline-rev`).
+//!   crates at the baseline ref (`--baseline-rev`). A crate that has no
+//!   manifest at the baseline is left out until the baseline holds it.
 //! - `generated-crate`: the crates `ridl build --emit rust` writes for two
 //!   source packages, committed under `freeze/generated/`. The sources are
 //!   frozen copies under `xtask/tests/freeze-fixtures/generated/`, so an edit
@@ -76,8 +77,8 @@ const GENERATED_DIR: &str = "freeze/generated";
 /// The exit code of `cargo semver-checks` when it finds a break.
 const BREAK_FOUND: i32 = 100;
 
-/// Compares the runtime crates with the same crates at the row's baseline,
-/// in one `cargo semver-checks` run.
+/// Compares the runtime crates that the row's baseline holds with the same
+/// crates at that baseline, in one `cargo semver-checks` run.
 pub fn runtime_compare(root: &Path, row: &Row) -> Result<Vec<String>, String> {
     fetch_dependencies(root)?;
     verify_runtime_packages(root)?;
