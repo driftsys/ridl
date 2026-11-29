@@ -239,9 +239,12 @@ would be misleading. `Detached` is the one exception: it is global and sticky,
 and every later call on any member returns it. `commit` reports nothing, as
 `SignalWriter::commit` specifies. Leading-edge sends follow the same rule,
 because they are made inside `commit`. The wrapper checks membership itself at
-`set` (a non-member is refused at once). A runtime warning returned by
-`timed_with` is not a compiler diagnostic, so it takes no lint code (ADR-0024
-codes are for compiler diagnostics).
+`set` (a non-member is refused at once). A timing that the wrapper can meet only
+in part is logged with `tracing::warn!` once, when the wrapper is built, naming
+the interface and the member; it is not returned, because the caller has nothing
+to act on (D-43). `tracing` is a dependency with its default features off, so
+the core stays `no_std`. Such a log line is not a compiler diagnostic, so it
+takes no lint code (ADR-0024 codes are for compiler diagnostics).
 
 **A timer that does not run.** Three guards turn a forgotten timer into an
 error, not into a silent loss of the latest value:
@@ -397,11 +400,10 @@ Checks when the wrapper is built:
   `max ≥ 2 ms`; options that raise `margin_ratio` or `margin_floor` can cause
   it.
 - A margin smaller than `margin_floor` because of the `max / 2` cap: a warning
-  returned with the wrapper.
-- `max − margin < min`: a warning returned with the wrapper (the refresh
-  conflicts with the throttle; `min` wins, and the consumer's age can pass
-  `max`, §6.1). This includes `@[X..X]`, which the compiler already reports as
-  RIDL-108.
+  in the log.
+- `max − margin < min`: a warning in the log (the refresh conflicts with the
+  throttle; `min` wins, and the consumer's age can pass `max`, §6.1). This
+  includes `@[X..X]`, which the compiler already reports as RIDL-108.
 
 A strict period has no margin check. Its ticks are exact deadlines. A period
 below 1 ms (legal: the reference accepts `us`) is below the timer resolution the
@@ -636,6 +638,7 @@ of threads.
 | D-40 | Guard-3 `Detached` is sticky; a write with no later call is not reported; atomics for the lock-free checks                | Claude                     |
 | D-41 | Event sinks: one-item buffer, a waker list per event; drain bounded by TTL or `drain_limit`                               | Claude                     |
 | D-42 | Shortcuts `spawn()` (tokio) and `spawn_thread()` (std) on the `(Timed, Timer)` pair                                       | owner                      |
+| D-43 | Partial-timing warnings go to `tracing::warn!` at build; `timed` returns `Result<(Timed, Timer), TimedError>`             | owner                      |
 
 ## 10. Risks to verify first
 
@@ -684,6 +687,5 @@ of threads.
 
 - The crate's final name and its scope in `.git-std.toml`.
 - The internal types of the core (`Sends`, `Admit`, the deadline queue).
-- How a warning from `timed_with` is returned (a value beside the wrapper, or a
-  method on it).
+
 - Test layout, and where the benchmark lives.

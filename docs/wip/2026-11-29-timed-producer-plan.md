@@ -102,8 +102,10 @@ and report — §6.1 refresh rests on it.
     `build_plan` refuses a result that cannot be met.
   - `pub enum TimedError { RefreshUnmeetable { ordinal: Ordinal }, PeriodTooShort { ordinal: Ordinal } }`
     (`#[non_exhaustive]`, `Debug`, `Display`, `std::error::Error` under `std`).
-  - `pub enum TimedWarning { MinBeyondRefresh { ordinal: Ordinal }, MarginBelowFloor { ordinal: Ordinal } }`
-    (`#[non_exhaustive]`).
+    - `pub(crate) enum TimedWarning { MinBeyondRefresh { ordinal: Ordinal }, MarginBelowFloor { ordinal: Ordinal } }`
+      — logged by `timed` with `tracing::warn!` (interface name, member name,
+      the bounds), never returned (D-43). `tracing` with
+      `default-features = false`.
   - `pub(crate) enum MemberPlan { Untimed, Range { min: Option<Micros>, max: Option<Micros>, margin: Micros }, Strict { period: Micros }, Event { min: Option<Micros>, ttl: Option<Micros>, margin: Micros } }`
   - `pub(crate) struct Micros(pub u64)` (monotonic microseconds, ordered,
     `Add`/`Sub`).
@@ -311,18 +313,14 @@ Rules: §7 (D-15, D-37), TTL at send, admission by projected send time,
 - Consumes: `Core` (Tasks 2–4), `build_plan` (Task 1).
 - Produces:
   - `pub trait TimedExt: Attached + Encoded + Sized { fn timed<I: Interface>(self) -> Result<Timed<I, Self>, TimedError>; ... }`
-    — returns the pair type below; blanket impl for every
-    `W: Attached +
-    Encoded`.
-  - `pub struct Pair<I, W> { pub port: Timed<I, W>, pub timer: Timer<W>, pub warnings: Vec<TimedWarning> }`
-    is what `timed` and `timed_with` return (`Result<Pair<I, W>, TimedError>`),
-    destructured as `let Pair { port, timer, .. } = …`. This settles §12's open
-    point on warnings.
+    — blanket impl for every `W: Attached + Encoded`.
+    - `timed` and `timed_with` return
+      `Result<(Timed<I, Self>, Timer<Self>), TimedError>` (D-43).
+  - `pub trait TimedPairExt` implemented for `(Timed<I, W>, Timer<W>)`, which
+    carries `spawn` (Task 7) and `spawn_thread` (Task 6), so
+    `inner.timed::<I>()?.spawn()` works.
 
-    _Note to reviewer:_ §5's example writes `let (port, timer) = …timed()?`. A
-    tuple has nowhere to put warnings; if the owner prefers the tuple, return
-    `(Timed, Timer)` and add `Timed::warnings(&self) -> &[TimedWarning]`.
-  - `fn timed_with<I: Interface>(self, opts: TimingOptions) -> Result<Pair<I, Self>, TimedError>`
+  - `fn timed_with<I: Interface>(self, opts: TimingOptions) -> Result<(Timed<I, Self>, Timer<Self>), TimedError>`
   - `pub struct Timed<I, W>`: `Clone`, `Send` for `W: Send`; implements
     `Attached`, `Encoded` (forwarded), `SignalWriter` when `W: SignalWriter`,
     `EventSink` when `W: EventSink` (D-34).
@@ -375,7 +373,7 @@ first `TooLarge`; `Detached` global and sticky; non-member →
 
 - Produces:
   - `Timer::run_blocking(self)` (feature `std`).
-  - `Pair::spawn_thread(self) -> (Timed<I, W>, ThreadTimer)` where
+  - `TimedPairExt::spawn_thread(self) -> (Timed<I, W>, ThreadTimer)` where
     `#[must_use] pub struct ThreadTimer` has
     `join(self) -> std::thread::Result<()>` (D-42).
   - Shared `Condvar` notified on: an earlier deadline from a commit, the first
@@ -414,7 +412,7 @@ first `TooLarge`; `Detached` global and sticky; non-member →
 - Produces:
   - `async fn Timer::run(self)` (sleeps with `tokio::time::sleep_until`;
     registers its waker and reads `next_deadline` under the same lock).
-  - `Pair::spawn(self) -> (Timed<I, W>, TaskTimer)`;
+  - `TimedPairExt::spawn(self) -> (Timed<I, W>, TaskTimer)`;
     `#[must_use] pub struct
     TaskTimer` with
     `async fn join(self) -> Result<(), tokio::task::JoinError>` and
@@ -484,6 +482,5 @@ first `TooLarge`; `Detached` global and sticky; non-member →
 
 - Spec coverage: §5 → Tasks 5–7; §6.1 → 2; §6.2 → 3; §6.3 → 1; §7 → 4; §8 → 2,
   5–7; §10 risks 1–5 → Tasks 0, 6, 7, 5/6, 2. §11 items are out of scope.
-- One decision taken here that the spec left open (§12): warnings travel in
-  `Pair`. Flagged for the owner in Task 5.
+- Warnings go to the log (D-43, owner).
 - Crate name: `ridl-rt-timed` (§12 left it to the builder).
