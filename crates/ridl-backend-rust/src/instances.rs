@@ -796,6 +796,24 @@ mod tests {
     }
 
     #[test]
+    fn the_unattachable_set_needs_no_catalog_bytes_and_matches_the_module() {
+        let system = attach_system(vec![
+            component("veh.cabin", "Panel", &[], vec![requires("Pump", false)]),
+            component("veh.cabin", "Gauge", &[], vec![requires("Cabin", false)]),
+        ]);
+        let package = attach_package();
+        let packages = [&package];
+        let listed = unattachable_components(&system, &packages, FLATBUFFERS);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].component, "veh.cabin.Panel");
+        assert_eq!(
+            listed,
+            attached(&system, &cabin_catalogs()).unwrap().unattachable
+        );
+        assert!(unattachable_components(&system, &packages, &[]).is_empty());
+    }
+
+    #[test]
     fn without_encodings_no_component_is_reported() {
         let system = attach_system(vec![component(
             "veh.cabin",
@@ -867,6 +885,172 @@ mod tests {
         assert!(
             error.message.contains("veh.cabin.LaneKeep")
                 && error.message.contains("veh.cabin.lane_keep"),
+            "{}",
+            error.message
+        );
+    }
+
+    /// Pascal case and screaming snake case coincide for a one-letter name, so
+    /// the marker type of component `A` and the constant of its instance `a`
+    /// would be one name in one module.
+    #[test]
+    fn a_marker_with_the_name_of_an_instance_constant_is_refused() {
+        let mut one_letter = component("veh.cabin", "A", &[], vec![requires("Cabin", false)]);
+        one_letter.numbers = vec![v2::InstanceNumber {
+            instance: "a".to_string(),
+            number: 1,
+            provisional: false,
+        }];
+        let error = attached(&attach_system(vec![one_letter]), &cabin_catalogs())
+            .err()
+            .unwrap();
+        assert!(
+            error.message.contains("veh.cabin.A") && error.message.contains("veh.cabin.A/a"),
+            "{}",
+            error.message
+        );
+    }
+
+    /// A second package whose interface lives in a second catalog.
+    fn second_package() -> v2::Package {
+        ridlc::compile(
+            "veh.horn.ridl",
+            "package veh.horn\n\
+             type Level : integer [0..100]\n\
+             interface Horn {\n  signal active: Level @10ms\n}\n",
+        )
+        .package
+    }
+
+    /// A third package whose unit name differs from `veh.horn` only in a
+    /// character that the constant name maps to the same underscore.
+    fn underscored_package() -> v2::Package {
+        ridlc::compile(
+            "veh_horn.ridl",
+            "package veh_horn\n\
+             type Level : integer [0..100]\n\
+             interface Horn {\n  signal active: Level @10ms\n}\n",
+        )
+        .package
+    }
+
+    fn two_catalog_system() -> v2::System {
+        let mut system = attach_system(vec![component(
+            "veh.cabin",
+            "Panel",
+            &[],
+            vec![
+                requires("Cabin", false),
+                v2::Require {
+                    interface: Some(v2::InterfaceRef {
+                        catalog: "veh.horn".to_string(),
+                        name: "Horn".to_string(),
+                        inline: false,
+                    }),
+                    ..Default::default()
+                },
+            ],
+        )]);
+        system.regions.push(v2::Region {
+            catalog: "veh.horn".to_string(),
+            interfaces: vec![entry("Horn", 1, false, "veh.horn.Sounding")],
+            ..Default::default()
+        });
+        system
+    }
+
+    fn attached_over_two_catalogs(
+        catalogs: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<InstancesModule, GenerateError> {
+        let (cabin, horn) = (attach_package(), second_package());
+        let packages = [&cabin, &horn];
+        generate_instances_module_with(
+            &two_catalog_system(),
+            &AttachInputs {
+                packages: &packages,
+                catalogs,
+                encodings: FLATBUFFERS,
+            },
+        )
+    }
+
+    #[test]
+    fn each_catalog_use_names_the_constant_of_its_own_catalog() {
+        let catalogs = BTreeMap::from([
+            ("veh.cabin".to_string(), vec![1, 2, 3]),
+            ("veh.horn".to_string(), vec![7, 8]),
+        ]);
+        let module = attached_over_two_catalogs(&catalogs).unwrap();
+        assert!(module.unattachable.is_empty());
+        let source = flat(&module.generated.rust_source);
+        assert!(
+            source.contains("__CATALOG_VEH_CABIN:&[u8]=&[1,2,3]"),
+            "{source}"
+        );
+        assert!(
+            source.contains("__CATALOG_VEH_HORN:&[u8]=&[7,8]"),
+            "{source}"
+        );
+        assert!(
+            source.contains(
+                "CatalogUse::new(<crate::veh::cabin::Cabinas::ridl_rt::contract::Interface>::CATALOG,\
+                 crate::instances::__CATALOG_VEH_CABIN,"
+            ),
+            "{source}"
+        );
+        assert!(
+            source.contains(
+                "CatalogUse::new(<crate::veh::horn::Hornas::ridl_rt::contract::Interface>::CATALOG,\
+                 crate::instances::__CATALOG_VEH_HORN,"
+            ),
+            "{source}"
+        );
+    }
+
+    #[test]
+    fn two_catalogs_with_one_constant_name_are_refused() {
+        // `veh.horn` and `veh_horn` both map to `__CATALOG_VEH_HORN`.
+        let mut system = two_catalog_system();
+        system.regions.push(v2::Region {
+            catalog: "veh_horn".to_string(),
+            interfaces: vec![entry("Horn", 1, false, "veh_horn.Sounding")],
+            ..Default::default()
+        });
+        system.components.push(component(
+            "veh.cabin",
+            "Lamp",
+            &[],
+            vec![v2::Require {
+                interface: Some(v2::InterfaceRef {
+                    catalog: "veh_horn".to_string(),
+                    name: "Horn".to_string(),
+                    inline: false,
+                }),
+                ..Default::default()
+            }],
+        ));
+        let (cabin, horn, underscored) =
+            (attach_package(), second_package(), underscored_package());
+        let packages = [&cabin, &horn, &underscored];
+        let catalogs = BTreeMap::from([
+            ("veh.cabin".to_string(), vec![1]),
+            ("veh.horn".to_string(), vec![2]),
+            ("veh_horn".to_string(), vec![3]),
+        ]);
+        let error = generate_instances_module_with(
+            &system,
+            &AttachInputs {
+                packages: &packages,
+                catalogs: &catalogs,
+                encodings: FLATBUFFERS,
+            },
+        )
+        .err()
+        .unwrap();
+        assert!(
+            error.message.contains("`veh.horn`")
+                && error.message.contains("`veh_horn`")
+                && error.message.contains("__CATALOG_VEH_HORN"),
             "{}",
             error.message
         );
