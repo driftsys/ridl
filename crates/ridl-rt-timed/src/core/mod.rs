@@ -110,7 +110,8 @@ impl Core {
     }
 
     /// The timer woke up: send every member whose deadline has come, and
-    /// every refresh that is due within its early window.
+    /// every refresh that is due within its early window. A strict tick less
+    /// than half a period after the signal's last send sends nothing.
     pub(crate) fn due(&mut self, now: Micros) -> Sends {
         let mut out = Vec::new();
         for (ordinal, slot) in &mut self.members {
@@ -144,12 +145,13 @@ impl Core {
         })
     }
 
-    /// An inner send failed. A strict signal whose first send failed has no
-    /// `t0`, so its next committed write is a first write again.
+    /// The most recent inner send of a member failed. A strict signal whose
+    /// first send failed has no `t0`, so its next committed write is a first
+    /// write again; a refused later send does not count for the X/2 spacing.
     pub(crate) fn on_send_failed(&mut self, ordinal: Ordinal, _err: DeferredError, _now: Micros) {
         if let Some((_, Slot::Strict(state))) = self.members.iter_mut().find(|(o, _)| *o == ordinal)
         {
-            state.first_send_failed();
+            state.send_failed();
         }
     }
 }

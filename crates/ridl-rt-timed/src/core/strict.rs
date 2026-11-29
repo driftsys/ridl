@@ -19,8 +19,11 @@ pub(super) struct StrictState {
     t0: Option<Micros>,
     /// The index `n` of the next tick, at `t0 + n * period`.
     next_tick: u64,
-    /// The time of the last send.
+    /// The time of the last send that the inner port accepted, as far as the
+    /// core knows: a refused send restores the value before it.
     last_send: Micros,
+    /// The value of `last_send` before the most recent send.
+    prev_send: Micros,
     /// The newest value committed since the last send.
     latest: Option<Latest>,
 }
@@ -32,6 +35,7 @@ impl StrictState {
             t0: None,
             next_tick: 1,
             last_send: Micros(0),
+            prev_send: Micros(0),
             latest: None,
         }
     }
@@ -42,11 +46,15 @@ impl StrictState {
         self.latest.is_some()
     }
 
-    /// The first send was refused: forget `t0`, so that the next committed
-    /// write is a first write. A later send failure changes nothing.
-    pub(super) fn first_send_failed(&mut self) {
+    /// The most recent send was refused. If it was the first send, forget
+    /// `t0`, so that the next committed write is a first write. Otherwise the
+    /// refused send does not count for the X/2 spacing: `last_send` returns to
+    /// the time of the send before it.
+    pub(super) fn send_failed(&mut self) {
         if self.t0 == Some(self.last_send) && self.next_tick == 1 {
             self.t0 = None;
+        } else {
+            self.last_send = self.prev_send;
         }
     }
 
@@ -66,6 +74,7 @@ impl StrictState {
             out.push(send_of(ordinal, value));
             self.t0 = Some(now);
             self.next_tick = 1;
+            self.prev_send = now;
             self.last_send = now;
             self.latest = None;
         } else {
@@ -88,11 +97,13 @@ impl StrictState {
         if now < tick {
             return;
         }
-        if now - self.last_send >= Micros(self.period.0 / 2) {
+        // X/2, rounded up so that no interval is below X/2.
+        if now - self.last_send >= Micros(self.period.0.div_ceil(2)) {
             out.push(match self.latest.take() {
                 Some(value) => send_of(ordinal, value),
                 None => Send::Touch(ordinal),
             });
+            self.prev_send = self.last_send;
             self.last_send = now;
         }
         // Skip every tick that is not after `now`; the anchor stays `t0`.

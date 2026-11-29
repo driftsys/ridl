@@ -156,3 +156,32 @@ fn shutdown_sends_unsent_value() {
     assert_eq!(due(&mut core, 100), [sent("b")]);
     assert!(!core.has_pending());
 }
+
+#[test]
+fn refused_tick_send_does_not_count_for_spacing() {
+    let mut core = core_of(100);
+    commit(&mut core, 0, set("a"));
+    assert_eq!(due(&mut core, 170), [Send::Touch(A)]);
+    core.on_send_failed(A, DeferredError::Write(WriteError::Detached), ms(170));
+    assert_eq!(commit(&mut core, 180, set("b")), []);
+    assert_eq!(due(&mut core, 200), [sent("b")]);
+}
+
+#[test]
+fn odd_period_spacing_rounds_up() {
+    let mut core = Core::new(
+        vec![(
+            A,
+            MemberPlan::Strict {
+                period: Micros(1_001),
+            },
+        )],
+        &TimingOptions::default(),
+    );
+    core.on_commit(Staged(set("a")), Micros(0));
+    // The tick at 1001 is served late, at 1502; the tick at 2002 is 500 us
+    // after that send, below X/2 = 500.5 us, so it sends nothing.
+    assert_eq!(core.due(Micros(1_502)).0, [Send::Touch(A)]);
+    assert_eq!(core.due(Micros(2_002)).0, []);
+    assert_eq!(core.next_deadline(), Some(Micros(3_003)));
+}
