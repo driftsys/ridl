@@ -153,8 +153,8 @@ use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimForget, ClaimId, Clock, CoherentSignals, Correlation,
     Encoded, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError, RaiseError,
     RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError, SettleError,
-    SignalReader, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable, Watermark,
-    WriteError,
+    SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable,
+    Watermark, WriteError,
 };
 use ridl_rt::sample::{Duration, Timestamp};
 use ridl_rt::trace::TraceContext;
@@ -177,8 +177,8 @@ use store::Store;
 /// The six role handles of one runtime, as [`Loopback::split`] hands them out.
 /// Each carries the runtime's encoding `E`.
 pub struct Handles<E: Encoding = FlatBuffers> {
-    /// `Attached`, `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`
-    /// and `CoherentSignals`.
+    /// `Attached`, `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`,
+    /// `CoherentSignals` and `SignalWake`.
     pub reader: ReaderHandle<E>,
     /// `SignalWriter`.
     pub writer: WriterHandle<E>,
@@ -545,6 +545,12 @@ impl<E: Encoding> CoherentSignals for Loopback<E> {
         samples: &mut [RawSample],
     ) -> Result<usize, ReadError> {
         self.handles.reader.read_coherent(iface, ords, out, samples)
+    }
+}
+
+impl<E: Encoding> SignalWake for Loopback<E> {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
+        self.handles.reader.wake_on_publish(iface, waker);
     }
 }
 

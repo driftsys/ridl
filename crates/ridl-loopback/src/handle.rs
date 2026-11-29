@@ -24,7 +24,7 @@
 //!
 //! | Handle            | Port roles beside `Attached`, `Encoded` and `Wakeable`                        | Kinds of key it stores                                         | Threading     |
 //! | ----------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------- |
-//! | [`ReaderHandle`]  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals` | none                                                           | `Send + Sync` |
+//! | [`ReaderHandle`]  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` | none                                                           | `Send + Sync` |
 //! | [`WriterHandle`]  | `SignalWriter`                                                                | none                                                           | `Send`        |
 //! | [`SourceHandle`]  | `EventSource`                                                                 | `Event`, one waker                                             | `Send`        |
 //! | [`SinkHandle`]    | `EventSink`                                                                   | none                                                           | `Send`        |
@@ -65,8 +65,8 @@ use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimForget, ClaimId, Clock, CoherentSignals, Correlation,
     Encoded, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError, RaiseError,
     RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError, SettleError,
-    SignalReader, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable, Watermark,
-    WriteError,
+    SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable,
+    Watermark, WriteError,
 };
 use ridl_rt::sample::Timestamp;
 use ridl_rt::trace::TraceContext;
@@ -209,6 +209,12 @@ impl<E: Encoding> CoherentSignals for ReaderHandle<E> {
     }
 }
 
+impl<E: Encoding> SignalWake for ReaderHandle<E> {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
+        lock(&self.shared).wake_on_publish(iface, waker);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The writer handle
 // ---------------------------------------------------------------------------
@@ -278,7 +284,9 @@ impl<E: Encoding> SignalWriter for WriterHandle<E> {
     }
 
     fn commit(&mut self) {
-        lock(&self.shared).commit(&mut self.staged, &mut self.seqs);
+        locked(&self.shared, |store, wake| {
+            store.commit(&mut self.staged, &mut self.seqs, wake);
+        });
     }
 }
 

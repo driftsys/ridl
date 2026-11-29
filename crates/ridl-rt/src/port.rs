@@ -12,9 +12,9 @@
 //! this crate's workspace implements it yet, and the generated face does not
 //! read it yet.
 //!
-//! [`ScannableSignals`] and [`CoherentSignals`] are extensions. They describe
-//! mechanisms some runtimes have, not interaction semantics every runtime must
-//! present, so a runtime may omit them. [`Wakeable`] is an extension too: it
+//! [`ScannableSignals`], [`CoherentSignals`] and [`SignalWake`] are extensions.
+//! They describe mechanisms some runtimes have, not interaction semantics every
+//! runtime must present, so a runtime may omit them. [`Wakeable`] is an extension too: it
 //! is how a face that waits learns when to read a port again, and a runtime
 //! that serves a generated async client implements it. [`StreamCaller`] and
 //! [`StreamHandler`] are extensions as well: they carry the streams of a call
@@ -857,6 +857,19 @@ pub trait CoherentSignals: SignalReader {
     ) -> Result<usize, ReadError>;
 }
 
+/// Extension: a wake when a signal of an interface is published. A consumer
+/// that waits for the next publication registers a waker here, and reads the
+/// signals again when it is woken. A runtime with no such notification omits
+/// this trait, and the consumer falls back to polling.
+pub trait SignalWake: SignalReader {
+    /// Registers `waker` to be woken once, after the next commit that
+    /// publishes, invalidates or touches a signal of `iface`. The waker is
+    /// dropped after it wakes, so a consumer registers again before it waits
+    /// again. A second registration for the same interface before a wake adds
+    /// a waker; it does not replace the first.
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker);
+}
+
 /// Extension: a port that can wake a task. A runtime that serves a generated
 /// async client implements it.
 ///
@@ -1375,6 +1388,18 @@ impl<P: CoherentSignals + ?Sized> CoherentSignals for &mut P {
         samples: &mut [RawSample],
     ) -> Result<usize, ReadError> {
         (**self).read_coherent(iface, ords, out, samples)
+    }
+}
+
+impl<P: SignalWake + ?Sized> SignalWake for &P {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
+        (**self).wake_on_publish(iface, waker);
+    }
+}
+
+impl<P: SignalWake + ?Sized> SignalWake for &mut P {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
+        (**self).wake_on_publish(iface, waker);
     }
 }
 
