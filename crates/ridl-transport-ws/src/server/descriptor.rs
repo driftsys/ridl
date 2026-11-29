@@ -169,7 +169,9 @@ impl MemberTable {
                     None => None,
                 };
                 table.insert(iface, ord, kind(member.kind().map_err(invalid)?), max);
-                if strict {
+                // A strict period is on a signal only (ridl §9.2); another
+                // kind keeps `max` as its bound.
+                if strict && kind(member.kind().map_err(invalid)?) == Kind::Signal {
                     table.set_strict_period(iface, ord);
                 }
                 if let Some(limit) = member.limit().map_err(invalid)? {
