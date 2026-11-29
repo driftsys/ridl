@@ -143,11 +143,13 @@
 //!
 //! # Consumer side
 //!
-//! The consumer core tracks the staleness bound of each signal of an
-//! interface (`Timing::staleness_bound`: `max`, or twice the period under a
-//! strict period) and yields `Update::Stale` once when a bound passes with no
-//! new sample, then `Update::Fresh` with the next sample. It reads the stamps
-//! of the port, not a clock of its own, and is available with `std`.
+//! A consumer of an interface will receive `Update` items: the samples and
+//! occurrences of the port, `Update::Stale` once when the staleness bound of a
+//! signal (`Timing::staleness_bound`: `max`, or twice the period under a
+//! strict period) passes with no newer sample, and `Update::Fresh` with the
+//! next newer sample. The deadline logic is an internal core that reads the
+//! stamps of the port, not a clock, and has no public entry point yet; only
+//! `Update` is public. The module needs `std`.
 //!
 //! An event occurrence that waits in the producer's queue is stamped when it
 //! is sent, so a check on that stamp can accept it up to about `2 × max` after

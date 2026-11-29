@@ -42,10 +42,16 @@ impl Core {
     }
 
     /// Records a sample stamped `stamp`. Returns `Fresh` when the signal was
-    /// stale.
+    /// stale. A stamp older than the newest one seen changes nothing.
     pub(crate) fn on_sample(&mut self, ord: Ordinal, stamp: Timestamp) -> Option<Update> {
         let slot = self.slots.iter_mut().find(|s| s.ord == ord)?;
-        slot.deadline = Some(stamp.0.saturating_add(slot.bound));
+        let deadline = stamp.0.saturating_add(slot.bound);
+        // A stamp that is not newer than the newest one seen leaves the
+        // deadline and the stale flag as they are: the value is still old.
+        if slot.deadline.is_some_and(|old| deadline <= old) {
+            return None;
+        }
+        slot.deadline = Some(deadline);
         if slot.stale {
             slot.stale = false;
             Some(Update::Fresh { ord })
@@ -119,6 +125,10 @@ mod tests {
         }),
     )];
     static TWO: [Member; 2] = [signal(A, Some(RANGE)), signal(B, None)];
+    static WITH_EVENT: [Member; 1] = [Member {
+        kind: Kind::Event,
+        ..signal(A, Some(RANGE))
+    }];
 
     fn due(core: &mut Core, now: i64) -> Vec<Update> {
         let mut out = Vec::new();
@@ -158,13 +168,51 @@ mod tests {
     }
 
     #[test]
-    fn touch_with_same_value_resets_deadline() {
+    fn newer_stamp_moves_deadline() {
         let mut core = Core::new(&MEMBERS);
         core.on_sample(A, Timestamp(0));
         assert_eq!(core.next_deadline(), Some(Timestamp(100)));
         core.on_sample(A, Timestamp(50));
         assert_eq!(core.next_deadline(), Some(Timestamp(150)));
         assert!(due(&mut core, 120).is_empty());
+    }
+
+    #[test]
+    fn older_stamp_keeps_later_deadline() {
+        let mut core = Core::new(&MEMBERS);
+        core.on_sample(A, Timestamp(100));
+        assert_eq!(core.on_sample(A, Timestamp(50)), None);
+        assert_eq!(core.next_deadline(), Some(Timestamp(200)));
+    }
+
+    #[test]
+    fn older_stamp_after_stale_yields_nothing() {
+        let mut core = Core::new(&MEMBERS);
+        core.on_sample(A, Timestamp(100));
+        assert_eq!(due(&mut core, 201), [Update::Stale { ord: A }]);
+        assert_eq!(core.on_sample(A, Timestamp(50)), None);
+        assert_eq!(core.next_deadline(), None);
+        assert!(due(&mut core, 1000).is_empty());
+    }
+
+    #[test]
+    fn already_late_sample_yields_fresh_then_stale() {
+        let mut core = Core::new(&MEMBERS);
+        core.on_sample(A, Timestamp(0));
+        due(&mut core, 101);
+        assert_eq!(
+            core.on_sample(A, Timestamp(200)),
+            Some(Update::Fresh { ord: A })
+        );
+        assert_eq!(due(&mut core, 301), [Update::Stale { ord: A }]);
+    }
+
+    #[test]
+    fn event_member_has_no_deadline() {
+        let mut core = Core::new(&WITH_EVENT);
+        assert_eq!(core.on_sample(A, Timestamp(0)), None);
+        assert_eq!(core.next_deadline(), None);
+        assert!(due(&mut core, i64::MAX).is_empty());
     }
 
     #[test]
