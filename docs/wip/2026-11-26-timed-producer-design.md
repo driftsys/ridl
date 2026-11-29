@@ -761,11 +761,13 @@ of threads.
 - TypeScript (checked 2026-11-29): no TypeScript code applies producer timing or
   checks freshness, and the generated TS client is consumer-only. A TS producer
   publishes only through the WebSocket provider (`provide`), which reaches a
-  Rust runtime through the server's `Providing<P>`; when `P` is a `Timed` port,
-  data published from TypeScript is timed too, and `Timed` under `Providing` is
-  a supported combination. A refresh re-sends the last remote value under the
-  Rust port's own stamp and sequence number. A TypeScript version of the wrapper
-  for the provider is a separate later item.
+  Rust runtime through the server's `Providing<P>`. `Timed` cannot be used as
+  the `P` of `Providing`: `Providing<P>` requires `P: Attached + Encoded + Clock
+  - SignalWriter + EventSink +
+    Handler`, and`Timed`implements only`Attached`,`Encoded`,`SignalWriter`and`EventSink`, for one interface, while`Providing`serves a whole catalog. So a TypeScript provider's data is
+  untimed:`Providing`discards the remote stamp, and the node stamps the
+  commit. Timing for it, if needed, would be a TypeScript wrapper over`Provision`
+    (driftsys/ridl#1490).
 - One wrapper over several interfaces (`timed::<(A, B)>()`) with one `commit`.
 - A thread-free mode (`next_deadline` and `run_due`) for a producer's own loop
   or a target with no operating system.
