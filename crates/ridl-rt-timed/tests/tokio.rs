@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration as Wall;
 
-use futures::{stream, Sink, StreamExt};
+use futures::{stream, Sink, SinkExt, StreamExt};
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Event, Interaction, Interface, InterfaceNo, Kind, Member, Ordinal,
@@ -521,12 +521,25 @@ async fn value_after_a_trailing_send_goes_out_at_its_own_deadline() {
 #[tokio::test(start_paused = true)]
 async fn start_send_with_a_buffered_occurrence_is_busy() {
     let lb = Loopback::new(CAT);
+    let mut source = lb.source();
+    source.subscribe(NO, &[E]).unwrap();
     let (port, _task) = lb.attach().timed::<Tm>().expect("a valid timing").spawn();
     let mut sink = port.event_sink::<MarkE>();
     assert_eq!(Pin::new(&mut sink).start_send(Byte(1)), Ok(()));
     assert_eq!(
         Pin::new(&mut sink).start_send(Byte(2)),
         Err(SinkError::Raise(RaiseError::Busy))
+    );
+    sink.flush().await.expect("the buffered occurrence is sent");
+    let mut out = [0u8; 8];
+    let first = source
+        .next(&mut out)
+        .unwrap()
+        .expect("the first occurrence");
+    assert_eq!(&out[..first.len], &[1], "the buffered occurrence is kept");
+    assert!(
+        source.next(&mut out).unwrap().is_none(),
+        "the second is not"
     );
 }
 
