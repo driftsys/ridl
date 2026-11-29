@@ -291,10 +291,14 @@ TYPL-009.
 
    _Amended 2026-11-29 (driftsys/ridl#1485)._ This paragraph first listed the
    Rust interaction face and the Rust descriptors with the TypeScript client
-   classes. The Rust backend now emits both for the inline shape of a service,
-   named by the service's declared name (`HvacCabin`, not the global name), as
-   it does for a declared interface; the interaction face design record states
-   the items and their names.
+   classes. The Rust backend now emits both for the inline shape of a service.
+   The amendment is an exception to the lead sentence of this decision: four
+   Rust items derive from the service's declared name (`HvacCabin`), not from
+   the global name (`veh.cluster.HvacCabin`), as they do for a declared
+   interface. They are the interface descriptor `HvacCabin`, the member
+   descriptors (`HvacCabinCabinTemp`), the face module (`hvac_cabin`) and the
+   value of `Interface::NAME`. The interaction face design record states the
+   items and their names.
 
    The change of the fallible-return identity and of the generated names of an
    inline shape is breaking by design: the identity derives from the name the

@@ -1024,8 +1024,9 @@ one all-fixed-size struct, no optional field, sequence, map, union, string or
 bytes. The stand-in is gone and the generated codec carries every typl shape, so
 the cut is now a limit on what this fixture exercises rather than on what the
 face can carry; the codec's own suites (`tests/flatbuffers_roundtrip.rs`,
-`tests/flatbuffers_conformance.rs`) run the wider corpus. It declares four
-interfaces:
+`tests/flatbuffers_conformance.rs`) run the wider corpus. It declares eight
+interfaces and the inline service `Panel`, which has the four members of
+`Cabin`. The first four interfaces are:
 
 - **`Cabin`** — one signal, one event, one command (`setLevel`, with a `require`
   clause and `@[..50ms]`) and one query (`average`, with a `require` and an

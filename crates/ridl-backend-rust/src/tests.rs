@@ -8415,10 +8415,9 @@ fn a_constant_of_a_package_not_given_is_not_typed_by_another_foreign_declaration
 }
 
 /// A model whose inline service shape does not carry its name is refused with
-/// the malformed-model error, not turned into a skip note. The refusal is
-/// the same whether the check before the per-interface walk raises it or the
-/// walk does: `skipped_interface_note` reads the name through `shape_name`
-/// too, so the error propagates from there.
+/// the malformed-model error, not turned into a skip note: the walk builds
+/// the descriptors of the shape, and `skipped_interface_note` reads the name
+/// through `shape_name` again, so the error propagates from there.
 #[test]
 fn a_service_without_declared_spellings_refuses_the_pipeline() {
     let package = v2::Package {

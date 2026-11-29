@@ -152,11 +152,12 @@ field. A query whose reply is a tuple, or that declares no return type, gets a
 reply struct named `<Interface><Call>Reply` in the same way. These structs are
 generated types of the package module, and the face methods take and return them
 like any other payload. For an inline service body the compiler names them from
-the service's global name, so the `getBounds` call of `HvacCabin` in package
-`veh.cluster` sends `VehClusterHvacCabinGetBoundsParams`. The wire backends emit
-the matching positional `.proto` messages and `.fbs` tables under the names
-assigned by lowering. When an induced payload has no finite bound in an encoding
-the manifest names — no finite FlatBuffers bound under `flatbuffers`; no finite
+the service's global name in the same way: the call `getBounds` of the service
+`HvacCabin` in package `veh.cluster` gets the argument struct
+`VehClusterHvacCabinGetBoundsParams`. The wire backends emit the matching
+positional `.proto` messages and `.fbs` tables under the names assigned by
+lowering. When an induced payload has no finite bound in an encoding the
+manifest names — no finite FlatBuffers bound under `flatbuffers`; no finite
 proto3 bound, or a member proto3 cannot represent, under `proto3` — its
 interface is skipped with the refusal constant described above rather than
 emitting a descriptor that names a missing codec.

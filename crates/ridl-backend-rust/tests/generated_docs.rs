@@ -721,3 +721,39 @@ service Panel {
         "{source}"
     );
 }
+
+/// `generate_face_with` refuses, rather than skips, an inline service whose
+/// face cannot be carried: a `require` clause of `setTarget` names the
+/// shape's own signal, which the clause translator cannot translate.
+#[test]
+fn generate_face_with_refuses_an_inline_service_it_cannot_carry() {
+    let output = ridlc::compile(
+        "inline_refused.ridl",
+        r#"
+package veh.svc
+
+type Temperature: float [-40.0..85.0]
+
+service Hvac {
+  signal cabinTemp : Temperature @10ms
+  command setTarget(t: Temperature) [
+    require t >= -10.0
+    require cabinTemp >= -40.0
+  ] @[..50ms]
+}
+"#,
+    );
+    let err = ridl_backend_rust::generate_face_with(
+        &output.package,
+        &[ridl_backend_rust::WireEncoding::FlatBuffers],
+    )
+    .expect_err("the face of the inline service cannot be carried");
+    // The refusal names the clause, as it does for a declared interface; it
+    // does not name the shape.
+    assert!(
+        err.message
+            .contains("cannot translate contract clause `cabinTemp >= -40.0`"),
+        "{}",
+        err.message
+    );
+}

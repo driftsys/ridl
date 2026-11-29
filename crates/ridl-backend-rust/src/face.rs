@@ -4,8 +4,8 @@
 //!
 //! For each interface shape, a declared interface or the inline shape of a
 //! service, this module emits one `pub mod`, named after the interface or, for
-//! an inline shape, after the service's declared name, holding what the design note's §8 calls the face, as the async
-//! face reshaped it (`docs/archive/2026-09-25-async-face-design.md`, notes
+//! an inline shape, after the service's declared name, holding what the design
+//! note's §8 calls the face, as the async face reshaped it (`docs/archive/2026-09-25-async-face-design.md`, notes
 //! F-2 to F-7, F-10 and F-11):
 //!
 //! - `Client<P>`, the consumer face, generic over exactly the ports the
@@ -14,7 +14,8 @@
 //!   `Caller` when it declares a command or a query, plus `Clock` for a call's
 //!   deadline and `Wakeable` for a call's or an event's wait. A signal read
 //!   returns its sample; a command, a query and `next_event` each return a
-//!   named future;//! - one future type per command and per query, `<Name>Call`, which sends
+//!   named future;
+//! - one future type per command and per query, `<Name>Call`, which sends
 //!   when the method is called, waits for a slot while the port is busy,
 //!   resolves on the outcome or at the member's bound, and forgets its call
 //!   when it leaves the waiting phase, on drop included; and `NextEvent`,

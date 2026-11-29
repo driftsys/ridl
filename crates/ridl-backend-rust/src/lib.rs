@@ -144,9 +144,6 @@ pub fn generate_face_with(
     // its names. A refusal returns before any output, so the faced interfaces
     // are every shape that emits a module.
     let interfaces: Vec<&v1::Interface> = model.interfaces.iter().collect();
-    for interface in &interfaces {
-        descriptors::shape_name(&model, interface)?;
-    }
     ctx.faced = faced_indices(
         interfaces
             .iter()
@@ -256,12 +253,6 @@ pub(crate) fn generate_pipeline_over(
     // A malformed catalog hash refuses the whole model here; inside the
     // per-interface walk below it would only skip each interface.
     descriptors::catalog_hash(&ctx)?;
-    // A model that does not carry the name of an interface shape is refused
-    // here too, before any interface is built. The walk below would refuse it
-    // as well, because the skip note reads the name through the same function.
-    for interface in &model.interfaces {
-        descriptors::shape_name(model, interface)?;
-    }
     // Each interface's descriptors are built before the package's own items,
     // so that the claim table, which runs before the codec, knows which
     // interfaces are emitted and which are skipped: a skipped one claims
