@@ -71,7 +71,7 @@
 //! deployment grants and returns restricted attachments; a debug listener
 //! attachment returns `WriteError::NotOwner`, `RaiseError::NotOwner` and
 //! `ServeError::NotOwner`. `Node` offers no timing registration yet, so a
-//! `Node` store reports `Freshness::Unbounded` (driftsys/ridl#1489). The raw
+//! `Node` store reports `Freshness::Unbounded` (driftsys/ridl#1496). The raw
 //! loopback has no member table, and no ordinal
 //! it can call unknown, no member it can call unowned, and no timing
 //! annotation it can measure a call's remaining time against. It measures a
