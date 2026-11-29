@@ -250,11 +250,11 @@ impl Core {
 
     /// Whether the queue of an event has room for one more occurrence, as far
     /// as `max_queue` goes. A `raise` can still return `Busy` for its
-    /// projected send time.
+    /// projected send time. An ordinal that is not an event has no room.
     pub(crate) fn room_freed(&self, ordinal: Ordinal) -> bool {
         match self.members.iter().find(|(o, _)| *o == ordinal) {
             Some((_, Slot::Event(state))) => state.room(),
-            _ => true,
+            _ => false,
         }
     }
 

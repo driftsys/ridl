@@ -107,12 +107,11 @@ impl EventState {
             return Ok(Admit::SendNow);
         }
         // The new occurrence goes after every queued one, one `min` apart.
-        let place = Micros(self.queue.len() as u64);
-        let projected = if self.queue.is_empty() {
-            self.window_end
-        } else {
-            self.ready_at() + Micros(self.min.0.saturating_mul(place.0))
-        };
+        // A timer that is late sends the head at `now`, and the later windows
+        // start from that send, so the projection starts at `now` at the
+        // earliest.
+        let projected =
+            self.ready_at().max(now) + Micros(self.min.0.saturating_mul(self.queue.len() as u64));
         let late = self
             .ttl
             .is_some_and(|ttl| projected > now + (ttl - self.margin));

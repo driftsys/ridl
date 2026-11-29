@@ -100,13 +100,36 @@ fn admission_uses_projected_time() {
     for tag in 1..=9 {
         assert_eq!(raise(&mut core, 0, tag), Ok(Admit::Queued));
     }
-    // The timer has not run. Place `n` goes at 50 + 50 n ms and the limit is
-    // 300 + 450 = 750 ms: places 9 to 14 are admitted, place 15 is not.
-    for tag in 10..=14 {
+    // The timer has not run and is late: the head would go at 300 ms, place
+    // `n` at 300 + 50 n ms, and the limit is 300 + 450 = 750 ms. Place 9 is
+    // admitted, place 10 is not.
+    assert_eq!(raise(&mut core, 300, 10), Ok(Admit::Queued));
+    assert_eq!(raise(&mut core, 300, 11), Err(RaiseError::Busy));
+}
+
+#[test]
+fn admission_projects_from_now_when_the_timer_is_late() {
+    let mut core = core_50_500();
+    assert_eq!(raise(&mut core, 0, 0), Ok(Admit::SendNow));
+    assert_eq!(raise(&mut core, 0, 1), Ok(Admit::Queued));
+    // The timer is idle until 300 ms. The head goes at 300 ms, so place `n`
+    // goes at 300 + 50 n ms: places 1 to 9 meet the limit of 750 ms.
+    for tag in 2..=10 {
         assert_eq!(raise(&mut core, 300, tag), Ok(Admit::Queued), "tag {tag}");
     }
-    assert_eq!(raise(&mut core, 300, 15), Ok(Admit::Queued));
-    assert_eq!(raise(&mut core, 300, 16), Err(RaiseError::Busy));
+    assert_eq!(raise(&mut core, 300, 11), Err(RaiseError::Busy));
+    // Every admitted occurrence is delivered before its TTL.
+    let mut at = 300;
+    for tag in 1..=10u8 {
+        assert_eq!(due(&mut core, at), [sent(tag)], "tag {tag}");
+        at += 50;
+    }
+    assert_eq!(count(&core.report().ttl_dropped), 0);
+}
+
+#[test]
+fn no_room_for_a_member_that_is_not_an_event() {
+    assert!(!core_50_500().room_freed(Ordinal(9)));
 }
 
 #[test]
