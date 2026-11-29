@@ -292,15 +292,40 @@ fn drain_limit_drops_no_ttl() {
     assert!(!core.has_pending());
 }
 
+/// The drain limit bounds persistent refusals by the inner port. An event
+/// that the inner port never refused waits for its turn, however long the
+/// `min` window is.
 #[test]
-fn drain_limit_applies_before_a_long_window() {
+fn drain_limit_spares_an_event_the_inner_port_never_refused() {
     let opts = TimingOptions::default().drain_limit(Duration::from_secs(1));
     let mut core = core_with(Some(10_000), None, 0, &opts);
     assert_eq!(raise(&mut core, 0, 0), Ok(Admit::SendNow));
     assert_eq!(raise(&mut core, 0, 1), Ok(Admit::Queued));
     core.begin_drain(ms(100));
-    assert_eq!(core.next_deadline(), Some(ms(1_100)));
+    assert_eq!(core.next_deadline(), Some(ms(10_000)));
     assert_eq!(due(&mut core, 1_100), []);
+    assert_eq!(count(&core.report().drain_dropped), 0);
+    assert!(core.has_pending());
+    assert_eq!(due(&mut core, 10_000), [sent(1)]);
+}
+
+/// The limit counts from the later of the start of the drain and the first
+/// refusal of the run of refusals.
+#[test]
+fn drain_limit_counts_from_the_first_refusal() {
+    let opts = TimingOptions::default().drain_limit(Duration::from_secs(1));
+    let mut core = core_with(Some(10), None, 0, &opts);
+    assert_eq!(raise(&mut core, 0, 1), Ok(Admit::SendNow));
+    core.begin_drain(ms(0));
+    core.on_inner_busy(A, sent(1), ms(500));
+    assert_eq!(core.next_deadline(), Some(ms(510)));
+    assert_eq!(due(&mut core, 1_400), [sent(1)]);
+    core.on_inner_busy(A, sent(1), ms(1_400));
+    assert_eq!(count(&core.report().drain_dropped), 0);
+    assert_eq!(due(&mut core, 1_499), [sent(1)]);
+    core.on_inner_busy(A, sent(1), ms(1_499));
+    assert_eq!(count(&core.report().drain_dropped), 0);
+    assert_eq!(due(&mut core, 1_500), []);
     assert_eq!(count(&core.report().drain_dropped), 1);
 }
 

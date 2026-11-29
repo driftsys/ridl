@@ -41,6 +41,9 @@ pub(super) struct EventState {
     /// The `raised_at` of the occurrence that the most recent send carried.
     in_flight: Option<Micros>,
     drain_start: Option<Micros>,
+    /// The time of the first of the inner `Busy` answers that no send has
+    /// ended since.
+    busy_since: Option<Micros>,
 }
 
 impl EventState {
@@ -69,6 +72,7 @@ impl EventState {
             retry_at: Micros(0),
             in_flight: None,
             drain_start: None,
+            busy_since: None,
         }
     }
 
@@ -107,6 +111,23 @@ impl EventState {
         self.drain_start.get_or_insert(now);
     }
 
+    /// The inner port accepted a send: the run of refusals ends.
+    pub(super) fn inner_sent(&mut self) {
+        self.busy_since = None;
+    }
+
+    /// The time at which the drain drops what is queued: `drain_limit` after
+    /// the later of the start of the drain and the first refusal of the
+    /// current run of refusals. `None` when the event has a TTL, which bounds
+    /// the drain itself, and when the inner port has not refused.
+    fn drain_deadline(&self) -> Option<Micros> {
+        if self.ttl.is_some() {
+            return None;
+        }
+        let start = self.drain_start?.max(self.busy_since?);
+        Some(start + self.drain_limit)
+    }
+
     /// The time at which the head of the queue has its turn.
     fn ready_at(&self) -> Micros {
         self.window_end.max(self.retry_at)
@@ -126,6 +147,7 @@ impl EventState {
         now: Micros,
     ) -> Result<Admit, RaiseError> {
         if self.queue.is_empty() && now >= self.window_end {
+            self.busy_since = None;
             self.opened(now, now);
             return Ok(Admit::SendNow);
         }
@@ -158,6 +180,7 @@ impl EventState {
         debug_assert_eq!(o, ordinal);
         self.window_end = self.prev_window_end;
         self.retry_at = now + self.retry;
+        self.busy_since.get_or_insert(now);
         let raised_at = self.in_flight.take().unwrap_or(now);
         self.queue.push_front(Queued {
             bytes,
@@ -176,11 +199,7 @@ impl EventState {
         if self.queue.is_empty() {
             return None;
         }
-        let drain = match (self.drain_start, self.ttl) {
-            (Some(start), None) => Some(start + self.drain_limit),
-            _ => None,
-        };
-        Some(match drain {
+        Some(match self.drain_deadline() {
             Some(drain) => self.ready_at().min(drain),
             None => self.ready_at(),
         })
@@ -193,9 +212,15 @@ impl EventState {
         report: &mut DrainReport,
         out: &mut Vec<Send>,
     ) {
-        if let (Some(start), None) = (self.drain_start, self.ttl) {
-            if now >= start + self.drain_limit && !self.queue.is_empty() {
-                super::bump(&mut report.drain_dropped, ordinal, self.queue.len());
+        if let Some(limit) = self.drain_deadline() {
+            if now >= limit && !self.queue.is_empty() {
+                let dropped = self.queue.len();
+                tracing::warn!(
+                    ordinal = ordinal.0,
+                    dropped,
+                    "the drain limit passed: queued occurrences are dropped"
+                );
+                super::bump(&mut report.drain_dropped, ordinal, dropped);
                 self.queue.clear();
                 return;
             }
@@ -210,6 +235,10 @@ impl EventState {
                 break;
             }
             self.queue.pop_front();
+            tracing::warn!(
+                ordinal = ordinal.0,
+                "a queued occurrence waited longer than its TTL and is dropped"
+            );
             super::bump(&mut report.ttl_dropped, ordinal, 1);
         }
         if let Some(head) = self.queue.pop_front() {

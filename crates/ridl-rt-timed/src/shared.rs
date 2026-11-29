@@ -367,7 +367,7 @@ impl<W> Shared<W> {
             if matches!(send, Send::Raise(..)) {
                 let Some(ops) = &state.event else { continue };
                 match (ops.send)(&mut state.port, self.iface, &send) {
-                    Ok(()) => {}
+                    Ok(()) => state.core.on_inner_sent(ordinal),
                     Err(RaiseError::Busy) => state.core.on_inner_busy(ordinal, send, now),
                     Err(err) => self.failed(state, ordinal, DeferredError::Raise(err), now),
                 }

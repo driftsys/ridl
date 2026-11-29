@@ -237,6 +237,15 @@ impl Core {
         }
     }
 
+    /// The inner port accepted the most recent send of an event: a run of
+    /// `Busy` answers ends, so the drain limit counts again from the next one.
+    pub(crate) fn on_inner_sent(&mut self, ordinal: Ordinal) {
+        if let Some((_, Slot::Event(state))) = self.members.iter_mut().find(|(o, _)| *o == ordinal)
+        {
+            state.inner_sent();
+        }
+    }
+
     /// The inner port refused an occurrence that `on_raise` admitted with
     /// `Admit::SendNow`, and the caller returns that refusal to its own caller.
     /// The occurrence is not queued, no window applies, and no deferred error
