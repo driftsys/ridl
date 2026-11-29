@@ -34,8 +34,8 @@
 //! the `flatbuffers`, `proto3`, `podbuf` and `std` features add. Generated code names each
 //! item by its full path, for example `ridl_rt::sample::Sample`, and imports
 //! none, because several names here — `Duration`, `Handler`, `Kind` — are also
-//! names in `core` or in application code. The eighth module, [`face`], is the
-//! one whose items generated code implements rather than calls: the traits
+//! names in `core` or in application code. The eighth module, [`face`], holds
+//! the traits that a generated face implements, rather than calls: the traits
 //! that carry the fixed methods of a generated `Client` and `Publisher` —
 //! `new`, `next_event`, `commit`, and under `std` `with_timeout` and
 //! `set_timeout` — so that a member of an interface may carry one of those

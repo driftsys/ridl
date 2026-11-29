@@ -1590,7 +1590,9 @@ fn run_build_inner<E: From<std::io::Error>>(
         // diagnostic stays in the list it was in.
         // RSDL-807 counts as raised only when the link-encoding check
         // compared a backend's encodings; what it raised for the other
-        // deployments counts, and is then removed from the list.
+        // deployments counts, and is then removed from the list. RSDL-808
+        // counts as raised only when the attach check ran: the build emits
+        // Rust, names an encoding and has a system.
         let (in_len, out_len) = (diagnostics.len(), outside_scope.len());
         let elsewhere_len = raised_elsewhere.len();
         diagnostics.append(&mut outside_scope);

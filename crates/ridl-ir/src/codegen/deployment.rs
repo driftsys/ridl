@@ -3,8 +3,8 @@
 //!
 //! The section carries the facts of one concrete deployment that a plugin
 //! needs to lay out memory for it: the regions, the placed instances with
-//! what each offers and maps, and one channel per (interface member, producer
-//! instance) with its consumer links. The schema and the order of every
+//! what each offers, requires and maps, and one channel per (interface
+//! member, producer instance) with its consumer links. The schema and the order of every
 //! repeated field are
 //! `proto/ridl/codegen/v1/deployment.proto`; the design record is
 //! `docs/design/codegen-plugins.md`, section "The deployment section".
@@ -1721,6 +1721,45 @@ mod tests {
             mapped_or_offered.sort_unstable();
             mapped_or_offered.dedup();
             assert_eq!(touched, mapped_or_offered, "{}", instance.component);
+        }
+    }
+
+    /// An interface that a component both offers and requires is listed in
+    /// `offers` and in `requires`, each once.
+    #[test]
+    fn an_interface_offered_and_required_by_one_component_is_in_both_lists() {
+        let package = package();
+        let mut system = system();
+        system.components[0].requires = vec![v2::Require {
+            interface: Some(interface_ref()),
+            service: SERVICE.to_string(),
+            producer: PROVIDER.to_string(),
+            ..Default::default()
+        }];
+        let section = lower_deployment(&system, "prod", &[&package]).expect("the fixture lowers");
+        let key = v1::InterfaceKey {
+            catalog: CATALOG.to_string(),
+            number: 1,
+            name: INTERFACE.to_string(),
+            inline: false,
+        };
+        for instance in section
+            .instances
+            .iter()
+            .filter(|instance| instance.component == PROVIDER)
+        {
+            assert_eq!(
+                instance.offers,
+                std::slice::from_ref(&key),
+                "{}",
+                instance.instance
+            );
+            assert_eq!(
+                instance.requires,
+                std::slice::from_ref(&key),
+                "{}",
+                instance.instance
+            );
         }
     }
 

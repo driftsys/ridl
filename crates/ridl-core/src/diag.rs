@@ -1417,9 +1417,8 @@ diag_codes! {
         /// the Rust crate has no attach table for the component. An interface
         /// has no generated type when the Rust backend skips it because its
         /// face cannot carry it, whether it is declared or the inline body of
-        /// a service. A
-        /// build that names no `[backend.rust] encodings` has no generated type
-        /// at all and raises nothing. Warning: the crate is still written,
+        /// a service. A build that names no `[backend.rust] encodings` has no
+        /// generated type at all and raises nothing. Warning: the crate is still written,
         /// without the marker type of the component. Raised by `ridlc`, before
         /// the lint levels apply, on a build that emits Rust with encodings for
         /// a workspace with a system.

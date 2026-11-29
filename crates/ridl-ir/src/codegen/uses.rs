@@ -299,14 +299,18 @@ mod tests {
                     "aaa.first",
                     vec![
                         entry("P", 1, false, "aaa.first.S"),
-                        entry("Q", 4, false, "aaa.first.S"),
+                        entry("Q", 4, false, "other.Service"),
                     ],
                 ),
-                region("bbb.second", vec![entry("R", 2, false, "aaa.first.S")]),
+                region("bbb.second", vec![entry("R", 2, false, "other.Service")]),
             ],
             vec![component(
                 &["aaa.first.S"],
-                vec![requires("bbb.second", "R", false)],
+                // The lines are written in the reverse of the region order.
+                vec![
+                    requires("bbb.second", "R", false),
+                    requires("aaa.first", "Q", false),
+                ],
             )],
         );
         let numbers: Vec<(String, u32)> = component_interfaces(&system)[0]

@@ -2741,9 +2741,99 @@ fn a_directive_on_the_untyped_interface_lint_is_used_or_unused() {
     assert_eq!(count("TYPL-411"), 1, "{:?}", run.diagnostics);
 }
 
+/// The pump workspace with a directive that allows `component-not-attachable`
+/// on `Driver`, a component the attach check reports.
+fn write_pump_workspace_allowing_untyped(src: &Path) -> PathBuf {
+    let dir = write_pump_workspace(src, "");
+    let plant = dir.join("plant.rsdl");
+    let text = std::fs::read_to_string(&plant).unwrap();
+    let text = text.replace(
+        "component Driver { offers Pumping }",
+        "component Driver { offers Pumping } // lint: allow component-not-attachable -- test",
+    );
+    std::fs::write(&plant, text).unwrap();
+    dir
+}
+
+/// A crate whose components are all unattachable still builds: the catalogs
+/// that the components use are lowered, and the lowering of a checked catalog
+/// does not depend on which of its interfaces have a generated type.
+#[test]
+fn a_crate_with_only_unattachable_components_still_builds() {
+    let src = tempfile::tempdir().expect("temp dir");
+    let dir = write_pump_workspace(src.path(), "");
+    let plant = dir.join("plant.rsdl");
+    let text = std::fs::read_to_string(&plant).unwrap();
+    let text = text
+        .replace("/// The sensor.\ncomponent Sensor { offers Gauging }\n", "")
+        .replace(
+            "/// The display.\ncomponent Display { requires Gauge }\n",
+            "",
+        )
+        .replace("requires Gauge\n  requires Pump", "requires Pump")
+        .replace(
+            "Plant { Sensor, Driver, Panel, Display }",
+            "Plant { Driver, Panel }",
+        );
+    assert!(!text.contains("Sensor"), "{text}");
+    std::fs::write(&plant, text).unwrap();
+    let out = tempfile::tempdir().expect("temp dir");
+    let run = ridlc::run_build(&dir, out.path(), &[Emit::Rust], false.into()).expect("build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    let warned = run
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code.as_str() == "RSDL-808")
+        .count();
+    assert_eq!(warned, 2, "{:?}", run.diagnostics);
+    let instances = std::fs::read_to_string(out.path().join("__ridl_instances.rs")).unwrap();
+    assert!(!instances.contains("pub struct"), "{instances}");
+}
+
+/// `check` emits no crate, so it does not run the attach check: a directive
+/// that names `component-not-attachable` is not unused there.
+#[test]
+fn check_does_not_report_a_directive_on_the_untyped_interface_lint_as_unused() {
+    let src = tempfile::tempdir().expect("temp dir");
+    let dir = write_pump_workspace_allowing_untyped(src.path());
+    let run = ridlc::run_check(&dir, ridl_core::Frozen::No).expect("the check runs");
+    assert!(
+        run.diagnostics
+            .iter()
+            .all(|diagnostic| !matches!(diagnostic.code.as_str(), "TYPL-411" | "RSDL-808")),
+        "{:?}",
+        run.diagnostics
+    );
+}
+
+/// A build that does not run the attach check, because its `[backend.rust]`
+/// table names no encoding, does not report the directive as unused.
+#[test]
+fn a_build_that_skips_the_attach_check_does_not_report_its_directive_as_unused() {
+    let src = tempfile::tempdir().expect("temp dir");
+    let dir = write_pump_workspace_allowing_untyped(src.path());
+    let manifest = dir.join("ridl.toml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        &manifest,
+        text.replace("encodings = [\"flatbuffers\"]", "encodings = []"),
+    )
+    .unwrap();
+    let out = tempfile::tempdir().expect("temp dir");
+    let run = ridlc::run_build(&dir, out.path(), &[Emit::Rust], false.into()).expect("build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    assert!(
+        run.diagnostics
+            .iter()
+            .all(|diagnostic| !matches!(diagnostic.code.as_str(), "TYPL-411" | "RSDL-808")),
+        "the check did not run, got {:?}",
+        run.diagnostics
+    );
+}
+
 /// A build whose `[backend.rust]` table names no encoding has no generated
-/// interface type at all, so no component is reported: RSDL-808 is for a crate
-/// that has typed interfaces and a component that uses one that has none.
+/// interface type at all, so no component is reported: RSDL-808 is raised only
+/// when the table names an encoding.
 #[test]
 fn a_system_built_with_no_encodings_draws_no_untyped_interface_lint() {
     // The corpus entry declares a system and names no encoding.

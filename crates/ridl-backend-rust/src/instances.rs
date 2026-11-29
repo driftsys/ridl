@@ -92,9 +92,9 @@ pub struct InstancesModule {
 /// The components of `system` that get no marker type, with the interface that
 /// causes it, in system order.
 ///
-/// A component is listed when the crate has typed interfaces (`encodings` is
-/// not empty) and the component uses an interface that has no generated Rust
-/// type. The result depends on the system, the packages and the encodings
+/// A component is listed when `encodings` is not empty and the component uses
+/// an interface that has no generated Rust type. When the encodings skip every
+/// interface, every component that uses one is listed. The result depends on the system, the packages and the encodings
 /// only, so a caller can compute it before it has any catalog bytes.
 /// [`generate_instances_module_with`] skips exactly these components.
 pub fn unattachable_components(
@@ -107,8 +107,9 @@ pub fn unattachable_components(
 
 fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unattachable> {
     // With no encoding the crate has no descriptor, so no interface has a
-    // generated type and nothing is reported: a component is reported when the
-    // crate has typed interfaces and the component uses one that has none.
+    // generated type and nothing is reported: a component is reported when
+    // `encodings` names an encoding and the component uses an interface that
+    // has none.
     if paths.encodings.is_empty() {
         return Vec::new();
     }
@@ -144,8 +145,9 @@ fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unatt
 /// marker type and reports no component.
 ///
 /// Refuses a catalog that has no entry in [`AttachInputs::catalogs`], two
-/// marker types with one path, and a marker type that has the name of an
-/// instance constant, and names both owners.
+/// marker types with one path, a marker type that has the name of an instance
+/// constant, and two catalogs that map to one `__CATALOG_*` constant, and names
+/// both owners where there are two.
 pub fn generate_instances_module_with(
     system: &v2::System,
     attach: &AttachInputs<'_>,
@@ -823,6 +825,54 @@ mod tests {
         assert_eq!(module.unattachable.len(), 1);
         assert_eq!(module.unattachable[0].component, "veh.cabin.Panel");
         assert_eq!(module.unattachable[0].interface, "veh.cabin.Leak");
+    }
+
+    /// A declared interface and an inline service of one unit can have one
+    /// catalog name: the declared interface `Solo` of package `u.u.v` is
+    /// `u.v.Solo` below the unit `u`, and the global name of the inline service
+    /// `Solo` of package `u.v` is `u.v.Solo`. The inline flag of the key
+    /// selects the shape, whichever package comes first.
+    #[test]
+    fn a_declared_interface_and_an_inline_service_with_one_catalog_name_are_told_apart() {
+        let mut inline = ridlc::compile(
+            "inline.ridl",
+            "package u.v
+type Level : integer [0..100]
+             service Solo {
+  signal flow: Level @10ms
+}
+",
+        )
+        .package;
+        let mut declared = ridlc::compile(
+            "declared.ridl",
+            "package u.u.v
+type Level : integer [0..100]
+             interface Solo {
+  signal flow: Level @10ms
+}
+",
+        )
+        .package;
+        inline.unit = "u".to_string();
+        declared.unit = "u".to_string();
+        for packages in [[&inline, &declared], [&declared, &inline]] {
+            let mut paths = TypedPaths::new(&packages, FLATBUFFERS);
+            let key = |inline: bool| v1::InterfaceKey {
+                catalog: "u".to_string(),
+                number: 1,
+                name: "u.v.Solo".to_string(),
+                inline,
+            };
+            assert_eq!(
+                flat(&paths.path_of(&key(false)).expect("declared").to_string()),
+                "crate::u::u::v::Solo"
+            );
+            assert_eq!(
+                flat(&paths.path_of(&key(true)).expect("inline").to_string()),
+                "crate::u::v::Solo"
+            );
+        }
     }
 
     #[test]

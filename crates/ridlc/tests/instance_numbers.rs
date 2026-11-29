@@ -499,6 +499,29 @@ fn the_rust_crate_embeds_the_catalog_descriptor() {
     let descriptor = ridl_descriptor::verify(&embedded).expect("the embedded bytes verify");
     assert_eq!(descriptor.hash().unwrap(), region.hash.as_slice());
 
+    // The hash that the generated source writes for each interface of the
+    // catalog is the same hash.
+    let package = std::fs::read_to_string(with_catalog.path().join("veh.cabin.rs")).unwrap();
+    let written_hashes: Vec<Vec<u8>> = package
+        .split("CatalogHash([")
+        .skip(1)
+        .map(|rest| {
+            rest[..rest.find("])").unwrap()]
+                .split(',')
+                .map(str::trim)
+                .filter(|byte| !byte.is_empty())
+                .map(|byte| byte.parse().expect("a byte literal"))
+                .collect()
+        })
+        .collect();
+    assert!(
+        !written_hashes.is_empty(),
+        "the package names no catalog hash"
+    );
+    for hash in &written_hashes {
+        assert_eq!(hash.as_slice(), region.hash.as_slice());
+    }
+
     // The same bytes are embedded when the catalog is not written.
     let rust_only = tempfile::tempdir().unwrap();
     let output = build(&cabin_entry(), rust_only.path(), "rust");
