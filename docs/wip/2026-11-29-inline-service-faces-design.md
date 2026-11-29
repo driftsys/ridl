@@ -1,6 +1,6 @@
 # Descriptors and faces for a service's inline shape — design
 
-Status: draft, awaiting approval. Tracks driftsys/ridl#1485.
+Status: approved by the owner on 2026-11-29. Tracks driftsys/ridl#1485.
 
 ## Intent
 
@@ -241,9 +241,21 @@ service. The existing rules then apply without change. Two consequences:
 - `service HvacCabin { signal temperature … }` beside
   `type HvacCabinTemperature` is refused at `ridl build`. This is the accepted
   risk the technote records for a named interface.
-- A workspace that builds today and has such a pair stops building. The
-  changelog entry says so. No such pair exists in the corpora of this
-  repository.
+- A workspace that builds today and has such a pair stops building. No such pair
+  exists in the corpora of this repository. Workspaces outside it were not
+  checked.
+
+Because of the second consequence, the change is declared breaking. The commit
+that lands it carries a `BREAKING CHANGE:` footer, and the release note states
+the rule with the refused pair as its example: for an inline service `S`, the
+package must not declare an item named `S<Member>` for a member of `S` (compared
+in CamelCase), and no named interface of the package may have the snake_case
+spelling of `S`, which names the face module.
+
+Before the pull request merges, the owner runs `ridl build` from the branch on
+their own systems. The claim tables report every such pair with both sources
+named, so that run is the check. The pull request stays unmerged until the owner
+reports the result.
 
 A member descriptor of an inline shape (`HvacCabin` + `GetBoundsParams`…) cannot
 equal an induced type of the same shape, because the induced type starts with
