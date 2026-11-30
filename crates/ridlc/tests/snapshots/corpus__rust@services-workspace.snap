@@ -1,5 +1,6 @@
 ---
 source: crates/ridlc/tests/corpus.rs
+assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
 ---
@@ -1639,6 +1640,19 @@ pub mod telemetry {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Telemetry: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Odometer: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Percent: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Telemetry;
+    }
     ///The future of query `fuelLevel`, returned by `Client::fuel_level`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct FuelLevelCall<
@@ -1961,6 +1975,17 @@ pub mod telemetry {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Publisher { port }
         }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Telemetry: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Odometer: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Percent: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Telemetry;
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
@@ -2445,6 +2470,21 @@ pub mod telemetry {
                     timeout: None,
                 }
             }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Telemetry: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Odometer: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >,
+            super::super::Percent: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Telemetry;
         }
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader

@@ -860,6 +860,13 @@ fn client(
             }
         }
 
+        impl<P: #(#bounds)+*> ::ridl_rt::face::Face for Client<P>
+        where
+            #encoding
+        {
+            type Interface = super::#iface;
+        }
+
         #(#fixed)*
     }
 }
@@ -1386,6 +1393,13 @@ fn publisher(
                 check_catalog(::ridl_rt::port::Attached::catalog(&port));
                 Publisher { port }
             }
+        }
+
+        impl<W: #(#bounds)+*> ::ridl_rt::face::Face for Publisher<W>
+        where
+            #encoding
+        {
+            type Interface = super::#iface;
         }
 
         #fixed

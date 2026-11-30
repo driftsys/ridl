@@ -270,6 +270,61 @@ pub mod consumer {{
     );
 }
 
+/// Every face names its interface descriptor: the bound below fails to
+/// compile when a face lacks the `Face` impl or names another interface.
+#[test]
+fn every_face_names_its_interface_type() {
+    face_compiles_with(
+        "face_names_interface",
+        r#"
+package face.named
+
+type Level : integer [0..100]
+
+interface Panel {
+  signal level: Level @10ms
+  event move: Level @[100ms..1s]
+}
+"#,
+        r#"
+pub mod consumer {
+    fn names_panel<F: ::ridl_rt::face::Face<Interface = super::Panel>>() {}
+
+    pub fn faces<P, W>()
+    where
+        P: ::ridl_rt::port::Encoded
+            + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource
+            + ::ridl_rt::port::Wakeable,
+        W: ::ridl_rt::port::Encoded
+            + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>
+            + ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>
+            + ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        names_panel::<super::panel::Client<P>>();
+        names_panel::<super::panel::Publisher<W>>();
+    }
+
+    #[cfg(feature = "std")]
+    pub fn blocking<P>()
+    where
+        P: ::ridl_rt::port::Encoded
+            + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource
+            + ::ridl_rt::port::Wakeable,
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        names_panel::<super::panel::blocking::Client<P>>();
+    }
+}
+"#,
+    );
+}
+
 #[test]
 fn an_internal_interface_beside_a_public_one_compiles() {
     face_compiles("hidden", INTERNAL_BESIDE_PUBLIC);

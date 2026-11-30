@@ -8935,6 +8935,16 @@ pub mod gauge {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Gauge: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::GaugeSetParams: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Gauge;
+    }
     ///The future of command `set`, returned by `Client::set`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct SetCall<
@@ -9480,6 +9490,16 @@ pub mod gauge {
                     timeout: None,
                 }
             }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Gauge: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::GaugeSetParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Gauge;
         }
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller

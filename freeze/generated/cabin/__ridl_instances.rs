@@ -25,6 +25,8 @@ pub mod veh {
                     ),
                 ];
             }
+            impl ::ridl_rt::attach::Provides<crate::veh::cabin::Cabin> for Climate {}
+            impl ::ridl_rt::attach::Provides<crate::veh::cabin::Horn> for Climate {}
         }
         pub mod panel {
             /// `veh.cabin.Panel/Unit` in `instances.lock`.
@@ -49,6 +51,8 @@ pub mod veh {
                     ),
                 ];
             }
+            impl ::ridl_rt::attach::Requires<crate::veh::cabin::Cabin> for Panel {}
+            impl ::ridl_rt::attach::Requires<crate::veh::cabin::Horn> for Panel {}
         }
         pub mod telemetry {
             /// `veh.cabin.Telemetry/Unit` in `instances.lock`.
@@ -70,6 +74,7 @@ pub mod veh {
                     ),
                 ];
             }
+            impl ::ridl_rt::attach::Requires<crate::veh::cabin::Cabin> for Telemetry {}
         }
     }
 }

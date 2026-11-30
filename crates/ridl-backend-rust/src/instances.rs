@@ -135,7 +135,10 @@ fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unatt
 /// Its table has one entry per catalog the component uses, with the bytes of
 /// the catalog descriptor and one entry per interface with the component's
 /// role on it. The bytes are one constant per catalog at the root of the
-/// module, named `__CATALOG_<NAME>`.
+/// module, named `__CATALOG_<NAME>`. The marker type also implements
+/// `::ridl_rt::attach::Requires<I>` for each interface `I` the component
+/// requires and `::ridl_rt::attach::Provides<I>` for each it provides, so an
+/// interface with the role `Both` gets both.
 ///
 /// A component with no interface gets no marker type. A component that uses
 /// an interface with no generated Rust type gets none either, and is returned
@@ -278,6 +281,10 @@ fn marker_items(
     }
     let module = format_ident!("{MODULE}");
     let mut uses = Vec::new();
+    let mut roles = Vec::new();
+    let qualified = &set.component;
+    let last = qualified.rsplit('.').next().unwrap_or(qualified);
+    let name = ident(&ridl_ir::name::pascal_case(last));
     for (catalog, group) in by_catalog {
         if !attach.catalogs.contains_key(catalog) {
             return Err(GenerateError {
@@ -303,6 +310,19 @@ fn marker_items(
         }
         let constant = format_ident!("{constant}");
         let first = paths.path_of(&group[0].key);
+        for used in &group {
+            let path = paths.path_of(&used.key);
+            if used.required {
+                roles.push(quote! {
+                    impl ::ridl_rt::attach::Requires<#path> for #name {}
+                });
+            }
+            if used.provided {
+                roles.push(quote! {
+                    impl ::ridl_rt::attach::Provides<#path> for #name {}
+                });
+            }
+        }
         let entries = group.iter().map(|used| {
             let path = paths.path_of(&used.key);
             let role = match (used.provided, used.required) {
@@ -322,9 +342,6 @@ fn marker_items(
             )
         });
     }
-    let qualified = &set.component;
-    let last = qualified.rsplit('.').next().unwrap_or(qualified);
-    let name = ident(&ridl_ir::name::pascal_case(last));
     let doc = format!(" The component `{qualified}`.");
     Ok(quote! {
         #[doc = #doc]
@@ -332,6 +349,7 @@ fn marker_items(
         impl ::ridl_rt::attach::Component for #name {
             const CATALOGS: &'static [::ridl_rt::attach::CatalogUse] = &[#(#uses),*];
         }
+        #(#roles)*
     })
 }
 
@@ -749,6 +767,73 @@ mod tests {
             flat(&source).contains(
                 "InterfaceUse::of::<crate::veh::cabin::Cabin>(::ridl_rt::attach::Role::Both)"
             ),
+            "{source}"
+        );
+    }
+
+    #[test]
+    fn a_marker_implements_requires_for_each_required_interface() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Panel",
+            &[],
+            vec![requires("Cabin", false), requires("Horn", false)],
+        )]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        let flat = flat(&source);
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Requires<crate::veh::cabin::Cabin>forPanel{}"),
+            "{source}"
+        );
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Requires<crate::veh::cabin::Horn>forPanel{}"),
+            "{source}"
+        );
+        assert_eq!(flat.matches("attach::Provides<").count(), 0, "{source}");
+    }
+
+    #[test]
+    fn a_marker_implements_provides_for_each_provided_interface() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Climate",
+            &["veh.cabin.Control"],
+            vec![],
+        )]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        let flat = flat(&source);
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Cabin>forClimate{}"),
+            "{source}"
+        );
+        assert_eq!(flat.matches("attach::Requires<").count(), 0, "{source}");
+    }
+
+    #[test]
+    fn an_interface_with_the_role_both_gets_both_impls() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Relay",
+            &["veh.cabin.Control"],
+            vec![requires("Cabin", false)],
+        )]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        let flat = flat(&source);
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Requires<crate::veh::cabin::Cabin>forRelay{}"),
+            "{source}"
+        );
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Cabin>forRelay{}"),
             "{source}"
         );
     }

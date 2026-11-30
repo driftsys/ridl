@@ -56,20 +56,23 @@ implements `Payload` for two encodings.
 `face` holds the traits that a generated face implements to carry its fixed
 methods (ADR-0021 decision 19; ADR-0023 decision 7), and the stream traits and
 `Interrupted` that an application implements or supplies. Generated code
-implements items of other modules too, such as `attach::Component`. A generated
-`Client` or `Publisher` has member methods, one per signal, event, command and
-query, named after the member, and fixed methods the emitter owns. Rust gives
-one type one inherent namespace, so a member whose snake case was `new`,
-`commit` or `next_event` could not sit beside a fixed inherent method of that
-name (rustc E0592). The fixed methods are therefore methods of these traits, and
-the member methods stay inherent, and the trait method stays reachable through
-the trait's path. A dot call follows Rust's method probe — the receiver by
-value, then by `&`, then by `&mut`, an inherent method before a trait method at
-each step — so the member keeps the dot call for every fixed and derived method
-but `with_timeout`, whose trait method takes `self` by value and is found at the
-first step: beside a member named `withTimeout`, `client.with_timeout(x)` on a
-blocking client held by value is the trait method, and the member is reached
-through the inherent path `blocking::Client::with_timeout(&mut client, x)`.
+implements items of other modules too, such as `attach::Component`, and
+`attach::Provides` and `attach::Requires` on a component's marker type. Every
+generated face implements `Face`, which names the interface of the face. A
+generated `Client` or `Publisher` has member methods, one per signal, event,
+command and query, named after the member, and fixed methods the emitter owns.
+Rust gives one type one inherent namespace, so a member whose snake case was
+`new`, `commit` or `next_event` could not sit beside a fixed inherent method of
+that name (rustc E0592). The fixed methods are therefore methods of these
+traits, and the member methods stay inherent, and the trait method stays
+reachable through the trait's path. A dot call follows Rust's method probe — the
+receiver by value, then by `&`, then by `&mut`, an inherent method before a
+trait method at each step — so the member keeps the dot call for every fixed and
+derived method but `with_timeout`, whose trait method takes `self` by value and
+is found at the first step: beside a member named `withTimeout`,
+`client.with_timeout(x)` on a blocking client held by value is the trait method,
+and the member is reached through the inherent path
+`blocking::Client::with_timeout(&mut client, x)`.
 
 ```rust,ignore
 pub trait Bind { type Port; fn new(port: Self::Port) -> Self; }

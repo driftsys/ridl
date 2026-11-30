@@ -435,7 +435,11 @@ traits of `ridl_rt::face` — `Bind::new` on all three faces, `Events::next_even
 on both clients, `Timeout::{with_timeout, set_timeout}` on the blocking client,
 `Publish::commit` on `Publisher` — and the derived ones are methods of two
 traits generated inside the interface module, `Subscribe` (both clients) and
-`Invalidate` (`Publisher`), while every member method stays inherent. The
+`Invalidate` (`Publisher`), while every member method stays inherent. Each face
+also implements `ridl_rt::face::Face`, a trait with no method whose `Interface`
+type is the interface's descriptor type (`super::<Name>`, and
+`super::super::<Name>` from the `blocking` module); it lets a component's
+`provide` and `require` check the component's role on the interface. The
 `prelude` module puts them in scope; the emitter's own calls into the async
 client are written through the traits' paths
 (`<super::Client<P> as ::ridl_rt::face::Bind>::new(port)`,

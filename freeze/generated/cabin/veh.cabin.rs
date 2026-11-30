@@ -3247,6 +3247,21 @@ pub mod cabin {
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
             + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
             + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Cabin: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Temperature: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Cabin;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
     > ::ridl_rt::face::Events for Client<P>
     where
         super::Cabin: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -3999,6 +4014,20 @@ pub mod cabin {
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
             + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Cabin: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Temperature: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Cabin;
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
     > ::ridl_rt::face::Publish for Publisher<W>
     where
         super::Cabin: ::ridl_rt::contract::Sizes<W::Encoding>,
@@ -4620,6 +4649,21 @@ pub mod cabin {
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
                 + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Cabin: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Temperature: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Cabin;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::Cabin: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -4977,6 +5021,15 @@ pub mod horn {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Horn: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Health: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Horn;
+    }
     ///Stages the invalid state of one signal of interface `Horn`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
         ///Stages the invalid state for signal `active`, with `Cause::Declared`. It is published by `commit`.
@@ -5056,6 +5109,15 @@ pub mod horn {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Publisher { port }
         }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Horn: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Health: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Horn;
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,

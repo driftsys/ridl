@@ -51,7 +51,7 @@
 //! enables together with this crate's. Every other trait here is
 //! unconditional and `no_std`, like the rest of the crate. Nothing here is
 //! implemented by a runtime: a runtime implements the [`port`](crate::port)
-//! traits, and generated code implements the traits of the fixed methods.
+//! traits, and generated code implements the traits of the fixed methods and [`Face`] on each face.
 //!
 //! An application implements [`Source`], [`ByteSource`], [`Consumer`] and
 //! [`ByteConsumer`] rather than generated code: a provider's method for a

@@ -46,20 +46,23 @@ that every one of those interfaces has a generated Rust type (see
 The marker type is named by the component's name in Pascal case and placed in
 the component's module: `instances::veh::cabin::panel::Panel` for the component
 `veh.cabin.Panel`. The marker type implements `ridl_rt::attach::Component`, and
-its `CATALOGS` constant is the attach table of the component. The table has one
-entry per catalog that the component uses, and each entry holds the catalog
-reference, the bytes of the catalog descriptor, and one `InterfaceUse` for each
-interface of that catalog that the component provides or requires. A component
-provides the interfaces of the services it offers, and requires the interfaces
-named by its `requires` lines; the table holds no other interface. An
-`InterfaceUse` carries the number, the name and the members of the interface,
-and the `Role` of the component: `Provided`, `Required`, or `Both` when the
-component provides and requires the same interface. A runtime client reads the
-table to learn what to attach for the component. The bytes of a catalog
-descriptor are the bytes that `--emit catalog` writes for it, held once for the
-crate as a constant of the module that is hidden from the documentation, and the
-build lowers the catalogs for the table even when `catalog` is not among the
-emits. A component that provides and requires no interface has no marker type.
+its `CATALOGS` constant is the attach table of the component. It also implements
+`ridl_rt::attach::Requires<I>` for each interface `I` that the component
+requires and `ridl_rt::attach::Provides<I>` for each interface that it provides,
+which is both for an interface with the role `Both`. The table has one entry per
+catalog that the component uses, and each entry holds the catalog reference, the
+bytes of the catalog descriptor, and one `InterfaceUse` for each interface of
+that catalog that the component provides or requires. A component provides the
+interfaces of the services it offers, and requires the interfaces named by its
+`requires` lines; the table holds no other interface. An `InterfaceUse` carries
+the number, the name and the members of the interface, and the `Role` of the
+component: `Provided`, `Required`, or `Both` when the component provides and
+requires the same interface. A runtime client reads the table to learn what to
+attach for the component. The bytes of a catalog descriptor are the bytes that
+`--emit catalog` writes for it, held once for the crate as a constant of the
+module that is hidden from the documentation, and the build lowers the catalogs
+for the table even when `catalog` is not among the emits. A component that
+provides and requires no interface has no marker type.
 
 The cabin program imports the package module as `api`, the face of the interface
 `Cabin` as `cabin`, and the face's `prelude`:
@@ -73,14 +76,16 @@ The cabin program imports the package module as `api`, the face of the interface
 and, under the crate's `std` feature, `Timeout` (`with_timeout` and
 `set_timeout`); and, without a name, the interface's own `Subscribe`
 (`subscribe_<event>`) and `Invalidate` (`invalidate_<signal>`) traits. Each
-interface's prelude holds only the traits its face implements. These methods are
-trait methods rather than inherent methods so that a member of the interface can
-have one of these names. Without the `use` of the prelude, `cabin::Client::new`
-does not compile. The other imports are for the snippets below: `Loopback` is
-the runtime, `CatalogRef` and `Interface` name the catalog the face was
-generated from, and `Provenance` is read from a signal sample. A `Loopback`
-carries FlatBuffers, which is its default encoding; the face takes the encoding
-from the port it is bound to and names none itself.
+interface's prelude holds only the traits its face implements. Every face also
+implements `ridl_rt::face::Face`, whose `Interface` type is the generated
+descriptor type of the interface; it carries no method, and the prelude does not
+re-export it. These methods are trait methods rather than inherent methods so
+that a member of the interface can have one of these names. Without the `use` of
+the prelude, `cabin::Client::new` does not compile. The other imports are for
+the snippets below: `Loopback` is the runtime, `CatalogRef` and `Interface` name
+the catalog the face was generated from, and `Provenance` is read from a signal
+sample. A `Loopback` carries FlatBuffers, which is its default encoding; the
+face takes the encoding from the port it is bound to and names none itself.
 
 The package module holds:
 

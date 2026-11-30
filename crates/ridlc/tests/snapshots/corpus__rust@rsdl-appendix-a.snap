@@ -1,5 +1,6 @@
 ---
 source: crates/ridlc/tests/corpus.rs
+assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/rsdl-appendix-a/ridl.toml
 ---
@@ -379,6 +380,19 @@ pub mod cruise_control {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::CruiseControl: ::ridl_rt::contract::Sizes<P::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::Speed: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::LeverCmd: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::CruiseControl;
+    }
     ///The future of command `setLever`, returned by `Client::set_lever`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct SetLeverCall<
@@ -703,6 +717,17 @@ pub mod cruise_control {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Publisher { port }
         }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::CruiseControl: ::ridl_rt::contract::Sizes<W::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<W::Encoding>,
+        crate::veh::common::Speed: ::ridl_rt::payload::Payload<W::Encoding>,
+        crate::veh::common::LeverCmd: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::CruiseControl;
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
@@ -1152,6 +1177,19 @@ pub mod cruise_control {
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
                 + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::CruiseControl: ::ridl_rt::contract::Sizes<P::Encoding>,
+            crate::veh::common::Engaged: ::ridl_rt::payload::Payload<P::Encoding>,
+            crate::veh::common::Speed: ::ridl_rt::payload::Payload<P::Encoding>,
+            crate::veh::common::LeverCmd: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::CruiseControl;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::CruiseControl: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -1386,6 +1424,15 @@ pub mod lane_assist {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::LaneAssist: ::ridl_rt::contract::Sizes<P::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::LaneAssist;
+    }
     ///Stages the invalid state of one signal of interface `LaneAssist`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
         ///Stages the invalid state for signal `active`, with `Cause::Declared`. It is published by `commit`.
@@ -1463,6 +1510,15 @@ pub mod lane_assist {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Publisher { port }
         }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::LaneAssist: ::ridl_rt::contract::Sizes<W::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::LaneAssist;
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
@@ -2584,6 +2640,17 @@ pub mod access {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Access;
+    }
     ///The future of query `readFaults`, returned by `Client::read_faults`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct ReadFaultsCall<
@@ -3251,6 +3318,19 @@ pub mod access {
                     timeout: None,
                 }
             }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >,
+            crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Access;
         }
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller

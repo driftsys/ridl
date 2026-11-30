@@ -1,5 +1,6 @@
 ---
 source: crates/ridlc/tests/corpus.rs
+assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/rust-shapes/ridl.toml
 ---
@@ -9237,6 +9238,35 @@ pub mod station {
             + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
             + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
             + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Station: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Count: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Heat: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Modes: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Inner: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Panel: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationSetParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationLoadParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationFeedParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Tag: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationOutcomeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Outcome: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationCheckedParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Checked: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationBoundsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationBoundsReply: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationOldParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationDumpParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::StationBlendParams: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Station;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
     > ::ridl_rt::face::Events for Client<P>
     where
         super::Station: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -14061,6 +14091,33 @@ pub mod station {
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
             + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Station: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Count: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Heat: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Modes: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Inner: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Panel: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationSetParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationLoadParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationFeedParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Tag: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationOutcomeParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Outcome: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationCheckedParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Checked: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationBoundsParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationBoundsReply: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationOldParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationDumpParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::StationBlendParams: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Station;
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
     > ::ridl_rt::face::Publish for Publisher<W>
     where
         super::Station: ::ridl_rt::contract::Sizes<W::Encoding>,
@@ -16958,6 +17015,35 @@ pub mod station {
                     timeout: None,
                 }
             }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Station: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Count: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Heat: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Modes: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Inner: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Panel: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationSetParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationLoadParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationFeedParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Tag: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationOutcomeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Outcome: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationCheckedParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Checked: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationBoundsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationBoundsReply: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationOldParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationDumpParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::StationBlendParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Station;
         }
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader

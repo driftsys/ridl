@@ -6551,6 +6551,21 @@ pub mod cabin {
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
             + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
             + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Cabin: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Temperature: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Cabin;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
     > ::ridl_rt::face::Events for Client<P>
     where
         super::Cabin: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -7303,6 +7318,20 @@ pub mod cabin {
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
             + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Cabin: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Temperature: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Cabin;
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
     > ::ridl_rt::face::Publish for Publisher<W>
     where
         super::Cabin: ::ridl_rt::contract::Sizes<W::Encoding>,
@@ -7928,6 +7957,21 @@ pub mod cabin {
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
                 + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Cabin: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Temperature: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Cabin;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::Cabin: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -8159,6 +8203,15 @@ pub mod horn {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Horn: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Health: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Horn;
+    }
     ///Stages the invalid state of one signal of interface `Horn`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
         ///Stages the invalid state for signal `active`, with `Cause::Declared`. It is published by `commit`.
@@ -8236,6 +8289,15 @@ pub mod horn {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Publisher { port }
         }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Horn: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Health: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Horn;
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
@@ -8318,6 +8380,16 @@ pub mod siren {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Client { port }
         }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Siren: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Siren;
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
@@ -8531,6 +8603,14 @@ pub mod siren {
             Publisher { port }
         }
     }
+    impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSink> ::ridl_rt::face::Face
+    for Publisher<W>
+    where
+        super::Siren: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Siren;
+    }
     ///The traits a consumer of interface `Siren`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `subscribe_<event>`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -8576,6 +8656,16 @@ pub mod siren {
                     timeout: None,
                 }
             }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Siren: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Siren;
         }
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
@@ -8844,6 +8934,21 @@ pub mod valve {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Client { port }
         }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Valve: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::ValveSetBothParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::ValveStatusParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Health: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Valve;
     }
     ///The future of command `open`, returned by `Client::open`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
@@ -10586,6 +10691,21 @@ pub mod valve {
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
                 + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Valve: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::ValveSetBothParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::ValveStatusParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Health: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Valve;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::Valve: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -10758,6 +10878,15 @@ pub mod wiper {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Wiper: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Wiper;
+    }
     ///Stages the invalid state of one signal of interface `Wiper`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
         ///Stages the invalid state for signal `speed`, with `Cause::Declared`. It is published by `commit`.
@@ -10835,6 +10964,15 @@ pub mod wiper {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Publisher { port }
         }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Wiper: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Wiper;
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
@@ -11068,6 +11206,19 @@ pub mod zone {
             );
             Client { port }
         }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Zone: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Zone;
     }
     ///The future of command `setLevel`, returned by `Client::set_level`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
@@ -11588,6 +11739,17 @@ pub mod zone {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Publisher { port }
         }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Zone: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Zone;
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
@@ -12195,6 +12357,19 @@ pub mod zone {
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
                 + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Zone: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Zone;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::Zone: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -12469,6 +12644,19 @@ pub mod zone_log {
             );
             Client { port }
         }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::ZoneLog: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Log: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Tally: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::ZoneLog;
     }
     ///The future of command `record`, returned by `Client::record`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
@@ -13215,6 +13403,17 @@ pub mod zone_log {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Publisher { port }
         }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::ZoneLog: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Log: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Tally: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::ZoneLog;
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
@@ -13974,6 +14173,19 @@ pub mod zone_log {
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
                 + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::ZoneLog: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Log: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Tally: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::ZoneLog;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::ZoneLog: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -14111,6 +14323,17 @@ pub mod zone_payload {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Client { port }
         }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::ZonePayload: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::InlinePayload: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::ZonePayload;
     }
     ///The future of query `read`, returned by `Client::read`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
@@ -14779,6 +15002,17 @@ pub mod zone_payload {
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
                 + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::ZonePayload: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::InlinePayload: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::ZonePayload;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::ZonePayload: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -15031,6 +15265,20 @@ pub mod panel {
             );
             Client { port }
         }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Panel;
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
@@ -15768,6 +16016,19 @@ pub mod panel {
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
             + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Warning: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Panel;
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
     > ::ridl_rt::face::Publish for Publisher<W>
     where
         super::Panel: ::ridl_rt::contract::Sizes<W::Encoding>,
@@ -16360,6 +16621,20 @@ pub mod panel {
                     timeout: None,
                 }
             }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Panel: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Warning: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Window: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Average: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Panel;
         }
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
