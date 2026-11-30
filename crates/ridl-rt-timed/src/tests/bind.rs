@@ -671,6 +671,28 @@ fn the_pair_of_the_bind_runs_on_a_thread_and_sends_a_deferred_value() {
     thread.join().expect("the timer does not panic");
 }
 
+#[cfg(feature = "tokio")]
+#[tokio::test(start_paused = true)]
+async fn the_pair_of_the_bind_runs_as_a_task_and_sends_a_deferred_value() {
+    let s = Source::default();
+    let (mut face, port, timer) = Cruise::timed_publisher::<Pub<Slow>, _>(&s).unwrap();
+    let (port, task) = (port, timer).spawn();
+    set_signal(&mut face, &[1]);
+    face.commit();
+    set_signal(&mut face, &[2]);
+    face.commit();
+    let rec = s.rec(0);
+    // The `min` of `Slow` is 500 ms and the clock is paused, so the second
+    // value is held and only the first was sent.
+    assert_eq!(rec.lock().unwrap().sets, vec![vec![1]], "held inside `min`");
+    tokio::time::advance(std::time::Duration::from_millis(600)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(rec.lock().unwrap().sets[..2], [vec![1], vec![2]]);
+    drop(face);
+    drop(port);
+    task.join().await.expect("the timer does not panic");
+}
+
 #[test]
 fn a_dropped_timer_of_the_bind_detaches_the_face() {
     let s = Source::default();
