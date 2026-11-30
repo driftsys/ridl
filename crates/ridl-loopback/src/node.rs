@@ -85,8 +85,8 @@ impl std::error::Error for AttachError {}
 /// so that a read of a signal on `store` reports `Fresh` or `Stale` as
 /// [`Loopback::register`] does for a generated interface.
 ///
-/// A member whose `min_us` or `max_us` is not an integer number of microseconds
-/// that fits the clock type is left untimed, and reads `Unbounded`.
+/// A member whose `min_us` or `max_us` is not a non-negative integer number of
+/// microseconds that fits the clock type is left untimed, and reads `Unbounded`.
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
     use ridl_rt::contract::{InterfaceNo, Ordinal, Timing, TimingMode};
@@ -94,7 +94,11 @@ fn record_timings(store: &Loopback, bytes: &[u8]) {
     let micros = |text: Option<&str>| -> Option<Option<Duration>> {
         match text {
             None => Some(None),
-            Some(t) => t.parse().ok().map(|us| Some(Duration(us))),
+            Some(t) => t
+                .parse::<i64>()
+                .ok()
+                .filter(|us| *us >= 0)
+                .map(|us| Some(Duration(us))),
         }
     };
     let catalog = ridl_descriptor::verify(bytes).expect("verified");
@@ -487,8 +491,9 @@ mod tests {
         Box::leak(deployment::finish(&descriptor).into_boxed_slice())
     }
 
-    /// Publishes every ordinal of `iface` on the store of `catalog` at time
-    /// zero, ages the store by `age` microseconds, and reads each ordinal.
+    /// Publishes every ordinal of `iface` on the store of `catalog` at the
+    /// store's current clock time, advances that clock by `age` microseconds,
+    /// and reads each ordinal.
     fn aged_reads(
         node: &mut Node,
         catalog: &CatalogRef,
@@ -591,6 +596,9 @@ mod tests {
                     range(3, "99999999999999999999"),
                     range(4, "1.5"),
                     range(5, "100000"),
+                    range(6, "9223372036854775807"),
+                    range(7, "9223372036854775808"),
+                    range(8, "-5"),
                 ],
             )],
         );
@@ -598,13 +606,16 @@ mod tests {
             Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
         let c = only_catalog(&node);
         assert_eq!(
-            aged_reads(&mut node, &c, 7, &[1, 2, 3, 4, 5], 150_000),
+            aged_reads(&mut node, &c, 7, &[1, 2, 3, 4, 5, 6, 7, 8], 150_000),
             [
                 Freshness::Unbounded,
                 Freshness::Unbounded,
                 Freshness::Unbounded,
                 Freshness::Unbounded,
-                stale(50_000)
+                stale(50_000),
+                Freshness::Fresh,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
             ]
         );
     }
@@ -639,9 +650,15 @@ mod tests {
             Node::from_descriptor(descriptor(&catalogs, &["a", "b"], &[]), "Local").unwrap();
         let refs: Vec<CatalogRef> = node.catalogs().copied().collect();
         assert_eq!(refs.len(), 3);
-        let expected = [stale(50_000), Freshness::Fresh, Freshness::Fresh];
-        for (c, want) in refs.iter().zip(expected) {
-            assert_eq!(aged_reads(&mut node, c, 7, &[1], 150_000), [want]);
+        // Each catalog has a different result at 500 ms.
+        let expected = [
+            (("a", CatalogHash([1; 32])), stale(400_000)),
+            (("a", CatalogHash([2; 32])), stale(200_000)),
+            (("b", CatalogHash([3; 32])), Freshness::Fresh),
+        ];
+        for (key, want) in expected {
+            let c = refs.iter().find(|c| (c.name, c.hash) == key).unwrap();
+            assert_eq!(aged_reads(&mut node, c, 7, &[1], 500_000), [want]);
         }
     }
 

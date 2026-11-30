@@ -88,17 +88,18 @@
 //! an end or a pull from the side that is not the stream's producer or
 //! receiver, and
 //! `Freshness::Fresh` or `Freshness::Stale` for a signal whose interface
-//! `register` was not called for, on a `Loopback::new` store. Nothing detaches, because every
-//! handle holds the store alive, so `Detached` never appears either. Two
-//! things are bounded. The call table's [`Loopback::SLOTS`]: a send with
-//! every slot taken answers `SendError::Busy`. And the size of a payload: a
-//! sending port refuses a payload longer than its member's limit with
-//! `TooLarge { cap }` — the limit [`Loopback::set_limit`] gave the member,
-//! else the default ceiling of the port's kind (ADR-0030 decision 16) — and
-//! [`Loopback::provision_fixed`] refuses a `fixed` the same way. `TooLarge`
-//! comes from that limit, and from [`Loopback::fail_next_settle`], which
-//! reports it with `cap: 0`. `Transport::Busy` reaches a caller only when a
-//! provider settles a call with it.
+//! `register` was not called for, on a `Loopback::new` store. Nothing
+//! detaches, because every handle holds the store alive, so `Detached` never
+//! appears either. Two things are bounded. The call table's
+//! [`Loopback::SLOTS`]: a send with every slot taken answers
+//! `SendError::Busy`. And the size of a payload: a sending port refuses a
+//! payload longer than its member's limit with `TooLarge { cap }` — the limit
+//! [`Loopback::set_limit`] gave the member, else the default ceiling of the
+//! port's kind (ADR-0030 decision 16) — and [`Loopback::provision_fixed`]
+//! refuses a `fixed` the same way. `TooLarge` comes from that limit, and from
+//! [`Loopback::fail_next_settle`], which reports it with `cap: 0`.
+//! `Transport::Busy` reaches a caller only when a provider settles a call with
+//! it.
 //!
 //! # Waking
 //!
