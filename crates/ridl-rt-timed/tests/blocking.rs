@@ -354,11 +354,11 @@ impl Interface for Lifetime {
 }
 
 /// An occurrence that the throttle holds while the runtime clock passes its
-/// raise time plus `max` arrives with the raise time, so a consumer that
-/// applies the lifetime of ridl §5.2 (stamp plus `max` before now) discards
-/// it. Stamped at its send, it would look fresh.
+/// raise time plus `max` arrives with the raise time as its stamp, not the time
+/// of its send. The test checks the stamp only. It exercises no consumer
+/// discard: no runtime in this workspace applies the lifetime of ridl §5.2.
 #[test]
-fn a_queued_occurrence_past_max_is_refused_by_the_consumer_ttl() {
+fn a_queued_occurrence_arrives_with_its_raise_time_past_max() {
     let mut lb = Loopback::new(CAT);
     let mut source = lb.source();
     source.subscribe(NO, &[Q]).unwrap();

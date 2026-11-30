@@ -1115,6 +1115,26 @@ fn an_immediate_send_uses_raise_at() {
     assert_eq!(*received.lock().unwrap(), [Some(1_234)]);
 }
 
+/// An occurrence sent at once and refused with `InvalidStamp` by the inner port
+/// is returned to the caller, and no deferred error is recorded for it.
+#[test]
+fn an_immediate_send_refused_with_invalid_stamp_is_returned() {
+    let (stamped, _clock, received) = Stamped::new(0, &[Err(RaiseError::InvalidStamp)]);
+    let (mut port, _timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Err(RaiseError::InvalidStamp));
+    assert_eq!(
+        received.lock().unwrap().len(),
+        1,
+        "the inner port was asked"
+    );
+    assert_eq!(
+        port.take_error(E),
+        None,
+        "the caller got the error directly"
+    );
+}
+
 /// A deferred send that the inner port refuses with `InvalidStamp` is reported
 /// as any refused deferred send, and the occurrence is not sent again.
 #[test]
