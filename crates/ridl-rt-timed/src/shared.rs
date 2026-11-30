@@ -6,7 +6,7 @@ use std::task::Waker;
 use std::vec::Vec;
 
 use ridl_rt::contract::{InterfaceNo, Ordinal};
-use ridl_rt::port::{EventSink, RaiseError, SignalWriter, WriteError};
+use ridl_rt::port::{EventRaiseAt, RaiseError, SignalWriter, WriteError};
 
 use crate::engine::{Core, DeferredError, Send, Sends};
 use crate::plan::Micros;
@@ -46,8 +46,9 @@ pub(crate) struct SignalOps<W> {
     commit: fn(&mut W),
 }
 
-/// How the wrapper sends an event to a port that is an `EventSink`. The
-/// function is stored at the first `raise` of a `Timed`.
+/// How the wrapper sends an event to a port that is an `EventRaiseAt`: with
+/// the port time of the raise. The function is stored at the first `raise` of
+/// a `Timed`.
 pub(crate) struct EventOps<W> {
     send: fn(&mut W, InterfaceNo, &Send) -> Result<(), RaiseError>,
 }
@@ -66,11 +67,13 @@ impl<W: SignalWriter> SignalOps<W> {
     }
 }
 
-impl<W: EventSink> EventOps<W> {
+impl<W: EventRaiseAt> EventOps<W> {
     pub(crate) fn new() -> Self {
         EventOps {
             send: |port, iface, send| match send {
-                Send::Raise(ordinal, bytes, trace) => port.raise(iface, *ordinal, bytes, *trace),
+                Send::Raise(ordinal, bytes, trace, stamp) => {
+                    port.raise_at(iface, *ordinal, bytes, *trace, *stamp)
+                }
                 _ => Ok(()),
             },
         }

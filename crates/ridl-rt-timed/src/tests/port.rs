@@ -20,9 +20,10 @@ use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::error::Contract;
 use ridl_rt::payload::{EncodeError, Encoded as PayloadEncoded, Payload, Ref, VerifyError};
 use ridl_rt::port::{
-    Attached, Encoded, EventSink, EventSource, RaiseError, SignalReader, SignalWriter, WriteError,
+    Attached, Clock, Encoded, EventRaiseAt, EventSink, EventSource, RaiseError, SignalReader,
+    SignalWriter, WriteError,
 };
-use ridl_rt::sample::{Cause, Duration, Provenance};
+use ridl_rt::sample::{Cause, Duration, Provenance, Timestamp};
 
 const CAT: CatalogRef = CatalogRef {
     name: "timed-test",
@@ -1003,4 +1004,173 @@ fn a_publisher_shaped_owner_works_through_the_wrapper() {
         .unwrap()
         .expect("the raise is delivered");
     assert_eq!(&out[..event.len], &[7]);
+}
+
+/// What `Stamped` received: the call that reached it and the stamp of a
+/// `raise_at`, `None` for a `raise`.
+type Received = Arc<Mutex<Vec<Option<i64>>>>;
+
+/// A port with a clock that the test sets, which records each event send and
+/// answers `raise_at` from a script; after the script, `Ok`.
+struct Stamped {
+    clock: Arc<std::sync::atomic::AtomicI64>,
+    received: Received,
+    answers: std::collections::VecDeque<Result<(), RaiseError>>,
+}
+
+impl Stamped {
+    fn new(
+        at: i64,
+        answers: &[Result<(), RaiseError>],
+    ) -> (Stamped, Arc<std::sync::atomic::AtomicI64>, Received) {
+        let clock = Arc::new(std::sync::atomic::AtomicI64::new(at));
+        let received = Received::default();
+        (
+            Stamped {
+                clock: Arc::clone(&clock),
+                received: Arc::clone(&received),
+                answers: answers.iter().copied().collect(),
+            },
+            clock,
+            received,
+        )
+    }
+}
+
+impl Attached for Stamped {
+    fn catalog(&self) -> &CatalogRef {
+        &CAT
+    }
+}
+
+impl Encoded for Stamped {
+    type Encoding = FlatBuffers;
+}
+
+impl Clock for Stamped {
+    fn now(&self) -> Timestamp {
+        Timestamp(self.clock.load(std::sync::atomic::Ordering::SeqCst))
+    }
+}
+
+impl EventSink for Stamped {
+    fn raise(
+        &mut self,
+        _: InterfaceNo,
+        _: Ordinal,
+        _: &[u8],
+        _: Option<ridl_rt::trace::TraceContext>,
+    ) -> Result<(), RaiseError> {
+        self.received.lock().unwrap().push(None);
+        Ok(())
+    }
+}
+
+impl EventRaiseAt for Stamped {
+    fn raise_at(
+        &mut self,
+        _: InterfaceNo,
+        _: Ordinal,
+        _: &[u8],
+        _: Option<ridl_rt::trace::TraceContext>,
+        stamp: Timestamp,
+    ) -> Result<(), RaiseError> {
+        self.received.lock().unwrap().push(Some(stamp.0));
+        self.answers.pop_front().unwrap_or(Ok(()))
+    }
+}
+
+/// Every occurrence of a burst that the throttle spreads over `max` reaches
+/// the inner port with the port time of its raise, not the time of its send.
+#[test]
+fn a_throttled_burst_keeps_the_raise_stamps() {
+    let (stamped, clock, received) = Stamped::new(0, &[]);
+    let (mut port, timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    let accepted = (0..10u8)
+        .filter(|tag| port.raise(NO, E, &[*tag], None).is_ok())
+        .count();
+    assert!(accepted > 1, "at least one occurrence is queued");
+    // The port clock moves on, so a stamp read at send time would differ.
+    clock.store(400_000, std::sync::atomic::Ordering::SeqCst);
+    for step in 1..=10 {
+        timer.step(Micros(step * 50 * MS));
+    }
+    let received = received.lock().unwrap();
+    assert_eq!(
+        received.len(),
+        accepted,
+        "every accepted occurrence is sent"
+    );
+    assert!(received.iter().all(|r| *r == Some(0)), "{received:?}");
+}
+
+/// An occurrence sent at once goes through `raise_at` with the port time.
+#[test]
+fn an_immediate_send_uses_raise_at() {
+    let (stamped, _clock, received) = Stamped::new(1_234, &[]);
+    let (mut port, _timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()));
+    assert_eq!(*received.lock().unwrap(), [Some(1_234)]);
+}
+
+/// A deferred send that the inner port refuses with `InvalidStamp` is reported
+/// as any refused deferred send, and the occurrence is not sent again.
+#[test]
+fn a_refused_raise_at_drops_the_occurrence_and_reports_it() {
+    let (stamped, _clock, received) = Stamped::new(0, &[Ok(()), Err(RaiseError::InvalidStamp)]);
+    let (mut port, timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()), "sent at once");
+    assert_eq!(port.raise(NO, E, &[2], None), Ok(()), "queued");
+    timer.step(Micros(50 * MS));
+    assert_eq!(
+        port.take_error(E),
+        Some(DeferredError::Raise(RaiseError::InvalidStamp))
+    );
+    assert_eq!(port.report().send_failed, vec![(E, 1)]);
+    timer.step(Micros(100 * MS));
+    timer.step(Micros(500 * MS));
+    assert_eq!(received.lock().unwrap().len(), 2, "not sent again");
+}
+
+impl Clock for Probe {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
+    }
+}
+
+/// Sends as `raise`; the stamp is not checked.
+impl EventRaiseAt for Probe {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        EventSink::raise(self, iface, ord, bytes, trace)
+    }
+}
+
+impl Clock for Script {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
+    }
+}
+
+/// Sends as `raise`; the stamp is not checked.
+impl EventRaiseAt for Script {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        EventSink::raise(self, iface, ord, bytes, trace)
+    }
 }

@@ -5,6 +5,7 @@ use alloc::vec::Vec;
 
 use ridl_rt::contract::Ordinal;
 use ridl_rt::port::RaiseError;
+use ridl_rt::sample::Timestamp;
 use ridl_rt::trace::TraceContext;
 
 use super::{Admit, DrainReport, Send};
@@ -18,6 +19,9 @@ const ONE_MS: Micros = Micros(1_000);
 struct Queued {
     bytes: Vec<u8>,
     trace: Option<TraceContext>,
+    /// The port time of the `raise`, which the send carries to the inner
+    /// port.
+    stamp: Timestamp,
     /// The time of the `raise` that created the occurrence. The TTL counts
     /// from it.
     raised_at: Micros,
@@ -148,6 +152,7 @@ impl EventState {
         &mut self,
         bytes: &[u8],
         trace: Option<TraceContext>,
+        stamp: Timestamp,
         now: Micros,
     ) -> Result<Admit, RaiseError> {
         if self.queue.is_empty() && now >= self.window_end {
@@ -170,6 +175,7 @@ impl EventState {
         self.queue.push_back(Queued {
             bytes: bytes.to_vec(),
             trace,
+            stamp,
             raised_at: now,
         });
         Ok(Admit::Queued)
@@ -178,7 +184,7 @@ impl EventState {
     /// The inner port answered `Busy` to the most recent send: nothing was
     /// published, so no window applies.
     pub(super) fn inner_busy(&mut self, ordinal: Ordinal, send: Send, now: Micros) {
-        let Send::Raise(o, bytes, trace) = send else {
+        let Send::Raise(o, bytes, trace, stamp) = send else {
             return;
         };
         debug_assert_eq!(o, ordinal);
@@ -189,6 +195,7 @@ impl EventState {
         self.queue.push_front(Queued {
             bytes,
             trace,
+            stamp,
             raised_at,
         });
     }
@@ -247,7 +254,7 @@ impl EventState {
         }
         if let Some(head) = self.queue.pop_front() {
             self.opened(head.raised_at, now);
-            out.push(Send::Raise(ordinal, head.bytes, head.trace));
+            out.push(Send::Raise(ordinal, head.bytes, head.trace, head.stamp));
         }
     }
 }

@@ -35,5 +35,5 @@ implementation of the consumer.
 
 The crate documentation states the limits that a producer has to know: a commit
 can be split between signals, a timer that never runs loses a last write with no
-error, and the envelope of a queued event is stamped when it is sent, which also
-limits what a consumer can conclude from that stamp.
+error, and a queued event is sent with the time it was raised, read from the
+inner port's clock.

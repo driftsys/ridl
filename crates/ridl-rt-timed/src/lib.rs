@@ -137,14 +137,18 @@
 //!
 //! # Event timestamps
 //!
-//! The envelope of an event is stamped when the occurrence is sent, not when
-//! it is raised, because `EventSink::raise` takes no timestamp. A queued
-//! occurrence therefore looks newer to the consumer than it is, by up to
-//! `max`. A consumer that applies the time to live from the
-//! envelope stamp can accept an occurrence up to about twice `max` after it
-//! was raised. The consumer side sees the same stamp, so the limit applies to
-//! a `TimedConsumer` as well, until the envelope carries a raised-at stamp.
-//! Tracking issues: driftsys/ridl#1122 and driftsys/ridl#1489.
+//! The wrapper needs an inner port that implements `Clock` and
+//! `EventRaiseAt`. When the program raises an occurrence, the wrapper reads the
+//! inner port's `Clock::now` once and sends the occurrence with
+//! `EventRaiseAt::raise_at` and that time, whether it sends at once or after
+//! the throttle held it. The envelope stamp is therefore the time of the raise,
+//! and a consumer that applies the time to live from it sees the age of the
+//! occurrence. The throttle and the time to live of a queued occurrence use the
+//! wrapper's own monotonic clock. A `raise_at` that the inner port refuses, for
+//! example with `RaiseError::InvalidStamp`, is handled as any other refusal: a
+//! send made at once returns it to the caller, and a deferred send records it
+//! as described in [Send errors](#send-errors); the occurrence is not sent
+//! again.
 //!
 //! # Consumer side
 //!
