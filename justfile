@@ -898,7 +898,9 @@ _cabin-generate:
 # through the blocking client, one value through the podbuf codec, and one
 # value through a face bound with the component markers — and
 # exits non-zero if any of them does not hold, so a green run is the demo
-# working rather than merely compiling.
+# working rather than merely compiling. A second program,
+# `examples/cabin/timed`, then prints `timed bind round trip: 47` after it sends
+# two temperatures through a face bound over a timed port.
 #
 # `examples/cabin` is its own cargo workspace, outside this repository's. Its
 # `generated/`, `generated-corpus/` and `generated-shapes/` members are written
@@ -908,8 +910,8 @@ _cabin-generate:
 #
 # The format and lint checks are here rather than in `fmt-check` and `lint`,
 # which run `--all` over this repository's workspace and so cannot see a crate
-# outside it. The consumer is linted with `--no-deps`, whose absence would lint
-# a path dependency built from source.
+# outside it. The consumer and the timed bind program are linted with
+# `--no-deps`, whose absence would lint a path dependency built from source.
 #
 # Every generated crate is checked with `cargo fmt --check`. The emitted
 # `lib.rs` puts `#[rustfmt::skip]` on every module loaded from a generated
@@ -965,9 +967,11 @@ _cabin-generate:
 # `i686-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`, which evaluates its
 # podbuf layout assertions for those targets; the program exiting non-zero or
 # not reporting all eight round trips, the last being
-# `component bind round trip: 33`;
-# the lock being out of date; the consumer or any generated crate being
-# unformatted; the consumer drawing a clippy warning; the generated crate
+# `component bind round trip: 33`; the timed bind program exiting non-zero or
+# not reporting `timed bind round trip: 47`;
+# the lock being out of date; the consumer, the timed bind program or any
+# generated crate being unformatted; the consumer or the timed bind program
+# drawing a clippy warning; the generated crate
 # drawing a clippy warning; the crate emitted for the veh-cluster corpus
 # drawing a clippy diagnostic, with default features or without them, or
 # cargo finishing no build there; the `lint_shapes` crate drawing a clippy
@@ -1116,10 +1120,12 @@ demo: _cabin-generate
     done
     trap - EXIT
     cargo fmt --manifest-path examples/cabin/consumer/Cargo.toml --check
+    cargo fmt --manifest-path examples/cabin/timed/Cargo.toml --check
     cargo fmt --manifest-path examples/cabin/generated/Cargo.toml --check
     cargo fmt --manifest-path examples/cabin/generated-corpus/Cargo.toml --check
     cargo fmt --manifest-path examples/cabin/generated-shapes/Cargo.toml --check
     cargo clippy --manifest-path examples/cabin/Cargo.toml -p consumer --locked --all-targets --no-deps -- -D warnings
+    cargo clippy --manifest-path examples/cabin/Cargo.toml -p timed --locked --all-targets --no-deps -- -D warnings
     # The output is checked, not just the status, and each line carries the
     # value its round trip carried rather than the bare word `ok`. So the
     # match is on what travelled: a codec or a face returning a wrong value
@@ -1149,6 +1155,20 @@ demo: _cabin-generate
             exit 1
         fi
     done
+    # The timed bind: the generated `Publisher` bound over a timed port with
+    # `ridl-rt-timed`, the timer on a thread of its own. The program ends itself
+    # with a non-zero status after 60 s, so a timer thread that never joins
+    # fails the recipe; the line carries the value that travelled, as above.
+    if ! timed_output="$(cargo run --manifest-path examples/cabin/Cargo.toml -p timed --locked)"; then
+        printf '%s\n' "$timed_output"
+        echo "demo: the timed bind program did not run to completion" >&2
+        exit 1
+    fi
+    printf '%s\n' "$timed_output"
+    if ! printf '%s\n' "$timed_output" | grep -qxF "timed bind round trip: 47"; then
+        echo "demo: the timed bind program did not report \"timed bind round trip: 47\"" >&2
+        exit 1
+    fi
 
 # Check Rust formatting without writing. Separate from `just fmt`, which owns
 # the connective tissue (prim) and does not touch Rust.
@@ -4238,7 +4258,7 @@ release-sync:
     perl -pi -e 's/(const RIDL_RT_REQUIREMENT: &str = ")[^"]+/${1}$ENV{MM}/; s/(The `ridl-rt = ")[^"]+/${1}$ENV{MM}/' \
         crates/ridlc/src/lib.rs
     perl -pi -e 's/(ridl-rt = \{ version = ")[^"]+/${1}$ENV{MM}/' \
-        examples/cabin/consumer/Cargo.toml examples/cabin/server/Cargo.toml
+        examples/cabin/consumer/Cargo.toml examples/cabin/server/Cargo.toml examples/cabin/timed/Cargo.toml
     perl -pi -e 's/(ridl-rt = \{ version = ")[^"]+/${1}$ENV{MM}/' bench/encodings/harness/Cargo.toml
     perl -pi -e 's/(requires `ridl-rt = ")[^"]+/${1}$ENV{MM}/' examples/cabin/Cargo.toml bench/encodings/Cargo.toml
     perl -pi -e 's/(jsr:\@driftsys\/ridl-runtime\@)[^"]+/${1}$ENV{VERSION}/' examples/cabin/web/deno.lock

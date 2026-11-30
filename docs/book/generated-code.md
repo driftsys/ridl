@@ -7,9 +7,10 @@ contains, and the failures a call can report. The flag itself is described in
 the [CLI reference](cli-reference.md#ridl-build).
 
 Most code snippets in this chapter are taken from
-`examples/cabin/consumer/src/main.rs`, a program that the repository's
+`examples/cabin/consumer/src/main.rs` or, for the timed bind, from
+`examples/cabin/timed/src/main.rs`, two programs that the repository's
 `just demo` gate builds and runs against the crate generated from
-`examples/cabin/cabin.ridl`. A snippet that is taken neither from that program
+`examples/cabin/cabin.ridl`. A snippet that is taken neither from those programs
 nor from that schema is marked as an illustration in the sentence before it, and
 is not compiled. The interface the snippets call, and the types it uses, from
 that schema:
@@ -190,17 +191,16 @@ returns such a source for one instance of a node, under its `node` feature.
 The binds above put no timing on a face. The crate `ridl-rt-timed` adds the bind
 that does, as the extension trait `ridl_rt_timed::TimedComponent`, which every
 `ridl_rt::attach::Component` implements. The generated crate does not depend on
-`ridl-rt-timed`; the application that binds the face does. The cabin example
-does not use `ridl-rt-timed`, so the next snippet is an illustration, not
-compiled: it shows how a component `Climate` would bind the timed face of the
-interface that it provides:
+`ridl-rt-timed`; the application that binds the face does. The cabin workspace
+holds a program that uses it, `examples/cabin/timed`, which `just demo` builds
+and runs. The program binds the timed face of the interface that `Climate`
+provides over the same kind of source as the consumer's, and runs the timer on a
+thread of its own:
 
-```rust,ignore
-use ridl_rt_timed::{Timed, TimedComponent};
+```rust,noplayground
+{{#include ../../examples/cabin/timed/src/main.rs:timed-bind}}
 
-let (mut publisher, port, timer) =
-    Climate::timed_publisher::<cabin::Publisher<Timed<api::Cabin, _>>, _>(&source)
-        .expect("the source hands out a port, and the timing can be met");
+{{#include ../../examples/cabin/timed/src/main.rs:timed-bind-call}}
 ```
 
 `timed_publisher::<F, S>(&source)` does what `provide` does: it asks the source
@@ -229,6 +229,34 @@ returns `TimedBindError::Source` when the source hands out no port and
 `TimedBindError::Timing` when the wrapper cannot meet a timing of the interface.
 The crate documentation of `ridl-rt-timed` states the remaining limits of the
 timer.
+
+The cabin program starts the timer with `spawn_thread`, which runs
+`run_blocking` on a new thread and returns the wrapper with the handle of the
+thread:
+
+```rust,noplayground
+{{#include ../../examples/cabin/timed/src/main.rs:timer-thread}}
+```
+
+`join` on the handle returns after the program drops the face and every clone of
+the wrapper. The program then writes one temperature through the face and reads
+it back through a client. `wait_for` is a function of the program that reads the
+signal until it holds the expected value or `WAIT`, a `Duration` of 10 s that
+the program declares, has passed; `client` is a `Client` that the program binds
+with `Panel::require` over the same source:
+
+```rust,noplayground
+{{#include ../../examples/cabin/timed/src/main.rs:timed-send}}
+```
+
+The `temperature` signal of `cabin.ridl` has a strict period of 10 ms. A strict
+signal sends its first write at once and stores every later write; only the
+timer sends the stored value, at a tick of the period. So the second value that
+the program writes arrives through the timer thread, and the program checks that
+it does not arrive before one period, read from the descriptor of the interface,
+has passed since the first write. The program does not check the instant of the
+send, which the tests of `ridl-rt-timed` pin with a stepped clock. A watchdog
+thread ends the program with a non-zero status after 60 s.
 
 The port of the source must implement `Attached` and `Encoded`. A generated
 `Publisher` of an interface that has an event also needs the wrapper to be an

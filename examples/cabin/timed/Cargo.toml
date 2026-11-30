@@ -1,0 +1,27 @@
+# The timed bind of a component: the generated `Publisher` of cabin's interface
+# bound over a timed port with `ridl-rt-timed`. It is a separate program from
+# `consumer` because `crates/ridlc/tests/cabin_example.rs` compiles the
+# consumer's source with plain `rustc` against crates that it builds itself,
+# and a plain `rustc` build cannot take one more dependency.
+#
+# `generated/` is written by `ridl build --emit rust` and is not in git, so this
+# manifest resolves only after `just demo` has run the build once.
+[package]
+name = "timed"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+# The crate `ridlc` wrote, with its `std` feature, as the consumer names it.
+veh_cabin = { path = "../generated", features = ["std"] }
+# The in-process runtime that the source hands out ports of.
+ridl-loopback = { path = "../../../crates/ridl-loopback" }
+# Named for the traits of a port source. The `[patch.crates-io]` block in
+# `examples/cabin/Cargo.toml` resolves this to `crates/ridl-rt`, which is also
+# the copy that `ridl-rt-timed` resolves, so the graph holds one `ridl-rt`.
+ridl-rt = { version = "0.23", features = ["std"] }
+# The timed bind. Its default features link the standard library and do not
+# link tokio: the timer runs on a thread of its own.
+ridl-rt-timed = { path = "../../../crates/ridl-rt-timed" }
