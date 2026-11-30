@@ -917,8 +917,11 @@ So there is no table of members, only the timings `register` records (or, on a
   annotation. `Node::from_descriptor` records the timings of each catalog that
   an instance on the selected machine offers or maps, so a `Node` store needs no
   registration.
-- **no time to live.** `EventSource::next` discards nothing: the age at which an
-  occurrence is discarded is a member's, too.
+- **no time to live without a recorded timing.** `EventSource::next` drops an
+  occurrence whose age is greater than the `max` of its member, and keeps one
+  whose age equals `max`. A member with no recorded timing, or a timing with no
+  `max`, keeps every occurrence. A dropped occurrence is not returned and leaves
+  a gap in `seq`; the `Short` check applies to the occurrence that is returned.
 
 Three more, for reasons other than the descriptor: nothing detaches, because
 every handle holds the store alive, so `Detached` never appears; nothing but the

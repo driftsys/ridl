@@ -998,9 +998,11 @@ Semantics each implementation presents:
   provider does not own.
 - **`EventSource::next`** returns occurrences in order; a gap in `seq` is a
   loss. The time-to-live rule of ridl §5.2, that a consumer discards an
-  occurrence older than `max`, is not applied inside `next`: the loopback
-  runtime and the timed consumer of `ridl-rt-timed` do not discard by lifetime,
-  and the provided session of the WebSocket server does.
+  occurrence older than `max`, is not part of the port contract: the loopback
+  runtime discards inside `next` an occurrence older than the `max` of its
+  member, and the provided session of the WebSocket server does the same, while
+  the timed consumer of `ridl-rt-timed` discards nothing itself. A dropped
+  occurrence is a gap in `seq`.
 - **`EventRaiseAt::raise_at`** is `EventSink::raise` with the stamp given by the
   caller, so that a producer that sends an occurrence after it was raised, as
   the timed producer of `ridl-rt-timed` does, gives the time of the raise and
