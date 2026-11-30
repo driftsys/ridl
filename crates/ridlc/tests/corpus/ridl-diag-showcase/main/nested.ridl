@@ -1,0 +1,29 @@
+// Nested interface member diagnostics (ridl §14.1, §16.2): RIDL-159 and
+// RIDL-161 to RIDL-165. RIDL-160 cannot be provoked from source while nesting
+// is one level deep; a unit test of the checker covers it.
+
+package diag.ridl
+
+/// An interface that nests another one, so nesting it is RIDL-159.
+interface NestedInner {
+  part : Published
+}
+
+internal interface NestedHidden {
+  signal speed : Speed @10ms
+}
+
+interface NestedBad {
+  /// RIDL-159: the nested interface has a nested member of its own.
+  deep : NestedInner
+  /// RIDL-161: a timing on the member.
+  timed : Published @10ms
+  /// RIDL-162: a public interface nests an `internal` interface.
+  hidden : NestedHidden
+  /// RIDL-163: the name starts with an uppercase letter.
+  Upper : Published
+  /// RIDL-164: the type is a struct.
+  plain : Sample
+  /// RIDL-165: the count is 0.
+  none : [Published; 0]
+}

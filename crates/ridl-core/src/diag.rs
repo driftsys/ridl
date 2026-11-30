@@ -925,6 +925,56 @@ diag_codes! {
         RIDL_157 = "RIDL-157", Error,
             "payload above the default ceiling of its kind or with no finite bound";
 
+        /// A nested member whose interface itself has a nested member (ridl
+        /// §14.1, §16.2). Nesting is one level deep. Error; as an error code
+        /// it has no name and no level. Emitted by the checker, on the nested
+        /// member.
+        RIDL_159 = "RIDL-159", Error,
+            "nested member names an interface that itself has a nested member";
+
+        /// A nested interface that reaches itself through nested members (ridl
+        /// §14.1, §16.2). The depth limit makes it unreachable from source;
+        /// the code exists so that raising the depth finds the check in place.
+        /// Error; as an error code it has no name and no level. Emitted by the
+        /// checker, on the nested member.
+        RIDL_160 = "RIDL-160", Error,
+            "nested interface reaches itself through nested members";
+
+        /// A nested member that carries an `@` timing or an attribute block,
+        /// a contract clause included (ridl §14.1, §16.2). Both belong to the
+        /// interactions of the nested interface. Error; as an error code it
+        /// has no name and no level. Emitted by the checker, on the nested
+        /// member.
+        RIDL_161 = "RIDL-161", Error,
+            "nested member carries an `@` timing or an attribute block, a contract clause included";
+
+        /// A public interface, or an inline service shape, that nests an
+        /// `internal` interface (ridl §14.1, §16.2). The nested instances are
+        /// public contract surface, as for RIDL-143. Error; as an error code
+        /// it has no name and no level. Emitted by the checker, on the nested
+        /// member.
+        RIDL_162 = "RIDL-162", Error,
+            "public interface, or inline service shape, nests an `internal` interface";
+
+        /// A nested member whose name does not start with an ASCII lowercase
+        /// letter (ridl §14.1, §16.2). Error; as an error code it has no name
+        /// and no level. Emitted by the checker, on the nested member.
+        RIDL_163 = "RIDL-163", Error,
+            "nested member name does not start with an ASCII lowercase letter";
+
+        /// A nested member whose type is not an interface name or
+        /// `[Interface; N]` (ridl §14.1, §16.2). Error; as an error code it
+        /// has no name and no level. Emitted by the checker, on the type of
+        /// the nested member.
+        RIDL_164 = "RIDL-164", Error,
+            "nested member type is not an interface name or `[Interface; N]`";
+
+        /// A nested member whose count is 0 or above 255 (ridl §14.1, §16.2).
+        /// Error; as an error code it has no name and no level. Emitted by the
+        /// checker, on the count.
+        RIDL_165 = "RIDL-165", Error,
+            "nested member count is 0 or above 255";
+
         /// Stream `<T>` on a `signal` or `event` payload (ridl §12.3, §16.2).
         /// Emitted by the checker.
         RIDL_201 = "RIDL-201", Error,
@@ -993,12 +1043,12 @@ diag_codes! {
         RIDL_401 = "RIDL-401", Error,
             "interaction re-declared under a `reserved` name";
 
-        /// Duplicate interaction name in one interaction body — an `interface`
+        /// Duplicate interaction or nested member name in one interface body — an `interface`
         /// or a service's inline shape (ridl §14.1, §16.4). Emitted by the
         /// checker; lowering keeps the first declaration only, and
         /// the diagnostic's secondary label points at it.
         RIDL_402 = "RIDL-402", Error,
-            "duplicate interaction name in one interaction body";
+            "duplicate interaction or nested member name in one interface body";
 
         /// Behaviour or architecture declaration in a ridl context
         /// (ridl §16.4): a reserved word of the rmdl/rsdl profiles, or a ridl

@@ -586,6 +586,7 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
     ("RIDL-144", Showcase),
     ("RIDL-145", Showcase),
     ("RIDL-149", Showcase),
+    ("RIDL-159", Showcase),
     (
         "RIDL-151",
         Elsewhere {
@@ -661,6 +662,21 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
                      other tests in `crates/ridlc/tests/payload_ceiling.rs`",
         },
     ),
+    (
+        "RIDL-160",
+        Elsewhere {
+            fixture: "crates/ridl-sem/src/check/nested.rs",
+            reason: "unreachable at nesting depth 1, because RIDL-159 refuses a nested \
+                     interface that has a nested member before any walk could return to \
+                     its start. Provoked by a unit test of the checker in \
+                     `crates/ridl-sem/src/check/nested.rs`",
+        },
+    ),
+    ("RIDL-161", Showcase),
+    ("RIDL-162", Showcase),
+    ("RIDL-163", Showcase),
+    ("RIDL-164", Showcase),
+    ("RIDL-165", Showcase),
     ("RIDL-201", Showcase),
     ("RIDL-202", Showcase),
     ("RIDL-301", Showcase),
@@ -1311,6 +1327,21 @@ const DEFERRED_OR_RETIRED: &[(&str, u16, &str)] = &[
     ),
     (
         "RIDL",
+        166,
+        "deferred: no pass emits it yet (driftsys/ridl#1084)",
+    ),
+    (
+        "RIDL",
+        167,
+        "deferred: no pass emits it yet (driftsys/ridl#1084)",
+    ),
+    (
+        "RIDL",
+        418,
+        "deferred: no pass emits it yet (driftsys/ridl#1084)",
+    ),
+    (
+        "RIDL",
         501,
         "deferred: the family and obligation checks of ridl §16.5 are not emitted",
     ),
@@ -1594,6 +1625,12 @@ fn showcase_pins_every_severity() {
         ("RIDL-144", Severity::Error),
         ("RIDL-145", Severity::Error),
         ("RIDL-149", Severity::Error),
+        ("RIDL-159", Severity::Error),
+        ("RIDL-161", Severity::Error),
+        ("RIDL-162", Severity::Error),
+        ("RIDL-163", Severity::Error),
+        ("RIDL-164", Severity::Error),
+        ("RIDL-165", Severity::Error),
         ("RIDL-201", Severity::Error),
         ("RIDL-202", Severity::Error),
         ("RIDL-301", Severity::Error),

@@ -929,6 +929,69 @@ expression: log
               }
             },
             {
+              "id": "RIDL-159",
+              "shortDescription": {
+                "text": "nested member names an interface that itself has a nested member"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "RIDL-160",
+              "shortDescription": {
+                "text": "nested interface reaches itself through nested members"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "RIDL-161",
+              "shortDescription": {
+                "text": "nested member carries an `@` timing or an attribute block, a contract clause included"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "RIDL-162",
+              "shortDescription": {
+                "text": "public interface, or inline service shape, nests an `internal` interface"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "RIDL-163",
+              "shortDescription": {
+                "text": "nested member name does not start with an ASCII lowercase letter"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "RIDL-164",
+              "shortDescription": {
+                "text": "nested member type is not an interface name or `[Interface; N]`"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "RIDL-165",
+              "shortDescription": {
+                "text": "nested member count is 0 or above 255"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
               "id": "RIDL-201",
               "shortDescription": {
                 "text": "stream `<T>` on a `signal` or `event` payload"
@@ -1034,7 +1097,7 @@ expression: log
             {
               "id": "RIDL-402",
               "shortDescription": {
-                "text": "duplicate interaction name in one interaction body"
+                "text": "duplicate interaction or nested member name in one interface body"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -1960,7 +2023,7 @@ expression: log
         },
         {
           "ruleId": "MANI-101",
-          "ruleIndex": 193,
+          "ruleIndex": 200,
           "level": "error",
           "message": {
             "text": "could not fetch `demo`"

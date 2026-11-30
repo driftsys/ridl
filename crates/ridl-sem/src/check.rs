@@ -57,6 +57,8 @@ use crate::scalar::{
 use crate::timing;
 use crate::ucum::parse_ucum;
 
+mod nested;
+
 /// A checked package: its lowered IR and the checker's own diagnostics.
 ///
 /// The diagnostics' spans carry a [`FileId`] indexing `pkg.files(db)` in order
@@ -4111,7 +4113,8 @@ impl Checker<'_> {
                 seen.insert(name, range);
             }
             ordinal += 1;
-            if matches!(member, ast::InterfaceMember::Nested(_)) {
+            if let ast::InterfaceMember::Nested(nested) = &member {
+                nested::check_nested_member(self, nested, !def.is_internal());
                 continue;
             }
             interactions.push(self.lower_interaction(&member, ordinal));
@@ -4836,7 +4839,8 @@ impl Checker<'_> {
                 seen.insert(name, range);
             }
             ordinal += 1;
-            if matches!(member, ast::InterfaceMember::Nested(_)) {
+            if let ast::InterfaceMember::Nested(nested) = &member {
+                nested::check_nested_member(self, nested, true);
                 continue;
             }
             interactions.push(self.lower_interaction(&member, ordinal));
@@ -16831,6 +16835,273 @@ interface VehicleStatus {
             ridl_143[0].primary.range, ridl_143[1].primary.range,
             "each diagnostic spans its own list element",
         );
+    }
+
+    /// The source of an interface `Widget` with one signal, and the checked
+    /// package for `body` appended after it.
+    fn check_nested(body: &str) -> CheckedPackage {
+        without_missing_docs(check_ridl(
+            "app",
+            &format!("{PRELUDE}interface Widget {{\n  signal data : Speed @10ms\n}}\n{body}"),
+        ))
+    }
+
+    #[test]
+    fn nested_members_check_clean() {
+        let checked = check_nested(
+            "interface Screen {\n  slot0 : Widget\n  slots : [Widget; 5]\n  signal a : Speed @10ms\n}\n\
+             service Doors {\n  left : Widget\n}\n",
+        );
+        assert_eq!(
+            codes(&checked),
+            Vec::<&str>::new(),
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn nested_count_bounds_are_accepted() {
+        for count in ["1", "255"] {
+            let checked = check_nested(&format!(
+                "interface Screen {{\n  slots : [Widget; {count}]\n}}\n"
+            ));
+            assert_eq!(codes(&checked), Vec::<&str>::new(), "count {count}");
+        }
+    }
+
+    #[test]
+    fn ridl_159_nested_interface_that_nests() {
+        let checked =
+            check_nested("interface Inner {\n  w : Widget\n}\ninterface Outer {\n  i : Inner\n}\n");
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-159"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn ridl_159_applies_to_a_self_nesting_interface_not_ridl_160() {
+        let checked = check_nested("interface Loop {\n  me : Loop\n}\n");
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-159"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn ridl_161_timing_on_a_nested_member() {
+        let checked = check_nested("interface Screen {\n  slot0 : Widget @10ms\n}\n");
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-161"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn ridl_161_attribute_block_and_contract_clause_on_a_nested_member() {
+        for block in ["[ deprecated ]", "[ require 1 < 2 ]"] {
+            let checked = check_nested(&format!(
+                "interface Screen {{\n  slot0 : Widget {block}\n}}\n"
+            ));
+            assert_eq!(
+                codes(&checked),
+                vec!["RIDL-161"],
+                "block {block}: {:?}",
+                checked.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn ridl_162_public_interface_nests_internal() {
+        let checked = without_missing_docs(check_ridl(
+            "app",
+            &format!(
+                "{PRELUDE}internal interface W {{\n  signal data : Speed @10ms\n}}\n\
+                 interface S {{\n  w : W\n}}\n"
+            ),
+        ));
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-162"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn ridl_162_inline_service_nests_internal() {
+        let checked = without_missing_docs(check_ridl(
+            "app",
+            &format!(
+                "{PRELUDE}internal interface W {{\n  signal data : Speed @10ms\n}}\n\
+                 service Doors {{\n  w : W\n}}\n"
+            ),
+        ));
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-162"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn an_internal_interface_may_nest_an_internal_interface() {
+        let checked = without_missing_docs(check_ridl(
+            "app",
+            &format!(
+                "{PRELUDE}internal interface W {{\n  signal data : Speed @10ms\n}}\n\
+                 internal interface S {{\n  w : W\n}}\n"
+            ),
+        ));
+        assert_eq!(
+            codes(&checked),
+            Vec::<&str>::new(),
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn ridl_163_uppercase_member_name() {
+        let checked = check_nested("interface S {\n  Slot0 : Widget\n}\n");
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-163"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn ridl_164_struct_target() {
+        let checked =
+            check_nested("struct Point {\n  x : Speed\n}\ninterface S {\n  s : Point\n}\n");
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-164"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn ridl_164_type_alias_primitive_and_other_type_forms() {
+        for ty in [
+            "Speed",
+            "[Speed; 3]",
+            "Widget?",
+            "[Widget; 2]?",
+            "[Widget: Widget; 2]",
+            "(Widget, Widget)",
+        ] {
+            let checked = check_nested(&format!("interface S {{\n  s : {ty}\n}}\n"));
+            assert_eq!(
+                codes(&checked),
+                vec!["RIDL-164"],
+                "type {ty}: {:?}",
+                checked.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn ridl_165_count_zero_and_256() {
+        for count in ["0", "256"] {
+            let checked = check_nested(&format!(
+                "interface S {{\n  slots : [Widget; {count}]\n}}\n"
+            ));
+            assert_eq!(
+                codes(&checked),
+                vec!["RIDL-165"],
+                "count {count}: {:?}",
+                checked.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn a_range_count_is_a_syntax_error_and_not_ridl_165() {
+        let text = format!(
+            "{PRELUDE}interface Widget {{\n  signal data : Speed @10ms\n}}\ninterface S {{\n  slots : [Widget; 0..5]\n}}\n"
+        );
+        let parsed = ridl_syntax::parse(&text, Profile::Ridl);
+        assert!(
+            parsed.errors().iter().any(|error| error.code == "FORM-101"),
+            "got: {:?}",
+            parsed.errors()
+        );
+        let checked = without_missing_docs(check_ridl("app", &text));
+        assert_eq!(
+            codes(&checked),
+            Vec::<&str>::new(),
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn nested_member_shares_the_namespace_with_interactions() {
+        let checked = check_nested("interface S {\n  a : Widget\n  signal a : Speed @10ms\n}\n");
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-402"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn nested_member_takes_an_ordinal() {
+        let checked =
+            check_nested("interface S {\n  slot0 : Widget\n  signal a : Speed @10ms\n}\n");
+        assert_eq!(
+            codes(&checked),
+            Vec::<&str>::new(),
+            "got: {:?}",
+            checked.diagnostics
+        );
+        let shape = checked
+            .ir
+            .interfaces
+            .iter()
+            .find(|interface| interface.name == "S")
+            .expect("interface S lowers");
+        assert_eq!(
+            shape.interactions.len(),
+            1,
+            "the nested member lowers to no interaction yet"
+        );
+        assert_eq!(
+            shape.interactions[0].ordinal, 2,
+            "the signal follows the nested slot"
+        );
+    }
+
+    #[test]
+    fn unknown_nested_target_draws_the_unknown_name_code() {
+        let checked = check_nested("interface S {\n  x : Nope\n}\n");
+        assert_eq!(
+            codes(&checked),
+            vec!["TYPL-011"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn a_nested_interface_is_not_a_type_elsewhere() {
+        // The nested form does not make an interface a payload type.
+        let checked = check_nested("interface S {\n  signal a : Widget @10ms\n}\n");
+        assert!(!codes(&checked).is_empty());
     }
 
     #[test]
