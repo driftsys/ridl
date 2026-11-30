@@ -4019,3 +4019,112 @@ interface Legacy {
         "a number kept by an instance is not lost:\n{stderr}"
     );
 }
+
+/// [`two_unit_workspace`] whose `veh.cluster` unit also holds a `Screen` that
+/// nests `Extra`, so the unit's lock holds the instance key `Screen.slot`.
+fn two_unit_workspace_with_a_nested_member(dir: &TempDir) -> PathBuf {
+    dir.write(
+        "cluster/screen.ridl",
+        "package veh.cluster\ninterface Screen {\n  slot : Extra\n}\n",
+    );
+    two_unit_workspace(dir)
+}
+
+/// The number `ridl lock` gave the key `key` in the lock at `lock`.
+fn locked_number(lock: &Path, key: &str) -> String {
+    std::fs::read_to_string(lock)
+        .expect("read the lock")
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{key} ")))
+        .unwrap_or_else(|| panic!("the lock holds `{key}`"))
+        .to_string()
+}
+
+/// A gone unit's instance numbers are lost with it: the one RIDL-412 of the
+/// unit lists them beside its interface numbers.
+#[test]
+fn a_gone_unit_lists_its_instance_numbers_in_its_one_refusal() {
+    let dir = TempDir::new("gate-gone-unit-instance");
+    let root = two_unit_workspace_with_a_nested_member(&dir);
+    let number = locked_number(&root.join("cluster/interfaces.lock"), "Screen.slot");
+
+    std::fs::remove_dir_all(root.join("cluster")).expect("remove the unit");
+    dir.write("ridl.toml", "[workspace]\nmembers = [\"hmi\"]\n");
+    let (code, _, stderr) = ridl(&["baseline".as_ref(), root.as_os_str()]);
+
+    assert_eq!(code, 1, "the lost unit is refused:\n{stderr}");
+    assert_eq!(
+        stderr.matches("error[RIDL-412]").count(),
+        1,
+        "one refusal for the unit:\n{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!("`Screen.slot` (number {number})")),
+        "the refusal lists the instance:\n{stderr}"
+    );
+}
+
+/// A reset that drops a unit names its instance numbers in the unit's note.
+#[test]
+fn resetting_after_a_unit_with_a_nested_member_is_removed_names_its_instances() {
+    let dir = TempDir::new("gate-gone-unit-instance-reset");
+    let root = two_unit_workspace_with_a_nested_member(&dir);
+    let number = locked_number(&root.join("cluster/interfaces.lock"), "Screen.slot");
+
+    std::fs::remove_dir_all(root.join("cluster")).expect("remove the unit");
+    dir.write("ridl.toml", "[workspace]\nmembers = [\"hmi\"]\n");
+    let (code, _, stderr) = ridl(&[
+        "baseline".as_ref(),
+        root.as_os_str(),
+        "--reset-history".as_ref(),
+    ]);
+
+    assert_eq!(code, 0, "reset publishes the remaining unit:\n{stderr}");
+    let notes: Vec<_> = stderr
+        .lines()
+        .filter(|line| line.starts_with("note:") && line.contains("drops unit"))
+        .collect();
+    assert_eq!(notes.len(), 1, "one note for the dropped unit:\n{stderr}");
+    assert!(
+        notes[0].contains(&format!("`Screen.slot` (number {number})")),
+        "the note names the instance:\n{stderr}"
+    );
+}
+
+/// A number that `ridl lock --rename` moves from a nested instance to an
+/// interface is kept, so publication does not refuse it as lost.
+#[test]
+fn baseline_accepts_an_instance_number_renamed_to_an_interface() {
+    let dir = TempDir::new("gate-instance-renamed-to-interface");
+    let root = package_workspace(&dir, SCREEN_ONE_SLOT);
+    publish(&root);
+    dir.write(
+        "cluster.ridl",
+        "package veh.cluster
+type DoorState: integer [0..1]
+interface Widget {
+  event doorOpened: DoorState
+}
+interface Screen {
+  event doorClosed: DoorState
+  reserved slot0
+}
+interface Slot {
+  event doorOpened: DoorState
+}
+",
+    );
+    let (code, _, stderr) = ridl(&[
+        "lock".as_ref(),
+        root.as_os_str(),
+        "--rename".as_ref(),
+        "Screen.slot0=Slot".as_ref(),
+    ]);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+
+    let (code, _, stderr) = ridl(&["baseline".as_ref(), root.as_os_str()]);
+    assert_eq!(
+        code, 0,
+        "a number kept by an interface is not lost:\n{stderr}"
+    );
+}

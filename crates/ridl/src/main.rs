@@ -1525,8 +1525,9 @@ fn untombstoned_removal_message(change: &ridl_diff::Change) -> String {
 /// provisional instance number is RIDL-411, and a published instance number
 /// that the fresh snapshots neither carry nor retire is RIDL-412
 /// ([`dropped_instance_numbers`]). The second check reads the snapshots
-/// directly. Under history reset it skips only an instance of a unit that the
-/// workspace no longer has, as it does for a shape.
+/// directly. An instance number of a unit that the workspace no longer has is
+/// listed with the unit's interface numbers, in the unit's one refusal or in
+/// its reset note.
 ///
 /// The published snapshots are read flat from `out_dir` through
 /// [`load_published`], as [`untombstoned_removals`] reads them and for the
@@ -1575,34 +1576,17 @@ fn interface_refusals(
         }
     }
 
-    for (package, key, number) in dropped_instance_numbers(&sets.published, fresh) {
-        // History reset drops the refusal only for a unit the workspace no
-        // longer has, which the shape note already reports.
-        let unit = published_unit(package, fresh);
-        let unit_gone = ridl_ir::v2::packages_of_unit(unit, fresh).next().is_none();
-        if reset_history && unit_gone {
-            continue;
-        }
-        refusals.push(Diagnostic {
-            code: DiagCode::RIDL_412,
-            severity: Severity::Error,
-            message: dropped_instance_message(package, &key, number),
-            primary: detached_span(),
-            labels: Vec::new(),
-            fixits: Vec::new(),
-        });
-    }
-
+    // The lost numbers of a unit the workspace no longer has are gathered
+    // into one refusal, or one reset note, per unit; a unit that remains gets
+    // one refusal per lost number.
+    let mut gone_units: BTreeMap<&str, Vec<DroppedNumber<'_>>> = BTreeMap::new();
+    let mut messages = Vec::new();
     if let Some(report) = &sets.report {
         let published = &sets.published;
         let mut refused_numbers = BTreeSet::new();
-        let mut gone_units: BTreeMap<&str, Vec<DroppedNumber<'_>>> = BTreeMap::new();
-        let mut messages = Vec::new();
         for change in &report.changes {
             for lost in dropped_numbers(change, published, fresh) {
-                if !refused_numbers
-                    .insert((lost.package.name.as_str(), lost.shape.interface.number))
-                {
+                if !refused_numbers.insert((lost.package.name.as_str(), lost.number)) {
                     continue;
                 }
                 if lost.unit_gone {
@@ -1612,27 +1596,34 @@ fn interface_refusals(
                 }
             }
         }
-        for lost in gone_units.values() {
-            if reset_history {
-                reset_notes.push(format!(
-                    "Reset drops unit `{}` and its interface numbers: {}; the prior baseline is preserved and no earlier compatibility is claimed for the whole baseline.",
-                    lost[0].unit,
-                    dropped_number_keys(lost)
-                ));
-            } else {
-                messages.push(dropped_number_message(lost, &sets.out_dir));
-            }
+    }
+    for lost in dropped_instance_numbers(&sets.published, fresh) {
+        if lost.unit_gone {
+            gone_units.entry(lost.unit).or_default().push(lost);
+        } else {
+            messages.push(dropped_number_message(&[lost], &sets.out_dir));
         }
-        for message in messages {
-            refusals.push(Diagnostic {
-                code: DiagCode::RIDL_412,
-                severity: Severity::Error,
-                message,
-                primary: detached_span(),
-                labels: Vec::new(),
-                fixits: Vec::new(),
-            });
+    }
+    for lost in gone_units.values() {
+        if reset_history {
+            reset_notes.push(format!(
+                "Reset drops unit `{}` and its interface numbers: {}; the prior baseline is preserved and no earlier compatibility is claimed for the whole baseline.",
+                lost[0].unit,
+                dropped_number_keys(lost)
+            ));
+        } else {
+            messages.push(dropped_number_message(lost, &sets.out_dir));
         }
+    }
+    for message in messages {
+        refusals.push(Diagnostic {
+            code: DiagCode::RIDL_412,
+            severity: Severity::Error,
+            message,
+            primary: detached_span(),
+            labels: Vec::new(),
+            fixits: Vec::new(),
+        });
     }
 
     let refused = !refusals.is_empty();
@@ -1679,8 +1670,7 @@ fn provisional_instance_message(
 /// The published nested-member instances whose number is one the lock
 /// allocated (non-provisional and not 0) and that no package of the instance's
 /// unit ([`published_unit`]) in the fresh set carries on a shape or an
-/// instance or retires — the RIDL-412 instance. Each item is the published
-/// package, the instance's lock key text and its number.
+/// instance or retires — the RIDL-412 instance.
 ///
 /// This reads the two snapshot sets directly, so it does not depend on a diff
 /// category: a lowered count or a removed member is a number the fresh side
@@ -1688,10 +1678,11 @@ fn provisional_instance_message(
 fn dropped_instance_numbers<'a>(
     published: &'a [ridl_ir::v2::Package],
     fresh: &'a [ridl_ir::v2::Package],
-) -> Vec<(&'a ridl_ir::v2::Package, String, u32)> {
+) -> Vec<DroppedNumber<'a>> {
     let mut lost = Vec::new();
     for package in published {
         let unit = published_unit(package, fresh);
+        let unit_gone = ridl_ir::v2::packages_of_unit(unit, fresh).next().is_none();
         for slot in package.instances() {
             let number = slot.instance.number;
             if number == 0 || slot.instance.provisional {
@@ -1707,28 +1698,18 @@ fn dropped_instance_numbers<'a>(
                         .any(|other| !other.instance.provisional && other.instance.number == number)
             });
             if !kept {
-                lost.push((
+                lost.push(DroppedNumber {
                     package,
-                    lock::instance_key(package, &slot).to_string(),
+                    key: lock::instance_key(package, &slot),
                     number,
-                ));
+                    noun: "instance",
+                    unit,
+                    unit_gone,
+                });
             }
         }
     }
     lost
-}
-
-/// The RIDL-412 message for one lost instance number.
-fn dropped_instance_message(package: &ridl_ir::v2::Package, key: &str, number: u32) -> String {
-    format!(
-        "`{key}` holds interface number {number} in the baseline being replaced, in unit \
-         `{}`, but the fresh snapshot neither declares that number nor retires it. \
-         Publishing would lose the only record that the number was allocated, and `next` could \
-         hand it to a later interface. Restore the line `{key} {number}` in the unit's \
-         `interfaces.lock` from version control — `{key} {number} retired` when the instance is \
-         gone. Also make `next` greater than {number} if it is not already.",
-        ridl_ir::v2::unit_of(package)
-    )
 }
 
 /// The unit a published package is compared in. A snapshot written before
@@ -1749,9 +1730,17 @@ fn published_unit<'a>(
     ridl_ir::v2::unit_of(package)
 }
 
+/// One allocated number that publication would lose: of a published shape,
+/// or of a nested-member instance.
 struct DroppedNumber<'a> {
+    /// The published package that held the number.
     package: &'a ridl_ir::v2::Package,
-    shape: ridl_ir::v2::InterfaceShape<'a>,
+    /// The lock key, relative to `unit` ([`dropped_number_key`]).
+    key: LockKey,
+    number: u32,
+    /// What the number identified, for the message: `interface` or
+    /// `instance`.
+    noun: &'static str,
     unit: &'a str,
     unit_gone: bool,
 }
@@ -1802,7 +1791,9 @@ fn dropped_numbers<'a>(
         .filter(|shape| number_is_lost(package, shape, fresh))
         .map(|shape| DroppedNumber {
             package,
-            shape,
+            key: dropped_number_key(package, &shape, unit),
+            number: shape.interface.number,
+            noun: "interface",
             unit,
             unit_gone,
         })
@@ -1839,28 +1830,22 @@ fn number_is_lost(
 
 /// A lost shape's key, relative to the unit the gate compared it in. A
 /// legacy snapshot can name a different unit from the one used by the gate.
-fn dropped_number_key(lost: &DroppedNumber<'_>) -> LockKey {
-    if lost.shape.is_inline() {
-        lock::shape_key(lost.package, &lost.shape)
+fn dropped_number_key(
+    package: &ridl_ir::v2::Package,
+    shape: &ridl_ir::v2::InterfaceShape<'_>,
+    unit: &str,
+) -> LockKey {
+    if shape.is_inline() {
+        lock::shape_key(package, shape)
     } else {
-        LockKey::Interface(ridl_ir::v2::relative_name(
-            lost.unit,
-            &lost.package.name,
-            lost.shape.name,
-        ))
+        LockKey::Interface(ridl_ir::v2::relative_name(unit, &package.name, shape.name))
     }
 }
 
 /// Render allocated keys and numbers consistently in refusals and reset notes.
 fn dropped_number_keys(lost: &[DroppedNumber<'_>]) -> String {
     lost.iter()
-        .map(|lost| {
-            format!(
-                "`{}` (number {})",
-                dropped_number_key(lost),
-                lost.shape.interface.number
-            )
-        })
+        .map(|lost| format!("`{}` (number {})", lost.key, lost.number))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -1884,14 +1869,15 @@ fn dropped_number_message(lost: &[DroppedNumber<'_>], out_dir: &Path) -> String 
         );
     }
     debug_assert_eq!(lost.len(), 1);
-    let key = dropped_number_key(first);
-    let number = first.shape.interface.number;
+    let key = &first.key;
+    let number = first.number;
+    let noun = first.noun;
     format!(
         "`{key}` holds interface number {number} in the baseline being replaced, in unit \
          `{unit}`, but the fresh snapshot neither declares that number nor retires it. \
          Publishing would lose the only record that the number was allocated, and `next` could \
          hand it to a later interface. Restore the line `{key} {number}` in the unit's \
-         `interfaces.lock` from version control — `{key} {number} retired` when the interface is \
+         `interfaces.lock` from version control — `{key} {number} retired` when the {noun} is \
          gone. Also make `next` greater than {number} if it is not already."
     )
 }
