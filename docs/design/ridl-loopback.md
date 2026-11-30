@@ -387,10 +387,10 @@ answer:
 
 - **A registration whose key already holds is woken at once**, rather than
   stored: an outcome already recorded, an occurrence already queued for the
-  source, a call the handler serves already waiting. The same holds for an
-  `Outcome` of a correlation that names no call in flight — unknown or forgotten
-  — for which no outcome will ever be recorded, and for a `Slot` registration
-  while a slot of the call table is free.
+  source that is not past its time to live, a call the handler serves already
+  waiting. The same holds for an `Outcome` of a correlation that names no call
+  in flight — unknown or forgotten — for which no outcome will ever be recorded,
+  and for a `Slot` registration while a slot of the call table is free.
 - **A reclaim wakes every caller's `Slot` waiter**, not one of them: the first
   to send again takes the slot, and the others find the table full, answer
   `SendError::Busy` again, and register again. A queue of waiters, woken one at
@@ -917,8 +917,11 @@ So there is no table of members, only the timings `register` records (or, on a
   annotation. `Node::from_descriptor` records the timings of each catalog that
   an instance on the selected machine offers or maps, so a `Node` store needs no
   registration.
-- **no time to live.** `EventSource::next` discards nothing: the age at which an
-  occurrence is discarded is a member's, too.
+- **no time to live without a recorded timing.** `EventSource::next` drops an
+  occurrence whose age is greater than the `max` of its member, and keeps one
+  whose age equals `max`. A member with no recorded timing, or a timing with no
+  `max`, keeps every occurrence. A dropped occurrence is not returned and leaves
+  a gap in `seq`; the `Short` check applies to the occurrence that is returned.
 
 Three more, for reasons other than the descriptor: nothing detaches, because
 every handle holds the store alive, so `Detached` never appears; nothing but the

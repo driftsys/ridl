@@ -356,7 +356,8 @@ impl Interface for Lifetime {
 /// An occurrence that the throttle holds while the runtime clock passes its
 /// raise time plus `max` arrives with its own raise time as its stamp, not the
 /// time of its send. The test checks the stamp only. It exercises no consumer
-/// discard: the loopback does not apply the lifetime of ridl §5.2.
+/// discard: the loopback registers no timing here, so it keeps every
+/// occurrence whatever its age.
 #[test]
 fn a_queued_occurrence_arrives_with_its_raise_time_past_max() {
     let mut lb = Loopback::new(CAT);

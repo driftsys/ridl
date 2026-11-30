@@ -755,6 +755,52 @@ mod tests {
     }
 
     #[test]
+    fn a_node_store_drops_an_event_past_the_max_of_its_descriptor_timing() {
+        use ridl_rt::port::*;
+        let mut timed = range(1, "100000");
+        timed.kind = Kind::Event;
+        let mut untimed = untimed(2);
+        untimed.kind = Kind::Event;
+        let catalog = catalog("timed", 9, vec![(7, vec![timed, untimed])]);
+        let mut node =
+            Node::from_descriptor(descriptor(&[catalog], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        let mut source = node.attach(InstanceNo::new(1).unwrap(), &c).unwrap();
+        source
+            .subscribe(InterfaceNo(7), &[Ordinal(1), Ordinal(2)])
+            .unwrap();
+        let mut out = [0; 4];
+        source
+            .raise(InterfaceNo(7), Ordinal(1), &[1], None)
+            .unwrap();
+        source
+            .raise(InterfaceNo(7), Ordinal(2), &[2], None)
+            .unwrap();
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(100_000));
+        // The age equals `max`: both occurrences are kept.
+        let got = source.next(&mut out).unwrap().expect("at exactly max");
+        assert_eq!((got.ord, out[0]), (Ordinal(1), 1));
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(1));
+        // Past `max`, the timed one is dropped and the untimed one is kept.
+        source
+            .raise(InterfaceNo(7), Ordinal(1), &[3], None)
+            .unwrap();
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(100_001));
+        let got = source.next(&mut out).unwrap().expect("the untimed event");
+        assert_eq!((got.ord, out[0]), (Ordinal(2), 2));
+        assert_eq!(source.next(&mut out).unwrap(), None);
+    }
+
+    #[test]
     fn a_range_signal_with_no_max_reads_unbounded() {
         let timed = catalog(
             "timed",

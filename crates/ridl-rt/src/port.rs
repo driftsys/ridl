@@ -209,10 +209,17 @@ pub trait EventSource: Attached {
     /// occurrence is waiting.
     ///
     /// Occurrences come in order, and a gap in `seq` is a loss (ridl §3.1). An
-    /// occurrence older than its time to live is to be discarded (ridl §5.2);
-    /// no implementation of `next` in this workspace applies that rule.
+    /// occurrence older than its time to live is to be discarded (ridl §5.2).
+    /// `ridl-loopback` applies that rule inside `next`: it drops an
+    /// occurrence whose age is greater than the `max` of its member and returns
+    /// the next one, so the consumer sees the dropped one as a gap in `seq`. The
+    /// provided session of the WebSocket server applies it when it receives a
+    /// frame. The timed consumer of `ridl-rt-timed` and the test doubles apply
+    /// none, and a consumer over them that needs the rule compares the stamp
+    /// with its own clock.
     /// [`ReadError::Short`] does not consume the occurrence: the next call
-    /// returns the same one.
+    /// returns the same one, unless a runtime that applies the time to live
+    /// finds it expired in between.
     fn next(&mut self, out: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError>;
 }
 

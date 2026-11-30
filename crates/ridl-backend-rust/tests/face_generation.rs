@@ -189,7 +189,7 @@ fn a_signal_only_interface_gets_a_client_bound_only_by_signal_reader() {
 fn an_event_only_interface_gets_a_client_bound_by_event_source_and_wakeable() {
     // The third bound set of note F-10: an event needs `Wakeable`, because
     // `next_event` returns a future that waits on the queue, and not `Clock`,
-    // because an event has no response bound; no runtime applies its time to
+    // because an event has no response bound; a runtime applies its time to
     // live inside `EventSource::next`.
     let d = dense(&module(&face(), "siren"));
 
