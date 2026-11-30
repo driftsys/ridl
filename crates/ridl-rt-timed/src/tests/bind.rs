@@ -10,7 +10,8 @@ use std::{vec, vec::Vec};
 
 use crate::plan::Micros;
 use crate::{
-    DeferredError, DrainReport, Timed, TimedBindError, TimedComponent, TimedError, TimingOptions,
+    DeferredError, DrainReport, Timed, TimedBindError, TimedComponent, TimedError, TimedPairExt,
+    TimingOptions,
 };
 use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides};
 use ridl_rt::contract::{
@@ -18,8 +19,11 @@ use ridl_rt::contract::{
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::face::{Bind, Face, ProviderFace};
-use ridl_rt::port::{Attached, Encoded, SignalWriter, WriteError};
-use ridl_rt::sample::Duration;
+use ridl_rt::port::{
+    Attached, Clock, Encoded, EventRaiseAt, EventSink, RaiseError, SignalWriter, WriteError,
+};
+use ridl_rt::sample::{Duration, Timestamp};
+use ridl_rt::trace::TraceContext;
 
 const CAT: CatalogRef = CatalogRef {
     name: "bind-test",
@@ -27,6 +31,7 @@ const CAT: CatalogRef = CatalogRef {
 };
 
 const A: Ordinal = Ordinal(1);
+const E: Ordinal = Ordinal(2);
 const MS: u64 = 1_000;
 
 const fn signal(timing: Option<Timing>) -> Member {
@@ -81,10 +86,33 @@ impl Interface for Fast {
     }))];
 }
 
+/// `signal current` and `event alarm`, with no timing.
+struct Both;
+
+impl Interface for Both {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = InterfaceNo(4);
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Both";
+    const MEMBERS: &'static [Member] = &[
+        signal(None),
+        Member {
+            ordinal: E,
+            kind: Kind::Event,
+            name: "alarm",
+            timing: None,
+            payloads: &[],
+            streams: &[],
+        },
+    ];
+}
+
 /// What the inner port received.
 #[derive(Default)]
 struct Rec {
     sets: Vec<Vec<u8>>,
+    raises: Vec<Vec<u8>>,
+    touches: usize,
     commits: usize,
     refuse: bool,
 }
@@ -115,10 +143,43 @@ impl SignalWriter for RecPort {
         Ok(())
     }
     fn touch(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+        self.0.lock().unwrap().touches += 1;
         Ok(())
     }
     fn commit(&mut self) {
         self.0.lock().unwrap().commits += 1;
+    }
+}
+
+impl EventSink for RecPort {
+    fn raise(
+        &mut self,
+        _: InterfaceNo,
+        _: Ordinal,
+        bytes: &[u8],
+        _: Option<TraceContext>,
+    ) -> Result<(), RaiseError> {
+        self.0.lock().unwrap().raises.push(bytes.to_vec());
+        Ok(())
+    }
+}
+
+impl EventRaiseAt for RecPort {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        EventSink::raise(self, iface, ord, bytes, trace)
+    }
+}
+
+impl Clock for RecPort {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
     }
 }
 
@@ -139,6 +200,7 @@ struct Source {
     producers: Cell<u32>,
     consumers: Cell<u32>,
     fail: bool,
+    asked: RefCell<Vec<(&'static str, InterfaceNo)>>,
     recs: RefCell<Vec<Arc<Mutex<Rec>>>>,
 }
 
@@ -154,6 +216,7 @@ impl PortSource for Source {
 
     fn producer<I: Interface>(&self) -> Result<RecPort, Failed> {
         self.producers.set(self.producers.get() + 1);
+        self.asked.borrow_mut().push((I::NAME, I::NUMBER));
         if self.fail {
             return Err(Failed);
         }
@@ -184,6 +247,29 @@ impl<I: Interface, W> Face for Publisher<I, W> {
 
 impl<I: Interface, W> ProviderFace for Publisher<I, W> {}
 
+/// A hand-written publisher face of an interface with a signal and an event:
+/// the bounds that a generated `Publisher` of such an interface requires.
+struct EventPublisher<I, W>(W, PhantomData<fn() -> I>);
+
+impl<I, W: Encoded + SignalWriter + EventSink> Bind for EventPublisher<I, W> {
+    type Port = W;
+    fn new(port: W) -> Self {
+        EventPublisher(port, PhantomData)
+    }
+}
+
+impl<I: Interface, W: Encoded + SignalWriter + EventSink> Face for EventPublisher<I, W> {
+    type Interface = I;
+}
+
+impl<I: Interface, W: Encoded + SignalWriter + EventSink> ProviderFace for EventPublisher<I, W> {}
+
+impl<I: Interface, W: Encoded + SignalWriter + EventSink> EventPublisher<I, W> {
+    fn raise(&mut self, bytes: &[u8]) -> Result<(), RaiseError> {
+        self.0.raise(I::NUMBER, E, bytes, None)
+    }
+}
+
 impl<I, W: SignalWriter> Publisher<I, W> {
     fn commit(&mut self) {
         self.0.commit();
@@ -198,6 +284,7 @@ impl Component for Cruise {
 impl Provides<Speed> for Cruise {}
 impl Provides<Plain> for Cruise {}
 impl Provides<Fast> for Cruise {}
+impl Provides<Both> for Cruise {}
 
 type Pub<I> = Publisher<I, Timed<I, RecPort>>;
 
@@ -212,6 +299,11 @@ fn the_bind_asks_the_source_for_the_producer_port_once() {
     assert!(Cruise::timed_publisher::<Pub<Speed>, _>(&s).is_ok());
     assert_eq!(s.producers.get(), 1);
     assert_eq!(s.consumers.get(), 0);
+    assert_eq!(
+        *s.asked.borrow(),
+        [("Speed", InterfaceNo(1))],
+        "the bind asks for the interface of the face"
+    );
 }
 
 #[test]
@@ -350,7 +442,10 @@ fn the_options_reach_the_wrapper() {
 #[test]
 fn the_display_of_each_variant_names_its_cause() {
     let source: TimedBindError<Failed> = TimedBindError::Source(Failed);
-    assert!(format!("{source}").contains("no port"));
+    assert_eq!(
+        format!("{source}"),
+        "the port source returned no port: no port"
+    );
     assert_eq!(
         source.source().map(|e| format!("{e}")),
         Some("no port".into())
@@ -358,8 +453,80 @@ fn the_display_of_each_variant_names_its_cause() {
 
     let timing: TimedBindError<Failed> =
         TimedBindError::Timing(TimedError::PeriodTooShort { ordinal: A });
-    assert!(format!("{timing}").contains(&format!("{}", TimedError::PeriodTooShort { ordinal: A })));
+    assert_eq!(
+        format!("{timing}"),
+        format!(
+            "a timing cannot be met: {}",
+            TimedError::PeriodTooShort { ordinal: A }
+        )
+    );
     assert!(timing.source().is_some());
     let from: TimedBindError<Failed> = TimedError::PeriodTooShort { ordinal: A }.into();
     assert_eq!(from, timing);
+}
+
+#[test]
+fn an_event_face_raises_through_the_wrapper_to_the_inner_port() {
+    let s = Source::default();
+    let (mut face, _port, _timer) = Cruise::timed_publisher::<EventPublisher<Both, _>, _>(&s)
+        .ok()
+        .unwrap();
+    face.raise(&[7]).unwrap();
+    assert_eq!(s.rec(0).lock().unwrap().raises, vec![vec![7]]);
+}
+
+/// With the default options the refresh of `Speed` falls due at 900 ms, and
+/// with a margin ratio of 0.5 it falls due at 500 ms.
+#[test]
+fn timed_publisher_uses_the_default_options() {
+    let s = Source::default();
+    let (mut face, port, timer) = Cruise::timed_publisher::<Pub<Speed>, _>(&s).unwrap();
+    port.set_now(Micros(0));
+    set_signal(&mut face, &[1]);
+    face.commit();
+    port.set_now(Micros(600 * MS));
+    timer.step(Micros(600 * MS));
+    assert_eq!(
+        s.rec(0).lock().unwrap().touches,
+        0,
+        "no refresh before 900 ms"
+    );
+    port.set_now(Micros(900 * MS));
+    timer.step(Micros(900 * MS));
+    assert_eq!(s.rec(0).lock().unwrap().touches, 1, "the refresh at 900 ms");
+}
+
+#[test]
+fn the_pair_of_the_bind_runs_on_a_thread_and_sends_a_deferred_value() {
+    let s = Source::default();
+    let (mut face, port, timer) = Cruise::timed_publisher::<Pub<Speed>, _>(&s).unwrap();
+    let (port, thread) = (port, timer).spawn_thread();
+    set_signal(&mut face, &[1]);
+    face.commit();
+    set_signal(&mut face, &[2]);
+    face.commit(); // held inside the window of `min`
+    let rec = s.rec(0);
+    let start = std::time::Instant::now();
+    while rec.lock().unwrap().sets.len() < 2 {
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(5),
+            "the deferred value was not sent"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(rec.lock().unwrap().sets[..2], [vec![1], vec![2]]);
+    drop(face);
+    drop(port);
+    thread.join().expect("the timer does not panic");
+}
+
+#[test]
+fn a_dropped_timer_of_the_bind_detaches_the_face() {
+    let s = Source::default();
+    let (mut face, _port, timer) = Cruise::timed_publisher::<Pub<Speed>, _>(&s).unwrap();
+    drop(timer);
+    assert_eq!(
+        face.0.set(Speed::NUMBER, A, &[1]),
+        Err(WriteError::Detached)
+    );
 }
