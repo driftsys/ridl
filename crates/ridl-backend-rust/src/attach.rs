@@ -106,7 +106,9 @@ pub fn unattachable_components(system: &v2::System, typed: &TypedInterfaces) -> 
 /// Refuses a catalog that has no entry in [`AttachInputs::catalogs`], two
 /// marker types with one path, a marker type that has the name of an instance
 /// constant, and two catalogs that map to one `__CATALOG_*` constant, and names
-/// both owners where there are two. Refuses a component that both provides and
+/// both owners where there are two. Refuses two instances that map to one
+/// constant path, as [`generate_instances_module`](crate::generate_instances_module)
+/// does. Refuses a component that both provides and
 /// requires one interface, which a source cannot declare (RSDL-308) but a
 /// system built by hand can hold. That refusal applies to a component that
 /// gets a marker type: a component skipped as unattachable, and every
@@ -572,11 +574,13 @@ mod tests {
     fn a_component_that_provides_and_requires_one_interface_is_refused() {
         // Control lists Cabin first and Horn second: the interface that is
         // both provided and required is not the first one of the component.
+        // Solo is only required and comes after Horn: it is not the last
+        // interface of the component either.
         let system = attach_system(vec![component(
             "veh.cabin",
             "Relay",
             &["veh.cabin.Control"],
-            vec![requires("Horn", false)],
+            vec![requires("Horn", false), requires("veh.cabin.Solo", true)],
         )]);
         let error = attached(&system, &cabin_catalogs()).unwrap_err();
         assert!(
@@ -586,6 +590,11 @@ mod tests {
         );
         assert!(error.message.contains("`Horn`"), "{}", error.message);
         assert!(!error.message.contains("`Cabin`"), "{}", error.message);
+        assert!(
+            !error.message.contains("`veh.cabin.Solo`"),
+            "{}",
+            error.message
+        );
         assert!(error.message.contains("RSDL-308"), "{}", error.message);
     }
 
