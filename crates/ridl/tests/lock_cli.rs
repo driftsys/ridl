@@ -1016,3 +1016,79 @@ fn retiring_a_declared_instance_is_refused() {
     assert!(stderr.contains("is still declared"), "stderr:\n{stderr}");
     assert_eq!(read_lock(&root), text, "byte-identical");
 }
+
+/// Retiring an outer key retires only its instance keys, never another key
+/// that shares the dotted prefix, such as an interface of a package named like
+/// the outer interface.
+#[test]
+fn retiring_the_outer_interface_leaves_other_keys_under_its_prefix_live() {
+    let dir = TempDir::new("instance-outer-retire-prefix");
+    let root = package_workspace(&dir, CABIN);
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 6\nCabin 1\nScreen 2\nScreen.slot0 3\nScreen.Legacy.extra 4\nScreen.slots.0 5\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "retired Screen 2\nretired Screen.slot0 3\nretired Screen.slots.0 5\n"
+    );
+    assert_eq!(
+        read_lock(&root),
+        format!(
+            "{HEADER}next 6\nCabin 1\nScreen 2 retired\nScreen.slot0 3 retired\n\
+             Screen.Legacy.extra 4\nScreen.slots.0 5 retired\n"
+        )
+    );
+}
+
+/// A declared shape key under a prefix stays where it is: `Screen.Foo` is an
+/// interface of the package `veh.hvac.Screen`, not an instance of `Screen`.
+#[test]
+fn a_declared_shape_key_under_a_prefix_is_left_alone() {
+    let dir = TempDir::new("instance-prefix-declared-shape");
+    let root = package_workspace(&dir, CABIN);
+    dir.write(
+        "Screen/foo.ridl",
+        "package veh.hvac.Screen\ninterface Foo {}\n",
+    );
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 5\nCabin 1\nScreen 2\nScreen.Foo 4\nScreen.slot0 3\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "retired Screen 2\nretired Screen.slot0 3\n");
+    assert_eq!(
+        read_lock(&root),
+        format!(
+            "{HEADER}next 5\nCabin 1\nScreen 2 retired\nScreen.slot0 3 retired\nScreen.Foo 4\n"
+        )
+    );
+}
+
+/// `--rename` onto a key that already has an entry is refused, and nothing is
+/// written.
+#[test]
+fn rename_onto_a_key_with_an_entry_is_refused() {
+    let dir = TempDir::new("instance-rename-onto-entry");
+    let source = SCREEN_WITH_SLOTS
+        .replace("  slot0 : Widget\n", "")
+        .replace("slots :", "panels :");
+    let root = package_workspace(&dir, &source);
+    let text = format!(
+        "{HEADER}next 7\nScreen 1\nScreen.panels.0 2\nScreen.slots.0 3\nScreen.slots.1 4\nWidget 5\n"
+    );
+    dir.write("interfaces.lock", &text);
+
+    let (code, _, stderr) = lock(&root, &["--rename", "Screen.slots=Screen.panels"]);
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("not a declaration without an entry"),
+        "stderr:\n{stderr}"
+    );
+    assert_eq!(read_lock(&root), text, "byte-identical");
+}

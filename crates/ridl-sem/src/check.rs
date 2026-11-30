@@ -298,12 +298,15 @@ pub(crate) fn lower_package(
 /// spelled as its lock key, and the unit's anchor package reports one
 /// RIDL-409 per live entry with no declaration, on the entry's line of the
 /// unit's lock. A retired interface entry is owned by the package its key
-/// names (the unit's root for a key with no dot); a retired instance key of a
-/// nested member (`cluster.Screen.slots.4`) is owned by the package of its
-/// outer interface's key (`cluster.Screen`) when the lock holds that key. An
-/// entry whose owner is not a package of the unit (a deleted package, or the
-/// root when no file of the unit declares the root package), and every
-/// `service:` entry, goes on the unit's anchor instead.
+/// names (the unit's root for a key with no dot), when that package is a
+/// package of the unit. Otherwise a retired instance key of a nested member
+/// (`cluster.Screen.slots.4`, or `cluster.Screen.slot0`) is owned by the
+/// package its outer interface's key names (`cluster.Screen` names the package
+/// `cluster`), when the lock holds the outer key, live or retired, and that
+/// package is a package of the unit. Every other entry goes on the unit's
+/// anchor: an entry whose owner is not a package of the unit (a deleted
+/// package, or the root when no file of the unit declares the root package),
+/// and every `service:` entry, instance keys included.
 ///
 /// A package outside `ws` — the embedded `ridl.std` checked on its own, or
 /// the language server's overlay for a file outside the workspace — is a
@@ -17423,11 +17426,52 @@ interface VehicleStatus {
     #[test]
     fn provisional_order_is_numeric_on_an_index_segment() {
         let key = |text: &str| LockKey::Interface(text.to_string());
-        let mut keys = vec![key("S.slots.10"), key("S.slots.2"), key("S.slotsX")];
+        let mut keys = vec![
+            key("S.slots.10"),
+            key("S.slots.3"),
+            key("S.slots.2"),
+            key("S.slotsX"),
+        ];
         sort_provisional(&mut keys);
         assert_eq!(
             keys,
-            vec![key("S.slots.2"), key("S.slots.10"), key("S.slotsX")]
+            vec![
+                key("S.slots.2"),
+                key("S.slots.3"),
+                key("S.slots.10"),
+                key("S.slotsX"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_nested_member_of_an_inline_service_shape_is_numbered_under_a_service_key() {
+        let checked = check_ridl_with_lock(
+            "app",
+            &[(
+                "doors.ridl",
+                &format!("{SCREEN_SOURCE}service Doors {{\n  left : Widget\n}}\n"),
+            )],
+            "next 4\nWidget 1\nservice:app.Doors 2\nservice:app.Doors.left 3\n",
+        );
+        assert_eq!(
+            codes(&checked),
+            Vec::<&str>::new(),
+            "{:?}",
+            checked.diagnostics
+        );
+        let Some(v2::service_shape::Kind::Inline(inline)) =
+            checked.ir.services[0].shapes[0].kind.as_ref()
+        else {
+            panic!("the service holds an inline shape");
+        };
+        let Some(v2::decl::Kind::NestedMember(nested)) = inline.interactions[0].kind.as_ref()
+        else {
+            panic!("the first member is the nested member");
+        };
+        assert_eq!(
+            (nested.instances[0].number, nested.instances[0].provisional),
+            (3, false)
         );
     }
 

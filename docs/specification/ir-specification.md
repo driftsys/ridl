@@ -286,8 +286,11 @@ A nested interface member (ADR-0037) was added to `ridl.ir.v2` in place as a new
 through it: `NestedMember` (`interface_ref`, `count`, `instances`) and
 `NestedInstance` (`number`, `provisional`). The change is additive in the sense
 of the table: a package without a nested member carries no field 22 and encodes
-as before. A reader built before the change sees the `oneof` unset on a nested
-member.
+as before. A reader that is lenient on unknown keys and fields (§3), such as a
+consumer's protobuf reader, skips field 22 and sees the `oneof` unset on a
+nested member. A strict reader built before the change, as the `ridl_ir` readers
+are, refuses the input that holds one, and must be rebuilt against the schema
+that adds the member.
 
 One rename was made in place, against this rule: `ridl.codegen.v1` renamed
 `PodbufForm.descriptor` to `tail_descriptor` (driftsys/ridl#1254), because

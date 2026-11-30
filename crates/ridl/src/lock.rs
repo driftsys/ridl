@@ -14,7 +14,12 @@
 //! `--retire NAME` rewrite entries in place and never allocate: one entry for
 //! an interface or an instance, and every entry under the component for a
 //! component. They are the fix RIDL-409 and RSDL-314 name, so they run with
-//! either present.
+//! either present. A key of a nested member instance (`Screen.slot0`,
+//! `Screen.slots.2`) is numbered like an interface. An edit of an outer
+//! interface key carries the instance keys `outer.member` and
+//! `outer.member.index` with it. A key with no entry of its own, such as
+//! `Screen.slots`, is a prefix: `--rename` moves every index under it, and
+//! `--retire` retires every index under it whose declaration is gone.
 //! A key with a `/` is an instance (`component/instance`); a key without one
 //! is a component when `instances.lock` has an entry under it, else an
 //! interface. An interface edit needs `PATH` to resolve to exactly one unit;
@@ -622,8 +627,9 @@ fn edit(
                 // renamed outer interface, or every index of a renamed
                 // nested member. A key under `old` that is a declared shape
                 // key stays where it is.
-                let carried = keys_under(unit, old);
-                let prefix_form = unit.lock.live(old).is_none() && !carried.is_empty();
+                let entry = unit.lock.live(old).is_some();
+                let carried = keys_under(unit, old, entry);
+                let prefix_form = !entry && !carried.is_empty();
                 // The new key must be a declaration without an entry — the
                 // shape the checker numbered provisionally. A declaration
                 // with an entry, or a name nothing declares, is not a rename
@@ -675,9 +681,9 @@ fn edit(
                         )));
                     }
                     targets.push(key.clone());
-                    targets.extend(keys_under(unit, key));
+                    targets.extend(keys_under(unit, key, true));
                 } else {
-                    let under = keys_under(unit, key);
+                    let under = keys_under(unit, key, false);
                     if under.is_empty() {
                         // No entry and nothing under it: the lock refuses.
                         targets.push(key.clone());
@@ -883,11 +889,13 @@ fn is_provisional(packages: &[v2::Package], key: &LockKey) -> bool {
     })
 }
 
-/// The live keys of the unit's lock under `prefix` — a key that starts with
-/// `prefix` and a `.` and is of the same kind — in file order, leaving out a
-/// key that is a declared shape key: an interface of a package named like the
-/// prefix is no instance of it.
-fn keys_under(unit: &LockedUnit, prefix: &LockKey) -> Vec<LockKey> {
+/// The live keys of the unit's lock that are instance keys under `prefix`, of
+/// the same kind, in file order. With `outer` true, `prefix` is the key of an
+/// outer interface and an instance key is `prefix.member` or
+/// `prefix.member.index`; with `outer` false, `prefix` is `outer.member` and an
+/// instance key is `prefix.index`. A key that is a declared shape key is left
+/// out: an interface of a package named like the prefix is no instance of it.
+fn keys_under(unit: &LockedUnit, prefix: &LockKey, outer: bool) -> Vec<LockKey> {
     unit.lock
         .entries
         .iter()
@@ -897,7 +905,20 @@ fn keys_under(unit: &LockedUnit, prefix: &LockKey) -> Vec<LockKey> {
             (LockKey::Interface(name), LockKey::Interface(head))
             | (LockKey::Service(name), LockKey::Service(head)) => name
                 .strip_prefix(head.as_str())
-                .is_some_and(|rest| rest.starts_with('.')),
+                .and_then(|rest| rest.strip_prefix('.'))
+                .is_some_and(|rest| {
+                    if outer {
+                        let mut segments = rest.split('.');
+                        let member = segments.next().unwrap_or("");
+                        let index = segments.next();
+                        !member.is_empty()
+                            && !interface_lock::is_index(member)
+                            && index.is_none_or(interface_lock::is_index)
+                            && segments.next().is_none()
+                    } else {
+                        interface_lock::is_index(rest)
+                    }
+                }),
             _ => false,
         })
         .filter(|key| !is_declared_shape(&unit.packages, key))
