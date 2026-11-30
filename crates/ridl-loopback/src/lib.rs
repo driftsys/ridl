@@ -159,10 +159,10 @@ use ridl_rt::encoding::{Encoding, FlatBuffers};
 use ridl_rt::error::CallError;
 use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimForget, ClaimId, Clock, CoherentSignals, Correlation,
-    Encoded, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError, RaiseError,
-    RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError, SettleError,
-    SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable,
-    Watermark, WriteError,
+    Encoded, EventRaiseAt, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError,
+    RaiseError, RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError,
+    SettleError, SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler,
+    SubscribeError, Wakeable, Watermark, WriteError,
 };
 use ridl_rt::sample::{Duration, Timestamp};
 use ridl_rt::trace::TraceContext;
@@ -607,6 +607,19 @@ impl<E: Encoding> EventSink for Loopback<E> {
         trace: Option<TraceContext>,
     ) -> Result<(), RaiseError> {
         self.handles.sink.raise(iface, ord, bytes, trace)
+    }
+}
+
+impl<E: Encoding> EventRaiseAt for Loopback<E> {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+        stamp: Timestamp,
+    ) -> Result<(), RaiseError> {
+        self.handles.sink.raise_at(iface, ord, bytes, trace, stamp)
     }
 }
 

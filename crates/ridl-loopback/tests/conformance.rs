@@ -64,7 +64,7 @@ impl Factory for LoopbackFactory {
     }
 }
 
-ridl_rt_conformance::suite!(LoopbackFactory; scannable, coherent, signal_wake, wakeable, trace, streams, claim_forget);
+ridl_rt_conformance::suite!(LoopbackFactory; scannable, coherent, signal_wake, raise_at, wakeable, trace, streams, claim_forget);
 
 #[cfg(feature = "node")]
 mod identity {
@@ -129,9 +129,9 @@ mod identity {
 
     // The public extension syntax always includes the base suite, so it runs again here.
     #[cfg(not(feature = "debug"))]
-    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, wakeable, trace, identity);
+    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, raise_at, wakeable, trace, identity);
     #[cfg(feature = "debug")]
-    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, wakeable, trace, identity, identity_debug);
+    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, raise_at, wakeable, trace, identity, identity_debug);
 }
 
 #[test]

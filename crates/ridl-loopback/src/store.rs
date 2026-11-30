@@ -382,6 +382,9 @@ pub(crate) struct Store {
     timings: BTreeMap<Key, Timing>,
     sources: BTreeMap<usize, SourceState>,
     next_source_id: usize,
+    /// The stamp of the last occurrence raised on each event, which the next
+    /// occurrence's stamp may not be earlier than.
+    last_event_stamp: BTreeMap<Key, Timestamp>,
     table: Calls,
     /// The calls the table holds, by slot.
     calls: BTreeMap<usize, CallEntry>,
@@ -409,6 +412,7 @@ impl Store {
     pub(crate) fn new() -> Self {
         Store {
             now: Timestamp(0),
+            last_event_stamp: BTreeMap::new(),
             signals: BTreeMap::new(),
             checks: BTreeMap::new(),
             generations: BTreeMap::new(),
@@ -769,6 +773,12 @@ impl Store {
     /// An occurrence longer than the event's limit is refused with that
     /// limit and queued for no source; `seq` is read only when the
     /// occurrence is admitted, so a refusal draws no sequence number.
+    ///
+    /// `stamp` is the raise time. It is refused with `InvalidStamp` when it is
+    /// later than the clock, or earlier than the stamp of the previous
+    /// occurrence on the same event. Both checks run before `admit`, so a
+    /// refused stamp changes nothing.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn raise(
         &mut self,
         iface: InterfaceNo,
@@ -776,15 +786,22 @@ impl Store {
         bytes: &[u8],
         seq: impl FnOnce() -> u64,
         trace: Option<TraceContext>,
+        stamp: Timestamp,
         wake: &mut Vec<Waker>,
     ) -> Result<(), RaiseError> {
+        if stamp > self.now
+            || self
+                .last_event_stamp
+                .get(&(iface, ord))
+                .is_some_and(|last| stamp < *last)
+        {
+            return Err(RaiseError::InvalidStamp);
+        }
         self.admit((iface, ord), Kind::Event, bytes.len())
             .map_err(|cap| RaiseError::TooLarge { cap })?;
         let seq = seq();
-        let envelope = Envelope {
-            stamp: self.now,
-            seq,
-        };
+        self.last_event_stamp.insert((iface, ord), stamp);
+        let envelope = Envelope { stamp, seq };
         for state in self.sources.values_mut() {
             if state.subscribed.contains(&(iface, ord)) {
                 state.queue.push_back(QueuedEvent {
