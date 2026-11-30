@@ -69,6 +69,12 @@ impl<E> From<TimedError> for TimedBindError<E> {
 /// values, so a `commit` on the returned port does not publish what the face
 /// staged, and dropping the returned port leaves the face working.
 ///
+/// The port of the source must implement `Attached` and `Encoded`. A face
+/// that needs an `EventSink`, as a generated `Publisher` does, also needs the
+/// port to implement `EventRaiseAt` and `Clock`, because the wrapper is an
+/// `EventSink` only over such a port (see "Event timestamps" in the crate
+/// documentation).
+///
 /// The face must be a [`ProviderFace`] of an interface for which the
 /// component implements [`Provides`]. In the examples, `Cruise` provides
 /// `Brake` and requires `Speed`. The first binds a publisher of `Brake`. The

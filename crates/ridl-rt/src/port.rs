@@ -4,7 +4,9 @@
 //! a loop that drives the runtime — belongs to a face over a port, and this
 //! crate defines no face. A port carries interface numbers, ordinals and
 //! bytes, never a payload type: the generated binding decodes. No port method
-//! takes the current time; a runtime reads its own [`Clock`].
+//! takes the current time; a runtime reads its own [`Clock`]. The stamp of
+//! [`EventRaiseAt::raise_at`] is the time an occurrence was raised, which the
+//! caller gives, not the current time.
 //!
 //! A port is attached to one catalog ([`Attached`]), and the interface numbers
 //! and ordinals its methods take are scoped by that catalog. A port type may
@@ -12,7 +14,8 @@
 //! this crate's workspace implements it yet, and the generated face does not
 //! read it yet.
 //!
-//! [`ScannableSignals`], [`CoherentSignals`] and [`SignalWake`] are extensions.
+//! [`ScannableSignals`], [`CoherentSignals`], [`SignalWake`] and
+//! [`EventRaiseAt`] are extensions.
 //! They describe mechanisms some runtimes have, not interaction semantics every
 //! runtime must present, so a runtime may omit them. [`Wakeable`] is an
 //! extension too: it is how a face that waits learns when to read a port again,
@@ -70,6 +73,22 @@ pub trait Encoded {
 }
 
 /// The clock envelopes are stamped from. A runtime has one.
+///
+/// The trait does not enforce the following. An implementation is expected to
+/// provide it, because stamps, freshness reads and timers rely on it.
+///
+/// - It does not step backwards. A correction is applied gradually, not as one
+///   step.
+/// - It is cheap, because the runtime calls it for every stamp, every
+///   freshness read and every timer.
+/// - It does not block and cannot fail.
+/// - In a vehicle gPTP domain with an arbitrary time scale, such as one with
+///   no GNSS reference, the time base is the time of that domain rather than
+///   true TAI. Lifetimes and freshness only use differences between times, so
+///   they stay correct. Only a comparison with wall clock time is affected.
+/// - Before synchronization, or after it is lost, the implementation chooses
+///   what to do: hold over on the local oscillator, or report the fault. In
+///   both cases it still does not step backwards.
 pub trait Clock {
     /// The current time in the platform time base.
     fn now(&self) -> Timestamp;
@@ -190,7 +209,8 @@ pub trait EventSource: Attached {
     /// occurrence is waiting.
     ///
     /// Occurrences come in order, and a gap in `seq` is a loss (ridl §3.1). An
-    /// occurrence older than its time to live is discarded here (ridl §5.2).
+    /// occurrence older than its time to live is to be discarded (ridl §5.2);
+    /// no implementation of `next` in this workspace applies that rule.
     /// [`ReadError::Short`] does not consume the occurrence: the next call
     /// returns the same one.
     fn next(&mut self, out: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError>;
@@ -234,6 +254,41 @@ pub trait EventSink: Attached {
         ord: Ordinal,
         bytes: &[u8],
         trace: Option<TraceContext>,
+    ) -> Result<(), RaiseError>;
+}
+
+/// Events, provider side, with a raise time given by the caller.
+///
+/// A timed producer queues an occurrence and sends it later. It uses this
+/// trait to tell the runtime when the occurrence was raised, so the envelope
+/// stamp is the raise time and not the time of the send.
+///
+/// [`raise_at`](EventRaiseAt::raise_at) is [`EventSink::raise`] with the
+/// stamp given by the caller instead of read from the runtime's
+/// [`Clock::now`]. The sequence number, the size limit, the owner check, the
+/// delivery and the trace context are the same as for `raise`. Conversely,
+/// `raise` means `raise_at` with `now()` as the stamp.
+///
+/// The runtime refuses the call with [`RaiseError::InvalidStamp`], and raises
+/// nothing, in these cases:
+///
+/// - `stamp` is later than the runtime's `now()`.
+/// - `stamp` is earlier than the stamp of the previous occurrence on the same
+///   channel. A channel is one event, identified by `(iface, ord)`, in one
+///   runtime.
+///
+/// The first occurrence on a channel has no earlier stamp to compare with, so
+/// only the first rule applies to it. A stamp equal to the previous one is
+/// accepted.
+pub trait EventRaiseAt: EventSink {
+    /// Raises one occurrence that was raised at `stamp`.
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+        stamp: Timestamp,
     ) -> Result<(), RaiseError>;
 }
 
@@ -1035,7 +1090,7 @@ pub enum WriteError {
     Detached,
 }
 
-/// An [`EventSink::raise`] that failed.
+/// An [`EventSink::raise`] or [`EventRaiseAt::raise_at`] that failed.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RaiseError {
@@ -1054,6 +1109,10 @@ pub enum RaiseError {
     NotOwner,
     /// A contract error, such as an unknown interaction.
     Contract(Contract),
+    /// The stamp given to [`EventRaiseAt::raise_at`] is later than the
+    /// runtime's [`Clock::now`], or earlier than the previous stamp on the
+    /// same event channel. Nothing is raised.
+    InvalidStamp,
     /// The runtime behind the port is gone.
     Detached,
 }
@@ -1237,6 +1296,19 @@ impl<P: EventSink + ?Sized> EventSink for &mut P {
         trace: Option<TraceContext>,
     ) -> Result<(), RaiseError> {
         (**self).raise(iface, ord, bytes, trace)
+    }
+}
+
+impl<P: EventRaiseAt + ?Sized> EventRaiseAt for &mut P {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+        stamp: Timestamp,
+    ) -> Result<(), RaiseError> {
+        (**self).raise_at(iface, ord, bytes, trace, stamp)
     }
 }
 

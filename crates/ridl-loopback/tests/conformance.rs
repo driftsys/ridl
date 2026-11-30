@@ -64,7 +64,7 @@ impl Factory for LoopbackFactory {
     }
 }
 
-ridl_rt_conformance::suite!(LoopbackFactory; scannable, coherent, signal_wake, wakeable, trace, streams, claim_forget);
+ridl_rt_conformance::suite!(LoopbackFactory; scannable, coherent, signal_wake, raise_at, wakeable, trace, streams, claim_forget);
 
 #[cfg(feature = "node")]
 mod identity {
@@ -129,9 +129,9 @@ mod identity {
 
     // The public extension syntax always includes the base suite, so it runs again here.
     #[cfg(not(feature = "debug"))]
-    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, wakeable, trace, identity);
+    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, raise_at, wakeable, trace, identity);
     #[cfg(feature = "debug")]
-    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, wakeable, trace, identity, identity_debug);
+    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, raise_at, wakeable, trace, identity, identity_debug);
 }
 
 #[test]
@@ -207,5 +207,87 @@ ridl-rt-conformance = {{ path = {dependency:?}, features = {features:?} }}
                 "{stderr}"
             );
         }
+    }
+}
+
+/// The `raise_at` group over a loopback whose clock starts at 5 000 µs, so a
+/// test that raises at a stamp not relative to the start fails.
+mod late_start {
+    use super::*;
+
+    struct LateFactory;
+
+    impl Factory for LateFactory {
+        type Runtime = Loopback;
+        type Source = SourceHandle;
+        type Caller = CallerHandle;
+        type Handler = HandlerHandle;
+
+        const SLOTS: usize = Loopback::SLOTS;
+
+        fn runtime(catalog: CatalogRef) -> Loopback {
+            let mut runtime = Loopback::new(catalog);
+            runtime.advance(Duration(5_000));
+            runtime
+        }
+
+        fn source(runtime: &Loopback) -> SourceHandle {
+            runtime.source()
+        }
+
+        fn caller(runtime: &Loopback) -> CallerHandle {
+            runtime.caller()
+        }
+
+        fn handler(runtime: &Loopback) -> HandlerHandle {
+            runtime.handler()
+        }
+
+        fn advance(runtime: &mut Loopback, by: Duration) {
+            runtime.advance(by);
+        }
+
+        fn fail_next_settle(runtime: &mut Loopback) {
+            runtime.fail_next_settle();
+        }
+    }
+
+    // The base suite assumes a clock that starts at 0, so only the `raise_at`
+    // group runs here.
+    use ridl_rt_conformance::raise_at;
+
+    #[test]
+    fn raise_at_delivers_the_given_stamp() {
+        raise_at::raise_at_delivers_the_given_stamp::<LateFactory>();
+    }
+
+    #[test]
+    fn a_stamp_later_than_now_is_refused() {
+        raise_at::a_stamp_later_than_now_is_refused::<LateFactory>();
+    }
+
+    #[test]
+    fn a_stamp_earlier_than_the_previous_is_refused() {
+        raise_at::a_stamp_earlier_than_the_previous_is_refused::<LateFactory>();
+    }
+
+    #[test]
+    fn an_equal_stamp_is_accepted() {
+        raise_at::an_equal_stamp_is_accepted::<LateFactory>();
+    }
+
+    #[test]
+    fn the_order_rule_is_per_event() {
+        raise_at::the_order_rule_is_per_event::<LateFactory>();
+    }
+
+    #[test]
+    fn a_refused_stamp_draws_no_sequence_number() {
+        raise_at::a_refused_stamp_draws_no_sequence_number::<LateFactory>();
+    }
+
+    #[test]
+    fn raise_follows_the_same_rule() {
+        raise_at::raise_follows_the_same_rule::<LateFactory>();
     }
 }

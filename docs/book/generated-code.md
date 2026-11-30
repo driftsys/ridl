@@ -229,6 +229,11 @@ that is dropped without running makes a later write on the face return
 The crate documentation of `ridl-rt-timed` states the remaining limits of the
 timer.
 
+The port of the source must implement `Attached` and `Encoded`. A generated
+`Publisher` also needs the wrapper to be an `EventSink`, and the wrapper is one
+only over a port that implements `EventRaiseAt` and `Clock`, so the port of the
+source must implement those two traits as well.
+
 There is no timed bind for the consumer side. A component that requires an
 interface takes its consumer port from the source and wraps it with
 `ridl_rt_timed::ConsumeExt`, which reports when the staleness bound of a signal
@@ -633,10 +638,11 @@ A command or query call resolves to `Result<_, ClientError>`:
 
 When a call's `max` bound passes, a sent command resolves to
 `Transport::Undelivered` and a sent query to `Transport::Timeout`. The bound is
-measured on the port's clock, so it depends on the runtime. The clock of
-`ridl-loopback` moves only when the program calls `Loopback::advance`, so over
-it a bound passes only after the program advances the clock past it; until then,
-a call that is never served returns only at the blocking client's own timeout.
+measured on the port's clock, so it depends on the runtime. The manual clock
+that `Loopback::new` starts with moves only when the program calls
+`Loopback::advance`, so over it a bound passes only after the program advances
+the clock past it; until then, a call that is never served returns only at the
+blocking client's own timeout.
 
 A signal read returns `Result<Sample<T>, ReadError>`. `serve` resolves to
 `ProviderError::Serve` when the handler refuses the interface's members, which

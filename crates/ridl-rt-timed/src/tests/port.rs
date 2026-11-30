@@ -20,9 +20,10 @@ use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::error::Contract;
 use ridl_rt::payload::{EncodeError, Encoded as PayloadEncoded, Payload, Ref, VerifyError};
 use ridl_rt::port::{
-    Attached, Encoded, EventSink, EventSource, RaiseError, SignalReader, SignalWriter, WriteError,
+    Attached, Clock, Encoded, EventRaiseAt, EventSink, EventSource, RaiseError, SignalReader,
+    SignalWriter, WriteError,
 };
-use ridl_rt::sample::{Cause, Duration, Provenance};
+use ridl_rt::sample::{Cause, Duration, Provenance, Timestamp};
 
 const CAT: CatalogRef = CatalogRef {
     name: "timed-test",
@@ -1003,4 +1004,283 @@ fn a_publisher_shaped_owner_works_through_the_wrapper() {
         .unwrap()
         .expect("the raise is delivered");
     assert_eq!(&out[..event.len], &[7]);
+}
+
+/// What `Stamped` received: the call that reached it and the stamp of a
+/// `raise_at`, `None` for a `raise`.
+type Received = Arc<Mutex<Vec<Option<i64>>>>;
+
+/// A port with a clock that the test sets, which records each event send and
+/// answers `raise_at` from a script; after the script, `Ok`.
+struct Stamped {
+    clock: Arc<std::sync::atomic::AtomicI64>,
+    received: Received,
+    traces: Arc<Mutex<Vec<Option<ridl_rt::trace::TraceContext>>>>,
+    answers: std::collections::VecDeque<Result<(), RaiseError>>,
+}
+
+impl Stamped {
+    fn new(
+        at: i64,
+        answers: &[Result<(), RaiseError>],
+    ) -> (Stamped, Arc<std::sync::atomic::AtomicI64>, Received) {
+        let clock = Arc::new(std::sync::atomic::AtomicI64::new(at));
+        let received = Received::default();
+        (
+            Stamped {
+                clock: Arc::clone(&clock),
+                received: Arc::clone(&received),
+                traces: Arc::default(),
+                answers: answers.iter().copied().collect(),
+            },
+            clock,
+            received,
+        )
+    }
+}
+
+impl Attached for Stamped {
+    fn catalog(&self) -> &CatalogRef {
+        &CAT
+    }
+}
+
+impl Encoded for Stamped {
+    type Encoding = FlatBuffers;
+}
+
+impl Clock for Stamped {
+    fn now(&self) -> Timestamp {
+        Timestamp(self.clock.load(std::sync::atomic::Ordering::SeqCst))
+    }
+}
+
+impl EventSink for Stamped {
+    fn raise(
+        &mut self,
+        _: InterfaceNo,
+        _: Ordinal,
+        _: &[u8],
+        _: Option<ridl_rt::trace::TraceContext>,
+    ) -> Result<(), RaiseError> {
+        self.received.lock().unwrap().push(None);
+        Ok(())
+    }
+}
+
+impl EventRaiseAt for Stamped {
+    fn raise_at(
+        &mut self,
+        _: InterfaceNo,
+        _: Ordinal,
+        _: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        stamp: Timestamp,
+    ) -> Result<(), RaiseError> {
+        self.received.lock().unwrap().push(Some(stamp.0));
+        self.traces.lock().unwrap().push(trace);
+        self.answers.pop_front().unwrap_or(Ok(()))
+    }
+}
+
+/// Every occurrence of a burst that the throttle spreads over `max` reaches
+/// the inner port with the port time of its own raise, not the time of its send
+/// and not the time of another occurrence's raise.
+#[test]
+fn a_throttled_burst_keeps_the_raise_stamps() {
+    let (stamped, clock, received) = Stamped::new(1_000, &[]);
+    let (mut port, timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    let mut expected = Vec::new();
+    for tag in 0..10u8 {
+        // Each occurrence is raised at its own port time.
+        let at = 1_000 + i64::from(tag) * 100;
+        clock.store(at, std::sync::atomic::Ordering::SeqCst);
+        if port.raise(NO, E, &[tag], None).is_ok() {
+            expected.push(Some(at));
+        }
+    }
+    assert!(expected.len() > 2, "at least two occurrences are queued");
+    // The port clock moves on, so a stamp read at send time would differ.
+    clock.store(400_000, std::sync::atomic::Ordering::SeqCst);
+    for step in 1..=10 {
+        timer.step(Micros(step * 50 * MS));
+    }
+    assert_eq!(*received.lock().unwrap(), expected);
+}
+
+/// A deferred send that the inner port refuses with `Busy` is queued again and
+/// retried with the stamp of its raise.
+#[test]
+fn a_busy_deferred_send_is_retried_with_its_raise_stamp() {
+    let (stamped, clock, received) = Stamped::new(1_000, &[Ok(()), Err(RaiseError::Busy)]);
+    let traces = Arc::clone(&stamped.traces);
+    let (mut port, timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()), "sent at once");
+    clock.store(2_000, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        port.raise(NO, E, &[2], Some(TRACE_QUEUED)),
+        Ok(()),
+        "queued"
+    );
+    clock.store(400_000, std::sync::atomic::Ordering::SeqCst);
+    for step in 1..=20 {
+        timer.step(Micros(step * 50 * MS));
+    }
+    assert_eq!(
+        *received.lock().unwrap(),
+        [Some(1_000), Some(2_000), Some(2_000)],
+        "the retry carries the raise stamp"
+    );
+    assert_eq!(
+        *traces.lock().unwrap(),
+        [None, Some(TRACE_QUEUED), Some(TRACE_QUEUED)],
+        "the retry carries the trace context"
+    );
+}
+
+/// An occurrence sent at once goes through `raise_at` with the port time.
+#[test]
+fn an_immediate_send_uses_raise_at() {
+    let (stamped, _clock, received) = Stamped::new(1_234, &[]);
+    let (mut port, _timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()));
+    assert_eq!(*received.lock().unwrap(), [Some(1_234)]);
+}
+
+/// An occurrence sent at once and refused with `InvalidStamp` by the inner port
+/// is returned to the caller, and no deferred error is recorded for it.
+#[test]
+fn an_immediate_send_refused_with_invalid_stamp_is_returned() {
+    let (stamped, _clock, received) = Stamped::new(0, &[Err(RaiseError::InvalidStamp)]);
+    let (mut port, _timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Err(RaiseError::InvalidStamp));
+    assert_eq!(
+        received.lock().unwrap().len(),
+        1,
+        "the inner port was asked"
+    );
+    assert_eq!(
+        port.take_error(E),
+        None,
+        "the caller got the error directly"
+    );
+}
+
+/// A deferred send that the inner port refuses with `InvalidStamp` is reported
+/// as any refused deferred send, and the occurrence is not sent again.
+#[test]
+fn a_refused_raise_at_drops_the_occurrence_and_reports_it() {
+    let (stamped, _clock, received) = Stamped::new(0, &[Ok(()), Err(RaiseError::InvalidStamp)]);
+    let (mut port, timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()), "sent at once");
+    assert_eq!(port.raise(NO, E, &[2], None), Ok(()), "queued");
+    timer.step(Micros(50 * MS));
+    assert_eq!(
+        port.take_error(E),
+        Some(DeferredError::Raise(RaiseError::InvalidStamp))
+    );
+    assert_eq!(port.report().send_failed, vec![(E, 1)]);
+    timer.step(Micros(100 * MS));
+    timer.step(Micros(500 * MS));
+    assert_eq!(received.lock().unwrap().len(), 2, "not sent again");
+}
+
+impl Clock for Probe {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
+    }
+}
+
+/// Sends as `raise`; the stamp is not checked.
+impl EventRaiseAt for Probe {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        EventSink::raise(self, iface, ord, bytes, trace)
+    }
+}
+
+impl Clock for Script {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
+    }
+}
+
+/// Sends as `raise`; the stamp is not checked.
+impl EventRaiseAt for Script {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        EventSink::raise(self, iface, ord, bytes, trace)
+    }
+}
+
+/// Trace contexts the event tests send.
+const TRACE_NOW: ridl_rt::trace::TraceContext = ridl_rt::trace::TraceContext {
+    trace_id: [1; 16],
+    span_id: [2; 8],
+    flags: 1,
+};
+const TRACE_QUEUED: ridl_rt::trace::TraceContext = ridl_rt::trace::TraceContext {
+    trace_id: [5; 16],
+    span_id: [6; 8],
+    flags: 0,
+};
+
+/// The loopback's `sink()` role handle can be wrapped, and the occurrence sent
+/// at once and the one the throttle queues each reach the source with the
+/// trace context and the stamp of its own raise.
+#[test]
+fn a_wrapped_sink_handle_carries_the_trace_and_the_stamp() {
+    let mut lb = Loopback::new(CAT);
+    let mut source = lb.source();
+    source.subscribe(NO, &[E]).unwrap();
+    let (mut port, timer) = lb.sink().timed::<T>().expect("a valid timing");
+    port.set_now(Micros(0));
+    lb.advance(Duration(1_000));
+    assert_eq!(
+        port.raise(NO, E, &[1], Some(TRACE_NOW)),
+        Ok(()),
+        "sent at once"
+    );
+    lb.advance(Duration(1_000));
+    assert_eq!(
+        port.raise(NO, E, &[2], Some(TRACE_QUEUED)),
+        Ok(()),
+        "queued"
+    );
+    let mut out = [0u8; 8];
+    let first = source
+        .next(&mut out)
+        .expect("a delivery")
+        .expect("sent at once");
+    assert_eq!(out[0], 1);
+    assert_eq!(first.envelope.stamp, Timestamp(1_000));
+    assert_eq!(first.trace, Some(TRACE_NOW));
+    assert!(
+        source.next(&mut out).expect("a delivery").is_none(),
+        "the second occurrence waits for the timer"
+    );
+    lb.advance(Duration(100_000));
+    timer.step(Micros(50 * MS));
+    let mut found = Vec::new();
+    while let Some(occurrence) = source.next(&mut out).expect("a delivery") {
+        found.push((out[0], occurrence.envelope.stamp, occurrence.trace));
+    }
+    assert_eq!(found, [(2, Timestamp(2_000), Some(TRACE_QUEUED))]);
 }

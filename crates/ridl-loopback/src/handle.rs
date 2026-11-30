@@ -28,7 +28,7 @@
 //! | [`ReaderHandle`]  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` | `Publish`, one waker for each task, per interface                                          | `Send + Sync` |
 //! | [`WriterHandle`]  | `SignalWriter`                                                                              | none                                                                                       | `Send`        |
 //! | [`SourceHandle`]  | `EventSource`                                                                               | `Event`, one waker                                                                         | `Send`        |
-//! | [`SinkHandle`]    | `EventSink`                                                                                 | none                                                                                       | `Send`        |
+//! | [`SinkHandle`]    | `Clock`, `EventSink`, `EventRaiseAt`                                                        | none                                                                                       | `Send`        |
 //! | [`CallerHandle`]  | `Clock`, `Caller`, `StreamCaller`                                                           | `Outcome` and `Stream`, kept with each call; `Slot`, one waker                             | `Send`        |
 //! | [`HandlerHandle`] | `Handler`, `StreamHandler`                                                                  | `Claim`, one waker; `ClaimStream`, kept with each claim's call; one forget waker per claim | `Send`        |
 //!
@@ -67,10 +67,10 @@ use ridl_rt::encoding::{Encoding, FlatBuffers};
 use ridl_rt::error::{CallError, Contract};
 use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimForget, ClaimId, Clock, CoherentSignals, Correlation,
-    Encoded, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError, RaiseError,
-    RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError, SettleError,
-    SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable,
-    Watermark, WriteError,
+    Encoded, EventRaiseAt, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError,
+    RaiseError, RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError,
+    SettleError, SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler,
+    SubscribeError, Wakeable, Watermark, WriteError,
 };
 use ridl_rt::sample::Timestamp;
 use ridl_rt::trace::TraceContext;
@@ -438,8 +438,36 @@ impl<E: Encoding> EventSink for SinkHandle<E> {
                 *counter += 1;
                 *counter
             };
-            store.raise(iface, ord, bytes, seq, trace, wake)
+            let now = store.now();
+            store.raise(iface, ord, bytes, seq, trace, now, wake)
         })
+    }
+}
+
+impl<E: Encoding> EventRaiseAt for SinkHandle<E> {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+        stamp: Timestamp,
+    ) -> Result<(), RaiseError> {
+        let seqs = &mut self.seqs;
+        locked(&self.shared, |store, wake| {
+            let seq = || {
+                let counter = seqs.entry((iface, ord)).or_insert(0);
+                *counter += 1;
+                *counter
+            };
+            store.raise(iface, ord, bytes, seq, trace, stamp, wake)
+        })
+    }
+}
+
+impl<E: Encoding> Clock for SinkHandle<E> {
+    fn now(&self) -> Timestamp {
+        lock(&self.shared).now()
     }
 }
 

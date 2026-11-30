@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use ridl_rt::contract::Ordinal;
 use ridl_rt::error::Contract;
 use ridl_rt::port::{RaiseError, WriteError};
+use ridl_rt::sample::Timestamp;
 use ridl_rt::trace::TraceContext;
 
 use crate::options::TimingOptions;
@@ -45,7 +46,8 @@ pub(crate) enum Send {
     Set(Ordinal, Vec<u8>),
     Invalidate(Ordinal),
     Touch(Ordinal),
-    Raise(Ordinal, Vec<u8>, Option<TraceContext>),
+    /// An event occurrence and the port time of its raise.
+    Raise(Ordinal, Vec<u8>, Option<TraceContext>, Timestamp),
 }
 
 /// The failure of an inner send that no caller received: the first one of a
@@ -212,13 +214,14 @@ impl Core {
         ordinal: Ordinal,
         bytes: &[u8],
         trace: Option<TraceContext>,
+        stamp: Timestamp,
         now: Micros,
     ) -> Result<Admit, RaiseError> {
         let Some((_, Slot::Event(state))) = self.members.iter_mut().find(|(o, _)| *o == ordinal)
         else {
             return Err(RaiseError::Contract(Contract::UnknownInteraction));
         };
-        let result = state.raise(bytes, trace, now);
+        let result = state.raise(bytes, trace, stamp, now);
         if result.is_err() {
             bump(&mut self.report.refused, ordinal, 1);
         }

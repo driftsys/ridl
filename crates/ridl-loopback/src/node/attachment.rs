@@ -149,6 +149,22 @@ impl EventSink for Attachment {
     }
 }
 
+impl EventRaiseAt for Attachment {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+        stamp: Timestamp,
+    ) -> Result<(), RaiseError> {
+        if self.listener {
+            return Err(RaiseError::NotOwner);
+        }
+        self.ports.raise_at(iface, ord, bytes, trace, stamp)
+    }
+}
+
 impl Caller for Attachment {
     fn command(
         &mut self,

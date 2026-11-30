@@ -70,7 +70,7 @@
 //! | Read a signal                    | `Client::<name>`             | [`port::SignalReader`], returning [`sample::Sample`] |
 //! | Publish a signal                 | `Publisher::<name>`, `commit` | [`port::SignalWriter`]                        |
 //! | Receive an event                 | `Client::subscribe_<name>`, `Client::next_event` | [`port::EventSource`]     |
-//! | Raise an event                   | `Publisher::<name>`          | [`port::EventSink`]                           |
+//! | Raise an event                   | `Publisher::<name>`          | [`port::EventSink`]; [`port::EventRaiseAt`] for a raise with a given stamp |
 //! | Call a command or a query        | `Client::<name>`, returning the call's future | [`port::Caller`]             |
 //! | Serve a command or a query       | `Provider`, driven by the generated `serve` | [`port::Handler`]              |
 //! | Read a provisioned constant      | nothing yet — call the port  | [`port::FixedReader`]                         |

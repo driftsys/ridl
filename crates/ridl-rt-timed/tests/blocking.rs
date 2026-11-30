@@ -12,9 +12,10 @@ use ridl_rt::contract::{
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::port::{
-    Attached, Encoded, EventSink, RaiseError, SignalReader, SignalWriter, WriteError,
+    Attached, Clock, Encoded, EventRaiseAt, EventSink, EventSource, RaiseError, SignalReader,
+    SignalWriter, WriteError,
 };
-use ridl_rt::sample::{Duration, Provenance};
+use ridl_rt::sample::{Duration, Provenance, Timestamp};
 use ridl_rt_timed::{TimedExt, TimedPairExt, TimingOptions};
 
 const CAT: CatalogRef = CatalogRef {
@@ -317,4 +318,82 @@ fn run_blocking_without_a_runtime_sends_the_held_value() {
     );
     drop(port);
     thread.join().expect("the timer does not panic");
+}
+
+impl Clock for Double {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
+    }
+}
+
+/// Sends as `raise`; the stamp is not checked.
+impl EventRaiseAt for Double {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        EventSink::raise(self, iface, ord, bytes, trace)
+    }
+}
+
+/// `event q @[500ms..5s]`
+const Q: Ordinal = Ordinal(3);
+
+struct Lifetime;
+
+impl Interface for Lifetime {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Lifetime";
+    const MEMBERS: &'static [Member] = &[member(Q, Kind::Event, 500_000, Some(5_000_000))];
+}
+
+/// An occurrence that the throttle holds while the runtime clock passes its
+/// raise time plus `max` arrives with its own raise time as its stamp, not the
+/// time of its send. The test checks the stamp only. It exercises no consumer
+/// discard: the loopback does not apply the lifetime of ridl §5.2.
+#[test]
+fn a_queued_occurrence_arrives_with_its_raise_time_past_max() {
+    let mut lb = Loopback::new(CAT);
+    let mut source = lb.source();
+    source.subscribe(NO, &[Q]).unwrap();
+    let (mut port, timer) = lb
+        .attach()
+        .timed::<Lifetime>()
+        .expect("a valid timing")
+        .spawn_thread();
+    // Each occurrence is raised at its own non-zero port time.
+    lb.advance(Duration(1_000_000));
+    assert_eq!(port.raise(NO, Q, &[1], None), Ok(()), "sent at once");
+    lb.advance(Duration(1_000));
+    assert_eq!(port.raise(NO, Q, &[2], None), Ok(()), "queued for 500 ms");
+    // The runtime clock passes the second occurrence's raise time plus `max`
+    // before the throttle releases it.
+    lb.advance(Duration(6_000_000));
+    let mut out = [0u8; 8];
+    let mut stamps = Vec::new();
+    wait_until("second occurrence", || {
+        while let Some(occurrence) = source.next(&mut out).expect("a delivery") {
+            stamps.push((out[0], occurrence.envelope.stamp.0));
+        }
+        stamps.len() == 2
+    });
+    assert_eq!(
+        stamps,
+        [(1, 1_000_000), (2, 1_001_000)],
+        "each carries its own raise time"
+    );
+    let max = 5_000_000;
+    let (_, stamp) = stamps[1];
+    assert!(
+        stamp + max < lb.now().0,
+        "the consumer lifetime has passed at delivery"
+    );
+    drop(port);
+    timer.join().expect("the timer returns");
 }

@@ -144,6 +144,14 @@ struct Watched {
 /// occurrences before its samples in the same way. A signal with no
 /// publication yields nothing.
 ///
+/// The consumer yields every occurrence of the port and does not discard one by
+/// its lifetime (ridl §5.2); neither does the loopback runtime, while the
+/// provided session of the WebSocket server does discard one. The
+/// stamp of an occurrence from the timed producer of this crate is the time
+/// when the program raised it, read from the runtime's `Clock`. An occurrence
+/// that a remote provider sent over the WebSocket server is stamped when the
+/// frame arrives (driftsys/ridl#1504).
+///
 /// The consumer registers two wakers with the port. Its `Drop` cancels the
 /// publish waker with `SignalWake::cancel_publish_wake`. It cannot cancel the
 /// waker of the caller that `Wakeable::wake_on(Interest::Event(..))` stores,

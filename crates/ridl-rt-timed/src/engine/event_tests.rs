@@ -42,7 +42,7 @@ fn core_50_500() -> Core {
 }
 
 fn raise(core: &mut Core, at_ms: u64, tag: u8) -> Result<Admit, RaiseError> {
-    core.on_raise(A, &[tag], None, ms(at_ms))
+    core.on_raise(A, &[tag], None, Timestamp(0), ms(at_ms))
 }
 
 fn due(core: &mut Core, at_ms: u64) -> Vec<Send> {
@@ -50,7 +50,7 @@ fn due(core: &mut Core, at_ms: u64) -> Vec<Send> {
 }
 
 fn sent(tag: u8) -> Send {
-    Send::Raise(A, vec![tag], None)
+    Send::Raise(A, vec![tag], None, Timestamp(0))
 }
 
 fn count(counts: &[(Ordinal, usize)]) -> usize {
@@ -89,7 +89,10 @@ fn raise_never_overtakes_queue() {
     assert_eq!(raise(&mut core, 10, 1), Ok(Admit::Queued));
     // The window ended at 50 ms, the timer has not run yet.
     let now = Micros(50_500);
-    assert_eq!(core.on_raise(A, &[2], None, now), Ok(Admit::Queued));
+    assert_eq!(
+        core.on_raise(A, &[2], None, Timestamp(0), now),
+        Ok(Admit::Queued)
+    );
     assert_eq!(due(&mut core, 50), [sent(1)]);
 }
 
@@ -189,10 +192,13 @@ fn trace_context_kept() {
     };
     assert_eq!(raise(&mut core, 0, 0), Ok(Admit::SendNow));
     assert_eq!(
-        core.on_raise(A, &[1], Some(trace), ms(1)),
+        core.on_raise(A, &[1], Some(trace), Timestamp(0), ms(1)),
         Ok(Admit::Queued)
     );
-    assert_eq!(due(&mut core, 50), [Send::Raise(A, vec![1], Some(trace))]);
+    assert_eq!(
+        due(&mut core, 50),
+        [Send::Raise(A, vec![1], Some(trace), Timestamp(0))]
+    );
 }
 
 #[test]
@@ -419,7 +425,7 @@ fn failed_send_opens_no_window_and_first_error_is_kept() {
 fn raise_on_a_member_that_is_not_an_event_is_refused() {
     let mut core = core_50_500();
     assert_eq!(
-        core.on_raise(Ordinal(9), &[1], None, ms(0)),
+        core.on_raise(Ordinal(9), &[1], None, Timestamp(0), ms(0)),
         Err(RaiseError::Contract(Contract::UnknownInteraction))
     );
 }

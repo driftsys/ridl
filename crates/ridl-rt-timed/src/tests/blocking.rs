@@ -10,9 +10,10 @@ use ridl_rt::contract::{
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::port::{
-    Attached, Encoded, EventSink, RaiseError, SignalReader, SignalWriter, WriteError,
+    Attached, Clock, Encoded, EventRaiseAt, EventSink, RaiseError, SignalReader, SignalWriter,
+    WriteError,
 };
-use ridl_rt::sample::{Duration, Provenance};
+use ridl_rt::sample::{Duration, Provenance, Timestamp};
 
 const CAT: CatalogRef = CatalogRef {
     name: "blocking-test",
@@ -204,5 +205,25 @@ fn spawn_thread_marks_the_timer_started_before_the_thread_runs() {
         assert_eq!(port.set(NO, A, &[2]), Ok(()), "not detached");
         drop(port);
         thread.join().expect("the timer does not panic");
+    }
+}
+
+impl Clock for Gone {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
+    }
+}
+
+/// Sends as `raise`; the stamp is not checked.
+impl EventRaiseAt for Gone {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        EventSink::raise(self, iface, ord, bytes, trace)
     }
 }
