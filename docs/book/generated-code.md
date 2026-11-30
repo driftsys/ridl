@@ -240,17 +240,23 @@ thread:
 
 `join` on the handle returns after the program drops the face and every clone of
 the wrapper. The program then writes one temperature through the face and reads
-it back through a client:
+it back through a client. `wait_for` is a function of the program that reads the
+signal until it holds the expected value or `WAIT`, a `Duration` of 10 s that
+the program declares, has passed; `client` is a `Client` that the program binds
+with `Panel::require` over the same source:
 
 ```rust,noplayground
 {{#include ../../examples/cabin/timed/src/main.rs:timed-send}}
 ```
 
-The `temperature` signal of `cabin.ridl` has a strict period of 10 ms, and the
-program writes a second value inside that period, which only the timer thread
-sends. The program shows that the timer thread delivers the second value; it
-does not measure the hold, which the tests of `ridl-rt-timed` pin with a stepped
-clock. A watchdog thread ends the program with a non-zero status after 60 s.
+The `temperature` signal of `cabin.ridl` has a strict period of 10 ms. A strict
+signal sends its first write at once and stores every later write; only the
+timer sends the stored value, at a tick of the period. So the second value that
+the program writes arrives through the timer thread, and the program checks that
+it does not arrive before one period, read from the descriptor of the interface,
+has passed since the first write. The program does not check the instant of the
+send, which the tests of `ridl-rt-timed` pin with a stepped clock. A watchdog
+thread ends the program with a non-zero status after 60 s.
 
 The port of the source must implement `Attached` and `Encoded`. A generated
 `Publisher` of an interface that has an event also needs the wrapper to be an

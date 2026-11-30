@@ -5,13 +5,13 @@
 //! `ridl-rt-timed` wraps, so the timing that `cabin.ridl` declares for the
 //! `temperature` signal (`@10ms`, a strict period) applies to what the
 //! publisher writes. A timer sends what the wrapper holds. This program runs
-//! the timer on a thread of its own, sends one temperature through the face,
-//! reads it back through a `Panel::require` client over the same loopback, and
-//! ends the timer by dropping every clone of the wrapper and joining its
+//! the timer on a thread of its own, sends two temperatures through the face,
+//! reads them back through a `Panel::require` client over the same loopback,
+//! and ends the timer by dropping every clone of the wrapper and joining its
 //! thread. A watchdog thread ends the program with a non-zero status after 60 s.
 //!
 //! `just demo` runs it and matches the line that it prints, which carries the
-//! value that travelled. The program exits non-zero when the value does not
+//! value that travelled. The program exits non-zero when a value does not
 //! arrive or is not the one that was sent.
 
 use std::thread::sleep;
@@ -69,6 +69,20 @@ fn wait_for(client: &Client<Loopback>, expected: i64, limit: Duration) -> Option
     }
 }
 
+/// The period of the `temperature` signal, read from the descriptor of the
+/// generated interface, where `cabin.ridl` declares it as `@10ms`.
+fn temperature_period() -> Duration {
+    let timing = <api::Cabin as Interface>::MEMBERS
+        .iter()
+        .find(|member| member.name == "temperature")
+        .and_then(|member| member.timing)
+        .expect("temperature declares a timing");
+    timing
+        .max
+        .and_then(|period| period.to_core())
+        .expect("a strict period is positive")
+}
+
 fn main() {
     // A program that does not end by itself fails here: the watchdog is a
     // detached thread that ends the process with a non-zero status, so a timer
@@ -96,6 +110,7 @@ fn main() {
 
     // ANCHOR: timed-send
     let value = 47;
+    let before_first = Instant::now();
     publisher
         .temperature(api::Temperature::new(value).expect("47 is inside Temperature's range"))
         .expect("stage temperature");
@@ -109,11 +124,13 @@ fn main() {
     println!("timed bind round trip: {value}");
     // ANCHOR_END: timed-send
 
-    // The second value is written inside the strict period of 10 ms, so the
-    // timing holds it back and only the timer thread sends it. Its arrival
-    // shows that the timer of the bind runs and delivers. This program does
-    // not measure the hold: it runs on real time, and the unit tests of
-    // `ridl-rt-timed` pin the hold with a stepped clock.
+    // A strict signal sends its first write at once and stores every later
+    // write; only the timer sends the stored value, at a tick of the period
+    // that is anchored at the first send. So the second value arrives only
+    // through the timer thread, and not before one period has passed since the
+    // first write. The program checks both. It does not check the instant of
+    // the send: it runs on real time, and the unit tests of `ridl-rt-timed` pin
+    // that with a stepped clock.
     let second = -12;
     publisher
         .temperature(api::Temperature::new(second).expect("-12 is inside Temperature's range"))
@@ -124,6 +141,12 @@ fn main() {
         seen,
         Some(second),
         "the timer thread delivers the second value"
+    );
+    // A stall of this thread can only lengthen the elapsed time, so a correct
+    // run cannot fail this check.
+    assert!(
+        before_first.elapsed() >= temperature_period(),
+        "the second value arrived before one period passed"
     );
 
     // Ends the timer: every clone of the wrapper is dropped, then the thread

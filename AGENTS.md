@@ -273,8 +273,10 @@ member; rsdl is the apex.
                          `examples/cabin/timed`, binds a `Publisher` through
                          `Climate::timed_publisher` of `ridl-rt-timed` over the
                          same kind of source, runs the timer on a thread of its
-                         own, sends one temperature through the face, reads it
-                         back through a client, joins the timer thread
+                         own, sends two temperatures through the face,
+                         reads them back through a client, checks that the
+                         second does not arrive before one period, joins the
+                         timer thread
                          (a watchdog ends the program after 60 s) and
                          fails unless it reports `timed bind round trip: 47`;
                          the corpus crate is also linted with clippy,

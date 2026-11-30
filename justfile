@@ -898,7 +898,9 @@ _cabin-generate:
 # through the blocking client, one value through the podbuf codec, and one
 # value through a face bound with the component markers — and
 # exits non-zero if any of them does not hold, so a green run is the demo
-# working rather than merely compiling.
+# working rather than merely compiling. A second program,
+# `examples/cabin/timed`, then prints `timed bind round trip: 47` after it sends
+# two temperatures through a face bound over a timed port.
 #
 # `examples/cabin` is its own cargo workspace, outside this repository's. Its
 # `generated/`, `generated-corpus/` and `generated-shapes/` members are written
@@ -908,8 +910,8 @@ _cabin-generate:
 #
 # The format and lint checks are here rather than in `fmt-check` and `lint`,
 # which run `--all` over this repository's workspace and so cannot see a crate
-# outside it. The consumer and the timed bind program are linted with `--no-deps`, whose absence would lint
-# a path dependency built from source.
+# outside it. The consumer and the timed bind program are linted with
+# `--no-deps`, whose absence would lint a path dependency built from source.
 #
 # Every generated crate is checked with `cargo fmt --check`. The emitted
 # `lib.rs` puts `#[rustfmt::skip]` on every module loaded from a generated
