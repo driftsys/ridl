@@ -15,19 +15,19 @@ use ridl_ir::codegen::{ComponentInterfaces, UsedInterface, component_interfaces,
 use ridl_ir::v2;
 
 use crate::instances::{MODULE, Marker, constants_tree, items_of};
-use crate::{Ctx, GenerateError, Generated, WireEncoding, descriptors, ident, render, type_path};
+use crate::{
+    Ctx, GenerateError, Generated, WireEncoding, built_interfaces, descriptors, ident, render,
+    type_path,
+};
 
 /// What the attach part of the `instances` module needs.
 pub struct AttachInputs<'a> {
-    /// Every package of the crate, to resolve an interface's Rust type. These
-    /// are the packages the per-package files are generated over.
-    pub packages: &'a [&'a v2::Package],
+    /// The interfaces that have a generated Rust type, over the packages the
+    /// per-package files are generated over and the encodings the crate's Rust
+    /// backend emits a codec for.
+    pub typed: &'a TypedInterfaces,
     /// The descriptor bytes of each catalog, by catalog name.
     pub catalogs: &'a BTreeMap<String, Vec<u8>>,
-    /// The encodings the crate's Rust backend emits a codec for. An interface
-    /// has a generated type only when the list names an encoding, because the
-    /// descriptors are emitted beside the codec.
-    pub encodings: &'a [WireEncoding],
 }
 
 /// A component that got no marker type, and the interface that caused it.
@@ -54,25 +54,19 @@ pub struct InstancesModule {
 /// The components of `system` that get no marker type, with the interface that
 /// causes it, in system order.
 ///
-/// A component is listed when `encodings` is not empty and the component uses
-/// an interface that has no generated Rust type. When the encodings skip every
-/// interface, every component that uses one is listed. The result depends on the system, the packages and the encodings
-/// only, so a caller can compute it before it has any catalog bytes.
-/// [`generate_instances_module_with`] skips exactly these components.
-pub fn unattachable_components(
-    system: &v2::System,
-    packages: &[&v2::Package],
-    encodings: &[WireEncoding],
-) -> Vec<Unattachable> {
-    unattachable_in(system, &mut TypedPaths::new(packages, encodings))
-}
-
-fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unattachable> {
+/// A component is listed when `typed` was built with a non-empty encoding list
+/// and the component uses an interface that has no generated Rust type. When
+/// the encodings skip every interface, every component that uses one is
+/// listed. The result depends on the system and on `typed` only, so a caller
+/// can compute it before it has any catalog bytes.
+/// [`generate_instances_module_with`] skips exactly these components when it is
+/// given the same `typed`.
+pub fn unattachable_components(system: &v2::System, typed: &TypedInterfaces) -> Vec<Unattachable> {
     // With no encoding the crate has no descriptor, so no interface has a
     // generated type and nothing is reported: a component is reported when
-    // `encodings` names an encoding and the component uses an interface that
+    // the encodings name an encoding and the component uses an interface that
     // has none.
-    if paths.encodings.is_empty() {
+    if !typed.emits_descriptors {
         return Vec::new();
     }
     component_interfaces(system)
@@ -81,7 +75,7 @@ fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unatt
             let interface = set
                 .interfaces
                 .iter()
-                .find(|used| paths.path_of(&used.key).is_none())?;
+                .find(|used| typed.path_of(&used.key).is_none())?;
             Some(Unattachable {
                 component: set.component.clone(),
                 interface: interface.key.name.clone(),
@@ -122,19 +116,19 @@ pub fn generate_instances_module_with(
     attach: &AttachInputs<'_>,
 ) -> Result<InstancesModule, GenerateError> {
     let mut root = constants_tree(system)?;
-    let mut paths = TypedPaths::new(attach.packages, attach.encodings);
-    let unattachable = unattachable_in(system, &mut paths);
+    let typed = attach.typed;
+    let unattachable = unattachable_components(system, typed);
     let mut catalogs: BTreeMap<String, String> = BTreeMap::new();
     for set in component_interfaces(system) {
         if set.interfaces.is_empty()
-            || attach.encodings.is_empty()
+            || !typed.emits_descriptors
             || unattachable
                 .iter()
                 .any(|entry| entry.component == set.component)
         {
             continue;
         }
-        let items = marker_items(&set, &mut paths, attach, &mut catalogs)?;
+        let items = marker_items(&set, typed, attach, &mut catalogs)?;
         let qualified = &set.component;
         let name = ridl_ir::name::pascal_case(qualified.rsplit('.').next().unwrap_or(qualified));
         let mut node = &mut root;
@@ -194,7 +188,7 @@ pub fn generate_instances_module_with(
 /// catalog it embeds in `catalogs`.
 fn marker_items(
     set: &ComponentInterfaces,
-    paths: &mut TypedPaths<'_>,
+    typed: &TypedInterfaces,
     attach: &AttachInputs<'_>,
     catalogs: &mut BTreeMap<String, String>,
 ) -> Result<TokenStream, GenerateError> {
@@ -253,9 +247,9 @@ fn marker_items(
             }
         }
         let constant = format_ident!("{constant}");
-        let first = paths.path_of(&group[0].key);
+        let first = typed.path_of(&group[0].key);
         for used in &group {
-            let path = paths.path_of(&used.key);
+            let path = typed.path_of(&used.key);
             if used.required {
                 roles.push(quote! {
                     impl ::ridl_rt::attach::Requires<#path> for #name {}
@@ -268,7 +262,7 @@ fn marker_items(
             }
         }
         let entries = group.iter().map(|used| {
-            let path = paths.path_of(&used.key);
+            let path = typed.path_of(&used.key);
             let role = if used.provided {
                 format_ident!("Provided")
             } else {
@@ -312,23 +306,54 @@ fn catalog_constant(catalog: &str) -> String {
     format!("__CATALOG_{name}")
 }
 
-/// The Rust path of the generated type of each interface, resolved against the
-/// packages of the crate and cached by package.
-struct TypedPaths<'a> {
-    packages: &'a [&'a v2::Package],
-    encodings: &'a [WireEncoding],
-    /// Per package name, the path of each interface shape that the pipeline
-    /// gives a descriptor, by the name the shape has in the package: the
-    /// declared name of an interface, the global name of an inline service.
-    cache: BTreeMap<String, BTreeMap<String, TokenStream>>,
+/// The interfaces of a crate that have a generated Rust type, with the path of
+/// each type.
+///
+/// An interface has a generated type when the backend emits its descriptors:
+/// the pipeline gives an interface a type only when the encoding list names an
+/// encoding, and skips an interface whose descriptors the emitter refuses. The
+/// value is built once from the packages and the encodings of a build and
+/// shared by [`unattachable_components`] and [`generate_instances_module_with`].
+#[derive(Debug, Clone)]
+pub struct TypedInterfaces {
+    /// Whether the encoding list was not empty, which is the only case where
+    /// the crate has descriptors at all.
+    emits_descriptors: bool,
+    /// The path of the type of each interface shape, by the catalog, the inline
+    /// flag and the name the shape has in its catalog. A shape that the
+    /// pipeline gives no descriptor holds `None`. The first package that holds
+    /// a shape of a key decides, as the package order of the build does.
+    paths: BTreeMap<(String, bool, String), Option<TokenStream>>,
 }
 
-impl<'a> TypedPaths<'a> {
-    fn new(packages: &'a [&'a v2::Package], encodings: &'a [WireEncoding]) -> Self {
+impl TypedInterfaces {
+    /// The typed interfaces of `packages`, every package of the crate (the
+    /// packages the per-package files are generated over), for the encodings
+    /// the crate's Rust backend emits a codec for. An interface has a generated
+    /// type only when the list names an encoding, because the descriptors are
+    /// emitted beside the codec.
+    ///
+    /// Builds the descriptors of every interface of every package, as the
+    /// pipeline does when it writes the package files.
+    pub fn new(packages: &[&v2::Package], encodings: &[WireEncoding]) -> Self {
+        let mut paths = BTreeMap::new();
+        if !encodings.is_empty() {
+            for package in packages {
+                let typed = typed_interfaces(package, packages, encodings);
+                for shape in package.shapes() {
+                    paths
+                        .entry((
+                            v2::unit_of(package).to_string(),
+                            shape.is_inline(),
+                            package.catalog_name(&shape),
+                        ))
+                        .or_insert_with(|| typed.get(shape.name).cloned());
+                }
+            }
+        }
         Self {
-            packages,
-            encodings,
-            cache: BTreeMap::new(),
+            emits_descriptors: !encodings.is_empty(),
+            paths,
         }
     }
 
@@ -336,25 +361,19 @@ impl<'a> TypedPaths<'a> {
     /// for `key`, or `None` when the pipeline emits none: an interface or an
     /// inline service whose descriptors the pipeline skipped, and every
     /// interface of a build with no encoding.
-    fn path_of(&mut self, key: &v1::InterfaceKey) -> Option<TokenStream> {
-        let (packages, encodings) = (self.packages, self.encodings);
-        let (package, shape) = v2::members_of_unit(&key.catalog, packages)
-            .flat_map(|package| package.shapes().map(move |shape| (package, shape)))
-            .find(|(package, shape)| {
-                shape.is_inline() == key.inline && package.catalog_name(shape) == key.name
-            })?;
-        let typed = self
-            .cache
-            .entry(package.name.clone())
-            .or_insert_with(|| typed_interfaces(package, packages, encodings));
-        typed.get(shape.name).cloned()
+    fn path_of(&self, key: &v1::InterfaceKey) -> Option<TokenStream> {
+        self.paths
+            .get(&(key.catalog.clone(), key.inline, key.name.clone()))?
+            .clone()
     }
 }
 
 /// The path of each interface shape of `package` that the pipeline emits a
 /// descriptor for, by the name the shape has in the package (see
-/// [`TypedPaths`]). The descriptors are built as
-/// `generate_pipeline` builds them, so an interface it skips is absent.
+/// [`TypedInterfaces`]). It reads the descriptors through
+/// [`built_interfaces`], the function the pipeline builds them with, so an
+/// interface the pipeline skips is absent. A model whose catalog hash is
+/// malformed has no typed interface, where the pipeline refuses it.
 ///
 /// The skip decision depends only on the encodings: the descriptor builder
 /// reads the model and the encoding list of the context, and the `wasm` and
@@ -365,16 +384,16 @@ fn typed_interfaces(
     encodings: &[WireEncoding],
 ) -> BTreeMap<String, TokenStream> {
     let mut typed = BTreeMap::new();
-    if encodings.is_empty() {
-        return typed;
-    }
     let model = ridl_ir::codegen::lower(package, packages);
     let mut ctx = Ctx::over(&model);
     ctx.encodings = encodings.to_vec();
-    if descriptors::catalog_hash(&ctx).is_err() {
+    let Ok(built) = built_interfaces(&ctx) else {
         return typed;
-    }
-    for interface in &model.interfaces {
+    };
+    for (_, interface, produced) in built {
+        if produced.is_err() {
+            continue;
+        }
         let Ok(shape) = descriptors::shape_name(&model, interface) else {
             continue;
         };
@@ -383,12 +402,10 @@ fn typed_interfaces(
             Some(v1::interface::Identity::Service(global)) => global.dotted.as_str(),
             _ => name,
         };
-        if descriptors::one_interface_items(&ctx, interface).is_ok() {
-            typed.insert(
-                key.to_string(),
-                type_path(&format!("{}.{name}", package.name)),
-            );
-        }
+        typed.insert(
+            key.to_string(),
+            type_path(&format!("{}.{name}", package.name)),
+        );
     }
     typed
 }
@@ -504,9 +521,8 @@ mod tests {
         generate_instances_module_with(
             system,
             &AttachInputs {
-                packages: &packages,
+                typed: &TypedInterfaces::new(&packages, FLATBUFFERS),
                 catalogs,
-                encodings: FLATBUFFERS,
             },
         )
     }
@@ -765,7 +781,7 @@ type Level : integer [0..100]
         inline.unit = "u".to_string();
         declared.unit = "u".to_string();
         for packages in [[&inline, &declared], [&declared, &inline]] {
-            let mut paths = TypedPaths::new(&packages, FLATBUFFERS);
+            let paths = TypedInterfaces::new(&packages, FLATBUFFERS);
             let key = |inline: bool| v1::InterfaceKey {
                 catalog: "u".to_string(),
                 number: 1,
@@ -825,14 +841,15 @@ type Level : integer [0..100]
         ]);
         let package = attach_package();
         let packages = [&package];
-        let listed = unattachable_components(&system, &packages, FLATBUFFERS);
+        let listed =
+            unattachable_components(&system, &TypedInterfaces::new(&packages, FLATBUFFERS));
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].component, "veh.cabin.Panel");
         assert_eq!(
             listed,
             attached(&system, &cabin_catalogs()).unwrap().unattachable
         );
-        assert!(unattachable_components(&system, &packages, &[]).is_empty());
+        assert!(unattachable_components(&system, &TypedInterfaces::new(&packages, &[])).is_empty());
     }
 
     #[test]
@@ -848,9 +865,8 @@ type Level : integer [0..100]
         let module = generate_instances_module_with(
             &system,
             &AttachInputs {
-                packages: &packages,
+                typed: &TypedInterfaces::new(&packages, &[]),
                 catalogs: &cabin_catalogs(),
-                encodings: &[],
             },
         )
         .unwrap();
@@ -989,9 +1005,8 @@ type Level : integer [0..100]
         generate_instances_module_with(
             &two_catalog_system(),
             &AttachInputs {
-                packages: &packages,
+                typed: &TypedInterfaces::new(&packages, FLATBUFFERS),
                 catalogs,
-                encodings: FLATBUFFERS,
             },
         )
     }
@@ -1062,9 +1077,8 @@ type Level : integer [0..100]
         let error = generate_instances_module_with(
             &system,
             &AttachInputs {
-                packages: &packages,
+                typed: &TypedInterfaces::new(&packages, FLATBUFFERS),
                 catalogs: &catalogs,
-                encodings: FLATBUFFERS,
             },
         )
         .err()

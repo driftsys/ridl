@@ -121,11 +121,8 @@ const ALLOWED: &[Allowed] = &[
     Allowed {
         path: "crates/ridl-backend-rust/src/attach.rs",
         lines: 4,
-        why: "three reads are of `ComponentInterfaces::interfaces`, the \
-              interfaces a component uses, not of `Package::interfaces`; the \
-              fourth is of `ridl_ir::codegen::v1::Model::interfaces`, which is \
-              lowered from `Package::shapes()` and holds an inline shape \
-              beside a declared one",
+        why: "the reads are of `ComponentInterfaces::interfaces`, the \
+              interfaces a component uses, not of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-ir/src/codegen/uses.rs",

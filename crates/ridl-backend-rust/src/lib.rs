@@ -48,7 +48,7 @@ mod transcode;
 mod wasm;
 
 pub use attach::{
-    AttachInputs, InstancesModule, Unattachable, generate_instances_module_with,
+    AttachInputs, InstancesModule, TypedInterfaces, Unattachable, generate_instances_module_with,
     unattachable_components,
 };
 pub use codec_podbuf::HeadLayout as PodbufHeadLayout;
@@ -255,23 +255,12 @@ pub(crate) fn generate_pipeline_over(
         return render(package_items(&ctx, &[], encodings, transcode)?);
     }
     ctx.encodings = encodings.to_vec();
-    // A malformed catalog hash refuses the whole model here; inside the
-    // per-interface walk below it would only skip each interface.
-    descriptors::catalog_hash(&ctx)?;
     // Each interface's descriptors are built before the package's own items,
     // so that the claim table, which runs before the codec, knows which
     // interfaces are emitted and which are skipped: a skipped one claims
     // nothing (the `docs/technotes/rust-backend-name-collisions.md`,
     // decision 13).
-    let built: Vec<_> = model
-        .interfaces
-        .iter()
-        .enumerate()
-        .map(|(index, interface)| {
-            let produced = descriptors::one_interface_items(&ctx, interface);
-            (index, interface, produced)
-        })
-        .collect();
+    let built = built_interfaces(&ctx)?;
     // The face is built once every skipped interface is known, so that a doc
     // link resolves to a face module only when this output holds it. The
     // face refuses nothing the descriptors accept (both read the parameter
@@ -305,6 +294,39 @@ pub(crate) fn generate_pipeline_over(
     let mut items = package_items(&ctx, &faced, encodings, transcode)?;
     items.extend(interface_items);
     render(items)
+}
+
+/// One interface of a model with the result of building its descriptors, by its
+/// position in `model.interfaces`.
+pub(crate) type BuiltInterface<'m> = (
+    usize,
+    &'m v1::Interface,
+    Result<Vec<TokenStream>, GenerateError>,
+);
+
+/// The descriptors of every interface of the model of `ctx`, in model order.
+/// An interface whose descriptors the emitter refuses carries that error: it
+/// is the one that gets no generated type. `ctx.encodings` must hold the
+/// encodings of the build, and the caller decides what an empty list means,
+/// because the list is not read here.
+///
+/// A malformed catalog hash refuses the whole model; inside the per-interface
+/// walk it would only skip each interface. The pipeline returns that error and
+/// the attach tables treat it as no typed interface.
+pub(crate) fn built_interfaces<'m>(
+    ctx: &Ctx<'m>,
+) -> Result<Vec<BuiltInterface<'m>>, GenerateError> {
+    descriptors::catalog_hash(ctx)?;
+    Ok(ctx
+        .model
+        .interfaces
+        .iter()
+        .enumerate()
+        .map(|(index, interface)| {
+            let produced = descriptors::one_interface_items(ctx, interface);
+            (index, interface, produced)
+        })
+        .collect())
 }
 
 /// Whether `encodings` asks for the descriptors and the face beside the
