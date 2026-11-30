@@ -119,7 +119,7 @@ const ALLOWED: &[Allowed] = &[
               the reason the descriptor layer's is",
     },
     Allowed {
-        path: "crates/ridl-backend-rust/src/instances.rs",
+        path: "crates/ridl-backend-rust/src/attach.rs",
         lines: 4,
         why: "three reads are of `ComponentInterfaces::interfaces`, the \
               interfaces a component uses, not of `Package::interfaces`; the \
