@@ -860,9 +860,10 @@ comparison on receive would never refuse anything.
 
 ## What it cannot report
 
-The loopback holds no catalog descriptor. driftsys/ridl#381 writes the
-descriptor file; giving the loopback one is not yet assigned to a story. So
-there is no table of members, only the timings `register` records (or, on a
+A `Loopback` holds no catalog descriptor. driftsys/ridl#381 writes the
+descriptor file; giving a `Loopback` one is not yet assigned to a story. A
+`Node` store reads the timings of its embedded catalog, and nothing else of it.
+So there is no table of members, only the timings `register` records (or, on a
 `Node`, the timings of its embedded catalogs), and therefore:
 
 - **no unknown ordinal.** Nothing here can tell an ordinal that names no member
@@ -886,12 +887,13 @@ there is no table of members, only the timings `register` records (or, on a
   bound (`max`, or twice the period under a strict period). Every other sample
   reads `Freshness::Unbounded`: a member of an interface that was not
   registered, a member whose timing declares no `max`, a member whose `min_us`
-  or `max_us` in a descriptor is not a non-negative integer number of
-  microseconds, and a signal nothing has published yet. Every claim reads
-  `remaining: None`, because it is measured against a member's timing
-  annotation. `Node::from_descriptor` records the timings of each catalog that
-  an instance on the selected machine offers or maps, so a `Node` store needs no
-  registration.
+  or `max_us` in a descriptor is negative, is not a number, is not finite, or
+  does not fit the clock type (a fractional value is rounded to the nearest
+  microsecond, halves away from zero, as `ridl build` rounds it), and a signal
+  nothing has published yet. Every claim reads `remaining: None`, because it is
+  measured against a member's timing annotation. `Node::from_descriptor` records
+  the timings of each catalog that an instance on the selected machine offers or
+  maps, so a `Node` store needs no registration.
 - **no time to live.** `EventSource::next` discards nothing: the age at which an
   occurrence is discarded is a member's, too.
 
