@@ -782,9 +782,10 @@ other entry below is Accepted.
   RIDL-159 to RIDL-165, an instance key that equals another lock key is
   RIDL-418, and a nested member that names an interface of another unit is
   RIDL-166. Prefix `--rename` and `--retire` need no new flag. `ridl diff`
-  reports one row per member with its count. Every generator, the catalog emit
-  and the rsdl lowering refuse a nested member with RIDL-167, and IR emits are
-  not refused. Amends ADR-0015 decisions 16 and 17.
+  reports a change of a member as one row with its count, and a change to the
+  number of one instance at that instance's path. Every generator, the catalog
+  emit and the rsdl lowering refuse a nested member with RIDL-167, and IR emits
+  are not refused. Amends ADR-0015 decisions 16 and 17.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

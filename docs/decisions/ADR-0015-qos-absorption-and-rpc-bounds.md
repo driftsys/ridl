@@ -533,8 +533,9 @@ indistinguishable, so no claim about any of the three can be exercised.
     a binding keys each ordinal space on the unit and the interface number. The
     allocation rule gains the instance case. Each instance of a nested interface
     member takes its own interface number from the unit's `interfaces.lock`,
-    with the ordinal space of the nested interface, under the key of its outer
-    interface followed by the member name and, for an indexed member, the index.
+    with the ordinal space of the nested interface, under the instance key that
+    [ridl reference §11](../specification/ridl-language-reference.md#11-interaction-identity-and-evolution)
+    defines.
 
 18. **Diagnostics: three codes minted, two existing codes become per-element.**
     The service codes occupy 140 to 143 and RIDL-112 is minted by decision 6, so
