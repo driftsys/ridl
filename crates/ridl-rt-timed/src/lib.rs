@@ -7,13 +7,13 @@
 //! compiles with `no_std` and `alloc`; the `std` feature links the standard
 //! library and gates the wrapper (`Timed`, `TimedExt`, `TimedPairExt` and
 //! `Timer`) and the timed bind of a component (`TimedComponent` and
-//! `TimedBindError`): without it the crate exports only `TimingOptions` and the error
-//! and report types. The `tokio` feature adds `Timer::run`, `TimedPairExt::spawn`,
-//! the `futures_sink::Sink` adapters of one signal or one event, and the
-//! `futures_core::Stream` implementation of `TimedConsumer`. The
-//! adapters are built with `Timed::signal_sink::<M>()` and
-//! `Timed::event_sink::<M>()`, two names because one generic name cannot cover
-//! both kinds on stable Rust.
+//! `TimedBindError`): without it the crate exports only `TimingOptions` and
+//! the error and report types. The `tokio` feature adds `Timer::run`,
+//! `TimedPairExt::spawn`, the `futures_sink::Sink` adapters of one signal or
+//! one event, and the `futures_core::Stream` implementation of
+//! `TimedConsumer`. The adapters are built with `Timed::signal_sink::<M>()`
+//! and `Timed::event_sink::<M>()`, two names because one generic name cannot
+//! cover both kinds on stable Rust.
 //!
 //! # Usage
 //!

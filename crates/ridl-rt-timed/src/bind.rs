@@ -54,9 +54,10 @@ impl<E> From<TimedError> for TimedBindError<E> {
 /// returns the face, a clone of the wrapper, and the [`Timer`].
 ///
 /// The bind does not start the timer. Until the timer runs, a value that the
-/// timing contract holds back is not sent, and a timer that is dropped or
-/// never started makes a later write return `Detached` (see the crate
-/// documentation). The caller runs the timer with [`Timer::run`] or
+/// timing contract holds back is not sent. A timer that is dropped, or that
+/// never starts although a deadline is due more than 1 s after the bind, makes
+/// a later write return `Detached` (see "A timer that does not run" in the
+/// crate documentation). The caller runs the timer with [`Timer::run`] or
 /// [`Timer::run_blocking`], or forms the pair `(port, timer)` and calls
 /// [`TimedPairExt::spawn_thread`](crate::TimedPairExt::spawn_thread) or
 /// `spawn` on it. The `spawn` shortcuts of [`TimedPairExt`](crate::TimedPairExt)
