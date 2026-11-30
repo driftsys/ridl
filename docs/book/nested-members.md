@@ -12,10 +12,12 @@ with one yet.
 `ridl baseline`, `ridl diff` and the IR read a nested member, and every code
 generator, `ridl build --emit catalog` and the rsdl lowering refuse a unit or a
 system that holds one with RIDL-167 and write nothing. The IR dumps
-(`--emit ir-json`, `ir-text`, `ir-binary`) are not refused. The work to generate
-a nested member is tracked in [driftsys/ridl#1084][i1084]. Until it lands, a
-nested member is a declaration that the toolchain checks and compares, not one
-that a program links.
+(`--emit ir-json`, `ir-text`, `ir-binary`) of a unit are not refused; those of a
+system whose service lists an interface that nests are, because the rsdl
+lowering refuses the system before any emit. The work to generate a nested
+member is tracked in [driftsys/ridl#1084][i1084]. Until it lands, a nested
+member is a declaration that the toolchain checks and compares, not one that a
+program links.
 
 ## Declaring a nested member
 
@@ -110,11 +112,12 @@ once, not once per instance.
   `ridl lock .` allocates one entry. `ridl diff` reports `nested_count_raised`,
   which is compatible.
 - **Lower the count.** Lowering `[Widget; 3]` to `[Widget; 2]` leaves a live
-  entry with no declaration, which is RIDL-409, and `ridl baseline` refuses it
-  (RIDL-412). Record the removed index with
+  entry with no declaration, which `ridl check`, `ridl diff` and `ridl baseline`
+  all report as RIDL-409. Record the removed index with
   `ridl lock . --retire Screen.slots.2`, and `ridl diff` reports
   `nested_count_lowered`, which is compatible. The prefix form
-  `--retire Screen.slots` retires every index of the member.
+  `--retire Screen.slots` retires the indexes of the member that the source no
+  longer declares.
 - **Rename the member.** Change the name in the source, then run
   `ridl lock . --rename Screen.slots=Screen.panels`. The prefix form renames
   every index and keeps each number, and `ridl diff` reports
@@ -135,7 +138,9 @@ One change is compatible on the wire and still stops a build. Adding the first
 nested member to an interface that another interface nests makes the nesting
 interface two levels deep, which RIDL-159 refuses. `ridl diff` reports it as
 `nested_depth_introduced`, under the heading "compatible on the wire, visible in
-source", so that the break is seen in the report and not only in the next build.
+source", when it compares two IR snapshots. A comparison with a source tree that
+holds the member does not reach that row: the checker raises RIDL-159 on the
+source side, and `ridl diff` exits 2 with that error before it compares.
 
 `ridl diff --explain <category>` prints the rule for each category named above.
 
