@@ -318,8 +318,8 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-transport-ws/examples/support/debug_gateway.rs",
-        lines: 1,
-        why: "a test edits the owned catalog descriptor's `Catalog.interfaces` field to verify copied member limits",
+        lines: 2,
+        why: "tests edit the owned catalog descriptor's `Catalog.interfaces` field to verify copied member limits and the copied strict period",
     },
     Allowed {
         path: "crates/ridl-transport-ws/tests/descriptor.rs",
