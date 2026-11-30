@@ -848,10 +848,14 @@ impl Store {
         waker: &Waker,
         wake: &mut Vec<Waker>,
     ) {
+        let now = self.now();
+        let timings = &self.timings;
         let Some(state) = self.sources.get_mut(&id) else {
             wake.push(waker.clone());
             return;
         };
+        // An expired occurrence is not waiting: `next` would drop it.
+        drop_expired(state, timings, now);
         let ready = !state.queue.is_empty();
         register(&mut state.waiters, what, waker, ready, wake);
     }
@@ -866,21 +870,7 @@ impl Store {
         let Some(state) = self.sources.get_mut(&id) else {
             return Ok(None);
         };
-        // An occurrence older than the `max` of its member is past its time to
-        // live (ridl §5.2): it is dropped and never returned, so the consumer
-        // sees a gap in `seq`. A member with no timing or no `max` keeps its
-        // occurrences whatever their age.
-        while let Some(front) = state.queue.front() {
-            let bound = timings
-                .get(&(front.iface, front.ord))
-                .and_then(|timing| timing.staleness_bound());
-            let age = now.0.saturating_sub(front.envelope.stamp.0);
-            if bound.is_some_and(|bound| age > bound.0) {
-                state.queue.pop_front();
-            } else {
-                break;
-            }
-        }
+        drop_expired(state, timings, now);
         let Some(front) = state.queue.front() else {
             return Ok(None);
         };
@@ -2113,5 +2103,24 @@ fn sample_of(entry: &SignalEntry, now: Timestamp, timing: Option<Timing>) -> Raw
         freshness: Freshness::of(&entry.envelope, now, timing),
         envelope: entry.envelope,
         len: entry.bytes.len(),
+    }
+}
+
+/// Drops every occurrence at the front of a source's queue that is past its
+/// time to live (ridl §5.2): its age is greater than the `max` of its member's
+/// recorded timing. A dropped occurrence is never returned, so the consumer
+/// sees a gap in `seq`. A member with no recorded timing, or a timing with no
+/// `max`, keeps its occurrences whatever their age.
+fn drop_expired(state: &mut SourceState, timings: &BTreeMap<Key, Timing>, now: Timestamp) {
+    while let Some(front) = state.queue.front() {
+        let max = timings
+            .get(&(front.iface, front.ord))
+            .and_then(|timing| timing.max);
+        let age = now.0.saturating_sub(front.envelope.stamp.0);
+        if max.is_some_and(|max| age > max.0) {
+            state.queue.pop_front();
+        } else {
+            break;
+        }
     }
 }

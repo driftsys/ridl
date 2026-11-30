@@ -779,6 +779,21 @@ mod tests {
         node.stores
             .get_mut(&(c.name, c.hash))
             .unwrap()
+            .advance(Duration(100_000));
+        // The age equals `max`: both occurrences are kept.
+        let got = source.next(&mut out).unwrap().expect("at exactly max");
+        assert_eq!((got.ord, out[0]), (Ordinal(1), 1));
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(1));
+        // Past `max`, the timed one is dropped and the untimed one is kept.
+        source
+            .raise(InterfaceNo(7), Ordinal(1), &[3], None)
+            .unwrap();
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
             .advance(Duration(100_001));
         let got = source.next(&mut out).unwrap().expect("the untimed event");
         assert_eq!((got.ord, out[0]), (Ordinal(2), 2));

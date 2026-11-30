@@ -387,10 +387,10 @@ answer:
 
 - **A registration whose key already holds is woken at once**, rather than
   stored: an outcome already recorded, an occurrence already queued for the
-  source, a call the handler serves already waiting. The same holds for an
-  `Outcome` of a correlation that names no call in flight — unknown or forgotten
-  — for which no outcome will ever be recorded, and for a `Slot` registration
-  while a slot of the call table is free.
+  source that is not past its time to live, a call the handler serves already
+  waiting. The same holds for an `Outcome` of a correlation that names no call
+  in flight — unknown or forgotten — for which no outcome will ever be recorded,
+  and for a `Slot` registration while a slot of the call table is free.
 - **A reclaim wakes every caller's `Slot` waiter**, not one of them: the first
   to send again takes the slot, and the others find the table full, answer
   `SendError::Busy` again, and register again. A queue of waiters, woken one at
