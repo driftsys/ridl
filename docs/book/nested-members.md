@@ -15,7 +15,7 @@ system that holds one with RIDL-167 and write nothing. The IR dumps
 (`--emit ir-json`, `ir-text`, `ir-binary`) of a unit are not refused; those of a
 system whose service lists an interface that nests are, because the rsdl
 lowering refuses the system before any emit. The work to generate a nested
-member is tracked in [driftsys/ridl#1084][i1084]. Until it lands, a nested
+member is tracked in [driftsys/ridl#1512][i1512]. Until it lands, a nested
 member is a declaration that the toolchain checks and compares, not one that a
 program links.
 
@@ -68,9 +68,9 @@ Three rules shape what a nested member can name.
 ## What the lock records
 
 Each instance is an interface of the unit, so each gets its own number in
-`interfaces.lock`. The key of an instance is the key of the outer interface,
-then the member name, then, for the indexed form, the index from 0. After
-`ridl lock` the file for the fence above reads:
+`interfaces.lock`, under the instance key that
+[section 11](reference/ridl.md#11-interaction-identity-and-evolution) of the
+reference defines. After `ridl lock` the file for the fence above reads:
 
 ```text
 # interfaces.lock — written by ridl lock; do not edit by hand.
@@ -105,8 +105,9 @@ one-owner rule of the closure.
 ## Evolving a nested member
 
 The rules of [Evolving an interface](evolving-an-interface.md) hold, and the
-instances add four verdicts. Each is reported by `ridl diff` against the member,
-once, not once per instance.
+instances add four verdicts. `ridl diff` reports each as one row against the
+member, not one row per instance; only a change to the number of one instance is
+a row at that instance's path, such as `Screen/slots.2`.
 
 - **Raise the count.** Changing `[Widget; 3]` to `[Widget; 4]` and running
   `ridl lock .` allocates one entry. `ridl diff` reports `nested_count_raised`,
@@ -129,7 +130,7 @@ once, not once per instance.
   tombstone the removal is `interaction_removed`, which is breaking, and without
   the retirement the lock entry stays live, which is RIDL-409.
 
-Two changes are breaking at once. A member that names another interface is
+Two changes are always breaking. A member that names another interface is
 `nested_target_changed`, because the instances then route to a different
 interface. A switch between the named and the indexed form is a removal and an
 addition, never a rename, because the lock keys differ.
@@ -145,4 +146,4 @@ source side, and `ridl diff` exits 2 with that error before it compares.
 `ridl diff --explain <category>` prints the rule for each category named above.
 
 [adr-0037]: https://github.com/driftsys/ridl/blob/main/docs/decisions/ADR-0037-nested-interface-members.md
-[i1084]: https://github.com/driftsys/ridl/issues/1084
+[i1512]: https://github.com/driftsys/ridl/issues/1512

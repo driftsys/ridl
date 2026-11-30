@@ -1310,17 +1310,21 @@ service's list (§14.5) — so the two levels never renumber each other.
 **RIDL-416**. An interface that moves to another source package of its unit
 keeps its number when `ridl lock --rename` records the move from its old catalog
 name to its new one, so a move between sibling packages is a rename and not a
-removal. A retired entry belongs to the source package its catalog name names; a
-retired instance key of a nested member (below) belongs to the source package of
-its outer interface, except an instance key under a `service:` key, which
-follows the `service:` rule that comes next. The IR spells each retired entry
-(`Package.retired[].name`) as its lock key, the catalog name, and the unit's
-**anchor package** carries the entries that name no source package of the unit,
-and every `service:` entry. The anchor package is the source package named like
-the unit when it exists, and otherwise the first source package of the unit in
-byte order of name; it also reports the unit's RIDL-409 orphans. In single-file
-mode, outside any manifest, the unit is the file's `package` name and the lock
-beside the file is the unit's lock.
+removal. A retired entry belongs to the source package its catalog name names,
+when the unit has that package. Otherwise, in a unit that declares a nested
+member (below), a retired key with the form of an instance key — a member
+segment that starts with a lowercase letter, under an outer key the lock still
+holds — belongs to the source package of its outer interface; an instance key
+under a `service:` key follows the `service:` rule that comes next. A unit
+without a nested member places its retired entries by the first rule and the
+anchor only. The IR spells each retired entry (`Package.retired[].name`) as its
+lock key, the catalog name, and the unit's **anchor package** carries the
+entries that name no source package of the unit, and every `service:` entry. The
+anchor package is the source package named like the unit when it exists, and
+otherwise the first source package of the unit in byte order of name; it also
+reports the unit's RIDL-409 orphans. In single-file mode, outside any manifest,
+the unit is the file's `package` name and the lock beside the file is the unit's
+lock.
 
 **Each instance of a nested member is an interface of the unit** (§14.1,
 [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) decision 4). Its
@@ -1350,22 +1354,27 @@ the ordinal space of the nested interface, and its sequence counter and its
 - **Raising and lowering a count.** Raising `[Widget; 5]` to `[Widget; 6]`
   allocates one entry. Lowering it leaves live entries with no declaration,
   which is **RIDL-409** until `ridl lock <path> --retire` retires each index.
-- **Prefixes.** `ridl lock --rename Old=New` and `--retire Old` are extended to
-  accept a prefix of a key as well as a whole one, with no new flag:
-  `--rename cluster.Screen.slots=cluster.Screen.panels` renames every index key
-  under the prefix, and `--retire cluster.Screen.slots` retires each of them.
-  The rename or the retirement of an outer interface carries its instance keys
-  with it.
+- **Prefixes.** `ridl lock --rename Old=New` and `--retire Old` accept a prefix
+  of a key as well as a whole one, with no new flag, and an edit of an outer
+  interface carries its live instance keys with it; the
+  [CLI reference](../book/cli-reference.md#ridl-lock) states the behavior of the
+  two flags.
 - **Publication.** The instance numbers are interface numbers for RIDL-411 and
-  RIDL-412: `ridl baseline` refuses a provisional instance number, and a lowered
-  count whose indexes were not retired is RIDL-412.
+  RIDL-412: `ridl baseline` refuses a provisional instance number. A lowered
+  count whose removed indexes keep live lock entries is RIDL-409, at which
+  `ridl baseline` stops; when their lock lines were deleted instead, the lost
+  numbers are RIDL-412.
 - **Compatibility of the lock file.** A toolchain older than the release that
   adds nested members reports RIDL-410 on an indexed key and RIDL-409 on a named
   key. A lock with no instance key is unchanged.
 
-`ridl diff` reports one row per nested member, with its count. `ridl-diff`
-judges wire identity as for every other member; the CLI reference entries and
-the `ridl explain` entries of the new categories are added with the categories:
+`ridl diff` reports a change of a nested member (its count, its name, its
+target, its removal) as one row at the member's path, with its count. The number
+of each instance is compared as an interface number is, so a frozen or changed
+instance number, and an instance number neither kept nor retired, is a row at
+the instance's path (`slots.2` for an index). `ridl-diff` judges wire identity
+as for every other member, and `ridl diff --explain` prints the rule of each
+category:
 
 | Change                                                                 | Verdict                                                                      |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -1711,7 +1720,7 @@ service Display : Screen
   the rsdl lowering refuse a unit or a system that holds a nested member with
   RIDL-167 and write nothing; `ridl baseline` and `ridl diff` read the member of
   a unit, and the rsdl lowering raises the refusal in `ridl check` and
-  `ridl diff` as well (driftsys/ridl#1084). An rsdl component's
+  `ridl diff` as well (driftsys/ridl#1512). An rsdl component's
   `requires Widget` is not satisfied by an instance.
 - **Not inheritance.** The member is composition by value, one level up from a
   struct that holds a struct. The nested interface keeps its own ordinal space,
@@ -2118,7 +2127,7 @@ driftsys/ridl#172; the other items in that issue retain their own dispositions.
 | RIDL-414 | interface members form disconnected type-sharing groups                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | info     |
 | RIDL-416 | `interfaces.lock` in a subdirectory of a unit is not read — the unit's lock is the file beside its `ridl.toml`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | warning  |
 | RIDL-417 | `.rxdl` or `.rmdl` file is not compiled: its profile is not supported — the loader compiles `.typl`, `.ridl` and `.rsdl` files and the rxdl and rmdl profiles have no implementation; emitted by the loader on a `.rxdl` or `.rmdl` file in a package directory, on disk or as an overlay, once per file. A lone `.rxdl` or `.rmdl` entry is a load error instead                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | warning  |
-| RIDL-418 | an instance lock key of a nested member equals another lock key of the unit — the lock keys are one namespace (§11); reported on the nested member, naming both keys                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | error    |
+| RIDL-418 | an instance lock key of a nested member equals another lock key of the unit — the lock keys are one namespace (§11); reported on the nested member, naming the key                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | error    |
 | RIDL-140 | retired (2026-11-18; ADR-0034 decision 6) — was: duplicate `service` name across the workspace; a service name is in its package's namespace, so a duplicate is TYPL-009, and two packages of one name cannot load (MANI-014 for two units, MANI-023 for two directories of one unit)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | retired  |
 | RIDL-141 | `service` names a type that is not an `interface` — and has no inline shape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | error    |
 | RIDL-142 | `service` declared name is not one `CamelCase_id` — a dotted name (`service veh.body.doors`, the form of earlier releases) or one segment that does not start with an upper-case letter or holds an `_`; the message and a fix-it suggest the name (§14.5), and the declaration binds nothing (ADR-0034 decision 5)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | error    |
@@ -2146,7 +2155,7 @@ driftsys/ridl#172; the other items in that issue retain their own dispositions.
 | RIDL-164 | nested member type is not an interface name or `[Interface; N]` (§14.1) — a struct, a primitive or any other type expression                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | error    |
 | RIDL-165 | nested member count is 0 or above 255 (§14.1) — the count is one integer literal; a range such as `[Interface; 0..N]`, the bounded form, is a syntax error until a later release defines it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | error    |
 | RIDL-166 | nested member names an interface of another unit (§14.1) — `ridl diff` does not compare a remote package, so a change there would alter the wire with no row                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | error    |
-| RIDL-167 | nested interface members are not generated yet (§14.1) — raised by every code generator, by `--emit catalog` and by the rsdl lowering, at the build entry point, naming the member; nothing is written; `ridl baseline` and `ridl diff` of a unit do not raise it, and the rsdl lowering raises it in `ridl check` and `ridl diff` as well                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | error    |
+| RIDL-167 | nested interface members are not generated yet (§14.1) — raised by every code generator, by `--emit catalog` and by the rsdl lowering; at the build entry point it names the member, and in the rsdl lowering the service and the interface that nests; nothing is written; `ridl baseline` and `ridl diff` of a unit do not raise it, and the rsdl lowering raises it in `ridl check` and `ridl diff` as well                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | error    |
 
 RIDL-141 and RIDL-143 apply **per interface in the service's list** (ADR-0015
 decision 18): neither rule changed when composition arrived, only the span each
@@ -2574,8 +2583,10 @@ nested_def    = doc_comment? id ":" ( type_ref | "[" type_ref ";" int_lit "]" )
               (* a nested member — §14.1, ADR-0037. The parser admits a timing and an
                  attribute block so that the checker can name the member: either is
                  RIDL-161, a contract clause included. The name is a plain identifier,
-                 and it starts with a lowercase letter (RIDL-163). The type must be an
-                 interface name (RIDL-164) of the same unit (RIDL-166). The count is an
+                 and it starts with a lowercase letter (RIDL-163). The parser admits any
+                 field type in the type position, so that the checker can name the
+                 member: a type other than an interface name or `[Interface; N]` is
+                 RIDL-164. The interface is of the same unit (RIDL-166). The count is an
                  integer literal, from 1 to 255 (RIDL-165); a range `0..N` is a syntax
                  error. *)
 

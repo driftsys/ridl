@@ -239,14 +239,18 @@ enum Command {
         path: PathBuf,
         /// Rewrite the live entry OLD to hold the key NEW, keeping its number
         /// (repeatable). NEW must be a declaration without an entry, or an
-        /// instance (`component/instance`) without one. A component name
-        /// renames every entry of `instances.lock` under it.
+        /// instance (`component/instance`) without one. The live instance
+        /// keys of nested members under OLD move with it, and an OLD with no
+        /// entry renames every index key under it. A component name renames
+        /// every entry of `instances.lock` under it.
         #[arg(long, value_name = "OLD=NEW")]
         rename: Vec<String>,
         /// Mark the live entry NAME retired, keeping its line and its number
-        /// (repeatable). NAME must no longer be declared; an instance is
-        /// `component/instance`, and a component name retires every instance
-        /// of it.
+        /// (repeatable). NAME must no longer be declared, and the live
+        /// instance keys of nested members under it retire with it; a NAME
+        /// with no entry retires each index key under it that is no longer
+        /// declared. An instance is `component/instance`, and a component
+        /// name retires every instance of it.
         #[arg(long, value_name = "NAME")]
         retire: Vec<String>,
         #[command(subcommand)]
