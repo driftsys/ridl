@@ -1,5 +1,91 @@
 # Changelog
 
+## [0.24.0] (2026-11-30)
+
+### Bug Fixes
+
+- **ridl-rt-timed:** leave the cause of a timed bind error to its source
+  ([#1510]) ([f7ff952])
+- **ridl-loopback:** round fractional Node timing bounds, and pin the timing
+  paths left untested ([#1502]) ([d1ccc2d]), refs [#1501], [#1501], [#1501],
+  closes [#1501], refs [#1501], [#1501]
+
+### Features
+
+- **ridl-rt-timed:** bind a provider face over a timed port ([#1509])
+  ([539e3b0])
+- **ridl-loopback:** drop an event occurrence past its time to live ([#1508])
+  ([b381c02])
+- **ridl-rt:** stamp a queued event with its raise time, and give the loopback a
+  clock source ([#1505]) ([0e89568]), refs [#1500], [#1500]
+- **ridl-rt:** bind the faces of a component through a port source ([#1503])
+  ([1caccfb])
+- **ridl-loopback:** read member timings from the deployment descriptor on a
+  Node ([#1499]) ([b7216f7])
+- **ridl-backend-rust:** emit an attach table per component ([#1495])
+  ([0a4d896])
+- **ridl-rt-timed:** stream signal values, events and staleness to a consumer
+  ([#1498]) ([116da91]), refs [#1489]
+- **ridl-loopback:** fill freshness on read, with a 2 × period bound for strict
+  signals ([#1497]) ([d6fff04]), refs [#1489], [#1489], [#1496], [#1489],
+  [#1489]
+- **ridl-backend-rust:** emit descriptors and a face for a service's inline
+  shape ([#1487]) ([6b90506]), closes [#1485]
+- **ridl-rt-timed:** apply the producer-side timing of signals and events
+  ([#1484]) ([34be271])
+
+### Documentation
+
+- **docs:** fix stale status markers in the roadmap ([#1482]) ([713f5be])
+- **docs:** state that the TypeScript provider applies no timing ([#1490])
+  ([#1494]) ([df0299f])
+
+### BREAKING CHANGES
+
+- for an inline service `S`, the package must not declare
+an item named `S<Member>` for a member of `S` (compared in CamelCase),
+and no named interface of the package may have the snake_case spelling of
+`S`. For example, `service HvacCabin { signal temperature … }` beside
+`type HvacCabinTemperature` is now refused at `ridl build`, with both
+sources named. `generate_face_with` of ridl-backend-rust now refuses an
+inline service whose face it cannot carry, where it skipped it before.
+
+[0.24.0]: https://github.com/driftsys/ridl/compare/v0.23.0...v0.24.0
+[f7ff952]: https://github.com/driftsys/ridl/commit/f7ff952
+[#1510]: https://github.com/driftsys/ridl/issues/1510
+[d1ccc2d]: https://github.com/driftsys/ridl/commit/d1ccc2d
+[#1502]: https://github.com/driftsys/ridl/issues/1502
+[#1501]: https://github.com/driftsys/ridl/issues/1501
+[539e3b0]: https://github.com/driftsys/ridl/commit/539e3b0
+[#1509]: https://github.com/driftsys/ridl/issues/1509
+[b381c02]: https://github.com/driftsys/ridl/commit/b381c02
+[#1508]: https://github.com/driftsys/ridl/issues/1508
+[0e89568]: https://github.com/driftsys/ridl/commit/0e89568
+[#1505]: https://github.com/driftsys/ridl/issues/1505
+[#1500]: https://github.com/driftsys/ridl/issues/1500
+[1caccfb]: https://github.com/driftsys/ridl/commit/1caccfb
+[#1503]: https://github.com/driftsys/ridl/issues/1503
+[b7216f7]: https://github.com/driftsys/ridl/commit/b7216f7
+[#1499]: https://github.com/driftsys/ridl/issues/1499
+[0a4d896]: https://github.com/driftsys/ridl/commit/0a4d896
+[#1495]: https://github.com/driftsys/ridl/issues/1495
+[116da91]: https://github.com/driftsys/ridl/commit/116da91
+[#1498]: https://github.com/driftsys/ridl/issues/1498
+[#1489]: https://github.com/driftsys/ridl/issues/1489
+[d6fff04]: https://github.com/driftsys/ridl/commit/d6fff04
+[#1497]: https://github.com/driftsys/ridl/issues/1497
+[#1496]: https://github.com/driftsys/ridl/issues/1496
+[6b90506]: https://github.com/driftsys/ridl/commit/6b90506
+[#1487]: https://github.com/driftsys/ridl/issues/1487
+[#1485]: https://github.com/driftsys/ridl/issues/1485
+[34be271]: https://github.com/driftsys/ridl/commit/34be271
+[#1484]: https://github.com/driftsys/ridl/issues/1484
+[713f5be]: https://github.com/driftsys/ridl/commit/713f5be
+[#1482]: https://github.com/driftsys/ridl/issues/1482
+[df0299f]: https://github.com/driftsys/ridl/commit/df0299f
+[#1490]: https://github.com/driftsys/ridl/issues/1490
+[#1494]: https://github.com/driftsys/ridl/issues/1494
+
 ## [0.23.0] (2026-11-25)
 
 ### Refactoring
