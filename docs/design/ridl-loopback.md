@@ -888,7 +888,8 @@ therefore:
   registered, a member whose timing declares no `max`, and a signal nothing has
   published yet. Every claim reads `remaining: None`, because it is measured
   against a member's timing annotation. `Node::from_descriptor` records the
-  timings of every embedded catalog, so a `Node` store needs no registration.
+  timings of each catalog that an instance on the selected machine offers or
+  maps, so a `Node` store needs no registration.
 - **no time to live.** `EventSource::next` discards nothing: the age at which an
   occurrence is discarded is a member's, too.
 

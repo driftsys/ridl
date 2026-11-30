@@ -71,9 +71,10 @@
 //! The raw `Loopback` holds no catalog descriptor. With `node`, `Node` reads
 //! deployment grants and returns restricted attachments; a debug listener
 //! attachment returns `WriteError::NotOwner`, `RaiseError::NotOwner` and
-//! `ServeError::NotOwner`. `Node` records the timings of every embedded
-//! catalog when it is built, so a signal read through a `Node` attachment
-//! reports `Fresh` or `Stale` as a registered interface does. The raw
+//! `ServeError::NotOwner`. `Node` records the timings of each catalog
+//! that an instance on its machine offers or maps, when it is built, so a signal read
+//! through a `Node` attachment reports `Fresh` or `Stale` as a registered
+//! interface does. The raw
 //! loopback holds no table of members. It has no ordinal it can call unknown,
 //! no member it can call unowned, and no timing annotation it can measure a
 //! call's remaining time against. It measures a signal's freshness only against

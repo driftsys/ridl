@@ -81,27 +81,21 @@ impl fmt::Display for AttachError {
 }
 impl std::error::Error for AttachError {}
 
-/// The bytes of the embedded catalog called `name`.
-fn embedded_bytes<'a>(view: &deployment::DeploymentRef<'a>, name: &str) -> &'a [u8] {
-    view.catalogs()
-        .expect("verified")
-        .into_iter()
-        .map(|c| c.expect("verified"))
-        .find(|c| c.name().expect("verified") == name)
-        .expect("catalog listed by name")
-        .bytes()
-        .expect("verified")
-}
-
 /// Records the timing of every member of the catalog in `bytes` that has one,
 /// so that a read of a signal on `store` reports `Fresh` or `Stale` as
 /// [`Loopback::register`] does for a generated interface.
+///
+/// A member whose `min_us` or `max_us` is not a decimal number of microseconds
+/// that fits the clock type is left untimed, and reads `Unbounded`.
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
     use ridl_rt::contract::{InterfaceNo, Ordinal, Timing, TimingMode};
     use ridl_rt::sample::Duration;
-    let micros = |text: Option<&str>| {
-        text.map(|t| Duration(t.parse().expect("verified timing in microseconds")))
+    let micros = |text: Option<&str>| -> Option<Option<Duration>> {
+        match text {
+            None => Some(None),
+            Some(t) => t.parse().ok().map(|us| Some(Duration(us))),
+        }
     };
     let catalog = ridl_descriptor::verify(bytes).expect("verified");
     let mut shared = crate::handle::lock(&store.shared);
@@ -117,13 +111,15 @@ fn record_timings(store: &Loopback, bytes: &[u8]) {
                 Wire::StrictPeriodic => TimingMode::StrictPeriodic,
                 _ => TimingMode::Range,
             };
+            let (Some(min), Some(max)) = (
+                micros(timing.min_us().expect("verified")),
+                micros(timing.max_us().expect("verified")),
+            ) else {
+                continue;
+            };
             shared.set_timing(
                 (number, Ordinal(member.ordinal().expect("verified"))),
-                Timing {
-                    mode,
-                    min: micros(timing.min_us().expect("verified")),
-                    max: micros(timing.max_us().expect("verified")),
-                },
+                Timing { mode, min, max },
             );
         }
     }
@@ -165,6 +161,7 @@ impl Node {
                             .try_into()
                             .expect("verified hash"),
                     ),
+                    c.bytes().expect("verified"),
                 )
             })
             .collect();
@@ -185,7 +182,7 @@ impl Node {
             let mut granted = BTreeSet::new();
             for name in names {
                 let mut found = false;
-                for &(embedded_name, hash) in &catalogs {
+                for &(embedded_name, hash, embedded_bytes) in &catalogs {
                     if embedded_name != name {
                         continue;
                     }
@@ -197,7 +194,7 @@ impl Node {
                             name: embedded_name,
                             hash,
                         });
-                        record_timings(&store, embedded_bytes(&view, embedded_name));
+                        record_timings(&store, embedded_bytes);
                         store
                     });
                 }
@@ -377,7 +374,8 @@ mod tests {
 
     /// A descriptor with one catalog `timed`, mapped by instance 1, holding
     /// interface 7 with a strict 100 ms signal at ordinal 1, a signal with no
-    /// timing at ordinal 2 and a `[..300ms]` signal at ordinal 3.
+    /// timing at ordinal 2, a `[..300ms]` signal at ordinal 3 and a signal whose
+    /// `max_us` is not a number at ordinal 4.
     fn timed_descriptor() -> &'static [u8] {
         use ridl_descriptor::deployment::{self, Deployment, EmbeddedCatalog, Instance, Machine};
         use ridl_descriptor::{Catalog, Interface, Kind, Member, Timing, TimingMode};
@@ -412,6 +410,14 @@ mod tests {
                             mode: TimingMode::Range,
                             min_us: None,
                             max_us: micros("300000"),
+                        })),
+                    ),
+                    member(
+                        4,
+                        Some(Box::new(Timing {
+                            mode: TimingMode::Range,
+                            min_us: None,
+                            max_us: micros("abc"),
                         })),
                     ),
                 ],
@@ -456,7 +462,7 @@ mod tests {
         let key = (catalog.name, catalog.hash);
         let iface = InterfaceNo(7);
         let mut port = node.attach(InstanceNo::new(1).unwrap(), &catalog).unwrap();
-        for ordinal in 1..=3 {
+        for ordinal in 1..=4 {
             port.set(iface, Ordinal(ordinal), &[1]).unwrap();
         }
         port.commit();
@@ -485,6 +491,8 @@ mod tests {
         );
         assert_eq!(read(&port, 2), Freshness::Unbounded);
         assert_eq!(read(&port, 3), Freshness::Fresh);
+        // A malformed bound leaves its member untimed; the node still builds.
+        assert_eq!(read(&port, 4), Freshness::Unbounded);
     }
 
     #[cfg(feature = "debug")]
