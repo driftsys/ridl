@@ -107,14 +107,74 @@ impl Interface for Both {
     ];
 }
 
+/// `signal current @[10ms..50ms]`: the margin of 5 ms that the ratio gives is
+/// below the margin floor of 10 ms, so the floor sets the margin.
+struct Tight;
+
+impl Interface for Tight {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = InterfaceNo(5);
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Tight";
+    const MEMBERS: &'static [Member] = &[signal(Some(Timing {
+        mode: TimingMode::Range,
+        min: Some(Duration(10_000)),
+        max: Some(Duration(50_000)),
+    }))];
+}
+
+/// `signal current @[500ms..5s]`: a `min` window long enough to check inside
+/// it on a thread.
+struct Slow;
+
+impl Interface for Slow {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = InterfaceNo(6);
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Slow";
+    const MEMBERS: &'static [Member] = &[signal(Some(Timing {
+        mode: TimingMode::Range,
+        min: Some(Duration(500_000)),
+        max: Some(Duration(5_000_000)),
+    }))];
+}
+
+/// `event alarm @[10ms..]`: a throttled event with no TTL.
+struct Throttled;
+
+impl Interface for Throttled {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = InterfaceNo(7);
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Throttled";
+    const MEMBERS: &'static [Member] = &[Member {
+        ordinal: E,
+        kind: Kind::Event,
+        name: "alarm",
+        timing: Some(Timing {
+            mode: TimingMode::Range,
+            min: Some(Duration(10_000)),
+            max: None,
+        }),
+        payloads: &[],
+        streams: &[],
+    }];
+}
+
 /// What the inner port received.
 #[derive(Default)]
 struct Rec {
     sets: Vec<Vec<u8>>,
     raises: Vec<Vec<u8>>,
+    /// The interface, the ordinal and the timestamp of each `raise_at`.
+    stamps: Vec<(InterfaceNo, Ordinal, Timestamp)>,
     touches: usize,
     commits: usize,
     refuse: bool,
+    /// Whether an event raise answers `Busy`.
+    busy: bool,
+    /// What the clock of the port reads.
+    clock: i64,
 }
 
 #[derive(Clone)]
@@ -159,7 +219,11 @@ impl EventSink for RecPort {
         bytes: &[u8],
         _: Option<TraceContext>,
     ) -> Result<(), RaiseError> {
-        self.0.lock().unwrap().raises.push(bytes.to_vec());
+        let mut rec = self.0.lock().unwrap();
+        if rec.busy {
+            return Err(RaiseError::Busy);
+        }
+        rec.raises.push(bytes.to_vec());
         Ok(())
     }
 }
@@ -171,15 +235,16 @@ impl EventRaiseAt for RecPort {
         ord: Ordinal,
         bytes: &[u8],
         trace: Option<TraceContext>,
-        _: Timestamp,
+        at: Timestamp,
     ) -> Result<(), RaiseError> {
+        self.0.lock().unwrap().stamps.push((iface, ord, at));
         EventSink::raise(self, iface, ord, bytes, trace)
     }
 }
 
 impl Clock for RecPort {
     fn now(&self) -> Timestamp {
-        Timestamp(0)
+        Timestamp(self.0.lock().unwrap().clock)
     }
 }
 
@@ -285,6 +350,9 @@ impl Provides<Speed> for Cruise {}
 impl Provides<Plain> for Cruise {}
 impl Provides<Fast> for Cruise {}
 impl Provides<Both> for Cruise {}
+impl Provides<Tight> for Cruise {}
+impl Provides<Slow> for Cruise {}
+impl Provides<Throttled> for Cruise {}
 
 type Pub<I> = Publisher<I, Timed<I, RecPort>>;
 
@@ -471,41 +539,124 @@ fn an_event_face_raises_through_the_wrapper_to_the_inner_port() {
     let (mut face, _port, _timer) = Cruise::timed_publisher::<EventPublisher<Both, _>, _>(&s)
         .ok()
         .unwrap();
+    s.rec(0).lock().unwrap().clock = 4_321;
     face.raise(&[7]).unwrap();
-    assert_eq!(s.rec(0).lock().unwrap().raises, vec![vec![7]]);
+    let rec = s.rec(0);
+    let rec = rec.lock().unwrap();
+    assert_eq!(rec.raises, vec![vec![7]]);
+    assert_eq!(
+        rec.stamps,
+        [(Both::NUMBER, E, Timestamp(4_321))],
+        "the interface, the ordinal and the clock of the port at the raise"
+    );
 }
 
-/// With the default options the refresh of `Speed` falls due at 900 ms, and
-/// with a margin ratio of 0.5 it falls due at 500 ms.
-#[test]
-fn timed_publisher_uses_the_default_options() {
+/// Binds `Pub<I>`, sends a first value at 0 and steps the timer to `before`
+/// and then to `at`. Returns the touches that the inner port saw after each.
+fn touches_around<I: Interface>(before: u64, at: u64) -> (usize, usize)
+where
+    Cruise: Provides<I>,
+{
     let s = Source::default();
-    let (mut face, port, timer) = Cruise::timed_publisher::<Pub<Speed>, _>(&s).unwrap();
+    let (mut face, port, timer) = Cruise::timed_publisher::<Pub<I>, _>(&s).unwrap();
     port.set_now(Micros(0));
     set_signal(&mut face, &[1]);
     face.commit();
-    port.set_now(Micros(600 * MS));
-    timer.step(Micros(600 * MS));
+    port.set_now(Micros(before));
+    timer.step(Micros(before));
+    let first = s.rec(0).lock().unwrap().touches;
+    port.set_now(Micros(at));
+    timer.step(Micros(at));
+    let second = s.rec(0).lock().unwrap().touches;
+    (first, second)
+}
+
+/// With the default margin ratio of 0.10 the margin of `Speed` is 100 ms, and
+/// the refresh is sent from 800 ms: 900 ms is the deadline, and the early
+/// window of 100 ms starts the send one wake-up early.
+#[test]
+fn timed_publisher_uses_the_default_margin_ratio() {
     assert_eq!(
-        s.rec(0).lock().unwrap().touches,
-        0,
-        "no refresh before 900 ms"
+        touches_around::<Speed>(800 * MS - 1, 800 * MS),
+        (0, 1),
+        "no refresh 1 us before 800 ms, and a refresh at 800 ms"
     );
-    port.set_now(Micros(900 * MS));
-    timer.step(Micros(900 * MS));
-    assert_eq!(s.rec(0).lock().unwrap().touches, 1, "the refresh at 900 ms");
+}
+
+/// With the default margin floor of 10 ms the margin of `Tight` is 10 ms, and
+/// the refresh is sent from 30 ms.
+#[test]
+fn timed_publisher_uses_the_default_margin_floor() {
+    assert_eq!(
+        touches_around::<Tight>(30 * MS - 1, 30 * MS),
+        (0, 1),
+        "no refresh 1 us before 30 ms, and a refresh at 30 ms"
+    );
+}
+
+/// With the default `max_queue` of 64, the queue of a throttled event holds 64
+/// occurrences behind the one that is sent at once.
+#[test]
+fn timed_publisher_uses_the_default_queue_size() {
+    let s = Source::default();
+    let (mut face, port, _timer) = Cruise::timed_publisher::<EventPublisher<Throttled, _>, _>(&s)
+        .ok()
+        .unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(face.raise(&[0]), Ok(()), "sent at once");
+    for tag in 1..=64u8 {
+        assert_eq!(face.raise(&[tag]), Ok(()), "queued, place {tag}");
+    }
+    assert_eq!(
+        face.raise(&[65]),
+        Err(RaiseError::Busy),
+        "the queue is full"
+    );
+    assert_eq!(s.rec(0).lock().unwrap().raises, vec![vec![0]]);
+}
+
+/// With the default `drain_limit` of 5 s, an event that the inner port keeps
+/// refusing is dropped 5 s after the first refusal of the run.
+#[test]
+fn timed_publisher_uses_the_default_drain_limit() {
+    let s = Source::default();
+    let (mut face, port, timer) = Cruise::timed_publisher::<EventPublisher<Throttled, _>, _>(&s)
+        .ok()
+        .unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(face.raise(&[1]), Ok(()), "sent at once");
+    assert_eq!(face.raise(&[2]), Ok(()), "queued");
+    s.rec(0).lock().unwrap().busy = true;
+    timer.begin_drain(Micros(0));
+    let dropped = || {
+        port.report()
+            .drain_dropped
+            .iter()
+            .map(|(_, n)| *n)
+            .sum::<usize>()
+    };
+    // The inner port refuses the queued occurrence at 10 ms.
+    timer.step(Micros(10 * MS));
+    assert_eq!(dropped(), 0);
+    timer.step(Micros(5_009 * MS));
+    assert_eq!(dropped(), 0, "not dropped 1 ms before 5 s after 10 ms");
+    timer.step(Micros(5_010 * MS));
+    assert_eq!(dropped(), 1, "dropped 5 s after the first refusal");
 }
 
 #[test]
 fn the_pair_of_the_bind_runs_on_a_thread_and_sends_a_deferred_value() {
     let s = Source::default();
-    let (mut face, port, timer) = Cruise::timed_publisher::<Pub<Speed>, _>(&s).unwrap();
+    let (mut face, port, timer) = Cruise::timed_publisher::<Pub<Slow>, _>(&s).unwrap();
     let (port, thread) = (port, timer).spawn_thread();
     set_signal(&mut face, &[1]);
     face.commit();
     set_signal(&mut face, &[2]);
-    face.commit(); // held inside the window of `min`
+    face.commit();
     let rec = s.rec(0);
+    // The `min` of `Slow` is 500 ms, so this check runs well inside the
+    // window: the second value is held and only the first was sent.
+    assert_eq!(rec.lock().unwrap().sets, vec![vec![1]], "held inside `min`");
     let start = std::time::Instant::now();
     while rec.lock().unwrap().sets.len() < 2 {
         assert!(
