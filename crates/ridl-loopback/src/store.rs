@@ -377,8 +377,8 @@ pub(crate) struct Store {
     /// The limit of each member `set_limit` was given, in bytes. A member
     /// with no entry has the default ceiling of its kind.
     limits: BTreeMap<Key, usize>,
-    /// The timing of each member `register` recorded. A member with no entry
-    /// reads as `Freshness::Unbounded`.
+    /// The timing of each member `register`, or a `Node` from its descriptor,
+    /// recorded. A member with no entry reads as `Freshness::Unbounded`.
     timings: BTreeMap<Key, Timing>,
     sources: BTreeMap<usize, SourceState>,
     next_source_id: usize,
@@ -2051,8 +2051,8 @@ fn unpublished() -> RawSample {
 }
 
 /// The sample of a published channel. Its freshness is measured against the
-/// member's staleness bound when `register` recorded a timing, and is
-/// `Unbounded` otherwise.
+/// member's staleness bound when a timing was recorded (by `register`, or by a
+/// `Node` from its descriptor), and is `Unbounded` otherwise.
 fn sample_of(entry: &SignalEntry, now: Timestamp, timing: Option<Timing>) -> RawSample {
     RawSample {
         provenance: entry.provenance,

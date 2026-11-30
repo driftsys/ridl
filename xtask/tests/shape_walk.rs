@@ -420,6 +420,13 @@ const ALLOWED: &[Allowed] = &[
               interface",
     },
     Allowed {
+        path: "crates/ridl-loopback/src/node.rs",
+        lines: 1,
+        why: "a Node reads the timings of an embedded catalog descriptor's own \
+              `Catalog.interfaces` field, which already lists every inline \
+              shape, not a read of `Package::interfaces`",
+    },
+    Allowed {
         path: "crates/ridl-mcp/src/metrics.rs",
         lines: 1,
         why: "the metrics tool reports declared interfaces with qualified names \

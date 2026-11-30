@@ -68,15 +68,17 @@
 //!
 //! # What it reports, and what it cannot
 //!
-//! The raw `Loopback` holds no catalog descriptor. With `node`, `Node` reads
-//! deployment grants and returns restricted attachments; a debug listener
-//! attachment returns `WriteError::NotOwner`, `RaiseError::NotOwner` and
-//! `ServeError::NotOwner`. `Node` offers no timing registration yet, so a
-//! `Node` store reports `Freshness::Unbounded` (driftsys/ridl#1496). The raw
-//! loopback holds no table of members. It has no ordinal it can call unknown,
-//! no member it can call unowned, and no timing annotation it can measure a
-//! call's remaining time against. It measures a signal's freshness only against
-//! a timing that [`Loopback::register`] recorded. The raw `Loopback` therefore
+//! A `Loopback` made by [`Loopback::new`] holds no catalog descriptor. With
+//! `node`, `Node` reads deployment grants and returns restricted attachments;
+//! a debug listener attachment returns `WriteError::NotOwner`,
+//! `RaiseError::NotOwner` and `ServeError::NotOwner`. `Node` records the
+//! timings of each catalog that an instance on its machine offers or maps,
+//! when it is built, so a signal read through a `Node` attachment reports
+//! `Fresh` or `Stale` as a registered interface does. A `Loopback::new` store
+//! holds no table of members. It has no ordinal it can call unknown, no member
+//! it can call unowned, and no timing annotation it can measure a call's
+//! remaining time against. It measures a signal's freshness only against a
+//! timing that [`Loopback::register`] recorded. Such a `Loopback` therefore
 //! never returns:
 //! `WriteError::NotOwner`, `RaiseError::NotOwner`, `ServeError::NotOwner`, any
 //! port error's `Contract` variant except
@@ -86,17 +88,18 @@
 //! an end or a pull from the side that is not the stream's producer or
 //! receiver, and
 //! `Freshness::Fresh` or `Freshness::Stale` for a signal whose interface
-//! `register` was not called for. Nothing detaches, because every
-//! handle holds the store alive, so `Detached` never appears either. Two
-//! things are bounded. The call table's [`Loopback::SLOTS`]: a send with
-//! every slot taken answers `SendError::Busy`. And the size of a payload: a
-//! sending port refuses a payload longer than its member's limit with
-//! `TooLarge { cap }` — the limit [`Loopback::set_limit`] gave the member,
-//! else the default ceiling of the port's kind (ADR-0030 decision 16) — and
-//! [`Loopback::provision_fixed`] refuses a `fixed` the same way. `TooLarge`
-//! comes from that limit, and from [`Loopback::fail_next_settle`], which
-//! reports it with `cap: 0`. `Transport::Busy` reaches a caller only when a
-//! provider settles a call with it.
+//! `register` was not called for, on a `Loopback::new` store. Nothing
+//! detaches, because every handle holds the store alive, so `Detached` never
+//! appears either. Two things are bounded. The call table's
+//! [`Loopback::SLOTS`]: a send with every slot taken answers
+//! `SendError::Busy`. And the size of a payload: a sending port refuses a
+//! payload longer than its member's limit with `TooLarge { cap }` — the limit
+//! [`Loopback::set_limit`] gave the member, else the default ceiling of the
+//! port's kind (ADR-0030 decision 16) — and [`Loopback::provision_fixed`]
+//! refuses a `fixed` the same way. `TooLarge` comes from that limit, and from
+//! [`Loopback::fail_next_settle`], which reports it with `cap: 0`.
+//! `Transport::Busy` reaches a caller only when a provider settles a call with
+//! it.
 //!
 //! # Waking
 //!
