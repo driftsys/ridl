@@ -21,7 +21,7 @@ ridl-loopback = { path = "../../../crates/ridl-loopback" }
 # Named for the traits of a port source. The `[patch.crates-io]` block in
 # `examples/cabin/Cargo.toml` resolves this to `crates/ridl-rt`, which is also
 # the copy that `ridl-rt-timed` resolves, so the graph holds one `ridl-rt`.
-ridl-rt = { version = "0.23", features = ["std"] }
+ridl-rt = { version = "0.24", features = ["std"] }
 # The timed bind. Its default features link the standard library and do not
 # link tokio: the timer runs on a thread of its own.
 ridl-rt-timed = { path = "../../../crates/ridl-rt-timed" }
