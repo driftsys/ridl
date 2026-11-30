@@ -282,8 +282,9 @@ with no `unsafe` and no second verification pass.
 
    **Amendment (2026-11-30).** The sentence "which connection a catalog is
    attached to is assigned outside generated code" holds: see the Status
-   section's amendment of the same date for what generated code may ask a
-   `PortSource`.
+   section's amendment of the same date for the binds of
+   `ridl_rt::attach::Component` that a component's start-up code calls with a
+   `PortSource`, and for the impls that generated code emits.
 
 2. **`Ordinal` and `InterfaceNo` are `u32`; `CatalogHash` is `[u8; 32]`,
    SHA-256.** The first is gate GW's width, which lane L posted on

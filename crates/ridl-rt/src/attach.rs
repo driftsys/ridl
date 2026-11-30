@@ -130,10 +130,10 @@ pub trait Component {
     /// provides, over the producer port `source` hands out for it.
     ///
     /// The face must be a [`ProviderFace`] of an interface the component
-    /// [`Provides`]. In the examples, `Cruise` provides `Brake` and requires `Speed`.
-    /// The first binds a publisher of `Brake`. The second does not compile, because
-    /// a client is a consumer face. The third does not compile, because `Cruise`
-    /// does not provide `Speed`.
+    /// [`Provides`]. In the examples, `Cruise` provides `Brake` and requires
+    /// `Speed`. The first binds a publisher of `Brake`. The second does not
+    /// compile, because a client is a consumer face. The third does not
+    /// compile, because `Cruise` does not provide `Speed`.
     ///
     /// ```
     /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
@@ -234,10 +234,10 @@ pub trait Component {
     /// requires, over a new consumer port of the interface's catalog.
     ///
     /// The face must be a [`ConsumerFace`] of an interface the component
-    /// [`Requires`]. In the examples, `Cruise` provides `Brake` and requires `Speed`.
-    /// The first binds a client of `Speed`. The second does not compile, because a
-    /// publisher is a provider face. The third does not compile, because `Cruise`
-    /// does not require `Brake`.
+    /// [`Requires`]. In the examples, `Cruise` provides `Brake` and requires
+    /// `Speed`. The first binds a client of `Speed`. The second does not
+    /// compile, because a publisher is a provider face. The third does not
+    /// compile, because `Cruise` does not require `Brake`.
     ///
     /// ```
     /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
@@ -336,9 +336,9 @@ pub trait Component {
 
     /// The producer port of `I`, for `serve`, which takes the user's provider.
     ///
-    /// The component must implement [`Provides`] for `I`. In the examples, `Cruise`
-    /// provides `Brake` and requires `Speed`: the port of `Brake` is returned, and
-    /// the port of `Speed` does not compile.
+    /// The component must implement [`Provides`] for `I`. In the examples,
+    /// `Cruise` provides `Brake` and requires `Speed`: the port of `Brake` is
+    /// returned, and the port of `Speed` does not compile.
     ///
     /// ```
     /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
@@ -408,9 +408,9 @@ pub trait Component {
 
     /// A consumer port for `I`, for code that uses the port traits directly.
     ///
-    /// The component must implement [`Requires`] for `I`. In the examples, `Cruise`
-    /// provides `Brake` and requires `Speed`: the port of `Speed` is returned, and
-    /// the port of `Brake` does not compile.
+    /// The component must implement [`Requires`] for `I`. In the examples,
+    /// `Cruise` provides `Brake` and requires `Speed`: the port of `Speed` is
+    /// returned, and the port of `Brake` does not compile.
     ///
     /// ```
     /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
