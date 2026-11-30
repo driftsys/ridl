@@ -1,0 +1,271 @@
+# ADR-0037 — Nested interface members
+
+## Status
+
+_Accepted_ — 2026-11-28. Written from the owner's decisions of 2026-10-26 (the
+build approach) and 2026-11-26 (lock the language surface only in the next
+declared minor, and refuse the catalog descriptor), and from the approved design
+for driftsys/ridl#1084. The documents in "Documents amended" are changed with
+the acceptance of this record, in the pull request that builds it.
+
+Scope: the language surface of an interface member that names another interface,
+its rules, its identity on the wire, its lock keys, its evolution verdicts and
+its refusal by every generator. It amends
+[ADR-0015](ADR-0015-qos-absorption-and-rpc-bounds.md) decisions 16 and 17. No
+output is generated from a nested member in the release that carries this
+record.
+
+## Context
+
+A contract sometimes needs the same interface several times under one service: a
+screen that shows five widgets, a vehicle with a left door and a right door.
+Each instance needs its own channels, its own sequence counter and its own
+`commit`, so that a change to one instance does not republish the others. The
+language cannot say this. A service's interface list is a set (ridl §14.5), so
+the same interface named twice is RIDL-145. The author unrolls the members by
+hand, or puts an array in a payload, and both lose per-instance coherence.
+
+The owner settled the build approach on 2026-10-26: each instance is an
+interface on the wire, with its own interface number and the nested interface's
+ordinal space, so that the port key `(interface number, ordinal)` stays as it
+is. The owner decided on 2026-11-26 to ship the language surface first. A
+contract with nested members can be written, formatted, checked, locked, lowered
+to the IR, baselined and diffed, and every code generator refuses it with one
+diagnostic. The Rust face, the bounded form and the instance listing in the
+descriptors are later records.
+
+The pre-ADR note
+[2026-09-21-nested-interface-design.md](../wip/2026-09-21-nested-interface-design.md)
+holds the motivation and the rejected alternatives. The design
+[2026-11-26-nested-interface-members-design.md](../wip/2026-11-26-nested-interface-members-design.md)
+narrows it, and this record states what the two decided.
+
+## Decisions
+
+1. **A member line that starts with an identifier is a nested member.** The
+   named form is `name : Interface`. The indexed form is
+   `name : [Interface; N]`, with `N` an integer literal from 1 to 255, a ceiling
+   that a later record may raise without breaking a contract. A nested member is
+   legal in an `interface` body and in an inline `service` body, mixed freely
+   with interactions. It carries no `@` timing and no attribute block. A doc
+   comment attaches to it as it does to an interaction. The member line has no
+   position for a contract clause, so a clause written after it is a syntax
+   error and not a RIDL code; the parser accepts a timing and an attribute block
+   on the line only so that RIDL-161 names the member.
+
+2. **Seven rules, each with one code.** The checker applies them to every nested
+   member:
+   - **RIDL-159** — the nested interface may not itself have a nested member.
+     The depth is one level, as a stated limit and not as a property of the
+     design: raising it later is additive, because a contract legal at depth 1
+     stays legal at depth 2.
+   - **RIDL-160** — a nested interface may not reach itself through nested
+     members. At depth 1 the rule cannot fire from source, so a unit test of the
+     checker covers it, and the code exists so that raising the depth finds the
+     check in place.
+   - **RIDL-161** — a nested member carries no `@` timing and no attribute
+     block. Both belong to the interactions of the named interface.
+   - **RIDL-162** — a public interface, or an inline service shape, may not nest
+     an `internal` interface. This mirrors RIDL-143, which refuses a service
+     that lists an `internal` interface; an inline shape is public contract
+     surface and takes the same rule.
+   - **RIDL-163** — a nested member name starts with an ASCII lowercase letter.
+     The rule is new and costs nothing now, while a later restriction would be
+     breaking; decision 5 gives the reason.
+   - **RIDL-164** — the type of a nested member is an interface name, or
+     `[Interface; N]`. A struct name, a primitive and any other type expression
+     are refused here.
+   - **RIDL-165** — the count `N` is an integer literal from 1 to 255. The
+     bounded form `[Interface; 0..5]`, which a later record defines, draws this
+     code until then.
+
+   The member shares the body's namespace with the interactions, so the
+   duplicate-name rule of the body (RIDL-402) applies unchanged. The members of
+   the nested interface do not enter the outer scope: `Screen.data` does not
+   exist, and `Screen.slots.2.data` does.
+
+3. **A nested member takes an ordinal in the outer interface's ordinal space,
+   carries no channel, and the rsdl route table skips it.** The member counts
+   like any other member, so that adding, removing and tombstoning it follow the
+   `reserved` rules of ridl §11 and a later insertion or reorder is the same
+   wire break it is for an interaction. It is the one wire choice of this record
+   that cannot be undone, because a locked ordinal is never reused. The member
+   has no payload and no timing, so nothing is published under it; the ordinals
+   of the nested interface's own interactions are in the instance's ordinal
+   space and never in the outer one.
+
+4. **One interface number per instance.** Each instance of a nested member is an
+   interface of the unit, with an entry in the unit's `interfaces.lock` and with
+   the ordinal space of the nested interface. Nothing in the runtime changes:
+   the per-interface sequence counter and `commit` become per instance.
+   - **The key.** An instance's key is the outer interface's lock key, then the
+     member name, then for the indexed form the index in decimal from 0:
+     `cluster.Screen.slot0`, `cluster.Screen.slots.0` to
+     `cluster.Screen.slots.4` and, for an inline shape,
+     `service:veh.body.Doors.left`. The lock keeps one textual key kind. The
+     interface key grammar accepts a trailing decimal segment, only after an
+     identifier segment. Whether a key names an instance is derived from the
+     declarations by the checker, because a retired entry has no declaration to
+     read it from.
+   - **Ownership.** A retired instance key belongs to the source package of its
+     outer interface, as a retired interface key belongs to the package its
+     catalog name names. It does not fall to the anchor package.
+   - **Provisional order.** The instance keys of one member take provisional
+     numbers in numeric index order, so `slots.2` comes before `slots.10`. Byte
+     order of the key then applies between keys, as ridl §11 states today.
+   - **No order after locking.** Locked instance numbers are neither contiguous
+     nor ordered by index: the lock allocates each key when it first appears, so
+     raising a count later takes the next free numbers. A reader of the numbers,
+     the later Rust face included, reads them from a table and never computes
+     one from an index.
+   - **Raising and lowering a count.** Raising the count allocates one entry per
+     new index. Lowering it leaves live entries with no declaration, which is
+     RIDL-409, and the author resolves each one with `ridl lock --retire`.
+
+5. **The lock keys are one namespace, and the member name is lowercase.** A key
+   such as `cluster.Screen.slot0` can also be the catalog name of an interface
+   `slot0` in a source package `cluster.Screen`, because nothing refuses a
+   lowercase interface name or an uppercase source package segment. A unit in
+   which an instance key equals any other lock key of the unit draws
+   **RIDL-418**, reported on the nested member. RIDL-163 narrows the member name
+   to the case that service names (RIDL-142) and interface names never take, so
+   the keys that start `service:` and the addresses stay unambiguous. Enforcing
+   a naming convention for interfaces and packages instead was rejected because
+   it would be a breaking change of its own.
+
+6. **Prefix `--rename` and `--retire` need no new flag.** The existing
+   `ridl lock --rename OLD=NEW` form takes a catalog name or a prefix of one, so
+   `--rename cluster.Screen.slots=cluster.Screen.panels` renames every index key
+   under the prefix, and `--retire cluster.Screen.slots` retires every index key
+   under it. The `--rename` of an outer interface carries its instance keys with
+   it, and retiring the outer interface retires them with it. The design left
+   the question of a new flag open; the existing syntax answers it.
+
+7. **Every generator, the catalog emit and the rsdl lowering refuse a nested
+   member with RIDL-167.** The message reads "nested interface members are not
+   generated yet (driftsys/ridl#1084)" and names the member. The refusal sits at
+   the build entry point, before any backend runs, so `ridl build` of a unit or
+   of a system that holds a nested member writes nothing: no code, no catalog,
+   no system artifact, no deployment descriptor. The refused emits are the Rust,
+   TypeScript, proto, FlatBuffers and podbuf backends, `--emit catalog`, and the
+   system lowering, which also refuses in `ridl check` and `ridl diff`. The rsdl
+   route and region tables have no place for instance numbers yet, a component's
+   `requires` is not satisfied by an instance (RSDL-403), and an instance does
+   not count as listed for RSDL-408. **IR emits are not refused**:
+   `ridl baseline` and `ridl diff` need them, so the IR shape of the member is
+   fixed in this release even though no generator reads it. The codegen plugin
+   request does not carry the member, because the build stops before a plugin
+   runs.
+
+8. **A nested member names an interface of its own unit.** A reference to an
+   interface of another unit draws **RIDL-166**. `ridl diff` treats a remote
+   package as context and does not compare it, so a breaking change in a remote
+   nested interface would change the outer unit's wire with no diff row.
+   Allowing the reference later, with the change attributed to the consumer's
+   member path, is additive.
+
+9. **`ridl diff` reports one row per member, with the count.** The verdicts
+   follow the retirement doctrine of ADR-0015 decision 19: the diff judges wire
+   identity, and a retired interface or interaction is compatible.
+   - Count raised: compatible.
+   - Count lowered with every removed index retired in the lock: compatible.
+     Without the retirement: breaking.
+   - Named member removed with a `reserved` tombstone and its keys retired:
+     compatible. Otherwise: breaking.
+   - Member renamed with `ridl lock --rename`, numbers and ordinal kept:
+     compatible.
+   - A switch between the named and the indexed form: a removal plus an
+     addition, never a rename.
+   - The referenced interface changed: breaking.
+   - A change inside the nested interface: reported once, against that
+     interface, and not once per instance.
+   - The first nested member added to an interface that another interface nests:
+     compatible on the wire, and the nesting interface fails the depth rule
+     (RIDL-159). The diff reports it in the class "compatible on the wire,
+     visible in source", and its `ridl explain` entry says why.
+
+   Each new category has an `ridl explain` entry. The names of the categories
+   are the implementation's.
+
+10. **Answers to the open questions of the note.**
+    - The key spells an index as a path segment (`slots.2`), not as `slots[2]`.
+      It matches the address of a channel.
+    - `ridl diff` presents the instances of an indexed member as one row with a
+      count, and not as one row per index.
+    - Guidance may use a screen-level command that takes an index parameter, or
+      one command per instance, which is what the nested form produces. Both are
+      legal and the language states no preference.
+
+## Alternatives considered
+
+- **A third key component, the instance index, in the port key.** It would make
+  every port trait in `ridl-rt` change, and it would be a breaking change of the
+  runtime for a language feature. One interface number per instance gives the
+  same wire identity with no runtime change.
+- **A keyed or named instance list in the service**
+  (`service ui.Screen : Screen, slots : [Widget; 5]`). It changes rsdl, where
+  `requires Widget` would need an instance path and RSDL-403 and RSDL-408 a new
+  rule, for the same wire result; it repeats the set of slots in every service
+  that wants it; and it splits a hybrid contract into two entries that a
+  consumer has to know belong together. The note holds the full argument.
+- **A new `LockKey` variant for an instance.** A retired entry has no
+  declaration, so a variant could not be told from the text of the key, and
+  `cluster.Screen.slot0` is already a valid interface key. One textual key kind,
+  with the meaning derived from the declarations, avoids two readings of one
+  text.
+- **The index as `slots[0]`.** It matches the type syntax. The path form matches
+  the address of a channel, `ui.Screen.slots.2.data`, and needs no bracket in a
+  lock line, so it was chosen.
+- **Listing each instance as a flat catalog entry named by its path.** It fixes
+  the catalog format before anything consumes it, and grouping the instances
+  later would be a breaking catalog change. The catalog emit refuses instead
+  (decision 7), and the catalog shape is designed with the Rust face.
+- **Enforcing a naming convention instead of the lowercase rule and RIDL-418.**
+  A rule on interface names or on source package segments is a breaking change
+  of its own, and the collision it avoids is rare. The collision check and a
+  rule on the new name only add no break.
+- **Allowing a nested member to name an interface of another unit now.** The
+  diff would miss a breaking change of that interface (decision 8).
+
+## Consequences
+
+- **The lock format is extended.** A toolchain older than 0.24.0 reads an
+  indexed key as malformed and reports RIDL-410, and reads a named-form key as
+  an entry with no declaration and reports RIDL-409. A lock with no instance key
+  is byte-identical, and so are the IR, the catalog and the diff of a contract
+  without nested members. The release notes state the extension, and the
+  workspace release pin of [ADR-0036](ADR-0036-workspace-toolchain-pins.md)
+  keeps a workspace on one toolchain.
+- **The ordinal a nested member takes is permanent.** A removed member keeps its
+  ordinal under a `reserved` tombstone, as any member does.
+- **Instance numbers count wherever interface numbers count.** The baseline
+  checks RIDL-411 and RIDL-412 and the number matching of `ridl diff` read the
+  numbers of instances too, so `ridl baseline` refuses a provisional instance
+  number, and a lowered count whose indexes were not retired is RIDL-412.
+- **A contract with a nested member cannot be built in this release.** Every
+  generator refuses it (decision 7). The Rust face, the bounded form
+  `[Interface; 0..N]`, nesting deeper than one level, the listing of instances
+  in the catalog and deployment descriptors, and a nested member that names an
+  interface of another unit are later records. Each is additive.
+- **Shipped documents state the limit.** The book chapter on interfaces says
+  that nested members are not generated yet and links driftsys/ridl#1084.
+
+## Documents amended
+
+| Document                                                                       | Change                                                                                                                   |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| ridl reference §11, §14.0, §14.1, §14.5, "Composing interfaces", §16.4, App. C | the nested member, its lock keys and ownership, its rules and codes, its addressing, its evolution verdicts, the grammar |
+| family overview §2, §5                                                         | the ADR row in the inventory; decision ledger row 46                                                                     |
+| ADR-0015 Status, decisions 16 and 17                                           | dated amendment paragraphs: the address gains a path below the interface; the allocation rule gains the instance case    |
+| ADR index                                                                      | the entry for this record, and the amendment note on ADR-0015                                                            |
+
+## References
+
+- driftsys/ridl#1084 — the issue.
+- [ADR-0002](ADR-0002-module-system.md) §1 — the unit and the manifest.
+- [ADR-0014](ADR-0014-ir-encodings.md) — the additive IR rule.
+- [ADR-0015](ADR-0015-qos-absorption-and-rpc-bounds.md) decisions 12 to 17 and
+  19.
+- [ADR-0034](ADR-0034-service-declaration-names.md) — the `CamelCase` service
+  name, RIDL-142 and the `service:` lock key.
+- [ADR-0036](ADR-0036-workspace-toolchain-pins.md) — the release pin.

@@ -63,6 +63,8 @@ and `rmdl` stays a Proposed draft with no implementation. See
   - ADR-0009 (toolchain pin and gate parity) and ADR-0010 (CLI conventions) —
     bind every contributor and every subcommand.
   - ADR-0011, ADR-0012 and ADR-0015 — before changing the language surface.
+  - ADR-0037 — before changing the nested interface member: its rules, its lock
+    keys, its diff verdicts or its refusal by a generator.
   - ADR-0013 (codegen backend scope, _proposed_), ADR-0014 (the IR's encodings)
     and ADR-0016 (the pinned name transform) — bind every backend.
   - ADR-0017 decision 1 — before writing another wire backend; `generate_with`

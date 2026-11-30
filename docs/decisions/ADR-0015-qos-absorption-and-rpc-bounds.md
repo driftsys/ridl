@@ -13,6 +13,10 @@ reads "its unit's `interfaces.lock`" and an interface number is scoped to the
 unit. A unit is a manifest and the source packages in its tree
 ([ADR-0002](ADR-0002-module-system.md) §1); the lock model is in ridl §11.
 
+**Amended 2026-11-28 by [ADR-0037](ADR-0037-nested-interface-members.md):**
+decision 16's address gains a path below the interface, and decision 17's
+allocation rule gains the instance case of a nested interface member.
+
 Supersedes nothing. It answers ridl §17.5 open question 5 (QoS), closes ridl
 §17.3 open question 3 (the grouping construct), and supplies a better answer to
 ridl §17.2 (interaction-set reuse) than the candidate recorded there.
@@ -480,6 +484,14 @@ indistinguishable, so no claim about any of the three can be exercised.
     written in the dotted form are not valid after the change; every one is
     rewritten once, by the migration that ADR-0034 decision 10 states.
 
+    **Amended 2026-11-28 (ADR-0037).** The address gains a path below the
+    interface, whose length is bounded by the nesting depth and not fixed here:
+    `ui.Screen.slots.2.data` for the instance of an indexed nested member and
+    `ui.Screen.slot0.data` for a named one, and `ui.Screen.activeSlot` is as
+    before. The members of a nested interface are not in the outer scope, so the
+    duplicate-member rule of this decision (RIDL-144) does not reach instances:
+    a member name that two instances share is two addresses.
+
 17. **Ordinals stay per-interface, and a binding separates the spaces by
     interface name.** Renumbering interactions across a service was rejected: an
     interface's wire identity would then depend on what else the service happens
@@ -516,6 +528,13 @@ indistinguishable, so no claim about any of the three can be exercised.
     to its source package. Merging existing per-package locks without
     renumbering was rejected: a re-baseline is simpler and no published catalog
     needs to keep its numbers.
+
+    **Amended 2026-11-28 (ADR-0037).** The letter of this decision is unchanged:
+    a binding keys each ordinal space on the unit and the interface number. The
+    allocation rule gains the instance case. Each instance of a nested interface
+    member takes its own interface number from the unit's `interfaces.lock`,
+    with the ordinal space of the nested interface, under the key of its outer
+    interface followed by the member name and, for an indexed member, the index.
 
 18. **Diagnostics: three codes minted, two existing codes become per-element.**
     The service codes occupy 140 to 143 and RIDL-112 is minted by decision 6, so

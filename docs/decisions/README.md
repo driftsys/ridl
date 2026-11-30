@@ -188,7 +188,9 @@ other entry below is Accepted.
   `interfaces.lock` rather than by the interface name. Amended 2026-11-18 by
   ADR-0034: decisions 12 and 14 name a service with one `CamelCase_id`, decision
   15's `service:` key holds the global name, and decision 16's address is
-  `package.Name.member`.
+  `package.Name.member`. Amended 2026-11-28 by ADR-0037: decision 16's address
+  gains a path below the interface, and decision 17's allocation rule gains the
+  instance case.
 
 - **ADR-0016 — Schema projection and the pinned name transform.** The four
   properties every projection from IR identity to a target's namespace must
@@ -754,6 +756,19 @@ other entry below is Accepted.
   5 and 7, and
   [the MCP workspace tools record](../design/mcp-workspace-tools.md); the record
   names the minimum-release extension CI follow-up.
+
+- **[ADR-0037 — Nested interface members](ADR-0037-nested-interface-members.md).**
+  _Accepted 2026-11-28._ An interface or an inline service body can declare a
+  member that names another interface, `slot0 : Widget` or `slots : [Widget; 5]`
+  (driftsys/ridl#1084). Each instance takes its own interface number under the
+  key of its outer interface, so the port key does not change; the member takes
+  an ordinal in the outer interface and carries no channel. Seven rules draw
+  RIDL-159 to RIDL-165, an instance key that equals another lock key is
+  RIDL-418, and a nested member that names an interface of another unit is
+  RIDL-166. Prefix `--rename` and `--retire` need no new flag. `ridl diff`
+  reports one row per member with its count. Every generator, the catalog emit
+  and the rsdl lowering refuse a nested member with RIDL-167, and IR emits are
+  not refused. Amends ADR-0015 decisions 16 and 17.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012
