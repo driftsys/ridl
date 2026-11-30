@@ -28,7 +28,7 @@
 //! | [`ReaderHandle`]  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` | `Publish`, one waker for each task, per interface                                          | `Send + Sync` |
 //! | [`WriterHandle`]  | `SignalWriter`                                                                              | none                                                                                       | `Send`        |
 //! | [`SourceHandle`]  | `EventSource`                                                                               | `Event`, one waker                                                                         | `Send`        |
-//! | [`SinkHandle`]    | `EventSink`, `EventRaiseAt`                                                                 | none                                                                                       | `Send`        |
+//! | [`SinkHandle`]    | `Clock`, `EventSink`, `EventRaiseAt`                                                        | none                                                                                       | `Send`        |
 //! | [`CallerHandle`]  | `Clock`, `Caller`, `StreamCaller`                                                           | `Outcome` and `Stream`, kept with each call; `Slot`, one waker                             | `Send`        |
 //! | [`HandlerHandle`] | `Handler`, `StreamHandler`                                                                  | `Claim`, one waker; `ClaimStream`, kept with each claim's call; one forget waker per claim | `Send`        |
 //!
@@ -462,6 +462,12 @@ impl<E: Encoding> EventRaiseAt for SinkHandle<E> {
             };
             store.raise(iface, ord, bytes, seq, trace, stamp, wake)
         })
+    }
+}
+
+impl<E: Encoding> Clock for SinkHandle<E> {
+    fn now(&self) -> Timestamp {
+        lock(&self.shared).now()
     }
 }
 

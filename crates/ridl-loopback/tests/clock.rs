@@ -103,7 +103,7 @@ fn a_clock_source_that_steps_back_never_moves_now_back() {
 }
 
 #[test]
-#[should_panic(expected = "advance")]
+#[should_panic(expected = "the system clock")]
 fn advance_on_a_system_clock_panics() {
     Loopback::with_clock(CAT, ClockSource::System).advance(Duration(1));
 }
@@ -200,4 +200,86 @@ fn a_coherent_read_ages_against_the_supplied_clock() {
             by: Duration(2_000)
         }
     );
+}
+
+/// A trace context `raise_at` carries to the source.
+const TRACE: ridl_rt::trace::TraceContext = ridl_rt::trace::TraceContext {
+    trace_id: [7; 16],
+    span_id: [3; 8],
+    flags: 1,
+};
+
+#[test]
+fn raise_at_on_the_sink_handle_carries_the_trace_context() {
+    let mut rt = Loopback::new(CAT);
+    rt.advance(Duration(1_000));
+    rt.subscribe(NO, &[EVENT]).unwrap();
+    rt.sink()
+        .raise_at(NO, EVENT, &[1], Some(TRACE), Timestamp(900))
+        .unwrap();
+    let mut out = [0u8; 4];
+    let occurrence = rt.next(&mut out).unwrap().expect("delivered");
+    assert_eq!(occurrence.trace, Some(TRACE));
+    assert_eq!(occurrence.envelope.stamp, Timestamp(900));
+}
+
+/// The event limit of the default ceiling is 3 840 bytes; this is above it.
+const OVERSIZE: [u8; 4_000] = [0; 4_000];
+
+#[test]
+fn the_stamp_is_checked_before_the_size() {
+    let mut rt = Loopback::new(CAT);
+    rt.advance(Duration(1_000));
+    assert!(matches!(
+        rt.raise_at(NO, EVENT, &OVERSIZE, None, Timestamp(900)),
+        Err(RaiseError::TooLarge { .. })
+    ));
+    assert_eq!(
+        rt.raise_at(NO, EVENT, &OVERSIZE, None, Timestamp(1_001)),
+        Err(RaiseError::InvalidStamp),
+        "a too-late stamp on an oversize occurrence is refused for its stamp"
+    );
+}
+
+#[test]
+fn a_too_large_refusal_leaves_the_last_stamp_unchanged() {
+    let mut rt = Loopback::new(CAT);
+    rt.advance(Duration(1_000));
+    rt.subscribe(NO, &[EVENT]).unwrap();
+    assert!(matches!(
+        rt.raise_at(NO, EVENT, &OVERSIZE, None, Timestamp(900)),
+        Err(RaiseError::TooLarge { .. })
+    ));
+    rt.raise_at(NO, EVENT, &[1], None, Timestamp(800))
+        .expect("the refused occurrence did not set the last stamp");
+}
+
+#[test]
+fn the_order_rule_spans_every_sink_handle_of_one_runtime() {
+    let mut rt = Loopback::new(CAT);
+    rt.advance(Duration(1_000));
+    let mut first = rt.sink();
+    let mut second = rt.sink();
+    first
+        .raise_at(NO, EVENT, &[1], None, Timestamp(900))
+        .unwrap();
+    assert_eq!(
+        second.raise_at(NO, EVENT, &[2], None, Timestamp(800)),
+        Err(RaiseError::InvalidStamp)
+    );
+}
+
+#[test]
+fn envelope_stamps_do_not_step_back_with_a_supplied_clock() {
+    let mut rt = Loopback::with_clock(CAT, supplied(&[9_000, 8_000, 8_500]));
+    rt.subscribe(NO, &[EVENT]).unwrap();
+    rt.raise(NO, EVENT, &[1], None).unwrap();
+    rt.raise(NO, EVENT, &[2], None).unwrap();
+    rt.raise(NO, EVENT, &[3], None).unwrap();
+    let mut out = [0u8; 4];
+    let mut stamps = Vec::new();
+    while let Some(occurrence) = rt.next(&mut out).unwrap() {
+        stamps.push(occurrence.envelope.stamp);
+    }
+    assert_eq!(stamps, [Timestamp(9_000); 3]);
 }

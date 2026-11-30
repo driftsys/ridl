@@ -277,6 +277,18 @@ mod debug {
         unchanged(&p);
     }
     #[test]
+    fn listener_refuses_raise_at_without_side_effects() {
+        let (_, mut p, mut l) = listener();
+        p.subscribe(IFACE, &[ORD]).unwrap();
+        let now = l.now();
+        assert_eq!(
+            l.raise_at(IFACE, ORD, &[9], None, now),
+            Err(RaiseError::NotOwner)
+        );
+        assert!(p.next(&mut [0; 8]).unwrap().is_none());
+        unchanged(&p);
+    }
+    #[test]
     fn listener_refuses_serve_without_side_effects() {
         let (_, mut p, mut l) = listener();
         assert_eq!(l.serve(IFACE, &[ORD]), Err(ServeError::NotOwner));

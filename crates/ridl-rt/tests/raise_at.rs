@@ -13,9 +13,18 @@ const CATALOG: CatalogRef = CatalogRef {
     hash: CatalogHash([0; 32]),
 };
 
+/// What the recorder received from its last `raise_at`.
+type Call = (
+    InterfaceNo,
+    Ordinal,
+    Vec<u8>,
+    Option<TraceContext>,
+    Timestamp,
+);
+
 #[derive(Default)]
 struct Recorder {
-    stamp: Option<Timestamp>,
+    call: Option<Call>,
 }
 
 impl Attached for Recorder {
@@ -39,24 +48,39 @@ impl EventSink for Recorder {
 impl EventRaiseAt for Recorder {
     fn raise_at(
         &mut self,
-        _iface: InterfaceNo,
-        _ord: Ordinal,
-        _bytes: &[u8],
-        _trace: Option<TraceContext>,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
         stamp: Timestamp,
     ) -> Result<(), RaiseError> {
-        self.stamp = Some(stamp);
+        self.call = Some((iface, ord, bytes.to_vec(), trace, stamp));
         Ok(())
     }
 }
 
+const TRACE: TraceContext = TraceContext {
+    trace_id: [7; 16],
+    span_id: [3; 8],
+    flags: 1,
+};
+
 fn raise_through<P: EventRaiseAt>(mut port: P, stamp: Timestamp) -> Result<(), RaiseError> {
-    port.raise_at(InterfaceNo(1), Ordinal(1), &[], None, stamp)
+    port.raise_at(InterfaceNo(2), Ordinal(3), &[4, 5], Some(TRACE), stamp)
 }
 
 #[test]
 fn a_borrowed_port_forwards_raise_at() {
     let mut port = Recorder::default();
     raise_through(&mut port, Timestamp(42)).unwrap();
-    assert_eq!(port.stamp, Some(Timestamp(42)));
+    assert_eq!(
+        port.call,
+        Some((
+            InterfaceNo(2),
+            Ordinal(3),
+            vec![4, 5],
+            Some(TRACE),
+            Timestamp(42)
+        ))
+    );
 }

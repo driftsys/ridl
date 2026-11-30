@@ -322,7 +322,7 @@ fn run_blocking_without_a_runtime_sends_the_held_value() {
 
 impl Clock for Double {
     fn now(&self) -> Timestamp {
-        Timestamp(0)
+        Timestamp(7_000)
     }
 }
 
@@ -354,9 +354,9 @@ impl Interface for Lifetime {
 }
 
 /// An occurrence that the throttle holds while the runtime clock passes its
-/// raise time plus `max` arrives with the raise time as its stamp, not the time
-/// of its send. The test checks the stamp only. It exercises no consumer
-/// discard: no runtime in this workspace applies the lifetime of ridl §5.2.
+/// raise time plus `max` arrives with its own raise time as its stamp, not the
+/// time of its send. The test checks the stamp only. It exercises no consumer
+/// discard: the loopback does not apply the lifetime of ridl §5.2.
 #[test]
 fn a_queued_occurrence_arrives_with_its_raise_time_past_max() {
     let mut lb = Loopback::new(CAT);
@@ -367,7 +367,10 @@ fn a_queued_occurrence_arrives_with_its_raise_time_past_max() {
         .timed::<Lifetime>()
         .expect("a valid timing")
         .spawn_thread();
+    // Each occurrence is raised at its own non-zero port time.
+    lb.advance(Duration(1_000_000));
     assert_eq!(port.raise(NO, Q, &[1], None), Ok(()), "sent at once");
+    lb.advance(Duration(1_000));
     assert_eq!(port.raise(NO, Q, &[2], None), Ok(()), "queued for 500 ms");
     // The runtime clock passes the second occurrence's raise time plus `max`
     // before the throttle releases it.
@@ -380,7 +383,11 @@ fn a_queued_occurrence_arrives_with_its_raise_time_past_max() {
         }
         stamps.len() == 2
     });
-    assert_eq!(stamps, [(1, 0), (2, 0)], "both carry the raise time");
+    assert_eq!(
+        stamps,
+        [(1, 1_000_000), (2, 1_001_000)],
+        "each carries its own raise time"
+    );
     let max = 5_000_000;
     let (_, stamp) = stamps[1];
     assert!(

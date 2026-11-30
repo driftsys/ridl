@@ -1081,28 +1081,50 @@ impl EventRaiseAt for Stamped {
 }
 
 /// Every occurrence of a burst that the throttle spreads over `max` reaches
-/// the inner port with the port time of its raise, not the time of its send.
+/// the inner port with the port time of its own raise, not the time of its send
+/// and not the time of another occurrence's raise.
 #[test]
 fn a_throttled_burst_keeps_the_raise_stamps() {
-    let (stamped, clock, received) = Stamped::new(0, &[]);
+    let (stamped, clock, received) = Stamped::new(1_000, &[]);
     let (mut port, timer) = stamped.timed::<T>().unwrap();
     port.set_now(Micros(0));
-    let accepted = (0..10u8)
-        .filter(|tag| port.raise(NO, E, &[*tag], None).is_ok())
-        .count();
-    assert!(accepted > 1, "at least one occurrence is queued");
+    let mut expected = Vec::new();
+    for tag in 0..10u8 {
+        // Each occurrence is raised at its own port time.
+        let at = 1_000 + i64::from(tag) * 100;
+        clock.store(at, std::sync::atomic::Ordering::SeqCst);
+        if port.raise(NO, E, &[tag], None).is_ok() {
+            expected.push(Some(at));
+        }
+    }
+    assert!(expected.len() > 2, "at least two occurrences are queued");
     // The port clock moves on, so a stamp read at send time would differ.
     clock.store(400_000, std::sync::atomic::Ordering::SeqCst);
     for step in 1..=10 {
         timer.step(Micros(step * 50 * MS));
     }
-    let received = received.lock().unwrap();
+    assert_eq!(*received.lock().unwrap(), expected);
+}
+
+/// A deferred send that the inner port refuses with `Busy` is queued again and
+/// retried with the stamp of its raise.
+#[test]
+fn a_busy_deferred_send_is_retried_with_its_raise_stamp() {
+    let (stamped, clock, received) = Stamped::new(1_000, &[Ok(()), Err(RaiseError::Busy)]);
+    let (mut port, timer) = stamped.timed::<T>().unwrap();
+    port.set_now(Micros(0));
+    assert_eq!(port.raise(NO, E, &[1], None), Ok(()), "sent at once");
+    clock.store(2_000, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(port.raise(NO, E, &[2], None), Ok(()), "queued");
+    clock.store(400_000, std::sync::atomic::Ordering::SeqCst);
+    for step in 1..=20 {
+        timer.step(Micros(step * 50 * MS));
+    }
     assert_eq!(
-        received.len(),
-        accepted,
-        "every accepted occurrence is sent"
+        *received.lock().unwrap(),
+        [Some(1_000), Some(2_000), Some(2_000)],
+        "the retry carries the raise stamp"
     );
-    assert!(received.iter().all(|r| *r == Some(0)), "{received:?}");
 }
 
 /// An occurrence sent at once goes through `raise_at` with the port time.
@@ -1157,7 +1179,7 @@ fn a_refused_raise_at_drops_the_occurrence_and_reports_it() {
 
 impl Clock for Probe {
     fn now(&self) -> Timestamp {
-        Timestamp(0)
+        Timestamp(7_000)
     }
 }
 
@@ -1177,7 +1199,7 @@ impl EventRaiseAt for Probe {
 
 impl Clock for Script {
     fn now(&self) -> Timestamp {
-        Timestamp(0)
+        Timestamp(7_000)
     }
 }
 
@@ -1193,4 +1215,54 @@ impl EventRaiseAt for Script {
     ) -> Result<(), RaiseError> {
         EventSink::raise(self, iface, ord, bytes, trace)
     }
+}
+
+/// Trace contexts the event tests send.
+const TRACE_NOW: ridl_rt::trace::TraceContext = ridl_rt::trace::TraceContext {
+    trace_id: [1; 16],
+    span_id: [2; 8],
+    flags: 1,
+};
+const TRACE_QUEUED: ridl_rt::trace::TraceContext = ridl_rt::trace::TraceContext {
+    trace_id: [5; 16],
+    span_id: [6; 8],
+    flags: 0,
+};
+
+/// The loopback's `sink()` role handle can be wrapped, and the occurrence sent
+/// at once and the one the throttle queues each reach the source with the
+/// trace context and the stamp of its own raise.
+#[test]
+fn a_wrapped_sink_handle_carries_the_trace_and_the_stamp() {
+    let mut lb = Loopback::new(CAT);
+    let mut source = lb.source();
+    source.subscribe(NO, &[E]).unwrap();
+    let (mut port, timer) = lb.sink().timed::<T>().expect("a valid timing");
+    port.set_now(Micros(0));
+    lb.advance(Duration(1_000));
+    assert_eq!(
+        port.raise(NO, E, &[1], Some(TRACE_NOW)),
+        Ok(()),
+        "sent at once"
+    );
+    lb.advance(Duration(1_000));
+    assert_eq!(
+        port.raise(NO, E, &[2], Some(TRACE_QUEUED)),
+        Ok(()),
+        "queued"
+    );
+    lb.advance(Duration(100_000));
+    timer.step(Micros(50 * MS));
+    let mut out = [0u8; 8];
+    let mut found = Vec::new();
+    while let Some(occurrence) = source.next(&mut out).expect("a delivery") {
+        found.push((out[0], occurrence.envelope.stamp, occurrence.trace));
+    }
+    assert_eq!(
+        found,
+        [
+            (1, Timestamp(1_000), Some(TRACE_NOW)),
+            (2, Timestamp(2_000), Some(TRACE_QUEUED)),
+        ]
+    );
 }
