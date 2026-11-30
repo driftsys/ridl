@@ -74,7 +74,9 @@
 //! `RaiseError::NotOwner` and `ServeError::NotOwner`. `Node` records the
 //! timings of each catalog that an instance on its machine offers or maps,
 //! when it is built, so a signal read through a `Node` attachment reports
-//! `Fresh` or `Stale` as a registered interface does. A `Loopback::new` store
+//! `Fresh` or `Stale` as a registered interface does. `Node::source` hands out
+//! the ports of one instance as a `ridl_rt::attach::PortSource`, with the two
+//! limits that `NodeSource` states. A `Loopback::new` store
 //! holds no table of members. It has no ordinal it can call unknown, no member
 //! it can call unowned, and no timing annotation it can measure a call's
 //! remaining time against. It measures a signal's freshness only against a
@@ -171,7 +173,7 @@ mod store;
 #[cfg(feature = "node")]
 mod node;
 #[cfg(feature = "node")]
-pub use node::{AttachError, Attachment, Node, NodeError};
+pub use node::{AttachError, Attachment, Node, NodeError, NodeSource};
 
 pub use handle::{
     CallerHandle, HandlerHandle, ReaderHandle, SinkHandle, SourceHandle, WriterHandle,

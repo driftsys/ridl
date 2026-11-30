@@ -546,3 +546,122 @@ fn attachment_wakes_a_publish_waker_and_cancels_it() {
     assert_eq!(woken.0.load(Ordering::SeqCst), 1);
     assert_eq!(cancelled.0.load(Ordering::SeqCst), 0);
 }
+
+mod source {
+    use super::*;
+    use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    use ridl_rt::contract::Interface;
+    use ridl_rt::face::{Bind, Face};
+
+    use ridl_rt_conformance::identity::ALPHA;
+
+    struct Beta;
+    impl Interface for Beta {
+        const CATALOG: &'static CatalogRef = &ALPHA;
+        const NUMBER: InterfaceNo = IFACE;
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "Beta";
+        const MEMBERS: &'static [ridl_rt::contract::Member] = &[];
+    }
+
+    /// An interface of a catalog whose hash the node does not hold.
+    static MISSING: CatalogRef = CatalogRef {
+        name: "alpha",
+        hash: CatalogHash([9; 32]),
+    };
+    struct Missing;
+    impl Interface for Missing {
+        const CATALOG: &'static CatalogRef = &MISSING;
+        const NUMBER: InterfaceNo = IFACE;
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "Missing";
+        const MEMBERS: &'static [ridl_rt::contract::Member] = &[];
+    }
+
+    /// Finds the alpha catalog the way a generated interface names it: by the
+    /// name and the hash in the descriptor.
+    fn alpha(node: &Node) -> CatalogRef {
+        catalog(node, "alpha")
+    }
+
+    #[test]
+    fn a_source_hands_out_a_port_per_call() {
+        let n = node();
+        let c = alpha(&n);
+        let producer_side = n.source(id(1));
+        let reader_side = n.source(id(3));
+        let mut producer = producer_side.consumer(&c).unwrap();
+        producer.set(IFACE, ORD, &[42]).unwrap();
+        producer.commit();
+        let first = reader_side.consumer(&c).unwrap();
+        let second = reader_side.consumer(&c).unwrap();
+        for port in [&first, &second] {
+            let mut out = [0; 8];
+            let sample = port.read(IFACE, ORD, &mut out).unwrap();
+            assert_eq!(&out[..sample.len], &[42]);
+        }
+    }
+
+    #[test]
+    fn a_source_refuses_a_catalog_the_instance_has_no_grant_for() {
+        let n = node();
+        let beta = catalog(&n, "beta");
+        assert!(matches!(
+            n.source(id(1)).consumer(&beta),
+            Err(AttachError::CatalogNotGranted)
+        ));
+    }
+
+    #[test]
+    fn producer_attaches_to_the_catalog_of_the_interface() {
+        let n = node();
+        let s = n.source(id(1));
+        let producer = s.producer::<Missing>();
+        assert!(matches!(producer, Err(AttachError::UnknownCatalog)));
+    }
+
+    // A face and a component written by hand, as the generated code writes
+    // them, so that the binds run over the node.
+    struct Publisher<P>(P);
+    impl<P> Bind for Publisher<P> {
+        type Port = P;
+        fn new(port: P) -> Self {
+            Publisher(port)
+        }
+    }
+    impl<P> Face for Publisher<P> {
+        type Interface = Beta;
+    }
+    struct Client<P>(P);
+    impl<P> Bind for Client<P> {
+        type Port = P;
+        fn new(port: P) -> Self {
+            Client(port)
+        }
+    }
+    impl<P> Face for Client<P> {
+        type Interface = Beta;
+    }
+    struct Writer;
+    impl Component for Writer {
+        const CATALOGS: &'static [CatalogUse] = &[];
+    }
+    impl Provides<Beta> for Writer {}
+    struct Reader;
+    impl Component for Reader {
+        const CATALOGS: &'static [CatalogUse] = &[];
+    }
+    impl Requires<Beta> for Reader {}
+
+    #[test]
+    fn component_binds_run_over_a_node_source() {
+        let n = node();
+        let mut publisher: Publisher<_> = Writer::provide(&n.source(id(1))).unwrap();
+        let client: Client<_> = Reader::require(&n.source(id(3))).unwrap();
+        publisher.0.set(IFACE, ORD, &[7]).unwrap();
+        publisher.0.commit();
+        let mut out = [0; 8];
+        let sample = client.0.read(IFACE, ORD, &mut out).unwrap();
+        assert_eq!(&out[..sample.len], &[7]);
+    }
+}
