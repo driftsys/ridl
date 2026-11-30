@@ -25,9 +25,9 @@ to, not here.
 **Amended 2026-11-29 — decision 6, `ridl-rt-timed` is the layer above the port
 traits.** The crate wraps an attached port and sends the signals and events a
 provider writes at the times the timing contract of their members allows. It
-depends on `ridl-rt` and `tracing`, and on `tokio`, `futures-sink` and
-`futures-core` under its `tokio` feature, which is off by default. A row is
-added to decision 6's table; the as-built record is
+depends on `ridl-rt` and `tracing`, and on `tokio` and `futures-sink` under its
+`tokio` feature, which is off by default. A row is added to decision 6's table;
+the as-built record is
 [`walking-skeleton-architecture.md`](../technotes/walking-skeleton-architecture.md).
 
 **Amended 2026-11-30 — decision 6, `ridl-rt-timed` also depends on
