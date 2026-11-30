@@ -19,8 +19,10 @@
 //! `Client`, `Publisher`, `Provider` and `serve` over `Loopback`. It also
 //! requires one more round trip: a `Publisher` and a `Client` bound through the
 //! generated component markers (`Provides` and `Requires` impls of the
-//! `instances` tree) over a `PortSource` of the loopback, which compiles and
-//! runs those impls.
+//! `instances` tree) over a `PortSource` of the loopback. The program compiles
+//! only when the marker impls and the face impls satisfy the bounds of the
+//! binds, and it runs the value through the bound faces; its output does not
+//! tell a bind from a face built directly over a port.
 //!
 //! **What this does not establish.** The round trip is symmetric, so it
 //! cannot see an identity error: a wrong `InterfaceNo`, a wrong ordinal or a
@@ -579,6 +581,90 @@ fn cabin_package_with_encodings(encodings: &str) -> tempfile::TempDir {
     assert_ne!(changed, manifest, "the manifest names the encodings");
     std::fs::write(package.path().join("ridl.toml"), changed).expect("the manifest is written");
     package
+}
+
+/// A copy of `examples/cabin/` with two more components, `Pipe` and `Gate`,
+/// which provide and require `Solo`, a service with an inline body.
+fn cabin_package_with_an_inline_service() -> tempfile::TempDir {
+    let package = cabin_package_with_encodings(r#"["flatbuffers"]"#);
+    let schema = std::fs::read_to_string(package.path().join("cabin.ridl")).unwrap();
+    std::fs::write(
+        package.path().join("cabin.ridl"),
+        format!(
+            "{schema}\n/// A service with an inline body.\nservice Solo {{\n  signal flow: Health @10ms\n}}\n"
+        ),
+    )
+    .expect("the schema is written");
+    std::fs::write(
+        package.path().join("system.rsdl"),
+        "package veh.cabin\n\n\
+         system Vehicle { Climate, Panel, Telemetry, Pipe, Gate }\n\
+         component Climate   { offers Control }\n\
+         component Panel     { requires Cabin\n requires Horn }\n\
+         component Telemetry { requires Cabin }\n\
+         component Pipe      { offers Solo }\n\
+         component Gate      { requires Solo }\n\
+         deployment Bench for Vehicle {\n\
+           machine Hpc     { Climate, Panel, Pipe, Gate }\n\
+           machine Gateway { Telemetry }\n\
+         }\n",
+    )
+    .expect("the system is written");
+    package
+}
+
+/// The marker of a component that uses a service with an inline body has the
+/// impl of its role on that service and no other, and `Climate`, which offers
+/// the two interfaces of `Control`, has an impl for each. Each assertion is a
+/// bound the compiler checks over the emitted crate; the refused programs
+/// differ from the accepted one in one assertion, which the role of the
+/// component does not allow.
+///
+/// The role `Both` is not reachable from a source: rsdl refuses a component
+/// that requires an interface its own service lists, so the impls of that role
+/// are pinned by the emitter's unit tests alone.
+#[test]
+fn the_markers_of_an_inline_service_carry_the_impls_of_their_roles() {
+    let package = cabin_package_with_an_inline_service();
+    let built = emit_and_compile_cabin_from(package.path());
+    let program = |extra: &str| {
+        format!(
+            r#"#![allow(dead_code)]
+use veh_cabin::veh::cabin as api;
+use veh_cabin::instances::veh::cabin::{{climate::Climate, gate::Gate, pipe::Pipe}};
+use ridl_rt::attach::{{Provides, Requires}};
+use ridl_rt::contract::Interface;
+fn provides<C: Provides<I>, I: Interface>() {{}}
+fn requires<C: Requires<I>, I: Interface>() {{}}
+fn main() {{
+    provides::<Climate, api::Cabin>();
+    provides::<Climate, api::Horn>();
+    provides::<Pipe, api::Solo>();
+    requires::<Gate, api::Solo>();
+    {extra}
+}}
+"#
+        )
+    };
+    let accepted =
+        compile_against_cabin(&built, "roles_accepted", &program(""), ErrorFormat::Human);
+    assert!(
+        accepted.status.success(),
+        "the impls of the roles must compile, rustc said:\n{}",
+        String::from_utf8_lossy(&accepted.stderr)
+    );
+    for (name, extra) in [
+        ("climate_requires_horn", "requires::<Climate, api::Horn>();"),
+        ("pipe_requires_solo", "requires::<Pipe, api::Solo>();"),
+        ("gate_provides_solo", "provides::<Gate, api::Solo>();"),
+    ] {
+        let refused = compile_against_cabin(&built, name, &program(extra), ErrorFormat::Human);
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(
+            !refused.status.success() && stderr.contains("E0277"),
+            "`{extra}` must be refused with E0277, rustc said:\n{stderr}"
+        );
+    }
 }
 
 /// The counterpart of the refusal above: the example lists `podbuf`, so it
