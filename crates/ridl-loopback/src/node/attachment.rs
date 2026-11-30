@@ -85,6 +85,10 @@ impl SignalWake for Attachment {
     fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
         self.ports.wake_on_publish(iface, waker);
     }
+
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker) {
+        self.ports.cancel_publish_wake(iface, waker);
+    }
 }
 
 impl SignalWriter for Attachment {

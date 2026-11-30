@@ -859,17 +859,25 @@ pub trait CoherentSignals: SignalReader {
 
 /// Extension: a wake when a signal of an interface is published. A consumer
 /// that waits for the next publication registers a waker here, and reads the
-/// signals again when it is woken. A runtime with no such notification omits
-/// this trait, and the consumer falls back to polling.
+/// signals again when it is woken. The consumer of `ridl-rt-timed` requires
+/// this trait: a port without it cannot be consumed.
 pub trait SignalWake: SignalReader {
     /// Registers `waker` to be woken once, after the next commit that
     /// sets or invalidates a signal of `iface`, or touches one that already
     /// has a publication. A touch of a signal with no publication changes
     /// nothing and wakes nothing. The waker is
     /// dropped after it wakes, so a consumer registers again before it waits
-    /// again. A second registration for the same interface before a wake adds
-    /// a waker; it does not replace the first.
+    /// again. A registration of a waker for which [`Waker::will_wake`] is true
+    /// of one that the port already holds for the same interface adds nothing;
+    /// any other registration adds a waker.
     fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker);
+
+    /// Removes a waker that `wake_on_publish` stored for `iface` and that has
+    /// not been woken, namely one for which [`Waker::will_wake`] is true of
+    /// `waker`. It does nothing when no such waker is stored. A consumer calls
+    /// it when it is dropped, so that the port keeps no waker of a consumer
+    /// that is gone.
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker);
 }
 
 /// Extension: a port that can wake a task. A runtime that serves a generated
@@ -1397,11 +1405,19 @@ impl<P: SignalWake + ?Sized> SignalWake for &P {
     fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
         (**self).wake_on_publish(iface, waker);
     }
+
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker) {
+        (**self).cancel_publish_wake(iface, waker);
+    }
 }
 
 impl<P: SignalWake + ?Sized> SignalWake for &mut P {
     fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
         (**self).wake_on_publish(iface, waker);
+    }
+
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker) {
+        (**self).cancel_publish_wake(iface, waker);
     }
 }
 

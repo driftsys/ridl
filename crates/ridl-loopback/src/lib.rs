@@ -1,6 +1,6 @@
 //! `ridl-loopback` — the in-process reference runtime.
 //!
-//! This crate implements the fourteen port traits of
+//! This crate implements the fifteen port traits of
 //! [`ridl_rt::port`](https://docs.rs/ridl-rt) over one in-memory store. It is
 //! the first runtime in this workspace (ADR-0020 decision 6, which names the
 //! crate and keeps descriptor access behind `node`), and it is what the
@@ -34,7 +34,7 @@
 //! below). The two stream
 //! extensions, [`StreamCaller`] and [`StreamHandler`], are on the caller and
 //! the handler handle.
-//! [`Loopback`] is the aggregate: it implements all fourteen port traits by
+//! [`Loopback`] is the aggregate: it implements all fifteen port traits by
 //! delegating to the six role handles it holds, and it is what a generated
 //! `Client`, `Publisher` or `dispatch` is normally built over, and it states
 //! the encoding the face encodes with. Every handle carries that encoding as
@@ -192,7 +192,7 @@ pub struct Handles<E: Encoding = FlatBuffers> {
     pub handler: HandlerHandle<E>,
 }
 
-/// The aggregate handle: one value implementing all fourteen port traits by
+/// The aggregate handle: one value implementing all fifteen port traits by
 /// delegating to the six role handles it holds.
 ///
 /// A face is built over one value implementing at least the port traits its
@@ -480,7 +480,7 @@ impl<E: Encoding> Loopback<E> {
 }
 
 // ---------------------------------------------------------------------------
-// The aggregate's fourteen port implementations, each one a delegation.
+// The aggregate's fifteen port implementations, each one a delegation.
 // ---------------------------------------------------------------------------
 
 impl<E: Encoding> Attached for Loopback<E> {
@@ -551,6 +551,10 @@ impl<E: Encoding> CoherentSignals for Loopback<E> {
 impl<E: Encoding> SignalWake for Loopback<E> {
     fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
         self.handles.reader.wake_on_publish(iface, waker);
+    }
+
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker) {
+        self.handles.reader.cancel_publish_wake(iface, waker);
     }
 }
 

@@ -7,7 +7,7 @@ rust-version = "1.88"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-description = "A wrapper that enforces the timing contract of an interface's signals and events on the provider side."
+description = "The timing contract of an interface's signals and events: a wrapper for the provider side and a consumer for the consumer side."
 keywords = ["ridl", "runtime", "timing", "reactive"]
 
 # The core compiles with `no_std` and `alloc`. `std` links the standard library

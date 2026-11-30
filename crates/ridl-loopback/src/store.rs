@@ -581,12 +581,24 @@ impl Store {
         }
     }
 
-    /// Stores a waker for the next commit that touches `iface`.
+    /// Stores a waker for the next commit that touches `iface`, unless one
+    /// that wakes the same task is already stored.
     pub(crate) fn wake_on_publish(&mut self, iface: InterfaceNo, waker: &Waker) {
-        self.publish_wakers
-            .entry(iface)
-            .or_default()
-            .push(waker.clone());
+        let stored = self.publish_wakers.entry(iface).or_default();
+        if !stored.iter().any(|w| w.will_wake(waker)) {
+            stored.push(waker.clone());
+        }
+    }
+
+    /// Removes the waker that `wake_on_publish` stored for `iface` and that
+    /// wakes the same task as `waker`.
+    pub(crate) fn cancel_publish_wake(&mut self, iface: InterfaceNo, waker: &Waker) {
+        if let Some(stored) = self.publish_wakers.get_mut(&iface) {
+            stored.retain(|w| !w.will_wake(waker));
+            if stored.is_empty() {
+                self.publish_wakers.remove(&iface);
+            }
+        }
     }
 
     pub(crate) fn generation(&self, iface: InterfaceNo) -> u64 {

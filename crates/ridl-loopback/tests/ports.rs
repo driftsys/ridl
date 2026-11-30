@@ -226,8 +226,8 @@ use ridl_rt::contract::{CatalogHash, CatalogRef, InterfaceNo, Ordinal};
 use ridl_rt::error::{CallError, Contract, Transport};
 use ridl_rt::port::{
     Attached, Caller, ClaimId, Clock, EventSink, EventSource, FixedReader, Handler, Interest,
-    RaiseError, ReadError, SendError, SettleError, SignalReader, SignalWriter, Wakeable,
-    WriteError, REPLY_STREAM,
+    RaiseError, ReadError, SendError, SettleError, SignalReader, SignalWake, SignalWriter,
+    Wakeable, WriteError, REPLY_STREAM,
 };
 use ridl_rt::port::{Pull, PushError, StreamCaller, StreamHandler, StreamNo};
 use ridl_rt::sample::{Duration, Freshness, Provenance, Timestamp};
@@ -3493,6 +3493,13 @@ fn every_wake_is_run_with_the_lock_released() {
     source.wake_on(Interest::Event(IFACE), &waker);
     sink.raise(IFACE, ORD, &[1], None).expect("raise");
     assert_released(&rx, "a raise");
+
+    let mut writer = rt.writer();
+    let (waker, rx) = lock_probe(&rt);
+    rt.reader().wake_on_publish(IFACE, &waker);
+    writer.set(IFACE, ORD, &[1]).expect("set");
+    writer.commit();
+    assert_released(&rx, "a commit with a publish waker");
 
     let (waker, rx) = lock_probe(&rt);
     source.wake_on(Interest::Event(IFACE), &waker);

@@ -8,7 +8,7 @@ use std::time::Duration;
 use ridl_rt::contract::Interface;
 use ridl_rt::port::{Clock, EventSource, SignalReader, SignalWake, Wakeable};
 
-use super::{Consumer, Update};
+use super::{TimedConsumer, Update};
 
 /// A flag and a condition variable that a wake sets.
 struct Parker {
@@ -27,7 +27,7 @@ impl Wake for Parker {
     }
 }
 
-impl<I: Interface, P> Consumer<I, P>
+impl<I: Interface, P> TimedConsumer<I, P>
 where
     P: SignalReader + SignalWake + EventSource + Wakeable + Clock,
 {

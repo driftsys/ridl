@@ -13,7 +13,7 @@ use ridl_rt::port::SignalWriter;
 use ridl_rt::sample::Duration;
 use ridl_rt_timed::{ConsumeExt, Update};
 use std::future::Future;
-use std::pin::pin;
+use std::pin::{pin, Pin};
 use std::task::{Context, Poll};
 
 const CAT: CatalogRef = CatalogRef {
@@ -128,4 +128,91 @@ async fn stream_goes_stale_when_the_port_clock_passes_the_bound() {
         next.as_mut().poll(&mut cx),
         Poll::Ready(Some(Update::Stale { ord: A }))
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn stream_wakes_at_the_deadline_with_no_other_wake() {
+    // Nothing wakes the stream but its own sleep: the task that advances the
+    // port clock does not touch the port. A regression that drops the sleep,
+    // or its wake after the deadline, fails at the 5 s bound.
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, A, &[1]);
+    assert!(matches!(
+        consumer.next().await,
+        Some(Update::Sample { ord: A, .. })
+    ));
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        lb.advance(Duration(20_001));
+    });
+    let update = tokio::time::timeout(std::time::Duration::from_secs(5), consumer.next())
+        .await
+        .expect("the deadline wakes the stream within 5 s");
+    assert_eq!(update, Some(Update::Stale { ord: A }));
+}
+
+#[test]
+fn a_dropped_stream_is_not_woken_by_a_later_publication() {
+    // Polled with a counting waker and no runtime: with no deadline the poll
+    // reads no tokio clock. The port holds the gate, and the gate holds the
+    // waker, until the consumer is dropped and cancels its registration.
+    use futures_core::Stream;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::task::Wake;
+    struct Count(AtomicUsize);
+    impl Wake for Count {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    let count = Arc::new(Count(AtomicUsize::new(0)));
+    let waker = std::task::Waker::from(Arc::clone(&count));
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut consumer).poll_next(&mut cx).is_pending());
+    drop(consumer);
+    publish(&mut producer, B, &[1]);
+    assert_eq!(
+        count.0.load(Ordering::SeqCst),
+        0,
+        "a dropped consumer is not woken"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_poll_after_the_deadline_wakes_the_task_to_decide_again() {
+    // The loopback clock has not moved, so the poll after the real-time
+    // deadline finds nothing to yield. It must ask to be polled again, or the
+    // stream would sleep with no sleep armed and no wake registered.
+    use futures_core::Stream;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::task::Wake;
+    struct Count(AtomicUsize);
+    impl Wake for Count {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, A, &[1]);
+    assert!(matches!(
+        consumer.next().await,
+        Some(Update::Sample { ord: A, .. })
+    ));
+    let count = Arc::new(Count(AtomicUsize::new(0)));
+    let waker = std::task::Waker::from(Arc::clone(&count));
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut consumer).poll_next(&mut cx).is_pending());
+    tokio::time::advance(std::time::Duration::from_millis(21)).await;
+    let before = count.0.load(Ordering::SeqCst);
+    assert!(Pin::new(&mut consumer).poll_next(&mut cx).is_pending());
+    assert_eq!(count.0.load(Ordering::SeqCst), before + 1);
 }

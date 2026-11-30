@@ -1,5 +1,6 @@
 //! The consumer as a `futures_core::Stream`, with a tokio sleep for the next
-//! staleness deadline.
+//! staleness deadline. Polling the stream needs a tokio runtime: it reads
+//! `tokio::time::Instant::now()` and panics outside one.
 
 use alloc::boxed::Box;
 use std::future::Future;
@@ -10,9 +11,12 @@ use std::time::Duration;
 use ridl_rt::contract::Interface;
 use ridl_rt::port::{Clock, EventSource, SignalReader, SignalWake, Wakeable};
 
-use super::{Consumer, Update};
+use super::{TimedConsumer, Update};
 
-impl<I: Interface, P> futures_core::Stream for Consumer<I, P>
+/// Polling this stream needs a tokio runtime: the sleep for the next
+/// staleness deadline reads `tokio::time::Instant::now()`, which panics
+/// outside one.
+impl<I: Interface, P> futures_core::Stream for TimedConsumer<I, P>
 where
     P: SignalReader + SignalWake + EventSource + Wakeable + Clock + Unpin,
 {

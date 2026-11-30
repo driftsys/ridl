@@ -196,6 +196,20 @@ mod tests {
     }
 
     #[test]
+    fn an_equal_stamp_after_stale_yields_nothing() {
+        let mut core = Core::new(&MEMBERS);
+        core.on_sample(A, Timestamp(100));
+        assert_eq!(due(&mut core, 201), [Update::Stale { ord: A }]);
+        assert_eq!(
+            core.on_sample(A, Timestamp(100)),
+            None,
+            "the same stamp is the same old value"
+        );
+        assert_eq!(core.next_deadline(), None, "the signal is still stale");
+        assert!(due(&mut core, 1000).is_empty());
+    }
+
+    #[test]
     fn already_late_sample_yields_fresh_then_stale() {
         let mut core = Core::new(&MEMBERS);
         core.on_sample(A, Timestamp(0));

@@ -1,4 +1,6 @@
-//! Provider-side enforcement of the timing contract of an interface.
+//! The timing contract of an interface, on both sides of a port: the provider
+//! side enforces it on what a provider writes, and the consumer side checks the
+//! staleness bound of what a consumer reads.
 //!
 //! The crate reads the timing of every signal and event from the member
 //! descriptors of the interface and derives one timing plan per member. It
@@ -139,19 +141,23 @@
 //! occurrence therefore looks newer to the consumer than it is, by up to
 //! `max`. A consumer that applies the time to live from the
 //! envelope stamp can accept an occurrence up to about twice `max` after it
-//! was raised. Tracking issue: driftsys/ridl#1122.
+//! was raised. The consumer side sees the same stamp, so the limit applies to
+//! a `TimedConsumer` as well, until the envelope carries a raised-at stamp.
+//! Tracking issues: driftsys/ridl#1122 and driftsys/ridl#1489.
 //!
 //! # Consumer side
 //!
-//! `ConsumeExt::consume::<I>()` takes a port and returns a `Consumer`, which
+//! `ConsumeExt::consume::<I>()` takes a port and returns a `TimedConsumer`, which
 //! yields `Update` items: the samples and occurrences of the port,
 //! `Update::Stale` once when the staleness bound of a signal
 //! (`Timing::staleness_bound`: `max`, or twice the period under a strict
 //! period) passes with no newer sample, and `Update::Fresh` before the next
 //! newer sample. It subscribes every event of the interface and watches every
 //! signal. `try_next` does not wait, `next_blocking` waits on a thread, and
-//! with the `tokio` feature the consumer is a `futures_core::Stream`. A value
-//! that the port holds when the consumer is built is yielded first.
+//! with the `tokio` feature the consumer is a `futures_core::Stream`, which
+//! needs a tokio runtime when it is polled. The first scan yields the
+//! occurrences that the port holds and then the held samples, so a held
+//! occurrence comes before a held sample.
 //!
 //! The deadlines are in the clock of the port (`Clock::now`). The wait is the
 //! distance to the next deadline in microseconds of real time, and each wake
@@ -199,10 +205,8 @@
 //! assert_eq!(consumer.try_next(), Some(Update::Stale { ord: A }));
 //! ```
 //!
-//! An event occurrence that waits in the producer's queue is stamped when it
-//! is sent, so a check on that stamp can accept it up to about `2 × max` after
-//! it was raised, until the envelope carries a raised-at stamp. Tracking
-//! issue: driftsys/ridl#1489.
+//! The stamp of an event occurrence is the one that
+//! [Event timestamps](#event-timestamps) describes.
 //!
 //! # Send errors
 //!
@@ -242,7 +246,7 @@ mod tests;
 
 pub use crate::engine::{DeferredError, DrainReport};
 #[cfg(feature = "std")]
-pub use consumer::{ConsumeExt, Consumer, Update};
+pub use consumer::{ConsumeExt, TimedConsumer, Update};
 pub use error::TimedError;
 pub use options::TimingOptions;
 #[cfg(feature = "tokio")]

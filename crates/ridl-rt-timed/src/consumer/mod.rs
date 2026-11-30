@@ -1,5 +1,13 @@
 //! The consumer side: the staleness deadlines of the signals of an interface
 //! and the items a consumer receives (driftsys/ridl#1489).
+//!
+//! The consumer has its own small parker (`blocking`), gate (`Gate`) and
+//! sleep handling (`stream`) and does not reuse the timer machinery of the
+//! provider side. The design specification (section 7.4) names that machinery
+//! as shared, but it is tied to the engine of the wrapper: it reads the plans
+//! and the held values of a `Timed`, and a consumer has neither. The consumer
+//! needs only a wake and the distance to one deadline, so the two sides share
+//! the timing descriptors (`Timing::staleness_bound`) and nothing else.
 
 mod blocking;
 mod core;
@@ -13,7 +21,7 @@ use std::marker::PhantomData;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Wake, Waker};
 
-use ridl_rt::contract::{Interface, Kind, Ordinal};
+use ridl_rt::contract::{Interface, InterfaceNo, Kind, Ordinal};
 use ridl_rt::port::Interest;
 use ridl_rt::port::{
     Clock, EventSource, RawOccurrence, RawSample, ReadError, SignalReader, SignalWake,
@@ -55,7 +63,7 @@ pub enum Update {
     },
 }
 
-/// Wraps a port in a [`Consumer`] of the interface `I`.
+/// Wraps a port in a [`TimedConsumer`] of the interface `I`.
 pub trait ConsumeExt: SignalReader + SignalWake + EventSource + Wakeable + Clock + Sized {
     /// Subscribes every event of `I` and returns the consumer. The consumer
     /// watches every signal and every event of `I`.
@@ -63,7 +71,7 @@ pub trait ConsumeExt: SignalReader + SignalWake + EventSource + Wakeable + Clock
     /// # Errors
     ///
     /// The [`SubscribeError`] that the port returns for the events.
-    fn consume<I: Interface>(mut self) -> Result<Consumer<I, Self>, SubscribeError> {
+    fn consume<I: Interface>(mut self) -> Result<TimedConsumer<I, Self>, SubscribeError> {
         let events: Vec<Ordinal> = I::MEMBERS
             .iter()
             .filter(|m| m.kind == Kind::Event)
@@ -72,7 +80,7 @@ pub trait ConsumeExt: SignalReader + SignalWake + EventSource + Wakeable + Clock
         if !events.is_empty() {
             self.subscribe(I::NUMBER, &events)?;
         }
-        Ok(Consumer::<I, Self>::new(self))
+        Ok(TimedConsumer::<I, Self>::new(self))
     }
 }
 
@@ -129,10 +137,18 @@ struct Watched {
 /// port: the real-time wait is the distance to the deadline in microseconds,
 /// and each wake decides again from `Clock::now`.
 ///
-/// A value that the port holds when the consumer is built is yielded as a
-/// `Sample` on the first call. A signal with no publication yields nothing.
-pub struct Consumer<I, P> {
+/// The first scan yields the occurrences that the port holds, in order, and
+/// then one `Sample` for each signal that the port holds; a held occurrence
+/// therefore comes before a held sample. Each later scan yields its
+/// occurrences before its samples in the same way. A signal with no
+/// publication yields nothing.
+///
+/// The consumer registers a waker with the port, and its `Drop` cancels the
+/// registration with `SignalWake::cancel_publish_wake`, so a dropped consumer
+/// leaves no waker in the port.
+pub struct TimedConsumer<I, P: SignalWake> {
     port: P,
+    iface: InterfaceNo,
     core: Core,
     watched: Vec<Watched>,
     queue: VecDeque<Update>,
@@ -143,7 +159,7 @@ pub struct Consumer<I, P> {
     _interface: PhantomData<fn() -> I>,
 }
 
-impl<I: Interface, P> Consumer<I, P>
+impl<I: Interface, P> TimedConsumer<I, P>
 where
     P: SignalReader + SignalWake + EventSource + Wakeable + Clock,
 {
@@ -156,8 +172,9 @@ where
                 seen: None,
             })
             .collect();
-        Consumer {
+        TimedConsumer {
             port,
+            iface: I::NUMBER,
             core: Core::new(I::MEMBERS),
             watched,
             queue: VecDeque::new(),
@@ -201,7 +218,7 @@ where
         for i in 0..self.watched.len() {
             let ord = self.watched[i].ord;
             let sample = loop {
-                match self.port.read(I::NUMBER, ord, &mut self.buf) {
+                match self.port.read(self.iface, ord, &mut self.buf) {
                     Err(ReadError::Short { needed }) => self.buf.resize(needed, 0),
                     other => break other,
                 }
@@ -237,14 +254,14 @@ where
             .target
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(target.clone());
-        self.port.wake_on(Interest::Event(I::NUMBER), target);
+        self.port.wake_on(Interest::Event(self.iface), target);
         if !self
             .gate
             .armed
             .swap(true, std::sync::atomic::Ordering::SeqCst)
         {
             let gate = Waker::from(Arc::clone(&self.gate));
-            self.port.wake_on_publish(I::NUMBER, &gate);
+            self.port.wake_on_publish(self.iface, &gate);
         }
     }
 
@@ -256,5 +273,72 @@ where
         let wait =
             u64::try_from(deadline.saturating_sub(now.0).saturating_add(1)).map_or(1, |w| w.max(1));
         Some((deadline, wait))
+    }
+}
+
+impl<I, P: SignalWake> Drop for TimedConsumer<I, P> {
+    fn drop(&mut self) {
+        let gate = Waker::from(Arc::clone(&self.gate));
+        self.port.cancel_publish_wake(self.iface, &gate);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ridl_loopback::Loopback;
+    use ridl_rt::contract::{
+        CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
+    };
+    use ridl_rt::encoding::FlatBuffers;
+    use ridl_rt::port::SignalWriter;
+    use ridl_rt::sample::Duration;
+
+    use super::ConsumeExt;
+
+    const CAT: CatalogRef = CatalogRef {
+        name: "consumer-unit",
+        hash: CatalogHash([5; 32]),
+    };
+
+    /// `signal a`, strict at 10 ms: the staleness bound is 20 ms.
+    struct One;
+
+    impl Interface for One {
+        const CATALOG: &'static CatalogRef = &CAT;
+        const NUMBER: InterfaceNo = InterfaceNo(1);
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "One";
+        const MEMBERS: &'static [Member] = &[Member {
+            ordinal: Ordinal(1),
+            kind: Kind::Signal,
+            name: "a",
+            timing: Some(Timing {
+                mode: TimingMode::StrictPeriodic,
+                min: Some(Duration(10_000)),
+                max: Some(Duration(10_000)),
+            }),
+            payloads: &[],
+            streams: &[],
+        }];
+    }
+
+    #[test]
+    fn the_wait_is_the_distance_to_the_deadline_plus_one_and_at_least_one() {
+        let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+        let mut producer = lb.attach();
+        let mut consumer = lb.attach().consume::<One>().unwrap();
+        assert_eq!(consumer.next_wait(), None, "no sample, no deadline");
+        producer.set(InterfaceNo(1), Ordinal(1), &[1]).unwrap();
+        producer.commit();
+        assert!(consumer.try_next().is_some());
+        assert_eq!(consumer.next_wait(), Some((20_000, 20_001)));
+        lb.advance(Duration(19_999));
+        assert_eq!(consumer.next_wait(), Some((20_000, 2)));
+        lb.advance(Duration(2));
+        assert_eq!(
+            consumer.next_wait(),
+            Some((20_000, 1)),
+            "a deadline that is already past still waits 1 microsecond"
+        );
     }
 }

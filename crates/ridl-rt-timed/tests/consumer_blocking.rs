@@ -1,16 +1,27 @@
-//! The consumer over the loopback, on its virtual clock: the tests move the
-//! clock with `advance` and call `try_next`, so none of them sleeps.
+//! The consumer over the loopback, on its virtual clock: most tests move the
+//! clock with `advance` and call `try_next`, so they do not wait. The tests of
+//! `next_blocking` run it on a helper thread and give the result a bound of
+//! 10 s, so a missing wake fails the test instead of hanging it. Those tests
+//! sleep for about 50 ms, so that the helper thread is waiting when the
+//! producer acts.
 
 #![cfg(feature = "std")]
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::task::Waker;
 
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
 };
 use ridl_rt::encoding::FlatBuffers;
-use ridl_rt::port::{EventSink, SignalWriter};
-use ridl_rt::sample::Duration;
-use ridl_rt_timed::{ConsumeExt, Update};
+use ridl_rt::port::{
+    Attached, Clock, EventSink, EventSource, Interest, RawOccurrence, RawSample, ReadError,
+    SignalReader, SignalWake, SignalWriter, SubscribeError, Wakeable,
+};
+use ridl_rt::sample::{Duration, Timestamp};
+use ridl_rt_timed::{ConsumeExt, TimedConsumer, Update};
 
 const CAT: CatalogRef = CatalogRef {
     name: "consumer-test",
@@ -176,37 +187,320 @@ fn a_payload_larger_than_the_buffer_is_read_whole() {
     assert_eq!(seen, 2);
 }
 
+/// Runs `next_blocking` on a helper thread and returns its receiver.
+fn blocking_in_a_thread<P>(
+    mut consumer: TimedConsumer<Disp, P>,
+) -> mpsc::Receiver<(Update, TimedConsumer<Disp, P>)>
+where
+    P: SignalReader + SignalWake + EventSource + Wakeable + Clock + Send + 'static,
+{
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let update = consumer.next_blocking();
+        let _ = tx.send((update, consumer));
+    });
+    rx
+}
+
+/// The update of a helper thread, or a failure after 10 s.
+fn within_ten_seconds<P: SignalWake>(
+    rx: &mpsc::Receiver<(Update, TimedConsumer<Disp, P>)>,
+    what: &str,
+) -> (Update, TimedConsumer<Disp, P>) {
+    rx.recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap_or_else(|_| panic!("{what}: next_blocking did not return within 10 s"))
+}
+
+fn pause() {
+    std::thread::sleep(std::time::Duration::from_millis(50));
+}
+
 #[test]
 fn next_blocking_wakes_on_a_publication_from_another_thread() {
     let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
     let mut producer = lb.attach();
-    let mut consumer = lb.attach().consume::<Disp>().unwrap();
-    let handle = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        publish(&mut producer, B, &[4]);
-    });
-    match consumer.next_blocking() {
+    let consumer = lb.attach().consume::<Disp>().unwrap();
+    let rx = blocking_in_a_thread(consumer);
+    pause();
+    publish(&mut producer, B, &[4]);
+    match within_ten_seconds(&rx, "a publication").0 {
         Update::Sample { ord, bytes, .. } => {
             assert_eq!(ord, B);
             assert_eq!(bytes, vec![4]);
         }
         other => panic!("expected a sample, got {other:?}"),
     }
-    handle.join().unwrap();
 }
 
 #[test]
 fn next_blocking_wakes_on_an_event_from_another_thread() {
     let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
     let mut producer = lb.attach();
-    let mut consumer = lb.attach().consume::<Disp>().unwrap();
-    let handle = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        producer.raise(NO, E, &[1], None).unwrap();
-    });
+    let consumer = lb.attach().consume::<Disp>().unwrap();
+    let rx = blocking_in_a_thread(consumer);
+    pause();
+    producer.raise(NO, E, &[1], None).unwrap();
     assert!(matches!(
-        consumer.next_blocking(),
+        within_ten_seconds(&rx, "an event").0,
         Update::Occurrence { .. }
     ));
-    handle.join().unwrap();
+}
+
+#[test]
+fn next_blocking_wakes_for_each_of_two_successive_publications() {
+    // The second wait needs the registration of the second call: a gate that
+    // is still marked as registered after its wake would skip it.
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let consumer = lb.attach().consume::<Disp>().unwrap();
+    let rx = blocking_in_a_thread(consumer);
+    pause();
+    publish(&mut producer, B, &[1]);
+    let (first, consumer) = within_ten_seconds(&rx, "the first publication");
+    assert!(matches!(first, Update::Sample { ord: B, .. }));
+    let rx = blocking_in_a_thread(consumer);
+    pause();
+    publish(&mut producer, B, &[2]);
+    let (second, _) = within_ten_seconds(&rx, "the second publication");
+    assert!(matches!(second, Update::Sample { ord: B, .. }));
+}
+
+#[test]
+fn next_blocking_returns_stale_when_the_port_clock_passes_the_bound() {
+    // The loopback clock is virtual, so only the deadline timer of the wait
+    // makes the thread look at the clock again after `advance`.
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, A, &[1]);
+    assert!(matches!(consumer.try_next(), Some(Update::Sample { .. })));
+    let rx = blocking_in_a_thread(consumer);
+    pause();
+    lb.advance(Duration(20_001));
+    let (update, _) = within_ten_seconds(&rx, "the deadline");
+    assert_eq!(update, Update::Stale { ord: A });
+}
+
+#[test]
+fn a_late_read_of_a_healthy_signal_yields_the_sample_and_no_staleness() {
+    // The clock passed the deadline of the sample that the consumer holds
+    // before it read the next one. The newer sample is processed first, so
+    // the signal never shows `Stale` and then `Fresh`.
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, A, &[1]);
+    assert!(matches!(consumer.try_next(), Some(Update::Sample { .. })));
+    lb.advance(Duration(25_000));
+    publish(&mut producer, A, &[2]);
+    assert!(matches!(
+        consumer.try_next(),
+        Some(Update::Sample { ord: A, .. })
+    ));
+    assert_eq!(consumer.try_next(), None);
+}
+
+#[test]
+fn a_sample_that_is_already_late_yields_the_sample_and_then_stale() {
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, A, &[1]);
+    lb.advance(Duration(20_001));
+    assert!(matches!(
+        consumer.try_next(),
+        Some(Update::Sample { ord: A, .. })
+    ));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: A }));
+}
+
+#[test]
+fn a_touch_yields_a_sample_and_moves_the_deadline() {
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, A, &[1]);
+    assert!(matches!(consumer.try_next(), Some(Update::Sample { .. })));
+    lb.advance(Duration(15_000));
+    producer.touch(NO, A).unwrap();
+    producer.commit();
+    match consumer.try_next() {
+        Some(Update::Sample { ord, bytes, .. }) => {
+            assert_eq!(ord, A);
+            assert_eq!(bytes, vec![1], "a touch keeps the value");
+        }
+        other => panic!("expected the touched sample, got {other:?}"),
+    }
+    lb.advance(Duration(15_000));
+    assert_eq!(
+        consumer.try_next(),
+        None,
+        "30 ms after the first sample, 15 ms after the touch: not stale"
+    );
+    lb.advance(Duration(5_001));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: A }));
+}
+
+#[test]
+fn an_invalidation_yields_a_sample_and_moves_the_deadline() {
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, A, &[1]);
+    assert!(matches!(consumer.try_next(), Some(Update::Sample { .. })));
+    lb.advance(Duration(15_000));
+    producer.invalidate(NO, A).unwrap();
+    producer.commit();
+    assert!(matches!(
+        consumer.try_next(),
+        Some(Update::Sample { ord: A, .. })
+    ));
+    lb.advance(Duration(15_000));
+    assert_eq!(consumer.try_next(), None);
+    lb.advance(Duration(5_001));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: A }));
+}
+
+#[test]
+fn a_second_publication_at_the_same_time_is_a_new_sample() {
+    // The hand-driven clock gives both publications one stamp; the sequence
+    // number tells them apart.
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, B, &[1]);
+    assert!(matches!(consumer.try_next(), Some(Update::Sample { .. })));
+    publish(&mut producer, B, &[2]);
+    match consumer.try_next() {
+        Some(Update::Sample { bytes, .. }) => assert_eq!(bytes, vec![2]),
+        other => panic!("expected the second sample, got {other:?}"),
+    }
+}
+
+/// A port that forwards to a loopback attachment and records what the
+/// consumer registers and cancels with `SignalWake`.
+struct Spy {
+    inner: Loopback<FlatBuffers>,
+    registrations: Arc<AtomicUsize>,
+    live: Arc<Mutex<Vec<Waker>>>,
+}
+
+impl Attached for Spy {
+    fn catalog(&self) -> &CatalogRef {
+        self.inner.catalog()
+    }
+}
+
+impl Clock for Spy {
+    fn now(&self) -> Timestamp {
+        self.inner.now()
+    }
+}
+
+impl SignalReader for Spy {
+    fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: ridl_rt::port::Check) {
+        self.inner.check_with(iface, ord, check);
+    }
+
+    fn read(
+        &self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        out: &mut [u8],
+    ) -> Result<RawSample, ReadError> {
+        self.inner.read(iface, ord, out)
+    }
+}
+
+impl EventSource for Spy {
+    fn subscribe(&mut self, iface: InterfaceNo, ords: &[Ordinal]) -> Result<(), SubscribeError> {
+        self.inner.subscribe(iface, ords)
+    }
+
+    fn unsubscribe(&mut self, iface: InterfaceNo, ords: &[Ordinal]) {
+        self.inner.unsubscribe(iface, ords);
+    }
+
+    fn next(&mut self, out: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError> {
+        self.inner.next(out)
+    }
+}
+
+impl Wakeable for Spy {
+    fn wake_on(&self, what: Interest, waker: &Waker) {
+        self.inner.wake_on(what, waker);
+    }
+}
+
+impl SignalWake for Spy {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
+        self.registrations.fetch_add(1, Ordering::SeqCst);
+        let mut live = self.live.lock().unwrap();
+        if !live.iter().any(|w| w.will_wake(waker)) {
+            live.push(waker.clone());
+        }
+        self.inner.wake_on_publish(iface, waker);
+    }
+
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker) {
+        self.live.lock().unwrap().retain(|w| !w.will_wake(waker));
+        self.inner.cancel_publish_wake(iface, waker);
+    }
+}
+
+fn spy(lb: &Loopback<FlatBuffers>) -> (Spy, Arc<AtomicUsize>, Arc<Mutex<Vec<Waker>>>) {
+    let registrations = Arc::new(AtomicUsize::new(0));
+    let live = Arc::new(Mutex::new(Vec::new()));
+    let port = Spy {
+        inner: lb.attach(),
+        registrations: Arc::clone(&registrations),
+        live: Arc::clone(&live),
+    };
+    (port, registrations, live)
+}
+
+#[test]
+fn a_dropped_consumer_leaves_no_publish_waker() {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let (port, _, live) = spy(&lb);
+    let mut consumer = port.consume::<Disp>().unwrap();
+    publish(&mut producer, B, &[1]);
+    assert!(matches!(consumer.next_blocking(), Update::Sample { .. }));
+    assert_eq!(live.lock().unwrap().len(), 1, "the consumer registered");
+    drop(consumer);
+    assert!(live.lock().unwrap().is_empty());
+}
+
+#[test]
+fn events_alone_add_no_publish_registration_and_a_publication_adds_one() {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let (port, registrations, live) = spy(&lb);
+    let mut consumer = port.consume::<Disp>().unwrap();
+    for n in 0..3 {
+        producer.raise(NO, E, &[n], None).unwrap();
+        assert!(matches!(
+            consumer.next_blocking(),
+            Update::Occurrence { .. }
+        ));
+    }
+    assert_eq!(
+        registrations.load(Ordering::SeqCst),
+        1,
+        "the registration is not used up by an event"
+    );
+    assert_eq!(live.lock().unwrap().len(), 1);
+    // A commit uses the registration up, so the next wait registers again.
+    publish(&mut producer, B, &[1]);
+    assert!(matches!(consumer.next_blocking(), Update::Sample { .. }));
+    assert_eq!(registrations.load(Ordering::SeqCst), 2);
+    let rx = blocking_in_a_thread(consumer);
+    pause();
+    publish(&mut producer, B, &[2]);
+    let (update, _) = within_ten_seconds(&rx, "a publication after a used registration");
+    assert!(matches!(update, Update::Sample { .. }));
+    // The wake of the second publication used the registration up, and the
+    // wait that it ended registered once more before it read.
+    assert_eq!(registrations.load(Ordering::SeqCst), 3);
 }
