@@ -370,6 +370,9 @@ pub(crate) struct Store {
     signals: BTreeMap<Key, SignalEntry>,
     checks: BTreeMap<Key, Check>,
     generations: BTreeMap<InterfaceNo, u64>,
+    /// The wakers `SignalWake` registered, by interface. A commit that touches
+    /// the interface takes them all.
+    publish_wakers: BTreeMap<InterfaceNo, Vec<Waker>>,
     fixed: BTreeMap<Key, Vec<u8>>,
     /// The limit of each member `set_limit` was given, in bytes. A member
     /// with no entry has the default ceiling of its kind.
@@ -409,6 +412,7 @@ impl Store {
             signals: BTreeMap::new(),
             checks: BTreeMap::new(),
             generations: BTreeMap::new(),
+            publish_wakers: BTreeMap::new(),
             fixed: BTreeMap::new(),
             limits: BTreeMap::new(),
             timings: BTreeMap::new(),
@@ -520,6 +524,7 @@ impl Store {
         &mut self,
         staged: &mut BTreeMap<Key, Staged>,
         seqs: &mut BTreeMap<Key, u64>,
+        wake: &mut Vec<Waker>,
     ) {
         let stamp = self.now;
         // A `touch` of a channel with no publication re-affirms nothing, so it
@@ -531,6 +536,9 @@ impl Store {
         for (iface, _) in staged.keys() {
             if bumped.insert(*iface) {
                 *self.generations.entry(*iface).or_insert(0) += 1;
+                if let Some(wakers) = self.publish_wakers.remove(iface) {
+                    wake.extend(wakers);
+                }
             }
         }
         for (key, op) in std::mem::take(staged) {
@@ -570,6 +578,26 @@ impl Store {
                     changed_at,
                 },
             );
+        }
+    }
+
+    /// Stores a waker for the next commit that touches `iface`, unless one
+    /// that wakes the same task is already stored.
+    pub(crate) fn wake_on_publish(&mut self, iface: InterfaceNo, waker: &Waker) {
+        let stored = self.publish_wakers.entry(iface).or_default();
+        if !stored.iter().any(|w| w.will_wake(waker)) {
+            stored.push(waker.clone());
+        }
+    }
+
+    /// Removes the waker that `wake_on_publish` stored for `iface` and that
+    /// wakes the same task as `waker`.
+    pub(crate) fn cancel_publish_wake(&mut self, iface: InterfaceNo, waker: &Waker) {
+        if let Some(stored) = self.publish_wakers.get_mut(&iface) {
+            stored.retain(|w| !w.will_wake(waker));
+            if stored.is_empty() {
+                self.publish_wakers.remove(&iface);
+            }
         }
     }
 

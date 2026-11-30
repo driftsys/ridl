@@ -322,9 +322,10 @@ other entry below is Accepted.
   `@driftsys/ridl-transport-ws` implements them and depends on the runtime, and
   the generated TypeScript module holds a client class for each interface with a
   member that has a method (driftsys/ridl#1262). Amended 2026-11-29 on decision
-  6: `ridl-rt-timed` is the layer above the port traits that enforces the timing
-  contract of the signals and events a provider writes; its `tokio` feature is
-  off by default.
+  6: `ridl-rt-timed` is the layer above the port traits for the timing contract
+  of signals and events, on the provider side and the consumer side; its `tokio`
+  feature is off by default. Amended 2026-11-30: its `tokio` feature also
+  depends on `futures-core`.
 
 - **ADR-0021 — The `ridl-rt` 0.1 API: identity, the proof type, the port
   dispositions, and the release policy.** Fixes what the earlier records left

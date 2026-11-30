@@ -365,23 +365,26 @@ every crate the workspace holds — see `AGENTS.md` for that.
   handler on it, states the size of its call table, and supplies a hand-driven
   clock and a settlement fault injected once. A runtime runs the whole suite
   from its own tests with the crate's `suite!` macro, naming the extensions it
-  implements — the two signal extensions and `Wakeable` — and `trace` when it
+  implements — the three signal extensions and `Wakeable` — and `trace` when it
   carries the trace context. The `identity` flag checks descriptor-based grants;
   `identity_debug` adds twins and listeners and requires the crate's `debug`
   feature. `ridl-loopback` runs these groups with `node` and `debug`,
   respectively.
 
-- **`crates/ridl-rt-timed`** — the producer-side timing of signals and events, a
-  layer above `ridl-rt`'s port traits (ADR-0020 decision 6). `TimedExt::timed`
-  wraps a port that is `Attached` and `Encoded` and returns a `Timed` wrapper,
-  which implements the same traits, and a `Timer`. The wrapper derives one
-  timing plan per member from the member descriptors of the interface, holds a
-  signal value, or queues an event that arrives inside its `min` window (or
-  refuses it with `Busy` at `max_queue` or past `max` less the margin), and the
-  timer sends the held value when the window ends and the queued events one
-  `min` apart, the first when the window ends. The timer runs on a thread
-  (`spawn_thread`, `std`) or as a tokio task (`spawn`, `Timer::run`, feature
-  `tokio`), and `signal_sink` and `event_sink` adapt one member to a
+- **`crates/ridl-rt-timed`** — the timing of signals and events on both sides of
+  a port, a layer above `ridl-rt`'s port traits (ADR-0020 decision 6). Its
+  provider side is described here; its consumer side (`ConsumeExt::consume`,
+  `TimedConsumer`, `Update`) yields the samples and occurrences of an interface
+  and reports `Stale` and `Fresh` against the staleness bound of each signal.
+  `TimedExt::timed` wraps a port that is `Attached` and `Encoded` and returns a
+  `Timed` wrapper, which implements the same traits, and a `Timer`. The wrapper
+  derives one timing plan per member from the member descriptors of the
+  interface, holds a signal value, or queues an event that arrives inside its
+  `min` window (or refuses it with `Busy` at `max_queue` or past `max` less the
+  margin), and the timer sends the held value when the window ends and the
+  queued events one `min` apart, the first when the window ends. The timer runs
+  on a thread (`spawn_thread`, `std`) or as a tokio task (`spawn`, `Timer::run`,
+  feature `tokio`), and `signal_sink` and `event_sink` adapt one member to a
   `futures_sink::Sink` under that feature. The core compiles with `no_std` and
   `alloc`; the wrapper and the timer need `std`. See the crate documentation for
   the split-commit and event-stamp limits.

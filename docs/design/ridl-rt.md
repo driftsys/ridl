@@ -34,7 +34,7 @@ adds:
 | `payload`     | `Payload<E>`, `check`, `Ref`, `View<'a>`, `Encoded`, `EncodeError`, `VerifyError`, `Malformed`, `Violation`, `Rule`, `TranscodeError`, `transcode`                                                                                                                                                                                                             |
 | `sample`      | `Timestamp`, `Duration`, `Envelope`, `Provenance`, `Cause`, `Detection`, `Freshness`, `Sample`, `Occurrence`, `EventSeqTracker`, `Continuity`, `TrackerFull`                                                                                                                                                                                                   |
 | `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule |
-| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                                        |
+| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                          |
 | `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                          |
 | `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                           |
 | `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                          |
@@ -796,6 +796,15 @@ pub trait CoherentSignals: SignalReader {
                      out: &mut [u8], samples: &mut [RawSample]) -> Result<usize, ReadError>;
 }
 
+/// Extension: a wake when a signal of an interface is published. A waker is
+/// woken once, after the next commit that sets or invalidates a signal of the
+/// interface, or touches one that has a publication; a waker that `will_wake` of a stored one is not
+/// stored again, and `cancel_publish_wake` removes one that has not been woken.
+pub trait SignalWake: SignalReader {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &core::task::Waker);
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &core::task::Waker);
+}
+
 /// Extension: a port that can wake a task. A runtime that serves a generated
 /// async client implements it.
 pub trait Wakeable {
@@ -831,26 +840,26 @@ pub enum ClaimForget { NotForgotten, AfterEnd, Forgotten }
 ```
 
 `StreamCaller` and `StreamHandler` are extensions, as `Wakeable`,
-`ScannableSignals` and `CoherentSignals` are: no other port names them as a
-bound, so a runtime without streams stays a complete runtime. A stream is keyed
-by its call — the `Correlation` on the calling side, the `ClaimId` on the
-providing side — and a `StreamNo`. The unit is the chunk: a port never splits or
-merges one, so a pull copies one chunk, `ReadError::Short` does not consume it,
-and a push takes the whole chunk or nothing, answering `chunk.len()`, or 0 when
-the stream's window is full and a non-empty chunk was not taken. An empty chunk
-is a chunk and is always taken, whatever the window: its push answers 0 and the
-receiver pulls `Pull::Chunk(0)`, so 0 is backpressure only for a non-empty
-chunk, and the window bounds the non-empty chunks. `end_claim` on `REPLY_STREAM`
-is the claim's settlement, `Ok(&[])`, and `settle(claim, Err(e))` ends the reply
-stream with `e` after the chunks already pushed. A side stops a stream on
-purpose with `abort` or `abort_claim`; a producer interrupts with
-`CallError::Transport(Transport::Interrupted)`, and a caller's `forget` stops
-with it every stream of the call that its producer has not ended, and keeps
-every stream that was ended. The errors have two layers, as `Caller::reply`'s
-do: `ReadError`, and `PushError::Contract` and `PushError::Detached`, are the
-port call itself; `Pull::Failed` and `PushError::Failed` are the other side's
-verdict on the stream. Both traits are implemented for `&mut P`, and
-`ridl-loopback` implements both.
+`ScannableSignals`, `CoherentSignals` and `SignalWake` are: no other port names
+them as a bound, so a runtime without streams stays a complete runtime. A stream
+is keyed by its call — the `Correlation` on the calling side, the `ClaimId` on
+the providing side — and a `StreamNo`. The unit is the chunk: a port never
+splits or merges one, so a pull copies one chunk, `ReadError::Short` does not
+consume it, and a push takes the whole chunk or nothing, answering
+`chunk.len()`, or 0 when the stream's window is full and a non-empty chunk was
+not taken. An empty chunk is a chunk and is always taken, whatever the window:
+its push answers 0 and the receiver pulls `Pull::Chunk(0)`, so 0 is backpressure
+only for a non-empty chunk, and the window bounds the non-empty chunks.
+`end_claim` on `REPLY_STREAM` is the claim's settlement, `Ok(&[])`, and
+`settle(claim, Err(e))` ends the reply stream with `e` after the chunks already
+pushed. A side stops a stream on purpose with `abort` or `abort_claim`; a
+producer interrupts with `CallError::Transport(Transport::Interrupted)`, and a
+caller's `forget` stops with it every stream of the call that its producer has
+not ended, and keeps every stream that was ended. The errors have two layers, as
+`Caller::reply`'s do: `ReadError`, and `PushError::Contract` and
+`PushError::Detached`, are the port call itself; `Pull::Failed` and
+`PushError::Failed` are the other side's verdict on the stream. Both traits are
+implemented for `&mut P`, and `ridl-loopback` implements both.
 
 **A provider can observe a caller's forget without moving a stream.**
 `StreamHandler::claim_forget` consumes no chunk and delivers nothing to the
@@ -1029,9 +1038,9 @@ Semantics each implementation presents:
   unread — resizes and reads the same item again. `next_claim` never returns
   `Short` (amended 2026-09-28, driftsys/ridl#569).
 
-`ScannableSignals`, `CoherentSignals` and `Wakeable` are extensions: they
-describe mechanisms some runtimes have, not interaction semantics every runtime
-must present, so a runtime may omit any of them.
+`ScannableSignals`, `CoherentSignals`, `SignalWake` and `Wakeable` are
+extensions: they describe mechanisms some runtimes have, not interaction
+semantics every runtime must present, so a runtime may omit any of them.
 
 **`Wakeable` is the extension a face that waits is built on**
 ([ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) decision 13).
@@ -1077,19 +1086,20 @@ none to offer and does not implement the trait;
 for `&P`.** For each port trait `T`, the crate provides
 `impl<P: T + ?Sized> T for &mut P`; for the traits whose methods all take
 `&self`, or that have no methods — `Attached`, `Clock`, `SignalReader`,
-`FixedReader`, `ScannableSignals`, `CoherentSignals`, `Wakeable` and `Encoded` —
-it also provides `impl<P: T + ?Sized> T for &P`. A generated face holds its port
-by value ([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md)
-decision 5), so these impls are what let it be built over a borrow of a handle.
-An owned handle, a `Clone` handle and a wrapper that adds tracing or a test
-double are accepted by the face's trait bounds with or without them, because
-such a type implements the port traits itself rather than borrowing through
-them. The impls are additive, except that the `&P` impl of `Encoded` is recorded
-as a break for a downstream impl that overlaps with it (ADR-0021 decision 11,
-amended 2026-10-12), and need no `alloc`; `Box<P>` is not forwarded, under `std`
-either, although that feature brings `alloc` in: nothing needs a boxed port,
-because a face holds its port by value or by `&mut`, and an impl nothing uses is
-not added (ADR-0021 decision 11, amended 2026-09-26).
+`FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `Wakeable`
+and `Encoded` — it also provides `impl<P: T + ?Sized> T for &P`. A generated
+face holds its port by value
+([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 5),
+so these impls are what let it be built over a borrow of a handle. An owned
+handle, a `Clone` handle and a wrapper that adds tracing or a test double are
+accepted by the face's trait bounds with or without them, because such a type
+implements the port traits itself rather than borrowing through them. The impls
+are additive, except that the `&P` impl of `Encoded` is recorded as a break for
+a downstream impl that overlaps with it (ADR-0021 decision 11, amended
+2026-10-12), and need no `alloc`; `Box<P>` is not forwarded, under `std` either,
+although that feature brings `alloc` in: nothing needs a boxed port, because a
+face holds its port by value or by `&mut`, and an impl nothing uses is not added
+(ADR-0021 decision 11, amended 2026-09-26).
 [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) decision 11
 records them and the reasoning.
 

@@ -743,9 +743,7 @@ of threads.
 
 ## 11. Later (step 2 and after)
 
-- Consumer side: the tolerance of a strict-periodic signal (same margin rule or
-  a number of missed periods), runtimes filling in `Freshness` (the loopback
-  needs a member table), a consumer `Stream`.
+- Consumer side: landed under driftsys/ridl#1489.
 - Signals for the connection and lifecycle state of components, services and
   interfaces.
 - A "raised at" timestamp for queued events, which removes the deviation of
