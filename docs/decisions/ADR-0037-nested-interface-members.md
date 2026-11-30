@@ -48,10 +48,9 @@ narrows it, and this record states what the two decided.
    that a later record may raise without breaking a contract. A nested member is
    legal in an `interface` body and in an inline `service` body, mixed freely
    with interactions. It carries no `@` timing and no attribute block. A doc
-   comment attaches to it as it does to an interaction. The member line has no
-   position for a contract clause, so a clause written after it is a syntax
-   error and not a RIDL code; the parser accepts a timing and an attribute block
-   on the line only so that RIDL-161 names the member.
+   comment attaches to it as it does to an interaction. The parser accepts a
+   timing and an attribute block on the line, a contract clause
+   (`[require ...]`) included, only so that RIDL-161 names the member.
 
 2. **Seven rules, each with one code.** The checker applies them to every nested
    member:
@@ -71,13 +70,15 @@ narrows it, and this record states what the two decided.
      surface and takes the same rule.
    - **RIDL-163** — a nested member name starts with an ASCII lowercase letter.
      The rule is new and costs nothing now, while a later restriction would be
-     breaking; decision 5 gives the reason.
+     breaking. It keeps member names in the `camelCase` convention of
+     interactions, apart from the `CamelCase` names of services and interfaces.
    - **RIDL-164** — the type of a nested member is an interface name, or
      `[Interface; N]`. A struct name, a primitive and any other type expression
      are refused here.
-   - **RIDL-165** — the count `N` is an integer literal from 1 to 255. The
-     bounded form `[Interface; 0..5]`, which a later record defines, draws this
-     code until then.
+   - **RIDL-165** — the count `N` is an integer literal from 1 to 255, so a
+     count of 0 or above 255 draws this code. The bounded form
+     `[Interface; 0..5]`, which a later record defines, is a syntax error until
+     then, because the grammar takes one integer literal as the count.
 
    The member shares the body's namespace with the interactions, so the
    duplicate-name rule of the body (RIDL-402) applies unchanged. The members of
@@ -107,9 +108,11 @@ narrows it, and this record states what the two decided.
      identifier segment. Whether a key names an instance is derived from the
      declarations by the checker, because a retired entry has no declaration to
      read it from.
-   - **Ownership.** A retired instance key belongs to the source package of its
-     outer interface, as a retired interface key belongs to the package its
-     catalog name names. It does not fall to the anchor package.
+   - **Ownership.** A retired instance key of a declared interface belongs to
+     the source package of its outer interface, as a retired interface key
+     belongs to the package its catalog name names. It does not fall to the
+     anchor package. An instance key under a `service:` key follows the existing
+     rule for `service:` keys and belongs to the anchor package.
    - **Provisional order.** The instance keys of one member take provisional
      numbers in numeric index order, so `slots.2` comes before `slots.10`. Byte
      order of the key then applies between keys, as ridl §11 states today.
@@ -127,19 +130,19 @@ narrows it, and this record states what the two decided.
    `slot0` in a source package `cluster.Screen`, because nothing refuses a
    lowercase interface name or an uppercase source package segment. A unit in
    which an instance key equals any other lock key of the unit draws
-   **RIDL-418**, reported on the nested member. RIDL-163 narrows the member name
-   to the case that service names (RIDL-142) and interface names never take, so
-   the keys that start `service:` and the addresses stay unambiguous. Enforcing
-   a naming convention for interfaces and packages instead was rejected because
-   it would be a breaking change of its own.
+   **RIDL-418**, reported on the nested member. RIDL-163 does not prevent this
+   collision, because a lowercase interface name is legal; RIDL-418 does.
+   Enforcing a naming convention for interfaces and packages instead was
+   rejected because it would be a breaking change of its own.
 
-6. **Prefix `--rename` and `--retire` need no new flag.** The existing
-   `ridl lock --rename OLD=NEW` form takes a catalog name or a prefix of one, so
-   `--rename cluster.Screen.slots=cluster.Screen.panels` renames every index key
-   under the prefix, and `--retire cluster.Screen.slots` retires every index key
-   under it. The `--rename` of an outer interface carries its instance keys with
-   it, and retiring the outer interface retires them with it. The design left
-   the question of a new flag open; the existing syntax answers it.
+6. **`--rename` and `--retire` accept a prefix, with no new flag.** The existing
+   flags and their `OLD=NEW` syntax are extended, and this record adds the
+   behavior: `--rename cluster.Screen.slots=cluster.Screen.panels` renames every
+   index key under the prefix, and `--retire cluster.Screen.slots` retires every
+   index key under it. The `--rename` of an outer interface carries its instance
+   keys with it, and retiring the outer interface retires them with it. The
+   design left the question of a new flag open; extending the existing syntax
+   answers it.
 
 7. **Every generator, the catalog emit and the rsdl lowering refuse a nested
    member with RIDL-167.** The message reads "nested interface members are not
