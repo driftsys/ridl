@@ -349,20 +349,12 @@ impl<'a> Lookup<'a> {
         let Some(target) = package_of(self.db, self.ws, package.clone()) else {
             return false;
         };
+        // The identity tells the two forms apart: a declared interface's is
+        // its bare name, and an inline shape's is the service's global name,
+        // which holds the package and a dot.
         target.files(self.db).iter().any(|file| {
             source_file(self.db, *file).shapes().any(|shape| {
-                let is_form = matches!(
-                    (&shape, interface),
-                    (
-                        ast::InterfaceShape::Interface(_),
-                        InterfaceId::Declared { .. }
-                    ) | (
-                        ast::InterfaceShape::ServiceInline(_),
-                        InterfaceId::Inline { .. }
-                    )
-                );
-                is_form
-                    && shape.identity(&package).as_deref() == Some(identity.as_str())
+                shape.identity(&package).as_deref() == Some(identity.as_str())
                     && shape
                         .members()
                         .any(|member| matches!(member, ast::InterfaceMember::Nested(_)))

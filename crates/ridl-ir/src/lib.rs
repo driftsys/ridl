@@ -2562,6 +2562,33 @@ mod v2_round_trip {
         );
     }
 
+    /// The package of the interface a nested member names is a referenced
+    /// package; a bare target is of the same package and adds none.
+    #[test]
+    fn the_target_of_a_nested_member_is_a_referenced_package() {
+        let member = |name: &str, target: &str| v2::Decl {
+            name: name.into(),
+            kind: Some(v2::decl::Kind::NestedMember(v2::NestedMember {
+                interface_ref: target.into(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let package = v2::Package {
+            name: "app".into(),
+            interfaces: vec![v2::Interface {
+                name: "Screen".into(),
+                interactions: vec![member("slot", "lib.ui.Widget"), member("local", "Gauge")],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            v2::referenced_packages(&package),
+            ["lib.ui".into()].into_iter().collect()
+        );
+    }
+
     /// An empty package references nothing — the negative case the emit rule in
     /// `ridlc` depends on.
     #[test]

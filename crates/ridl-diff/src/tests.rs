@@ -7608,21 +7608,15 @@ fn a_change_inside_the_nested_interface_is_reported_once() {
         event("doorOpened", 2, "T"),
     ]);
     let report = diff_packages(&old, &new);
+    let rows: Vec<(&str, Category)> = report
+        .changes
+        .iter()
+        .map(|change| (change.path.as_str(), change.category))
+        .collect();
     assert_eq!(
-        report
-            .changes
-            .iter()
-            .filter(|change| change.path.starts_with("app/Widget"))
-            .count(),
-        1,
-        "{:?}",
-        report.changes
-    );
-    assert!(
-        report
-            .changes
-            .iter()
-            .all(|change| !change.path.contains("slots"))
+        rows,
+        vec![("app/Widget/doorClosed", Category::InteractionInserted)],
+        "one row, against the nested interface, and none per instance"
     );
 }
 

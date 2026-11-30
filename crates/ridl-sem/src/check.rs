@@ -361,15 +361,15 @@ pub fn check_package(
 
     // A nested member whose instance key equals another key of the unit is
     // RIDL-418, reported at the member's name by the package that declares it.
+    // Only the key of a named member can collide: an indexed key ends with a
+    // decimal segment, which no shape key has, and only another member of the
+    // same name in the same body spells it, which RIDL-402 refuses before the
+    // member is numbered.
     for (prefix, span) in &checked.nested_sites {
-        let collision = numbering.collisions.iter().find(|key| {
-            let text = key.to_string();
-            text == *prefix
-                || text
-                    .strip_prefix(prefix.as_str())
-                    .and_then(|rest| rest.strip_prefix('.'))
-                    .is_some_and(ridl_core::interface_lock::is_index)
-        });
+        let collision = numbering
+            .collisions
+            .iter()
+            .find(|key| key.to_string() == *prefix);
         if let Some(key) = collision {
             checked.diagnostics.push(Diagnostic {
                 code: DiagCode::RIDL_418,
@@ -17574,6 +17574,18 @@ interface VehicleStatus {
             "next 8\nWidget 1\nScreen 2\nScreen.slots.0 3\nScreen.slots.1 4\nScreen.slots.2 5\nScreen.slots.3 6\nScreen.slots.4 7\n",
         );
         assert_eq!(codes(&checked), vec!["RIDL-409", "RIDL-409"]);
+        // The two orphans are the removed indexes, on their own lock lines.
+        let orphans = checked
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == DiagCode::RIDL_409);
+        for (diagnostic, key) in orphans.zip(["Screen.slots.3", "Screen.slots.4"]) {
+            assert!(
+                diagnostic.message.contains(&format!("`{key}`")),
+                "{key}: {}",
+                diagnostic.message
+            );
+        }
     }
 
     #[test]
@@ -17712,8 +17724,55 @@ interface VehicleStatus {
             ],
         );
         let checked = unit.check("app.cluster");
+        let found: Vec<&Diagnostic> = checked
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == DiagCode::RIDL_418)
+            .collect();
+        assert_eq!(found.len(), 1, "{:?}", checked.diagnostics);
         assert!(
-            codes_all(&checked).contains(&"RIDL-418"),
+            found[0].message.contains("`cluster.Screen.slot0`"),
+            "{}",
+            found[0].message
+        );
+        let source =
+            "package app.cluster\ninterface Widget {}\ninterface Screen {\n  slot0 : Widget\n}\n";
+        let at = source.find("slot0").expect("the member") as u32;
+        assert_eq!(
+            found[0].primary.range,
+            TextRange::new(at.into(), (at + 5).into()),
+            "reported at the member's name"
+        );
+        assert!(
+            !codes_all(&unit.check("app.cluster.Screen")).contains(&"RIDL-418"),
+            "the package of the other declaration does not report it"
+        );
+    }
+
+    /// The key of an instance of an inline shape's member is a `service:`
+    /// key, and RIDL-418 compares it with the other `service:` keys of the
+    /// unit. The member name breaks RIDL-163 too, which is what lets the key
+    /// equal the global name of a service.
+    #[test]
+    fn ridl_418_for_an_inline_shape_instance_key() {
+        let unit = UnitFixture::new(
+            "app",
+            None,
+            &[
+                (
+                    "app",
+                    "package app\ninterface Widget {}\nservice Doors {\n  Left : Widget\n}\n",
+                ),
+                ("app.Doors", "package app.Doors\nservice Left {}\n"),
+            ],
+        );
+        let checked = unit.check("app");
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == DiagCode::RIDL_418
+                    && diagnostic.message.contains("`service:app.Doors.Left`")),
             "{:?}",
             checked.diagnostics
         );
@@ -17743,6 +17802,25 @@ interface VehicleStatus {
             "got: {:?}",
             checked.diagnostics
         );
+    }
+
+    /// A nested member whose target does not resolve still holds its ordinal,
+    /// so the interaction after it keeps its place on the wire.
+    #[test]
+    fn an_unresolved_nested_member_keeps_its_ordinal() {
+        let checked = check_nested("interface S {\n  x : Nope\n  signal a : Speed @10ms\n}\n");
+        let shape = checked
+            .ir
+            .interfaces
+            .iter()
+            .find(|interface| interface.name == "S")
+            .expect("S is lowered");
+        let a = shape
+            .interactions
+            .iter()
+            .find(|decl| decl.name == "a")
+            .expect("a is lowered");
+        assert_eq!(a.ordinal, 2);
     }
 
     #[test]

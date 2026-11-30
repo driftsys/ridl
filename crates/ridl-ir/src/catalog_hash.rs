@@ -709,6 +709,29 @@ mod tests {
         );
     }
 
+    /// The interface a nested member names is a reference like a type, so
+    /// `canonicalize_refs` qualifies it.
+    #[test]
+    fn canonicalize_refs_qualifies_the_target_of_a_nested_member() {
+        let package = Package {
+            name: "veh.hmi".to_owned(),
+            decls: vec![scalar_decl("Widget")],
+            ..Default::default()
+        };
+        let member = |target: &str| Decl {
+            name: "slot".to_owned(),
+            kind: Some(decl::Kind::NestedMember(crate::v2::NestedMember {
+                interface_ref: target.to_owned(),
+                count: None,
+                instances: Vec::new(),
+            })),
+            ..Default::default()
+        };
+        let mut decl = member("Widget");
+        canonicalize_refs(&mut decl, &package);
+        assert_eq!(decl, member("veh.hmi.Widget"));
+    }
+
     /// `p`: interface `I` (number 1, provisional) with a signal of `Point`;
     /// `Point` has fields of `Coord` (local) and `fw.Unit` (foreign);
     /// `Unused` is declared, not reached.
