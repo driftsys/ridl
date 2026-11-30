@@ -396,7 +396,15 @@ pub fn check_package(
     for (key, number) in &numbering.retired {
         let carried = match key {
             LockKey::Interface(name) => {
-                let owner = retired_owner(unit, name, lock.map(|lock| &lock.lock), &unit_packages);
+                let owner = retired_owner(
+                    unit,
+                    name,
+                    numbering
+                        .nests
+                        .then(|| lock.map(|lock| &lock.lock))
+                        .flatten(),
+                    &unit_packages,
+                );
                 match owner {
                     Some(owner) => owner == *package_name,
                     None => is_anchor,
@@ -478,10 +486,14 @@ fn number_instances(
 
 /// The package that carries the retired interface entry `key`: the package
 /// its key names, when that is one of `unit_packages`, whatever the key is.
-/// Only when it is not, a retired instance key of a nested member (a trailing
-/// decimal index, or a name under another key of the lock) belongs to the
-/// package its outer key names, when the lock holds the outer key and that
-/// package is one of `unit_packages`. `None` means the unit's anchor.
+/// Only when it is not, and only when `lock` is given, a key with the form of
+/// a nested member's instance key belongs to the package its outer key names:
+/// `<outer>.<member>` or `<outer>.<member>.<index>`, where `member` starts
+/// with an ASCII lowercase letter (RIDL-163), the lock holds `outer`, and its
+/// package is one of `unit_packages`. The caller gives `lock` only for a unit
+/// that declares a nested member, so a unit without one places every retired
+/// entry as it did before nested members existed. `None` means the unit's
+/// anchor.
 fn retired_owner(
     unit: &str,
     key: &str,
@@ -509,8 +521,8 @@ fn retired_owner(
         Some((head, last)) if ridl_core::interface_lock::is_index(last) => head,
         _ => key,
     };
-    let (outer, _) = without_index.rsplit_once('.')?;
-    if held(outer) {
+    let (outer, member) = without_index.rsplit_once('.')?;
+    if member.starts_with(|first: char| first.is_ascii_lowercase()) && held(outer) {
         let owner = owner_of(outer);
         if unit_packages.contains(&owner) {
             return Some(owner);
@@ -545,6 +557,9 @@ pub struct UnitNumbering {
     /// a shape key or another instance key (RIDL-418). Each is numbered once,
     /// as the one key it is.
     pub collisions: Vec<LockKey>,
+    /// Whether some package of the unit declares a nested member. Only then
+    /// does a retired entry go on the package of an outer key.
+    pub nests: bool,
 }
 
 /// Numbers every interface shape of the unit `unit` once, over
@@ -641,6 +656,7 @@ fn number_unit(
             collisions.push(key.clone());
         }
     }
+    let nests = !instance_keys.is_empty();
     keys.extend(instance_keys);
     // The order of the names, a digit-only segment compared as a number; the
     // interface first when an interface and an inline shape are spelled the
@@ -675,6 +691,7 @@ fn number_unit(
             any_provisional,
             anchor,
             collisions,
+            nests,
         };
     };
     let mut retired: Vec<(LockKey, u32)> = lock
@@ -696,6 +713,7 @@ fn number_unit(
         any_provisional,
         anchor,
         collisions,
+        nests,
     }
 }
 
@@ -17582,6 +17600,73 @@ interface VehicleStatus {
             cluster.ir.retired
         );
         assert!(unit.check("app").ir.retired.is_empty());
+    }
+
+    /// A unit with no nested member places every retired entry as it did
+    /// before nested members existed: on the package its key names, else on
+    /// the anchor, even when the key has the form of an instance key under a
+    /// key the lock holds.
+    #[test]
+    fn a_unit_without_a_nested_member_keeps_retired_entries_on_the_anchor() {
+        let unit = UnitFixture::new(
+            "app",
+            Some(
+                "next 4\ncluster.Screen 1\ncluster.Screen.Legacy 2 retired\n\
+                 cluster.Screen.legacy 3 retired\n",
+            ),
+            &[
+                ("app", "package app\n"),
+                ("app.cluster", "package app.cluster\ninterface Screen {}\n"),
+            ],
+        );
+        let names = |package: &str| -> Vec<String> {
+            unit.check(package)
+                .ir
+                .retired
+                .iter()
+                .map(|entry| entry.name.clone())
+                .collect()
+        };
+        assert_eq!(
+            names("app"),
+            vec!["cluster.Screen.Legacy", "cluster.Screen.legacy"]
+        );
+        assert!(names("app.cluster").is_empty());
+    }
+
+    /// In a unit with a nested member, a retired key goes on the package of
+    /// its outer key only when the lock holds the outer key, and only when
+    /// its member segment is spelled as a member name (RIDL-163).
+    #[test]
+    fn a_retired_key_goes_on_the_outer_package_only_under_a_held_member_name() {
+        let unit = UnitFixture::new(
+            "app",
+            Some(
+                "next 8\ncluster.Widget 1\ncluster.Screen 2\ncluster.Screen.slot 3\n\
+                 cluster.Gone.slot 4 retired\ncluster.Screen.Legacy 5 retired\n\
+                 cluster.Screen.old 6 retired\n",
+            ),
+            &[
+                ("app", "package app\n"),
+                (
+                    "app.cluster",
+                    "package app.cluster\ninterface Widget {}\ninterface Screen {\n  slot : Widget\n}\n",
+                ),
+            ],
+        );
+        let names = |package: &str| -> Vec<String> {
+            unit.check(package)
+                .ir
+                .retired
+                .iter()
+                .map(|entry| entry.name.clone())
+                .collect()
+        };
+        assert_eq!(
+            names("app"),
+            vec!["cluster.Gone.slot", "cluster.Screen.Legacy"]
+        );
+        assert_eq!(names("app.cluster"), vec!["cluster.Screen.old"]);
     }
 
     #[test]
