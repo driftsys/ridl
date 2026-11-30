@@ -89,8 +89,8 @@ impl std::error::Error for AttachError {}
 /// from zero, as `parse_micros` of `ridl-backend-rust` rounds it for a generated
 /// descriptor. The other cases differ from `parse_micros`, which falls back to 0
 /// for text that is not a number and saturates a value that does not fit: a
-/// member whose `min_us` or `max_us` is negative (including `-0.0` and a value
-/// that underflows to it), is not a number, is not finite, or does not fit the
+/// member whose `min_us` or `max_us` is written with a minus sign (including
+/// `-0`, `-0.0` and a value that underflows to it), is not a number, is not finite, or does not fit the
 /// clock type is left untimed here, and reads `Unbounded`.
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
@@ -100,8 +100,12 @@ fn record_timings(store: &Loopback, bytes: &[u8]) {
         let Some(t) = text else {
             return Some(None);
         };
+        // A bound written with a minus sign is untimed, "-0" and "-0.0" too.
+        if t.starts_with('-') {
+            return None;
+        }
         if let Ok(us) = t.parse::<i64>() {
-            return (us >= 0).then_some(Some(Duration(us)));
+            return Some(Some(Duration(us)));
         }
         let value = t.parse::<f64>().ok()?;
         // 2^63 is the first value that no longer fits an i64.
@@ -648,6 +652,9 @@ mod tests {
                     range(10, "9223372036854775808.0"),
                     range(11, "-1e-400"),
                     range(12, "-0.4"),
+                    range(13, "0.0"),
+                    range(14, "-0"),
+                    range(15, "-0.0"),
                 ],
             )],
         );
@@ -659,7 +666,7 @@ mod tests {
                 &mut node,
                 &c,
                 7,
-                &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+                &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
                 150_000
             ),
             [
@@ -673,6 +680,9 @@ mod tests {
                 Freshness::Unbounded,
                 Freshness::Unbounded,
                 Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                stale(150_000),
                 Freshness::Unbounded,
                 Freshness::Unbounded,
             ]

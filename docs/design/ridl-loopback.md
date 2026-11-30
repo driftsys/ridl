@@ -887,13 +887,16 @@ So there is no table of members, only the timings `register` records (or, on a
   bound (`max`, or twice the period under a strict period). Every other sample
   reads `Freshness::Unbounded`: a member of an interface that was not
   registered, a member whose timing declares no `max`, a member whose `min_us`
-  or `max_us` in a descriptor is negative, is not a number, is not finite, or
-  does not fit the clock type (a fractional value is rounded to the nearest
-  microsecond, halves away from zero, as `ridl build` rounds it), and a signal
-  nothing has published yet. Every claim reads `remaining: None`, because it is
-  measured against a member's timing annotation. `Node::from_descriptor` records
-  the timings of each catalog that an instance on the selected machine offers or
-  maps, so a `Node` store needs no registration.
+  or `max_us` in a descriptor is written with a minus sign, is not a number, is
+  not finite, or does not fit the clock type (only the rounding of a fractional
+  value, to the nearest microsecond with halves away from zero, matches
+  `ridl
+  build`; non-numeric, negative and oversize text leave the member
+  untimed here), and a signal nothing has published yet. Every claim reads
+  `remaining: None`, because it is measured against a member's timing
+  annotation. `Node::from_descriptor` records the timings of each catalog that
+  an instance on the selected machine offers or maps, so a `Node` store needs no
+  registration.
 - **no time to live.** `EventSource::next` discards nothing: the age at which an
   occurrence is discarded is a member's, too.
 
