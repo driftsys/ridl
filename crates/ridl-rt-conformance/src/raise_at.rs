@@ -90,6 +90,15 @@ where
         .expect("an equal stamp");
     let stamps: Vec<_> = drain(&mut rt).into_iter().map(|(stamp, _)| stamp).collect();
     assert_eq!(stamps, vec![Timestamp(500), Timestamp(500)]);
+
+    // `raise` updates the last stamp: after one at now = 700, a `raise_at`
+    // with 600 is earlier than the last stamp.
+    F::advance(&mut rt, Duration(200));
+    rt.raise(IFACE, ORD, &[3], None).expect("raise at 700");
+    assert_eq!(
+        rt.raise_at(IFACE, ORD, &[4], None, Timestamp(600)),
+        Err(RaiseError::InvalidStamp)
+    );
 }
 
 /// The order rule applies to one event: an earlier stamp on another event is

@@ -794,7 +794,9 @@ impl Store {
     /// `stamp` is the raise time. It is refused with `InvalidStamp` when it is
     /// later than the clock, or earlier than the stamp of the previous
     /// occurrence on the same event. Both checks run before `admit`, so a
-    /// refused stamp changes nothing.
+    /// refused stamp changes nothing. The stamp check comes before the size
+    /// check: a too-late stamp on an oversize event is refused with
+    /// `InvalidStamp`, not `TooLarge`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn raise(
         &mut self,
