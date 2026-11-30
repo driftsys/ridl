@@ -432,6 +432,33 @@ mod tests {
         );
     }
 
+    /// A nested member is listed with its target and count, and one
+    /// instance per index.
+    #[test]
+    fn list_interactions_lists_a_nested_member() {
+        let path = format!("{}/a/a.ridl", fixture("ws"));
+        let source = std::fs::read_to_string(&path).unwrap()
+            + "\ninterface NestedWidget {}\ninterface NestedScreen {\n  slots : [NestedWidget; 5]\n}\n";
+        let snap = snapshot(
+            &fixture("ws"),
+            &[crate::types::OverlayInput { path, source }],
+        )
+        .unwrap();
+        assert_eq!(snap.status().errors, 0, "{:?}", snap.output.diagnostics);
+        let out = list_interactions(&snap, &input("NestedScreen", Some("fx.a"))).unwrap();
+        assert_eq!(out.interactions.len(), 1);
+        let member = &out.interactions[0];
+        assert_eq!(member["name"], "slots");
+        assert_eq!(member["nestedMember"]["interfaceRef"], "NestedWidget");
+        assert_eq!(member["nestedMember"]["count"], 5);
+        assert_eq!(
+            member["nestedMember"]["instances"]
+                .as_array()
+                .unwrap()
+                .len(),
+            5
+        );
+    }
     #[test]
     fn list_service_errors_name_interfaces_in_the_declaring_package() {
         let path = format!("{}/a/a.ridl", fixture("ws"));

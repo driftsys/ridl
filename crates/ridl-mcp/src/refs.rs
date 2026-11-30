@@ -297,6 +297,20 @@ mod tests {
             ]
         );
     }
+    /// The nested interface is referenced by the interface that nests it, at
+    /// the member's name (ADR-0037).
+    #[test]
+    fn references_to_a_nested_interface() {
+        let path = format!("{}/a/a.ridl", fixture("ws"));
+        let source = std::fs::read_to_string(&path).unwrap()
+            + "\ninterface NestedWidget {}\ninterface NestedScreen {\n  slots : [NestedWidget; 5]\n}\n";
+        let snap = without_missing_docs(
+            snapshot(&fixture("ws"), &[OverlayInput { path, source }]).unwrap(),
+        );
+        assert_eq!(snap.status().errors, 0, "{:?}", snap.output.diagnostics);
+        let out = references(&snap, &input("fx.a.NestedWidget")).unwrap();
+        assert_eq!(pairs(&out), [("fx.a", "NestedScreen", Some("slots"))]);
+    }
     #[test]
     fn fallible_returns_report_both_named_types() {
         let interface: ridl_ir::v2::Interface = serde_json::from_value(serde_json::json!({
