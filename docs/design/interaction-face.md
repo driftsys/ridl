@@ -386,13 +386,13 @@ amended).
 `Next<'a> = NextEvent<'a, P>`), with `P: EventSource + Wakeable` and
 `Output = Result<Event, ReadError>`, registers `Interest::Event`, reads the
 queue once, and returns; it has no deadline — an event has no response bound,
-and its `max` is a time to live that no runtime applies inside
-`EventSource::next` — and no `Drop`, and it can be polled again for the next
-occurrence. The interface number is checked before the ordinal, for the reason
-`serve` checks it: a port is attached to a whole catalog, ordinals restart at 1
-in each interface, and an occurrence of a sibling interface at the same ordinal
-would otherwise be decoded as this interface's payload; such an occurrence is
-`Contract::UnknownInteraction`.
+and its `max` is a time to live that a runtime applies inside
+`EventSource::next`, as the loopback does — and no `Drop`, and it can be polled
+again for the next occurrence. The interface number is checked before the
+ordinal, for the reason `serve` checks it: a port is attached to a whole
+catalog, ordinals restart at 1 in each interface, and an occurrence of a sibling
+interface at the same ordinal would otherwise be decoded as this interface's
+payload; such an occurrence is `Contract::UnknownInteraction`.
 
 **The futures are named, `Unpin`, and store nothing they cannot forget.** A
 named type is what a `no_std` frame loop needs: a value it can store in its own

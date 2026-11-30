@@ -997,10 +997,15 @@ Semantics each implementation presents:
   names no member and `WriteError::NotOwner` when it names a member this
   provider does not own.
 - **`EventSource::next`** returns occurrences in order; a gap in `seq` is a
-  loss. The time-to-live rule of ridl §5.2, that a consumer discards an
-  occurrence older than `max`, is not applied inside `next`: the loopback
-  runtime and the timed consumer of `ridl-rt-timed` do not discard by lifetime,
-  and the provided session of the WebSocket server does.
+  loss. The time-to-live rule of ridl §5.2 discards an occurrence older than the
+  `max` of its member (the frame specification, "What the consumer does"). The
+  loopback runtime applies it inside `next`, and a consumer of the loopback sees
+  a dropped occurrence as a gap in `seq`. The provided session of the WebSocket
+  server applies it when it receives a frame, and it re-raises the occurrences
+  it keeps with new local sequence numbers, so no gap shows in `envelope.seq`
+  there, though the session records an event gap note when the remote `seq` has
+  one. The timed consumer of `ridl-rt-timed` and the test doubles apply no such
+  rule.
 - **`EventRaiseAt::raise_at`** is `EventSink::raise` with the stamp given by the
   caller, so that a producer that sends an occurrence after it was raised, as
   the timed producer of `ridl-rt-timed` does, gives the time of the raise and
@@ -1069,8 +1074,10 @@ Semantics each implementation presents:
   `ReadError::Short { needed }` — or, from `next_claim`,
   `ReadError::ShortClaim { claim, needed, trace }`, the form that also carries
   the claim's id and trace context so that the provider can settle the claim
-  unread — resizes and reads the same item again. `next_claim` never returns
-  `Short` (amended 2026-09-28, driftsys/ridl#569).
+  unread — resizes and reads the same item again (an event occurrence that a
+  runtime applying its time to live finds expired in between is dropped
+  instead). `next_claim` never returns `Short` (amended 2026-09-28,
+  driftsys/ridl#569).
 
 `ScannableSignals`, `CoherentSignals`, `SignalWake`, `EventRaiseAt` and
 `Wakeable` are extensions: they describe mechanisms some runtimes have, not

@@ -38,7 +38,8 @@ transport, timing or staleness is still describing what the specification
 requires of a runtime rather than behaviour `ridl-loopback` produces — it
 measures a signal against a staleness bound only for an interface a program
 registered with `Loopback::register`, or for a catalog a `Node` read from its
-deployment descriptor, and it discards nothing for age. The other
+deployment descriptor, and it applies the time to live of an event only through
+a recorded timing (see "Two more properties of the port" below). The other
 implementations of the ports in the tree are test doubles, not runtimes:
 `MinimalSignalOnlyPort` in `crates/ridl-backend-rust/tests/interaction_face.rs`,
 and `Stub` and `Memory` inside `ridl-rt`'s own `tests/ports.rs` and
@@ -488,10 +489,15 @@ the signal path puts inside its `Provenance`.
 Two more properties of the port that generated code cannot give you and you
 should know: occurrences arrive in order, and a gap in `envelope.seq` is a loss
 (ridl §3.1). Ridl §5.2 also says that a consumer discards an occurrence older
-than its time to live. The loopback runtime and the timed consumer of
-`ridl-rt-timed` do not apply that check, so a consumer over them that needs it
-compares the stamp of the envelope with its own clock; the provided session of
-the WebSocket server does discard such an occurrence.
+than its time to live. The loopback runtime applies that check inside `next` for
+a member whose timing has a `max`, so the consumer sees a dropped occurrence as
+a gap in `envelope.seq`; the provided session of the WebSocket server applies it
+when it receives a frame, and re-raises the occurrences it keeps with new local
+sequence numbers, so no gap shows in `envelope.seq` there, though the session
+records an event gap note when the remote `seq` has one. The timed consumer of
+`ridl-rt-timed` does not apply it itself, and over a port that does not apply
+it, a consumer that needs the check compares the stamp of the envelope with its
+own clock.
 
 ## Step 5 — a call, consumer side
 

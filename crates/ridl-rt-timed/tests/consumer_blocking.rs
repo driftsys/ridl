@@ -169,24 +169,25 @@ fn event_occurrence_is_yielded() {
     }
 }
 
-/// Neither the consumer nor the loopback, which knows the member's timing,
-/// discards an occurrence by its lifetime: one whose stamp plus `max` has
-/// passed is still yielded.
+/// The loopback, which knows the member's timing, drops an occurrence whose
+/// stamp plus `max` has passed, so the consumer does not yield it.
 #[test]
-fn an_occurrence_past_its_lifetime_is_yielded() {
+fn an_occurrence_past_its_lifetime_is_not_yielded() {
     let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
     lb.register::<Disp>();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     producer.raise(NO, F, &[3], None).unwrap();
-    lb.advance(Duration(10_000));
+    // The lifetime is 1 ms: an age of 1 ms and 1 us is past it.
+    lb.advance(Duration(1_001));
+    assert_eq!(consumer.try_next(), None);
+    producer.raise(NO, F, &[4], None).unwrap();
     match consumer.try_next() {
         Some(Update::Occurrence { occurrence, bytes }) => {
-            assert_eq!(occurrence.ord, F);
-            assert_eq!(occurrence.envelope.stamp, Timestamp(0));
-            assert_eq!(bytes, vec![3]);
+            assert_eq!(occurrence.envelope.seq, 2, "the dropped one is the gap");
+            assert_eq!(bytes, vec![4]);
         }
-        other => panic!("expected the old occurrence, got {other:?}"),
+        other => panic!("expected the live occurrence, got {other:?}"),
     }
 }
 
