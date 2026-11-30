@@ -390,15 +390,16 @@ every crate the workspace holds — see `AGENTS.md` for that.
   first when the window ends. The timer runs on a thread (`spawn_thread`, `std`)
   or as a tokio task (`spawn`, `Timer::run`, feature `tokio`), and `signal_sink`
   and `event_sink` adapt one member to a `futures_sink::Sink` under that
-  feature. The core compiles with `no_std` and `alloc`; the wrapper and the
-  timer need `std`. A queued event is sent with `EventRaiseAt::raise_at` and the
-  time of its raise, read from the inner port's `Clock`. The extension trait
-  `TimedComponent` (`timed_publisher` and `timed_publisher_with`, with the error
-  `TimedBindError`) binds a provider face of a component over a timed producer
-  port from a `ridl_rt::attach::PortSource`, and returns the face, a clone of
-  the wrapper and the timer, which it does not start. The generated crate does
-  not depend on `ridl-rt-timed`, and there is no timed bind of a consumer face.
-  See the crate documentation for the split-commit limit.
+  feature. The core compiles with `no_std` and `alloc`; the producer side, the
+  consumer side and the timed bind need `std`. A queued event is sent with
+  `EventRaiseAt::raise_at` and the time of its raise, read from the inner port's
+  `Clock`. The extension trait `TimedComponent` (`timed_publisher` and
+  `timed_publisher_with`, with the error `TimedBindError`) binds a provider face
+  of a component over a timed producer port from a
+  `ridl_rt::attach::PortSource`, and returns the face, a clone of the wrapper
+  and the timer, which it does not start. The generated crate does not depend on
+  `ridl-rt-timed`, and there is no timed bind of a consumer face. See the crate
+  documentation for the split-commit limit.
 
 - **`crates/ridl-transport-ws`** — the WebSocket binding of the frame. A
   `no_std` codec for the frame (`frame`) and, under the default `server`

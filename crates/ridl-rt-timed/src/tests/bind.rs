@@ -507,13 +507,24 @@ fn the_options_reach_the_wrapper() {
     }
 }
 
+/// A cause with `Debug` only, so that formatting a `TimedBindError` over it
+/// compiles only while the `Display` impl puts no bound on the cause.
+#[derive(Debug)]
+struct Undisplayed;
+
 #[test]
-fn the_display_of_each_variant_names_its_cause() {
+fn the_display_needs_no_display_of_the_cause() {
+    let source: TimedBindError<Undisplayed> = TimedBindError::Source(Undisplayed);
+    assert_eq!(format!("{source}"), "the port source returned no port");
+    let timing: TimedBindError<Undisplayed> =
+        TimedBindError::Timing(TimedError::PeriodTooShort { ordinal: A });
+    assert_eq!(format!("{timing}"), "a timing cannot be met");
+}
+
+#[test]
+fn the_display_of_each_variant_leaves_the_cause_to_source() {
     let source: TimedBindError<Failed> = TimedBindError::Source(Failed);
-    assert_eq!(
-        format!("{source}"),
-        "the port source returned no port: no port"
-    );
+    assert_eq!(format!("{source}"), "the port source returned no port");
     assert_eq!(
         source.source().map(|e| format!("{e}")),
         Some("no port".into())
@@ -521,14 +532,11 @@ fn the_display_of_each_variant_names_its_cause() {
 
     let timing: TimedBindError<Failed> =
         TimedBindError::Timing(TimedError::PeriodTooShort { ordinal: A });
+    assert_eq!(format!("{timing}"), "a timing cannot be met");
     assert_eq!(
-        format!("{timing}"),
-        format!(
-            "a timing cannot be met: {}",
-            TimedError::PeriodTooShort { ordinal: A }
-        )
+        timing.source().map(|e| format!("{e}")),
+        Some(format!("{}", TimedError::PeriodTooShort { ordinal: A }))
     );
-    assert!(timing.source().is_some());
     let from: TimedBindError<Failed> = TimedError::PeriodTooShort { ordinal: A }.into();
     assert_eq!(from, timing);
 }
@@ -669,6 +677,37 @@ fn the_pair_of_the_bind_runs_on_a_thread_and_sends_a_deferred_value() {
     drop(face);
     drop(port);
     thread.join().expect("the timer does not panic");
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test(start_paused = true)]
+async fn the_pair_of_the_bind_runs_as_a_task_and_sends_a_deferred_value() {
+    let s = Source::default();
+    let (mut face, port, timer) = Cruise::timed_publisher::<Pub<Slow>, _>(&s).unwrap();
+    let (port, task) = (port, timer).spawn();
+    set_signal(&mut face, &[1]);
+    face.commit();
+    set_signal(&mut face, &[2]);
+    face.commit();
+    let rec = s.rec(0);
+    // The `min` of `Slow` is 500 ms and the clock is paused, so the second
+    // value is held and only the first was sent.
+    assert_eq!(rec.lock().unwrap().sets, vec![vec![1]], "held inside `min`");
+    // The window starts at the first send, which happened at the paused
+    // instant of the test start, so the held value is due 500 ms after it.
+    tokio::time::advance(std::time::Duration::from_millis(499)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(
+        rec.lock().unwrap().sets,
+        vec![vec![1]],
+        "held until the end of `min`"
+    );
+    tokio::time::advance(std::time::Duration::from_millis(1)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(rec.lock().unwrap().sets[..2], [vec![1], vec![2]]);
+    drop(face);
+    drop(port);
+    task.join().await.expect("the timer does not panic");
 }
 
 #[test]
