@@ -7,9 +7,10 @@ contains, and the failures a call can report. The flag itself is described in
 the [CLI reference](cli-reference.md#ridl-build).
 
 Most code snippets in this chapter are taken from
-`examples/cabin/consumer/src/main.rs`, a program that the repository's
+`examples/cabin/consumer/src/main.rs` or, for the timed bind, from
+`examples/cabin/timed/src/main.rs`, two programs that the repository's
 `just demo` gate builds and runs against the crate generated from
-`examples/cabin/cabin.ridl`. A snippet that is taken neither from that program
+`examples/cabin/cabin.ridl`. A snippet that is taken neither from those programs
 nor from that schema is marked as an illustration in the sentence before it, and
 is not compiled. The interface the snippets call, and the types it uses, from
 that schema:
@@ -231,15 +232,25 @@ timer.
 
 The cabin program starts the timer with `spawn_thread`, which runs
 `run_blocking` on a new thread and returns the wrapper with the handle of the
-thread. `join` on the handle returns after the program drops the face and every
-clone of the wrapper. The `temperature` signal of `cabin.ridl` has a strict
-period of 10 ms, so the program also writes a second value inside the period,
-reads the first value right after the commit, and reads the second value after
-the timer thread sends it:
+thread:
 
 ```rust,noplayground
 {{#include ../../examples/cabin/timed/src/main.rs:timer-thread}}
 ```
+
+`join` on the handle returns after the program drops the face and every clone of
+the wrapper. The program then writes one temperature through the face and reads
+it back through a client:
+
+```rust,noplayground
+{{#include ../../examples/cabin/timed/src/main.rs:timed-send}}
+```
+
+The `temperature` signal of `cabin.ridl` has a strict period of 10 ms, and the
+program writes a second value inside that period, which only the timer thread
+sends. The program shows that the timer thread delivers the second value; it
+does not measure the hold, which the tests of `ridl-rt-timed` pin with a stepped
+clock. A watchdog thread ends the program with a non-zero status after 60 s.
 
 The port of the source must implement `Attached` and `Encoded`. A generated
 `Publisher` of an interface that has an event also needs the wrapper to be an

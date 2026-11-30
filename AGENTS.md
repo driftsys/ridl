@@ -268,12 +268,14 @@ member; rsdl is the apex.
                          binds a `Publisher` and a `Client` through the
                          generated component markers over a `PortSource` of the
                          same loopback, sends one temperature through them and
-                         fails unless it reports `component bind round trip: 33`; a second program,
+                         fails unless it reports
+                         `component bind round trip: 33`; a second program,
                          `examples/cabin/timed`, binds a `Publisher` through
                          `Climate::timed_publisher` of `ridl-rt-timed` over the
                          same kind of source, runs the timer on a thread of its
                          own, sends one temperature through the face, reads it
-                         back through a client, joins the timer thread and
+                         back through a client, joins the timer thread
+                         (a watchdog ends the program after 60 s) and
                          fails unless it reports `timed bind round trip: 47`;
                          the corpus crate is also linted with clippy,
                          with its default features and with them off for that
@@ -292,7 +294,8 @@ member; rsdl is the apex.
                          rustdoc::private_intra_doc_links.
                          examples/cabin is its own
                          cargo workspace, outside this one, and carries the fmt
-                         and clippy checks for its consumer, which --all over
+                         and clippy checks for its consumer and its timed bind
+                         program, which --all over
                          this workspace cannot reach
     just ts-check        in packages/ridl-runtime and packages/ridl-transport-ws,
                          with Deno:
