@@ -114,7 +114,9 @@ fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unatt
 /// constant, and two catalogs that map to one `__CATALOG_*` constant, and names
 /// both owners where there are two. Refuses a component that both provides and
 /// requires one interface, which a source cannot declare (RSDL-308) but a
-/// system built by hand can hold.
+/// system built by hand can hold. That refusal applies to a component that
+/// gets a marker type: a component skipped as unattachable, and every
+/// component of a build with no `encodings`, is not refused.
 pub fn generate_instances_module_with(
     system: &v2::System,
     attach: &AttachInputs<'_>,
@@ -566,6 +568,48 @@ mod tests {
         );
         assert!(error.message.contains("`Cabin`"), "{}", error.message);
         assert!(error.message.contains("RSDL-308"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_component_that_only_provides_an_interface_has_the_role_provided() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Relay",
+            &["veh.cabin.Control"],
+            vec![],
+        )]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        assert!(
+            flat(&source).contains(
+                "InterfaceUse::of::<crate::veh::cabin::Cabin>(::ridl_rt::attach::Role::Provided)"
+            ),
+            "{source}"
+        );
+        assert_eq!(source.matches("Role::Required").count(), 0, "{source}");
+    }
+
+    #[test]
+    fn a_component_that_only_requires_an_interface_has_the_role_required() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Relay",
+            &[],
+            vec![requires("Cabin", false)],
+        )]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        assert!(
+            flat(&source).contains(
+                "InterfaceUse::of::<crate::veh::cabin::Cabin>(::ridl_rt::attach::Role::Required)"
+            ),
+            "{source}"
+        );
+        assert_eq!(source.matches("Role::Provided").count(), 0, "{source}");
     }
 
     #[test]
