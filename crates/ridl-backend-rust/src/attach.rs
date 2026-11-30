@@ -570,11 +570,13 @@ mod tests {
 
     #[test]
     fn a_component_that_provides_and_requires_one_interface_is_refused() {
+        // Control lists Cabin first and Horn second: the interface that is
+        // both provided and required is not the first one of the component.
         let system = attach_system(vec![component(
             "veh.cabin",
             "Relay",
             &["veh.cabin.Control"],
-            vec![requires("Cabin", false)],
+            vec![requires("Horn", false)],
         )]);
         let error = attached(&system, &cabin_catalogs()).unwrap_err();
         assert!(
@@ -582,8 +584,87 @@ mod tests {
             "{}",
             error.message
         );
-        assert!(error.message.contains("`Cabin`"), "{}", error.message);
+        assert!(error.message.contains("`Horn`"), "{}", error.message);
+        assert!(!error.message.contains("`Cabin`"), "{}", error.message);
         assert!(error.message.contains("RSDL-308"), "{}", error.message);
+    }
+
+    /// The refusal belongs to the marker of a component, so a component that
+    /// gets no marker is not refused: one that uses an interface with no
+    /// generated type, and any component of a build with no encodings.
+    #[test]
+    fn a_component_without_a_marker_is_not_refused_for_providing_and_requiring_one_interface() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Relay",
+            &["veh.cabin.Control"],
+            vec![requires("Cabin", false), requires("Pump", false)],
+        )]);
+        let module = attached(&system, &cabin_catalogs()).unwrap();
+        assert!(!module.generated.rust_source.contains("pub struct"));
+        assert_eq!(module.unattachable.len(), 1);
+        assert_eq!(module.unattachable[0].component, "veh.cabin.Relay");
+        assert_eq!(module.unattachable[0].interface, "Pump");
+
+        let package = attach_package();
+        let packages = [&package];
+        let module = generate_instances_module_with(
+            &system,
+            &AttachInputs {
+                typed: &TypedInterfaces::new(&packages, &[]),
+                catalogs: &cabin_catalogs(),
+            },
+        )
+        .unwrap();
+        assert!(!module.generated.rust_source.contains("pub struct"));
+        assert!(module.unattachable.is_empty());
+    }
+
+    #[test]
+    fn a_component_that_provides_one_interface_and_requires_another_gets_each_role() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Relay",
+            &["veh.cabin.Control"],
+            vec![requires("veh.cabin.Solo", true)],
+        )]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        let flat = flat(&source);
+        for (interface, role) in [
+            ("Cabin", "Provided"),
+            ("Horn", "Provided"),
+            ("Solo", "Required"),
+        ] {
+            assert!(
+                flat.contains(&format!(
+                    "InterfaceUse::of::<crate::veh::cabin::{interface}>(::ridl_rt::attach::Role::{role})"
+                )),
+                "{interface} is {role}: {source}"
+            );
+        }
+        for interface in ["Cabin", "Horn"] {
+            assert!(
+                flat.contains(&format!(
+                    "impl::ridl_rt::attach::Provides<crate::veh::cabin::{interface}>forRelay{{}}"
+                )),
+                "{source}"
+            );
+            assert!(
+                !flat.contains(&format!("attach::Requires<crate::veh::cabin::{interface}>")),
+                "{source}"
+            );
+        }
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Requires<crate::veh::cabin::Solo>forRelay{}"),
+            "{source}"
+        );
+        assert!(
+            !flat.contains("attach::Provides<crate::veh::cabin::Solo>"),
+            "{source}"
+        );
     }
 
     #[test]
