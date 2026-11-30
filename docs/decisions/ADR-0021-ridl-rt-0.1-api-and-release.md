@@ -237,16 +237,20 @@ parameter of `ridl-loopback`, shipped in 0.10.0.
 
 **Amendment (2026-11-30) — decision 1.** Decision 1 says that which connection a
 catalog is attached to is assigned outside generated code. That stays true: the
-caller chooses the source. Generated code may now ask a `PortSource` for the
-ports of something already attached, and the binds of
-`ridl_rt::attach::Component` do so. `ridl-rt` holds that trait and no attach,
-session or retry abstraction. The change adds `attach::PortSource`,
+caller chooses the source. A component's start-up code may now call four
+provided methods of `ridl_rt::attach::Component`, which ask a `PortSource` for
+ports; the source holds no session, connection set-up or retry, and whether a
+call attaches is the source's own matter. `ridl-rt` holds that trait and no
+attach, session or retry abstraction. The change adds `attach::PortSource`,
 `attach::Provides`, `attach::Requires`, four provided methods on
 `attach::Component` (`provide`, `require`, `producer_port`, `consumer_port`) and
-`face::Face`, a trait with no method that every generated face implements; it
-adds items and changes none, and the generated crate gains the impls of
-`Provides`, `Requires` and `Face`.
-[The `ridl-rt` design record](../design/ridl-rt.md) holds the surface.
+three traits of `face` with no method: `Face`, which every generated face
+implements, and `ProviderFace` and `ConsumerFace`, which name its side. It adds
+items and changes none. The generated crate gains the impls of `Provides` and
+`Requires` on the component markers, and the impls of `Face` on every face,
+`ProviderFace` on each `Publisher` and `ConsumerFace` on each `Client` and
+`blocking::Client`. [The `ridl-rt` design record](../design/ridl-rt.md) holds
+the surface.
 
 ## Context
 

@@ -78,14 +78,16 @@ and, under the crate's `std` feature, `Timeout` (`with_timeout` and
 (`subscribe_<event>`) and `Invalidate` (`invalidate_<signal>`) traits. Each
 interface's prelude holds only the traits its face implements. Every face also
 implements `ridl_rt::face::Face`, whose `Interface` type is the generated
-descriptor type of the interface; it carries no method, and the prelude does not
-re-export it. These methods are trait methods rather than inherent methods so
-that a member of the interface can have one of these names. Without the `use` of
-the prelude, `cabin::Client::new` does not compile. The other imports are for
-the snippets below: `Loopback` is the runtime, `CatalogRef` and `Interface` name
-the catalog the face was generated from, and `Provenance` is read from a signal
-sample. A `Loopback` carries FlatBuffers, which is its default encoding; the
-face takes the encoding from the port it is bound to and names none itself.
+descriptor type of the interface, and a side marker: `ProviderFace` for a
+`Publisher`, `ConsumerFace` for a `Client` and a `blocking::Client`. These three
+traits carry no method, and the prelude does not re-export them. These methods
+are trait methods rather than inherent methods so that a member of the interface
+can have one of these names. Without the `use` of the prelude,
+`cabin::Client::new` does not compile. The other imports are for the snippets
+below: `Loopback` is the runtime, `CatalogRef` and `Interface` name the catalog
+the face was generated from, and `Provenance` is read from a signal sample. A
+`Loopback` carries FlatBuffers, which is its default encoding; the face takes
+the encoding from the port it is bound to and names none itself.
 
 The package module holds:
 
@@ -141,11 +143,11 @@ methods, each of which takes a `ridl_rt::attach::PortSource` and returns what
 the source hands out:
 
 - `provide::<F, _>(&source)` returns a face `F` of an interface that the
-  component provides, bound to the producer port of that interface. The face is
-  a `Publisher`.
+  component provides, bound to the producer port of that interface. `F` is a
+  provider face: a `Publisher`.
 - `require::<F, _>(&source)` returns a face `F` of an interface that the
   component requires, bound to a new consumer port of the catalog of that
-  interface. The face is a `Client`.
+  interface. `F` is a consumer face: a `Client` or a `blocking::Client`.
 - `producer_port::<I, _>(&source)` returns the producer port of the provided
   interface `I`, for the generated `serve`, which also takes the application's
   provider.
@@ -154,9 +156,14 @@ the source hands out:
 
 A method compiles only for an interface that the system declares for the
 component: `provide` and `producer_port` need `Provides<I>`, `require` and
-`consumer_port` need `Requires<I>`. The cabin example binds a face through each
-of the first two. `Climate` provides `Cabin` and `Panel` requires it, so a
-`Climate::require` or a `Panel::provide` of the same face does not compile:
+`consumer_port` need `Requires<I>`. `provide` and `require` also check the side
+of the face. Every generated `Publisher` implements
+`ridl_rt::face::ProviderFace`, and every generated `Client` and
+`blocking::Client` implements `ridl_rt::face::ConsumerFace`; `provide` accepts
+only the first, and `require` only the second, so the other side of a face does
+not compile. The cabin example binds a face through each of the first two.
+`Climate` provides `Cabin` and `Panel` requires it, so a `Climate::require` or a
+`Panel::provide` of the same face does not compile:
 
 ```rust,noplayground
 {{#include ../../examples/cabin/consumer/src/main.rs:component-bind}}
@@ -164,11 +171,11 @@ of the first two. `Climate` provides `Cabin` and `Panel` requires it, so a
 
 A `PortSource` has two methods: `producer::<I>()` returns the port that provides
 the interface `I`, and `consumer(catalog)` returns a port that consumes from
-`catalog`. It attaches nothing; it hands out ports of something that a runtime
-has already attached, and a call that cannot hand out a port returns the
-source's `Error`. A runtime implements the trait once. The cabin program
-implements it over its `Loopback`, where every call attaches a new aggregate to
-the one store:
+`catalog`. It holds no session, connection set-up or retry; whether a call
+attaches is the source's own matter, and a call that cannot hand out a port
+returns the source's `Error`. A runtime implements the trait once. The cabin
+program implements it over its `Loopback`, where every call attaches a new
+aggregate to the one store:
 
 ```rust,noplayground
 {{#include ../../examples/cabin/consumer/src/main.rs:port-source}}

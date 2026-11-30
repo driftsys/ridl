@@ -325,9 +325,14 @@ fn main() {
     // 8 — component bind
     // The faces are bound through the component markers of the generated
     // `instances` tree: `Climate` provides the cabin interface and `Panel`
-    // requires it, and `provide` and `require` compile only for those roles.
-    // 33 differs from the 21 that round trip 1 left published, so a client
-    // bound to another store, or one that read the older value, fails here.
+    // requires it. The compiler checks, for each bind, that the marker
+    // implements `Provides` or `Requires` for the interface and that the face
+    // is a provider face or a consumer face. At run time the value goes
+    // through the bound publisher and the bound client. `LoopbackSource` hands
+    // out a port of the one store whichever interface or catalog it is asked
+    // for, so the output does not tell a bind from a face built directly over
+    // `rt.attach()`; 33 differs from the 21 that round trip 1 left published,
+    // so a client that read the older value fails here.
     {
         let source = LoopbackSource(&rt);
         // ANCHOR: component-bind

@@ -37,7 +37,7 @@ adds:
 | `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                                                                                                                                                                                                                                                                                    |
 | `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`, `Face`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                                                                                                                                                                                                                                                                            |
+| `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`, `Face`, `ProviderFace`, `ConsumerFace`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                                                                                                                                                                                                                                            |
 | `trace`       | `TraceContext`, the optional trace context a call or an event carries across a port (ADR-0021 decision 21); under the `std` feature, `Propagation`, `AlreadySet`, `set_propagation` and `propagation`, the application's hook (decision 22)                                                                                                                                                                                                                                                                                                                                                                              |
 | `attach`      | `Role`, `InterfaceUse` with `InterfaceUse::of`, `CatalogUse` with `CatalogUse::new`, the `Component` trait with its `CATALOGS` constant and its provided methods `provide`, `require`, `producer_port` and `consumer_port`, the `PortSource` trait, and the marker traits `Provides` and `Requires`: the table of the interfaces a component of a system provides and requires, which a runtime client reads before it connects, and the binds that give a component typed faces over the ports of a `PortSource`. The structs are `#[non_exhaustive]` with `const` constructors, because a generated crate builds them. |
 | `flatbuffers` | under the feature of the same name, since 2026-09-20: `Builder`, `Pos`, `Field`, `TableField`, `Vector`, the `read_*` scalar reads, `root`, `follow`, `field`, `string`, `vector`; `Builder::push_offset_vector` joined them with the Rust codec emitter                                                                                                                                                                                                                                                                                                                                                                 |
@@ -58,12 +58,13 @@ methods (ADR-0021 decision 19; ADR-0023 decision 7), and the stream traits and
 `Interrupted` that an application implements or supplies. Generated code
 implements items of other modules too, such as `attach::Component`, and
 `attach::Provides` and `attach::Requires` on a component's marker type. Every
-generated face implements `Face`, which names the interface of the face. A
-generated `Client` or `Publisher` has member methods, one per signal, event,
-command and query, named after the member, and fixed methods the emitter owns.
-Rust gives one type one inherent namespace, so a member whose snake case was
-`new`, `commit` or `next_event` could not sit beside a fixed inherent method of
-that name (rustc E0592). The fixed methods are therefore methods of these
+generated face implements `Face`, which names the interface of the face, and
+`ProviderFace` (a `Publisher`) or `ConsumerFace` (a `Client`), which name its
+side. A generated `Client` or `Publisher` has member methods, one per signal,
+event, command and query, named after the member, and fixed methods the emitter
+owns. Rust gives one type one inherent namespace, so a member whose snake case
+was `new`, `commit` or `next_event` could not sit beside a fixed inherent method
+of that name (rustc E0592). The fixed methods are therefore methods of these
 traits, and the member methods stay inherent, and the trait method stays
 reachable through the trait's path. A dot call follows Rust's method probe — the
 receiver by value, then by `&`, then by `&mut`, an inherent method before a
@@ -84,6 +85,8 @@ pub trait Timeout: Sized {
 }
 pub trait Publish { fn commit(&mut self); }
 pub trait Face { type Interface: Interface; }
+pub trait ProviderFace: Face {}
+pub trait ConsumerFace: Face {}
 ```
 
 `Bind` is implemented by the async `Client<P>`, `blocking::Client<P>` and
@@ -96,16 +99,18 @@ namespace and nothing more, since `Next` carries no bound; `Timeout` by
 `blocking::Client<P>` alone, which is why it is under `std` although
 `core::time::Duration` would let it compile without; `Publish` by `Publisher<W>`
 of an interface that declares a signal; `Face` by every generated face, as a
-trait with no method that names the interface of the face. The two derived
-methods a face adds beside a member, `subscribe_<event>` and
-`invalidate_<signal>`, are methods of two traits the emitter generates inside
-each interface module, `Subscribe` and `Invalidate`, and each interface module
-carries a `prelude` that re-exports the traits here its types implement by name
-and its own two as `_`; a consumer writes `use <crate>::<iface>::prelude::*;`
-for each interface whose face it uses, and rustc reports a prelude as an unused
-import when the other imported preludes already bring every item it would add.
-No runtime implements anything here, so `ridl-rt-conformance` does not test it;
-the generated face's own tests do
+trait with no method that names the interface of the face; `ProviderFace` by
+`Publisher<W>` and `ConsumerFace` by `Client<P>` and `blocking::Client<P>`, as
+traits with no method that name the side of the face. The two derived methods a
+face adds beside a member, `subscribe_<event>` and `invalidate_<signal>`, are
+methods of two traits the emitter generates inside each interface module,
+`Subscribe` and `Invalidate`, and each interface module carries a `prelude` that
+re-exports the traits here its types implement by name, except `Face`,
+`ProviderFace` and `ConsumerFace`, and its own two as `_`; a consumer writes
+`use <crate>::<iface>::prelude::*;` for each interface whose face it uses, and
+rustc reports a prelude as an unused import when the other imported preludes
+already bring every item it would add. No runtime implements anything here, so
+`ridl-rt-conformance` does not test it; the generated face's own tests do
 (`crates/ridl-backend-rust/tests/face_compile.rs` and `face_generation.rs`).
 
 `Source`, `ByteSource`, `Consumer` and `ByteConsumer` are the traits of the

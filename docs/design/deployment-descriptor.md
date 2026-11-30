@@ -155,10 +155,10 @@ TypeScript file's export.
 
 The `instances` module of the Rust crate also holds, for each component that
 provides or requires an interface, a marker type that implements
-`ridl_rt::attach::Component`, and that implements `ridl_rt::attach::Provides<I>`
-for each interface `I` the component provides and `ridl_rt::attach::Requires<I>`
-for each interface it requires (both, for an interface with the role `Both`).
-Its `CATALOGS` constant lists, per catalog the component uses, the catalog
+`ridl_rt::attach::Component`, and that implements `Provides` and `Requires` for
+its interfaces, as
+[the book states](../book/generated-code.md#what-the-crate-contains). Its
+`CATALOGS` constant lists, per catalog the component uses, the catalog
 reference, the bytes of the catalog descriptor and one `InterfaceUse` per
 interface with the component's `Role` on it. The component's interfaces are the
 ones that `ridl_ir::codegen::component_interfaces` derives from the system IR:
