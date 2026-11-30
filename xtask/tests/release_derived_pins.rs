@@ -21,7 +21,7 @@
 //!   `ridl-transport-ws` and `ridl-descriptor` among them) is at the workspace
 //!   version.
 //! - `crates/ridlc/src/lib.rs`: `RIDL_RT_REQUIREMENT` is `<mm>`.
-//! - the bench harness manifest, the cabin consumer and server manifests, and
+//! - the bench harness manifest, the cabin consumer, server and timed manifests, and
 //!   the two manifests under `freeze/generated/`: the `ridl-rt` requirement is
 //!   `<mm>`.
 //! - `examples/cabin/Cargo.toml`: the comment that names the generated
@@ -45,10 +45,11 @@ const CABIN_COMMENT_PREFIX: &str = "requires `ridl-rt = \"";
 const RIDL_RUNTIME_LINK_PREFIX: &str = "jsr:@driftsys/ridl-runtime@";
 
 /// The manifests whose `ridl-rt` dependency carries the `<mm>` requirement.
-const RIDL_RT_MANIFESTS: [&str; 5] = [
+const RIDL_RT_MANIFESTS: [&str; 6] = [
     "bench/encodings/harness/Cargo.toml",
     "examples/cabin/consumer/Cargo.toml",
     "examples/cabin/server/Cargo.toml",
+    "examples/cabin/timed/Cargo.toml",
     "freeze/generated/cabin/Cargo.toml",
     "freeze/generated/veh-cluster/Cargo.toml",
 ];

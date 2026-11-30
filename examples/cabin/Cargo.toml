@@ -6,7 +6,10 @@
 # is the crate `ridlc` writes for `crates/ridlc/tests/corpus/rust-shapes`,
 # which `just demo` lints, formats and documents. Nothing links it either.
 # `server` is a WebSocket provider that links the generated crate and serves
-# cabin's `temperature` signal.
+# cabin's `temperature` signal. `timed` binds the generated `Publisher` over a
+# timed port of `ridl-rt-timed`, runs the timer on a thread of its own, and
+# sends two temperatures through the face; `consumer` cannot take that
+# dependency, because a test compiles its source with plain `rustc`.
 #
 # It is its own workspace, outside the repository's, because `generated/` is a
 # build output and a member that is not in git has no place in the workspace
@@ -23,6 +26,7 @@ members = [
   "generated-corpus",
   "generated-shapes",
   "server",
+  "timed",
 ]
 
 # The generated manifest requires `ridl-rt = "0.23"`, which is what a consumer
