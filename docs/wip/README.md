@@ -456,3 +456,9 @@ release claim. The 2026-11-30 amendment of
 [`../design/ridl-rt.md`](../design/ridl-rt.md) and
 [the generated code chapter](../book/generated-code.md) are their durable
 records.
+
+The timed bind plan (`2026-11-30-timed-bind-plan.md`) was archived on
+2026-11-30, after the implementation tests passed on the development branch;
+this is not a merge or release claim.
+[The generated code chapter](../book/generated-code.md) and the crate
+documentation of `ridl-rt-timed` are its durable records.

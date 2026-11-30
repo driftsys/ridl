@@ -1138,3 +1138,14 @@ provenance. Nothing here is normative — the current references live in
   [the interaction face record](../design/interaction-face.md),
   [the `ridl-loopback` record](../design/ridl-loopback.md) and
   [the generated code chapter](../book/generated-code.md).
+- **2026-11-30-timed-bind-plan.md** — the plan for the timed bind of a
+  component: the extension trait `ridl_rt_timed::TimedComponent`, with
+  `timed_publisher` and `timed_publisher_with`, and the error `TimedBindError`.
+  Archived verbatim on 2026-11-30, after the implementation tests passed on the
+  development branch. This is not a merge or release claim. The plan's tasks and
+  code listings are not a description of the as-built code. Not in this change:
+  a bind for the consumer side, and a generated crate compiled against the bind.
+  The durable records are
+  [the generated code chapter](../book/generated-code.md), the crate
+  documentation of `ridl-rt-timed` and
+  [the architecture technote](../technotes/walking-skeleton-architecture.md).

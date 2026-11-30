@@ -6,13 +6,14 @@
 //! descriptors of the interface and derives one timing plan per member. It
 //! compiles with `no_std` and `alloc`; the `std` feature links the standard
 //! library and gates the wrapper (`Timed`, `TimedExt`, `TimedPairExt` and
-//! `Timer`): without it the crate exports only `TimingOptions` and the error
-//! and report types. The `tokio` feature adds `Timer::run`, `TimedPairExt::spawn`,
-//! the `futures_sink::Sink` adapters of one signal or one event, and the
-//! `futures_core::Stream` implementation of `TimedConsumer`. The
-//! adapters are built with `Timed::signal_sink::<M>()` and
-//! `Timed::event_sink::<M>()`, two names because one generic name cannot cover
-//! both kinds on stable Rust.
+//! `Timer`) and the timed bind of a component (`TimedComponent` and
+//! `TimedBindError`): without it the crate exports only `TimingOptions` and
+//! the error and report types. The `tokio` feature adds `Timer::run`,
+//! `TimedPairExt::spawn`, the `futures_sink::Sink` adapters of one signal or
+//! one event, and the `futures_core::Stream` implementation of
+//! `TimedConsumer`. The adapters are built with `Timed::signal_sink::<M>()`
+//! and `Timed::event_sink::<M>()`, two names because one generic name cannot
+//! cover both kinds on stable Rust.
 //!
 //! # Usage
 //!
@@ -114,6 +115,11 @@
 //!
 //! `TimedExt::timed_with` takes `TimingOptions`, and `Timer::run` or
 //! `Timer::run_blocking` run a timer that the application spawns itself.
+//!
+//! `TimedComponent::timed_publisher` binds a provider face of a component over
+//! a timed producer port from a `PortSource`, the way `Component::provide`
+//! binds one over the port itself. It returns the face, a clone of the timed
+//! port for `take_error` and `report`, and the timer, which it does not start.
 //!
 //! # A commit can be split
 //!
@@ -230,6 +236,8 @@ extern crate std;
 
 // Without `std` no wrapper uses the core, so nothing calls it outside tests.
 #[cfg(feature = "std")]
+mod bind;
+#[cfg(feature = "std")]
 mod consumer;
 #[cfg_attr(not(feature = "std"), allow(dead_code))]
 mod engine;
@@ -253,6 +261,8 @@ mod timer;
 mod tests;
 
 pub use crate::engine::{DeferredError, DrainReport};
+#[cfg(feature = "std")]
+pub use bind::{TimedBindError, TimedComponent};
 #[cfg(feature = "std")]
 pub use consumer::{ConsumeExt, TimedConsumer, Update};
 pub use error::TimedError;
