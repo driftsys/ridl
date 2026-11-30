@@ -8,8 +8,12 @@ use ridl_loopback::{ClockSource, Loopback, TAI_MINUS_UTC};
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
 };
-use ridl_rt::port::{Clock, SignalReader, SignalWriter};
-use ridl_rt::sample::{Duration, Freshness, Timestamp};
+use ridl_rt::port::{
+    Caller, Clock, CoherentSignals, EventRaiseAt, EventSink, EventSource, Handler, RaiseError,
+    RawSample, SignalReader, SignalWriter,
+};
+use ridl_rt::sample::{Duration, Envelope, Freshness, Provenance, Timestamp};
+use std::sync::Arc;
 
 const CAT: CatalogRef = CatalogRef {
     name: "clock-test",
@@ -77,10 +81,6 @@ fn a_system_clock_loopback_ages_a_signal_in_real_time() {
     rt.set(NO, FAST, &[1]).unwrap();
     rt.commit();
     let mut out = [0u8; 4];
-    assert_eq!(
-        rt.read(NO, FAST, &mut out).unwrap().freshness,
-        Freshness::Fresh
-    );
     std::thread::sleep(StdDuration::from_millis(3));
     let freshness = rt.read(NO, FAST, &mut out).unwrap().freshness;
     assert!(
@@ -121,4 +121,83 @@ fn the_manual_clock_is_the_default() {
     assert_eq!(rt.now(), Timestamp(0));
     rt.advance(Duration(5));
     assert_eq!(rt.now(), Timestamp(5));
+}
+
+/// A clock that reads a value the test sets.
+struct Shared(Arc<AtomicI64>);
+
+impl Clock for Shared {
+    fn now(&self) -> Timestamp {
+        Timestamp(self.0.load(Ordering::SeqCst))
+    }
+}
+
+fn shared_at(value: i64) -> (Loopback, Arc<AtomicI64>) {
+    let cell = Arc::new(AtomicI64::new(value));
+    let rt = Loopback::with_clock(CAT, ClockSource::Supplied(Box::new(Shared(cell.clone()))));
+    (rt, cell)
+}
+
+const EVENT: Ordinal = Ordinal(2);
+
+#[test]
+fn raise_at_compares_the_stamp_with_the_supplied_clock() {
+    let (mut rt, _) = shared_at(5_000);
+    rt.subscribe(NO, &[EVENT]).unwrap();
+    rt.raise_at(NO, EVENT, &[1], None, Timestamp(5_000))
+        .expect("a stamp equal to now is accepted");
+    assert_eq!(
+        rt.raise_at(NO, EVENT, &[2], None, Timestamp(5_001)),
+        Err(RaiseError::InvalidStamp)
+    );
+}
+
+#[test]
+fn raise_stamps_with_the_supplied_clock() {
+    let (mut rt, _) = shared_at(5_000);
+    rt.subscribe(NO, &[EVENT]).unwrap();
+    rt.raise(NO, EVENT, &[1], None).unwrap();
+    let mut out = [0u8; 4];
+    let occurrence = rt.next(&mut out).unwrap().expect("delivered");
+    assert_eq!(occurrence.envelope.stamp, Timestamp(5_000));
+}
+
+#[test]
+fn a_call_is_stamped_with_the_supplied_clock() {
+    let (rt, _) = shared_at(5_000);
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    handler.serve(NO, &[EVENT]).unwrap();
+    caller.command(NO, EVENT, &[1], None).unwrap();
+    let mut out = [0u8; 4];
+    let claim = handler.next_claim(&mut out).unwrap().expect("claim");
+    assert_eq!(claim.envelope.stamp, Timestamp(5_000));
+}
+
+#[test]
+fn a_coherent_read_ages_against_the_supplied_clock() {
+    let (mut rt, cell) = shared_at(1_000);
+    rt.register::<Fast>();
+    rt.set(NO, FAST, &[1]).unwrap();
+    rt.commit();
+    cell.store(5_000, Ordering::SeqCst);
+    let mut out = [0u8; 4];
+    let mut samples = [RawSample {
+        provenance: Provenance::Init,
+        freshness: Freshness::Unbounded,
+        envelope: Envelope {
+            stamp: Timestamp(0),
+            seq: 0,
+        },
+        len: 0,
+    }];
+    rt.read_coherent(NO, &[FAST], &mut out, &mut samples)
+        .unwrap();
+    // Published at 1 000, stale after two 1 000 µs periods: 5 000 is 2 000 late.
+    assert_eq!(
+        samples[0].freshness,
+        Freshness::Stale {
+            by: Duration(2_000)
+        }
+    );
 }

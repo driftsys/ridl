@@ -752,9 +752,10 @@ not a port method, so no port contract has a way to report it.
 
 - `ClockSource::Manual` is the default above.
 - `ClockSource::System` reads the system clock, which reports UTC, and adds
-  `TAI_MINUS_UTC` (37 seconds, the leap-second count since 2017) to read TAI.
-  The constant must be updated if a leap second is added. Time passes by itself,
-  so a freshness bound or a lifetime expires in real time.
+  `TAI_MINUS_UTC` (37 seconds, the offset of TAI from UTC in force since
+  2017-01-01) to read TAI. The constant must be updated if a leap second is
+  added. Time passes by itself, so a freshness bound or a lifetime expires in
+  real time.
 - `ClockSource::Supplied` holds any `ridl_rt::port::Clock`, for example one read
   from a gPTP hardware clock.
 

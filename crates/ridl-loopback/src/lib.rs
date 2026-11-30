@@ -295,7 +295,8 @@ impl Loopback<FlatBuffers> {
     ///
     /// [`Loopback::new`] is this with [`ClockSource::Manual`]. The runtime
     /// never returns a time earlier than the last one it returned, whatever
-    /// the source does.
+    /// the source does. A supplied clock is called while the runtime holds
+    /// its lock, so it must not call back into the runtime.
     ///
     /// # Panics
     ///

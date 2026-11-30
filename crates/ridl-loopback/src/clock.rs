@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ridl_rt::port::Clock;
 use ridl_rt::sample::{Duration, Timestamp};
 
-/// The offset of TAI from UTC: 37 seconds, the leap-second count since
-/// 2017-01-01.
+/// The offset of TAI from UTC: 37 seconds, the offset of TAI from UTC in
+/// force since 2017-01-01.
 ///
 /// The system clock reports UTC, so [`ClockSource::System`] adds this constant
 /// to read TAI. The constant must be updated if a leap second is added.
@@ -27,7 +27,9 @@ pub enum ClockSource {
     /// lifetimes expire in real time. `advance` panics on this source.
     System,
     /// A clock the runtime implementer supplies, for example one read from a
-    /// gPTP hardware clock. `advance` panics on this source.
+    /// gPTP hardware clock. `advance` panics on this source. The runtime calls
+    /// the clock while it holds its own lock, so the clock must not call back
+    /// into the runtime.
     Supplied(Box<dyn Clock + Send + Sync>),
 }
 

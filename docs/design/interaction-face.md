@@ -911,9 +911,9 @@ make the two clients' signatures differ in more than the future, and an absolute
 wants one call bounded differently sets the timeout before it. `None` by default
 because, on a runtime that measures the bound and wakes at it, a member with a
 `max` is bounded by the future, and a member with no `max` waits. Over
-`ridl-loopback`, whose clock moves only under `advance`, a blocking call whose
-provider never serves returns only at a timeout the caller set, so a test over
-the loopback sets one (F-11).
+`ridl-loopback` with the manual clock `Loopback::new` starts with, which moves
+only under `advance`, a blocking call whose provider never serves returns only
+at a timeout the caller set, so a test over the loopback sets one (F-11).
 
 **The feature.** The manifest `ridl build` emits declares
 `std = ["ridl-rt/std"]`, on by default, and the `blocking` module is under the
