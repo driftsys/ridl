@@ -85,21 +85,33 @@ impl std::error::Error for AttachError {}
 /// so that a read of a signal on `store` reports `Fresh` or `Stale` as
 /// [`Loopback::register`] does for a generated interface.
 ///
-/// A member whose `min_us` or `max_us` is not a non-negative integer number of
-/// microseconds that fits the clock type is left untimed, and reads `Unbounded`.
+/// A fractional bound is rounded to the nearest microsecond with halves away
+/// from zero, as `parse_micros` of `ridl-backend-rust` rounds it for a generated
+/// descriptor. The other cases differ from `parse_micros`, which falls back to 0
+/// for text that is not a number and saturates a value that does not fit: a
+/// member whose `min_us` or `max_us` is written with a minus sign (including
+/// `-0`, `-0.0` and a value that underflows to it), is not a number, is not
+/// finite, or does not fit the clock type is left untimed here, and reads
+/// `Unbounded`.
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
     use ridl_rt::contract::{InterfaceNo, Ordinal, Timing, TimingMode};
     use ridl_rt::sample::Duration;
     let micros = |text: Option<&str>| -> Option<Option<Duration>> {
-        match text {
-            None => Some(None),
-            Some(t) => t
-                .parse::<i64>()
-                .ok()
-                .filter(|us| *us >= 0)
-                .map(|us| Some(Duration(us))),
+        let Some(t) = text else {
+            return Some(None);
+        };
+        // A bound written with a minus sign is untimed, "-0" and "-0.0" too.
+        if t.starts_with('-') {
+            return None;
         }
+        if let Ok(us) = t.parse::<i64>() {
+            return Some(Some(Duration(us)));
+        }
+        let value = t.parse::<f64>().ok()?;
+        // 2^63 is the first value that no longer fits an i64.
+        (!value.is_sign_negative() && value.round() < 9_223_372_036_854_775_808.0)
+            .then(|| Some(Duration(value.round() as i64)))
     };
     let catalog = ridl_descriptor::verify(bytes).expect("verified");
     let mut shared = crate::handle::lock(&store.shared);
@@ -594,7 +606,7 @@ mod tests {
                     signal(1, WireMode::Range, Some("abc"), Some("100000")),
                     range(2, "abc"),
                     range(3, "99999999999999999999"),
-                    range(4, "1.5"),
+                    range(4, "abc1.5"),
                     range(5, "100000"),
                     range(6, "9223372036854775807"),
                     range(7, "9223372036854775808"),
@@ -617,6 +629,127 @@ mod tests {
                 Freshness::Unbounded,
                 Freshness::Unbounded,
             ]
+        );
+    }
+
+    #[test]
+    fn a_fractional_bound_is_rounded_to_the_nearest_microsecond() {
+        // The age is 150 000 us, so a bound of `b` reads Stale by 150 000 - b.
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(
+                7,
+                vec![
+                    range(1, "100000.4"),
+                    range(2, "100000.5"),
+                    range(3, "100001.5"),
+                    range(4, "1e5"),
+                    range(5, "100000.0"),
+                    range(6, "0.4"),
+                    range(7, "NaN"),
+                    range(8, "inf"),
+                    range(9, "-0.5"),
+                    range(10, "9223372036854775808.0"),
+                    range(11, "-1e-400"),
+                    range(12, "-0.4"),
+                    range(13, "0.0"),
+                    range(14, "-0"),
+                    range(15, "-0.0"),
+                ],
+            )],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(
+                &mut node,
+                &c,
+                7,
+                &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+                150_000
+            ),
+            [
+                stale(50_000),
+                stale(49_999),
+                stale(49_998),
+                stale(50_000),
+                stale(50_000),
+                stale(150_000),
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                stale(150_000),
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_timed_member_that_is_not_a_signal_leaves_signal_reads_unaffected() {
+        let mut event = strict(2, "100000");
+        event.kind = Kind::Event;
+        let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000"), event])]);
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        // An event has no signal read on the port, so this pins only that the
+        // timing of the event is keyed by its own ordinal and does not replace
+        // the timing of the signal.
+        assert_eq!(aged_reads(&mut node, &c, 7, &[1], 150_000), [stale(50_000)]);
+    }
+
+    #[test]
+    fn a_range_signal_with_no_max_reads_unbounded() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(7, vec![signal(1, WireMode::Range, Some("100000"), None)])],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1], 150_000),
+            [Freshness::Unbounded]
+        );
+    }
+
+    #[test]
+    fn a_catalog_used_only_on_another_machine_gets_no_store() {
+        use ridl_descriptor::deployment::{self, Deployment, Instance, Machine};
+        let local = catalog("local", 1, vec![(7, vec![range(1, "100000")])]);
+        let remote = catalog("remote", 5, vec![(7, vec![range(1, "100000")])]);
+        let bytes = descriptor(&[local, remote], &["local"], &[]);
+        let mut parsed = Deployment::try_from(deployment::verify(bytes).unwrap()).unwrap();
+        parsed.machines.push(Machine {
+            name: "Other".into(),
+            ..Default::default()
+        });
+        parsed.instances.push(Instance {
+            component: "test.Component".into(),
+            instance: "test.Component/Far".into(),
+            machine: "Other".into(),
+            number: 2,
+            maps: vec!["remote".into()],
+            ..Default::default()
+        });
+        let bytes: &'static [u8] = Box::leak(deployment::finish(&parsed).into_boxed_slice());
+        let node = Node::from_descriptor(bytes, "Local").unwrap();
+        let names: Vec<_> = node.catalogs().map(|c| c.name).collect();
+        assert_eq!(names, ["local"]);
+        let remote = CatalogRef {
+            name: "remote",
+            hash: CatalogHash([5; 32]),
+        };
+        assert_eq!(
+            node.attach(InstanceNo::new(1).unwrap(), &remote).err(),
+            Some(AttachError::UnknownCatalog)
         );
     }
 

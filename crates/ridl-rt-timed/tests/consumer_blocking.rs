@@ -425,6 +425,27 @@ fn a_second_publication_at_the_same_time_is_a_new_sample() {
     }
 }
 
+#[test]
+fn a_publication_with_a_repeated_sequence_number_and_a_new_stamp_is_a_new_sample() {
+    // A new producer numbers its publications from the start again, so its
+    // first publication repeats the sequence number of the earlier producer's
+    // first one. The stamp tells them apart; a key of the sequence number
+    // alone would drop the second sample.
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    let mut first = lb.attach();
+    publish(&mut first, B, &[1]);
+    drop(first);
+    assert!(matches!(consumer.try_next(), Some(Update::Sample { .. })));
+    lb.advance(Duration(1_000));
+    let mut second = lb.attach();
+    publish(&mut second, B, &[2]);
+    match consumer.try_next() {
+        Some(Update::Sample { bytes, .. }) => assert_eq!(bytes, vec![2]),
+        other => panic!("expected the second producer's sample, got {other:?}"),
+    }
+}
+
 /// A port that forwards to a loopback attachment and records what the
 /// consumer registers and cancels with `SignalWake`.
 struct Spy {
