@@ -861,9 +861,26 @@ impl Store {
         id: usize,
         out: &mut [u8],
     ) -> Result<Option<RawOccurrence>, ReadError> {
+        let now = self.now();
+        let timings = &self.timings;
         let Some(state) = self.sources.get_mut(&id) else {
             return Ok(None);
         };
+        // An occurrence older than the `max` of its member is past its time to
+        // live (ridl §5.2): it is dropped and never returned, so the consumer
+        // sees a gap in `seq`. A member with no timing or no `max` keeps its
+        // occurrences whatever their age.
+        while let Some(front) = state.queue.front() {
+            let bound = timings
+                .get(&(front.iface, front.ord))
+                .and_then(|timing| timing.staleness_bound());
+            let age = now.0.saturating_sub(front.envelope.stamp.0);
+            if bound.is_some_and(|bound| age > bound.0) {
+                state.queue.pop_front();
+            } else {
+                break;
+            }
+        }
         let Some(front) = state.queue.front() else {
             return Ok(None);
         };

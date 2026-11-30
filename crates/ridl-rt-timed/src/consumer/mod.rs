@@ -145,8 +145,9 @@ struct Watched {
 /// publication yields nothing.
 ///
 /// The consumer yields every occurrence of the port and does not discard one by
-/// its lifetime (ridl §5.2); neither does the loopback runtime, while the
-/// provided session of the WebSocket server does discard one. The
+/// its lifetime (ridl §5.2) itself. The loopback runtime and the provided
+/// session of the WebSocket server drop an occurrence older than the `max` of
+/// its member before the consumer reads it. The
 /// stamp of an occurrence from the timed producer of this crate is the time
 /// when the program raised it, read from the runtime's `Clock`. An occurrence
 /// that a remote provider sent over the WebSocket server is stamped when the
