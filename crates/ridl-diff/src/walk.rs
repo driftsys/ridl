@@ -1154,6 +1154,19 @@ fn diff_interaction(
                 );
             }
         }
+        // A nested member whose target or count changed. The instances are not
+        // compared here. This verdict is breaking until the nested rules replace it.
+        (Some(Kind::NestedMember(a)), Some(Kind::NestedMember(b))) => {
+            if a.interface_ref != b.interface_ref || a.count != b.count {
+                emit(
+                    changes,
+                    path.to_string(),
+                    Category::KindChanged,
+                    Some(nested_desc(a)),
+                    Some(nested_desc(b)),
+                );
+            }
+        }
         (old_kind, new_kind) => {
             emit(
                 changes,
@@ -1627,6 +1640,7 @@ fn member_docs(kind: &Option<v2::decl::Kind>) -> BTreeMap<&str, MemberDocs<'_>> 
         | Some(Kind::EventDef(_))
         | Some(Kind::FixedDef(_))
         | Some(Kind::ReservedSlot(_))
+        | Some(Kind::NestedMember(_))
         | None => {}
     }
     docs
@@ -1719,6 +1733,7 @@ fn without_member_docs(kind: &Option<v2::decl::Kind>) -> Option<v2::decl::Kind> 
         | Some(Kind::EventDef(_))
         | Some(Kind::FixedDef(_))
         | Some(Kind::ReservedSlot(_))
+        | Some(Kind::NestedMember(_))
         | None => {}
     }
     kind
@@ -1760,6 +1775,14 @@ fn limit_str(limit: Option<u32>) -> String {
     limit.map_or_else(|| "none".to_string(), |bytes| bytes.to_string())
 }
 
+/// `nested Widget` or `nested Widget[5]`.
+fn nested_desc(nested: &v2::NestedMember) -> String {
+    match nested.count {
+        Some(count) => format!("nested {}[{count}]", nested.interface_ref),
+        None => format!("nested {}", nested.interface_ref),
+    }
+}
+
 fn kind_name_opt(kind: &Option<v2::decl::Kind>) -> &'static str {
     use v2::decl::Kind;
     match kind {
@@ -1775,6 +1798,7 @@ fn kind_name_opt(kind: &Option<v2::decl::Kind>) -> &'static str {
         Some(Kind::QueryDef(_)) => "query",
         Some(Kind::FixedDef(_)) => "fixed",
         Some(Kind::ReservedSlot(_)) => "reserved",
+        Some(Kind::NestedMember(_)) => "nested",
         None => "declaration",
     }
 }
@@ -1797,6 +1821,7 @@ fn kind_discriminant(kind: &Option<v2::decl::Kind>) -> u8 {
         Some(Kind::QueryDef(_)) => 10,
         Some(Kind::FixedDef(_)) => 11,
         Some(Kind::ReservedSlot(_)) => 12,
+        Some(Kind::NestedMember(_)) => 13,
     }
 }
 

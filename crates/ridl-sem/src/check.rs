@@ -69,6 +69,11 @@ mod nested;
 pub struct CheckedPackage {
     pub ir: v2::Package,
     pub diagnostics: Vec<Diagnostic>,
+    /// The nested members the package declares: the lock key text of the
+    /// member (the key of its one instance, or the key of an instance without
+    /// the trailing index) and the span of the member name. [`check_package`]
+    /// reports RIDL-418 at the site of a member whose instance key collides.
+    pub nested_sites: Vec<(String, Span)>,
 }
 
 /// Checks `pkg` and lowers it to IR v2 (typl reference §4–§12, §16.2–§16.3)
@@ -174,6 +179,8 @@ pub(crate) fn lower_package(
         interface_signals: Vec::new(),
         interface_name: String::new(),
         interface_internal: false,
+        shape_lock_prefix: String::new(),
+        nested_sites: Vec::new(),
         contract_vocabulary: None,
     };
 
@@ -275,6 +282,7 @@ pub(crate) fn lower_package(
             unit: pkg.unit(db).clone(),
         },
         diagnostics: checker.diagnostics,
+        nested_sites: checker.nested_sites,
     }
 }
 
@@ -290,10 +298,12 @@ pub(crate) fn lower_package(
 /// spelled as its lock key, and the unit's anchor package reports one
 /// RIDL-409 per live entry with no declaration, on the entry's line of the
 /// unit's lock. A retired interface entry is owned by the package its key
-/// names (the unit's root for a key with no dot); an entry whose owner is not
-/// a package of the unit (a deleted package, or the root when no file of the
-/// unit declares the root package), and every `service:` entry, goes on the
-/// unit's anchor instead.
+/// names (the unit's root for a key with no dot); a retired instance key of a
+/// nested member (`cluster.Screen.slots.4`) is owned by the package of its
+/// outer interface's key (`cluster.Screen`) when the lock holds that key. An
+/// entry whose owner is not a package of the unit (a deleted package, or the
+/// root when no file of the unit declares the root package), and every
+/// `service:` entry, goes on the unit's anchor instead.
 ///
 /// A package outside `ws` — the embedded `ridl.std` checked on its own, or
 /// the language server's overlay for a file outside the workspace — is a
@@ -332,15 +342,44 @@ pub fn check_package(
         interface.provisional = provisional;
     };
     for interface in &mut checked.ir.interfaces {
-        let key = LockKey::Interface(v2::relative_name(unit, package_name, &interface.name));
-        number(interface, &key);
+        let name = v2::relative_name(unit, package_name, &interface.name);
+        number_instances(interface, &name, false, numbering);
+        number(interface, &LockKey::Interface(name));
     }
     for service in &mut checked.ir.services {
         let key = LockKey::Service(service.name.clone());
         for slot in &mut service.shapes {
             if let Some(v2::service_shape::Kind::Inline(inline)) = slot.kind.as_mut() {
+                number_instances(inline, &service.name, true, numbering);
                 number(inline, &key);
             }
+        }
+    }
+
+    // A nested member whose instance key equals another key of the unit is
+    // RIDL-418, reported at the member's name by the package that declares it.
+    for (prefix, span) in &checked.nested_sites {
+        let collision = numbering.collisions.iter().find(|key| {
+            let text = key.to_string();
+            text == *prefix
+                || text
+                    .strip_prefix(prefix.as_str())
+                    .and_then(|rest| rest.strip_prefix('.'))
+                    .is_some_and(ridl_core::interface_lock::is_index)
+        });
+        if let Some(key) = collision {
+            checked.diagnostics.push(Diagnostic {
+                code: DiagCode::RIDL_418,
+                severity: Severity::Error,
+                message: format!(
+                    "the lock key `{key}` of an instance of this nested member equals another \
+                     lock key of the unit, so the lock cannot tell the two apart — rename the \
+                     member or the other declaration (ridl §11, §14.1)"
+                ),
+                primary: *span,
+                labels: Vec::new(),
+                fixits: Vec::new(),
+            });
         }
     }
 
@@ -354,11 +393,11 @@ pub fn check_package(
     for (key, number) in &numbering.retired {
         let carried = match key {
             LockKey::Interface(name) => {
-                let owner = match name.rsplit_once('.') {
-                    Some((dir, _)) => format!("{unit}.{dir}"),
-                    None => unit.clone(),
-                };
-                owner == *package_name || (is_anchor && !unit_packages.contains(&owner))
+                let owner = retired_owner(unit, name, lock.map(|lock| &lock.lock), &unit_packages);
+                match owner {
+                    Some(owner) => owner == *package_name,
+                    None => is_anchor,
+                }
             }
             LockKey::Service(_) => is_anchor,
         };
@@ -401,6 +440,81 @@ pub fn check_package(
     checked
 }
 
+/// Gives each instance of each nested member of `interface` the number its
+/// lock key has in `numbering`. `shape_key` is the key text of the shape: the
+/// catalog name, or the service's global name when `inline` is true.
+fn number_instances(
+    interface: &mut v2::Interface,
+    shape_key: &str,
+    inline: bool,
+    numbering: &UnitNumbering,
+) {
+    for decl in &mut interface.interactions {
+        let Some(v2::decl::Kind::NestedMember(nested)) = decl.kind.as_mut() else {
+            continue;
+        };
+        let indexed = nested.count.is_some();
+        for (position, instance) in nested.instances.iter_mut().enumerate() {
+            let name = if indexed {
+                format!("{shape_key}.{}.{position}", decl.name)
+            } else {
+                format!("{shape_key}.{}", decl.name)
+            };
+            let key = if inline {
+                LockKey::Service(name)
+            } else {
+                LockKey::Interface(name)
+            };
+            if let Some((number, provisional)) = numbering.numbers.get(&key) {
+                instance.number = *number;
+                instance.provisional = *provisional;
+            }
+        }
+    }
+}
+
+/// The package that carries the retired interface entry `key`: the package
+/// its key names, for a key whose package is one of `unit_packages`. A retired
+/// instance key of a nested member (a trailing decimal index, or a name under
+/// another key of the lock) belongs to the package of its outer interface.
+/// `None` means the unit's anchor: the key names no package of the unit.
+fn retired_owner(
+    unit: &str,
+    key: &str,
+    lock: Option<&InterfaceLock>,
+    unit_packages: &[String],
+) -> Option<String> {
+    let owner_of = |name: &str| match name.rsplit_once('.') {
+        Some((dir, _)) => format!("{unit}.{dir}"),
+        None => unit.to_string(),
+    };
+    let direct = owner_of(key);
+    if unit_packages.contains(&direct) {
+        return Some(direct);
+    }
+    // An instance key `<outer>.<member>[.<index>]`: strip a trailing index,
+    // then the member name, and use the outer key when the lock holds it.
+    let held = |name: &str| {
+        lock.is_some_and(|lock| {
+            lock.entries
+                .iter()
+                .any(|entry| entry.key == LockKey::Interface(name.to_string()))
+        })
+    };
+    let without_index = match key.rsplit_once('.') {
+        Some((head, last)) if ridl_core::interface_lock::is_index(last) => head,
+        _ => key,
+    };
+    let (outer, _) = without_index.rsplit_once('.')?;
+    if held(outer) {
+        let owner = owner_of(outer);
+        if unit_packages.contains(&owner) {
+            return Some(owner);
+        }
+    }
+    None
+}
+
 /// The interface identity fold of one unit (lock design §3, §4, §8): what
 /// [`unit_numbering`] found, which [`check_package`] folds into each package
 /// of the unit.
@@ -423,6 +537,10 @@ pub struct UnitNumbering {
     /// of name. It reports the unit's RIDL-409 diagnostics and carries the
     /// retired entries that name no package of the unit.
     pub anchor: String,
+    /// The instance keys of nested members that equal another key of the unit:
+    /// a shape key or another instance key (RIDL-418). Each is numbered once,
+    /// as the one key it is.
+    pub collisions: Vec<LockKey>,
 }
 
 /// Numbers every interface shape of the unit `unit` once, over
@@ -462,8 +580,10 @@ pub fn unit_numbering(
 /// `service:` followed by the service's global name for an inline shape — has
 /// a live entry in `lock` is frozen at the entry's number. Every other shape
 /// is provisional: it takes the numbers from the lock's `next` upward (from 1
-/// with no lock), in byte order of the key's name, an interface before an
-/// inline shape spelled the same. The order is the keys', never the files' or
+/// with no lock), in the order of the key's name (byte order, a digit-only
+/// segment compared as a number), an interface before an inline shape spelled
+/// the same. The instances of nested members are keyed and numbered the same
+/// way, beside the shapes. The order is the keys', never the files' or
 /// the packages', so a file rename or move changes no provisional number. A
 /// retired entry does not freeze anything: its name is free, and a
 /// declaration under it is a new interface (lock design §4).
@@ -492,8 +612,35 @@ fn number_unit(
             })
         })
         .collect();
-    // Byte order of the name; the interface first when an interface and an
-    // inline shape are spelled the same.
+    // One key per instance of a nested member: the key of its outer shape, the
+    // member name, and the index for the indexed form (ADR-0037).
+    let instance_keys: Vec<LockKey> = packages
+        .iter()
+        .flat_map(|package| {
+            package.instances().map(|slot| {
+                let name = package.instance_name(&slot);
+                if slot.shape.is_inline() {
+                    LockKey::Service(name)
+                } else {
+                    LockKey::Interface(name)
+                }
+            })
+        })
+        .collect();
+    // An instance key that another key of the unit also spells (a shape key or
+    // another instance key) is numbered once and reported as RIDL-418.
+    let mut collisions: Vec<LockKey> = Vec::new();
+    for key in &instance_keys {
+        let spelled = keys.iter().filter(|other| *other == key).count()
+            + instance_keys.iter().filter(|other| *other == key).count();
+        if spelled > 1 && !collisions.contains(key) {
+            collisions.push(key.clone());
+        }
+    }
+    keys.extend(instance_keys);
+    // The order of the names, a digit-only segment compared as a number; the
+    // interface first when an interface and an inline shape are spelled the
+    // same.
     sort_provisional(&mut keys);
 
     let mut next = lock.map_or(1, |lock| lock.next);
@@ -523,6 +670,7 @@ fn number_unit(
             orphans: Vec::new(),
             any_provisional,
             anchor,
+            collisions,
         };
     };
     let mut retired: Vec<(LockKey, u32)> = lock
@@ -543,22 +691,56 @@ fn number_unit(
         retired,
         any_provisional,
         anchor,
+        collisions,
     }
 }
 
 /// Sorts provisional keys by name, with an interface before an inline shape
 /// of the same name.
 fn sort_provisional(keys: &mut [LockKey]) {
-    keys.sort_by(|a, b| provisional_order(a).cmp(&provisional_order(b)));
+    keys.sort_by(provisional_order);
 }
 
-/// The sort key of the provisional order (lock design §3): the name's bytes,
-/// then the kind — an interface before an inline shape of the same spelling.
-fn provisional_order(key: &LockKey) -> (&str, bool) {
+/// The provisional order (lock design §3): the name's segments in turn, then
+/// the kind — an interface before an inline shape of the same spelling. Two
+/// segments of decimal digits compare as numbers, so `slots.2` comes before
+/// `slots.10`; any other pair compares by bytes. A `.` sorts below every byte
+/// of an identifier, so on a name with no digit-only segment this is the byte
+/// order of the name.
+fn provisional_order(a: &LockKey, b: &LockKey) -> std::cmp::Ordering {
+    let (a_name, a_service) = key_parts(a);
+    let (b_name, b_service) = key_parts(b);
+    let mut a_segments = a_name.split('.');
+    let mut b_segments = b_name.split('.');
+    loop {
+        match (a_segments.next(), b_segments.next()) {
+            (Some(x), Some(y)) => {
+                let order = if is_digits(x) && is_digits(y) {
+                    // No leading zero, so a longer run is a greater number.
+                    (x.len(), x).cmp(&(y.len(), y))
+                } else {
+                    x.cmp(y)
+                };
+                if order.is_ne() {
+                    return order;
+                }
+            }
+            (None, None) => return a_service.cmp(&b_service),
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+        }
+    }
+}
+
+fn key_parts(key: &LockKey) -> (&str, bool) {
     match key {
         LockKey::Interface(name) => (name, false),
         LockKey::Service(name) => (name, true),
     }
+}
+
+fn is_digits(segment: &str) -> bool {
+    !segment.is_empty() && segment.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// The unit directory `ridl lock` takes, as the loader recorded it: the
@@ -738,6 +920,13 @@ pub(crate) struct Checker<'db> {
     /// [`Checker::interface_signals`]; `false` for a service's inline shape,
     /// which is always public (ridl §14.5).
     interface_internal: bool,
+    /// The lock key text of the interface shape being lowered (the catalog name
+    /// of an interface, `service:` and the global name for an inline shape), the
+    /// prefix of the key of each nested member it holds. Set and cleared
+    /// alongside [`Checker::interface_name`].
+    shape_lock_prefix: String,
+    /// The nested members lowered so far, for [`CheckedPackage::nested_sites`].
+    nested_sites: Vec<(String, Span)>,
     /// The package's resolved constants and enums (expr-core §6), built on the
     /// first contract clause of the package and reused for the rest.
     contract_vocabulary: Option<expr::ContractVocabulary>,
@@ -4042,6 +4231,11 @@ impl Checker<'_> {
         // including one declared later in the body, so they are gathered before
         // the members are lowered.
         self.interface_name = declared_name(def).unwrap_or_default();
+        self.shape_lock_prefix = v2::relative_name(
+            self.pkg.unit(self.db),
+            &self.package_name,
+            &self.interface_name,
+        );
         self.interface_internal = def.is_internal();
         self.interface_signals = def
             .members()
@@ -4113,15 +4307,12 @@ impl Checker<'_> {
                 seen.insert(name, range);
             }
             ordinal += 1;
-            if let ast::InterfaceMember::Nested(nested) = &member {
-                nested::check_nested_member(self, nested, !def.is_internal());
-                continue;
-            }
-            interactions.push(self.lower_interaction(&member, ordinal));
+            interactions.extend(self.lower_interaction(&member, ordinal, !def.is_internal()));
         }
 
         self.interface_signals.clear();
         self.interface_name.clear();
+        self.shape_lock_prefix.clear();
         self.interface_internal = false;
 
         let doc_info = docs::scan(&def.doc_comments());
@@ -4153,8 +4344,17 @@ impl Checker<'_> {
     /// Lowers one surviving interface member to its interaction `Decl`
     /// (ridl §14.1): the doc envelope (typl §14 through the typl doc scanner),
     /// the §11 ordinal, and the kind. Visibility and `is_error` stay unset on
-    /// interactions.
-    fn lower_interaction(&mut self, member: &ast::InterfaceMember, ordinal: u32) -> v2::Decl {
+    /// interactions. A nested member lowers to the `NestedMember` kind, with
+    /// its instances not yet numbered (ADR-0037); `outer_public` is false for
+    /// an `internal` interface. The result is `None` for a nested member whose
+    /// type does not resolve to an interface: the checker has reported it, and
+    /// the member holds its ordinal slot all the same.
+    fn lower_interaction(
+        &mut self,
+        member: &ast::InterfaceMember,
+        ordinal: u32,
+        outer_public: bool,
+    ) -> Option<v2::Decl> {
         // The interaction name is half of the observer id its contracts carry
         // so it is read before the member lowers.
         let interaction_name = member_name(member.name()).unwrap_or_default();
@@ -4176,10 +4376,17 @@ impl Checker<'_> {
             ast::InterfaceMember::Reserved(entry) => {
                 v2::decl::Kind::ReservedSlot(lower_reserved(entry, ordinal))
             }
-            // A nested member holds an ordinal slot and lowers to no
-            // interaction; the member loops skip it before this call.
-            ast::InterfaceMember::Nested(_) => {
-                unreachable!("the member loops do not lower a nested member")
+            ast::InterfaceMember::Nested(nested) => {
+                let target = nested::check_nested_member(self, nested, outer_public)?;
+                let span = Span {
+                    file: self.file_ids[self.current_file],
+                    range: member_name_range(member.name(), member.syntax()),
+                };
+                self.nested_sites.push((
+                    format!("{}.{interaction_name}", self.shape_lock_prefix),
+                    span,
+                ));
+                v2::decl::Kind::NestedMember(nested::lower_nested_member(&target))
             }
         };
         let doc_info = docs::scan(&member.doc_comments());
@@ -4189,7 +4396,7 @@ impl Checker<'_> {
             &interaction_name,
             member_name_range(member.name(), member.syntax()),
         );
-        v2::Decl {
+        Some(v2::Decl {
             limit: None,
             // A tombstone's `Decl` name stays empty — the retired name lives
             // in `Reserved.name` (typl §7.4).
@@ -4207,7 +4414,7 @@ impl Checker<'_> {
             links,
             see,
             since: doc_info.since,
-        }
+        })
     }
 
     // --- service lowering (ridl reference §14.5) ------------------
@@ -4765,6 +4972,7 @@ impl Checker<'_> {
         // `internal` modifier (ridl §14.5), so its shape is always public.
         self.interface_internal = false;
         self.interface_name = self.service_global_name(service);
+        self.shape_lock_prefix = format!("service:{}", self.interface_name);
         // An inline shape IS an interface shape (ridl §14.5), so a `require`
         // on one of its interactions reads its own signals exactly as it does
         // inside an `interface` body (ridl §13) — the same pre-pass.
@@ -4839,15 +5047,12 @@ impl Checker<'_> {
                 seen.insert(name, range);
             }
             ordinal += 1;
-            if let ast::InterfaceMember::Nested(nested) = &member {
-                nested::check_nested_member(self, nested, true);
-                continue;
-            }
-            interactions.push(self.lower_interaction(&member, ordinal));
+            interactions.extend(self.lower_interaction(&member, ordinal, true));
         }
 
         self.interface_signals.clear();
         self.interface_name.clear();
+        self.shape_lock_prefix.clear();
 
         v2::Interface {
             name: String::new(),
@@ -10298,6 +10503,8 @@ mod tests {
             interface_signals: vec![],
             interface_name: String::new(),
             interface_internal: false,
+            shape_lock_prefix: String::new(),
+            nested_sites: Vec::new(),
             contract_vocabulary: None,
         };
         let mut parts = ScalarParts::empty();
@@ -17103,13 +17310,254 @@ interface VehicleStatus {
             .expect("interface S lowers");
         assert_eq!(
             shape.interactions.len(),
-            1,
-            "the nested member lowers to no interaction yet"
+            2,
+            "the nested member lowers to its own kind"
         );
+        assert_eq!(shape.interactions[0].ordinal, 1);
         assert_eq!(
-            shape.interactions[0].ordinal, 2,
+            shape.interactions[1].ordinal, 2,
             "the signal follows the nested slot"
         );
+    }
+
+    /// The `NestedMember` of the member `member` of the interface `outer`.
+    fn checked_nested<'a>(
+        checked: &'a CheckedPackage,
+        outer: &str,
+        member: &str,
+    ) -> &'a v2::NestedMember {
+        let interface = checked
+            .ir
+            .interfaces
+            .iter()
+            .find(|interface| interface.name == outer)
+            .expect("the outer interface lowers");
+        let decl = interface
+            .interactions
+            .iter()
+            .find(|decl| decl.name == member)
+            .expect("the member lowers");
+        match decl.kind.as_ref() {
+            Some(v2::decl::Kind::NestedMember(nested)) => nested,
+            other => panic!("`{member}` is not a nested member: {other:?}"),
+        }
+    }
+
+    /// The numbers of the instances of one nested member, in index order.
+    fn instance_numbers(checked: &CheckedPackage, outer: &str, member: &str) -> Vec<u32> {
+        checked_nested(checked, outer, member)
+            .instances
+            .iter()
+            .map(|instance| instance.number)
+            .collect()
+    }
+
+    const SCREEN_SOURCE: &str = "package app\ntype Speed: km/h [0.0..300.0 step 0.5]\n\
+         interface Widget {\n  signal data : Speed @10ms\n}\n";
+
+    #[test]
+    fn a_nested_member_lowers_to_the_nested_member_kind() {
+        let checked =
+            check_nested("interface Screen {\n  slot0 : Widget\n  slots : [Widget; 3]\n}\n");
+        let named = checked_nested(&checked, "Screen", "slot0");
+        assert_eq!(named.interface_ref, "Widget");
+        assert_eq!(named.count, None);
+        assert_eq!(named.instances.len(), 1);
+        let indexed = checked_nested(&checked, "Screen", "slots");
+        assert_eq!(indexed.count, Some(3));
+        assert_eq!(indexed.instances.len(), 3);
+        let ordinals: Vec<u32> = checked
+            .ir
+            .interfaces
+            .iter()
+            .find(|interface| interface.name == "Screen")
+            .map(|interface| interface.interactions.iter().map(|d| d.ordinal).collect())
+            .unwrap_or_default();
+        assert_eq!(ordinals, [1, 2]);
+    }
+
+    #[test]
+    fn instances_take_numbers_in_index_order() {
+        let checked = check_ridl_with_lock(
+            "app",
+            &[(
+                "screen.ridl",
+                &format!("{SCREEN_SOURCE}interface Screen {{\n  slots : [Widget; 11]\n}}\n"),
+            )],
+            "next 1\n",
+        );
+        let numbers = instance_numbers(&checked, "Screen", "slots");
+        assert_eq!(numbers.len(), 11);
+        assert!(
+            numbers.windows(2).all(|pair| pair[0] < pair[1]),
+            "slots.2 before slots.10: {numbers:?}"
+        );
+        assert!(
+            checked_nested(&checked, "Screen", "slots")
+                .instances
+                .iter()
+                .all(|instance| instance.provisional)
+        );
+    }
+
+    #[test]
+    fn locked_instance_numbers_are_read_from_the_lock() {
+        let checked = check_ridl_with_lock(
+            "app",
+            &[(
+                "screen.ridl",
+                &format!("{SCREEN_SOURCE}interface Screen {{\n  slot0 : Widget\n}}\n"),
+            )],
+            "next 20\nWidget 3\nScreen 4\nScreen.slot0 9\n",
+        );
+        assert_eq!(
+            codes(&checked),
+            Vec::<&str>::new(),
+            "{:?}",
+            checked.diagnostics
+        );
+        assert_eq!(instance_numbers(&checked, "Screen", "slot0"), vec![9]);
+        assert!(!checked_nested(&checked, "Screen", "slot0").instances[0].provisional);
+    }
+
+    #[test]
+    fn provisional_order_is_numeric_on_an_index_segment() {
+        let key = |text: &str| LockKey::Interface(text.to_string());
+        let mut keys = vec![key("S.slots.10"), key("S.slots.2"), key("S.slotsX")];
+        sort_provisional(&mut keys);
+        assert_eq!(
+            keys,
+            vec![key("S.slots.2"), key("S.slots.10"), key("S.slotsX")]
+        );
+    }
+
+    #[test]
+    fn provisional_order_matches_byte_order_without_a_digit_segment() {
+        let names = ["a.c", "ab.c", "a_b", "a.b.C", "a", "a1", "a.B", "Z.a"];
+        let mut keys: Vec<LockKey> = names
+            .iter()
+            .map(|name| LockKey::Interface(name.to_string()))
+            .chain(std::iter::once(LockKey::Service("a".to_string())))
+            .collect();
+        sort_provisional(&mut keys);
+        let mut expected: Vec<(String, bool)> = names
+            .iter()
+            .map(|name| (name.to_string(), false))
+            .chain(std::iter::once(("a".to_string(), true)))
+            .collect();
+        expected.sort();
+        let actual: Vec<(String, bool)> = keys
+            .iter()
+            .map(|key| match key {
+                LockKey::Interface(name) => (name.clone(), false),
+                LockKey::Service(name) => (name.clone(), true),
+            })
+            .collect();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn lowering_a_count_orphans_the_removed_indexes() {
+        let checked = check_ridl_with_lock(
+            "app",
+            &[(
+                "screen.ridl",
+                &format!("{SCREEN_SOURCE}interface Screen {{\n  slots : [Widget; 3]\n}}\n"),
+            )],
+            "next 8\nWidget 1\nScreen 2\nScreen.slots.0 3\nScreen.slots.1 4\nScreen.slots.2 5\nScreen.slots.3 6\nScreen.slots.4 7\n",
+        );
+        assert_eq!(codes(&checked), vec!["RIDL-409", "RIDL-409"]);
+    }
+
+    #[test]
+    fn a_retired_index_key_goes_on_the_outer_interfaces_package() {
+        let unit = UnitFixture::new(
+            "app",
+            Some("next 6\ncluster.Widget 1\ncluster.Screen 2\ncluster.Screen.slots.4 5 retired\n"),
+            &[
+                ("app", "package app\n"),
+                (
+                    "app.cluster",
+                    "package app.cluster\ninterface Widget {}\ninterface Screen {\n  slots : [Widget; 2]\n}\n",
+                ),
+            ],
+        );
+        let cluster = unit.check("app.cluster");
+        assert!(
+            cluster
+                .ir
+                .retired
+                .iter()
+                .any(|entry| entry.name == "cluster.Screen.slots.4"),
+            "{:?}",
+            cluster.ir.retired
+        );
+        assert!(unit.check("app").ir.retired.is_empty());
+    }
+
+    #[test]
+    fn an_instance_key_under_a_service_key_belongs_to_the_anchor() {
+        let unit = UnitFixture::new(
+            "app",
+            Some(
+                "next 5\nWidget 1\nservice:app.Doors 2\nservice:app.Doors.left 3\nservice:app.Doors.gone 4 retired\n",
+            ),
+            &[
+                (
+                    "app",
+                    "package app\ninterface Widget {}\nservice Doors {\n  left : Widget\n}\n",
+                ),
+                ("app.cluster", "package app.cluster\n"),
+            ],
+        );
+        assert!(
+            unit.check("app")
+                .ir
+                .retired
+                .iter()
+                .any(|entry| entry.name == "service:app.Doors.gone")
+        );
+        assert!(unit.check("app.cluster").ir.retired.is_empty());
+    }
+
+    #[test]
+    fn ridl_418_instance_key_equals_another_key() {
+        let unit = UnitFixture::new(
+            "app",
+            None,
+            &[
+                ("app", "package app\n"),
+                (
+                    "app.cluster.Screen",
+                    "package app.cluster.Screen\ninterface slot0 {}\n",
+                ),
+                (
+                    "app.cluster",
+                    "package app.cluster\ninterface Widget {}\ninterface Screen {\n  slot0 : Widget\n}\n",
+                ),
+            ],
+        );
+        let checked = unit.check("app.cluster");
+        assert!(
+            codes_all(&checked).contains(&"RIDL-418"),
+            "{:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
+    fn a_package_without_nested_members_lowers_without_the_nested_kind() {
+        let checked = check_nested(
+            "interface Plain {\n  signal a : Speed @10ms\n}\nservice S {\n  signal b : Speed @10ms\n}\n",
+        );
+        assert!(checked.ir.instances().next().is_none());
+        assert!(!checked.ir.shapes().any(|shape| {
+            shape
+                .interface
+                .interactions
+                .iter()
+                .any(|decl| matches!(decl.kind, Some(v2::decl::Kind::NestedMember(_))))
+        }));
     }
 
     #[test]

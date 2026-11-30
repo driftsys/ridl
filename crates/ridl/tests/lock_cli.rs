@@ -841,3 +841,178 @@ fn two_directories_giving_one_package_name_are_refused_by_check_and_lock() {
     assert!(!stderr.contains("panicked"), "stderr:\n{stderr}");
     assert!(!root.join("interfaces.lock").exists());
 }
+
+// --- nested interface members (ADR-0037): instance keys ----------------------
+
+/// `Widget` and a `Screen` that nests it by name and as a list of two.
+const SCREEN_WITH_SLOTS: &str = "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+interface Screen {
+  slot0 : Widget
+  slots : [Widget; 2]
+}
+";
+
+/// `Widget` and a `Screen` that nests it as a list of three.
+const SCREEN_WITH_THREE: &str = "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+interface Screen {
+  slots : [Widget; 3]
+}
+";
+
+/// A lock for `Screen` with five indexes under `slots`.
+const FIVE_SLOTS_LOCK: &str = "next 8
+Screen 1
+Screen.slots.0 2
+Screen.slots.1 3
+Screen.slots.2 4
+Screen.slots.3 5
+Screen.slots.4 6
+Widget 7
+";
+
+/// Plain `ridl lock` allocates one entry per instance of a nested member,
+/// the named form under `<outer>.<member>` and the indexed form under
+/// `<outer>.<member>.<index>`, in the order the checker showed as provisional.
+#[test]
+fn lock_allocates_instance_keys() {
+    let dir = TempDir::new("instance-allocate");
+    let root = package_workspace(&dir, SCREEN_WITH_SLOTS);
+
+    let (code, stdout, stderr) = lock(&root, &[]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "allocated Screen 1\nallocated Screen.slot0 2\nallocated Screen.slots.0 3\n\
+         allocated Screen.slots.1 4\nallocated Widget 5\n"
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the package checks clean with its lock: {stderr}");
+}
+
+/// A prefix `--retire` retires the entries under it whose declaration is
+/// gone, and leaves the ones the source still declares.
+#[test]
+fn prefix_retire_retires_every_index_under_it() {
+    let dir = TempDir::new("instance-prefix-retire");
+    let root = package_workspace(&dir, SCREEN_WITH_THREE);
+    dir.write("interfaces.lock", &format!("{HEADER}{FIVE_SLOTS_LOCK}"));
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 1, "RIDL-409 before the retire: {stderr}");
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen.slots"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "retired Screen.slots.3 5\nretired Screen.slots.4 6\n"
+    );
+    assert_eq!(
+        read_lock(&root),
+        format!(
+            "{HEADER}next 8\nScreen 1\nScreen.slots.0 2\nScreen.slots.1 3\nScreen.slots.2 4\n\
+             Screen.slots.3 5 retired\nScreen.slots.4 6 retired\nWidget 7\n"
+        )
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the retire is recorded: {stderr}");
+}
+
+/// A prefix `--rename` renames every index and keeps each number.
+#[test]
+fn prefix_rename_renames_every_index() {
+    let dir = TempDir::new("instance-prefix-rename");
+    let source = SCREEN_WITH_SLOTS
+        .replace("  slot0 : Widget\n", "")
+        .replace("slots :", "panels :");
+    let root = package_workspace(&dir, &source);
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 6\nScreen 1\nScreen.slots.0 2\nScreen.slots.1 3\nWidget 5\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "Screen.slots=Screen.panels"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed Screen.slots.0 Screen.panels.0 2\nrenamed Screen.slots.1 Screen.panels.1 3\n"
+    );
+    assert_eq!(
+        read_lock(&root),
+        format!("{HEADER}next 6\nScreen 1\nScreen.panels.0 2\nScreen.panels.1 3\nWidget 5\n")
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
+/// Renaming the outer interface carries its instance keys with it.
+#[test]
+fn renaming_the_outer_interface_carries_its_instance_keys() {
+    let dir = TempDir::new("instance-outer-rename");
+    let source = SCREEN_WITH_SLOTS.replace("Screen", "Display");
+    let root = package_workspace(&dir, &source);
+    dir.write(
+        "interfaces.lock",
+        &format!(
+            "{HEADER}next 6\nScreen 1\nScreen.slot0 2\nScreen.slots.0 3\nScreen.slots.1 4\nWidget 5\n"
+        ),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "Screen=Display"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed Screen Display 1\nrenamed Screen.slot0 Display.slot0 2\n\
+         renamed Screen.slots.0 Display.slots.0 3\nrenamed Screen.slots.1 Display.slots.1 4\n"
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
+/// Retiring the outer interface retires its instance keys.
+#[test]
+fn retiring_the_outer_interface_retires_its_instance_keys() {
+    let dir = TempDir::new("instance-outer-retire");
+    let root = package_workspace(&dir, CABIN);
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 5\nCabin 1\nScreen 2\nScreen.slot0 3\nScreen.slots.0 4\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "retired Screen 2\nretired Screen.slot0 3\nretired Screen.slots.0 4\n"
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the retire is recorded: {stderr}");
+}
+
+/// An instance the source still declares cannot be retired.
+#[test]
+fn retiring_a_declared_instance_is_refused() {
+    let dir = TempDir::new("instance-retire-declared");
+    let root = package_workspace(&dir, SCREEN_WITH_SLOTS);
+    let text = format!(
+        "{HEADER}next 6\nScreen 1\nScreen.slot0 2\nScreen.slots.0 3\nScreen.slots.1 4\nWidget 5\n"
+    );
+    dir.write("interfaces.lock", &text);
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen.slot0"]);
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert_eq!(stdout, "");
+    assert!(stderr.contains("is still declared"), "stderr:\n{stderr}");
+
+    let (code, _, stderr) = lock(&root, &["--retire", "Screen.slots"]);
+    assert_eq!(code, 2, "a prefix whose every entry is declared: {stderr}");
+    assert!(stderr.contains("is still declared"), "stderr:\n{stderr}");
+    assert_eq!(read_lock(&root), text, "byte-identical");
+}

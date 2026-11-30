@@ -1231,6 +1231,14 @@ diag_codes! {
         /// not compiled.
         RIDL_417 = "RIDL-417", Warning,
             "`.rxdl` or `.rmdl` file is not compiled: its profile is not supported", lint = "unsupported-source-file";
+
+        /// An instance lock key of a nested member equals another lock key of
+        /// the unit: an interface key, an inline shape key or another
+        /// instance key (ridl §11, §14.1). Error; as an error code it has no
+        /// name and no level. Emitted by the checker, on the name of the
+        /// nested member, by the package that declares it.
+        RIDL_418 = "RIDL-418", Error,
+            "an instance lock key of a nested member equals another lock key of the unit";
     }
 
     /// The rsdl catalogue: every `RSDL-` code declared in this module, with the

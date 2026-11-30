@@ -281,6 +281,14 @@ The rename entry is the one that differs from protobuf's own guidance, which
 reasons about the binary wire format where a rename is invisible. The canonical
 encoding is the contract here, and in it a rename is visible.
 
+A nested interface member (ADR-0037) was added to `ridl.ir.v2` in place as a new
+`oneof` member, `Decl.nested_member` (field 22), with two messages reached only
+through it: `NestedMember` (`interface_ref`, `count`, `instances`) and
+`NestedInstance` (`number`, `provisional`). The change is additive in the sense
+of the table: a package without a nested member carries no field 22 and encodes
+as before. A reader built before the change sees the `oneof` unset on a nested
+member.
+
 One rename was made in place, against this rule: `ridl.codegen.v1` renamed
 `PodbufForm.descriptor` to `tail_descriptor` (driftsys/ridl#1254), because
 protoc's Java output for a field named `descriptor` does not compile. The JSON

@@ -46,6 +46,10 @@ per code, RIDL-159 and RIDL-161 to RIDL-165, in a single interface. RIDL-160 is
 not in it: while nesting is one level deep, RIDL-159 refuses a nested interface
 that has a nested member before a walk could return to its start, so a unit test
 of the checker provokes the code (`crates/ridl-sem/src/check/nested.rs`).
+RIDL-418 needs a second package in the unit: `main/NestedHost/clash.ridl`
+declares the interface `slot0` in the package `diag.ridl.NestedHost`, and the
+nested member `slot0` of `NestedHost` in `main/nested.ridl` has the same lock
+key, `NestedHost.slot0`.
 
 `main/exposure.ridl` covers the visibility boundary (issue #161): TYPL-005 from
 a public `interface` over an `internal` payload, parameter, return type,

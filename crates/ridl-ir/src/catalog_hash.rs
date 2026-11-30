@@ -363,6 +363,7 @@ fn visit_exprs(decl: &Decl, f: &mut dyn FnMut(&str)) {
         | Some(decl::Kind::EventDef(_))
         | Some(decl::Kind::FixedDef(_))
         | Some(decl::Kind::ReservedSlot(_))
+        | Some(decl::Kind::NestedMember(_))
         | None => {}
     }
 }
@@ -453,6 +454,8 @@ fn visit_refs(decl: &mut Decl, f: &mut dyn FnMut(&mut String)) {
             }
         }
         Some(decl::Kind::EnumDef(_)) | Some(decl::Kind::ReservedSlot(_)) | None => {}
+        // The nested interface is named by a reference like a type.
+        Some(decl::Kind::NestedMember(def)) => f(&mut def.interface_ref),
         Some(decl::Kind::EnumSetDef(def)) => {
             if let Some(name) = &mut def.backing_enum {
                 f(name);
@@ -588,6 +591,7 @@ fn blank_docs(decl: &mut Decl) {
         | Some(decl::Kind::EventDef(_))
         | Some(decl::Kind::FixedDef(_))
         | Some(decl::Kind::ReservedSlot(_))
+        | Some(decl::Kind::NestedMember(_))
         | None => {}
     }
 }

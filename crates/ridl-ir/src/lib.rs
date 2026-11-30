@@ -870,6 +870,63 @@ pub mod v2 {
         }
     }
 
+    /// One instance of a nested member (ADR-0037): the interface shape that
+    /// declares the member, the member's `Decl`, the index of the instance in
+    /// the indexed form (`None` for the named form) and the instance itself.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct InstanceSlot<'a> {
+        /// The shape whose body declares the member.
+        pub shape: InterfaceShape<'a>,
+        /// The member's `Decl`; its kind is `NestedMember`.
+        pub member: &'a Decl,
+        /// The index of the instance for `[Interface; N]`, `None` for the
+        /// named form.
+        pub index: Option<u32>,
+        /// The instance with its interface number.
+        pub instance: &'a NestedInstance,
+    }
+
+    impl Package {
+        /// Every instance of every nested member of the package's interface
+        /// shapes, in the order of [`Package::shapes`], then member order,
+        /// then index order.
+        pub fn instances(&self) -> impl Iterator<Item = InstanceSlot<'_>> {
+            self.shapes().flat_map(|shape| {
+                shape
+                    .interface
+                    .interactions
+                    .iter()
+                    .filter_map(|member| match member.kind.as_ref()? {
+                        decl::Kind::NestedMember(nested) => Some((member, nested)),
+                        _ => None,
+                    })
+                    .flat_map(move |(member, nested)| {
+                        nested
+                            .instances
+                            .iter()
+                            .enumerate()
+                            .map(move |(position, instance)| InstanceSlot {
+                                shape,
+                                member,
+                                index: nested.count.map(|_| position as u32),
+                                instance,
+                            })
+                    })
+            })
+        }
+
+        /// The lock key text of an instance: the catalog name of its shape,
+        /// the member name, and the index for the indexed form. The caller
+        /// wraps it in a service key when the shape is inline.
+        pub fn instance_name(&self, slot: &InstanceSlot<'_>) -> String {
+            let shape = self.catalog_name(&slot.shape);
+            match slot.index {
+                Some(index) => format!("{shape}.{}.{index}", slot.member.name),
+                None => format!("{shape}.{}", slot.member.name),
+            }
+        }
+    }
+
     /// The unit of `package`: its `unit` field when set, else its `name`.
     ///
     /// A snapshot written before the field existed carries an empty `unit`;
@@ -1070,6 +1127,8 @@ pub mod v2 {
                     walk_field_type(field_type, found);
                 }
             }
+            // The nested interface is a dependency like a referenced type.
+            Some(decl::Kind::NestedMember(nested)) => qualifier(&nested.interface_ref, found),
             // A tombstone occupies an ordinal and names no type.
             Some(decl::Kind::ReservedSlot(_)) | None => {}
         }

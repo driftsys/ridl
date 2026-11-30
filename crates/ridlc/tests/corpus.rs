@@ -771,6 +771,7 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
                      in `crates/ridl-core/src/workspace.rs`",
         },
     ),
+    ("RIDL-418", Showcase),
     // The shared codes the ridl profile added or folded in.
     ("TYPL-005", Showcase),
     ("TYPL-106", Showcase),
@@ -1337,11 +1338,6 @@ const DEFERRED_OR_RETIRED: &[(&str, u16, &str)] = &[
     ),
     (
         "RIDL",
-        418,
-        "deferred: no pass emits it yet (driftsys/ridl#1084)",
-    ),
-    (
-        "RIDL",
         501,
         "deferred: the family and obligation checks of ridl §16.5 are not emitted",
     ),
@@ -1650,6 +1646,7 @@ fn showcase_pins_every_severity() {
         ("RIDL-409", Severity::Error),
         ("RIDL-410", Severity::Error),
         ("RIDL-413", Severity::Error),
+        ("RIDL-418", Severity::Error),
         ("TYPL-005", Severity::Error),
         ("TYPL-106", Severity::Error),
         ("TYPL-115", Severity::Info),

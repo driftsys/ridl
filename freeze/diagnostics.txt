@@ -106,6 +106,7 @@ RIDL-413 error
 RIDL-414 info lint=low-cohesion-interface default=info
 RIDL-416 warning lint=lock-in-subdirectory default=warn
 RIDL-417 warning lint=unsupported-source-file default=warn
+RIDL-418 error
 RSDL-305 error
 RSDL-306 error
 RSDL-307 error

@@ -131,16 +131,19 @@ message Decl {
     // Interaction layer (earmarked 16–29): the five interaction kinds plus the
     // interface-body reserved tombstone. An interaction reuses the Decl
     // envelope (name, doc, labels, deprecated); visibility and is_error
-    // stay unset on interactions. 22–29 remain open.
+    // stay unset on interactions. 23–29 remain open.
     SignalDef signal_def = 16;
     EventDef event_def = 17;
     CommandDef command_def = 18;
     QueryDef query_def = 19;
     FixedDef fixed_def = 20;
     Reserved reserved_slot = 21;
+    // A nested interface member of an interface body (ADR-0037): `Decl.name`
+    // holds the member name and `Decl.ordinal` its ordinal.
+    NestedMember nested_member = 22;
   }
   // @since versions, in source order (ADR-0026). Numbered after the oneof:
-  // 8 and 9 hold `links` and `see`, and 22–29 stay open for the oneof.
+  // 8 and 9 hold `links` and `see`, and 23–29 stay open for the oneof.
   repeated string since = 30;
   // The payload limit in bytes that a `[limits]` entry gives this
   // interaction (ADR-0030 decision 13). Set only when an entry applies;
@@ -343,6 +346,32 @@ message Field {
   repeated string since = 11;
 }
 
+// A nested interface member: `name : Interface` or `name : [Interface; N]`
+// in an interface body (ADR-0037). Each instance holds one interface number
+// of its own in the unit's `interfaces.lock`.
+message NestedMember {
+  // The qualified name of the nested interface, `ui.Widget`.
+  string interface_ref = 1;
+  // The count N of the indexed form `[Interface; N]`; absent for the named
+  // form.
+  optional uint32 count = 2;
+  // One element for the named form; `count` elements in index order
+  // otherwise.
+  repeated NestedInstance instances = 3;
+}
+
+// One instance of a nested member, with its interface number. (An
+// `InstanceNumber` already names a component instance in `system.proto`.)
+message NestedInstance {
+  // The interface number from the unit's `interfaces.lock` under the key
+  // `<outer>.<member>` or `<outer>.<member>.<index>`. 0 until the compiler
+  // folds the lock in, as for `Interface.number`.
+  uint32 number = 1;
+  // True when the number was assigned in this compile and the lock does not
+  // hold it yet (as `Interface.provisional`).
+  bool provisional = 2;
+}
+
 // A reserved tombstone — a retired slot that is never reused (typl §7.4).
 message Reserved {
   // The retired ordinal slot in a struct, union, or interface body; 0 in
@@ -506,7 +535,7 @@ message Interface {
   // @deprecated reason string; absent when not deprecated (typl §14.2).
   optional string deprecated = 5;
   // Interactions and reserved tombstones, declaration order; every
-  // member's Decl.kind is one of members 16–21 above.
+  // member's Decl.kind is one of members 16–22 above.
   repeated Decl interactions = 6;
   // The interface number from the unit's `interfaces.lock`, the
   // routing identity of this shape — an inline shape included (lock design

@@ -165,6 +165,19 @@ pub(super) fn check_nested_member(
     })
 }
 
+/// The IR kind of a checked nested member: one zeroed instance for the named
+/// form and `count` for the indexed form. The numbering pass fills the numbers
+/// from the unit's lock.
+pub(super) fn lower_nested_member(target: &NestedTarget) -> v2::NestedMember {
+    v2::NestedMember {
+        interface_ref: target.qualified.clone(),
+        count: target.count,
+        instances: (0..target.count.unwrap_or(1))
+            .map(|_| v2::NestedInstance::default())
+            .collect(),
+    }
+}
+
 /// Checks the count of the indexed form (RIDL-165) and returns it when valid.
 fn check_count(checker: &mut Checker<'_>, member: &ast::NestedMemberDef) -> Option<u32> {
     let bound = member.count()?;

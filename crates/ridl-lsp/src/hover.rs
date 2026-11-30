@@ -1196,6 +1196,10 @@ fn interaction_signature(owner: &str, decl: &v2::Decl) -> String {
                 .map(field_type_text)
                 .unwrap_or_else(|| "?".to_string()),
         ),
+        Some(v2::decl::Kind::NestedMember(nested)) => match nested.count {
+            Some(count) => format!("nested {name} : {}[{count}]", nested.interface_ref),
+            None => format!("nested {name} : {}", nested.interface_ref),
+        },
         _ => name,
     }
 }

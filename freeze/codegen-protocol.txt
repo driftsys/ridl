@@ -800,6 +800,7 @@ ridl.ir.v2.Decl.labels = 5 repeated string
 ridl.ir.v2.Decl.limit = 31 optional uint32
 ridl.ir.v2.Decl.links = 8 repeated ridl.ir.v2.DocLink
 ridl.ir.v2.Decl.name = 1 singular string
+ridl.ir.v2.Decl.nested_member = 22 singular ridl.ir.v2.NestedMember oneof=kind
 ridl.ir.v2.Decl.ordinal = 7 singular uint32
 ridl.ir.v2.Decl.query_def = 19 singular ridl.ir.v2.QueryDef oneof=kind
 ridl.ir.v2.Decl.reserved_slot = 21 singular ridl.ir.v2.Reserved oneof=kind
@@ -954,6 +955,11 @@ ridl.ir.v2.MemberLine.doc = 3 singular string
 ridl.ir.v2.MemberLine.links = 4 repeated ridl.ir.v2.DocLink
 ridl.ir.v2.MemberLine.see = 5 repeated ridl.ir.v2.DocLink
 ridl.ir.v2.MemberLine.since = 6 repeated string
+ridl.ir.v2.NestedInstance.number = 1 singular uint32
+ridl.ir.v2.NestedInstance.provisional = 2 singular bool
+ridl.ir.v2.NestedMember.count = 2 optional uint32
+ridl.ir.v2.NestedMember.instances = 3 repeated ridl.ir.v2.NestedInstance
+ridl.ir.v2.NestedMember.interface_ref = 1 singular string
 ridl.ir.v2.Offer.attributes = 2 repeated ridl.ir.v2.Attribute
 ridl.ir.v2.Offer.doc = 3 singular string
 ridl.ir.v2.Offer.links = 4 repeated ridl.ir.v2.DocLink

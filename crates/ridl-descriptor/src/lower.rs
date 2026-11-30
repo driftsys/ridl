@@ -216,9 +216,11 @@ fn member_of(decl: &Decl, interface: &str, ctx: &Ctx<'_>) -> Result<Option<Membe
                 None,
             )
         }
-        // A reserved slot is listed under `reserved_ordinals`; a type
-        // declaration never sits in an interface body.
+        // A reserved slot is listed under `reserved_ordinals`; a nested
+        // member is no interaction and the build refuses a unit that holds
+        // one; a type declaration never sits in an interface body.
         decl::Kind::ReservedSlot(_)
+        | decl::Kind::NestedMember(_)
         | decl::Kind::TypeDef(_)
         | decl::Kind::ConstDef(_)
         | decl::Kind::StructDef(_)

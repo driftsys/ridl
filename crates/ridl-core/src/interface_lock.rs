@@ -162,9 +162,9 @@ fn is_dotted_key(text: &str) -> bool {
     }
 }
 
-/// A decimal index with one spelling: `0`, or a digit run with no leading
+/// Whether `text` is a decimal index with one spelling: `0`, or a digit run with no leading
 /// zero.
-pub(crate) fn is_index(text: &str) -> bool {
+pub fn is_index(text: &str) -> bool {
     !text.is_empty()
         && text.bytes().all(|byte| byte.is_ascii_digit())
         && (text == "0" || !text.starts_with('0'))
