@@ -10,14 +10,15 @@
 //! resolves to the root and only when it allocates. It is the only form that
 //! allocates: a branch never allocates,
 //! and the release recipe or the merge queue runs this on `main` (lock
-//! design §4). `--rename OLD=NEW` and
-//! `--retire NAME` rewrite entries in place and never allocate: one entry for
-//! an interface or an instance (an outer interface edit also moves its instance
-//! keys, below), and every entry under the component for a component. They are the fix RIDL-409 and RSDL-314 name, so they run with
-//! either present. A key of a nested member instance (`Screen.slot0`,
-//! `Screen.slots.2`) is numbered like an interface. An edit of an outer
-//! interface key carries the instance keys `outer.member` and
-//! `outer.member.index` with it. A key with no entry of its own, such as
+//! design §4). `--rename OLD=NEW` and `--retire NAME` rewrite entries in
+//! place and never allocate: one entry for an interface or an instance (an
+//! outer interface edit also moves its instance keys, below), and every entry
+//! under the component for a component. They are the fix RIDL-409 and
+//! RSDL-314 name, so they run with either present. A key of a nested member
+//! instance (`Screen.slot0`, `Screen.slots.2`) is numbered like an interface.
+//! An edit of an outer interface key carries the live instance keys
+//! `outer.member` and `outer.member.index` with it, in the key kind of the
+//! new key. A key with no entry of its own, such as
 //! `Screen.slots`, is a prefix: `--rename` moves every index under it, and
 //! `--retire` retires every index under it whose declaration is gone.
 //! A key with a `/` is an instance (`component/instance`); a key without one
