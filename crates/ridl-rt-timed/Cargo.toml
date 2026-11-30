@@ -14,7 +14,9 @@ keywords = ["ridl", "runtime", "timing", "reactive"]
 # and gates the producer side, the consumer side and the timed bind, so a build
 # without it exports only the options and the error and report types (the crate
 # documentation lists each item). `tokio` adds the timer that runs on the tokio
-# runtime.
+# runtime (`Timer::run`, `TimedPairExt::spawn` and `TaskTimer`), the
+# `futures_sink::Sink` adapters (`SignalSink`, `OccurrenceSink` and
+# `SinkError`) and the `Stream` implementation of the consumer.
 [features]
 default = ["std"]
 std = ["ridl-rt/std"]
