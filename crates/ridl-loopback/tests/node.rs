@@ -553,7 +553,7 @@ mod source {
     use ridl_rt::contract::Interface;
     use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
 
-    use ridl_rt_conformance::identity::ALPHA;
+    use ridl_rt_conformance::identity::{ALPHA, BETA};
 
     struct Beta;
     impl Interface for Beta {
@@ -561,6 +561,16 @@ mod source {
         const NUMBER: InterfaceNo = IFACE;
         const PROVISIONAL: bool = false;
         const NAME: &'static str = "Beta";
+        const MEMBERS: &'static [ridl_rt::contract::Member] = &[];
+    }
+
+    /// An interface of the beta catalog, which instance 1 has no grant for.
+    struct Gamma;
+    impl Interface for Gamma {
+        const CATALOG: &'static CatalogRef = &BETA;
+        const NUMBER: InterfaceNo = IFACE;
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "Gamma";
         const MEMBERS: &'static [ridl_rt::contract::Member] = &[];
     }
 
@@ -678,5 +688,40 @@ mod source {
         let mut out = [0; 8];
         let sample = client.0.read(IFACE, ORD, &mut out).unwrap();
         assert_eq!(&out[..sample.len], &[7]);
+    }
+
+    #[test]
+    fn a_port_from_a_source_reaches_every_interface_of_its_catalog() {
+        // The producer port is asked for `Beta` (interface 1), and a value
+        // written through it on interface 2 reaches a consumer of the catalog.
+        let n = node();
+        let other = InterfaceNo(2);
+        let mut producer = n.source(id(1)).producer::<Beta>().unwrap();
+        producer.set(other, ORD, &[5]).unwrap();
+        producer.commit();
+        let consumer = n.source(id(3)).consumer(&alpha(&n)).unwrap();
+        let mut out = [0; 8];
+        let sample = consumer.read(other, ORD, &mut out).unwrap();
+        assert_eq!(&out[..sample.len], &[5]);
+    }
+
+    #[test]
+    fn two_producer_calls_for_one_interface_both_succeed() {
+        let n = node();
+        let s = n.source(id(1));
+        let first = s.producer::<Beta>();
+        let second = s.producer::<Beta>();
+        assert!(first.is_ok());
+        assert!(second.is_ok());
+    }
+
+    #[test]
+    fn producer_is_refused_for_an_instance_with_no_grant_for_the_catalog() {
+        let n = node();
+        assert!(matches!(
+            n.source(id(1)).producer::<Gamma>(),
+            Err(AttachError::CatalogNotGranted)
+        ));
+        assert!(n.source(id(3)).producer::<Gamma>().is_ok());
     }
 }
