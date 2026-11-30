@@ -613,6 +613,19 @@ mod source {
     }
 
     #[test]
+    fn a_source_attaches_as_its_own_instance() {
+        // Instance 3 offers beta and instance 1 does not, so only the
+        // instance a source was made for decides the grant.
+        let n = node();
+        let beta = catalog(&n, "beta");
+        assert!(n.source(id(3)).consumer(&beta).is_ok());
+        assert!(matches!(
+            n.source(id(1)).consumer(&beta),
+            Err(AttachError::CatalogNotGranted)
+        ));
+    }
+
+    #[test]
     fn producer_attaches_to_the_catalog_of_the_interface() {
         let n = node();
         let s = n.source(id(1));

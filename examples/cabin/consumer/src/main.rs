@@ -40,9 +40,7 @@
 //! feature, on by default, is what carries the `blocking` module.
 //!
 //! Round trip 7 sends a value through the generated podbuf codec without a
-//! runtime. Round trip 8 binds a `Publisher` and a `Client` through the
-//! component markers of the generated `instances` tree, over a `PortSource`
-//! of the same loopback, and sends one temperature through them. The first six round trips share one runtime, and every face over it
+//! runtime. The first six round trips share one runtime, and every face over it
 //! is held for the whole program, which is the shape an application has
 //! (driftsys/ridl#488).
 //! The `Publisher`, the async `Client` and the `blocking::Client` each own an
@@ -59,6 +57,10 @@
 //! values of their own (43 and 9, not the 42 and 7 of round trips 3 and 4),
 //! so a value left over from an earlier round trip is not mistaken for this
 //! one's.
+//!
+//! Round trip 8 binds a `Publisher` and a `Client` through the component
+//! markers of the generated `instances` tree, over a `PortSource` of the same
+//! loopback, and sends one temperature through them.
 //!
 //! Round trips 1 to 4 are blocks, and 5 and 6 are `thread::scope` closures,
 //! so that each one's futures and borrows end with it: a call's future
