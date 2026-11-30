@@ -4325,6 +4325,38 @@ pub mod log {
             }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Log: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::LogUploadParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::LogSummarizeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Summary: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::LogCheckedParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::LogPipeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Log;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::Log: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::LogUploadParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::LogSummarizeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Summary: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::LogCheckedParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::LogPipeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     struct UploadState {
         call_waker: ::core::cell::Cell<Option<::core::task::Waker>>,
         sink_waker: ::core::cell::Cell<Option<::core::task::Waker>>,
@@ -9537,6 +9569,38 @@ pub mod log {
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
                 + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
                 + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Log: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::LogUploadParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::LogSummarizeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Summary: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::LogCheckedParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::LogPipeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Log;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            super::super::Log: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::LogUploadParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::LogSummarizeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Summary: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::LogCheckedParams: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::LogPipeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        {}
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::Log: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -9688,6 +9752,26 @@ pub mod plain {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Plain: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Plain;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::Plain: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     ///The future of query `latest`, returned by `Client::latest`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct LatestCall<
@@ -10355,6 +10439,26 @@ pub mod plain {
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
                 + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Plain: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Plain;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            super::super::Plain: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+        {}
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::Plain: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -10533,6 +10637,28 @@ pub mod twin {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Twin: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Twin;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::Twin: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum StreamState {
         First(usize),
@@ -12262,6 +12388,30 @@ pub mod docs {
             }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Docs: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Info: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::DocsNoteParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Id: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Docs;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::Docs: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Info: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::DocsNoteParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Id: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     struct UploadState {
         call_waker: ::core::cell::Cell<Option<::core::task::Waker>>,
         sink_waker: ::core::cell::Cell<Option<::core::task::Waker>>,
@@ -15232,6 +15382,32 @@ pub mod raw_queries {
             }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::RawQueries: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::RawQueriesSumParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Summary: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::RawQueriesPipeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::RawQueries;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::RawQueries: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::RawQueriesSumParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Summary: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::RawQueriesPipeParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     struct UploadState {
         call_waker: ::core::cell::Cell<Option<::core::task::Waker>>,
         sink_waker: ::core::cell::Cell<Option<::core::task::Waker>>,

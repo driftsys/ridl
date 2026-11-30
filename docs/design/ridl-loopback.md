@@ -1008,6 +1008,16 @@ to a node"; this section states how the crate carries them.
   `WriteError::NotOwner`, `raise` returns `RaiseError::NotOwner`, `serve`
   returns `ServeError::NotOwner`, `next_claim` returns no claim, and `commit`
   does nothing.
+- **A node hands out ports through a source.** `Node::source(who)` returns a
+  `NodeSource`, the `ridl_rt::attach::PortSource` of the instance `who`.
+  `producer::<I>()` attaches `who` to the catalog of `I`, and
+  `consumer(catalog)` attaches `who` to `catalog`. Each call attaches again and
+  returns its own `Attachment`; a refusal of `attach` is the error of the call.
+  Two limits separate it from a stricter runtime. The grant is per catalog, so a
+  producer port and a consumer port of one instance both reach every interface
+  of the catalog, whichever interface the bind named. And the node does not
+  refuse a second producer port for one interface: two calls of `producer` for
+  the same interface both succeed.
 - **The descriptor dependency is optional.** Without `node`, the crate does not
   link `ridl-descriptor`. The packaged crate leaves out `tests/node.rs`, which
   reads the conformance fixture from outside the package; it runs in the

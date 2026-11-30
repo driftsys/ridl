@@ -446,3 +446,13 @@ release claim. [ADR-0036](../decisions/ADR-0036-workspace-toolchain-pins.md),
 [the release pin chapter](../book/release-pin.md) and
 [the distribution technote](../technotes/toolchain-distribution.md) are their
 durable records.
+
+The generated component attach design and plan
+(`2026-11-27-component-attach-tables-design.md` and
+`2026-11-29-component-attach-plan.md`) were archived on 2026-11-30, after the
+implementation tests passed on the development branch; this is not a merge or
+release claim. The 2026-11-30 amendment of
+[ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+[`../design/ridl-rt.md`](../design/ridl-rt.md) and
+[the generated code chapter](../book/generated-code.md) are their durable
+records.

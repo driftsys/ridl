@@ -61,7 +61,8 @@ With it, every call site is the one an inherent method would have. Without it,
 `cabin::Client::new(&mut port)` is E0599 with the help "items from traits can
 only be used if the trait is in scope". A consumer imports the prelude of each
 interface whose face it uses: each prelude brings the `ridl_rt::face` traits
-that interface's types implement and that interface's own `Subscribe` and
+that interface's types implement, except the marker traits `Face`,
+`ProviderFace` and `ConsumerFace`, and that interface's own `Subscribe` and
 `Invalidate`, so `horn::prelude` (signals only) brings no `Timeout`, and the
 `with_timeout` of another interface's `blocking::Client` is E0599 with only
 `horn::prelude` in scope. rustc reports a prelude as an unused import when the

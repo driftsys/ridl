@@ -4,9 +4,10 @@ Status: draft, 2026-11-29. Awaiting the owner's approval.
 
 Order of work, set by the owner on 2026-11-29: the timed producer
 (driftsys/ridl#1122) and the generated component attach
-(`2026-11-27-component-attach-tables-design.md`) in a first release, then this
-design in a second release. This design builds on the attach design: it uses its
-`PortSource` object, its `Requires` marker trait and the `instances` module.
+([`2026-11-27-component-attach-tables-design.md`](../archive/2026-11-27-component-attach-tables-design.md))
+in a first release, then this design in a second release. This design builds on
+the attach design: it uses its `PortSource` object, its `Requires` marker trait
+and the `instances` module.
 
 ## Intent
 

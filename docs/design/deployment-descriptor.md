@@ -155,14 +155,16 @@ TypeScript file's export.
 
 The `instances` module of the Rust crate also holds, for each component that
 provides or requires an interface, a marker type that implements
-`ridl_rt::attach::Component`. Its `CATALOGS` constant lists, per catalog the
-component uses, the catalog reference, the bytes of the catalog descriptor and
-one `InterfaceUse` per interface with the component's `Role` on it. The
-component's interfaces are the ones that
-`ridl_ir::codegen::component_interfaces` derives from the system IR: the
-interfaces of the services it offers, and the interfaces its `requires` lines
-resolve to. The marker type is named by the component's name in Pascal case, in
-the component's module, as `instances::veh::cabin::panel::Panel` is for
+`ridl_rt::attach::Component`, and that implements `Provides` and `Requires` for
+its interfaces, as
+[the book states](../book/generated-code.md#what-the-crate-contains). Its
+`CATALOGS` constant lists, per catalog the component uses, the catalog
+reference, the bytes of the catalog descriptor and one `InterfaceUse` per
+interface with the component's `Role` on it. The component's interfaces are the
+ones that `ridl_ir::codegen::component_interfaces` derives from the system IR:
+the interfaces of the services it offers, and the interfaces its `requires`
+lines resolve to. The marker type is named by the component's name in Pascal
+case, in the component's module, as `instances::veh::cabin::panel::Panel` is for
 `veh.cabin.Panel`. The bytes are the bytes of the catalog descriptor in the same
 build, held once per catalog as a hidden constant of the module, so a build that
 emits Rust lowers the catalogs of the components even without `--emit catalog`.

@@ -181,7 +181,10 @@ every crate the workspace holds — see `AGENTS.md` for that.
   of transport binding overheads, whose one row is the `websocket` binding of
   the frame specification §11.1
   ([the codegen plugin design](../design/codegen-plugins.md), "The deployment
-  section").
+  section"). `codegen/uses.rs` holds `component_interfaces`, which derives the
+  interfaces each component of the system provides and requires; the Rust
+  backend emits the attach table and the `Provides` and `Requires` impls of each
+  component marker from it.
 
 - **`crates/ridl-backend-rust`** — one IR v2 package to
   `Generated { rust_source }`. Rust is built as a `quote` token stream and

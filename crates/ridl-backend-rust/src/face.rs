@@ -39,7 +39,8 @@
 //! - the two per-interface traits, `Subscribe` (one `subscribe_<event>` per
 //!   event) and `Invalidate` (one `invalidate_<signal>` per signal), and a
 //!   `prelude` module that re-exports them as `_` beside the `ridl_rt::face`
-//!   traits the module's types implement. The face's fixed methods — `new`,
+//!   traits the module's types implement, except the marker traits `Face`,
+//!   `ProviderFace` and `ConsumerFace`. The face's fixed methods — `new`,
 //!   `next_event`, `commit`, and the blocking client's `with_timeout` and
 //!   `set_timeout` — are those traits' methods, and only the member methods
 //!   are inherent, so a member may carry any of those names (ADR-0023
@@ -860,6 +861,19 @@ fn client(
             }
         }
 
+        impl<P: #(#bounds)+*> ::ridl_rt::face::Face for Client<P>
+        where
+            #encoding
+        {
+            type Interface = super::#iface;
+        }
+
+        impl<P: #(#bounds)+*> ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            #encoding
+        {
+        }
+
         #(#fixed)*
     }
 }
@@ -934,7 +948,8 @@ fn invalidate_trait(subject: &str, signals: &[(Member, &str)]) -> TokenStream {
 }
 
 /// The `prelude` module of one interface: the `ridl-rt` face traits the
-/// module's types implement, re-exported by name so that a consumer can
+/// module's types implement, except the marker traits `Face`, `ProviderFace`
+/// and `ConsumerFace`, re-exported by name so that a consumer can
 /// write `<Client<_> as Bind>::new(port)` from the prelude alone, and the
 /// module's own `Subscribe` and `Invalidate` re-exported as `_`, so that two
 /// interfaces' preludes glob-imported into one scope do not conflict. Nothing
@@ -1386,6 +1401,19 @@ fn publisher(
                 check_catalog(::ridl_rt::port::Attached::catalog(&port));
                 Publisher { port }
             }
+        }
+
+        impl<W: #(#bounds)+*> ::ridl_rt::face::Face for Publisher<W>
+        where
+            #encoding
+        {
+            type Interface = super::#iface;
+        }
+
+        impl<W: #(#bounds)+*> ::ridl_rt::face::ProviderFace for Publisher<W>
+        where
+            #encoding
+        {
         }
 
         #fixed

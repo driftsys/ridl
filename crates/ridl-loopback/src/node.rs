@@ -5,7 +5,8 @@ use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use ridl_descriptor::deployment;
-use ridl_rt::contract::{CatalogHash, CatalogRef, InstanceNo};
+use ridl_rt::attach::PortSource;
+use ridl_rt::contract::{CatalogHash, CatalogRef, InstanceNo, Interface};
 
 use crate::Loopback;
 mod attachment;
@@ -280,6 +281,40 @@ impl Node {
             },
             listener,
         })
+    }
+
+    /// A port source for the instance `who`: every port it hands out is an
+    /// attachment of `who` to this node.
+    pub fn source(&self, who: InstanceNo) -> NodeSource<'_> {
+        NodeSource { node: self, who }
+    }
+}
+
+/// The [`PortSource`] of one instance over a [`Node`].
+///
+/// `producer::<I>()` attaches the instance to `I::CATALOG`, and
+/// `consumer(catalog)` attaches it to `catalog`. Each call attaches again and
+/// returns its own [`Attachment`], so a refusal of [`Node::attach`] is the
+/// error of the call.
+///
+/// Two limits separate it from a stricter runtime. The node grants an instance
+/// per catalog, not per interface, so a port of either kind reaches every
+/// interface of the catalog. And it does not refuse a second producer port for
+/// one interface: two calls of `producer` for the same interface both succeed.
+pub struct NodeSource<'a> {
+    node: &'a Node,
+    who: InstanceNo,
+}
+impl PortSource for NodeSource<'_> {
+    type Port = Attachment;
+    type Error = AttachError;
+
+    fn producer<I: Interface>(&self) -> Result<Attachment, AttachError> {
+        self.node.attach(self.who, I::CATALOG)
+    }
+
+    fn consumer(&self, catalog: &CatalogRef) -> Result<Attachment, AttachError> {
+        self.node.attach(self.who, catalog)
     }
 }
 fn is_listener(who: InstanceNo) -> bool {

@@ -324,9 +324,10 @@ Its consumer side is:
   already bring every item it would add): it re-exports by name the
   `ridl_rt::face` traits the module's types implement (`Bind`; `Events` with an
   event; `Publish` with a signal; `Timeout` under `cfg(feature = "std")` where
-  the `blocking` module is emitted) and the module's own `Subscribe` and
-  `Invalidate` as `_`, so two interfaces' preludes share one scope without
-  conflict.
+  the `blocking` module is emitted), except the marker traits `Face`,
+  `ProviderFace` and `ConsumerFace`, which are reachable only by their paths and
+  carry no method, and the module's own `Subscribe` and `Invalidate` as `_`, so
+  two interfaces' preludes share one scope without conflict.
 
 **A face holds its port by value and has no lifetime parameter.** `Client<P>`
 and `Publisher<W>` hold `P` and `W`, and `new` takes the port by value. A
@@ -435,9 +436,18 @@ traits of `ridl_rt::face` — `Bind::new` on all three faces, `Events::next_even
 on both clients, `Timeout::{with_timeout, set_timeout}` on the blocking client,
 `Publish::commit` on `Publisher` — and the derived ones are methods of two
 traits generated inside the interface module, `Subscribe` (both clients) and
-`Invalidate` (`Publisher`), while every member method stays inherent. The
-`prelude` module puts them in scope; the emitter's own calls into the async
-client are written through the traits' paths
+`Invalidate` (`Publisher`), while every member method stays inherent. Each face
+also implements `ridl_rt::face::Face`, a trait with no method whose `Interface`
+type is the interface's descriptor type (`super::<Name>`, and
+`super::super::<Name>` from the `blocking` module). A `Publisher` implements the
+marker trait `ProviderFace`, and `Client` and `blocking::Client` implement the
+marker trait `ConsumerFace`; both have `Face` as a supertrait and no method.
+`Face` lets a component's `provide` and `require` check the component's role on
+the interface, and the side marker lets them check the side of the face:
+`provide` accepts only a `ProviderFace`, and `require` only a `ConsumerFace`.
+The `prelude` module puts the traits of the fixed methods and the two derived
+traits in scope, and not these three marker traits; the emitter's own calls into
+the async client are written through the traits' paths
 (`<super::Client<P> as ::ridl_rt::face::Bind>::new(port)`,
 `::ridl_rt::face::Events::next_event(&mut self.inner)`,
 `super::Subscribe::subscribe_<event>(&mut self.inner)`), so a member of that

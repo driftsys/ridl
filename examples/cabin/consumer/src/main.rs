@@ -58,6 +58,10 @@
 //! so a value left over from an earlier round trip is not mistaken for this
 //! one's.
 //!
+//! Round trip 8 binds a `Publisher` and a `Client` through the component
+//! markers of the generated `instances` tree, over a `PortSource` of the same
+//! loopback, and sends one temperature through them.
+//!
 //! Round trips 1 to 4 are blocks, and 5 and 6 are `thread::scope` closures,
 //! so that each one's futures and borrows end with it: a call's future
 //! borrows its client, and a `serve` future borrows the handler and the
@@ -85,6 +89,32 @@ use ridl_rt::payload::{Payload, Ref};
 use ridl_rt::sample::Provenance;
 use veh_cabin::veh::cabin as api;
 // ANCHOR_END: imports
+
+// Used by round trip 8 only, so the book's imports listing leaves them out.
+use ridl_rt::attach::{Component, PortSource};
+use veh_cabin::instances::veh::cabin::climate::Climate;
+use veh_cabin::instances::veh::cabin::panel::Panel;
+
+// ANCHOR: port-source
+/// The ports of one `Loopback`, as a [`PortSource`]: every call attaches a new
+/// aggregate to the one store, whichever interface or catalog it is asked for.
+/// A runtime implements `PortSource` once; `ridl-loopback` has `NodeSource`
+/// for a `Node`, which grants ports per instance.
+struct LoopbackSource<'a>(&'a Loopback);
+
+impl PortSource for LoopbackSource<'_> {
+    type Port = Loopback;
+    type Error = std::convert::Infallible;
+
+    fn producer<I: Interface>(&self) -> Result<Loopback, Self::Error> {
+        Ok(self.0.attach())
+    }
+
+    fn consumer(&self, _catalog: &CatalogRef) -> Result<Loopback, Self::Error> {
+        Ok(self.0.attach())
+    }
+}
+// ANCHOR_END: port-source
 
 /// The catalog the runtime is attached to: the one the face was generated
 /// from. The face's `Bind::new` and `serve` compare the port's catalog with
@@ -290,5 +320,33 @@ fn main() {
         let decoded = verified.decode();
         assert_eq!(decoded.get(), 21.5);
         println!("podbuf round trip: {}", decoded.get());
+    }
+
+    // 8 — component bind
+    // The faces are bound through the component markers of the generated
+    // `instances` tree: `Climate` provides the cabin interface and `Panel`
+    // requires it. The compiler checks, for each bind, that the marker
+    // implements `Provides` or `Requires` for the interface and that the face
+    // is a provider face or a consumer face. At run time the value goes
+    // through the bound publisher and the bound client. `LoopbackSource` hands
+    // out a port of the one store whichever interface or catalog it is asked
+    // for, so the output does not tell a bind from a face built directly over
+    // `rt.attach()`; 33 differs from the 21 that round trip 1 left published,
+    // so a client that read the older value fails here.
+    {
+        let source = LoopbackSource(&rt);
+        // ANCHOR: component-bind
+        let mut publisher: cabin::Publisher<_> =
+            Climate::provide(&source).expect("the source hands out a port");
+        let client: cabin::Client<_> =
+            Panel::require(&source).expect("the source hands out a port");
+        // ANCHOR_END: component-bind
+        publisher
+            .temperature(api::Temperature::new(33).expect("33 is inside Temperature's range"))
+            .expect("publish temperature");
+        publisher.commit();
+        let sample = client.temperature().expect("read temperature");
+        assert_eq!(sample.value.get(), 33);
+        println!("component bind round trip: {}", sample.value.get());
     }
 }

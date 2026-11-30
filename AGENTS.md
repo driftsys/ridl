@@ -263,8 +263,12 @@ member; rsdl is the apex.
                          assertions are evaluated for a 32-bit and a 64-bit
                          target; the program also encodes, verifies and decodes
                          one value through the generated podbuf codec and fails
-                         unless it reports `podbuf round trip: 21.5`; the corpus
-                         crate is also linted with clippy,
+                         unless it reports `podbuf round trip: 21.5`; it also
+                         binds a `Publisher` and a `Client` through the
+                         generated component markers over a `PortSource` of the
+                         same loopback, sends one temperature through them and
+                         fails unless it reports `component bind round trip: 33`;
+                         the corpus crate is also linted with clippy,
                          with its default features and with them off for that
                          target, under -D warnings, so any diagnostic fails
                          it, dead_code included; a third crate, generated

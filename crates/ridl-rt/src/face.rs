@@ -1,7 +1,9 @@
 //! The traits of the generated face: the fixed methods of the consumer and
 //! provider faces the Rust backend emits (ADR-0023 decision 7, ADR-0021
-//! decision 19), and the stream traits an application implements for a
-//! streamed reply or parameter.
+//! decision 19), [`Face`], which names the interface of a face, the marker
+//! traits [`ProviderFace`] and [`ConsumerFace`], which name its side, and the
+//! stream traits an application implements for a streamed reply or
+//! parameter.
 //!
 //! A generated `Client` or `Publisher` has two kinds of method. A member
 //! method is derived from the interface — one per signal, event, command and
@@ -34,7 +36,8 @@
 //!
 //! A consumer of a generated face writes `use <crate>::<iface>::prelude::*;`
 //! for each interface whose face it uses: the generated `prelude` re-exports
-//! the traits here that the interface's types implement, and the interface's
+//! the traits here that the interface's types implement, except the marker
+//! traits [`Face`], [`ProviderFace`] and [`ConsumerFace`], and the interface's
 //! two generated traits as `_`. rustc reports a prelude as an unused import
 //! when the other imported preludes already bring every item it would add,
 //! and that import can then be dropped. With the
@@ -50,7 +53,9 @@
 //! enables together with this crate's. Every other trait here is
 //! unconditional and `no_std`, like the rest of the crate. Nothing here is
 //! implemented by a runtime: a runtime implements the [`port`](crate::port)
-//! traits, and generated code implements the traits of the fixed methods.
+//! traits, and generated code implements the traits of the fixed methods,
+//! [`Face`] and the side marker ([`ProviderFace`] or [`ConsumerFace`]) on each
+//! face.
 //!
 //! An application implements [`Source`], [`ByteSource`], [`Consumer`] and
 //! [`ByteConsumer`] rather than generated code: a provider's method for a
@@ -64,6 +69,7 @@
 
 use core::task::{Context, Poll};
 
+use crate::contract::Interface;
 use crate::error::CallError;
 
 /// Binds a face to the port it holds: the `new` of a generated `Client`,
@@ -92,6 +98,25 @@ pub trait Bind {
     /// a `&mut` borrow of one.
     fn new(port: Self::Port) -> Self;
 }
+
+/// A generated face of one interface: names the interface whose face it is,
+/// so that [`Component::provide`](crate::attach::Component::provide) and
+/// [`Component::require`](crate::attach::Component::require) can check that
+/// the system declares the component's role on it.
+pub trait Face {
+    /// The interface of the face.
+    type Interface: Interface;
+}
+
+/// A face of the providing side of its interface: the generated `Publisher`.
+/// [`Component::provide`](crate::attach::Component::provide) accepts only a
+/// face with this marker.
+pub trait ProviderFace: Face {}
+
+/// A face of the consuming side of its interface: the generated `Client` and
+/// `blocking::Client`. [`Component::require`](crate::attach::Component::require)
+/// accepts only a face with this marker.
+pub trait ConsumerFace: Face {}
 
 /// Takes the next occurrence of a subscribed event: the `next_event` of a
 /// generated `Client` and `blocking::Client`.
