@@ -104,11 +104,9 @@ fn instances(system: &v2::System, deployment: &v2::Deployment) -> Vec<v1::Instan
                 .components
                 .iter()
                 .find(|component| component.qualified_name() == placement.component);
-            let used = component
-                .and_then(|component| {
-                    let name = component.qualified_name();
-                    interfaces.iter().find(|set| set.component == name)
-                })
+            let used = interfaces
+                .iter()
+                .find(|set| set.component == placement.component)
                 .map(|set| set.interfaces.as_slice())
                 .unwrap_or_default();
             let keys = |wanted: fn(&UsedInterface) -> bool| -> Vec<v1::InterfaceKey> {
@@ -2654,6 +2652,7 @@ mod tests {
             .expect("a placement outside the closure is still listed");
         assert!(!ghost.external);
         assert!(ghost.offers.is_empty());
+        assert!(ghost.requires.is_empty());
         assert!(ghost.maps.is_empty());
     }
 
