@@ -234,3 +234,31 @@ fn the_time_to_live_of_a_strict_timing_is_max_not_twice_max() {
     rt.advance(Duration(100_001));
     assert_eq!(source.next(&mut [0u8; 4]).unwrap(), None);
 }
+
+#[test]
+fn a_waiter_registered_behind_an_expired_front_wakes_once_and_reads_the_live_one() {
+    let (mut rt, source) = runtime();
+    rt.raise(NO, TIMED, &[1], None).unwrap();
+    rt.raise(NO, TIMED, &[9], None).unwrap();
+    rt.advance(Duration(60_000));
+    rt.raise(NO, TIMED, &[2], None).unwrap();
+    rt.advance(Duration(60_000));
+    let count = Arc::new(Count(AtomicUsize::new(0)));
+    source.wake_on(Interest::Event(NO), &Waker::from(Arc::clone(&count)));
+    assert_eq!(count.0.load(Ordering::SeqCst), 1);
+    let mut source = source;
+    let mut out = [0u8; 4];
+    let got = source.next(&mut out).unwrap().expect("the second is alive");
+    assert_eq!((out[0], got.envelope.seq), (2, 3));
+}
+
+#[test]
+fn several_expired_occurrences_do_not_wake_a_waiter_at_registration() {
+    let (mut rt, source) = runtime();
+    rt.raise(NO, TIMED, &[1], None).unwrap();
+    rt.raise(NO, TIMED, &[2], None).unwrap();
+    rt.advance(Duration(100_001));
+    let count = Arc::new(Count(AtomicUsize::new(0)));
+    source.wake_on(Interest::Event(NO), &Waker::from(Arc::clone(&count)));
+    assert_eq!(count.0.load(Ordering::SeqCst), 0);
+}

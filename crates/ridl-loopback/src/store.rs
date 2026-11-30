@@ -838,7 +838,8 @@ impl Store {
     }
 
     /// Stores a source's `Interest::Event` waker, or wakes it at once when an
-    /// occurrence is already in the source's queue. The interface of the key
+    /// occurrence that is not past its time to live is already in the source's
+    /// queue (expired front occurrences are dropped first). The interface of the key
     /// is not kept: the handle holds one `Event` waker, and any occurrence
     /// queued for it wakes that waker.
     pub(crate) fn wait_event(

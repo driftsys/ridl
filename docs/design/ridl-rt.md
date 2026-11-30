@@ -997,13 +997,15 @@ Semantics each implementation presents:
   names no member and `WriteError::NotOwner` when it names a member this
   provider does not own.
 - **`EventSource::next`** returns occurrences in order; a gap in `seq` is a
-  loss. The consuming runtime discards inside `next` an occurrence older than
-  the `max` of its member, the time-to-live rule of ridl §5.2 (the frame
-  specification, "What the consumer does"). The loopback runtime does so, and a
-  consumer of the loopback sees a dropped occurrence as a gap in `seq`. The
-  provided session of the WebSocket server discards by the same rule, but it
-  re-raises the occurrences it keeps with new local sequence numbers, so no gap
-  shows there. The timed consumer of `ridl-rt-timed` discards nothing itself.
+  loss. The time-to-live rule of ridl §5.2 discards an occurrence older than the
+  `max` of its member (the frame specification, "What the consumer does"). The
+  loopback runtime applies it inside `next`, and a consumer of the loopback sees
+  a dropped occurrence as a gap in `seq`. The provided session of the WebSocket
+  server applies it when it receives a frame, and it re-raises the occurrences
+  it keeps with new local sequence numbers, so no gap shows in `envelope.seq`
+  there, though the session records an event gap note when the remote `seq` has
+  one. The timed consumer of `ridl-rt-timed` and the test doubles apply no such
+  rule.
 - **`EventRaiseAt::raise_at`** is `EventSink::raise` with the stamp given by the
   caller, so that a producer that sends an occurrence after it was raised, as
   the timed producer of `ridl-rt-timed` does, gives the time of the raise and

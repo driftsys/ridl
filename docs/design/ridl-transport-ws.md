@@ -709,7 +709,7 @@ code is `server/provided/calls.rs`.
   these cases: the member is not a command or a query of the table, or its reply
   is a stream (`contract(UnknownInteraction)`; a streamed reply is not served
   over version 2); the claim's remaining time is negative, or the claim is older
-  than the member's bound (`Undelivered` for a command, `Timeout` for a query);
+  than the member's `max` (`Undelivered` for a command, `Timeout` for a query);
   the arguments are longer than the member's limit (D-26) or the `request` does
   not fit `max_message_bytes` (`Corrupt`); a claim longer than the buffer
   (`ShortClaim`) is settled `Corrupt`.

@@ -492,10 +492,12 @@ should know: occurrences arrive in order, and a gap in `envelope.seq` is a loss
 than its time to live. The loopback runtime applies that check inside `next` for
 a member whose timing has a `max`, so the consumer sees a dropped occurrence as
 a gap in `envelope.seq`; the provided session of the WebSocket server applies it
-too, but re-raises the occurrences it keeps with new local sequence numbers, so
-no gap shows there. The timed consumer of `ridl-rt-timed` does not apply it
-itself, and over a port that does not apply it, a consumer that needs the check
-compares the stamp of the envelope with its own clock.
+when it receives a frame, and re-raises the occurrences it keeps with new local
+sequence numbers, so no gap shows in `envelope.seq` there, though the session
+records an event gap note when the remote `seq` has one. The timed consumer of
+`ridl-rt-timed` does not apply it itself, and over a port that does not apply
+it, a consumer that needs the check compares the stamp of the envelope with its
+own clock.
 
 ## Step 5 — a call, consumer side
 

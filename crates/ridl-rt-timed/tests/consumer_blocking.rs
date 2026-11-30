@@ -178,7 +178,8 @@ fn an_occurrence_past_its_lifetime_is_not_yielded() {
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     producer.raise(NO, F, &[3], None).unwrap();
-    lb.advance(Duration(10_000));
+    // The lifetime is 1 ms: an age of 1 ms and 1 us is past it.
+    lb.advance(Duration(1_001));
     assert_eq!(consumer.try_next(), None);
     producer.raise(NO, F, &[4], None).unwrap();
     match consumer.try_next() {
