@@ -847,7 +847,7 @@ pub(crate) fn shape_key(package: &v2::Package, shape: &v2::InterfaceShape<'_>) -
 
 /// The lock key of one instance of a nested member: the key of its shape, the
 /// member name and the index of the indexed form (ADR-0037).
-fn instance_key(package: &v2::Package, slot: &v2::InstanceSlot<'_>) -> LockKey {
+pub(crate) fn instance_key(package: &v2::Package, slot: &v2::InstanceSlot<'_>) -> LockKey {
     let name = package.instance_name(slot);
     if slot.shape.is_inline() {
         LockKey::Service(name)

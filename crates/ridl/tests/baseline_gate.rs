@@ -3814,3 +3814,143 @@ fn reset_with_a_gone_unit_still_refuses_a_number_lost_in_a_remaining_unit() {
         "refusal preserves every byte"
     );
 }
+
+// --- The instance level: nested members (ADR-0037) --------------------------
+
+/// A widget and a screen with no nested member yet.
+const SCREEN_BARE: &str = "package veh.cluster
+type DoorState: integer [0..1]
+interface Widget {
+  event doorOpened: DoorState
+}
+interface Screen {
+  event doorClosed: DoorState
+}
+";
+
+/// The screen with one named nested member.
+const SCREEN_ONE_SLOT: &str = "package veh.cluster
+type DoorState: integer [0..1]
+interface Widget {
+  event doorOpened: DoorState
+}
+interface Screen {
+  event doorClosed: DoorState
+  slot0: Widget
+}
+";
+
+/// The screen with three indexed instances of the widget.
+const SCREEN_THREE_SLOTS: &str = "package veh.cluster
+type DoorState: integer [0..1]
+interface Widget {
+  event doorOpened: DoorState
+}
+interface Screen {
+  event doorClosed: DoorState
+  slots: [Widget; 3]
+}
+";
+
+/// The screen with two indexed instances: the count is lowered by one.
+const SCREEN_TWO_SLOTS: &str = "package veh.cluster
+type DoorState: integer [0..1]
+interface Widget {
+  event doorOpened: DoorState
+}
+interface Screen {
+  event doorClosed: DoorState
+  slots: [Widget; 2]
+}
+";
+
+/// A nested instance without a lock entry has a provisional number, which
+/// publication refuses as it refuses a provisional interface number
+/// (RIDL-411), naming the instance's lock key.
+#[test]
+fn baseline_refuses_a_provisional_instance_number() {
+    let dir = TempDir::new("gate-provisional-instance");
+    let root = package_workspace(&dir, SCREEN_BARE);
+    dir.write("cluster.ridl", SCREEN_ONE_SLOT);
+
+    let (code, _, stderr) = ridl(&["baseline".as_ref(), root.as_os_str()]);
+
+    assert_eq!(
+        code, 1,
+        "a provisional instance number is refused:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("error[RIDL-411]"),
+        "the refusal carries its code:\n{stderr}",
+    );
+    assert!(
+        stderr.contains("`Screen.slot0` has a provisional interface number"),
+        "the message names the instance key:\n{stderr}",
+    );
+    assert!(
+        !root.join(".ridl").join("baseline").exists(),
+        "nothing is published",
+    );
+
+    let (code, _, stderr) = ridl(&["lock".as_ref(), root.as_os_str()]);
+    assert_eq!(code, 0, "the number is recorded: {stderr}");
+    let (code, _, stderr) = ridl(&["baseline".as_ref(), root.as_os_str()]);
+    assert_eq!(code, 0, "with the number recorded, it publishes:\n{stderr}");
+}
+
+/// A published instance number that the fresh snapshot neither carries nor
+/// retires is RIDL-412. The lock line of the last index is deleted and the
+/// count is lowered, as a hand edit would leave it.
+#[test]
+fn baseline_refuses_an_instance_number_dropped_without_retirement() {
+    let dir = TempDir::new("gate-dropped-instance");
+    let root = package_workspace(&dir, SCREEN_THREE_SLOTS);
+    publish(&root);
+
+    let lock = std::fs::read_to_string(root.join("interfaces.lock")).expect("read the lock");
+    let dropped = lock
+        .lines()
+        .find(|line| line.starts_with("Screen.slots.2 "))
+        .expect("the lock holds the last index")
+        .to_string();
+    let number = dropped.rsplit(' ').next().expect("a number").to_string();
+    let edited: String = lock
+        .lines()
+        .filter(|line| *line != dropped)
+        .map(|line| format!("{line}\n"))
+        .collect();
+    dir.write("interfaces.lock", &edited);
+    dir.write("cluster.ridl", SCREEN_TWO_SLOTS);
+
+    let (code, _, stderr) = ridl(&["baseline".as_ref(), root.as_os_str()]);
+
+    assert_eq!(code, 1, "a dropped instance number is refused:\n{stderr}");
+    assert!(
+        stderr.contains("error[RIDL-412]"),
+        "the refusal carries its code:\n{stderr}",
+    );
+    assert!(
+        stderr.contains("`Screen.slots.2`") && stderr.contains(&format!("number {number}")),
+        "the message names the lost key and its number:\n{stderr}",
+    );
+}
+
+/// A count lowered with the index retired in the lock publishes: the retired
+/// number is the sanction.
+#[test]
+fn baseline_accepts_a_lowered_count_with_the_index_retired() {
+    let dir = TempDir::new("gate-retired-instance");
+    let root = package_workspace(&dir, SCREEN_THREE_SLOTS);
+    publish(&root);
+    dir.write("cluster.ridl", SCREEN_TWO_SLOTS);
+
+    let (code, _, stderr) = ridl(&[
+        "lock".as_ref(),
+        root.as_os_str(),
+        "--retire".as_ref(),
+        "Screen.slots.2".as_ref(),
+    ]);
+    assert_eq!(code, 0, "the lock retires the index: {stderr}");
+    let (code, _, stderr) = ridl(&["baseline".as_ref(), root.as_os_str()]);
+    assert_eq!(code, 0, "a retired index is not refused:\n{stderr}");
+}

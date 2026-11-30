@@ -113,3 +113,34 @@ fn a_sibling_that_moves_a_provisional_number_is_interface_number_changed() {
         "breaking\n  [breaking] interface_number_changed veh.cluster/Doors: 1 (provisional) -> 2 (provisional)\n  [compatible] decl_added veh.cluster/Aux: (absent) -> interface\n"
     );
 }
+
+const SCREEN: &str = "package veh.cluster
+type DoorState: integer [0..1]
+interface Widget {
+  event doorOpened: DoorState
+}
+interface Screen {
+  event doorClosed: DoorState
+  slots: [Widget; 2]
+}
+";
+
+/// `ridl lock` freezes the provisional numbers of nested instances in place:
+/// each instance is `interface_frozen`, compatible (exit 0), at the path of its
+/// member and index, as a frozen interface number is.
+#[test]
+fn a_lock_that_freezes_instance_numbers_is_interface_frozen() {
+    let dir = TempDir::new("frozen-instances");
+    let old = workspace(&dir, "old", SCREEN);
+    let new = workspace(&dir, "new", SCREEN);
+    let (code, _, stderr) = ridl(&["lock".as_ref(), new.as_os_str()]);
+    assert_eq!(code, 0, "ridl lock writes the lock: {stderr}");
+
+    let (code, stdout, stderr) = ridl(&["diff".as_ref(), old.as_os_str(), new.as_os_str()]);
+    assert_eq!(code, 0, "a frozen number is compatible, stderr:\n{stderr}");
+    assert!(
+        stdout.contains("interface_frozen veh.cluster/Screen/slots.0:")
+            && stdout.contains("interface_frozen veh.cluster/Screen/slots.1:"),
+        "each instance is reported at its member and index:\n{stdout}"
+    );
+}

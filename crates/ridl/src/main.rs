@@ -1521,6 +1521,13 @@ fn untombstoned_removal_message(change: &ridl_diff::Change) -> String {
 /// or a package or unit removed without retiring its numbers: a live entry with no
 /// declaration fails the build with RIDL-409 before publication.
 ///
+/// Both codes also cover the instances of nested members (ADR-0037): a
+/// provisional instance number is RIDL-411, and a published instance number
+/// that the fresh snapshots neither carry nor retire is RIDL-412
+/// ([`dropped_instance_numbers`]). The second check reads the snapshots
+/// directly and is skipped under history reset, which preserves the prior
+/// baseline.
+///
 /// The published snapshots are read flat from `out_dir` through
 /// [`load_published`], as [`untombstoned_removals`] reads them and for the
 /// same reason.
@@ -1545,6 +1552,36 @@ fn interface_refusals(
                 severity: Severity::Error,
                 message: provisional_number_message(package, &shape, entry),
                 primary: index.shape_span(&package.name, shape.name, &mut run.sources),
+                labels: Vec::new(),
+                fixits: Vec::new(),
+            });
+        }
+    }
+
+    for package in fresh {
+        for slot in package.instances() {
+            if !slot.instance.provisional {
+                continue;
+            }
+            let index = index.get_or_insert_with(|| DeclIndex::build(entry));
+            refusals.push(Diagnostic {
+                code: DiagCode::RIDL_411,
+                severity: Severity::Error,
+                message: provisional_instance_message(package, &slot, entry),
+                primary: index.shape_span(&package.name, slot.shape.name, &mut run.sources),
+                labels: Vec::new(),
+                fixits: Vec::new(),
+            });
+        }
+    }
+
+    if !reset_history {
+        for (package, key, number) in dropped_instance_numbers(&sets.published, fresh) {
+            refusals.push(Diagnostic {
+                code: DiagCode::RIDL_412,
+                severity: Severity::Error,
+                message: dropped_instance_message(package, &key, number),
+                primary: detached_span(),
                 labels: Vec::new(),
                 fixits: Vec::new(),
             });
@@ -1613,6 +1650,79 @@ fn provisional_number_message(
         shape.interface.number,
         ridl_ir::v2::unit_of(package),
         entry.display()
+    )
+}
+
+/// The RIDL-411 message of a nested-member instance: its lock key, the
+/// provisional number the checker showed, and the command that records it.
+fn provisional_instance_message(
+    package: &ridl_ir::v2::Package,
+    slot: &ridl_ir::v2::InstanceSlot<'_>,
+    entry: &Path,
+) -> String {
+    let key = lock::instance_key(package, slot);
+    format!(
+        "`{key}` has a provisional interface number ({}) in unit `{}`: no entry in \
+         `interfaces.lock` records it, and a provisional number is no identity. Run `ridl lock \
+         {}` to allocate and record the number, then publish.",
+        slot.instance.number,
+        ridl_ir::v2::unit_of(package),
+        entry.display()
+    )
+}
+
+/// The published nested-member instances whose number is one the lock
+/// allocated (non-provisional and not 0) and that no package of the instance's
+/// unit ([`published_unit`]) in the fresh set carries on a shape or an
+/// instance or retires — the RIDL-412 instance. Each item is the published
+/// package, the instance's lock key text and its number.
+///
+/// This reads the two snapshot sets directly, so it does not depend on a diff
+/// category: a lowered count or a removed member is a number the fresh side
+/// carries nowhere.
+fn dropped_instance_numbers<'a>(
+    published: &'a [ridl_ir::v2::Package],
+    fresh: &'a [ridl_ir::v2::Package],
+) -> Vec<(&'a ridl_ir::v2::Package, String, u32)> {
+    let mut lost = Vec::new();
+    for package in published {
+        let unit = published_unit(package, fresh);
+        for slot in package.instances() {
+            let number = slot.instance.number;
+            if number == 0 || slot.instance.provisional {
+                continue;
+            }
+            let kept = ridl_ir::v2::packages_of_unit(unit, fresh).any(|member| {
+                member.retired.iter().any(|entry| entry.number == number)
+                    || member.shapes().any(|shape| {
+                        !shape.interface.provisional && shape.interface.number == number
+                    })
+                    || member
+                        .instances()
+                        .any(|other| !other.instance.provisional && other.instance.number == number)
+            });
+            if !kept {
+                lost.push((
+                    package,
+                    lock::instance_key(package, &slot).to_string(),
+                    number,
+                ));
+            }
+        }
+    }
+    lost
+}
+
+/// The RIDL-412 message for one lost instance number.
+fn dropped_instance_message(package: &ridl_ir::v2::Package, key: &str, number: u32) -> String {
+    format!(
+        "`{key}` holds interface number {number} in the baseline being replaced, in unit \
+         `{}`, but the fresh snapshot neither declares that number nor retires it. \
+         Publishing would lose the only record that the number was allocated, and `next` could \
+         hand it to a later interface. Restore the line `{key} {number}` in the unit's \
+         `interfaces.lock` from version control — `{key} {number} retired` when the instance is \
+         gone. Also make `next` greater than {number} if it is not already.",
+        ridl_ir::v2::unit_of(package)
     )
 }
 
