@@ -16,7 +16,11 @@
 //! against it, runs the program, and requires it to exit zero having
 //! completed one round trip of every interaction kind that carries a payload
 //! — a signal, an event, a command and a query — through the generated
-//! `Client`, `Publisher`, `Provider` and `serve` over `Loopback`.
+//! `Client`, `Publisher`, `Provider` and `serve` over `Loopback`. It also
+//! requires one more round trip: a `Publisher` and a `Client` bound through the
+//! generated component markers (`Provides` and `Requires` impls of the
+//! `instances` tree) over a `PortSource` of the loopback, which compiles and
+//! runs those impls.
 //!
 //! **What this does not establish.** The round trip is symmetric, so it
 //! cannot see an identity error: a wrong `InterfaceNo`, a wrong ordinal or a
@@ -179,7 +183,7 @@ fn emit_and_compile_cabin_from(package_dir: &Path) -> EmittedCabin {
 }
 
 #[test]
-fn the_emitted_cabin_crate_runs_six_round_trips_against_a_consumer() {
+fn the_emitted_cabin_crate_runs_its_round_trips_against_a_consumer() {
     let built = emit_and_compile_cabin();
     let EmittedCabin {
         libs,
@@ -240,6 +244,7 @@ fn the_emitted_cabin_crate_runs_six_round_trips_against_a_consumer() {
         "query ok 7",
         "blocking command ok 43",
         "blocking query ok 9",
+        "component bind round trip: 33",
     ] {
         assert!(
             stdout.lines().any(|line| line == round_trip),

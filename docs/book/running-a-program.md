@@ -120,7 +120,9 @@ The program prints one line per round trip. Each line carries the value that the
 round trip moved, and the program exits with a non-zero status when a value is
 not the expected one. The last line comes from a value that goes through the
 generated podbuf codec alone, without the runtime: the program encodes it,
-verifies the bytes and decodes it again:
+verifies the bytes and decodes it again. The line after it comes from a
+`Publisher` and a `Client` that the program binds through the component markers
+of the generated `instances` tree, over a `PortSource` of the same loopback:
 
 ```text
 signal ok 21
@@ -130,6 +132,7 @@ query ok 7
 blocking command ok 43
 blocking query ok 9
 podbuf round trip: 21.5
+component bind round trip: 33
 ```
 
 ## Where to go next

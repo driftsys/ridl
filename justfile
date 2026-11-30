@@ -895,7 +895,8 @@ _cabin-generate:
 # writes a crate from `examples/cabin/cabin.ridl`, and `cargo` builds a program
 # against it and executes it. The program prints one line per round trip — a
 # signal, an event, a command and a query, the command and the query again
-# through the blocking client, and one value through the podbuf codec — and
+# through the blocking client, one value through the podbuf codec, and one
+# value through a face bound with the component markers — and
 # exits non-zero if any of them does not hold, so a green run is the demo
 # working rather than merely compiling.
 #
@@ -963,7 +964,8 @@ _cabin-generate:
 # `validate-pattern` on; any generated crate failing to check for
 # `i686-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`, which evaluates its
 # podbuf layout assertions for those targets; the program exiting non-zero or
-# not reporting all seven round trips, the last being `podbuf round trip: 21.5`;
+# not reporting all eight round trips, the last being
+# `component bind round trip: 33`;
 # the lock being out of date; the consumer or any generated crate being
 # unformatted; the consumer drawing a clippy warning; the generated crate
 # drawing a clippy warning; the crate emitted for the veh-cluster corpus
@@ -1141,7 +1143,7 @@ demo: _cabin-generate
     printf '%s\n' "$output"
     for round_trip in "signal ok 21" "event ok 5" "command ok 42" "query ok 7" \
             "blocking command ok 43" "blocking query ok 9" \
-            "podbuf round trip: 21.5"; do
+            "podbuf round trip: 21.5" "component bind round trip: 33"; do
         if ! printf '%s\n' "$output" | grep -qxF "$round_trip"; then
             echo "demo: the consumer did not report \"$round_trip\"" >&2
             exit 1
