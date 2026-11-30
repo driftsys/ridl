@@ -121,28 +121,53 @@ impl FromStr for LockKey {
 
     /// Accepts one or more identifiers (`[A-Za-z][A-Za-z0-9_]*`, the lexer's
     /// rule) joined by `.` for an interface, or `service:` followed by
-    /// identifiers joined by `.` for an inline shape. No word is reserved:
+    /// identifiers joined by `.` for an inline shape. The last segment may
+    /// instead be a decimal index without a leading zero (`0` or
+    /// `[1-9][0-9]*`) when an identifier precedes it: the key of one instance
+    /// of an indexed nested member (ADR-0037). No word is reserved:
     /// `next` is not a keyword of the
     /// language, so an interface may be named `next`, and [`parse`] finds the
     /// `next N` line by position rather than by its first word (plan decision
     /// PD-19).
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         if let Some(name) = text.strip_prefix("service:") {
-            if !name.is_empty() && name.split('.').all(is_ident) {
+            if is_dotted_key(name) {
                 Ok(LockKey::Service(name.to_string()))
             } else {
                 Err(InvalidLockKey(format!(
-                    "`{text}` is not a lock key: a service key is `service:` followed by a dotted name"
+                    "`{text}` is not a lock key: a service key is `service:` followed by a dotted name, whose last segment may be an index"
                 )))
             }
-        } else if text.split('.').all(is_ident) {
+        } else if is_dotted_key(text) {
             Ok(LockKey::Interface(text.to_string()))
         } else {
             Err(InvalidLockKey(format!(
-                "`{text}` is not a lock key: an interface key is a dotted name of identifiers"
+                "`{text}` is not a lock key: an interface key is a dotted name of identifiers, whose last segment may be an index"
             )))
         }
     }
+}
+
+/// A dotted name of identifiers, whose last segment may be a decimal index
+/// when at least one identifier precedes it.
+fn is_dotted_key(text: &str) -> bool {
+    let segments: Vec<&str> = text.split('.').collect();
+    let Some((last, head)) = segments.split_last() else {
+        return false;
+    };
+    if head.iter().all(|segment| is_ident(segment)) {
+        is_ident(last) || (!head.is_empty() && is_index(last))
+    } else {
+        false
+    }
+}
+
+/// A decimal index with one spelling: `0`, or a digit run with no leading
+/// zero.
+pub(crate) fn is_index(text: &str) -> bool {
+    !text.is_empty()
+        && text.bytes().all(|byte| byte.is_ascii_digit())
+        && (text == "0" || !text.starts_with('0'))
 }
 
 /// The lexer's identifier: a letter, then letters, digits or `_`.
@@ -755,6 +780,29 @@ service:veh.hvac.Cabin 5
 
     fn key(text: &str) -> LockKey {
         text.parse().expect("a valid lock key")
+    }
+
+    #[test]
+    fn an_index_segment_is_accepted_after_an_identifier() {
+        assert_eq!(
+            key("cluster.Screen.slots.0"),
+            LockKey::Interface("cluster.Screen.slots.0".into())
+        );
+        assert!("cluster.0".parse::<LockKey>().is_ok());
+        assert!("0".parse::<LockKey>().is_err());
+        assert!("cluster.Screen.0.1".parse::<LockKey>().is_err());
+        assert!("cluster.Screen.slots.01".parse::<LockKey>().is_err());
+    }
+
+    #[test]
+    fn an_inline_shape_instance_key_round_trips() {
+        let k = key("service:veh.body.Doors.left");
+        assert_eq!(k.to_string(), "service:veh.body.Doors.left");
+        assert_eq!(
+            key("service:veh.body.Doors.slots.4").to_string(),
+            "service:veh.body.Doors.slots.4"
+        );
+        assert!("service:0".parse::<LockKey>().is_err());
     }
 
     fn range(start: usize, end: usize) -> TextRange {
