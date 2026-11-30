@@ -226,6 +226,7 @@ pub enum InterfaceMember {
     Command(CommandDef),
     Query(QueryDef),
     Fixed(FixedDef),
+    Nested(NestedMemberDef),
     Reserved(ReservedEntry),
 }
 
@@ -237,6 +238,7 @@ impl AstNode for InterfaceMember {
             SyntaxKind::CommandDef => CommandDef::cast(syntax).map(Self::Command),
             SyntaxKind::QueryDef => QueryDef::cast(syntax).map(Self::Query),
             SyntaxKind::FixedDef => FixedDef::cast(syntax).map(Self::Fixed),
+            SyntaxKind::NestedMemberDef => NestedMemberDef::cast(syntax).map(Self::Nested),
             SyntaxKind::ReservedEntry => ReservedEntry::cast(syntax).map(Self::Reserved),
             _ => None,
         }
@@ -249,6 +251,7 @@ impl AstNode for InterfaceMember {
             Self::Command(it) => it.syntax(),
             Self::Query(it) => it.syntax(),
             Self::Fixed(it) => it.syntax(),
+            Self::Nested(it) => it.syntax(),
             Self::Reserved(it) => it.syntax(),
         }
     }
@@ -399,6 +402,7 @@ pub fn is_doc_carrier(kind: SyntaxKind) -> bool {
             | SyntaxKind::CommandDef
             | SyntaxKind::QueryDef
             | SyntaxKind::FixedDef
+            | SyntaxKind::NestedMemberDef
             | SyntaxKind::Param
             | SyntaxKind::SystemDef
             | SyntaxKind::ComponentDef
@@ -423,6 +427,7 @@ impl HasName for EventDef {}
 impl HasName for CommandDef {}
 impl HasName for QueryDef {}
 impl HasName for FixedDef {}
+impl HasName for NestedMemberDef {}
 impl HasName for InterfaceMember {}
 
 impl HasName for SystemDef {}
@@ -453,6 +458,7 @@ impl HasDocComments for EventDef {}
 impl HasDocComments for CommandDef {}
 impl HasDocComments for QueryDef {}
 impl HasDocComments for FixedDef {}
+impl HasDocComments for NestedMemberDef {}
 impl HasDocComments for InterfaceMember {}
 impl HasDocComments for ServiceDef {}
 // The members (typl §14, ADR-0026): a struct field, a `reserved` entry, an
@@ -729,6 +735,31 @@ impl StreamType {
             .children_with_tokens()
             .filter_map(|element| element.into_token())
             .find(|token| matches!(token.kind(), SyntaxKind::StringKw | SyntaxKind::BytesKw))
+    }
+}
+
+impl NestedMemberDef {
+    /// The named type of the member — `Widget` in `slot0 : Widget` and in
+    /// `slots : [Widget; 5]`. `None` when the type is anything else, which
+    /// the checker refuses as RIDL-164.
+    pub fn target(&self) -> Option<PathType> {
+        match self.member_type()? {
+            FieldType::Path(path) => Some(path),
+            FieldType::Array(array) => match array.element()? {
+                FieldType::Path(path) => Some(path),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The count of the indexed form — the bound of `[Widget; 5]`. `None`
+    /// for the named form and for a type that is not an array.
+    pub fn count(&self) -> Option<Bound> {
+        match self.member_type()? {
+            FieldType::Array(array) => array.bound(),
+            _ => None,
+        }
     }
 }
 
@@ -1434,6 +1465,114 @@ service Logs {
     /// services carrying an inline body — each under the name it is known by
     /// outside the file. A service naming an interface after `:` contributes
     /// nothing: its target is already in the walk.
+    /// The members of the first interface of a parsed ridl source.
+    fn first_interface_members(text: &str) -> (Vec<crate::SyntaxError>, Vec<InterfaceMember>) {
+        let parsed = crate::parse(text, crate::Profile::Ridl);
+        let interface = parsed
+            .syntax()
+            .descendants()
+            .find_map(InterfaceDef::cast)
+            .expect("the source has an interface");
+        (parsed.errors().to_vec(), interface.members().collect())
+    }
+
+    #[test]
+    fn nested_member_forms_are_interface_members() {
+        let (errors, members) = first_interface_members(
+            "package p\ninterface S { a : W\n b : [W; 5]\n signal s : u8 }\n",
+        );
+        assert_eq!(errors, &[], "the nested forms parse");
+        assert!(matches!(&members[0], InterfaceMember::Nested(m)
+            if m.count().is_none() && m.target().is_some()));
+        assert!(matches!(&members[1], InterfaceMember::Nested(m)
+            if m.count().is_some() && m.target().is_some()));
+        assert!(matches!(&members[2], InterfaceMember::Signal(_)));
+    }
+
+    #[test]
+    fn a_nested_member_reads_its_name_target_and_count() {
+        let (_, members) =
+            first_interface_members("package p\ninterface S { slots : [Widget; 5] }\n");
+        let InterfaceMember::Nested(member) = &members[0] else {
+            panic!("expected a nested member");
+        };
+        assert_eq!(
+            member.name().map(|name| name.syntax().text().to_string()),
+            Some("slots".into())
+        );
+        assert_eq!(
+            member.target().map(|path| path.syntax().text().to_string()),
+            Some("Widget".into())
+        );
+        let count = member.count().and_then(|bound| bound.min());
+        assert_eq!(
+            count.map(|literal| literal.syntax().text().to_string()),
+            Some("5".into())
+        );
+    }
+
+    #[test]
+    fn a_nested_member_keeps_a_timing_and_an_attribute_block_for_the_checker() {
+        let (errors, members) = first_interface_members(
+            "package p\ninterface S { a : W @10ms\n b : W [deprecated]\n c : W [require x > 1]\n }\n",
+        );
+        assert_eq!(errors, &[], "the annotations parse");
+        let nested: Vec<_> = members
+            .iter()
+            .filter_map(|member| match member {
+                InterfaceMember::Nested(member) => Some(member),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(nested.len(), 3);
+        assert!(nested[0].timing().is_some());
+        assert!(nested[1].attr_block().is_some());
+        assert!(nested[2].attr_block().is_some());
+    }
+
+    #[test]
+    fn a_range_as_a_nested_member_count_is_a_syntax_error() {
+        let (errors, members) =
+            first_interface_members("package p\ninterface S { a : [W; 0..5]\n signal s : u8 }\n");
+        assert!(
+            errors.iter().any(|error| error.code == "FORM-101"),
+            "got: {errors:?}"
+        );
+        assert!(
+            members
+                .iter()
+                .any(|member| matches!(member, InterfaceMember::Signal(_)))
+        );
+    }
+
+    #[test]
+    fn unterminated_indexed_member_recovers_and_keeps_later_members() {
+        let (errors, members) =
+            first_interface_members("package p\ninterface S { b : [W;\n signal s : u8 }\n");
+        assert!(!errors.is_empty());
+        assert!(
+            members
+                .iter()
+                .any(|member| matches!(member, InterfaceMember::Signal(_)))
+        );
+    }
+
+    #[test]
+    fn a_doc_comment_attaches_to_a_nested_member() {
+        let parse = crate::parse(
+            "package p\ninterface S {\n  /// doc\n  a : W\n}\n",
+            crate::Profile::Ridl,
+        );
+        let docs: Vec<String> = parse
+            .syntax()
+            .descendants()
+            .filter(|node| node.kind() == SyntaxKind::NestedMemberDef)
+            .flat_map(|node| doc_comments_before(&node))
+            .map(|token| token.text().to_string())
+            .collect();
+        assert_eq!(docs, ["/// doc"]);
+    }
+
     #[test]
     fn shapes_walks_interfaces_and_inline_service_bodies() {
         use crate::{Profile, parse};

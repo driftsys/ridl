@@ -4111,6 +4111,9 @@ impl Checker<'_> {
                 seen.insert(name, range);
             }
             ordinal += 1;
+            if matches!(member, ast::InterfaceMember::Nested(_)) {
+                continue;
+            }
             interactions.push(self.lower_interaction(&member, ordinal));
         }
 
@@ -4169,6 +4172,11 @@ impl Checker<'_> {
             // agreement, so the lowering sets both from the one counter.
             ast::InterfaceMember::Reserved(entry) => {
                 v2::decl::Kind::ReservedSlot(lower_reserved(entry, ordinal))
+            }
+            // A nested member holds an ordinal slot and lowers to no
+            // interaction; the member loops skip it before this call.
+            ast::InterfaceMember::Nested(_) => {
+                unreachable!("the member loops do not lower a nested member")
             }
         };
         let doc_info = docs::scan(&member.doc_comments());
@@ -4828,6 +4836,9 @@ impl Checker<'_> {
                 seen.insert(name, range);
             }
             ordinal += 1;
+            if matches!(member, ast::InterfaceMember::Nested(_)) {
+                continue;
+            }
             interactions.push(self.lower_interaction(&member, ordinal));
         }
 

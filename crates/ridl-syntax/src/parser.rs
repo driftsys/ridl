@@ -335,6 +335,9 @@ struct Parser<'a> {
     /// the cursor — the groups, prefixes and chain wraps the node built next
     /// will sit under — which is what the height bound is measured against.
     depth: usize,
+    /// Whether the type being parsed is the type of a nested interface member,
+    /// whose array count is one integer literal and never a range.
+    count_only: bool,
     /// Whether the expression being parsed has already drawn FORM-102. A
     /// later part of the same expression that does not fit either goes flat
     /// without a second diagnostic.
@@ -360,6 +363,7 @@ impl<'a> Parser<'a> {
             offsets,
             pos: 0,
             depth: 0,
+            count_only: false,
             expr_refused: false,
             profile,
             builder: GreenNodeBuilder::new(),
@@ -1172,6 +1176,9 @@ impl<'a> Parser<'a> {
                 Some(SyntaxKind::CommandKw) => self.callable_interaction(SyntaxKind::CommandDef),
                 Some(SyntaxKind::QueryKw) => self.callable_interaction(SyntaxKind::QueryDef),
                 Some(SyntaxKind::FixedKw) => self.value_interaction(SyntaxKind::FixedDef),
+                // A line that starts with an identifier is a nested member
+                // (ridl reference §14.1).
+                Some(SyntaxKind::Ident) => self.nested_member(),
                 // A typl definition keyword inside the body: the body holds
                 // interactions and tombstones only (ridl §14.1). When the
                 // body's `}` still lies ahead, the declaration recovers into
@@ -1394,6 +1401,22 @@ impl<'a> Parser<'a> {
         self.expect(SyntaxKind::Colon);
         self.field_type();
         self.init_value_opt();
+        self.interaction_annotations();
+        self.builder.finish_node();
+    }
+
+    /// `NestedMemberDef = Name ':' FieldType Timing? AttrBlock?` — a nested
+    /// interface member (ridl reference §14.1). The parser reads any field
+    /// type and both annotations so that the checker can name the member in
+    /// RIDL-161, RIDL-164 and RIDL-165. A range as the count is a syntax
+    /// error, because the count is one integer literal.
+    fn nested_member(&mut self) {
+        self.start(SyntaxKind::NestedMemberDef);
+        self.name();
+        self.expect(SyntaxKind::Colon);
+        let outer = std::mem::replace(&mut self.count_only, true);
+        self.field_type();
+        self.count_only = outer;
         self.interaction_annotations();
         self.builder.finish_node();
     }
@@ -2498,6 +2521,12 @@ impl<'a> Parser<'a> {
         self.start(SyntaxKind::Bound);
         self.literal();
         if self.at(SyntaxKind::DotDot) {
+            if self.count_only {
+                self.error_at_current(
+                    "FORM-101",
+                    "a nested member count is one integer literal, not a range".to_string(),
+                );
+            }
             self.bump();
             self.literal();
         }

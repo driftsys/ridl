@@ -1,0 +1,6 @@
+package nested.unterminated
+
+interface Screen {
+  slots : [Widget;
+  signal active : u8
+}

@@ -1263,6 +1263,36 @@ impl FixedDef {
         support::token(&self.syntax, SyntaxKind::Colon)
     }
 }
+/// A `NestedMemberDef` node (`family.ungram` rule `NestedMemberDef`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct NestedMemberDef {
+    syntax: SyntaxNode,
+}
+impl AstNode for NestedMemberDef {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::NestedMemberDef).then_some(Self { syntax })
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+impl NestedMemberDef {
+    pub fn name(&self) -> Option<Name> {
+        support::child(&self.syntax)
+    }
+    pub fn member_type(&self) -> Option<FieldType> {
+        support::child(&self.syntax)
+    }
+    pub fn timing(&self) -> Option<Timing> {
+        support::child(&self.syntax)
+    }
+    pub fn attr_block(&self) -> Option<AttrBlock> {
+        support::child(&self.syntax)
+    }
+    pub fn colon_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::Colon)
+    }
+}
 /// A `Timing` node (`family.ungram` rule `Timing`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Timing {
