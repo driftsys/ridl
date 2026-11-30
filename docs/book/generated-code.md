@@ -49,21 +49,21 @@ the component's module: `instances::veh::cabin::panel::Panel` for the component
 `veh.cabin.Panel`. The marker type implements `ridl_rt::attach::Component`, and
 its `CATALOGS` constant is the attach table of the component. It also implements
 `ridl_rt::attach::Requires<I>` for each interface `I` that the component
-requires and `ridl_rt::attach::Provides<I>` for each interface that it provides,
-which is both for an interface with the role `Both`. The table has one entry per
-catalog that the component uses, and each entry holds the catalog reference, the
-bytes of the catalog descriptor, and one `InterfaceUse` for each interface of
-that catalog that the component provides or requires. A component provides the
-interfaces of the services it offers, and requires the interfaces named by its
-`requires` lines; the table holds no other interface. An `InterfaceUse` carries
-the number, the name and the members of the interface, and the `Role` of the
-component: `Provided`, `Required`, or `Both` when the component provides and
-requires the same interface. A runtime client reads the table to learn what to
-attach for the component. The bytes of a catalog descriptor are the bytes that
-`--emit catalog` writes for it, held once for the crate as a constant of the
-module that is hidden from the documentation, and the build lowers the catalogs
-for the table even when `catalog` is not among the emits. A component that
-provides and requires no interface has no marker type.
+requires and `ridl_rt::attach::Provides<I>` for each interface that it provides.
+The table has one entry per catalog that the component uses, and each entry
+holds the catalog reference, the bytes of the catalog descriptor, and one
+`InterfaceUse` for each interface of that catalog that the component provides or
+requires. A component provides the interfaces of the services it offers, and
+requires the interfaces named by its `requires` lines; the table holds no other
+interface. An `InterfaceUse` carries the number, the name and the members of the
+interface, and the `Role` of the component: `Provided` or `Required`. A
+component cannot require an interface that it provides (RSDL-308), so the
+generator refuses a system that holds one. A runtime client reads the table to
+learn what to attach for the component. The bytes of a catalog descriptor are
+the bytes that `--emit catalog` writes for it, held once for the crate as a
+constant of the module that is hidden from the documentation, and the build
+lowers the catalogs for the table even when `catalog` is not among the emits. A
+component that provides and requires no interface has no marker type.
 
 The cabin program imports the package module as `api`, the face of the interface
 `Cabin` as `cabin`, and the face's `prelude`:

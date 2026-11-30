@@ -2,9 +2,10 @@
 //! type for each component that has an interface set, with its attach table.
 //!
 //! The markers are items of the same `instances` module that
-//! [`generate_instances_module`](crate::generate_instances_module) writes, which
-//! holds the instance constants. `ridlc` calls [`generate_instances_module_with`] once with the lowered
-//! system and writes the result beside the crate root.
+//! [`generate_instances_module`](crate::generate_instances_module) writes,
+//! which holds the instance constants. `ridlc` calls
+//! [`generate_instances_module_with`] once with the lowered system and writes
+//! the result beside the crate root.
 
 use std::collections::BTreeMap;
 
@@ -99,8 +100,7 @@ fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unatt
 /// role on it. The bytes are one constant per catalog at the root of the
 /// module, named `__CATALOG_<NAME>`. The marker type also implements
 /// `::ridl_rt::attach::Requires<I>` for each interface `I` the component
-/// requires and `::ridl_rt::attach::Provides<I>` for each it provides, so an
-/// interface with the role `Both` gets both.
+/// requires and `::ridl_rt::attach::Provides<I>` for each it provides.
 ///
 /// A component with no interface gets no marker type. A component that uses
 /// an interface with no generated Rust type gets none either, and is returned
@@ -112,7 +112,9 @@ fn unattachable_in(system: &v2::System, paths: &mut TypedPaths<'_>) -> Vec<Unatt
 /// Refuses a catalog that has no entry in [`AttachInputs::catalogs`], two
 /// marker types with one path, a marker type that has the name of an instance
 /// constant, and two catalogs that map to one `__CATALOG_*` constant, and names
-/// both owners where there are two.
+/// both owners where there are two. Refuses a component that both provides and
+/// requires one interface, which a source cannot declare (RSDL-308) but a
+/// system built by hand can hold.
 pub fn generate_instances_module_with(
     system: &v2::System,
     attach: &AttachInputs<'_>,
@@ -194,6 +196,19 @@ fn marker_items(
     attach: &AttachInputs<'_>,
     catalogs: &mut BTreeMap<String, String>,
 ) -> Result<TokenStream, GenerateError> {
+    if let Some(used) = set
+        .interfaces
+        .iter()
+        .find(|used| used.provided && used.required)
+    {
+        return Err(GenerateError {
+            message: format!(
+                "the component `{}` both provides and requires the interface `{}`; a component \
+                 cannot require an interface it provides (RSDL-308)",
+                set.component, used.key.name
+            ),
+        });
+    }
     // The interfaces of each catalog, in the order of the first appearance of
     // the catalog.
     let mut by_catalog: Vec<(&str, Vec<&UsedInterface>)> = Vec::new();
@@ -252,10 +267,10 @@ fn marker_items(
         }
         let entries = group.iter().map(|used| {
             let path = paths.path_of(&used.key);
-            let role = match (used.provided, used.required) {
-                (true, true) => format_ident!("Both"),
-                (true, false) => format_ident!("Provided"),
-                (false, _) => format_ident!("Required"),
+            let role = if used.provided {
+                format_ident!("Provided")
+            } else {
+                format_ident!("Required")
             };
             quote! {
                 ::ridl_rt::attach::InterfaceUse::of::<#path>(::ridl_rt::attach::Role::#role)
@@ -536,26 +551,21 @@ mod tests {
     }
 
     #[test]
-    fn an_offered_and_required_interface_has_the_role_both() {
+    fn a_component_that_provides_and_requires_one_interface_is_refused() {
         let system = attach_system(vec![component(
             "veh.cabin",
             "Relay",
             &["veh.cabin.Control"],
             vec![requires("Cabin", false)],
         )]);
-        let source = attached(&system, &cabin_catalogs())
-            .unwrap()
-            .generated
-            .rust_source;
-        assert_eq!(source.matches("Role::Both").count(), 1, "{source}");
-        assert_eq!(source.matches("Role::Provided").count(), 1, "{source}");
-        assert_eq!(source.matches("Role::Required").count(), 0, "{source}");
+        let error = attached(&system, &cabin_catalogs()).unwrap_err();
         assert!(
-            flat(&source).contains(
-                "InterfaceUse::of::<crate::veh::cabin::Cabin>(::ridl_rt::attach::Role::Both)"
-            ),
-            "{source}"
+            error.message.contains("`veh.cabin.Relay`"),
+            "{}",
+            error.message
         );
+        assert!(error.message.contains("`Cabin`"), "{}", error.message);
+        assert!(error.message.contains("RSDL-308"), "{}", error.message);
     }
 
     #[test]
@@ -605,41 +615,6 @@ mod tests {
         );
         assert_eq!(flat.matches("attach::Provides<").count(), 2, "{source}");
         assert_eq!(flat.matches("attach::Requires<").count(), 0, "{source}");
-    }
-
-    #[test]
-    fn an_interface_with_the_role_both_gets_both_impls() {
-        let system = attach_system(vec![component(
-            "veh.cabin",
-            "Relay",
-            &["veh.cabin.Control"],
-            vec![requires("Cabin", false)],
-        )]);
-        let source = attached(&system, &cabin_catalogs())
-            .unwrap()
-            .generated
-            .rust_source;
-        let flat = flat(&source);
-        assert!(
-            flat.contains("impl::ridl_rt::attach::Requires<crate::veh::cabin::Cabin>forRelay{}"),
-            "{source}"
-        );
-        assert!(
-            flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Cabin>forRelay{}"),
-            "{source}"
-        );
-        // The marker gets no impl beyond its roles: it requires Cabin only,
-        // so it has no Requires impl for Horn, which it only provides.
-        assert!(
-            flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Horn>forRelay{}"),
-            "{source}"
-        );
-        assert_eq!(flat.matches("attach::Requires<").count(), 1, "{source}");
-        assert_eq!(flat.matches("attach::Provides<").count(), 2, "{source}");
-        assert!(
-            !flat.contains("attach::Requires<crate::veh::cabin::Horn>"),
-            "{source}"
-        );
     }
 
     /// An inline service has a descriptor named by the service's declared
