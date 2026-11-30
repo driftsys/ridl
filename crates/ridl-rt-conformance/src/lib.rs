@@ -139,6 +139,7 @@ pub mod calls;
 pub mod clock;
 pub mod coherent;
 pub mod events;
+pub mod raise_at;
 pub mod scannable;
 pub mod signal_wake;
 pub mod signals;
@@ -238,7 +239,7 @@ pub trait Factory {
 ///
 /// `suite!(F)` writes the tests of the ports every runtime presents. Naming
 /// an extension after a semicolon adds its tests: `scannable`, `coherent` and
-/// `signal_wake`, the three signal extensions, `wakeable`, `trace`, and
+/// `signal_wake`, the three signal extensions, `raise_at`, `wakeable`, `trace`, and
 /// `streams`, the two stream extensions, in any combination, as in
 /// `suite!(F; scannable, coherent, signal_wake, wakeable, trace, streams)`.
 /// `claim_forget` selects the claim-forget capability for a runtime that
@@ -252,6 +253,7 @@ pub trait Factory {
 /// Each requires what that extension's tests ask for: `scannable` and
 /// `coherent` that `F::Runtime` implements the extension named,
 /// `signal_wake` that `F::Runtime` implements `SignalWake`,
+/// `raise_at` that `F::Runtime` implements `EventRaiseAt`,
 /// `wakeable` that `F::Runtime` and the three role handles `F` makes
 /// implement `Wakeable`, and that `F` and those handles are `'static`,
 /// because one test runs on a thread of its own, and `streams` that
@@ -351,6 +353,17 @@ macro_rules! suite {
             signal_wake::a_cancelled_publish_waker_is_not_woken,
             signal_wake::one_commit_wakes_every_registered_waker,
             signal_wake::a_touch_and_an_invalidation_wake_a_publish_waker,
+        );
+    };
+    (@raise_at $factory:ty) => {
+        $crate::suite!(@tests $factory;
+            raise_at::raise_at_delivers_the_given_stamp,
+            raise_at::a_stamp_later_than_now_is_refused,
+            raise_at::a_stamp_earlier_than_the_previous_is_refused,
+            raise_at::an_equal_stamp_is_accepted,
+            raise_at::the_order_rule_is_per_event,
+            raise_at::a_refused_stamp_draws_no_sequence_number,
+            raise_at::raise_follows_the_same_rule,
         );
     };
     (@wakeable $factory:ty) => {
@@ -570,6 +583,7 @@ mod tests {
         Scannable,
         Coherent,
         SignalWake,
+        RaiseAt,
         Wakeable,
         Trace,
         Streams,
@@ -610,6 +624,7 @@ mod tests {
             ("coherent", include_str!("coherent.rs")),
             ("events", include_str!("events.rs")),
             ("identity", include_str!("identity.rs")),
+            ("raise_at", include_str!("raise_at.rs")),
             ("scannable", include_str!("scannable.rs")),
             ("signal_wake", include_str!("signal_wake.rs")),
             ("signals", include_str!("signals.rs")),
@@ -645,6 +660,7 @@ mod tests {
                         ("ScannableSignals", Arm::Scannable),
                         ("CoherentSignals", Arm::Coherent),
                         ("SignalWake", Arm::SignalWake),
+                        ("EventRaiseAt", Arm::RaiseAt),
                         ("Wakeable", Arm::Wakeable),
                     ]
                     .into_iter()
@@ -674,7 +690,7 @@ mod tests {
     }
 
     /// The text of each arm of `suite!` that lists tests.
-    fn macro_arms() -> [(Arm, &'static str); 10] {
+    fn macro_arms() -> [(Arm, &'static str); 11] {
         let lib = include_str!("lib.rs");
         let between = |from: &str, to: &str| {
             let start = lib.find(from).expect("the arm's opening") + from.len();
@@ -693,7 +709,11 @@ mod tests {
             ),
             (
                 Arm::SignalWake,
-                between("(@signal_wake $factory:ty) => {", "(@wakeable"),
+                between("(@signal_wake $factory:ty) => {", "(@raise_at"),
+            ),
+            (
+                Arm::RaiseAt,
+                between("(@raise_at $factory:ty) => {", "(@wakeable"),
             ),
             (
                 Arm::Wakeable,

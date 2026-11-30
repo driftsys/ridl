@@ -20,7 +20,7 @@ use std::vec::Vec;
 use futures_sink::Sink;
 use ridl_rt::contract::{Event, Interaction, Interface, Signal};
 use ridl_rt::payload::{EncodeError, Payload, Ref};
-use ridl_rt::port::{Encoded, EventSink as PortEventSink, RaiseError, SignalWriter, WriteError};
+use ridl_rt::port::{Clock, Encoded, EventRaiseAt, RaiseError, SignalWriter, WriteError};
 
 use crate::timed::Timed;
 
@@ -131,7 +131,7 @@ where
 impl<I, W, M> OccurrenceSink<I, W, M>
 where
     I: Interface,
-    W: PortEventSink,
+    W: EventRaiseAt + Clock,
     M: Event + Interaction<Iface = I>,
 {
     /// Raises the buffered occurrence. `Busy` leaves it in the buffer and
@@ -158,7 +158,7 @@ where
 impl<I, W, M> Sink<M::Payload> for OccurrenceSink<I, W, M>
 where
     I: Interface,
-    W: PortEventSink + Encoded,
+    W: EventRaiseAt + Clock + Encoded,
     M: Event + Interaction<Iface = I>,
     M::Payload: Payload<W::Encoding>,
 {

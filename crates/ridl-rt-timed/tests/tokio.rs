@@ -18,10 +18,10 @@ use ridl_rt::contract::{
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::payload::{EncodeError, Encoded, Payload, Ref, VerifyError};
 use ridl_rt::port::{
-    Attached, Encoded as PortEncoded, EventSink as PortEventSink, EventSource, RaiseError,
-    SignalReader, SignalWriter, WriteError,
+    Attached, Clock, Encoded as PortEncoded, EventRaiseAt, EventSink as PortEventSink, EventSource,
+    RaiseError, SignalReader, SignalWriter, WriteError,
 };
-use ridl_rt::sample::{Duration, Provenance};
+use ridl_rt::sample::{Duration, Provenance, Timestamp};
 use ridl_rt_timed::{SinkError, TimedExt, TimedPairExt, TimingOptions};
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -589,4 +589,44 @@ async fn a_final_refusal_discards_the_buffered_occurrence() {
     );
     assert_eq!(Pin::new(&mut sink).poll_ready(&mut cx), Poll::Ready(Ok(())));
     assert_eq!(raises.load(Ordering::SeqCst), 1, "raised once");
+}
+
+impl Clock for Busy {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
+    }
+}
+
+/// Sends as `raise`; the stamp is not checked.
+impl EventRaiseAt for Busy {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        PortEventSink::raise(self, iface, ord, bytes, trace)
+    }
+}
+
+impl Clock for Refuse {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
+    }
+}
+
+/// Sends as `raise`; the stamp is not checked.
+impl EventRaiseAt for Refuse {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        PortEventSink::raise(self, iface, ord, bytes, trace)
+    }
 }

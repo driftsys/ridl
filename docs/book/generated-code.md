@@ -571,10 +571,11 @@ A command or query call resolves to `Result<_, ClientError>`:
 
 When a call's `max` bound passes, a sent command resolves to
 `Transport::Undelivered` and a sent query to `Transport::Timeout`. The bound is
-measured on the port's clock, so it depends on the runtime. The clock of
-`ridl-loopback` moves only when the program calls `Loopback::advance`, so over
-it a bound passes only after the program advances the clock past it; until then,
-a call that is never served returns only at the blocking client's own timeout.
+measured on the port's clock, so it depends on the runtime. The manual clock
+that `Loopback::new` starts with moves only when the program calls
+`Loopback::advance`, so over it a bound passes only after the program advances
+the clock past it; until then, a call that is never served returns only at the
+blocking client's own timeout.
 
 A signal read returns `Result<Sample<T>, ReadError>`. `serve` resolves to
 `ProviderError::Serve` when the handler refuses the interface's members, which

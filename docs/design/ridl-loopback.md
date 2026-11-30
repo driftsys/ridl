@@ -1,7 +1,7 @@
 # `ridl-loopback` — the in-process reference runtime
 
 `ridl-loopback` is the first runtime in this workspace. It implements the
-fifteen port traits of `ridl-rt`'s `port` module over one in-memory store, so a
+sixteen port traits of `ridl-rt`'s `port` module over one in-memory store, so a
 generated interaction face can be built over a runtime rather than over a test
 double.
 [ADR-0020](../decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
@@ -132,7 +132,7 @@ handle adds to them.
 | `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `Wakeable` | `Send + Sync` |
 | `WriterHandle`  | `SignalWriter`, `Wakeable`                                                                              | `Send`        |
 | `SourceHandle`  | `EventSource`, `Wakeable`                                                                               | `Send`        |
-| `SinkHandle`    | `EventSink`, `Wakeable`                                                                                 | `Send`        |
+| `SinkHandle`    | `Clock`, `EventSink`, `EventRaiseAt`, `Wakeable`                                                        | `Send`        |
 | `CallerHandle`  | `Clock`, `Caller`, `StreamCaller`, `Wakeable`                                                           | `Send`        |
 | `HandlerHandle` | `Handler`, `StreamHandler`, `Wakeable`                                                                  | `Send`        |
 
@@ -142,7 +142,9 @@ generated async `Client` over an interface with a call is bound on `Caller`,
 ([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 6),
 and a role handle that cannot build one is not a handle for that role. The Rust
 backend emits that client; the roles were here first, so that it could be built
-over this handle. Both handles read the one clock in the store.
+over this handle. The sink handle carries `Clock` too, because the timed
+producer of `ridl-rt-timed` reads the time of a raise from the port it wraps, so
+that `sink()` can be wrapped. The three handles read the one clock in the store.
 
 The split follows the receiver, as ADR-0021 decision 12 derives it: every method
 on the reader handle takes `&self`, so several threads may read one store at
@@ -157,7 +159,7 @@ the assertion ADR-0021 decision 12 asks a runtime crate to carry.
 asserting them.
 
 **`Loopback` is the aggregate.** It holds one of each handle, implements all
-fifteen port traits by delegating to the one that has each, and is what
+sixteen port traits by delegating to the one that has each, and is what
 `Loopback::new(catalog)` returns. It exists because a generated `Client` is
 commonly bound over `SignalReader + EventSource + Caller` at once and no single
 role handle satisfies a multi-trait bound (ADR-0021 decision 12, second
@@ -438,17 +440,17 @@ error, which wakes its `Outcome` and `Stream` waiters
 `Drop` removes the handler's state from the store, its stored `Claim` waker with
 it, so no later send reaches a waker of a handler that is gone.
 
-**The limit, stated.** This runtime measures no bound: its clock moves only
-under `Loopback::advance`, and nothing here settles a call as `Undelivered` or
-`Timeout` when its `max` passes, so nothing wakes a task when a call's deadline
-passes. A call over this runtime is polled again when a key wakes it — its
-settlement, its `forget`, or a reclaimed slot while it waits for one — or when
-the executor polls it for its own reasons: a blocking client's park timeout, or
-a frame loop's cadence. Under a general executor with no timeout, a call whose
-provider never settles it waits for as long as that is true. That is this
-runtime's limit, not a defect of the face, whose future has no timer of its own
-(ADR-0023 decision 6, "The bound"); whether this runtime ever measures a bound
-is not decided.
+**The limit, stated.** This runtime measures no bound: with the manual clock,
+its clock moves only under `Loopback::advance`, and nothing here settles a call
+as `Undelivered` or `Timeout` when its `max` passes, so nothing wakes a task
+when a call's deadline passes. A call over this runtime is polled again when a
+key wakes it — its settlement, its `forget`, or a reclaimed slot while it waits
+for one — or when the executor polls it for its own reasons: a blocking client's
+park timeout, or a frame loop's cadence. Under a general executor with no
+timeout, a call whose provider never settles it waits for as long as that is
+true. That is this runtime's limit, not a defect of the face, whose future has
+no timer of its own (ADR-0023 decision 6, "The bound"); whether this runtime
+ever measures a bound is not decided.
 
 The contract cases are in the `ridl-rt-conformance` suite this runtime runs, in
 its `wakeable` module and in the two slot cases of its `calls` module;
@@ -731,14 +733,14 @@ store and one lock each is a few lines.
 
 None turned out to be large, so none is deferred.
 
-## The clock is hand-driven
+## The clock has a source
 
-**`Clock::now` reads a counter that only `Loopback::advance(Duration)` moves.**
-It never reads wall-clock time, so a round trip over this runtime produces the
-same timestamps on every run and on every machine, and a test can place a
-publication at an exact time. Two runtimes constructed at different real times
-start at the same logical time, which
-`two_runtimes_start_at_the_same_logical_time` in
+**`Clock::now` reads the runtime's clock source, which `Loopback::new` sets to a
+counter that only `Loopback::advance(Duration)` moves.** That manual clock never
+reads wall-clock time, so a round trip over this runtime produces the same
+timestamps on every run and on every machine, and a test can place a publication
+at an exact time. Two runtimes constructed at different real times start at the
+same logical time, which `two_runtimes_start_at_the_same_logical_time` in
 `crates/ridl-loopback/tests/ports.rs` pins.
 
 `advance` panics on a negative duration and saturates rather than overflowing: a
@@ -747,10 +749,28 @@ the panic a debug build gives on overflow would be a panic inside a port call. A
 panic is the failure mode because `advance` is the aggregate's own method and
 not a port method, so no port contract has a way to report it.
 
-A wall-clock variant is rejected for this story rather than forever: it would
-make every envelope timestamp in every test a value the test cannot state, and
-nothing needs real time until something measures a real bound. A runtime that
-does needs a second clock source, which is a later option and not this story.
+`Loopback::with_clock(catalog, ClockSource)` and
+`Node::from_descriptor_with_clock` choose another source:
+
+- `ClockSource::Manual` is the default above.
+- `ClockSource::System` reads the system clock, which reports UTC, and adds
+  `TAI_MINUS_UTC` (37 seconds, the offset of TAI from UTC in force since
+  2017-01-01) to read TAI. The constant must be updated if a leap second is
+  added. Time passes by itself, so a freshness bound or a lifetime expires in
+  real time.
+- `ClockSource::Supplied` holds any `ridl_rt::port::Clock`, for example one read
+  from a gPTP hardware clock.
+
+The store keeps the last time it returned and returns the larger of that and the
+source's reading, so a source that steps back, as a corrected system clock can,
+does not stamp an envelope before one already stamped. On a source other than
+the manual clock, `advance` panics with a message that names the source. A test
+that needs a time it can state uses the manual clock; a program that needs time
+to pass uses another source. The stamp of `raise` and the time of a read are
+both this clock's `now`.
+
+The loopback implements `EventRaiseAt`, and refuses a stamp by the rule that
+[the `ridl-rt` design record](ridl-rt.md#the-ports) states.
 
 ## Sequence numbers are per sender handle
 
@@ -1026,15 +1046,15 @@ to a node"; this section states how the crate carries them.
 ## It runs the port contract suite
 
 `crates/ridl-loopback/tests/conformance.rs` runs every test of
-`ridl-rt-conformance` over this runtime with the seven base extension flags:
-`scannable`, `coherent`, `signal_wake`, `wakeable`, `trace`, `streams` and
-`claim_forget`. The two additional flags, `identity` and `identity_debug`, run
-with `node` and `debug`, respectively. The factory it writes for the suite is
-the aggregate, the `SourceHandle`, `CallerHandle` and `HandlerHandle` that
-`Loopback::source`, `Loopback::caller` and `Loopback::handler` hand out,
-`Loopback::SLOTS` as the size of the call table the suite fills, and
-`Loopback::advance` and `Loopback::fail_next_settle` as the suite's clock hook
-and fault hook.
+`ridl-rt-conformance` over this runtime with the eight base extension flags:
+`scannable`, `coherent`, `signal_wake`, `raise_at`, `wakeable`, `trace`,
+`streams` and `claim_forget`. The two additional flags, `identity` and
+`identity_debug`, run with `node` and `debug`, respectively. The factory it
+writes for the suite is the aggregate, the `SourceHandle`, `CallerHandle` and
+`HandlerHandle` that `Loopback::source`, `Loopback::caller` and
+`Loopback::handler` hand out, `Loopback::SLOTS` as the size of the call table
+the suite fills, and `Loopback::advance` and `Loopback::fail_next_settle` as the
+suite's clock hook and fault hook.
 
 The suite states only what the port contract states. Its handlers call `serve`
 before they take a claim, so the deviation from `Handler::serve` recorded under

@@ -352,11 +352,12 @@ every crate the workspace holds — see `AGENTS.md` for that.
 - **`crates/ridl-loopback`** — the in-process reference runtime, and the one
   runtime implementing `ridl-rt`'s ports in this workspace (ADR-0020 decision
   6). It carries values between a provider and a consumer in one program, over
-  one store behind one lock, with a clock a test advances by hand; it has no
-  frame, no socket and no wire format. Without `node`, `ridl-rt` is its only
-  dependency; `node` adds `ridl-descriptor` for deployment grants. It is typed
-  by the encoding its ports carry: `Loopback<E>` and all six role handles
-  implement `ridl-rt`'s `Encoded`, with FlatBuffers by default, and
+  one store behind one lock, with a manual clock a test advances by hand by
+  default, or the system clock or a supplied clock instead; it has no frame, no
+  socket and no wire format. Without `node`, `ridl-rt` is its only dependency;
+  `node` adds `ridl-descriptor` for deployment grants. It is typed by the
+  encoding its ports carry: `Loopback<E>` and all six role handles implement
+  `ridl-rt`'s `Encoded`, with FlatBuffers by default, and
   `Loopback::<E>::with_encoding(catalog)` names another. The Rust backend's
   round-trip tests build their generated face over it, and it runs the suite of
   `ridl-rt-conformance`. See [the design record](../design/ridl-loopback.md).
@@ -368,29 +369,31 @@ every crate the workspace holds — see `AGENTS.md` for that.
   handler on it, states the size of its call table, and supplies a hand-driven
   clock and a settlement fault injected once. A runtime runs the whole suite
   from its own tests with the crate's `suite!` macro, naming the extensions it
-  implements — the three signal extensions and `Wakeable` — and `trace` when it
-  carries the trace context. The `identity` flag checks descriptor-based grants;
-  `identity_debug` adds twins and listeners and requires the crate's `debug`
-  feature. `ridl-loopback` runs these groups with `node` and `debug`,
-  respectively.
+  implements — the three signal extensions, `EventRaiseAt` and `Wakeable` — and
+  `trace` when it carries the trace context. The `identity` flag checks
+  descriptor-based grants; `identity_debug` adds twins and listeners and
+  requires the crate's `debug` feature. `ridl-loopback` runs these groups with
+  `node` and `debug`, respectively.
 
 - **`crates/ridl-rt-timed`** — the timing of signals and events on both sides of
   a port, a layer above `ridl-rt`'s port traits (ADR-0020 decision 6). Its
   provider side is described here; its consumer side (`ConsumeExt::consume`,
   `TimedConsumer`, `Update`) yields the samples and occurrences of an interface
   and reports `Stale` and `Fresh` against the staleness bound of each signal.
-  `TimedExt::timed` wraps a port that is `Attached` and `Encoded` and returns a
-  `Timed` wrapper, which implements the same traits, and a `Timer`. The wrapper
-  derives one timing plan per member from the member descriptors of the
-  interface, holds a signal value, or queues an event that arrives inside its
-  `min` window (or refuses it with `Busy` at `max_queue` or past `max` less the
-  margin), and the timer sends the held value when the window ends and the
-  queued events one `min` apart, the first when the window ends. The timer runs
-  on a thread (`spawn_thread`, `std`) or as a tokio task (`spawn`, `Timer::run`,
-  feature `tokio`), and `signal_sink` and `event_sink` adapt one member to a
-  `futures_sink::Sink` under that feature. The core compiles with `no_std` and
-  `alloc`; the wrapper and the timer need `std`. See the crate documentation for
-  the split-commit and event-stamp limits.
+  `TimedExt::timed` wraps a port that is `Attached` and `Encoded`, and for
+  events `EventRaiseAt` and `Clock`, and returns a `Timed` wrapper, which
+  implements the same traits, and a `Timer`. The wrapper derives one timing plan
+  per member from the member descriptors of the interface, holds a signal value,
+  or queues an event that arrives inside its `min` window (or refuses it with
+  `Busy` at `max_queue` or past `max` less the margin), and the timer sends the
+  held value when the window ends and the queued events one `min` apart, the
+  first when the window ends. The timer runs on a thread (`spawn_thread`, `std`)
+  or as a tokio task (`spawn`, `Timer::run`, feature `tokio`), and `signal_sink`
+  and `event_sink` adapt one member to a `futures_sink::Sink` under that
+  feature. The core compiles with `no_std` and `alloc`; the wrapper and the
+  timer need `std`. A queued event is sent with `EventRaiseAt::raise_at` and the
+  time of its raise, read from the inner port's `Clock`. See the crate
+  documentation for the split-commit limit.
 
 - **`crates/ridl-transport-ws`** — the WebSocket binding of the frame. A
   `no_std` codec for the frame (`frame`) and, under the default `server`

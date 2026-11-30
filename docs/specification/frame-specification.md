@@ -986,7 +986,8 @@ deployment descriptor records them from the embedded catalogs), and every other
 sample `Unbounded`. It reports every claim `remaining: None`, discards no
 occurrence, and enforces no rate floor
 ([its design record](../design/ridl-loopback.md), "What it cannot report"); its
-stamps come from a clock a test advances by hand. The provided session of
+stamps come from its clock, which a test advances by hand unless the runtime was
+made with the system clock or a supplied clock. The provided session of
 `ridl-transport-ws` computes the freshness of every signal sample whose member
 has a staleness bound in its member table, and discards an event occurrence
 older than its member's `max`

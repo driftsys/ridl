@@ -252,6 +252,14 @@ items and changes none. The generated crate gains the impls of `Provides` and
 `blocking::Client`. [The `ridl-rt` design record](../design/ridl-rt.md) holds
 the surface.
 
+**Amendment (2026-11-30) — decision 11** adds the port trait `EventRaiseAt`, a
+subtrait of `EventSink` whose `raise_at` takes the raise time of an occurrence,
+and the variant `RaiseError::InvalidStamp` that it returns for a stamp later
+than the runtime's clock or earlier than the previous stamp of the same event.
+`ridl-rt-timed` sends a queued occurrence with it, so the stamp is the raise
+time (driftsys/ridl#1500). The design record is
+[the `ridl-rt` design record](../design/ridl-rt.md).
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime

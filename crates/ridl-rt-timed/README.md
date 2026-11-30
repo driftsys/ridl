@@ -33,7 +33,8 @@ types. `tokio` is off by default; it adds the tokio timer and the
 `futures_sink::Sink` adapters `signal_sink` and `event_sink` and the `Stream`
 implementation of the consumer.
 
-The crate documentation states the limits that a producer has to know: a commit
-can be split between signals, a timer that never runs loses a last write with no
-error, and the envelope of a queued event is stamped when it is sent, which also
-limits what a consumer can conclude from that stamp.
+The wrapper needs an inner port that implements `EventRaiseAt` and `Clock` for
+its events: a queued event is sent with `raise_at` and the time it was raised,
+read from the inner port's clock. The crate documentation states the limits that
+a producer has to know: a commit can be split between signals, and a timer that
+never runs loses a last write with no error.

@@ -1,6 +1,6 @@
 //! `ridl-loopback` — the in-process reference runtime.
 //!
-//! This crate implements the fifteen port traits of
+//! This crate implements the sixteen port traits of
 //! [`ridl_rt::port`](https://docs.rs/ridl-rt) over one in-memory store. It is
 //! the first runtime in this workspace (ADR-0020 decision 6, which names the
 //! crate and keeps descriptor access behind `node`), and it is what the
@@ -35,7 +35,7 @@
 //! extensions, [`StreamCaller`] and [`StreamHandler`], are on the caller and
 //! the handler handle, and the signal extension [`SignalWake`] is on the reader
 //! handle.
-//! [`Loopback`] is the aggregate: it implements all fifteen port traits by
+//! [`Loopback`] is the aggregate: it implements all sixteen port traits by
 //! delegating to the six role handles it holds, and it is what a generated
 //! `Client`, `Publisher` or `dispatch` is normally built over, and it states
 //! the encoding the face encodes with. Every handle carries that encoding as
@@ -159,14 +159,15 @@ use ridl_rt::encoding::{Encoding, FlatBuffers};
 use ridl_rt::error::CallError;
 use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimForget, ClaimId, Clock, CoherentSignals, Correlation,
-    Encoded, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError, RaiseError,
-    RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError, SettleError,
-    SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable,
-    Watermark, WriteError,
+    Encoded, EventRaiseAt, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError,
+    RaiseError, RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError,
+    SettleError, SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler,
+    SubscribeError, Wakeable, Watermark, WriteError,
 };
 use ridl_rt::sample::{Duration, Timestamp};
 use ridl_rt::trace::TraceContext;
 
+mod clock;
 mod handle;
 mod store;
 
@@ -175,6 +176,7 @@ mod node;
 #[cfg(feature = "node")]
 pub use node::{AttachError, Attachment, Node, NodeError, NodeSource};
 
+pub use clock::{ClockSource, TAI_MINUS_UTC};
 pub use handle::{
     CallerHandle, HandlerHandle, ReaderHandle, SinkHandle, SourceHandle, WriterHandle,
 };
@@ -192,7 +194,7 @@ pub struct Handles<E: Encoding = FlatBuffers> {
     pub writer: WriterHandle<E>,
     /// `EventSource`.
     pub source: SourceHandle<E>,
-    /// `EventSink`.
+    /// `Clock`, `EventSink` and `EventRaiseAt`.
     pub sink: SinkHandle<E>,
     /// `Caller`.
     pub caller: CallerHandle<E>,
@@ -200,7 +202,7 @@ pub struct Handles<E: Encoding = FlatBuffers> {
     pub handler: HandlerHandle<E>,
 }
 
-/// The aggregate handle: one value implementing all fifteen port traits by
+/// The aggregate handle: one value implementing all sixteen port traits by
 /// delegating to the six role handles it holds.
 ///
 /// A face is built over one value implementing at least the port traits its
@@ -287,18 +289,41 @@ impl Loopback<FlatBuffers> {
     pub fn new(catalog: CatalogRef) -> Self {
         Loopback::<FlatBuffers>::with_encoding(catalog)
     }
+
+    /// A runtime attached to `catalog`, with an empty store, that reads its
+    /// time from `clock`, whose ports carry FlatBuffers.
+    ///
+    /// [`Loopback::new`] is this with [`ClockSource::Manual`]. The runtime
+    /// never returns a time earlier than the last one it returned, whatever
+    /// the source does. A supplied clock is called while the runtime holds
+    /// its lock, so it must not call back into the runtime.
+    ///
+    /// # Panics
+    ///
+    /// [`advance`](Loopback::advance) panics on a runtime whose source is not
+    /// the manual clock.
+    #[must_use]
+    pub fn with_clock(catalog: CatalogRef, clock: ClockSource) -> Self {
+        Loopback::over(Arc::new(Mutex::new(Store::new(clock))), catalog)
+    }
 }
 
 impl<E: Encoding> Loopback<E> {
     /// A runtime attached to `catalog`, with an empty store and its clock at
     /// [`Timestamp`] 0, whose ports carry `E`.
     ///
+    /// The runtime reads [`ClockSource::Manual`]: only
+    /// [`Loopback::with_clock`], for FlatBuffers, takes another source.
+    ///
     /// `Loopback::<Proto3>::with_encoding(catalog)` is a runtime whose ports
     /// carry proto3, which a face over them reads through [`Encoded`]. The
     /// catalog is carried, not checked: see the crate documentation.
     #[must_use]
     pub fn with_encoding(catalog: CatalogRef) -> Self {
-        Loopback::over(Arc::new(Mutex::new(Store::new())), catalog)
+        Loopback::over(
+            Arc::new(Mutex::new(Store::new(ClockSource::Manual))),
+            catalog,
+        )
     }
 
     /// An aggregate of six new role handles on `shared`: what
@@ -395,15 +420,18 @@ impl<E: Encoding> Loopback<E> {
 
     /// Advances the clock by `by`.
     ///
-    /// The clock is a counter this method moves and nothing else moves. It
-    /// never reads wall-clock time, so a round trip over this runtime produces
-    /// the same timestamps on every run and on every machine. It saturates
-    /// rather than overflowing.
+    /// On the manual clock, which [`Loopback::new`] starts, the clock is a
+    /// counter this method moves and nothing else moves. It never reads
+    /// wall-clock time, so a round trip over this runtime produces the same
+    /// timestamps on every run and on every machine. It saturates rather than
+    /// overflowing.
     ///
     /// # Panics
     ///
-    /// When `by` is negative. A clock that ran backwards would stamp an
-    /// envelope before one already stamped.
+    /// When `by` is negative: a clock that ran backwards would stamp an
+    /// envelope before one already stamped. Also when the runtime was built
+    /// with [`Loopback::with_clock`] and a source other than
+    /// [`ClockSource::Manual`]: the message names the source.
     pub fn advance(&mut self, by: Duration) {
         lock(&self.shared).advance(by);
     }
@@ -488,7 +516,7 @@ impl<E: Encoding> Loopback<E> {
 }
 
 // ---------------------------------------------------------------------------
-// The aggregate's fifteen port implementations, each one a delegation.
+// The aggregate's sixteen port implementations, each one a delegation.
 // ---------------------------------------------------------------------------
 
 impl<E: Encoding> Attached for Loopback<E> {
@@ -607,6 +635,19 @@ impl<E: Encoding> EventSink for Loopback<E> {
         trace: Option<TraceContext>,
     ) -> Result<(), RaiseError> {
         self.handles.sink.raise(iface, ord, bytes, trace)
+    }
+}
+
+impl<E: Encoding> EventRaiseAt for Loopback<E> {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+        stamp: Timestamp,
+    ) -> Result<(), RaiseError> {
+        self.handles.sink.raise_at(iface, ord, bytes, trace, stamp)
     }
 }
 

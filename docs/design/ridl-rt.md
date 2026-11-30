@@ -34,7 +34,7 @@ adds:
 | `payload`     | `Payload<E>`, `check`, `Ref`, `View<'a>`, `Encoded`, `EncodeError`, `VerifyError`, `Malformed`, `Violation`, `Rule`, `TranscodeError`, `transcode`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `sample`      | `Timestamp`, `Duration`, `Envelope`, `Provenance`, `Cause`, `Detection`, `Freshness`, `Sample`, `Occurrence`, `EventSeqTracker`, `Continuity`, `TrackerFull`                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule                                                                                                                                                                                                                                                           |
-| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                                                                                                                                                                                                                                                                                    |
+| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `EventRaiseAt`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                                                                                                                                                                                                                                                                    |
 | `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`, `Face`, `ProviderFace`, `ConsumerFace`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                                                                                                                                                                                                                                            |
@@ -731,8 +731,10 @@ the packaged crate.
 ## The ports
 
 Every port method returns without waiting, names no payload type, and takes no
-`now` — a runtime reads its own `Clock`. A method that names one interaction
-takes an `InterfaceNo` and an `Ordinal`, plus bytes where it carries a payload.
+`now` — a runtime reads its own `Clock`. The stamp of `EventRaiseAt::raise_at`
+is the time an occurrence was raised, which the caller gives, not `now`. A
+method that names one interaction takes an `InterfaceNo` and an `Ordinal`, plus
+bytes where it carries a payload.
 
 ```rust
 pub trait Clock { fn now(&self) -> Timestamp; }   // one per runtime; not Attached
@@ -767,6 +769,12 @@ pub struct RawOccurrence {
 pub trait EventSink: Attached {
     fn raise(&mut self, iface: InterfaceNo, ord: Ordinal, bytes: &[u8],
              trace: Option<TraceContext>) -> Result<(), RaiseError>;
+}
+
+// Optional: a runtime that lets a producer give the raise time.
+pub trait EventRaiseAt: EventSink {
+    fn raise_at(&mut self, iface: InterfaceNo, ord: Ordinal, bytes: &[u8],
+                trace: Option<TraceContext>, stamp: Timestamp) -> Result<(), RaiseError>;
 }
 
 pub trait Caller: Attached {
@@ -989,7 +997,19 @@ Semantics each implementation presents:
   names no member and `WriteError::NotOwner` when it names a member this
   provider does not own.
 - **`EventSource::next`** returns occurrences in order; a gap in `seq` is a
-  loss. An occurrence older than its time to live is discarded inside `next`.
+  loss. The time-to-live rule of ridl §5.2, that a consumer discards an
+  occurrence older than `max`, is not applied inside `next`: the loopback
+  runtime and the timed consumer of `ridl-rt-timed` do not discard by lifetime,
+  and the provided session of the WebSocket server does.
+- **`EventRaiseAt::raise_at`** is `EventSink::raise` with the stamp given by the
+  caller, so that a producer that sends an occurrence after it was raised, as
+  the timed producer of `ridl-rt-timed` does, gives the time of the raise and
+  not the time of the send. `raise` is `raise_at` with `Clock::now` as the
+  stamp. The runtime refuses the call with `RaiseError::InvalidStamp`, and
+  raises nothing, when `stamp` is later than `now` or earlier than the stamp of
+  the previous occurrence on the same event channel. A remote provider's
+  occurrence over the WebSocket server is still stamped when the frame arrives
+  (driftsys/ridl#1504).
 - **The trace context** (ADR-0021 decision 21). `command`, `query` and `raise`
   take a last argument, `trace: Option<TraceContext>`, and `Claim` and
   `RawOccurrence` carry the field of the same name after `envelope`.
@@ -1052,9 +1072,10 @@ Semantics each implementation presents:
   unread — resizes and reads the same item again. `next_claim` never returns
   `Short` (amended 2026-09-28, driftsys/ridl#569).
 
-`ScannableSignals`, `CoherentSignals`, `SignalWake` and `Wakeable` are
-extensions: they describe mechanisms some runtimes have, not interaction
-semantics every runtime must present, so a runtime may omit any of them.
+`ScannableSignals`, `CoherentSignals`, `SignalWake`, `EventRaiseAt` and
+`Wakeable` are extensions: they describe mechanisms some runtimes have, not
+interaction semantics every runtime must present, so a runtime may omit any of
+them.
 
 **`Wakeable` is the extension a face that waits is built on**
 ([ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) decision 13).
@@ -1299,7 +1320,7 @@ pub enum CallError { Contract(Contract), Transport(Transport) }
 // port::
 #[non_exhaustive] pub enum ReadError      { Short { needed: usize }, ShortClaim { claim: ClaimId, needed: usize, trace: Option<TraceContext> }, TooFewSamples { needed: usize }, Contract(Contract), Detached }
 #[non_exhaustive] pub enum WriteError     { TooLarge { cap: usize }, NotOwner, Contract(Contract), Detached }
-#[non_exhaustive] pub enum RaiseError     { Busy, TooLarge { cap: usize }, NotOwner, Contract(Contract), Detached }
+#[non_exhaustive] pub enum RaiseError     { Busy, TooLarge { cap: usize }, NotOwner, Contract(Contract), InvalidStamp, Detached }
 #[non_exhaustive] pub enum SendError      { Busy, TooLarge { cap: usize }, Contract(Contract), Detached }
 #[non_exhaustive] pub enum SubscribeError { Contract(Contract), Detached }
 #[non_exhaustive] pub enum ServeError     { Contract(Contract), NotOwner, Detached }

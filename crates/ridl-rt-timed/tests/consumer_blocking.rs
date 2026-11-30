@@ -37,6 +37,8 @@ const A: Ordinal = Ordinal(1);
 const E: Ordinal = Ordinal(2);
 /// `signal b`, with no bound.
 const B: Ordinal = Ordinal(3);
+/// `event f @[..1ms]`: a lifetime of 1 ms.
+const F: Ordinal = Ordinal(4);
 
 struct Disp;
 
@@ -73,6 +75,18 @@ impl Interface for Disp {
             kind: Kind::Signal,
             name: "b",
             timing: None,
+            payloads: &[],
+            streams: &[],
+        },
+        Member {
+            ordinal: F,
+            kind: Kind::Event,
+            name: "f",
+            timing: Some(Timing {
+                mode: TimingMode::Range,
+                min: None,
+                max: Some(Duration(1_000)),
+            }),
             payloads: &[],
             streams: &[],
         },
@@ -152,6 +166,27 @@ fn event_occurrence_is_yielded() {
             assert_eq!(bytes, vec![9, 9]);
         }
         other => panic!("expected an occurrence, got {other:?}"),
+    }
+}
+
+/// Neither the consumer nor the loopback, which knows the member's timing,
+/// discards an occurrence by its lifetime: one whose stamp plus `max` has
+/// passed is still yielded.
+#[test]
+fn an_occurrence_past_its_lifetime_is_yielded() {
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    lb.register::<Disp>();
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    producer.raise(NO, F, &[3], None).unwrap();
+    lb.advance(Duration(10_000));
+    match consumer.try_next() {
+        Some(Update::Occurrence { occurrence, bytes }) => {
+            assert_eq!(occurrence.ord, F);
+            assert_eq!(occurrence.envelope.stamp, Timestamp(0));
+            assert_eq!(bytes, vec![3]);
+        }
+        other => panic!("expected the old occurrence, got {other:?}"),
     }
 }
 

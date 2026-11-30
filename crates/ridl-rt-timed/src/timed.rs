@@ -7,7 +7,9 @@ use std::vec::Vec;
 
 use ridl_rt::contract::{CatalogRef, Interface, InterfaceNo, Kind, Ordinal};
 use ridl_rt::error::Contract;
-use ridl_rt::port::{Attached, Encoded, EventSink, RaiseError, SignalWriter, WriteError};
+use ridl_rt::port::{
+    Attached, Clock, Encoded, EventRaiseAt, EventSink, RaiseError, SignalWriter, WriteError,
+};
 use ridl_rt::trace::TraceContext;
 
 use crate::engine::{Admit, Core, DeferredError, DrainReport, Staged, Write};
@@ -266,7 +268,10 @@ impl<I: Interface, W: SignalWriter> Timed<I, W> {
     }
 }
 
-impl<I: Interface, W: EventSink> EventSink for Timed<I, W> {
+/// An occurrence is sent with [`EventRaiseAt::raise_at`] and the time that
+/// the inner port's [`Clock`] reads when the program raises it, so an
+/// occurrence that the throttle holds keeps the time of its raise.
+impl<I: Interface, W: EventRaiseAt + Clock> EventSink for Timed<I, W> {
     fn raise(
         &mut self,
         iface: InterfaceNo,
@@ -278,7 +283,7 @@ impl<I: Interface, W: EventSink> EventSink for Timed<I, W> {
     }
 }
 
-impl<I: Interface, W: EventSink> Timed<I, W> {
+impl<I: Interface, W: EventRaiseAt + Clock> Timed<I, W> {
     /// `raise`, and when `waiter` is set and the result is `Busy`, the waker
     /// is registered under the same lock that decided `Busy`, so a place that
     /// frees afterwards wakes it. Nothing frees a place when the refusal is
@@ -306,8 +311,11 @@ impl<I: Interface, W: EventSink> Timed<I, W> {
         }
         let mut state = lock(&self.shared.state);
         let now = self.shared.now();
+        // The port time of the raise, read once: every send of this
+        // occurrence carries it. The throttle and the TTL use `now`.
+        let stamp = state.port.now();
         state.event.get_or_insert_with(EventOps::new);
-        let admitted = match state.core.on_raise(ord, bytes, trace, now) {
+        let admitted = match state.core.on_raise(ord, bytes, trace, stamp, now) {
             Ok(admitted) => admitted,
             Err(err) => {
                 let mut wake_timer = false;
@@ -331,7 +339,7 @@ impl<I: Interface, W: EventSink> Timed<I, W> {
         let result = match admitted {
             Admit::Queued => Ok(()),
             Admit::SendNow => {
-                let sent = state.port.raise(iface, ord, bytes, trace);
+                let sent = state.port.raise_at(iface, ord, bytes, trace, stamp);
                 if let Err(err) = sent {
                     state.core.on_raise_refused(ord);
                     self.shared.note_refusal(ord, &DeferredError::Raise(err));

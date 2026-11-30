@@ -387,7 +387,11 @@ other entry below is Accepted.
   `attach::Component`, which a component's start-up code calls to ask a
   `PortSource` for ports, and the traits `Provides`, `Requires`, `Face`,
   `ProviderFace` and `ConsumerFace`; the caller still chooses the source, and
-  `ridl-rt` holds no attach, session or retry abstraction.
+  `ridl-rt` holds no attach, session or retry abstraction. Its other 2026-11-30
+  amendment, on decision 11, adds the port trait `EventRaiseAt`, whose
+  `raise_at` takes the raise time of an occurrence, and the variant
+  `RaiseError::InvalidStamp` it returns for a stamp later than the runtime's
+  clock or earlier than the previous stamp of the same event.
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact

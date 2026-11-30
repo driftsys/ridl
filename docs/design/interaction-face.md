@@ -386,12 +386,12 @@ amended).
 `Next<'a> = NextEvent<'a, P>`), with `P: EventSource + Wakeable` and
 `Output = Result<Event, ReadError>`, registers `Interest::Event`, reads the
 queue once, and returns; it has no deadline — an event has no response bound,
-and its `max` is the time to live the runtime applies inside `EventSource::next`
-— and no `Drop`, and it can be polled again for the next occurrence. The
-interface number is checked before the ordinal, for the reason `serve` checks
-it: a port is attached to a whole catalog, ordinals restart at 1 in each
-interface, and an occurrence of a sibling interface at the same ordinal would
-otherwise be decoded as this interface's payload; such an occurrence is
+and its `max` is a time to live that no runtime applies inside
+`EventSource::next` — and no `Drop`, and it can be polled again for the next
+occurrence. The interface number is checked before the ordinal, for the reason
+`serve` checks it: a port is attached to a whole catalog, ordinals restart at 1
+in each interface, and an occurrence of a sibling interface at the same ordinal
+would otherwise be decoded as this interface's payload; such an occurrence is
 `Contract::UnknownInteraction`.
 
 **The futures are named, `Unpin`, and store nothing they cannot forget.** A
@@ -911,9 +911,9 @@ make the two clients' signatures differ in more than the future, and an absolute
 wants one call bounded differently sets the timeout before it. `None` by default
 because, on a runtime that measures the bound and wakes at it, a member with a
 `max` is bounded by the future, and a member with no `max` waits. Over
-`ridl-loopback`, whose clock moves only under `advance`, a blocking call whose
-provider never serves returns only at a timeout the caller set, so a test over
-the loopback sets one (F-11).
+`ridl-loopback` with the manual clock `Loopback::new` starts with, which moves
+only under `advance`, a blocking call whose provider never serves returns only
+at a timeout the caller set, so a test over the loopback sets one (F-11).
 
 **The feature.** The manifest `ridl build` emits declares
 `std = ["ridl-rt/std"]`, on by default, and the `blocking` module is under the
@@ -1020,10 +1020,11 @@ loopback's reader, source and caller handles — with a log of every `Caller` an
 provider side, and fill the call table while a future is alive. Earlier the
 ports were instead a disposable double at `tests/support/loopback.rs`; it was
 deleted and its tests moved into `crates/ridl-loopback/tests/ports.rs`. The
-runtime is in-process, with a clock the test advances by hand and no I/O, by
-design and not as a placeholder; its limit is that it measures no bound of its
-own, so a call over it whose provider never serves is bounded by the future's
-deadline or the blocking client's timeout and by nothing else.
+runtime is in-process, with no I/O and, in these tests, the manual clock the
+test advances by hand, by design and not as a placeholder; its limit is that it
+measures no bound of its own, so a call over it whose provider never serves is
+bounded by the future's deadline or the blocking client's timeout and by nothing
+else.
 
 ## The fixture and the round trip
 

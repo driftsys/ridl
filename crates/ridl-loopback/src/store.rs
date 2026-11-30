@@ -58,6 +58,8 @@ use ridl_rt::port::{
 use ridl_rt::sample::{Cause, Envelope, Freshness, Provenance, Timestamp};
 use ridl_rt::trace::TraceContext;
 
+use crate::clock::ClockSource;
+
 /// One interaction, addressed the way every port method addresses one.
 pub(crate) type Key = (InterfaceNo, Ordinal);
 
@@ -366,7 +368,10 @@ impl CallEntry {
 /// a reference runtime a test compares output against has no reason to be
 /// nondeterministic.
 pub(crate) struct Store {
+    /// The last time `now` returned: the manual counter, or the floor under
+    /// a source that steps back.
     now: Timestamp,
+    source: ClockSource,
     signals: BTreeMap<Key, SignalEntry>,
     checks: BTreeMap<Key, Check>,
     generations: BTreeMap<InterfaceNo, u64>,
@@ -382,6 +387,9 @@ pub(crate) struct Store {
     timings: BTreeMap<Key, Timing>,
     sources: BTreeMap<usize, SourceState>,
     next_source_id: usize,
+    /// The stamp of the last occurrence raised on each event, which the next
+    /// occurrence's stamp may not be earlier than.
+    last_event_stamp: BTreeMap<Key, Timestamp>,
     table: Calls,
     /// The calls the table holds, by slot.
     calls: BTreeMap<usize, CallEntry>,
@@ -406,9 +414,11 @@ pub(crate) struct Store {
 }
 
 impl Store {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(source: ClockSource) -> Self {
         Store {
             now: Timestamp(0),
+            source,
+            last_event_stamp: BTreeMap::new(),
             signals: BTreeMap::new(),
             checks: BTreeMap::new(),
             generations: BTreeMap::new(),
@@ -471,11 +481,20 @@ impl Store {
 
     // -- the clock ---------------------------------------------------------
 
-    pub(crate) fn now(&self) -> Timestamp {
+    /// The source's time, never earlier than the last value returned.
+    pub(crate) fn now(&mut self) -> Timestamp {
+        if let Some(read) = self.source.read() {
+            self.now = self.now.max(read);
+        }
         self.now
     }
 
     pub(crate) fn advance(&mut self, by: ridl_rt::sample::Duration) {
+        assert!(
+            matches!(self.source, ClockSource::Manual),
+            "`advance` moves the manual clock, and this runtime reads {}",
+            self.source.name()
+        );
         assert!(by.0 >= 0, "the clock advances forward: `by` is {}", by.0);
         self.now = Timestamp(self.now.0.saturating_add(by.0));
     }
@@ -496,11 +515,12 @@ impl Store {
     }
 
     pub(crate) fn read(
-        &self,
+        &mut self,
         iface: InterfaceNo,
         ord: Ordinal,
         out: &mut [u8],
     ) -> Result<RawSample, ReadError> {
+        let now = self.now();
         let Some(entry) = self.signals.get(&(iface, ord)) else {
             return Ok(unpublished());
         };
@@ -512,7 +532,7 @@ impl Store {
         out[..entry.bytes.len()].copy_from_slice(&entry.bytes);
         Ok(sample_of(
             entry,
-            self.now,
+            now,
             self.timings.get(&(iface, ord)).copied(),
         ))
     }
@@ -526,7 +546,7 @@ impl Store {
         seqs: &mut BTreeMap<Key, u64>,
         wake: &mut Vec<Waker>,
     ) {
-        let stamp = self.now;
+        let stamp = self.now();
         // A `touch` of a channel with no publication re-affirms nothing, so it
         // is dropped here rather than publishing a zero-length value as
         // `Live`. It is dropped before the generation is advanced, so a commit
@@ -646,7 +666,7 @@ impl Store {
     /// Answers every ordinal from the one publication state the lock is held
     /// over, which is what makes the read coherent.
     pub(crate) fn read_coherent(
-        &self,
+        &mut self,
         iface: InterfaceNo,
         ords: &[Ordinal],
         out: &mut [u8],
@@ -655,6 +675,7 @@ impl Store {
         if samples.len() < ords.len() {
             return Err(ReadError::TooFewSamples { needed: ords.len() });
         }
+        let now = self.now();
         let needed: usize = ords
             .iter()
             .map(|ord| {
@@ -674,7 +695,7 @@ impl Store {
                     out[written..written + entry.bytes.len()].copy_from_slice(&entry.bytes);
                     written += entry.bytes.len();
                     samples[index] =
-                        sample_of(entry, self.now, self.timings.get(&(iface, *ord)).copied());
+                        sample_of(entry, now, self.timings.get(&(iface, *ord)).copied());
                 }
             }
         }
@@ -769,6 +790,14 @@ impl Store {
     /// An occurrence longer than the event's limit is refused with that
     /// limit and queued for no source; `seq` is read only when the
     /// occurrence is admitted, so a refusal draws no sequence number.
+    ///
+    /// `stamp` is the raise time. It is refused with `InvalidStamp` when it is
+    /// later than the clock, or earlier than the stamp of the previous
+    /// occurrence on the same event. Both checks run before `admit`, so a
+    /// refused stamp changes nothing. The stamp check comes before the size
+    /// check: a too-late stamp on an oversize event is refused with
+    /// `InvalidStamp`, not `TooLarge`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn raise(
         &mut self,
         iface: InterfaceNo,
@@ -776,15 +805,23 @@ impl Store {
         bytes: &[u8],
         seq: impl FnOnce() -> u64,
         trace: Option<TraceContext>,
+        stamp: Timestamp,
         wake: &mut Vec<Waker>,
     ) -> Result<(), RaiseError> {
+        let now = self.now();
+        if stamp > now
+            || self
+                .last_event_stamp
+                .get(&(iface, ord))
+                .is_some_and(|last| stamp < *last)
+        {
+            return Err(RaiseError::InvalidStamp);
+        }
         self.admit((iface, ord), Kind::Event, bytes.len())
             .map_err(|cap| RaiseError::TooLarge { cap })?;
         let seq = seq();
-        let envelope = Envelope {
-            stamp: self.now,
-            seq,
-        };
+        self.last_event_stamp.insert((iface, ord), stamp);
+        let envelope = Envelope { stamp, seq };
         for state in self.sources.values_mut() {
             if state.subscribed.contains(&(iface, ord)) {
                 state.queue.push_back(QueuedEvent {
@@ -873,7 +910,7 @@ impl Store {
         let sent = self.next_sent;
         self.next_sent += 1;
         let envelope = Envelope {
-            stamp: self.now,
+            stamp: self.now(),
             seq,
         };
         self.calls.insert(
