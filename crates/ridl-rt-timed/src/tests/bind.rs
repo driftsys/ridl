@@ -507,6 +507,20 @@ fn the_options_reach_the_wrapper() {
     }
 }
 
+/// A cause with `Debug` only, so that formatting a `TimedBindError` over it
+/// compiles only while the `Display` impl puts no bound on the cause.
+#[derive(Debug)]
+struct Undisplayed;
+
+#[test]
+fn the_display_needs_no_display_of_the_cause() {
+    let source: TimedBindError<Undisplayed> = TimedBindError::Source(Undisplayed);
+    assert_eq!(format!("{source}"), "the port source returned no port");
+    let timing: TimedBindError<Undisplayed> =
+        TimedBindError::Timing(TimedError::PeriodTooShort { ordinal: A });
+    assert_eq!(format!("{timing}"), "a timing cannot be met");
+}
+
 #[test]
 fn the_display_of_each_variant_leaves_the_cause_to_source() {
     let source: TimedBindError<Failed> = TimedBindError::Source(Failed);
@@ -679,7 +693,16 @@ async fn the_pair_of_the_bind_runs_as_a_task_and_sends_a_deferred_value() {
     // The `min` of `Slow` is 500 ms and the clock is paused, so the second
     // value is held and only the first was sent.
     assert_eq!(rec.lock().unwrap().sets, vec![vec![1]], "held inside `min`");
-    tokio::time::advance(std::time::Duration::from_millis(600)).await;
+    // The window starts at the first send, which happened at the paused
+    // instant of the test start, so the held value is due 500 ms after it.
+    tokio::time::advance(std::time::Duration::from_millis(499)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(
+        rec.lock().unwrap().sets,
+        vec![vec![1]],
+        "held until the end of `min`"
+    );
+    tokio::time::advance(std::time::Duration::from_millis(1)).await;
     tokio::task::yield_now().await;
     assert_eq!(rec.lock().unwrap().sets[..2], [vec![1], vec![2]]);
     drop(face);
