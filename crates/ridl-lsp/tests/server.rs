@@ -8701,8 +8701,8 @@ fn hover_on_a_nested_member_target_shows_the_interface() {
     server.join().expect("thread joins").expect("clean exit");
 }
 
-/// Hover on a nested member's name shows the member with its target and
-/// count.
+/// Hover on a nested member's name shows the member with its target, and the
+/// count of the indexed form in its source spelling.
 #[test]
 fn hover_on_a_nested_member_shows_its_target_and_count() {
     let dir = TempDir::new("ridl-hover-nested-member");
@@ -8710,13 +8710,18 @@ fn hover_on_a_nested_member_shows_its_target_and_count() {
     let root = uri_of(dir.path());
     let (client, server) = start(root);
 
-    let value = hover_markdown(&client, 10, ui, find_pos(NESTED_SOURCE, "slots", 0));
+    let value = hover_markdown(&client, 10, ui.clone(), find_pos(NESTED_SOURCE, "slots", 0));
     assert!(
-        value.contains("nested Screen.slots : Widget[3]"),
+        value.contains("nested Screen.slots : [Widget; 3]"),
         "the member, its target and its count: {value}"
     );
+    let value = hover_markdown(&client, 11, ui, find_pos(NESTED_SOURCE, "slot0", 0));
+    assert!(
+        value.contains("nested Screen.slot0 : Widget\n"),
+        "the named form has no count: {value}"
+    );
 
-    shut_down(&client, 11);
+    shut_down(&client, 12);
     server.join().expect("thread joins").expect("clean exit");
 }
 
