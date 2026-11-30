@@ -365,11 +365,11 @@ every crate the workspace holds — see `AGENTS.md` for that.
   handler on it, states the size of its call table, and supplies a hand-driven
   clock and a settlement fault injected once. A runtime runs the whole suite
   from its own tests with the crate's `suite!` macro, naming the extensions it
-  implements — the two signal extensions, `SignalWake` and `Wakeable` — and
-  `trace` when it carries the trace context. The `identity` flag checks
-  descriptor-based grants; `identity_debug` adds twins and listeners and
-  requires the crate's `debug` feature. `ridl-loopback` runs these groups with
-  `node` and `debug`, respectively.
+  implements — the three signal extensions and `Wakeable` — and `trace` when it
+  carries the trace context. The `identity` flag checks descriptor-based grants;
+  `identity_debug` adds twins and listeners and requires the crate's `debug`
+  feature. `ridl-loopback` runs these groups with `node` and `debug`,
+  respectively.
 
 - **`crates/ridl-rt-timed`** — the timing of signals and events on both sides of
   a port, a layer above `ridl-rt`'s port traits (ADR-0020 decision 6). Its

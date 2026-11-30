@@ -58,7 +58,8 @@ scopes = [
   # the in-process reference runtime (docs/ROADMAP.md, E11.15;
   # ADR-0020 decision 6)
   "ridl-loopback",
-  # the provider-side timing wrapper (driftsys/ridl#1122)
+  # the timing of signals and events, provider and consumer side
+  # (driftsys/ridl#1122)
   "ridl-rt-timed",
   # the WebSocket binding of the ridl frame (docs/ROADMAP.md, E11.9;
   # docs/design/ridl-transport-ws.md)

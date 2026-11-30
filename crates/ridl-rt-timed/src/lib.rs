@@ -7,8 +7,9 @@
 //! compiles with `no_std` and `alloc`; the `std` feature links the standard
 //! library and gates the wrapper (`Timed`, `TimedExt`, `TimedPairExt` and
 //! `Timer`): without it the crate exports only `TimingOptions` and the error
-//! and report types. The `tokio` feature adds `Timer::run`, `TimedPairExt::spawn`
-//! and the `futures_sink::Sink` adapters of one signal or one event. The
+//! and report types. The `tokio` feature adds `Timer::run`, `TimedPairExt::spawn`,
+//! the `futures_sink::Sink` adapters of one signal or one event, and the
+//! `futures_core::Stream` implementation of `TimedConsumer`. The
 //! adapters are built with `Timed::signal_sink::<M>()` and
 //! `Timed::event_sink::<M>()`, two names because one generic name cannot cover
 //! both kinds on stable Rust.
@@ -155,7 +156,7 @@
 //! newer sample. It subscribes every event of the interface and watches every
 //! signal. `try_next` does not wait, `next_blocking` waits on a thread, and
 //! with the `tokio` feature the consumer is a `futures_core::Stream`, which
-//! needs a tokio runtime when it is polled. The first scan yields the
+//! needs a tokio runtime when a poll arms a staleness deadline. The first scan yields the
 //! occurrences that the port holds and then the held samples, so a held
 //! occurrence comes before a held sample.
 //!

@@ -7,7 +7,8 @@
 //! as shared, but it is tied to the engine of the wrapper: it reads the plans
 //! and the held values of a `Timed`, and a consumer has neither. The consumer
 //! needs only a wake and the distance to one deadline, so the two sides share
-//! the timing descriptors (`Timing::staleness_bound`) and nothing else.
+//! the member descriptors of the interface and nothing else; only the
+//! consumer reads `Member::staleness_bound`.
 
 mod blocking;
 mod core;
@@ -143,9 +144,11 @@ struct Watched {
 /// occurrences before its samples in the same way. A signal with no
 /// publication yields nothing.
 ///
-/// The consumer registers a waker with the port, and its `Drop` cancels the
-/// registration with `SignalWake::cancel_publish_wake`, so a dropped consumer
-/// leaves no waker in the port.
+/// The consumer registers two wakers with the port. Its `Drop` cancels the
+/// publish waker with `SignalWake::cancel_publish_wake`. It cannot cancel the
+/// waker of the caller that `Wakeable::wake_on(Interest::Event(..))` stores,
+/// because `Wakeable` has no cancel: on a port that the caller keeps (a
+/// borrowed port), that waker stays until an event wakes it.
 pub struct TimedConsumer<I, P: SignalWake> {
     port: P,
     iface: InterfaceNo,

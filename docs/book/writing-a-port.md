@@ -203,19 +203,20 @@ impl Factory for MyFactory {
     fn fail_next_settle(runtime: &mut MyRuntime) { /* ... */ }
 }
 
-ridl_rt_conformance::suite!(MyFactory; scannable, coherent, wakeable, trace);
+ridl_rt_conformance::suite!(MyFactory; scannable, coherent, signal_wake, wakeable, trace);
 ```
 
-The `wakeable` flag also requires that the three role handles implement
-`Wakeable`, and that the factory and the handles are `'static`, because one test
-runs on a thread of its own. The `streams` flag runs the tests of `StreamCaller`
-and `StreamHandler`, and requires that the runtime implements both and
-`Wakeable`. The separate `claim_forget` flag tests the provided claim-forget
-methods for a runtime that overrides them; a runtime retaining their defaults
-omits this flag while still running `streams`. It requires the same stream and
-wake ports and adds no requirement to `Factory`. The working example is
+The `signal_wake` flag requires that the runtime implements `SignalWake`. The
+`wakeable` flag also requires that the three role handles implement `Wakeable`,
+and that the factory and the handles are `'static`, because one test runs on a
+thread of its own. The `streams` flag runs the tests of `StreamCaller` and
+`StreamHandler`, and requires that the runtime implements both and `Wakeable`.
+The separate `claim_forget` flag tests the provided claim-forget methods for a
+runtime that overrides them; a runtime retaining their defaults omits this flag
+while still running `streams`. It requires the same stream and wake ports and
+adds no requirement to `Factory`. The working example is
 [`crates/ridl-loopback/tests/conformance.rs`][loopback-conformance], which runs
-the suite over `ridl-loopback` with its six base extension flags. Of the eight
+the suite over `ridl-loopback` with its seven base extension flags. Of the nine
 available flags, `identity` additionally runs with `node`, and `identity_debug`
 runs with `debug`.
 

@@ -97,8 +97,9 @@
 //! - **A wake the contract allows but does not require.** A runtime may wake
 //!   a waiter spuriously, for a change that is not its key's, so a test
 //!   asserts that a change leaves a waker unwoken only where the contract
-//!   rules the wake out: a refresh, which wakes nothing, and a waker already
-//!   woken or displaced, which the contract clears. For `Wakeable`, whether a
+//!   rules the wake out: a refresh, which wakes nothing, a waker already woken or
+//!   displaced, which the contract clears, and, for `SignalWake`, a change that
+//!   is staged and not committed, and a waker that was cancelled. For `Wakeable`, whether a
 //!   registration whose key already holds is woken at once is the runtime's too: the task
 //!   reads the port after it registers, and finds the change either way. The
 //!   claim-forget extension requires and tests an immediate wake for forgotten
@@ -157,7 +158,7 @@ pub trait Factory {
     /// handle, one the runtime offers or one its test crate writes over the
     /// role handles.
     ///
-    /// The extensions — the two signal extensions, `SignalWake`, `Wakeable`, and the two
+    /// The extensions — the three signal extensions, `Wakeable`, and the two
     /// stream extensions — are not in this bound, because a runtime may omit
     /// them; the tests of each
     /// ask for it where they need it, on this type and on the role handles
@@ -236,9 +237,9 @@ pub trait Factory {
 /// named first.
 ///
 /// `suite!(F)` writes the tests of the ports every runtime presents. Naming
-/// an extension after a semicolon adds its tests: `scannable` and
-/// `coherent`, the two signal extensions, `signal_wake`, `wakeable`, `trace`,
-/// and `streams`, the two stream extensions, in any combination, as in
+/// an extension after a semicolon adds its tests: `scannable`, `coherent` and
+/// `signal_wake`, the three signal extensions, `wakeable`, `trace`, and
+/// `streams`, the two stream extensions, in any combination, as in
 /// `suite!(F; scannable, coherent, signal_wake, wakeable, trace, streams)`.
 /// `claim_forget` selects the claim-forget capability for a runtime that
 /// overrides both provided methods of `StreamHandler`; it requires the same
@@ -348,6 +349,8 @@ macro_rules! suite {
             signal_wake::a_commit_wakes_a_publish_waker_once,
             signal_wake::the_same_wakers_second_registration_adds_nothing,
             signal_wake::a_cancelled_publish_waker_is_not_woken,
+            signal_wake::one_commit_wakes_every_registered_waker,
+            signal_wake::a_touch_and_an_invalidation_wake_a_publish_waker,
         );
     };
     (@wakeable $factory:ty) => {

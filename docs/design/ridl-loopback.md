@@ -120,7 +120,8 @@ roles several threads may hold at once. `Wakeable`, a port trait outside the
 eleven roles, is implemented on every handle rather than grouped, because each
 handle wakes its own waiters ("Waking", below). The two stream extensions,
 `StreamCaller` and `StreamHandler`, are on the caller and the handler handle,
-beside the role they extend.
+beside the role they extend, and the signal extension `SignalWake` is on the
+reader handle.
 
 Every handle implements `Attached`, which every port trait but `Clock` and
 `Wakeable` carries as a supertrait, and `Encoded`. The table lists what each
@@ -299,20 +300,22 @@ changes the cause to `Declared`.
 
 **Every handle implements `Wakeable`, and a handle stores a waker only under a
 kind of key one of its roles observes**. A caller handle observes `Outcome`,
-`Slot` and `Stream`, a source handle `Event`, and a handler handle `Claim` and
-`ClaimStream`. For `Slot`, `Event` and `Claim` the store keeps one waker per
-kind of key per handle, as ADR-0021 decision 13 states the contract: one `Slot`
-waker on a caller, one `Event` waker on a source and one `Claim` waker on a
-handler, whatever interface each was registered under, and a change to any key
-of the kind wakes the stored waker, so a task that registers `Event(a)` and then
-`Event(b)` on one source is woken by an occurrence of either. Each handle's
-three are a `ridl_rt::correlate::Waiters`. An `Outcome` waker is per call: it is
-kept with its call in the slot of the call table, `ridl_rt::correlate::Table`,
-because the outcome is the call's, and no change but that call's settlement, its
-`forget`, or the drop of the caller handle that sent it wakes it (a displacement
-by another task does, as for every kind). A `Stream` waker is per stream of a
-call, and is kept with the call in the same slot, through
-`Table::wake_on_stream`, one for each of up to
+`Slot` and `Stream`, a source handle `Event`, a handler handle `Claim` and
+`ClaimStream`, and a reader handle `Publish`, a set of wakers per interface that
+each wake once (`SignalWake`; the section "The three signal extensions are
+implemented" describes it). For `Slot`, `Event` and `Claim` the store keeps one
+waker per kind of key per handle, as ADR-0021 decision 13 states the contract:
+one `Slot` waker on a caller, one `Event` waker on a source and one `Claim`
+waker on a handler, whatever interface each was registered under, and a change
+to any key of the kind wakes the stored waker, so a task that registers
+`Event(a)` and then `Event(b)` on one source is woken by an occurrence of
+either. Each handle's three are a `ridl_rt::correlate::Waiters`. An `Outcome`
+waker is per call: it is kept with its call in the slot of the call table,
+`ridl_rt::correlate::Table`, because the outcome is the call's, and no change
+but that call's settlement, its `forget`, or the drop of the caller handle that
+sent it wakes it (a displacement by another task does, as for every kind). A
+`Stream` waker is per stream of a call, and is kept with the call in the same
+slot, through `Table::wake_on_stream`, one for each of up to
 `ridl_rt::correlate::STREAM_WAKERS` streams. A `ClaimStream` waker is per stream
 of a claim, and is kept with the stream itself on the call's entry in the store,
 because `Waiters` and `Table` hold no provider-side key. The aggregate sends
@@ -694,11 +697,11 @@ pin the rule.
 ## The three signal extensions are implemented
 
 **`ScannableSignals`, `CoherentSignals` and `SignalWake` are all implemented on
-the reader handle.** `ridl_rt::port` permits a runtime to omit either, and the
-test double this crate replaces omitted both. Implementing them is what makes
-this a reference runtime rather than a second double: they are the mechanisms a
-consumer of a store-shaped runtime actually uses, and under one store and one
-lock each is a few lines.
+the reader handle.** `ridl_rt::port` permits a runtime to omit any of them, and
+the test double this crate replaces omitted the first two. Implementing them is
+what makes this a reference runtime rather than a second double: they are the
+mechanisms a consumer of a store-shaped runtime actually uses, and under one
+store and one lock each is a few lines.
 
 - **`generation(iface)`** is a counter per interface that each commit to that
   interface increments once, however many signals the commit carries.
@@ -1005,14 +1008,15 @@ to a node"; this section states how the crate carries them.
 ## It runs the port contract suite
 
 `crates/ridl-loopback/tests/conformance.rs` runs every test of
-`ridl-rt-conformance` over this runtime with the six base extension flags:
-`scannable`, `coherent`, `wakeable`, `trace`, `streams` and `claim_forget`. The
-two additional flags, `identity` and `identity_debug`, run with `node` and
-`debug`, respectively. The factory it writes for the suite is the aggregate, the
-`SourceHandle`, `CallerHandle` and `HandlerHandle` that `Loopback::source`,
-`Loopback::caller` and `Loopback::handler` hand out, `Loopback::SLOTS` as the
-size of the call table the suite fills, and `Loopback::advance` and
-`Loopback::fail_next_settle` as the suite's clock hook and fault hook.
+`ridl-rt-conformance` over this runtime with the seven base extension flags:
+`scannable`, `coherent`, `signal_wake`, `wakeable`, `trace`, `streams` and
+`claim_forget`. The two additional flags, `identity` and `identity_debug`, run
+with `node` and `debug`, respectively. The factory it writes for the suite is
+the aggregate, the `SourceHandle`, `CallerHandle` and `HandlerHandle` that
+`Loopback::source`, `Loopback::caller` and `Loopback::handler` hand out,
+`Loopback::SLOTS` as the size of the call table the suite fills, and
+`Loopback::advance` and `Loopback::fail_next_settle` as the suite's clock hook
+and fault hook.
 
 The suite states only what the port contract states. Its handlers call `serve`
 before they take a claim, so the deviation from `Handler::serve` recorded under

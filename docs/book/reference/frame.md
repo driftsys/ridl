@@ -9,8 +9,8 @@
 > the provider side. Producer-side signal coalescing, refresh, strict periodic
 > ticks, event throttling, an event queue cap and a drop of queued events past
 > their TTL are available opt-in through `ridl-rt-timed`, a wrapper over a port
-> that no runtime applies by itself, so every other statement below about timing
-> enforcement and provider-side enforcement describes the specification and not
-> a shipped behaviour.
+> (and a consumer over one) that no runtime applies by itself, so every other
+> statement below about timing enforcement and provider-side enforcement
+> describes the specification and not a shipped behaviour.
 
 {{#include ../../specification/frame-specification.md}}

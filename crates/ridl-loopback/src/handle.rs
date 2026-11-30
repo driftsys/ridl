@@ -8,7 +8,8 @@
 //! are exactly the roles several threads may hold at once. `Wakeable`, a
 //! port trait outside the eleven roles, is on every handle, because each
 //! handle wakes its own waiters, and the two stream extensions are on the
-//! caller and the handler handle, beside the role each extends. Every handle here
+//! caller and the handler handle, beside the role each extends, and `SignalWake`
+//! is on the reader handle. Every handle here
 //! holds the same `Arc<Mutex<Store>>` and its own copy of the
 //! [`CatalogRef`](ridl_rt::contract::CatalogRef) the runtime was built with,
 //! so `Attached::catalog` can return a reference without reaching through the

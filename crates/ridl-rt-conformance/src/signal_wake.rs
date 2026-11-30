@@ -8,8 +8,10 @@
 //!
 //! A runtime may omit the extension, so every test here requires it of
 //! `F::Runtime`, and `suite!` writes these tests only when asked for
-//! `signal_wake`. A spurious wake is allowed, so no test asserts that a
-//! change leaves a waker unwoken except right after its cancellation.
+//! `signal_wake`. A spurious wake is allowed, so a test asserts that a waker
+//! is not woken only where the contract rules the wake out: before the commit
+//! that publishes, after the waker woke and was cleared, and after it was
+//! cancelled.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -93,4 +95,40 @@ where
     publish(&mut rt, 1);
     assert_eq!(wakes(&gone), 0);
     assert_eq!(wakes(&kept), 1);
+}
+
+/// One commit wakes every waker registered for the interface, not only the
+/// first.
+pub fn one_commit_wakes_every_registered_waker<F: Factory>()
+where
+    F::Runtime: SignalWake,
+{
+    let mut rt = runtime::<F>();
+    let tasks: Vec<_> = (0..3).map(|_| task()).collect();
+    for (_, waker) in &tasks {
+        rt.wake_on_publish(IFACE, waker);
+    }
+    publish(&mut rt, 1);
+    for (count, _) in &tasks {
+        assert_eq!(wakes(count), 1);
+    }
+}
+
+/// A touch of a signal that has a publication, and an invalidation of it, each
+/// wake a registered waker.
+pub fn a_touch_and_an_invalidation_wake_a_publish_waker<F: Factory>()
+where
+    F::Runtime: SignalWake,
+{
+    let mut rt = runtime::<F>();
+    publish(&mut rt, 1);
+    let (count, waker) = task();
+    rt.wake_on_publish(IFACE, &waker);
+    rt.touch(IFACE, ORD).expect("touch");
+    rt.commit();
+    assert_eq!(wakes(&count), 1, "a touch");
+    rt.wake_on_publish(IFACE, &waker);
+    rt.invalidate(IFACE, ORD).expect("invalidate");
+    rt.commit();
+    assert_eq!(wakes(&count), 2, "an invalidation");
 }

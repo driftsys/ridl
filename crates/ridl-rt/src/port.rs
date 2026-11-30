@@ -875,8 +875,8 @@ pub trait SignalWake: SignalReader {
     /// Removes a waker that `wake_on_publish` stored for `iface` and that has
     /// not been woken, namely one for which [`Waker::will_wake`] is true of
     /// `waker`. It does nothing when no such waker is stored. A consumer calls
-    /// it when it is dropped, so that the port keeps no waker of a consumer
-    /// that is gone.
+    /// it when it is dropped, so that the port keeps no publish waker of a
+    /// consumer that is gone.
     fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker);
 }
 
@@ -1127,10 +1127,10 @@ pub enum SettleError {
 
 // Forwarding impls (ADR-0021 decision 11).
 //
-// Every port trait above is implemented for `&mut P`, and the eight whose
+// Every port trait above is implemented for `&mut P`, and the nine whose
 // methods all take `&self`, or that have no methods — `Attached`, `Clock`,
 // `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`,
-// `Wakeable` and `Encoded` — also for `&P`.
+// `SignalWake`, `Wakeable` and `Encoded` — also for `&P`.
 // What they buy is one thing: a value generic over a port trait, such as a
 // generated face, can be built over a reference to a port rather than over the
 // port itself. A wrapper that adds tracing and a test double are accepted by

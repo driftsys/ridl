@@ -2,6 +2,8 @@
 
 #![cfg(feature = "tokio")]
 
+mod support;
+
 use futures::task::noop_waker;
 use futures::StreamExt;
 use ridl_loopback::Loopback;
@@ -215,4 +217,48 @@ async fn a_poll_after_the_deadline_wakes_the_task_to_decide_again() {
     let before = count.0.load(Ordering::SeqCst);
     assert!(Pin::new(&mut consumer).poll_next(&mut cx).is_pending());
     assert_eq!(count.0.load(Ordering::SeqCst), before + 1);
+    // The elapsed sleep was dropped, so the next poll arms a new one that has
+    // not elapsed: a stream that kept the elapsed sleep would wake itself at
+    // every poll.
+    assert!(Pin::new(&mut consumer).poll_next(&mut cx).is_pending());
+    assert_eq!(
+        count.0.load(Ordering::SeqCst),
+        before + 1,
+        "a fresh sleep does not wake the task before its deadline"
+    );
+}
+
+#[test]
+fn a_publication_after_the_read_of_a_poll_wakes_the_task() {
+    // The commit lands right after the read that found nothing. The poll
+    // registered before it read, so the commit wakes the task; a registration
+    // after the read would miss it and the stream would stay pending with no
+    // wake.
+    use futures_core::Stream;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::task::Wake;
+    struct Count(AtomicUsize);
+    impl Wake for Count {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let port = support::AfterRead::new(lb.attach(), B, move || publish(&mut producer, B, &[9]));
+    let mut consumer = port.consume::<Disp>().unwrap();
+    let count = Arc::new(Count(AtomicUsize::new(0)));
+    let waker = std::task::Waker::from(Arc::clone(&count));
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut consumer).poll_next(&mut cx).is_pending());
+    assert_eq!(
+        count.0.load(Ordering::SeqCst),
+        1,
+        "the commit woke the task"
+    );
+    assert!(matches!(
+        Pin::new(&mut consumer).poll_next(&mut cx),
+        Poll::Ready(Some(Update::Sample { ord: B, .. }))
+    ));
 }

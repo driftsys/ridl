@@ -33,7 +33,8 @@
 //! every handle, because each handle wakes its own waiters (see "Waking"
 //! below). The two stream
 //! extensions, [`StreamCaller`] and [`StreamHandler`], are on the caller and
-//! the handler handle.
+//! the handler handle, and the signal extension [`SignalWake`] is on the reader
+//! handle.
 //! [`Loopback`] is the aggregate: it implements all fifteen port traits by
 //! delegating to the six role handles it holds, and it is what a generated
 //! `Client`, `Publisher` or `dispatch` is normally built over, and it states
@@ -103,7 +104,9 @@
 //! under a kind of key one of its roles observes: a caller handle under
 //! `Interest::Outcome` and `Interest::Stream`, kept with each call, and one
 //! waker under `Interest::Slot`, a source handle one waker under
-//! `Interest::Event`, and a handler handle one waker under `Interest::Claim`
+//! `Interest::Event`, a reader handle a set of wakers per interface for
+//! `SignalWake::wake_on_publish` (each woken once by the next commit that
+//! touches the interface), and a handler handle one waker under `Interest::Claim`
 //! and one per stream of a claim under `Interest::ClaimStream`, kept with the
 //! claim's call. A handler also stores one per-claim forget waker through
 //! `StreamHandler::wake_on_claim_forget`, independently of stream wakers.

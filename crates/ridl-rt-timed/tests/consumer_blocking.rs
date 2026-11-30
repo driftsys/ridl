@@ -1,11 +1,14 @@
 //! The consumer over the loopback, on its virtual clock: most tests move the
 //! clock with `advance` and call `try_next`, so they do not wait. The tests of
-//! `next_blocking` run it on a helper thread and give the result a bound of
-//! 10 s, so a missing wake fails the test instead of hanging it. Those tests
+//! `next_blocking` that wait run it on a helper thread and give the result a
+//! bound of 10 s, so a missing wake fails the test instead of hanging it. They
 //! sleep for about 50 ms, so that the helper thread is waiting when the
-//! producer acts.
+//! producer acts. A test that calls `next_blocking` on its own thread does so
+//! only with a value already published, so the call returns at once.
 
 #![cfg(feature = "std")]
+
+mod support;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -166,27 +169,6 @@ fn unbounded_signal_never_goes_stale() {
     assert_eq!(consumer.try_next(), None);
 }
 
-#[test]
-fn a_payload_larger_than_the_buffer_is_read_whole() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
-    let mut producer = lb.attach();
-    let mut consumer = lb.attach().consume::<Disp>().unwrap();
-    let big = vec![3u8; 500];
-    publish(&mut producer, B, &big);
-    producer.raise(NO, E, &big, None).unwrap();
-    let mut seen = 0;
-    while let Some(update) = consumer.try_next() {
-        match update {
-            Update::Sample { bytes, .. } | Update::Occurrence { bytes, .. } => {
-                assert_eq!(bytes, big);
-                seen += 1;
-            }
-            other => panic!("unexpected {other:?}"),
-        }
-    }
-    assert_eq!(seen, 2);
-}
-
 /// Runs `next_blocking` on a helper thread and returns its receiver.
 fn blocking_in_a_thread<P>(
     mut consumer: TimedConsumer<Disp, P>,
@@ -213,6 +195,72 @@ fn within_ten_seconds<P: SignalWake>(
 
 fn pause() {
     std::thread::sleep(std::time::Duration::from_millis(50));
+}
+
+#[test]
+fn a_held_sample_larger_than_the_buffer_is_read_whole() {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    let big = vec![3u8; 500];
+    publish(&mut producer, B, &big);
+    match consumer.try_next() {
+        Some(Update::Sample { bytes, .. }) => assert_eq!(bytes, big),
+        other => panic!("expected the sample, got {other:?}"),
+    }
+    assert_eq!(consumer.try_next(), None);
+}
+
+#[test]
+fn an_event_larger_than_the_buffer_is_read_whole() {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    let big = vec![3u8; 500];
+    producer.raise(NO, E, &big, None).unwrap();
+    match consumer.try_next() {
+        Some(Update::Occurrence { bytes, .. }) => assert_eq!(bytes, big),
+        other => panic!("expected the occurrence, got {other:?}"),
+    }
+    assert_eq!(consumer.try_next(), None);
+}
+
+#[test]
+fn an_occurrence_comes_before_a_sample_in_one_scan() {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let mut consumer = lb.attach().consume::<Disp>().unwrap();
+    publish(&mut producer, B, &[1]);
+    producer.raise(NO, E, &[2], None).unwrap();
+    assert!(matches!(
+        consumer.try_next(),
+        Some(Update::Occurrence { .. })
+    ));
+    assert!(matches!(
+        consumer.try_next(),
+        Some(Update::Sample { ord: B, .. })
+    ));
+    assert_eq!(consumer.try_next(), None);
+}
+
+#[test]
+fn a_publication_after_the_read_of_a_wait_still_ends_it() {
+    // The commit lands right after the read that found nothing, and before
+    // the wait starts. The registration made before the read turns it into a
+    // wake; a registration made after it would miss the commit and the wait
+    // would not end.
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut producer = lb.attach();
+    let port = support::AfterRead::new(lb.attach(), B, move || publish(&mut producer, B, &[9]));
+    let consumer = port.consume::<Disp>().unwrap();
+    let rx = blocking_in_a_thread(consumer);
+    match within_ten_seconds(&rx, "a commit after the read").0 {
+        Update::Sample { ord, bytes, .. } => {
+            assert_eq!(ord, B);
+            assert_eq!(bytes, vec![9]);
+        }
+        other => panic!("expected the sample, got {other:?}"),
+    }
 }
 
 #[test]
@@ -382,7 +430,7 @@ fn a_second_publication_at_the_same_time_is_a_new_sample() {
 struct Spy {
     inner: Loopback<FlatBuffers>,
     registrations: Arc<AtomicUsize>,
-    live: Arc<Mutex<Vec<Waker>>>,
+    live: Live,
 }
 
 impl Attached for Spy {
@@ -436,19 +484,24 @@ impl SignalWake for Spy {
     fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
         self.registrations.fetch_add(1, Ordering::SeqCst);
         let mut live = self.live.lock().unwrap();
-        if !live.iter().any(|w| w.will_wake(waker)) {
-            live.push(waker.clone());
+        if !live.iter().any(|(i, w)| *i == iface && w.will_wake(waker)) {
+            live.push((iface, waker.clone()));
         }
         self.inner.wake_on_publish(iface, waker);
     }
 
     fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker) {
-        self.live.lock().unwrap().retain(|w| !w.will_wake(waker));
+        self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|(i, w)| !(*i == iface && w.will_wake(waker)));
         self.inner.cancel_publish_wake(iface, waker);
     }
 }
 
-fn spy(lb: &Loopback<FlatBuffers>) -> (Spy, Arc<AtomicUsize>, Arc<Mutex<Vec<Waker>>>) {
+type Live = Arc<Mutex<Vec<(InterfaceNo, Waker)>>>;
+
+fn spy(lb: &Loopback<FlatBuffers>) -> (Spy, Arc<AtomicUsize>, Live) {
     let registrations = Arc::new(AtomicUsize::new(0));
     let live = Arc::new(Mutex::new(Vec::new()));
     let port = Spy {

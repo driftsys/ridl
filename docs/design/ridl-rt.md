@@ -797,8 +797,8 @@ pub trait CoherentSignals: SignalReader {
 }
 
 /// Extension: a wake when a signal of an interface is published. A waker is
-/// woken once, after the next commit that sets, invalidates or touches a
-/// signal of the interface; a waker that `will_wake` of a stored one is not
+/// woken once, after the next commit that sets or invalidates a signal of the
+/// interface, or touches one that has a publication; a waker that `will_wake` of a stored one is not
 /// stored again, and `cancel_publish_wake` removes one that has not been woken.
 pub trait SignalWake: SignalReader {
     fn wake_on_publish(&self, iface: InterfaceNo, waker: &core::task::Waker);

@@ -51,11 +51,11 @@ ridl_rt_conformance::suite!(MyFactory; scannable, coherent, signal_wake, wakeabl
 ```
 
 The extension flags after the factory are optional. `scannable` and `coherent`
-select the tests of the two signal extensions, `signal_wake` the tests of
-`SignalWake`, `wakeable` the tests of `Wakeable`, `trace` the tests of a runtime
-that carries the trace context, and `streams` the tests of the two stream
-extensions, `StreamCaller` and `StreamHandler`, which also require `Wakeable`.
-`claim_forget` checks the provided `StreamHandler::claim_forget` and
+select the tests of `ScannableSignals` and `CoherentSignals`, `signal_wake` the
+tests of `SignalWake`, `wakeable` the tests of `Wakeable`, `trace` the tests of
+a runtime that carries the trace context, and `streams` the tests of the two
+stream extensions, `StreamCaller` and `StreamHandler`, which also require
+`Wakeable`. `claim_forget` checks the provided `StreamHandler::claim_forget` and
 `wake_on_claim_forget` methods for a runtime that overrides both. It requires
 the same ports as `streams`, adds no `Factory` hook, and is selected separately:
 a runtime that uses the defaults keeps its existing suite invocation and omits
