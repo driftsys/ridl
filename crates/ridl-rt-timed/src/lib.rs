@@ -137,8 +137,9 @@
 //!
 //! # Event timestamps
 //!
-//! The wrapper needs an inner port that implements `Clock` and
-//! `EventRaiseAt`. When the program raises an occurrence, the wrapper reads the
+//! The event methods of the wrapper need an inner port that implements
+//! `Clock` and `EventRaiseAt`; a port that only writes signals is wrapped
+//! without them. When the program raises an occurrence, the wrapper reads the
 //! inner port's `Clock::now` once and sends the occurrence with
 //! `EventRaiseAt::raise_at` and that time, whether it sends at once or after
 //! the throttle held it. The envelope stamp is therefore the time of the raise,

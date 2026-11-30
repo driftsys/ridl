@@ -169,11 +169,13 @@ fn event_occurrence_is_yielded() {
     }
 }
 
-/// The consumer does not discard an occurrence by its lifetime: one whose
-/// stamp plus `max` has passed is still yielded.
+/// Neither the consumer nor the loopback, which knows the member's timing,
+/// discards an occurrence by its lifetime: one whose stamp plus `max` has
+/// passed is still yielded.
 #[test]
 fn an_occurrence_past_its_lifetime_is_yielded() {
     let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    lb.register::<Disp>();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     producer.raise(NO, F, &[3], None).unwrap();

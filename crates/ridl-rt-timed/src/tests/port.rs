@@ -1015,6 +1015,7 @@ type Received = Arc<Mutex<Vec<Option<i64>>>>;
 struct Stamped {
     clock: Arc<std::sync::atomic::AtomicI64>,
     received: Received,
+    traces: Arc<Mutex<Vec<Option<ridl_rt::trace::TraceContext>>>>,
     answers: std::collections::VecDeque<Result<(), RaiseError>>,
 }
 
@@ -1029,6 +1030,7 @@ impl Stamped {
             Stamped {
                 clock: Arc::clone(&clock),
                 received: Arc::clone(&received),
+                traces: Arc::default(),
                 answers: answers.iter().copied().collect(),
             },
             clock,
@@ -1072,10 +1074,11 @@ impl EventRaiseAt for Stamped {
         _: InterfaceNo,
         _: Ordinal,
         _: &[u8],
-        _: Option<ridl_rt::trace::TraceContext>,
+        trace: Option<ridl_rt::trace::TraceContext>,
         stamp: Timestamp,
     ) -> Result<(), RaiseError> {
         self.received.lock().unwrap().push(Some(stamp.0));
+        self.traces.lock().unwrap().push(trace);
         self.answers.pop_front().unwrap_or(Ok(()))
     }
 }
@@ -1111,11 +1114,16 @@ fn a_throttled_burst_keeps_the_raise_stamps() {
 #[test]
 fn a_busy_deferred_send_is_retried_with_its_raise_stamp() {
     let (stamped, clock, received) = Stamped::new(1_000, &[Ok(()), Err(RaiseError::Busy)]);
+    let traces = Arc::clone(&stamped.traces);
     let (mut port, timer) = stamped.timed::<T>().unwrap();
     port.set_now(Micros(0));
     assert_eq!(port.raise(NO, E, &[1], None), Ok(()), "sent at once");
     clock.store(2_000, std::sync::atomic::Ordering::SeqCst);
-    assert_eq!(port.raise(NO, E, &[2], None), Ok(()), "queued");
+    assert_eq!(
+        port.raise(NO, E, &[2], Some(TRACE_QUEUED)),
+        Ok(()),
+        "queued"
+    );
     clock.store(400_000, std::sync::atomic::Ordering::SeqCst);
     for step in 1..=20 {
         timer.step(Micros(step * 50 * MS));
@@ -1124,6 +1132,11 @@ fn a_busy_deferred_send_is_retried_with_its_raise_stamp() {
         *received.lock().unwrap(),
         [Some(1_000), Some(2_000), Some(2_000)],
         "the retry carries the raise stamp"
+    );
+    assert_eq!(
+        *traces.lock().unwrap(),
+        [None, Some(TRACE_QUEUED), Some(TRACE_QUEUED)],
+        "the retry carries the trace context"
     );
 }
 
@@ -1179,7 +1192,7 @@ fn a_refused_raise_at_drops_the_occurrence_and_reports_it() {
 
 impl Clock for Probe {
     fn now(&self) -> Timestamp {
-        Timestamp(7_000)
+        Timestamp(0)
     }
 }
 
@@ -1199,7 +1212,7 @@ impl EventRaiseAt for Probe {
 
 impl Clock for Script {
     fn now(&self) -> Timestamp {
-        Timestamp(7_000)
+        Timestamp(0)
     }
 }
 
@@ -1251,18 +1264,23 @@ fn a_wrapped_sink_handle_carries_the_trace_and_the_stamp() {
         Ok(()),
         "queued"
     );
+    let mut out = [0u8; 8];
+    let first = source
+        .next(&mut out)
+        .expect("a delivery")
+        .expect("sent at once");
+    assert_eq!(out[0], 1);
+    assert_eq!(first.envelope.stamp, Timestamp(1_000));
+    assert_eq!(first.trace, Some(TRACE_NOW));
+    assert!(
+        source.next(&mut out).expect("a delivery").is_none(),
+        "the second occurrence waits for the timer"
+    );
     lb.advance(Duration(100_000));
     timer.step(Micros(50 * MS));
-    let mut out = [0u8; 8];
     let mut found = Vec::new();
     while let Some(occurrence) = source.next(&mut out).expect("a delivery") {
         found.push((out[0], occurrence.envelope.stamp, occurrence.trace));
     }
-    assert_eq!(
-        found,
-        [
-            (1, Timestamp(1_000), Some(TRACE_NOW)),
-            (2, Timestamp(2_000), Some(TRACE_QUEUED)),
-        ]
-    );
+    assert_eq!(found, [(2, Timestamp(2_000), Some(TRACE_QUEUED))]);
 }

@@ -142,7 +142,9 @@ generated async `Client` over an interface with a call is bound on `Caller`,
 ([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 6),
 and a role handle that cannot build one is not a handle for that role. The Rust
 backend emits that client; the roles were here first, so that it could be built
-over this handle. Both handles read the one clock in the store.
+over this handle. The sink handle carries `Clock` too, because the timed
+producer of `ridl-rt-timed` reads the time of a raise from the port it wraps, so
+that `sink()` can be wrapped. The three handles read the one clock in the store.
 
 The split follows the receiver, as ADR-0021 decision 12 derives it: every method
 on the reader handle takes `&self`, so several threads may read one store at

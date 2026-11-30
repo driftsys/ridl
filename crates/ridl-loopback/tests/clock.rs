@@ -97,9 +97,13 @@ fn a_supplied_clock_is_read() {
 
 #[test]
 fn a_clock_source_that_steps_back_never_moves_now_back() {
-    let rt = Loopback::with_clock(CAT, supplied(&[9_000, 8_000]));
-    assert_eq!(rt.now(), Timestamp(9_000));
-    assert_eq!(rt.now(), Timestamp(9_000));
+    let rt = Loopback::with_clock(CAT, supplied(&[9_000, 8_000, 9_500]));
+    let reads = [rt.now(), rt.now(), rt.now()];
+    assert_eq!(
+        reads,
+        [Timestamp(9_000), Timestamp(9_000), Timestamp(9_500)],
+        "the floor holds a step back and follows the source past it"
+    );
 }
 
 #[test]
@@ -271,15 +275,20 @@ fn the_order_rule_spans_every_sink_handle_of_one_runtime() {
 
 #[test]
 fn envelope_stamps_do_not_step_back_with_a_supplied_clock() {
-    let mut rt = Loopback::with_clock(CAT, supplied(&[9_000, 8_000, 8_500]));
+    // Each `raise` reads the clock twice: once for the stamp and once for the
+    // check against `now`. The source steps back, then past its first value.
+    let mut rt = Loopback::with_clock(CAT, supplied(&[9_000, 9_000, 8_000, 8_000, 9_500, 9_500]));
     rt.subscribe(NO, &[EVENT]).unwrap();
-    rt.raise(NO, EVENT, &[1], None).unwrap();
-    rt.raise(NO, EVENT, &[2], None).unwrap();
-    rt.raise(NO, EVENT, &[3], None).unwrap();
+    for tag in 1..=3u8 {
+        let _ = rt.raise(NO, EVENT, &[tag], None);
+    }
     let mut out = [0u8; 4];
     let mut stamps = Vec::new();
     while let Some(occurrence) = rt.next(&mut out).unwrap() {
         stamps.push(occurrence.envelope.stamp);
     }
-    assert_eq!(stamps, [Timestamp(9_000); 3]);
+    assert_eq!(
+        stamps,
+        [Timestamp(9_000), Timestamp(9_000), Timestamp(9_500)]
+    );
 }

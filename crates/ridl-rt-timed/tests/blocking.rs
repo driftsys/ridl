@@ -322,7 +322,7 @@ fn run_blocking_without_a_runtime_sends_the_held_value() {
 
 impl Clock for Double {
     fn now(&self) -> Timestamp {
-        Timestamp(7_000)
+        Timestamp(0)
     }
 }
 
