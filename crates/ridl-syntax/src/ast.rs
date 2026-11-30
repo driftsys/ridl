@@ -1461,10 +1461,6 @@ service Logs {
 }
 ";
 
-    /// `SourceFile::shapes` yields the `interface` declarations first, then the
-    /// services carrying an inline body — each under the name it is known by
-    /// outside the file. A service naming an interface after `:` contributes
-    /// nothing: its target is already in the walk.
     /// The members of the first interface of a parsed ridl source.
     fn first_interface_members(text: &str) -> (Vec<crate::SyntaxError>, Vec<InterfaceMember>) {
         let parsed = crate::parse(text, crate::Profile::Ridl);
@@ -1546,6 +1542,19 @@ service Logs {
     }
 
     #[test]
+    fn a_nested_member_count_that_is_not_an_integer_literal_is_a_syntax_error() {
+        for count in ["5.0", "N"] {
+            let (errors, _) = first_interface_members(&format!(
+                "package p\ninterface S {{ a : [W; {count}] }}\n"
+            ));
+            assert!(
+                errors.iter().any(|error| error.code == "FORM-101"),
+                "count {count}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn unterminated_indexed_member_recovers_and_keeps_later_members() {
         let (errors, members) =
             first_interface_members("package p\ninterface S { b : [W;\n signal s : u8 }\n");
@@ -1573,6 +1582,10 @@ service Logs {
         assert_eq!(docs, ["/// doc"]);
     }
 
+    /// `SourceFile::shapes` yields the `interface` declarations first, then the
+    /// services carrying an inline body — each under the name it is known by
+    /// outside the file. A service naming an interface after `:` contributes
+    /// nothing: its target is already in the walk.
     #[test]
     fn shapes_walks_interfaces_and_inline_service_bodies() {
         use crate::{Profile, parse};

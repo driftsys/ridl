@@ -25,8 +25,12 @@ pub(super) struct NestedTarget {
 /// The greatest count of the indexed form (ridl reference §14.1).
 const MAX_COUNT: u64 = 255;
 
-/// Checks one nested member and returns the interface it names, or `None`
-/// when the member is refused or its type did not resolve.
+/// Checks one nested member and reports each rule it breaks. Returns the
+/// interface it names, with the count of the indexed form, once the type
+/// resolves to an interface. The result is `Some` even when another rule
+/// (RIDL-159, RIDL-161, RIDL-162 or RIDL-163) refused the member, because the
+/// diagnostics, not the result, carry the refusal. It is `None` when the type
+/// does not resolve to an interface (RIDL-164, TYPL-011) or did not parse.
 /// `outer_public` is false for an `internal` interface, the only body that
 /// may nest an `internal` interface (RIDL-162).
 pub(super) fn check_nested_member(
@@ -169,6 +173,8 @@ fn check_count(checker: &mut Checker<'_>, member: &ast::NestedMemberDef) -> Opti
         return None;
     }
     let literal = bound.min()?;
+    // Only an integer literal is a count; the parser reports any other form.
+    literal.int_number_token()?;
     let value = checker
         .numeric_literal(&literal)
         .and_then(|value| exact_to_u64(&value));
@@ -200,13 +206,19 @@ fn nested_targets(checker: &Checker<'_>, symbol: &Symbol) -> Vec<Symbol> {
     else {
         return Vec::new();
     };
+    // The member types are written in the view of the package that declares
+    // the interface, which can differ from the package being checked.
+    let Some(package) = checker.package_handle(&symbol.package) else {
+        return Vec::new();
+    };
+    let view = resolve_package(checker.db, checker.ws, package, checker.std);
     interface
         .members()
         .filter_map(|member| match member {
             ast::InterfaceMember::Nested(nested) => nested.target(),
             _ => None,
         })
-        .filter_map(|path| checker.lookup_path(&path))
+        .filter_map(|path| checker.lookup_path_in(&view, &path))
         .filter(|target| target.kind == SymbolKind::Interface)
         .collect()
 }

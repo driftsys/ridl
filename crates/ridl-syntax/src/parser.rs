@@ -1177,10 +1177,11 @@ impl<'a> Parser<'a> {
                 Some(SyntaxKind::QueryKw) => self.callable_interaction(SyntaxKind::QueryDef),
                 Some(SyntaxKind::FixedKw) => self.value_interaction(SyntaxKind::FixedDef),
                 // A line that starts with an identifier is a nested member
-                // (ridl reference §14.1).
+                // (ridl reference §14.1), the one body member with no
+                // leading keyword.
                 Some(SyntaxKind::Ident) => self.nested_member(),
                 // A typl definition keyword inside the body: the body holds
-                // interactions and tombstones only (ridl §14.1). When the
+                // interactions, tombstones and nested members only (ridl §14.1). When the
                 // body's `}` still lies ahead, the declaration recovers into
                 // a body-local ErrorNode — brace-aware, so a composite body
                 // stays inside it and the members after it keep their place.
@@ -2517,6 +2518,12 @@ impl<'a> Parser<'a> {
         if self.literal_len_at(0) == 0 {
             self.error_at_current("FORM-101", "expected a bound".to_string());
             return;
+        }
+        if self.count_only && !self.at(SyntaxKind::IntNumber) {
+            self.error_at_current(
+                "FORM-101",
+                "a nested member count is one integer literal".to_string(),
+            );
         }
         self.start(SyntaxKind::Bound);
         self.literal();

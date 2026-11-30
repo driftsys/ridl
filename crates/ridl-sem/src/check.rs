@@ -16883,6 +16883,32 @@ interface VehicleStatus {
     }
 
     #[test]
+    fn ridl_159_reads_the_target_members_in_the_target_package() {
+        let mut db = RidlDatabase::default();
+        let std = std_package(&mut db);
+        let widgets = ridl_package(
+            &db,
+            "widgets",
+            "package widgets\ntype Speed: km/h [0.0..300.0 step 0.5]\n\
+             interface Widget {\n  signal data : Speed @10ms\n}\n\
+             interface Inner {\n  widget : Widget\n}\n",
+        );
+        let app = ridl_package(
+            &db,
+            "app",
+            "package app\ninterface Outer {\n  inner : widgets.Inner\n}\n",
+        );
+        let ws = Workspace::new(&db, vec![widgets, app], BTreeMap::new());
+        let checked = without_missing_docs(check_package(&db, ws, app, std));
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-159"],
+            "got: {:?}",
+            checked.diagnostics
+        );
+    }
+
+    #[test]
     fn ridl_159_applies_to_a_self_nesting_interface_not_ridl_160() {
         let checked = check_nested("interface Loop {\n  me : Loop\n}\n");
         assert_eq!(
@@ -17101,7 +17127,10 @@ interface VehicleStatus {
     fn a_nested_interface_is_not_a_type_elsewhere() {
         // The nested form does not make an interface a payload type.
         let checked = check_nested("interface S {\n  signal a : Widget @10ms\n}\n");
-        assert!(!codes(&checked).is_empty());
+        assert_eq!(
+            messages(&checked),
+            vec!["expected a type, but `Widget` names an interface"],
+        );
     }
 
     #[test]

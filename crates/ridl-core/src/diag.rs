@@ -1043,10 +1043,10 @@ diag_codes! {
         RIDL_401 = "RIDL-401", Error,
             "interaction re-declared under a `reserved` name";
 
-        /// Duplicate interaction or nested member name in one interface body — an `interface`
-        /// or a service's inline shape (ridl §14.1, §16.4). Emitted by the
-        /// checker; lowering keeps the first declaration only, and
-        /// the diagnostic's secondary label points at it.
+        /// Duplicate interaction or nested member name in one interface body —
+        /// an `interface` or a service's inline shape (ridl §14.1, §16.4).
+        /// Emitted by the checker; lowering keeps the first declaration only,
+        /// and the diagnostic's secondary label points at it.
         RIDL_402 = "RIDL-402", Error,
             "duplicate interaction or nested member name in one interface body";
 
