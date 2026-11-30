@@ -508,12 +508,9 @@ fn the_options_reach_the_wrapper() {
 }
 
 #[test]
-fn the_display_of_each_variant_names_its_cause() {
+fn the_display_of_each_variant_leaves_the_cause_to_source() {
     let source: TimedBindError<Failed> = TimedBindError::Source(Failed);
-    assert_eq!(
-        format!("{source}"),
-        "the port source returned no port: no port"
-    );
+    assert_eq!(format!("{source}"), "the port source returned no port");
     assert_eq!(
         source.source().map(|e| format!("{e}")),
         Some("no port".into())
@@ -521,14 +518,11 @@ fn the_display_of_each_variant_names_its_cause() {
 
     let timing: TimedBindError<Failed> =
         TimedBindError::Timing(TimedError::PeriodTooShort { ordinal: A });
+    assert_eq!(format!("{timing}"), "a timing cannot be met");
     assert_eq!(
-        format!("{timing}"),
-        format!(
-            "a timing cannot be met: {}",
-            TimedError::PeriodTooShort { ordinal: A }
-        )
+        timing.source().map(|e| format!("{e}")),
+        Some(format!("{}", TimedError::PeriodTooShort { ordinal: A }))
     );
-    assert!(timing.source().is_some());
     let from: TimedBindError<Failed> = TimedError::PeriodTooShort { ordinal: A }.into();
     assert_eq!(from, timing);
 }

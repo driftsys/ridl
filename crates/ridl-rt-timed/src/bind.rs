@@ -12,6 +12,10 @@ use crate::timed::{Timed, TimedExt};
 use crate::timer::Timer;
 
 /// Why a timed bind failed.
+///
+/// The message does not include the cause. The cause is the value inside the
+/// variant, and `source()` also returns it when `E` implements
+/// [`std::error::Error`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TimedBindError<E> {
@@ -21,11 +25,11 @@ pub enum TimedBindError<E> {
     Timing(TimedError),
 }
 
-impl<E: fmt::Display> fmt::Display for TimedBindError<E> {
+impl<E> fmt::Display for TimedBindError<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TimedBindError::Source(e) => write!(f, "the port source returned no port: {e}"),
-            TimedBindError::Timing(e) => write!(f, "a timing cannot be met: {e}"),
+            TimedBindError::Source(_) => f.write_str("the port source returned no port"),
+            TimedBindError::Timing(_) => f.write_str("a timing cannot be met"),
         }
     }
 }
