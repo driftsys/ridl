@@ -264,5 +264,6 @@ sends every occurrence with `raise_at`.
 
 ## Staging
 
-Task 3 can land alone. Tasks 1, 2, 4 and 5 form one PR. Suggested: PR A = Task
-3; PR B = Tasks 1, 2, 4, 5. Both after the next release.
+Everything lands before the next release (owner, 2026-11-30), so that
+`ridl-rt-timed`, first released in it, ships with the `EventRaiseAt + Clock`
+bound and no later release breaks it. One PR, Tasks 1 to 5 in order.
