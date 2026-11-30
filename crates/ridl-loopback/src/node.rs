@@ -85,7 +85,7 @@ impl std::error::Error for AttachError {}
 /// so that a read of a signal on `store` reports `Fresh` or `Stale` as
 /// [`Loopback::register`] does for a generated interface.
 ///
-/// A member whose `min_us` or `max_us` is not a decimal number of microseconds
+/// A member whose `min_us` or `max_us` is not an integer number of microseconds
 /// that fits the clock type is left untimed, and reads `Unbounded`.
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
@@ -372,58 +372,74 @@ mod tests {
         );
     }
 
-    /// A descriptor with one catalog `timed`, mapped by instance 1, holding
-    /// interface 7 with a strict 100 ms signal at ordinal 1, a signal with no
-    /// timing at ordinal 2, a `[..300ms]` signal at ordinal 3 and a signal whose
-    /// `max_us` is not a number at ordinal 4.
-    fn timed_descriptor() -> &'static [u8] {
-        use ridl_descriptor::deployment::{self, Deployment, EmbeddedCatalog, Instance, Machine};
-        use ridl_descriptor::{Catalog, Interface, Kind, Member, Timing, TimingMode};
-        let member = |ordinal, timing| Member {
+    use ridl_descriptor::{
+        Catalog, Interface, Kind, Member, Timing as Wire, TimingMode as WireMode,
+    };
+    use ridl_rt::contract::{InterfaceNo, Ordinal};
+    use ridl_rt::sample::{Duration, Freshness};
+
+    fn signal(ordinal: u32, mode: WireMode, min: Option<&str>, max: Option<&str>) -> Member {
+        Member {
             name: "s".into(),
             ordinal,
             kind: Kind::Signal,
-            timing,
+            timing: Some(Box::new(Wire {
+                mode,
+                min_us: min.map(String::from),
+                max_us: max.map(String::from),
+            })),
             ..Default::default()
-        };
-        let micros = |us: &str| Some(us.to_string());
-        let catalog = Catalog {
+        }
+    }
+
+    /// A `[..max]` signal.
+    fn range(ordinal: u32, max: &str) -> Member {
+        signal(ordinal, WireMode::Range, None, Some(max))
+    }
+
+    /// A strict periodic signal of `period` microseconds.
+    fn strict(ordinal: u32, period: &str) -> Member {
+        signal(
+            ordinal,
+            WireMode::StrictPeriodic,
+            Some(period),
+            Some(period),
+        )
+    }
+
+    fn untimed(ordinal: u32) -> Member {
+        Member {
+            name: "s".into(),
+            ordinal,
+            kind: Kind::Signal,
+            ..Default::default()
+        }
+    }
+
+    fn catalog(name: &str, hash: u8, interfaces: Vec<(u32, Vec<Member>)>) -> Catalog {
+        Catalog {
             version: ridl_descriptor::SCHEMA_VERSION,
-            name: "timed".into(),
-            hash: vec![9; 32],
-            interfaces: vec![Interface {
-                name: "Timed".into(),
-                number: 7,
-                members: vec![
-                    member(
-                        1,
-                        Some(Box::new(Timing {
-                            mode: TimingMode::StrictPeriodic,
-                            min_us: micros("100000"),
-                            max_us: micros("100000"),
-                        })),
-                    ),
-                    member(2, None),
-                    member(
-                        3,
-                        Some(Box::new(Timing {
-                            mode: TimingMode::Range,
-                            min_us: None,
-                            max_us: micros("300000"),
-                        })),
-                    ),
-                    member(
-                        4,
-                        Some(Box::new(Timing {
-                            mode: TimingMode::Range,
-                            min_us: None,
-                            max_us: micros("abc"),
-                        })),
-                    ),
-                ],
-                ..Default::default()
-            }],
+            name: name.into(),
+            hash: vec![hash; 32],
+            interfaces: interfaces
+                .into_iter()
+                .map(|(number, members)| Interface {
+                    name: format!("I{number}"),
+                    number,
+                    members,
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
+        }
+    }
+
+    /// A descriptor that embeds `catalogs`, with instance 1 on machine
+    /// `Local` mapping `maps` and offering `offers` (catalog name, interface
+    /// number).
+    fn descriptor(catalogs: &[Catalog], maps: &[&str], offers: &[(&str, u32)]) -> &'static [u8] {
+        use ridl_descriptor::deployment::{
+            self, DeployedInterface, Deployment, EmbeddedCatalog, Instance, InterfaceKey, Machine,
         };
         let descriptor = Deployment {
             version: deployment::SCHEMA_VERSION,
@@ -434,17 +450,36 @@ mod tests {
                 name: "Local".into(),
                 ..Default::default()
             }],
-            catalogs: vec![EmbeddedCatalog {
-                name: "timed".into(),
-                hash: vec![9; 32],
-                bytes: ridl_descriptor::finish(&catalog),
-            }],
+            catalogs: catalogs
+                .iter()
+                .map(|c| EmbeddedCatalog {
+                    name: c.name.clone(),
+                    hash: c.hash.clone(),
+                    bytes: ridl_descriptor::finish(c),
+                })
+                .collect(),
+            interfaces: offers
+                .iter()
+                .map(|&(catalog, number)| DeployedInterface {
+                    catalog: catalog.into(),
+                    number,
+                    name: format!("I{number}"),
+                    ..Default::default()
+                })
+                .collect(),
             instances: vec![Instance {
                 component: "test.Component".into(),
                 instance: "test.Component/Unit".into(),
                 machine: "Local".into(),
                 number: 1,
-                maps: vec!["timed".into()],
+                maps: maps.iter().map(|m| m.to_string()).collect(),
+                offers: offers
+                    .iter()
+                    .map(|&(catalog, number)| InterfaceKey {
+                        catalog: catalog.into(),
+                        number,
+                    })
+                    .collect(),
                 ..Default::default()
             }],
             ..Default::default()
@@ -452,47 +487,171 @@ mod tests {
         Box::leak(deployment::finish(&descriptor).into_boxed_slice())
     }
 
-    #[test]
-    fn node_store_reports_freshness_from_the_embedded_timings() {
-        use ridl_rt::contract::{InterfaceNo, Ordinal};
+    /// Publishes every ordinal of `iface` on the store of `catalog` at time
+    /// zero, ages the store by `age` microseconds, and reads each ordinal.
+    fn aged_reads(
+        node: &mut Node,
+        catalog: &CatalogRef,
+        iface: u32,
+        ordinals: &[u32],
+        age: i64,
+    ) -> Vec<Freshness> {
         use ridl_rt::port::*;
-        use ridl_rt::sample::{Duration, Freshness};
-        let mut node = Node::from_descriptor(timed_descriptor(), "Local").unwrap();
-        let catalog = *node.catalogs().next().unwrap();
-        let key = (catalog.name, catalog.hash);
-        let iface = InterfaceNo(7);
-        let mut port = node.attach(InstanceNo::new(1).unwrap(), &catalog).unwrap();
-        for ordinal in 1..=4 {
-            port.set(iface, Ordinal(ordinal), &[1]).unwrap();
+        let mut port = node.attach(InstanceNo::new(1).unwrap(), catalog).unwrap();
+        for &ordinal in ordinals {
+            port.set(InterfaceNo(iface), Ordinal(ordinal), &[1])
+                .unwrap();
         }
         port.commit();
-        let read = |port: &Attachment, ordinal| {
-            let mut out = [0; 4];
-            port.read(iface, Ordinal(ordinal), &mut out)
+        node.stores
+            .get_mut(&(catalog.name, catalog.hash))
+            .unwrap()
+            .advance(Duration(age));
+        ordinals
+            .iter()
+            .map(|&ordinal| {
+                let mut out = [0; 4];
+                port.read(InterfaceNo(iface), Ordinal(ordinal), &mut out)
+                    .unwrap()
+                    .freshness
+            })
+            .collect()
+    }
+
+    fn stale(us: i64) -> Freshness {
+        Freshness::Stale { by: Duration(us) }
+    }
+
+    fn only_catalog(node: &Node) -> CatalogRef {
+        *node.catalogs().next().unwrap()
+    }
+
+    #[test]
+    fn node_store_reports_freshness_from_the_embedded_timings() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(7, vec![strict(1, "100000"), untimed(2), range(3, "300000")])],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1, 2, 3], 150_000),
+            [Freshness::Fresh, Freshness::Unbounded, Freshness::Fresh]
+        );
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(100_000));
+        let port = node.attach(InstanceNo::new(1).unwrap(), &c).unwrap();
+        use ridl_rt::port::SignalReader;
+        let read = |ordinal| {
+            port.read(InterfaceNo(7), Ordinal(ordinal), &mut [0; 4])
                 .unwrap()
                 .freshness
         };
-        node.stores
-            .get_mut(&key)
-            .unwrap()
-            .advance(Duration(150_000));
-        assert_eq!(read(&port, 1), Freshness::Fresh);
-        assert_eq!(read(&port, 2), Freshness::Unbounded);
-        assert_eq!(read(&port, 3), Freshness::Fresh);
-        node.stores
-            .get_mut(&key)
-            .unwrap()
-            .advance(Duration(100_000));
-        assert_eq!(
-            read(&port, 1),
-            Freshness::Stale {
-                by: Duration(50_000)
-            }
+        assert_eq!(read(1), stale(50_000));
+        assert_eq!(read(2), Freshness::Unbounded);
+        assert_eq!(read(3), Freshness::Fresh);
+    }
+
+    #[test]
+    fn range_and_unspecified_modes_use_max_as_the_bound() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(
+                7,
+                vec![
+                    range(1, "100000"),
+                    signal(2, WireMode::Unspecified, None, Some("100000")),
+                ],
+            )],
         );
-        assert_eq!(read(&port, 2), Freshness::Unbounded);
-        assert_eq!(read(&port, 3), Freshness::Fresh);
-        // A malformed bound leaves its member untimed; the node still builds.
-        assert_eq!(read(&port, 4), Freshness::Unbounded);
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1, 2], 150_000),
+            [stale(50_000), stale(50_000)]
+        );
+    }
+
+    #[test]
+    fn malformed_bounds_leave_the_member_untimed() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(
+                7,
+                vec![
+                    signal(1, WireMode::Range, Some("abc"), Some("100000")),
+                    range(2, "abc"),
+                    range(3, "99999999999999999999"),
+                    range(4, "1.5"),
+                    range(5, "100000"),
+                ],
+            )],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1, 2, 3, 4, 5], 150_000),
+            [
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                stale(50_000)
+            ]
+        );
+    }
+
+    #[test]
+    fn every_interface_of_a_catalog_is_recorded() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![
+                (7, vec![strict(1, "100000")]),
+                (8, vec![range(1, "300000")]),
+            ],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(aged_reads(&mut node, &c, 7, &[1], 250_000), [stale(50_000)]);
+        assert_eq!(aged_reads(&mut node, &c, 8, &[1], 0), [Freshness::Fresh]);
+    }
+
+    #[test]
+    fn each_store_records_the_timings_of_its_own_catalog() {
+        // Two catalogs share the name `a` and differ in hash; a third has
+        // its own name. All three have interface 7 with a signal at ordinal 1.
+        let catalogs = [
+            catalog("a", 1, vec![(7, vec![range(1, "100000")])]),
+            catalog("a", 2, vec![(7, vec![range(1, "300000")])]),
+            catalog("b", 3, vec![(7, vec![range(1, "1000000")])]),
+        ];
+        let mut node =
+            Node::from_descriptor(descriptor(&catalogs, &["a", "b"], &[]), "Local").unwrap();
+        let refs: Vec<CatalogRef> = node.catalogs().copied().collect();
+        assert_eq!(refs.len(), 3);
+        let expected = [stale(50_000), Freshness::Fresh, Freshness::Fresh];
+        for (c, want) in refs.iter().zip(expected) {
+            assert_eq!(aged_reads(&mut node, c, 7, &[1], 150_000), [want]);
+        }
+    }
+
+    #[test]
+    fn an_offered_catalog_gets_timings_too() {
+        let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &[], &[("timed", 7)]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(aged_reads(&mut node, &c, 7, &[1], 150_000), [stale(50_000)]);
     }
 
     #[cfg(feature = "debug")]

@@ -37,8 +37,9 @@ a runtime and its transport bindings, and no command in this chapter runs one.**
 The repository does hold an in-process runtime, `ridl-loopback`, which carries a
 last value from a provider to a consumer inside one program; it measures a
 signal against a staleness bound only when a program registered the interface's
-timing, and nothing the compiler emits links it. So what you run below neither
-delivers a message nor enforces a contract.
+timing (a `Node` built from a deployment descriptor records the timings of its
+embedded catalogs), and nothing the compiler emits links it. So what you run
+below neither delivers a message nor enforces a contract.
 
 The sentences are written in the present tense because they describe what the
 contract means, which is the thing you are designing against. They do not

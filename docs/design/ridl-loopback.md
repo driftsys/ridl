@@ -862,8 +862,8 @@ comparison on receive would never refuse anything.
 
 The loopback holds no catalog descriptor. driftsys/ridl#381 writes the
 descriptor file; giving the loopback one is not yet assigned to a story. So
-there is no table of members, only the timings `register` records, and
-therefore:
+there is no table of members, only the timings `register` records (or, on a
+`Node`, the timings of its embedded catalogs), and therefore:
 
 - **no unknown ordinal.** Nothing here can tell an ordinal that names no member
   from one that names a member with no value yet, so no port error's `Contract`
@@ -885,11 +885,12 @@ therefore:
   `I`. A signal of such a member reads `Fresh` or `Stale` against its staleness
   bound (`max`, or twice the period under a strict period). Every other sample
   reads `Freshness::Unbounded`: a member of an interface that was not
-  registered, a member whose timing declares no `max`, and a signal nothing has
-  published yet. Every claim reads `remaining: None`, because it is measured
-  against a member's timing annotation. `Node::from_descriptor` records the
-  timings of each catalog that an instance on the selected machine offers or
-  maps, so a `Node` store needs no registration.
+  registered, a member whose timing declares no `max`, a member whose `min_us`
+  or `max_us` in a descriptor is not an integer number of microseconds, and a
+  signal nothing has published yet. Every claim reads `remaining: None`, because
+  it is measured against a member's timing annotation. `Node::from_descriptor`
+  records the timings of each catalog that an instance on the selected machine
+  offers or maps, so a `Node` store needs no registration.
 - **no time to live.** `EventSource::next` discards nothing: the age at which an
   occurrence is discarded is a member's, too.
 
