@@ -52,8 +52,9 @@
 //! application's hook for that context.
 //!
 //! The tenth module, [`attach`], holds the table of the interfaces a component
-//! of a system provides and requires, and the `Component` trait that generated
-//! code implements to carry it.
+//! of a system provides and requires, the `Component` trait that generated
+//! code implements to carry it, and the `PortSource` trait and the marker
+//! traits through which a component binds its faces.
 //!
 //! # Where to start
 //!

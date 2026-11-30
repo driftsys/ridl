@@ -1,7 +1,8 @@
 //! The traits of the generated face: the fixed methods of the consumer and
 //! provider faces the Rust backend emits (ADR-0023 decision 7, ADR-0021
-//! decision 19), and the stream traits an application implements for a
-//! streamed reply or parameter.
+//! decision 19), [`Face`], which names the interface of a face, and the
+//! stream traits an application implements for a streamed reply or
+//! parameter.
 //!
 //! A generated `Client` or `Publisher` has two kinds of method. A member
 //! method is derived from the interface — one per signal, event, command and
@@ -64,6 +65,7 @@
 
 use core::task::{Context, Poll};
 
+use crate::contract::Interface;
 use crate::error::CallError;
 
 /// Binds a face to the port it holds: the `new` of a generated `Client`,
@@ -91,6 +93,15 @@ pub trait Bind {
     /// Binds the face to `port`. The port is held by value: pass a handle, or
     /// a `&mut` borrow of one.
     fn new(port: Self::Port) -> Self;
+}
+
+/// A generated face of one interface: names the interface whose face it is,
+/// so that [`Component::provide`](crate::attach::Component::provide) and
+/// [`Component::require`](crate::attach::Component::require) can check that
+/// the system declares the component's role on it.
+pub trait Face {
+    /// The interface of the face.
+    type Interface: Interface;
 }
 
 /// Takes the next occurrence of a subscribed event: the `next_event` of a

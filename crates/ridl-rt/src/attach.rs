@@ -7,10 +7,17 @@
 //! component has on it. A runtime client reads the table to learn what to
 //! attach for a component.
 //!
+//! A component's start-up code obtains typed faces from something already
+//! attached, a [`PortSource`], through the provided methods of [`Component`].
+//! Generated code implements [`Provides`] and [`Requires`] for each interface
+//! the system declares the component provides or requires, and the methods
+//! accept only those interfaces.
+//!
 //! The structs are `#[non_exhaustive]` and have `const` constructors, because
 //! generated code builds them in a `const` from another crate.
 
 use crate::contract::{CatalogRef, Interface, InterfaceNo, Member};
+use crate::face::{Bind, Face};
 
 /// The role a component has on an interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,10 +90,150 @@ impl CatalogUse {
     }
 }
 
+/// Hands out ports of something already attached. It does not attach.
+pub trait PortSource {
+    /// The port the source hands out.
+    type Port;
+    /// The error the source returns when it cannot hand out a port.
+    type Error;
+
+    /// The port that provides interface `I`.
+    fn producer<I: Interface>(&self) -> Result<Self::Port, Self::Error>;
+
+    /// A port that consumes from `catalog`. Each call returns its own port.
+    fn consumer(&self, catalog: &CatalogRef) -> Result<Self::Port, Self::Error>;
+}
+
+/// The system declares that the component provides `I`.
+pub trait Provides<I: Interface> {}
+
+/// The system declares that the component requires `I`.
+pub trait Requires<I: Interface> {}
+
 /// A component of a system, as generated code describes it.
+///
+/// The four provided methods bind faces and ports from a [`PortSource`]. Each
+/// accepts only an interface for which the component implements [`Provides`]
+/// or [`Requires`]: with the declarations below, binding a client of `Brake`,
+/// which `Cruise` only provides, does not compile.
+///
+/// ```
+/// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+/// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+/// # use ridl_rt::face::{Bind, Face};
+/// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+/// # struct Speed;
+/// # impl Interface for Speed {
+/// #     const CATALOG: &'static CatalogRef = &C;
+/// #     const NUMBER: InterfaceNo = InterfaceNo(1);
+/// #     const PROVISIONAL: bool = false;
+/// #     const NAME: &'static str = "Speed";
+/// #     const MEMBERS: &'static [Member] = &[];
+/// # }
+/// # struct Brake;
+/// # impl Interface for Brake {
+/// #     const CATALOG: &'static CatalogRef = &C;
+/// #     const NUMBER: InterfaceNo = InterfaceNo(2);
+/// #     const PROVISIONAL: bool = false;
+/// #     const NAME: &'static str = "Brake";
+/// #     const MEMBERS: &'static [Member] = &[];
+/// # }
+/// # struct S;
+/// # impl PortSource for S {
+/// #     type Port = ();
+/// #     type Error = ();
+/// #     fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) }
+/// #     fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) }
+/// # }
+/// struct SpeedClient<P>(P);
+/// impl<P> Bind for SpeedClient<P> { type Port = P; fn new(p: P) -> Self { SpeedClient(p) } }
+/// impl<P> Face for SpeedClient<P> { type Interface = Speed; }
+///
+/// struct Cruise;
+/// impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+/// impl Requires<Speed> for Cruise {}
+/// impl Provides<Brake> for Cruise {}
+///
+/// let s = S;
+/// let _client = Cruise::require::<SpeedClient<_>, _>(&s).unwrap();
+/// ```
+///
+/// ```compile_fail
+/// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+/// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+/// # use ridl_rt::face::{Bind, Face};
+/// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+/// # struct Brake;
+/// # impl Interface for Brake {
+/// #     const CATALOG: &'static CatalogRef = &C;
+/// #     const NUMBER: InterfaceNo = InterfaceNo(2);
+/// #     const PROVISIONAL: bool = false;
+/// #     const NAME: &'static str = "Brake";
+/// #     const MEMBERS: &'static [Member] = &[];
+/// # }
+/// # struct S;
+/// # impl PortSource for S {
+/// #     type Port = ();
+/// #     type Error = ();
+/// #     fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) }
+/// #     fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) }
+/// # }
+/// struct BrakeClient<P>(P);
+/// impl<P> Bind for BrakeClient<P> { type Port = P; fn new(p: P) -> Self { BrakeClient(p) } }
+/// impl<P> Face for BrakeClient<P> { type Interface = Brake; }
+///
+/// struct Cruise;
+/// impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+/// impl Provides<Brake> for Cruise {}
+///
+/// let s = S;
+/// let _client = Cruise::require::<BrakeClient<_>, _>(&s).unwrap();
+/// ```
 pub trait Component {
     /// One entry per catalog the component uses.
     const CATALOGS: &'static [CatalogUse];
+
+    /// Binds a provider face (a publisher) of an interface the component
+    /// provides, over the producer port `source` hands out for it.
+    fn provide<F, S>(source: &S) -> Result<F, S::Error>
+    where
+        S: PortSource,
+        F: Bind<Port = S::Port> + Face,
+        Self: Provides<F::Interface>,
+    {
+        source.producer::<F::Interface>().map(F::new)
+    }
+
+    /// Binds a consumer face (a client) of an interface the component
+    /// requires, over a new consumer port of the interface's catalog.
+    fn require<F, S>(source: &S) -> Result<F, S::Error>
+    where
+        S: PortSource,
+        F: Bind<Port = S::Port> + Face,
+        Self: Requires<F::Interface>,
+    {
+        source.consumer(F::Interface::CATALOG).map(F::new)
+    }
+
+    /// The producer port of `I`, for `serve`, which takes the user's provider.
+    fn producer_port<I, S>(source: &S) -> Result<S::Port, S::Error>
+    where
+        I: Interface,
+        S: PortSource,
+        Self: Provides<I>,
+    {
+        source.producer::<I>()
+    }
+
+    /// A consumer port for `I`, for code that uses the port traits directly.
+    fn consumer_port<I, S>(source: &S) -> Result<S::Port, S::Error>
+    where
+        I: Interface,
+        S: PortSource,
+        Self: Requires<I>,
+    {
+        source.consumer(I::CATALOG)
+    }
 }
 
 #[cfg(test)]
@@ -138,5 +285,171 @@ mod tests {
         assert_eq!(T[0].catalog.name, "vehicle");
         assert_eq!(T[0].descriptor, b"x");
         assert_eq!(T[0].interfaces[0].role, Role::Both);
+    }
+
+    mod binds {
+        use super::{Speed, CATALOG};
+        use crate::attach::{Component, PortSource, Provides, Requires};
+        use crate::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+        use crate::face::{Bind, Face};
+        use core::cell::Cell;
+
+        static BRAKE_CATALOG: CatalogRef = CatalogRef {
+            name: "chassis",
+            hash: CatalogHash([2; 32]),
+        };
+
+        struct Brake;
+
+        impl Interface for Brake {
+            const CATALOG: &'static CatalogRef = &BRAKE_CATALOG;
+            const NUMBER: InterfaceNo = InterfaceNo(3);
+            const PROVISIONAL: bool = false;
+            const NAME: &'static str = "Brake";
+            const MEMBERS: &'static [Member] = &[];
+        }
+
+        /// The port the test source returns: which call produced it.
+        #[derive(Debug, PartialEq, Eq)]
+        enum Port {
+            Producer(&'static str),
+            Consumer(&'static str),
+        }
+
+        #[derive(Debug, PartialEq, Eq)]
+        struct Failed;
+
+        #[derive(Default)]
+        struct Source {
+            producers: Cell<u32>,
+            consumers: Cell<u32>,
+            last_catalog: Cell<Option<&'static str>>,
+            fail: bool,
+        }
+
+        impl PortSource for Source {
+            type Port = Port;
+            type Error = Failed;
+
+            fn producer<I: Interface>(&self) -> Result<Port, Failed> {
+                self.producers.set(self.producers.get() + 1);
+                if self.fail {
+                    return Err(Failed);
+                }
+                Ok(Port::Producer(I::NAME))
+            }
+
+            fn consumer(&self, catalog: &CatalogRef) -> Result<Port, Failed> {
+                self.consumers.set(self.consumers.get() + 1);
+                let name = if catalog == Speed::CATALOG {
+                    "vehicle"
+                } else if catalog == Brake::CATALOG {
+                    "chassis"
+                } else {
+                    "other"
+                };
+                self.last_catalog.set(Some(name));
+                if self.fail {
+                    return Err(Failed);
+                }
+                Ok(Port::Consumer(name))
+            }
+        }
+
+        struct SpeedClient<P>(P);
+
+        impl<P> Bind for SpeedClient<P> {
+            type Port = P;
+            fn new(port: P) -> Self {
+                SpeedClient(port)
+            }
+        }
+
+        impl<P> Face for SpeedClient<P> {
+            type Interface = Speed;
+        }
+
+        struct BrakePublisher<P>(P);
+
+        impl<P> Bind for BrakePublisher<P> {
+            type Port = P;
+            fn new(port: P) -> Self {
+                BrakePublisher(port)
+            }
+        }
+
+        impl<P> Face for BrakePublisher<P> {
+            type Interface = Brake;
+        }
+
+        struct Cruise;
+
+        impl Component for Cruise {
+            const CATALOGS: &'static [crate::attach::CatalogUse] = &[];
+        }
+        impl Requires<Speed> for Cruise {}
+        impl Provides<Brake> for Cruise {}
+
+        #[test]
+        fn require_asks_the_source_for_a_consumer_port_of_the_catalog() {
+            let s = Source::default();
+            let c: SpeedClient<Port> = Cruise::require(&s).unwrap();
+            assert_eq!(c.0, Port::Consumer(CATALOG.name));
+            assert_eq!(s.consumers.get(), 1);
+            assert_eq!(s.producers.get(), 0);
+            assert_eq!(s.last_catalog.get(), Some("vehicle"));
+        }
+
+        #[test]
+        fn provide_asks_the_source_for_the_producer_port_of_the_interface() {
+            let s = Source::default();
+            let p: BrakePublisher<Port> = Cruise::provide(&s).unwrap();
+            assert_eq!(p.0, Port::Producer("Brake"));
+            assert_eq!(s.producers.get(), 1);
+            assert_eq!(s.consumers.get(), 0);
+        }
+
+        #[test]
+        fn two_requires_get_two_ports() {
+            let s = Source::default();
+            let a: SpeedClient<Port> = Cruise::require(&s).unwrap();
+            let b: SpeedClient<Port> = Cruise::require(&s).unwrap();
+            assert_eq!(a.0, Port::Consumer("vehicle"));
+            assert_eq!(b.0, Port::Consumer("vehicle"));
+            assert_eq!(s.consumers.get(), 2);
+        }
+
+        #[test]
+        fn a_source_error_is_returned() {
+            let s = Source {
+                fail: true,
+                ..Source::default()
+            };
+            assert!(matches!(
+                Cruise::require::<SpeedClient<Port>, _>(&s),
+                Err(Failed)
+            ));
+            assert!(matches!(
+                Cruise::provide::<BrakePublisher<Port>, _>(&s),
+                Err(Failed)
+            ));
+            assert_eq!(Cruise::producer_port::<Brake, _>(&s), Err(Failed));
+            assert_eq!(Cruise::consumer_port::<Speed, _>(&s), Err(Failed));
+        }
+
+        #[test]
+        fn producer_port_and_consumer_port_return_the_raw_port() {
+            let s = Source::default();
+            assert_eq!(
+                Cruise::producer_port::<Brake, _>(&s),
+                Ok(Port::Producer("Brake"))
+            );
+            assert_eq!(
+                Cruise::consumer_port::<Speed, _>(&s),
+                Ok(Port::Consumer("vehicle"))
+            );
+            assert_eq!(s.producers.get(), 1);
+            assert_eq!(s.consumers.get(), 1);
+        }
     }
 }
