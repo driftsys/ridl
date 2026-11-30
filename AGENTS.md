@@ -15,24 +15,25 @@ deployment descriptors), `ridlc`, `ridl`, `ridl-lsp`, `ridl-mcp`,
 `ridl-backend-flatbuffers`, `ridl-backend-podbuf` (the C header of the podbuf
 layout), `ridl-diff`, `ridl-fmt`, `ridl-rt`, `ridl-loopback`,
 `ridl-transport-ws` (the WebSocket binding of the frame), `ridl-rt-timed` (the
-producer-side timing of signals and events, and a consumer that reports
-staleness), `ridl-rt-conformance` (the port contract tests any runtime runs,
-published for runtimes outside this repository), and `ridlc-gen-model` and
-`ridlc-gen-rust` (the reference codegen plugins, test-only) — plus `xtask` at
-the root, `packages/` (the TypeScript packages; `packages/ridl-transport-ws` is
-the Deno and browser client of the WebSocket binding, and
-`packages/ridl-runtime` loads the generated wasm codec and holds the port
-interfaces and call helpers of the generated client classes), the
-`editors/vscode` extension, `skills/` (the `ridl-authoring` agent skill, which
-the extension and the editor release package), `evals/` (the public corpus, the
-calibration records and the eval tasks for design evaluation, which
-`cargo xtask eval` runs, outside the published crates and the book), and
-`examples/`, whose worked examples are compiled and run by the test suite rather
-than being prose. The typl v0.1 toolchain (epic E1), the ridl interface layer
-over it (epic E2) and rsdl's checks, lowering and `ridl diff` at the system
-(epic E6) are built; the boundary model (epic E3) is sequenced in the roadmap,
-and `rmdl` stays a Proposed draft with no implementation. See
-`docs/technotes/walking-skeleton-architecture.md` for the as-built map.
+producer-side timing of signals and events, the bind of a provider face of a
+component over a timed port, and a consumer that reports staleness),
+`ridl-rt-conformance` (the port contract tests any runtime runs, published for
+runtimes outside this repository), and `ridlc-gen-model` and `ridlc-gen-rust`
+(the reference codegen plugins, test-only) — plus `xtask` at the root,
+`packages/` (the TypeScript packages; `packages/ridl-transport-ws` is the Deno
+and browser client of the WebSocket binding, and `packages/ridl-runtime` loads
+the generated wasm codec and holds the port interfaces and call helpers of the
+generated client classes), the `editors/vscode` extension, `skills/` (the
+`ridl-authoring` agent skill, which the extension and the editor release
+package), `evals/` (the public corpus, the calibration records and the eval
+tasks for design evaluation, which `cargo xtask eval` runs, outside the
+published crates and the book), and `examples/`, whose worked examples are
+compiled and run by the test suite rather than being prose. The typl v0.1
+toolchain (epic E1), the ridl interface layer over it (epic E2) and rsdl's
+checks, lowering and `ridl diff` at the system (epic E6) are built; the boundary
+model (epic E3) is sequenced in the roadmap, and `rmdl` stays a Proposed draft
+with no implementation. See `docs/technotes/walking-skeleton-architecture.md`
+for the as-built map.
 
 **Start from the map for your task, then read what the task touches.**
 
@@ -474,10 +475,12 @@ them.
   `docs/design/interaction-face.md` says what the CLI does emit). The crate
   `ridl-rt-timed` adds opt-in producer-side signal coalescing, refresh, strict
   periodic ticks, event throttling, an event queue cap and a drop of queued
-  events past their TTL over a port, and a consumer side that yields what a port
-  publishes and reports `Stale` and `Fresh`; no runtime applies them by itself.
-  So prose about delivery, other timing behaviour, or provider-side contract
-  enforcement is still describing the specification — say so where it appears.
+  events past their TTL over a port, a bind that gives a provider face of a
+  component such a timed port (`TimedComponent`), and a consumer side that
+  yields what a port publishes and reports `Stale` and `Fresh`; no runtime
+  applies them by itself. So prose about delivery, other timing behaviour, or
+  provider-side contract enforcement is still describing the specification — say
+  so where it appears.
 - **Prose — comments, commit messages, docs, PR descriptions — is plain and
   literal**: no idioms, no figures of speech. Technical terms and acronyms stay
   as they are.

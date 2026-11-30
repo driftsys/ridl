@@ -18,6 +18,11 @@ the held values: `spawn_thread()` runs it on a thread, and with the `tokio`
 feature `spawn()` runs it as a tokio task. Drop every clone of the wrapper, then
 wait for the timer with `join`.
 
+`TimedComponent::timed_publisher` does what `Component::provide` of `ridl-rt`
+does, over a timed port: it takes the producer port of an interface from a
+`PortSource`, wraps it, and returns the provider face, a clone of the wrapper
+and the timer, which it does not start.
+
 `ConsumeExt::consume::<I>()` takes a port that also implements `SignalWake` and
 returns a `TimedConsumer`. It yields `Update::Sample` and `Update::Occurrence`
 for what the port publishes, `Update::Stale` once when the staleness bound of a

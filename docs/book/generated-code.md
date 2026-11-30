@@ -183,8 +183,66 @@ aggregate to the one store:
 
 The bind chooses the face and the port, never the connection: the caller of
 `provide` and `require` chooses the source. `ridl-loopback`'s `Node::source`
-returns such a source for one instance of a node, under its `node` feature. No
-bind adds the timing of `ridl-rt-timed` to a face today.
+returns such a source for one instance of a node, under its `node` feature.
+
+### Binding a provider face with timing
+
+The four binds above put no timing on a face. The crate `ridl-rt-timed` adds the
+bind that does, as the extension trait `ridl_rt_timed::TimedComponent`, which
+every `ridl_rt::attach::Component` implements. The generated crate does not
+depend on `ridl-rt-timed`; the application that binds the face does. The cabin
+example's `Climate` binds the timed face of the interface that it provides like
+this:
+
+```rust,noplayground
+use ridl_rt_timed::{Timed, TimedComponent};
+
+let (mut publisher, port, timer) =
+    Climate::timed_publisher::<cabin::Publisher<Timed<api::Cabin, _>>, _>(&source)
+        .expect("the source hands out a port, and the timing can be met");
+```
+
+`timed_publisher::<F, S>(&source)` does what `provide` does: it asks the source
+for the producer port of the interface, wraps the port in a `Timed` that
+enforces the timing of the interface, and builds the provider face `F` over the
+wrapper. It returns three values:
+
+- the face, which the application writes through as it writes through a face
+  from `provide`;
+- a clone of the wrapper, for `Timed::take_error`, which returns the first
+  failure of a send that no caller received, and `Timed::report`, which returns
+  what was dropped, refused or failed so far. The clone stages its own values,
+  so a `commit` on it does not publish what the face staged;
+- the `Timer`, which is not started.
+
+The bind does not start the timer, and a value that the timing holds back is not
+sent until the timer runs. `timer.run()` is a future that an executor runs, and
+needs the `tokio` feature of `ridl-rt-timed`; `timer.run_blocking()` blocks the
+calling thread until the timer has drained, so the application calls it on a
+thread of its own. A timer that is dropped without running makes a later write
+on the face return `Detached`. `timed_publisher_with(&source, opts)` takes a
+`ridl_rt_timed::TimingOptions` in place of the default options. The call returns
+`TimedBindError::Source` when the source hands out no port and
+`TimedBindError::Timing` when the wrapper cannot meet a timing of the interface.
+The crate documentation of `ridl-rt-timed` states the remaining limits of the
+timer.
+
+There is no timed bind for the consumer side. A component that requires an
+interface takes its consumer port from the source and wraps it with
+`ridl_rt_timed::ConsumeExt`, which reports when the staleness bound of a signal
+passes:
+
+```rust,noplayground
+use ridl_rt_timed::ConsumeExt;
+
+let port = Panel::consumer_port::<api::Cabin, _>(&source)
+    .expect("the source hands out a port");
+let consumer = port
+    .consume::<api::Cabin>()
+    .expect("the port accepts the subscriptions of the interface");
+```
+
+The port must implement `SignalWake`, as `ConsumeExt` requires.
 
 ### When a component has no attach table
 
