@@ -4,7 +4,9 @@
 //! a loop that drives the runtime — belongs to a face over a port, and this
 //! crate defines no face. A port carries interface numbers, ordinals and
 //! bytes, never a payload type: the generated binding decodes. No port method
-//! takes the current time; a runtime reads its own [`Clock`].
+//! takes the current time; a runtime reads its own [`Clock`]. The stamp of
+//! [`EventRaiseAt::raise_at`] is the time an occurrence was raised, which the
+//! caller gives, not the current time.
 //!
 //! A port is attached to one catalog ([`Attached`]), and the interface numbers
 //! and ordinals its methods take are scoped by that catalog. A port type may
@@ -12,7 +14,8 @@
 //! this crate's workspace implements it yet, and the generated face does not
 //! read it yet.
 //!
-//! [`ScannableSignals`], [`CoherentSignals`] and [`SignalWake`] are extensions.
+//! [`ScannableSignals`], [`CoherentSignals`], [`SignalWake`] and
+//! [`EventRaiseAt`] are extensions.
 //! They describe mechanisms some runtimes have, not interaction semantics every
 //! runtime must present, so a runtime may omit them. [`Wakeable`] is an
 //! extension too: it is how a face that waits learns when to read a port again,
@@ -207,7 +210,7 @@ pub trait EventSource: Attached {
     ///
     /// Occurrences come in order, and a gap in `seq` is a loss (ridl §3.1). An
     /// occurrence older than its time to live is to be discarded (ridl §5.2);
-    /// no runtime in this workspace applies that rule.
+    /// no implementation of `next` in this workspace applies that rule.
     /// [`ReadError::Short`] does not consume the occurrence: the next call
     /// returns the same one.
     fn next(&mut self, out: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError>;

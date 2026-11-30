@@ -1,6 +1,6 @@
 //! `ridl-loopback` — the in-process reference runtime.
 //!
-//! This crate implements the fifteen port traits of
+//! This crate implements the sixteen port traits of
 //! [`ridl_rt::port`](https://docs.rs/ridl-rt) over one in-memory store. It is
 //! the first runtime in this workspace (ADR-0020 decision 6, which names the
 //! crate and keeps descriptor access behind `node`), and it is what the
@@ -35,7 +35,7 @@
 //! extensions, [`StreamCaller`] and [`StreamHandler`], are on the caller and
 //! the handler handle, and the signal extension [`SignalWake`] is on the reader
 //! handle.
-//! [`Loopback`] is the aggregate: it implements all fifteen port traits by
+//! [`Loopback`] is the aggregate: it implements all sixteen port traits by
 //! delegating to the six role handles it holds, and it is what a generated
 //! `Client`, `Publisher` or `dispatch` is normally built over, and it states
 //! the encoding the face encodes with. Every handle carries that encoding as
@@ -194,7 +194,7 @@ pub struct Handles<E: Encoding = FlatBuffers> {
     pub writer: WriterHandle<E>,
     /// `EventSource`.
     pub source: SourceHandle<E>,
-    /// `EventSink`.
+    /// `Clock`, `EventSink` and `EventRaiseAt`.
     pub sink: SinkHandle<E>,
     /// `Caller`.
     pub caller: CallerHandle<E>,
@@ -202,7 +202,7 @@ pub struct Handles<E: Encoding = FlatBuffers> {
     pub handler: HandlerHandle<E>,
 }
 
-/// The aggregate handle: one value implementing all fifteen port traits by
+/// The aggregate handle: one value implementing all sixteen port traits by
 /// delegating to the six role handles it holds.
 ///
 /// A face is built over one value implementing at least the port traits its
@@ -311,6 +311,9 @@ impl Loopback<FlatBuffers> {
 impl<E: Encoding> Loopback<E> {
     /// A runtime attached to `catalog`, with an empty store and its clock at
     /// [`Timestamp`] 0, whose ports carry `E`.
+    ///
+    /// The runtime reads [`ClockSource::Manual`]: only
+    /// [`Loopback::with_clock`], for FlatBuffers, takes another source.
     ///
     /// `Loopback::<Proto3>::with_encoding(catalog)` is a runtime whose ports
     /// carry proto3, which a face over them reads through [`Encoded`]. The
@@ -513,7 +516,7 @@ impl<E: Encoding> Loopback<E> {
 }
 
 // ---------------------------------------------------------------------------
-// The aggregate's fifteen port implementations, each one a delegation.
+// The aggregate's sixteen port implementations, each one a delegation.
 // ---------------------------------------------------------------------------
 
 impl<E: Encoding> Attached for Loopback<E> {

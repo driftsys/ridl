@@ -488,8 +488,10 @@ the signal path puts inside its `Provenance`.
 Two more properties of the port that generated code cannot give you and you
 should know: occurrences arrive in order, and a gap in `envelope.seq` is a loss
 (ridl §3.1). Ridl §5.2 also says that a consumer discards an occurrence older
-than its time to live; that check is not implemented in this workspace, so a
-consumer that needs it compares the stamp of the envelope with its own clock.
+than its time to live. The loopback runtime and the timed consumer of
+`ridl-rt-timed` do not apply that check, so a consumer over them that needs it
+compares the stamp of the envelope with its own clock; the provided session of
+the WebSocket server does discard such an occurrence.
 
 ## Step 5 — a call, consumer side
 

@@ -61,7 +61,7 @@ pub fn a_stamp_later_than_now_is_refused<F: Factory>()
 where
     F::Runtime: EventRaiseAt,
 {
-    let (mut rt, start) = subscribed::<F>();
+    let (mut rt, _) = subscribed::<F>();
     let later = Timestamp(rt.now().0 + 1);
     assert_eq!(
         rt.raise_at(IFACE, ORD, &[1], None, later),

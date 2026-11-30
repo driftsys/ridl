@@ -19,7 +19,9 @@ Three properties hold for every port method. It returns without waiting: a face
 that waits registers its interest with the runtime and reads the port again when
 the runtime wakes it. It names no payload type: it carries an interface number,
 an ordinal and bytes, and the generated code encodes and decodes. It takes no
-current time: the runtime reads its own clock.
+current time: the runtime reads its own clock. The one exception is the stamp
+that `EventRaiseAt::raise_at` takes, which is the time an occurrence was raised,
+not the current time.
 
 A runtime exposes one handle type for each port trait it implements, and it may
 also offer an aggregate handle that implements every trait one interface's face
@@ -41,6 +43,7 @@ a `&mut self` method, and checks this itself.
 | `SignalWriter`     | stages signal changes and publishes them with `commit`           | the producer: `Publisher`                                               |
 | `EventSource`      | subscribes to events and takes the next occurrence               | the consumer: `Client`                                                  |
 | `EventSink`        | raises an occurrence                                             | the producer: `Publisher`                                               |
+| `EventRaiseAt`     | raises an occurrence with a given stamp (extension)              | the producer of `ridl-rt-timed`; no generated face calls it             |
 | `Caller`           | sends a command or a query and reads its outcome                 | the consumer: `Client`                                                  |
 | `Handler`          | serves members, takes each call, and settles it                  | the provider: `serve`                                                   |
 | `FixedReader`      | reads a provisioned `fixed` value                                | the application, directly; the face has no method over it               |
@@ -114,20 +117,22 @@ It fails with `ReadError`. How a value is provisioned into the runtime is the
 runtime's own API, not a port.
 
 **Extensions.** A runtime may omit `ScannableSignals`, `CoherentSignals`,
-`SignalWake`, `StreamCaller` and `StreamHandler`, because they describe
-mechanisms that some runtimes have. `ScannableSignals` reports a generation
-counter for each interface and writes the signals that changed since a
-`Watermark`; neither method returns an error. `CoherentSignals::read_coherent`
+`SignalWake`, `EventRaiseAt`, `StreamCaller` and `StreamHandler`, because they
+describe mechanisms that some runtimes have. `ScannableSignals` reports a
+generation counter for each interface and writes the signals that changed since
+a `Watermark`; neither method returns an error. `CoherentSignals::read_coherent`
 answers several ordinals of one interface from one publication and fails with
 `ReadError`. A runtime whose transport delivers each field separately cannot
 present it. `SignalWake::wake_on_publish` stores a waker that the next commit
 touching a signal of an interface wakes once, and `cancel_publish_wake` removes
 it again; the consumer of `ridl-rt-timed` requires the trait.
-`Wakeable::wake_on` stores a waker for an `Interest` — a call's outcome, a free
-call slot, an event, a claim, or a stream of a call or of a claim — and wakes it
-when that interest may have changed. A runtime that serves a generated async
-client implements `Wakeable`, because every face future that waits is bounded on
-it.
+`EventRaiseAt::raise_at` raises an occurrence with a stamp the caller gives and
+fails with `RaiseError`; the timed producer of `ridl-rt-timed` requires it of
+the port it wraps. `Wakeable::wake_on` stores a waker for an `Interest` — a
+call's outcome, a free call slot, an event, a claim, or a stream of a call or of
+a claim — and wakes it when that interest may have changed. A runtime that
+serves a generated async client implements `Wakeable`, because every face future
+that waits is bounded on it.
 
 `StreamHandler` also provides `claim_forget` and `wake_on_claim_forget`. A
 provider registers first, then queries whether the caller forgot the call,

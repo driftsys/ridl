@@ -68,9 +68,10 @@ reachable from a command in this book. `ridl-rt` (above) is the library a
 runtime implements, not a runtime itself — it performs no I/O and links no
 codec. The repository does hold one runtime, `ridl-loopback`: an in-process
 reference that carries values between a provider and a consumer in one program,
-with no transport, no wire format and a clock a test advances by hand. Nothing
-the compiler emits links it yet, so it is reached only from a program written
-against it by hand.
+with no transport, no wire format and, by default, a clock a test advances by
+hand (a runtime can instead read the system clock or a clock it is given).
+Nothing the compiler emits links it yet, so it is reached only from a program
+written against it by hand.
 
 [Getting started](getting-started.md) walks through what you can run today.
 

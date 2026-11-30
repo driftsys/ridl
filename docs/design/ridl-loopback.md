@@ -1,7 +1,7 @@
 # `ridl-loopback` — the in-process reference runtime
 
 `ridl-loopback` is the first runtime in this workspace. It implements the
-fifteen port traits of `ridl-rt`'s `port` module over one in-memory store, so a
+sixteen port traits of `ridl-rt`'s `port` module over one in-memory store, so a
 generated interaction face can be built over a runtime rather than over a test
 double.
 [ADR-0020](../decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
@@ -132,7 +132,7 @@ handle adds to them.
 | `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `Wakeable` | `Send + Sync` |
 | `WriterHandle`  | `SignalWriter`, `Wakeable`                                                                              | `Send`        |
 | `SourceHandle`  | `EventSource`, `Wakeable`                                                                               | `Send`        |
-| `SinkHandle`    | `EventSink`, `Wakeable`                                                                                 | `Send`        |
+| `SinkHandle`    | `Clock`, `EventSink`, `EventRaiseAt`, `Wakeable`                                                        | `Send`        |
 | `CallerHandle`  | `Clock`, `Caller`, `StreamCaller`, `Wakeable`                                                           | `Send`        |
 | `HandlerHandle` | `Handler`, `StreamHandler`, `Wakeable`                                                                  | `Send`        |
 
@@ -157,7 +157,7 @@ the assertion ADR-0021 decision 12 asks a runtime crate to carry.
 asserting them.
 
 **`Loopback` is the aggregate.** It holds one of each handle, implements all
-fifteen port traits by delegating to the one that has each, and is what
+sixteen port traits by delegating to the one that has each, and is what
 `Loopback::new(catalog)` returns. It exists because a generated `Client` is
 commonly bound over `SignalReader + EventSource + Caller` at once and no single
 role handle satisfies a multi-trait bound (ADR-0021 decision 12, second
@@ -767,9 +767,8 @@ that needs a time it can state uses the manual clock; a program that needs time
 to pass uses another source. The stamp of `raise` and the time of a read are
 both this clock's `now`.
 
-The loopback implements `EventRaiseAt`. Its `raise_at` refuses a stamp later
-than the clock's `now`, or earlier than the previous stamp on the same
-`(interface, ordinal)`, with `RaiseError::InvalidStamp`, and raises nothing.
+The loopback implements `EventRaiseAt`, and refuses a stamp by the rule that
+[the `ridl-rt` design record](ridl-rt.md#the-ports) states.
 
 ## Sequence numbers are per sender handle
 
@@ -1045,15 +1044,15 @@ to a node"; this section states how the crate carries them.
 ## It runs the port contract suite
 
 `crates/ridl-loopback/tests/conformance.rs` runs every test of
-`ridl-rt-conformance` over this runtime with the seven base extension flags:
-`scannable`, `coherent`, `signal_wake`, `wakeable`, `trace`, `streams` and
-`claim_forget`. The two additional flags, `identity` and `identity_debug`, run
-with `node` and `debug`, respectively. The factory it writes for the suite is
-the aggregate, the `SourceHandle`, `CallerHandle` and `HandlerHandle` that
-`Loopback::source`, `Loopback::caller` and `Loopback::handler` hand out,
-`Loopback::SLOTS` as the size of the call table the suite fills, and
-`Loopback::advance` and `Loopback::fail_next_settle` as the suite's clock hook
-and fault hook.
+`ridl-rt-conformance` over this runtime with the eight base extension flags:
+`scannable`, `coherent`, `signal_wake`, `raise_at`, `wakeable`, `trace`,
+`streams` and `claim_forget`. The two additional flags, `identity` and
+`identity_debug`, run with `node` and `debug`, respectively. The factory it
+writes for the suite is the aggregate, the `SourceHandle`, `CallerHandle` and
+`HandlerHandle` that `Loopback::source`, `Loopback::caller` and
+`Loopback::handler` hand out, `Loopback::SLOTS` as the size of the call table
+the suite fills, and `Loopback::advance` and `Loopback::fail_next_settle` as the
+suite's clock hook and fault hook.
 
 The suite states only what the port contract states. Its handlers call `serve`
 before they take a claim, so the deviation from `Handler::serve` recorded under

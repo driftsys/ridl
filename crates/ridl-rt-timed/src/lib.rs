@@ -147,8 +147,9 @@
 //! wrapper's own monotonic clock. A `raise_at` that the inner port refuses, for
 //! example with `RaiseError::InvalidStamp`, is handled as any other refusal: a
 //! send made at once returns it to the caller, and a deferred send records it
-//! as described in [Send errors](#send-errors); the occurrence is not sent
-//! again.
+//! as described in [Send errors](#send-errors). A deferred send refused with
+//! `Busy` is queued again and retried with the same stamp; a deferred send
+//! refused for any other reason is not sent again.
 //!
 //! # Consumer side
 //!
@@ -167,7 +168,8 @@
 //! The deadlines are in the clock of the port (`Clock::now`). The wait is the
 //! distance to the next deadline in microseconds of real time, and each wake
 //! decides again from the port's clock. A port whose clock does not follow real
-//! time, such as the loopback, never makes a signal stale by waiting: advance
+//! time, such as the loopback with its manual clock, never makes a signal stale
+//! by waiting: advance
 //! its clock and call `try_next`. A `Stream` over such a port under a paused
 //! tokio clock polls again at each deadline and does not wait.
 //!

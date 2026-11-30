@@ -731,8 +731,10 @@ the packaged crate.
 ## The ports
 
 Every port method returns without waiting, names no payload type, and takes no
-`now` — a runtime reads its own `Clock`. A method that names one interaction
-takes an `InterfaceNo` and an `Ordinal`, plus bytes where it carries a payload.
+`now` — a runtime reads its own `Clock`. The stamp of `EventRaiseAt::raise_at`
+is the time an occurrence was raised, which the caller gives, not `now`. A
+method that names one interaction takes an `InterfaceNo` and an `Ordinal`, plus
+bytes where it carries a payload.
 
 ```rust
 pub trait Clock { fn now(&self) -> Timestamp; }   // one per runtime; not Attached
@@ -996,8 +998,9 @@ Semantics each implementation presents:
   provider does not own.
 - **`EventSource::next`** returns occurrences in order; a gap in `seq` is a
   loss. The time-to-live rule of ridl §5.2, that a consumer discards an
-  occurrence older than `max`, is specification: no runtime in this workspace
-  applies it inside `next` or elsewhere on the consumer side.
+  occurrence older than `max`, is not applied inside `next`: the loopback
+  runtime and the timed consumer of `ridl-rt-timed` do not discard by lifetime,
+  and the provided session of the WebSocket server does.
 - **`EventRaiseAt::raise_at`** is `EventSink::raise` with the stamp given by the
   caller, so that a producer that sends an occurrence after it was raised, as
   the timed producer of `ridl-rt-timed` does, gives the time of the raise and
@@ -1069,9 +1072,10 @@ Semantics each implementation presents:
   unread — resizes and reads the same item again. `next_claim` never returns
   `Short` (amended 2026-09-28, driftsys/ridl#569).
 
-`ScannableSignals`, `CoherentSignals`, `SignalWake` and `Wakeable` are
-extensions: they describe mechanisms some runtimes have, not interaction
-semantics every runtime must present, so a runtime may omit any of them.
+`ScannableSignals`, `CoherentSignals`, `SignalWake`, `EventRaiseAt` and
+`Wakeable` are extensions: they describe mechanisms some runtimes have, not
+interaction semantics every runtime must present, so a runtime may omit any of
+them.
 
 **`Wakeable` is the extension a face that waits is built on**
 ([ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) decision 13).
