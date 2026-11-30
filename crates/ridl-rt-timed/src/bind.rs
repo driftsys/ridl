@@ -60,9 +60,7 @@ impl<E> From<TimedError> for TimedBindError<E> {
 /// crate documentation). The caller runs the timer with [`Timer::run`] or
 /// [`Timer::run_blocking`], or forms the pair `(port, timer)` and calls
 /// [`TimedPairExt::spawn_thread`](crate::TimedPairExt::spawn_thread) or
-/// `spawn` on it. The `spawn` shortcuts of [`TimedPairExt`](crate::TimedPairExt)
-/// take a `(Timed, Timer)` pair, which the component forms from the returned
-/// port and timer.
+/// `spawn` on it, which take a `(Timed, Timer)` pair.
 ///
 /// The returned port is a clone of the wrapper that the face owns. Use it to
 /// call [`Timed::take_error`] and [`Timed::report`]. A clone stages its own
@@ -70,10 +68,11 @@ impl<E> From<TimedError> for TimedBindError<E> {
 /// staged, and dropping the returned port leaves the face working.
 ///
 /// The port of the source must implement `Attached` and `Encoded`. A face
-/// that needs an `EventSink`, as a generated `Publisher` does, also needs the
-/// port to implement `EventRaiseAt` and `Clock`, because the wrapper is an
-/// `EventSink` only over such a port (see "Event timestamps" in the crate
-/// documentation).
+/// that needs an `EventSink`, as a generated `Publisher` does for an interface
+/// that has an event, also needs the port to implement `EventRaiseAt` and
+/// `Clock`, because the wrapper is an `EventSink` only over such a port (see
+/// "Event timestamps" in the crate documentation). A face of an interface that
+/// has signals and no event needs neither trait.
 ///
 /// The face must be a [`ProviderFace`] of an interface for which the
 /// component implements [`Provides`]. In the examples, `Cruise` provides
