@@ -250,6 +250,17 @@ narrows it, and this record states what the two decided.
   `[Interface; 0..N]`, nesting deeper than one level, the listing of instances
   in the catalog and deployment descriptors, and a nested member that names an
   interface of another unit are later records. Each is additive.
+- **The Rust face follows option C of driftsys/ridl#1512.** A component provides
+  and requires the outer interface only, as rsdl wires it. The outer face holds
+  one inner face per instance, and each inner face reads its interface number
+  from a field that the outer face sets, so an instance is reached by a run-time
+  index. `ridl_rt::contract::Interface` gains a constant with an empty default
+  that lists the instance numbers; `cargo semver-checks` in the freeze gate
+  accepts that addition. The attach binds are unchanged, and the attach table
+  and the catalog descriptor list each instance number as generated data.
+  `ridl_rt_timed::Timed` and `TimedConsumer` compare a write with the interface
+  number of their type, so they must also admit the instance numbers. The issue
+  holds the comparison with the two rejected options.
 - **Shipped documents state the limit.** The book chapter on interfaces says
   that nested members are not generated yet and links driftsys/ridl#1084.
 

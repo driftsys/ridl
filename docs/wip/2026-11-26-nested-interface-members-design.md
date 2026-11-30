@@ -35,7 +35,9 @@ Goals:
 Non-goals (later stories):
 
 - The Rust face: accessors, `InterfaceNo` by value, `Provider` composition (note
-  §4.6).
+  §4.6). Its direction is option C of driftsys/ridl#1512, recorded in ADR-0037
+  under Consequences: the number is carried by value in a nested face only, and
+  the attach binds stay at the outer interface.
 - The bounded form `[Widget; 0..5]` (note §4.8).
 - Listing nested instances in the catalog descriptor, the deployment descriptor,
   or the codegen request.
