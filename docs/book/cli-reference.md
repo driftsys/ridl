@@ -2220,6 +2220,11 @@ the categories `ridl diff` reports are:
   interaction_removed
   interaction_retired
   kind_changed
+  nested_count_raised
+  nested_count_lowered
+  nested_member_renamed
+  nested_target_changed
+  nested_depth_introduced
   payload_changed
   return_changed
   params_changed

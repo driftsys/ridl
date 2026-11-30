@@ -7343,3 +7343,332 @@ fn instance_matching_reports_the_retired_numbers_of_a_unit() {
     assert!(!matching.retires("app", 8));
     assert!(!matching.retires("other", 7));
 }
+
+// --------------------------------------------------------------------------
+// Nested interface members: the verdicts of ADR-0037.
+// --------------------------------------------------------------------------
+
+/// A nested member of `target`, as [`nested_member`] builds one of
+/// `app.Widget`.
+fn nested_to(
+    name: &str,
+    ordinal: u32,
+    count: Option<u32>,
+    target: &str,
+    instances: &[(u32, bool)],
+) -> v2::Decl {
+    let mut decl = nested_member(name, ordinal, count, instances);
+    if let Some(v2::decl::Kind::NestedMember(nested)) = decl.kind.as_mut() {
+        nested.interface_ref = target.to_string();
+    }
+    decl
+}
+
+/// `count` frozen instances numbered from `first`.
+fn frozen_run(first: u32, count: u32) -> Vec<(u32, bool)> {
+    (first..first + count)
+        .map(|number| (number, false))
+        .collect()
+}
+
+/// The package `app` holding `interfaces`.
+fn app_package(interfaces: Vec<v2::Interface>) -> v2::Package {
+    v2::Package {
+        name: "app".to_string(),
+        decls: Vec::new(),
+        interfaces,
+        services: Vec::new(),
+        retired: Vec::new(),
+        unit: String::new(),
+    }
+}
+
+/// The category and verdict of every change, in report order.
+fn rows(report: &crate::DiffReport) -> Vec<(Category, Verdict)> {
+    report
+        .changes
+        .iter()
+        .map(|change| (change.category, change.verdict))
+        .collect()
+}
+
+fn retire(package: &mut v2::Package, numbers: &[u32]) {
+    for &number in numbers {
+        package.retired.push(v2::RetiredInterface {
+            number,
+            ..Default::default()
+        });
+    }
+}
+
+#[test]
+fn count_raised_is_compatible() {
+    let old = screen_package(vec![nested_member("slots", 1, Some(5), &frozen_run(10, 5))]);
+    let new = screen_package(vec![nested_member("slots", 1, Some(6), &frozen_run(10, 6))]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::NestedCountRaised, Verdict::Compatible)]
+    );
+    assert_eq!(report.changes[0].path, "app/Screen/slots");
+    assert_eq!(report.changes[0].before.as_deref(), Some("5"));
+    assert_eq!(report.changes[0].after.as_deref(), Some("6"));
+}
+
+#[test]
+fn count_lowered_with_indexes_retired_is_compatible() {
+    let old = screen_package(vec![nested_member("slots", 1, Some(5), &frozen_run(10, 5))]);
+    let mut new = screen_package(vec![nested_member("slots", 1, Some(3), &frozen_run(10, 3))]);
+    retire(&mut new, &[13, 14]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::NestedCountLowered, Verdict::Compatible)]
+    );
+    assert_eq!(report.changes[0].before.as_deref(), Some("5"));
+    assert_eq!(report.changes[0].after.as_deref(), Some("3"));
+}
+
+#[test]
+fn count_lowered_without_retirement_is_breaking() {
+    let old = screen_package(vec![nested_member("slots", 1, Some(5), &frozen_run(10, 5))]);
+    let mut new = screen_package(vec![nested_member("slots", 1, Some(3), &frozen_run(10, 3))]);
+    // Only index 3 is retired; index 4 is not.
+    retire(&mut new, &[13]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::DeclRemoved, Verdict::Breaking)]
+    );
+    assert_eq!(report.changes[0].path, "app/Screen/slots.4");
+    assert_eq!(report.verdict, Verdict::Breaking);
+}
+
+#[test]
+fn named_member_removed_with_tombstone_and_retired_keys_is_compatible() {
+    let old = screen_package(vec![nested_member("slot0", 1, None, &[(7, false)])]);
+    let mut new = screen_package(vec![reserved("slot0", 1)]);
+    retire(&mut new, &[7]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::InteractionRetired, Verdict::Compatible)]
+    );
+}
+
+#[test]
+fn named_member_removed_with_tombstone_and_live_keys_is_breaking() {
+    let old = screen_package(vec![nested_member("slot0", 1, None, &[(7, false)])]);
+    let new = screen_package(vec![reserved("slot0", 1)]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::DeclRemoved, Verdict::Breaking)]
+    );
+    assert_eq!(report.changes[0].path, "app/Screen/slot0");
+}
+
+#[test]
+fn named_member_removed_without_tombstone_is_breaking() {
+    let old = screen_package(vec![nested_member("slot0", 1, None, &[(7, false)])]);
+    let new = screen_package(vec![]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::InteractionRemoved, Verdict::Breaking)]
+    );
+    assert_eq!(report.changes[0].old_ordinal, Some(1));
+}
+
+#[test]
+fn member_renamed_with_lock_rename_is_compatible() {
+    let old = screen_package(vec![nested_member("before", 1, None, &[(8, false)])]);
+    let new = screen_package(vec![nested_member("after", 1, None, &[(8, false)])]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::NestedMemberRenamed, Verdict::Compatible)]
+    );
+    assert_eq!(report.changes[0].path, "app/Screen/after");
+    assert_eq!(report.changes[0].before.as_deref(), Some("before"));
+    assert_eq!(report.changes[0].after.as_deref(), Some("after"));
+    assert_eq!(
+        crate::heading(Category::NestedMemberRenamed),
+        Some("compatible on the wire, visible in source")
+    );
+}
+
+#[test]
+fn an_indexed_member_renamed_with_its_numbers_is_one_rename() {
+    let old = screen_package(vec![nested_member("slots", 1, Some(2), &frozen_run(10, 2))]);
+    let new = screen_package(vec![nested_member(
+        "panels",
+        1,
+        Some(2),
+        &frozen_run(10, 2),
+    )]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::NestedMemberRenamed, Verdict::Compatible)]
+    );
+}
+
+#[test]
+fn a_rename_that_moves_the_ordinal_is_not_a_rename() {
+    let old = screen_package(vec![
+        nested_member("before", 1, None, &[(8, false)]),
+        signal("level", 2, "T"),
+    ]);
+    let new = screen_package(vec![
+        signal("level", 1, "T"),
+        nested_member("after", 2, None, &[(8, false)]),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(report.verdict, Verdict::Breaking);
+    assert!(
+        report
+            .changes
+            .iter()
+            .all(|change| change.category != Category::NestedMemberRenamed),
+        "{:?}",
+        report.changes
+    );
+}
+
+#[test]
+fn named_to_indexed_switch_is_a_removal_and_an_addition() {
+    let old = screen_package(vec![nested_member("slot", 1, None, &[(7, false)])]);
+    let new = screen_package(vec![nested_member("slot", 1, Some(1), &[(20, false)])]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![
+            (Category::InteractionRemoved, Verdict::Breaking),
+            (Category::InteractionAppended, Verdict::Compatible),
+        ]
+    );
+    assert_eq!(report.verdict, Verdict::Breaking);
+}
+
+#[test]
+fn target_changed_is_breaking() {
+    let old = screen_package(vec![nested_member("slot0", 1, None, &[(7, false)])]);
+    let new = screen_package(vec![nested_to(
+        "slot0",
+        1,
+        None,
+        "app.Gadget",
+        &[(7, false)],
+    )]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::NestedTargetChanged, Verdict::Breaking)]
+    );
+    assert_eq!(report.changes[0].before.as_deref(), Some("app.Widget"));
+    assert_eq!(report.changes[0].after.as_deref(), Some("app.Gadget"));
+}
+
+#[test]
+fn a_change_inside_the_nested_interface_is_reported_once() {
+    let screen = |widget: Vec<v2::Decl>| {
+        app_package(vec![
+            frozen(
+                "Screen",
+                2,
+                vec![nested_member("slots", 1, Some(5), &frozen_run(10, 5))],
+            ),
+            frozen("Widget", 1, widget),
+        ])
+    };
+    let old = screen(vec![event("doorOpened", 1, "T")]);
+    let new = screen(vec![
+        event("doorClosed", 1, "T"),
+        event("doorOpened", 2, "T"),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        report
+            .changes
+            .iter()
+            .filter(|change| change.path.starts_with("app/Widget"))
+            .count(),
+        1,
+        "{:?}",
+        report.changes
+    );
+    assert!(
+        report
+            .changes
+            .iter()
+            .all(|change| !change.path.contains("slots"))
+    );
+}
+
+#[test]
+fn first_nested_member_in_a_nested_interface_is_visible_in_source() {
+    let screen = |widget: Vec<v2::Decl>| {
+        app_package(vec![
+            frozen(
+                "Screen",
+                2,
+                vec![nested_member("slots", 1, Some(2), &frozen_run(10, 2))],
+            ),
+            frozen("Widget", 1, widget),
+            frozen("Gadget", 3, vec![event("tick", 1, "T")]),
+        ])
+    };
+    let old = screen(vec![event("doorOpened", 1, "T")]);
+    let new = screen(vec![
+        event("doorOpened", 1, "T"),
+        nested_to("inner", 2, None, "app.Gadget", &[(30, false)]),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::NestedDepthIntroduced, Verdict::Compatible)]
+    );
+    assert_eq!(
+        crate::heading(Category::NestedDepthIntroduced),
+        Some("compatible on the wire, visible in source")
+    );
+}
+
+#[test]
+fn a_first_nested_member_in_an_interface_nobody_nests_is_an_append() {
+    let screen = |members: Vec<v2::Decl>| {
+        app_package(vec![
+            frozen("Screen", 2, members),
+            frozen("Gadget", 3, vec![event("tick", 1, "T")]),
+        ])
+    };
+    let old = screen(vec![event("doorOpened", 1, "T")]);
+    let new = screen(vec![
+        event("doorOpened", 1, "T"),
+        nested_to("inner", 2, None, "app.Gadget", &[(30, false)]),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::InteractionAppended, Verdict::Compatible)]
+    );
+}
+
+#[test]
+fn every_new_nested_category_has_an_explain_entry() {
+    for category in [
+        Category::NestedCountRaised,
+        Category::NestedCountLowered,
+        Category::NestedMemberRenamed,
+        Category::NestedTargetChanged,
+        Category::NestedDepthIntroduced,
+    ] {
+        let word = crate::category_word(category);
+        assert!(word.starts_with("nested_"), "{word}");
+        assert!(
+            crate::explain(category).lines().count() > 2,
+            "{word} has no rule row"
+        );
+    }
+}

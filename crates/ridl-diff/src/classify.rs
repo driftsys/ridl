@@ -89,12 +89,26 @@ pub(crate) fn classify_in(
         | Category::InteractionRemoved
         | Category::ReservedNameRedeclared
         | Category::KindChanged
+        | Category::NestedTargetChanged
         | Category::PayloadChanged
         | Category::ReturnChanged
         | Category::ParamsChanged
         | Category::WidthChanged
         | Category::ServiceChanged
         | Category::DeclRemoved => Verdict::Breaking,
+
+        // A nested member (ADR-0037) adds instances, each an interface of the
+        // unit. Raising a count allocates new numbers and moves nothing. The
+        // walk emits the lowered count only when the new lock retires every
+        // removed index, and the renamed member only when every instance kept
+        // its number and the member kept its ordinal, so both are compatible
+        // here. The first nested member of an interface that another one
+        // nests moves nothing on the wire; the nesting interface fails
+        // RIDL-159 in source, which the text report's heading says of it.
+        Category::NestedCountRaised
+        | Category::NestedCountLowered
+        | Category::NestedMemberRenamed
+        | Category::NestedDepthIntroduced => Verdict::Compatible,
 
         // An init is part of the published contract (ridl §9.1): consumers read
         // the pre-publish value. Neither reference states a compatible
@@ -1427,6 +1441,52 @@ pub fn explain(category: Category) -> &'static str {
             "An interaction retired to a `reserved` tombstone in its own ordinal slot.\n",
             "  compatible  always — the sanctioned retirement: the slot stays occupied\n",
             "              and every later ordinal holds (ridl 11)"
+        ),
+        Category::NestedCountRaised => concat!(
+            "The count of an indexed nested member (`slots : [Widget; N]`) was\n",
+            "raised.\n",
+            "  compatible  always — each added index takes a fresh interface number\n",
+            "              from interfaces.lock (ADR-0037) and no existing instance\n",
+            "              moves. The path is the member's; the detail is the old and\n",
+            "              the new count"
+        ),
+        Category::NestedCountLowered => concat!(
+            "The count of an indexed nested member was lowered.\n",
+            "  compatible  every removed index is retired in the new side's\n",
+            "              interfaces.lock (`ridl lock <unit> --retire Screen.slots`\n",
+            "              retires each index under the prefix), so no number is\n",
+            "              allocated again\n",
+            "  note        a removed index the new lock does not retire is reported as\n",
+            "              decl_removed, breaking, at the index's path, not as this\n",
+            "              category. The path is the member's; the detail is the old\n",
+            "              and the new count"
+        ),
+        Category::NestedMemberRenamed => concat!(
+            "A nested member renamed with `ridl lock --rename`.\n",
+            "  compatible  always — every instance keeps its interface number and the\n",
+            "              member keeps its ordinal, so nothing moves on the wire.\n",
+            "              Visible in source: the instance names change, which is why\n",
+            "              the text report lists it under the heading \"compatible on\n",
+            "              the wire, visible in source\". The path carries the new\n",
+            "              name and the detail old -> new\n",
+            "  note        a switch between the named and the indexed form is never a\n",
+            "              rename: it is interaction_removed plus interaction_appended\n",
+            "              and is breaking"
+        ),
+        Category::NestedTargetChanged => concat!(
+            "A nested member that names another interface than before.\n",
+            "  breaking    always — the instances route to a different interface, so a\n",
+            "              consumer built against the old one reads the wrong\n",
+            "              contract. The detail is the old and the new interface"
+        ),
+        Category::NestedDepthIntroduced => concat!(
+            "The first nested member of an interface that another interface nests.\n",
+            "  compatible  always on the wire — the member only appends an instance\n",
+            "              and moves no number. Visible in source: nesting is one\n",
+            "              level deep, so the interface that nests this one now fails\n",
+            "              RIDL-159, which is why the text report lists it under the\n",
+            "              heading \"compatible on the wire, visible in source\". The\n",
+            "              path is the new member's"
         ),
         Category::KindChanged => concat!(
             "An interaction whose kind changed (signal, event, command, query, fixed).\n",
