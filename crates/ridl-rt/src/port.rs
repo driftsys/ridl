@@ -1106,8 +1106,8 @@ pub enum RaiseError {
     /// A contract error, such as an unknown interaction.
     Contract(Contract),
     /// The stamp given to [`EventRaiseAt::raise_at`] is later than the
-    /// runtime's clock, or earlier than the previous stamp on the same event
-    /// channel. Nothing is raised.
+    /// runtime's [`Clock::now`], or earlier than the previous stamp on the
+    /// same event channel. Nothing is raised.
     InvalidStamp,
     /// The runtime behind the port is gone.
     Detached,

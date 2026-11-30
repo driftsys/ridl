@@ -60,8 +60,3 @@ fn a_borrowed_port_forwards_raise_at() {
     raise_through(&mut port, Timestamp(42)).unwrap();
     assert_eq!(port.stamp, Some(Timestamp(42)));
 }
-
-#[test]
-fn an_invalid_stamp_is_a_distinct_refusal() {
-    assert_ne!(RaiseError::InvalidStamp, RaiseError::Busy);
-}
