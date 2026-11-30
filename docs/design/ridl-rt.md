@@ -22,27 +22,28 @@ every section below cites for the contract it implements.
 
 ## Module layout
 
-Nine modules, each public item living in exactly one (ADR-0020 decision 5;
+Ten modules, each public item living in exactly one (ADR-0020 decision 5;
 `error` renamed from that decision's original `strata`, amended in place
 2026-09-13; `correlate` added by ADR-0021 decision 15; `face` by ADR-0021
 decision 19; `trace` by ADR-0021 decision 21), plus four that a cargo feature
 adds:
 
-| Module        | Contents                                                                                                                                                                                                                                                                                                                                                       |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `encoding`    | `Encoding` (sealed), `FlatBuffers`, `Proto3`, `Podbuf`                                                                                                                                                                                                                                                                                                         |
-| `payload`     | `Payload<E>`, `check`, `Ref`, `View<'a>`, `Encoded`, `EncodeError`, `VerifyError`, `Malformed`, `Violation`, `Rule`, `TranscodeError`, `transcode`                                                                                                                                                                                                             |
-| `sample`      | `Timestamp`, `Duration`, `Envelope`, `Provenance`, `Cause`, `Detection`, `Freshness`, `Sample`, `Occurrence`, `EventSeqTracker`, `Continuity`, `TrackerFull`                                                                                                                                                                                                   |
-| `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule |
-| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                          |
-| `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                          |
-| `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                           |
-| `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                          |
-| `trace`       | `TraceContext`, the optional trace context a call or an event carries across a port (ADR-0021 decision 21); under the `std` feature, `Propagation`, `AlreadySet`, `set_propagation` and `propagation`, the application's hook (decision 22)                                                                                                                    |
-| `flatbuffers` | under the feature of the same name, since 2026-09-20: `Builder`, `Pos`, `Field`, `TableField`, `Vector`, the `read_*` scalar reads, `root`, `follow`, `field`, `string`, `vector`; `Builder::push_offset_vector` joined them with the Rust codec emitter                                                                                                       |
-| `proto3`      | under the feature of the same name, since 2026-10-20: `WireType`, `Value`, `Field`, `Reader`, `Writer`, `Verified`, `varint_len`, `tag_len`, the zigzag functions, `check_capacity`, `read_varint`, `narrow_u32`, `narrow_i32`, `unzigzag32_checked`, `utf8`                                                                                                   |
-| `podbuf`      | under the feature of the same name: `PREAMBLE_SIZE`, `Preamble`, `Region`, `Desc`, `ArrayDesc`, `tail_range`, `text`, `has_nul`, `scalar_count`, `Writer`, `Aligned`                                                                                                                                                                                           |
-| `task`        | under the `std` feature, since 2026-09-25: `block_on`, `noop_waker`; `flag_waker` and `WakeFlag` since 2026-09-28 (driftsys/ridl#568)                                                                                                                                                                                                                          |
+| Module        | Contents                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `encoding`    | `Encoding` (sealed), `FlatBuffers`, `Proto3`, `Podbuf`                                                                                                                                                                                                                                                                                                                         |
+| `payload`     | `Payload<E>`, `check`, `Ref`, `View<'a>`, `Encoded`, `EncodeError`, `VerifyError`, `Malformed`, `Violation`, `Rule`, `TranscodeError`, `transcode`                                                                                                                                                                                                                             |
+| `sample`      | `Timestamp`, `Duration`, `Envelope`, `Provenance`, `Cause`, `Detection`, `Freshness`, `Sample`, `Occurrence`, `EventSeqTracker`, `Continuity`, `TrackerFull`                                                                                                                                                                                                                   |
+| `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule                 |
+| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                                          |
+| `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                                          |
+| `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                                           |
+| `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                                          |
+| `trace`       | `TraceContext`, the optional trace context a call or an event carries across a port (ADR-0021 decision 21); under the `std` feature, `Propagation`, `AlreadySet`, `set_propagation` and `propagation`, the application's hook (decision 22)                                                                                                                                    |
+| `attach`      | `Role`, `InterfaceUse` with `InterfaceUse::of`, `CatalogUse` with `CatalogUse::new`, and the `Component` trait with its `CATALOGS` constant: the table of the interfaces a component of a system provides and requires, which a runtime client reads before it connects. The structs are `#[non_exhaustive]` with `const` constructors, because a generated crate builds them. |
+| `flatbuffers` | under the feature of the same name, since 2026-09-20: `Builder`, `Pos`, `Field`, `TableField`, `Vector`, the `read_*` scalar reads, `root`, `follow`, `field`, `string`, `vector`; `Builder::push_offset_vector` joined them with the Rust codec emitter                                                                                                                       |
+| `proto3`      | under the feature of the same name, since 2026-10-20: `WireType`, `Value`, `Field`, `Reader`, `Writer`, `Verified`, `varint_len`, `tag_len`, the zigzag functions, `check_capacity`, `read_varint`, `narrow_u32`, `narrow_i32`, `unzigzag32_checked`, `utf8`                                                                                                                   |
+| `podbuf`      | under the feature of the same name: `PREAMBLE_SIZE`, `Preamble`, `Region`, `Desc`, `ArrayDesc`, `tail_range`, `text`, `has_nul`, `scalar_count`, `Writer`, `Aligned`                                                                                                                                                                                                           |
+| `task`        | under the `std` feature, since 2026-09-25: `block_on`, `noop_waker`; `flag_waker` and `WakeFlag` since 2026-09-28 (driftsys/ridl#568)                                                                                                                                                                                                                                          |
 
 Generated code names every item by its full path and imports none, because
 several names here — `Duration`, `Handler`, `Kind` — are also names in `core` or
@@ -52,21 +53,23 @@ implements `Payload` for two encodings.
 
 ## The face traits
 
-`face` is the one module whose items generated code implements rather than calls
-(ADR-0021 decision 19; ADR-0023 decision 7). A generated `Client` or `Publisher`
-has member methods, one per signal, event, command and query, named after the
-member, and fixed methods the emitter owns. Rust gives one type one inherent
-namespace, so a member whose snake case was `new`, `commit` or `next_event`
-could not sit beside a fixed inherent method of that name (rustc E0592). The
-fixed methods are therefore methods of these traits, and the member methods stay
-inherent, and the trait method stays reachable through the trait's path. A dot
-call follows Rust's method probe — the receiver by value, then by `&`, then by
-`&mut`, an inherent method before a trait method at each step — so the member
-keeps the dot call for every fixed and derived method but `with_timeout`, whose
-trait method takes `self` by value and is found at the first step: beside a
-member named `withTimeout`, `client.with_timeout(x)` on a blocking client held
-by value is the trait method, and the member is reached through the inherent
-path `blocking::Client::with_timeout(&mut client, x)`.
+`face` holds the traits that a generated face implements to carry its fixed
+methods (ADR-0021 decision 19; ADR-0023 decision 7), and the stream traits and
+`Interrupted` that an application implements or supplies. Generated code
+implements items of other modules too, such as `attach::Component`. A generated
+`Client` or `Publisher` has member methods, one per signal, event, command and
+query, named after the member, and fixed methods the emitter owns. Rust gives
+one type one inherent namespace, so a member whose snake case was `new`,
+`commit` or `next_event` could not sit beside a fixed inherent method of that
+name (rustc E0592). The fixed methods are therefore methods of these traits, and
+the member methods stay inherent, and the trait method stays reachable through
+the trait's path. A dot call follows Rust's method probe — the receiver by
+value, then by `&`, then by `&mut`, an inherent method before a trait method at
+each step — so the member keeps the dot call for every fixed and derived method
+but `with_timeout`, whose trait method takes `self` by value and is found at the
+first step: beside a member named `withTimeout`, `client.with_timeout(x)` on a
+blocking client held by value is the trait method, and the member is reached
+through the inherent path `blocking::Client::with_timeout(&mut client, x)`.
 
 ```rust,ignore
 pub trait Bind { type Port; fn new(port: Self::Port) -> Self; }

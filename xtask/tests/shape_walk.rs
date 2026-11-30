@@ -119,6 +119,34 @@ const ALLOWED: &[Allowed] = &[
               the reason the descriptor layer's is",
     },
     Allowed {
+        path: "crates/ridl-backend-rust/src/instances.rs",
+        lines: 4,
+        why: "three reads are of `ComponentInterfaces::interfaces`, the \
+              interfaces a component uses, not of `Package::interfaces`; the \
+              fourth is of `ridl_ir::codegen::v1::Model::interfaces`, which is \
+              lowered from `Package::shapes()` and holds an inline shape \
+              beside a declared one",
+    },
+    Allowed {
+        path: "crates/ridl-ir/src/codegen/uses.rs",
+        lines: 11,
+        why: "the reads are of `RegionInterface` lists and of \
+              `ComponentInterfaces::interfaces`, the interfaces a component \
+              uses; none is a package's declared interface list",
+    },
+    Allowed {
+        path: "crates/ridl-rt/src/attach.rs",
+        lines: 1,
+        why: "a test reads the `interfaces` field of an attach table entry \
+              of a component, which is no package's interface list",
+    },
+    Allowed {
+        path: "crates/ridlc/src/lib.rs",
+        lines: 1,
+        why: "the read is of `ComponentInterfaces::interfaces`, the interfaces \
+              a component uses, not of `Package::interfaces`",
+    },
+    Allowed {
         path: "crates/ridl-backend-rust/src/claims.rs",
         lines: 1,
         why: "a test fixture: a unit test hands the claim table the one \

@@ -29,14 +29,37 @@ package, and a build from one names the crate `ridl_generated`.
 
 A workspace that declares a `system` adds an `instances` module to the crate,
 written to `__ridl_instances.rs`. It holds one `pub const <NAME>: i32` for the
-number of each instance of the system, from `instances.lock`. A component is a
-module, named by its qualified name in snake case, and an instance is a
-constant, named by its instance name in screaming snake case: instance `primary`
-of component `veh.adas.Cruise` is `instances::veh::adas::cruise::PRIMARY`. The
-documentation of a constant names its key in `instances.lock`, and says so when
-the number is provisional, which means that the lock holds no entry for it yet
-and `ridl lock` writes it. A package whose first name segment is `instances`
-makes the build fail, because the module name is taken.
+number of each instance of the system, from `instances.lock`, and the marker
+types described below. A component is a module, named by its qualified name in
+snake case, and an instance is a constant, named by its instance name in
+screaming snake case: instance `primary` of component `veh.adas.Cruise` is
+`instances::veh::adas::cruise::PRIMARY`. The documentation of a constant names
+its key in `instances.lock`, and says so when the number is provisional, which
+means that the lock holds no entry for it yet and `ridl lock` writes it. A
+package whose first name segment is `instances` makes the build fail, because
+the module name is taken.
+
+When `[backend.rust] encodings` names an encoding, the module also holds a
+marker type for each component that provides or requires an interface, provided
+that every one of those interfaces has a generated Rust type (see
+[When a component has no attach table](#when-a-component-has-no-attach-table)).
+The marker type is named by the component's name in Pascal case and placed in
+the component's module: `instances::veh::cabin::panel::Panel` for the component
+`veh.cabin.Panel`. The marker type implements `ridl_rt::attach::Component`, and
+its `CATALOGS` constant is the attach table of the component. The table has one
+entry per catalog that the component uses, and each entry holds the catalog
+reference, the bytes of the catalog descriptor, and one `InterfaceUse` for each
+interface of that catalog that the component provides or requires. A component
+provides the interfaces of the services it offers, and requires the interfaces
+named by its `requires` lines; the table holds no other interface. An
+`InterfaceUse` carries the number, the name and the members of the interface,
+and the `Role` of the component: `Provided`, `Required`, or `Both` when the
+component provides and requires the same interface. A runtime client reads the
+table to learn what to attach for the component. The bytes of a catalog
+descriptor are the bytes that `--emit catalog` writes for it, held once for the
+crate as a constant of the module that is hidden from the documentation, and the
+build lowers the catalogs for the table even when `catalog` is not among the
+emits. A component that provides and requires no interface has no marker type.
 
 The cabin program imports the package module as `api`, the face of the interface
 `Cabin` as `cabin`, and the face's `prelude`:
@@ -105,6 +128,32 @@ The package module holds:
 - **The face**: one module per interface that has one, named after it (here
   `api::cabin`), present under the same condition. The face is what the
   application calls.
+
+### When a component has no attach table
+
+A component has a marker type and an attach table only when every interface that
+it provides or requires has a generated Rust type, which is a descriptor that
+implements `ridl_rt::contract::Interface`. When one of its interfaces has none,
+the module holds no marker type for the component, and the build raises the lint
+`component-not-attachable` (RSDL-808), which names the component and the
+interface. One kind of interface has no generated Rust type: one that the Rust
+backend skips because its face cannot carry it, whether it is declared with
+`interface` or is the inline body of a `service`. The backend leaves a note
+named `__RIDL_NO_FACE_<Name>` in the generated file of its package, with the
+reason. An inline service that the face can carry has a descriptor named by the
+service's declared name, as a declared interface with the same body has, so a
+component that uses it gets its table.
+
+A build whose `[backend.rust]` table names no `encodings` generates no
+descriptor at all, so it gets no marker type and raises no warning. The lint is
+raised only when the table names at least one encoding, whether or not an
+interface of the crate has a generated type.
+
+To get the table, repair the reason that the note gives, so that the interface
+gets a generated type. For a component that nothing attaches to from Rust, set
+the lint to `allow` in `[lints]`. Set it to `deny` to make it an error, which
+stops the build before it writes any artifact, as for every other lint. The
+[lints page](lints.md) lists the lint.
 
 ## The face
 

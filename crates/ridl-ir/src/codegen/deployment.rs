@@ -3,8 +3,8 @@
 //!
 //! The section carries the facts of one concrete deployment that a plugin
 //! needs to lay out memory for it: the regions, the placed instances with
-//! what each offers and maps, and one channel per (interface member, producer
-//! instance) with its consumer links. The schema and the order of every
+//! what each offers, requires and maps, and one channel per (interface
+//! member, producer instance) with its consumer links. The schema and the order of every
 //! repeated field are
 //! `proto/ridl/codegen/v1/deployment.proto`; the design record is
 //! `docs/design/codegen-plugins.md`, section "The deployment section".
@@ -16,6 +16,7 @@
 
 use super::bindings::bindings;
 use super::depth::ceil_ratio;
+use super::uses::{UsedInterface, component_interfaces};
 use super::v1;
 use crate::v2;
 
@@ -85,14 +86,16 @@ fn regions(system: &v2::System) -> Vec<v1::Region> {
 
 /// One entry per placement, in the system IR's placement order.
 ///
-/// `offers` is every region interface whose listing service the component
-/// offers, walked in region order and then interface number order. `maps` is
-/// the component's grant: the catalogs its `requires` lines reach. A
+/// `offers` is the provided keys of the component's interface set
+/// ([`component_interfaces`]): every region interface whose listing service
+/// the component offers, in region order and then interface number order.
+/// `maps` is the component's grant: the catalogs its `requires` lines reach. A
 /// placement whose component is not in the closure, or a component with no
 /// grant, contributes an empty list rather than being dropped: the instance is
 /// placed either way, and a plugin that lays out its memory needs the
 /// placement.
 fn instances(system: &v2::System, deployment: &v2::Deployment) -> Vec<v1::Instance> {
+    let interfaces = component_interfaces(system);
     deployment
         .placements
         .iter()
@@ -101,31 +104,21 @@ fn instances(system: &v2::System, deployment: &v2::Deployment) -> Vec<v1::Instan
                 .components
                 .iter()
                 .find(|component| component.qualified_name() == placement.component);
-            let offered: Vec<&str> = component
-                .map(|component| {
-                    component
-                        .offers
-                        .iter()
-                        .map(|offer| offer.service.as_str())
-                        .collect()
+            let used = component
+                .and_then(|component| {
+                    let name = component.qualified_name();
+                    interfaces.iter().find(|set| set.component == name)
                 })
+                .map(|set| set.interfaces.as_slice())
                 .unwrap_or_default();
-            let offers = system
-                .regions
-                .iter()
-                .flat_map(|region| {
-                    region
-                        .interfaces
-                        .iter()
-                        .filter(|interface| offered.contains(&interface.service.as_str()))
-                        .map(|interface| v1::InterfaceKey {
-                            catalog: region.catalog.clone(),
-                            number: interface.number,
-                            name: interface.name.clone(),
-                            inline: interface.inline,
-                        })
-                })
-                .collect();
+            let keys = |wanted: fn(&UsedInterface) -> bool| -> Vec<v1::InterfaceKey> {
+                used.iter()
+                    .filter(|used| wanted(used))
+                    .map(|used| used.key.clone())
+                    .collect()
+            };
+            let offers = keys(|used| used.provided);
+            let requires = keys(|used| used.required);
             let maps = system
                 .grants
                 .iter()
@@ -152,6 +145,7 @@ fn instances(system: &v2::System, deployment: &v2::Deployment) -> Vec<v1::Instan
                 attributes: placement.attributes.iter().map(attribute).collect(),
                 number,
                 provisional,
+                requires,
             }
         })
         .collect()
@@ -1693,6 +1687,80 @@ mod tests {
                 maps.iter()
                     .map(|name| (*name).to_string())
                     .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn an_instance_lists_the_interfaces_it_requires() {
+        let section = section();
+        let key = v1::InterfaceKey {
+            catalog: CATALOG.to_string(),
+            number: 1,
+            name: INTERFACE.to_string(),
+            inline: false,
+        };
+        for instance in &section.instances {
+            let consumes = [DASH, LOGGER, FLEET].contains(&instance.component.as_str());
+            let expected = if consumes { vec![key.clone()] } else { vec![] };
+            assert_eq!(instance.requires, expected, "{}", instance.component);
+            let mut touched: Vec<&str> = instance
+                .offers
+                .iter()
+                .chain(&instance.requires)
+                .map(|key| key.catalog.as_str())
+                .collect();
+            let mut mapped_or_offered: Vec<&str> = instance
+                .offers
+                .iter()
+                .map(|key| key.catalog.as_str())
+                .chain(instance.maps.iter().map(String::as_str))
+                .collect();
+            touched.sort_unstable();
+            touched.dedup();
+            mapped_or_offered.sort_unstable();
+            mapped_or_offered.dedup();
+            assert_eq!(touched, mapped_or_offered, "{}", instance.component);
+        }
+    }
+
+    /// An interface that a component both offers and requires is listed in
+    /// `offers` and in `requires`, each once.
+    #[test]
+    fn an_interface_offered_and_required_by_one_component_is_in_both_lists() {
+        let package = package();
+        let mut system = system();
+        system.components[0].requires = vec![v2::Require {
+            interface: Some(interface_ref()),
+            service: SERVICE.to_string(),
+            producer: PROVIDER.to_string(),
+            ..Default::default()
+        }];
+        let section = lower_deployment(&system, "prod", &[&package]).expect("the fixture lowers");
+        let key = v1::InterfaceKey {
+            catalog: CATALOG.to_string(),
+            number: 1,
+            name: INTERFACE.to_string(),
+            inline: false,
+        };
+        let providers: Vec<&v1::Instance> = section
+            .instances
+            .iter()
+            .filter(|instance| instance.component == PROVIDER)
+            .collect();
+        assert_eq!(providers.len(), 2, "both provider instances are placed");
+        for instance in providers {
+            assert_eq!(
+                instance.offers,
+                std::slice::from_ref(&key),
+                "{}",
+                instance.instance
+            );
+            assert_eq!(
+                instance.requires,
+                std::slice::from_ref(&key),
+                "{}",
+                instance.instance
             );
         }
     }

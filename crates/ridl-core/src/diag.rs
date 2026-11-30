@@ -1413,6 +1413,20 @@ diag_codes! {
              list does not name",
                 lint = "link-encoding-not-emitted";
 
+        /// A component uses an interface that has no generated Rust type, so
+        /// the Rust crate has no attach table for the component. An interface
+        /// has no generated type when the Rust backend skips it because its
+        /// face cannot carry it, whether it is declared or the inline body of
+        /// a service. A build that names no `[backend.rust] encodings` has no
+        /// generated type at all and raises nothing. Warning: the crate is still written,
+        /// without the marker type of the component. Raised by `ridlc`, before
+        /// the lint levels apply, on a build that emits Rust with encodings for
+        /// a workspace with a system.
+        RSDL_808 = "RSDL-808", Warning,
+            "a component uses an interface that has no generated Rust type, so the Rust crate has \
+             no attach table for the component",
+                lint = "component-not-attachable";
+
         /// A `PLATFORM` distribution holds a component whose `requires` resolves
         /// into an `APPLICATION` distribution — tier inversion; a distribution
         /// without `tier` is exempt (rsdl §3.3, §16.1). Error. Raised by the
@@ -2588,6 +2602,7 @@ mod tests {
             ("RSDL-805", "depth-below-bound"),
             ("RSDL-806", "depth-underivable"),
             ("RSDL-807", "link-encoding-not-emitted"),
+            ("RSDL-808", "component-not-attachable"),
             ("MANI-005", "unknown-manifest-key"),
             ("MANI-027", "member-ridl-version"),
             ("MANI-010", "unknown-lint"),

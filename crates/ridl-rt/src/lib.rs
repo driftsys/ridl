@@ -30,13 +30,14 @@
 //! library, for its hook: a `OnceLock` and an `Error` impl, with no allocation.
 //! Every other module stays `no_std` with the feature on.
 //!
-//! Every public item lives in one of nine modules, or in one of the four that
+//! Every public item lives in one of ten modules, or in one of the four that
 //! the `flatbuffers`, `proto3`, `podbuf` and `std` features add. Generated code names each
 //! item by its full path, for example `ridl_rt::sample::Sample`, and imports
 //! none, because several names here — `Duration`, `Handler`, `Kind` — are also
-//! names in `core` or in application code. The eighth module, [`face`], is the
-//! one whose items generated code implements rather than calls: the traits
-//! that carry the fixed methods of a generated `Client` and `Publisher` —
+//! names in `core` or in application code. The eighth module, [`face`], holds
+//! the traits that generated code implements, rather than calls, and the
+//! stream traits an application implements or supplies: the traits that carry
+//! the fixed methods of a generated `Client` and `Publisher` —
 //! `new`, `next_event`, `commit`, and under `std` `with_timeout` and
 //! `set_timeout` — so that a member of an interface may carry one of those
 //! names. A consumer of a generated face brings them into scope with
@@ -49,6 +50,10 @@
 //! that a call or an event carries across a port. With the `std` feature it also
 //! holds `Propagation`, `AlreadySet`, `set_propagation` and `propagation`, the
 //! application's hook for that context.
+//!
+//! The tenth module, [`attach`], holds the table of the interfaces a component
+//! of a system provides and requires, and the `Component` trait that generated
+//! code implements to carry it.
 //!
 //! # Where to start
 //!
@@ -124,6 +129,7 @@
 #[cfg(feature = "std")]
 extern crate std;
 
+pub mod attach;
 pub mod contract;
 pub mod correlate;
 pub mod encoding;

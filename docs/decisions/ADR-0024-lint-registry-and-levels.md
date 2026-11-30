@@ -89,7 +89,10 @@ above leaves open:
   a directive that names it is reported as unused only by such a build, which
   counts a link of any declared deployment, not only the selected one, because
   the directive sits on the consumer's `requires` line, which every deployment
-  shares.
+  shares. RSDL-808 `component-not-attachable` is raised only by a build that
+  emits Rust with a `[backend.rust] encodings` list for a workspace with a
+  system, so a directive that names it is reported as unused only by such a
+  build.
 - The language server lists no loader lint as not raised, because no directive
   can cover a loader lint.
 - TYPL-411 and TYPL-412 are not reported for a file of a remote unit.

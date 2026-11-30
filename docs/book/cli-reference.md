@@ -961,10 +961,14 @@ and a `Cargo.toml` naming `ridl-rt` with the encoding's feature, and with
 `debug`, which enables nothing else. When the workspace declares a `system`, it
 also writes `__ridl_instances.rs`, which the crate root declares as the
 `instances` module: one constant for the number of each instance, from
-`instances.lock`. A package whose first segment is `instances` then makes the
-build fail with exit 1, because the module name is taken.
-[Using the generated Rust code](generated-code.md) shows how a program uses the
-crate, and lists its Cargo features.
+`instances.lock`, and a marker type with an attach table for each component
+whose interfaces all have a generated Rust type (a component without one draws
+`component-not-attachable`, RSDL-808). The tables embed the catalog descriptors,
+which the build lowers for them whether or not `catalog` is among the emits,
+when `[backend.rust]` names an encoding. A package whose first segment is
+`instances` then makes the build fail with exit 1, because the module name is
+taken. [Using the generated Rust code](generated-code.md) shows how a program
+uses the crate, and lists its Cargo features.
 
 **Generated files are marked.** The `.rs`, `.ts`, `.proto` and `.fbs` files, and
 the `lib.rs` and `Cargo.toml` of the crate root, begin with a line comment that

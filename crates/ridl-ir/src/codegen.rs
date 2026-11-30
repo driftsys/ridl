@@ -74,6 +74,7 @@ mod podbuf;
 mod proto3;
 mod resolve;
 mod unbounded;
+mod uses;
 pub mod wire;
 
 pub use contract::{
@@ -87,6 +88,7 @@ pub use lower::{
     lower, lower_with, params_as_tuple, query_reply_type, reply_as_tuple, request_shape,
 };
 pub use unbounded::attribute as fb_unbounded;
+pub use uses::{ComponentInterfaces, UsedInterface, component_interfaces};
 
 /// The transport bindings the toolchain knows, as the deployment section
 /// renders them.
