@@ -2914,14 +2914,15 @@ fn a_system_built_with_no_encodings_draws_no_untyped_interface_lint() {
 
 /// The system dump of a build that also emits Rust holds the hash of each
 /// region's catalog. The build reuses the lowering of the attach check for the
-/// dump, and the hashes are embedded in that lowering.
+/// dump, and the hashes are embedded in that lowering, so each hash equals the
+/// hash in the catalog descriptor of the same build.
 #[test]
 fn the_system_dump_of_a_build_that_emits_rust_holds_each_region_hash() {
     let out = tempfile::tempdir().unwrap();
     let run = ridlc::run_build(
         Path::new("../../examples/cabin"),
         out.path(),
-        &[Emit::Rust, Emit::IrJson],
+        &[Emit::Rust, Emit::IrJson, Emit::Catalog],
         false.into(),
     )
     .expect("build runs");
@@ -2935,16 +2936,27 @@ fn the_system_dump_of_a_build_that_emits_rust_holds_each_region_hash() {
         .map(|entry| entry.unwrap().path())
         .find(|path| path.to_string_lossy().ends_with(".system.json"))
         .expect("the build writes a system dump");
-    let system: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(dump).unwrap()).unwrap();
-    let regions = system["regions"]
-        .as_array()
-        .expect("the system has regions");
-    assert!(!regions.is_empty(), "{system}");
-    for region in regions {
+    let system = ridl_ir::v2::system_from_json(&std::fs::read_to_string(dump).unwrap())
+        .expect("the system dump parses");
+    assert!(!system.regions.is_empty(), "{system:?}");
+    for region in &system.regions {
+        let bytes = std::fs::read(out.path().join(format!(
+            "{}{}",
+            region.catalog,
+            ridl_descriptor::FILE_SUFFIX
+        )))
+        .expect("the build writes the catalog descriptor of the region");
+        let descriptor = ridl_descriptor::verify(&bytes).expect("the descriptor verifies");
+        let expected = descriptor.hash().expect("the hash reads");
         assert!(
-            region["hash"].as_str().is_some_and(|hash| !hash.is_empty()),
-            "a region without a hash: {region}"
+            !region.hash.is_empty(),
+            "a region without a hash: {region:?}"
+        );
+        assert_eq!(
+            region.hash.as_slice(),
+            expected,
+            "the hash of region `{}` differs from its descriptor",
+            region.catalog
         );
     }
 }
