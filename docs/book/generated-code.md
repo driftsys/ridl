@@ -187,12 +187,11 @@ returns such a source for one instance of a node, under its `node` feature.
 
 ### Binding a provider face with timing
 
-The four binds above put no timing on a face. The crate `ridl-rt-timed` adds the
-bind that does, as the extension trait `ridl_rt_timed::TimedComponent`, which
-every `ridl_rt::attach::Component` implements. The generated crate does not
-depend on `ridl-rt-timed`; the application that binds the face does. The cabin
-example's `Climate` binds the timed face of the interface that it provides like
-this:
+The binds above put no timing on a face. The crate `ridl-rt-timed` adds the bind
+that does, as the extension trait `ridl_rt_timed::TimedComponent`, which every
+`ridl_rt::attach::Component` implements. The generated crate does not depend on
+`ridl-rt-timed`; the application that binds the face does. The cabin example's
+`Climate` binds the timed face of the interface that it provides like this:
 
 ```rust,noplayground
 use ridl_rt_timed::{Timed, TimedComponent};
@@ -218,9 +217,12 @@ wrapper. It returns three values:
 The bind does not start the timer, and a value that the timing holds back is not
 sent until the timer runs. `timer.run()` is a future that an executor runs, and
 needs the `tokio` feature of `ridl-rt-timed`; `timer.run_blocking()` blocks the
-calling thread until the timer has drained, so the application calls it on a
-thread of its own. A timer that is dropped without running makes a later write
-on the face return `Detached`. `timed_publisher_with(&source, opts)` takes a
+calling thread and returns only after every clone of the wrapper is dropped and
+the pending sends are done, or when the inner port is gone. The face and the
+returned port are clones, so a thread that holds either while it calls
+`run_blocking` never returns; the timer runs on a thread of its own. A timer
+that is dropped without running makes a later write on the face return
+`Detached`. `timed_publisher_with(&source, opts)` takes a
 `ridl_rt_timed::TimingOptions` in place of the default options. The call returns
 `TimedBindError::Source` when the source hands out no port and
 `TimedBindError::Timing` when the wrapper cannot meet a timing of the interface.
@@ -242,7 +244,9 @@ let consumer = port
     .expect("the port accepts the subscriptions of the interface");
 ```
 
-The port must implement `SignalWake`, as `ConsumeExt` requires.
+`ConsumeExt` is available under the `std` feature of `ridl-rt-timed`, and it
+needs a port that implements `SignalReader`, `SignalWake`, `EventSource`,
+`Wakeable` and `Clock`.
 
 ### When a component has no attach table
 
