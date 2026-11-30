@@ -477,10 +477,11 @@ fn number_instances(
 }
 
 /// The package that carries the retired interface entry `key`: the package
-/// its key names, for a key whose package is one of `unit_packages`. A retired
-/// instance key of a nested member (a trailing decimal index, or a name under
-/// another key of the lock) belongs to the package of its outer interface.
-/// `None` means the unit's anchor: the key names no package of the unit.
+/// its key names, when that is one of `unit_packages`, whatever the key is.
+/// Only when it is not, a retired instance key of a nested member (a trailing
+/// decimal index, or a name under another key of the lock) belongs to the
+/// package its outer key names, when the lock holds the outer key and that
+/// package is one of `unit_packages`. `None` means the unit's anchor.
 fn retired_owner(
     unit: &str,
     key: &str,

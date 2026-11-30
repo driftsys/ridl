@@ -1092,3 +1092,20 @@ fn rename_onto_a_key_with_an_entry_is_refused() {
     );
     assert_eq!(read_lock(&root), text, "byte-identical");
 }
+
+/// A key under the outer key whose segment is not a member name (a nested
+/// member name starts with a lowercase letter) is not an instance key, so an
+/// outer edit leaves it alone.
+#[test]
+fn an_outer_edit_leaves_a_key_with_an_uppercase_segment_alone() {
+    let dir = TempDir::new("instance-outer-uppercase");
+    let root = package_workspace(&dir, CABIN);
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 4\nCabin 1\nScreen 2\nScreen.Legacy 3\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "retired Screen 2\n");
+}

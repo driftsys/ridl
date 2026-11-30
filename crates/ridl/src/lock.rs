@@ -12,8 +12,8 @@
 //! and the release recipe or the merge queue runs this on `main` (lock
 //! design §4). `--rename OLD=NEW` and
 //! `--retire NAME` rewrite entries in place and never allocate: one entry for
-//! an interface or an instance, and every entry under the component for a
-//! component. They are the fix RIDL-409 and RSDL-314 name, so they run with
+//! an interface or an instance (an outer interface edit also moves its instance
+//! keys, below), and every entry under the component for a component. They are the fix RIDL-409 and RSDL-314 name, so they run with
 //! either present. A key of a nested member instance (`Screen.slot0`,
 //! `Screen.slots.2`) is numbered like an interface. An edit of an outer
 //! interface key carries the instance keys `outer.member` and
@@ -892,7 +892,9 @@ fn is_provisional(packages: &[v2::Package], key: &LockKey) -> bool {
 /// The live keys of the unit's lock that are instance keys under `prefix`, of
 /// the same kind, in file order. With `outer` true, `prefix` is the key of an
 /// outer interface and an instance key is `prefix.member` or
-/// `prefix.member.index`; with `outer` false, `prefix` is `outer.member` and an
+/// `prefix.member.index`, where `member` starts with a lowercase letter (a
+/// nested member name does, so an interface key such as `Screen.Legacy` is not
+/// an instance key); with `outer` false, `prefix` is `outer.member` and an
 /// instance key is `prefix.index`. A key that is a declared shape key is left
 /// out: an interface of a package named like the prefix is no instance of it.
 fn keys_under(unit: &LockedUnit, prefix: &LockKey, outer: bool) -> Vec<LockKey> {
@@ -911,8 +913,8 @@ fn keys_under(unit: &LockedUnit, prefix: &LockKey, outer: bool) -> Vec<LockKey> 
                         let mut segments = rest.split('.');
                         let member = segments.next().unwrap_or("");
                         let index = segments.next();
-                        !member.is_empty()
-                            && !interface_lock::is_index(member)
+                        // A nested member name starts with a lowercase letter.
+                        member.starts_with(|first: char| first.is_ascii_lowercase())
                             && index.is_none_or(interface_lock::is_index)
                             && segments.next().is_none()
                     } else {

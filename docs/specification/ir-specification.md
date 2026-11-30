@@ -288,9 +288,10 @@ through it: `NestedMember` (`interface_ref`, `count`, `instances`) and
 of the table: a package without a nested member carries no field 22 and encodes
 as before. A reader that is lenient on unknown keys and fields (§3), such as a
 consumer's protobuf reader, skips field 22 and sees the `oneof` unset on a
-nested member. A strict reader built before the change, as the `ridl_ir` readers
-are, refuses the input that holds one, and must be rebuilt against the schema
-that adds the member.
+nested member. A strict JSON reader built before the change, as the `ridl_ir`
+JSON readers are, refuses an input that holds one, and must be rebuilt against
+the schema that adds the member. The `ridl_ir` binary reader skips field 22, as
+the lenient readers do.
 
 One rename was made in place, against this rule: `ridl.codegen.v1` renamed
 `PodbufForm.descriptor` to `tail_descriptor` (driftsys/ridl#1254), because
