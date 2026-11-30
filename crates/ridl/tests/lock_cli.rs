@@ -1044,19 +1044,20 @@ fn retiring_the_outer_interface_leaves_other_keys_under_its_prefix_live() {
     );
 }
 
-/// A declared shape key under a prefix stays where it is: `Screen.Foo` is an
-/// interface of the package `veh.hvac.Screen`, not an instance of `Screen`.
+/// A declared shape key under a prefix stays where it is: `Screen.foo` is the
+/// interface `foo` of the package `veh.hvac.Screen`, not an instance of
+/// `Screen`, although its segment has the spelling of a member name.
 #[test]
 fn a_declared_shape_key_under_a_prefix_is_left_alone() {
     let dir = TempDir::new("instance-prefix-declared-shape");
     let root = package_workspace(&dir, CABIN);
     dir.write(
         "Screen/foo.ridl",
-        "package veh.hvac.Screen\ninterface Foo {}\n",
+        "package veh.hvac.Screen\ninterface foo {}\n",
     );
     dir.write(
         "interfaces.lock",
-        &format!("{HEADER}next 5\nCabin 1\nScreen 2\nScreen.Foo 4\nScreen.slot0 3\n"),
+        &format!("{HEADER}next 5\nCabin 1\nScreen 2\nScreen.foo 4\nScreen.slot0 3\n"),
     );
 
     let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
@@ -1065,7 +1066,7 @@ fn a_declared_shape_key_under_a_prefix_is_left_alone() {
     assert_eq!(
         read_lock(&root),
         format!(
-            "{HEADER}next 5\nCabin 1\nScreen 2 retired\nScreen.slot0 3 retired\nScreen.Foo 4\n"
+            "{HEADER}next 5\nCabin 1\nScreen 2 retired\nScreen.slot0 3 retired\nScreen.foo 4\n"
         )
     );
 }
@@ -1094,18 +1095,89 @@ fn rename_onto_a_key_with_an_entry_is_refused() {
 }
 
 /// A key under the outer key whose segment is not a member name (a nested
-/// member name starts with a lowercase letter) is not an instance key, so an
-/// outer edit leaves it alone.
+/// member name starts with a lowercase letter), or whose segment after the
+/// member is not a decimal index, is not an instance key, so an outer edit
+/// leaves it alone.
 #[test]
 fn an_outer_edit_leaves_a_key_with_an_uppercase_segment_alone() {
     let dir = TempDir::new("instance-outer-uppercase");
     let root = package_workspace(&dir, CABIN);
     dir.write(
         "interfaces.lock",
-        &format!("{HEADER}next 4\nCabin 1\nScreen 2\nScreen.Legacy 3\n"),
+        &format!("{HEADER}next 5\nCabin 1\nScreen 2\nScreen.Legacy 3\nScreen.slot0.extra 4\n"),
     );
 
     let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
     assert_eq!(code, 0, "stderr:\n{stderr}");
     assert_eq!(stdout, "retired Screen 2\n");
+}
+
+/// A `service:` key edit carries the instance keys of the inline shape's
+/// nested members, `service:<name>.<member>`, as an interface key edit does.
+#[test]
+fn renaming_a_service_key_carries_its_instance_keys() {
+    let dir = TempDir::new("instance-service-rename");
+    let root = package_workspace(
+        &dir,
+        "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+service Doors {
+  left : Widget
+}
+",
+    );
+    dir.write(
+        "interfaces.lock",
+        &format!(
+            "{HEADER}next 4\nWidget 1\nservice:veh.hvac.doors 2\nservice:veh.hvac.doors.left 3\n"
+        ),
+    );
+
+    let (code, stdout, stderr) = lock(
+        &root,
+        &["--rename", "service:veh.hvac.doors=service:veh.hvac.Doors"],
+    );
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed service:veh.hvac.doors service:veh.hvac.Doors 2\n\
+         renamed service:veh.hvac.doors.left service:veh.hvac.Doors.left 3\n"
+    );
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
+/// An inline shape that becomes a declared interface moves its instance keys
+/// from the `service:` key kind to the interface key kind.
+#[test]
+fn renaming_an_inline_shape_to_an_interface_carries_its_instance_keys() {
+    let dir = TempDir::new("instance-service-to-interface");
+    let root = package_workspace(
+        &dir,
+        "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+interface DoorShape {
+  left : Widget
+}
+service Doors : DoorShape
+",
+    );
+    dir.write(
+        "interfaces.lock",
+        &format!(
+            "{HEADER}next 4\nWidget 1\nservice:veh.hvac.Doors 2\nservice:veh.hvac.Doors.left 3\n"
+        ),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "service:veh.hvac.Doors=DoorShape"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed service:veh.hvac.Doors DoorShape 2\n\
+         renamed service:veh.hvac.Doors.left DoorShape.left 3\n"
+    );
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
 }

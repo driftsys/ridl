@@ -928,17 +928,18 @@ fn keys_under(unit: &LockedUnit, prefix: &LockKey, outer: bool) -> Vec<LockKey> 
         .collect()
 }
 
-/// `key` with its leading `old` replaced by `new`, both of the kind of `key`.
+/// `key`, a key under `old` of the kind of `old` ([`keys_under`]), with its
+/// leading `old` replaced by `new`, in the kind of `new`: an inline shape
+/// renamed to a declared interface moves its instance keys from `service:`
+/// keys to interface keys, and the reverse.
 fn moved_key(key: &LockKey, old: &LockKey, new: &LockKey) -> LockKey {
-    let rest = |name: &str, head: &str| name[head.len()..].to_string();
-    match (key, old, new) {
-        (LockKey::Interface(name), LockKey::Interface(head), LockKey::Interface(to)) => {
-            LockKey::Interface(format!("{to}{}", rest(name, head)))
-        }
-        (LockKey::Service(name), LockKey::Service(head), LockKey::Service(to)) => {
-            LockKey::Service(format!("{to}{}", rest(name, head)))
-        }
-        _ => key.clone(),
+    let name_of = |key: &LockKey| match key {
+        LockKey::Interface(name) | LockKey::Service(name) => name.clone(),
+    };
+    let rest = &name_of(key)[name_of(old).len()..];
+    match new {
+        LockKey::Interface(to) => LockKey::Interface(format!("{to}{rest}")),
+        LockKey::Service(to) => LockKey::Service(format!("{to}{rest}")),
     }
 }
 

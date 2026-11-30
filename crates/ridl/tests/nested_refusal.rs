@@ -134,7 +134,8 @@ fn build_writes_ir_emits() {
 }
 
 /// A deployment of a system that lists no nesting interface is built with an
-/// IR emit, as any build is, and refused with a code emit.
+/// IR emit, as any build is, and refused with a code emit and with the
+/// deployment descriptor emit.
 #[test]
 fn a_deployment_follows_the_ir_rule() {
     let out = TempDir::new("deployment");
@@ -152,11 +153,13 @@ fn a_deployment_follows_the_ir_rule() {
     };
     let (code, _, stderr) = run("ir-json", out.path());
     assert_eq!(code, 0, "an IR dump is allowed, stderr:\n{stderr}");
-    let refused = out.path().join("refused");
-    let (code, _, stderr) = run("rust", &refused);
-    assert_eq!(code, 1, "stderr:\n{stderr}");
-    assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
-    assert!(holds_nothing(&refused), "the build wrote a file");
+    for emit in ["rust", "deployment"] {
+        let refused = out.path().join(format!("refused-{emit}"));
+        let (code, _, stderr) = run(emit, &refused);
+        assert_eq!(code, 1, "{emit}: stderr:\n{stderr}");
+        assert!(stderr.contains("RIDL-167"), "{emit}: stderr:\n{stderr}");
+        assert!(holds_nothing(&refused), "{emit}: the build wrote a file");
+    }
 }
 
 #[test]
