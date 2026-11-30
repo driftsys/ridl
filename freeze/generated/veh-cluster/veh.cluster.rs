@@ -12855,6 +12855,15 @@ pub mod wheel_history {
     {
         type Interface = super::WheelHistory;
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::WheelHistory: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::Temperature: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::Ratio: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     ///Stages the invalid state of one signal of interface `WheelHistory`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
         ///Stages the invalid state for signal `wheelTicks`, with `Cause::Declared`. It is published by `commit`.
@@ -13040,6 +13049,15 @@ pub mod wheel_history {
     {
         type Interface = super::WheelHistory;
     }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::ProviderFace for Publisher<W>
+    where
+        super::WheelHistory: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
+        crate::veh::common::Temperature: ::ridl_rt::payload::Payload<W::Encoding>,
+        crate::veh::common::Ratio: ::ridl_rt::payload::Payload<W::Encoding>,
+    {}
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
     > ::ridl_rt::face::Publish for Publisher<W>
@@ -13352,6 +13370,13 @@ pub mod wheel_summary {
     {
         type Interface = super::WheelSummary;
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::WheelSummary: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     ///Stages the invalid state of one signal of interface `WheelSummary`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
         ///Stages the invalid state for signal `wheelHealth`, with `Cause::Declared`. It is published by `commit`.
@@ -13439,6 +13464,13 @@ pub mod wheel_summary {
     {
         type Interface = super::WheelSummary;
     }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::ProviderFace for Publisher<W>
+    where
+        super::WheelSummary: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
+    {}
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
     > ::ridl_rt::face::Publish for Publisher<W>
@@ -13759,6 +13791,16 @@ pub mod fault_log {
     {
         type Interface = super::FaultLog;
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::FaultLog: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::DiagFilter: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::FaultResult: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum StreamState {
         First(usize),
@@ -15063,6 +15105,15 @@ pub mod wheels {
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
             + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
     > ::ridl_rt::face::Events for Client<P>
     where
         super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -15350,6 +15401,15 @@ pub mod wheels {
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
             + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::ProviderFace for Publisher<W>
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::FilterState: ::ridl_rt::payload::Payload<W::Encoding>,
+    {}
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
     > ::ridl_rt::face::Publish for Publisher<W>
     where
         super::Wheels: ::ridl_rt::contract::Sizes<W::Encoding>,
@@ -15463,6 +15523,15 @@ pub mod wheels {
         {
             type Interface = super::super::Wheels;
         }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            super::super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::FanLevel: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::FilterState: ::ridl_rt::payload::Payload<P::Encoding>,
+        {}
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,

@@ -358,6 +358,12 @@ fn client(
             type Interface = super::super::#iface;
         }
 
+        impl<P: #(#bounds)+*> ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            #encoding
+        {
+        }
+
         impl<P: #(#bounds)+*> ::ridl_rt::face::Timeout for Client<P>
         where
             #encoding

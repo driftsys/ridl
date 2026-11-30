@@ -270,8 +270,10 @@ pub mod consumer {{
     );
 }
 
-/// Every face names its interface descriptor: the bound below fails to
-/// compile when a face lacks the `Face` impl or names another interface.
+/// Every face names its interface descriptor and its side: the bounds below
+/// fail to compile when a face lacks the `Face` impl, names another interface,
+/// or lacks the `ProviderFace` impl (`Publisher`) or the `ConsumerFace` impl
+/// (`Client` and `blocking::Client`).
 #[test]
 fn every_face_names_its_interface_type() {
     face_compiles_with(
@@ -289,6 +291,8 @@ interface Panel {
         r#"
 pub mod consumer {
     fn names_panel<F: ::ridl_rt::face::Face<Interface = super::Panel>>() {}
+    fn provides_panel<F: ::ridl_rt::face::ProviderFace<Interface = super::Panel>>() {}
+    fn consumes_panel<F: ::ridl_rt::face::ConsumerFace<Interface = super::Panel>>() {}
 
     pub fn faces<P, W>()
     where
@@ -306,6 +310,8 @@ pub mod consumer {
     {
         names_panel::<super::panel::Client<P>>();
         names_panel::<super::panel::Publisher<W>>();
+        consumes_panel::<super::panel::Client<P>>();
+        provides_panel::<super::panel::Publisher<W>>();
     }
 
     #[cfg(feature = "std")]
@@ -319,6 +325,7 @@ pub mod consumer {
         super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
     {
         names_panel::<super::panel::blocking::Client<P>>();
+        consumes_panel::<super::panel::blocking::Client<P>>();
     }
 }
 "#,

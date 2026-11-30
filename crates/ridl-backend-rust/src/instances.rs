@@ -812,6 +812,11 @@ mod tests {
             flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Cabin>forClimate{}"),
             "{source}"
         );
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Horn>forClimate{}"),
+            "the second interface of the provided service: {source}"
+        );
+        assert_eq!(flat.matches("attach::Provides<").count(), 2, "{source}");
         assert_eq!(flat.matches("attach::Requires<").count(), 0, "{source}");
     }
 
@@ -834,6 +839,18 @@ mod tests {
         );
         assert!(
             flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Cabin>forRelay{}"),
+            "{source}"
+        );
+        // The marker gets no impl beyond its roles: it requires Cabin only,
+        // so it has no Requires impl for Horn, which it only provides.
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Horn>forRelay{}"),
+            "{source}"
+        );
+        assert_eq!(flat.matches("attach::Requires<").count(), 1, "{source}");
+        assert_eq!(flat.matches("attach::Provides<").count(), 2, "{source}");
+        assert!(
+            !flat.contains("attach::Requires<crate::veh::cabin::Horn>"),
             "{source}"
         );
     }

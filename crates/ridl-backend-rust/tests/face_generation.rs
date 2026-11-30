@@ -1828,6 +1828,21 @@ fn every_face_names_its_interface() {
             && cabin.contains("::ridl_rt::face::FaceforPublisher<W>where"),
         "{cabin}"
     );
+    assert!(
+        cabin.contains("::ridl_rt::face::ConsumerFaceforClient<P>where")
+            && cabin.contains("::ridl_rt::face::ProviderFaceforPublisher<W>where"),
+        "{cabin}"
+    );
+    assert_eq!(
+        dense.matches("::ridl_rt::face::ConsumerFacefor").count(),
+        dense.matches("::ridl_rt::face::BindforClient<").count(),
+        "one ConsumerFace impl per Client, and none for a Publisher"
+    );
+    assert_eq!(
+        dense.matches("::ridl_rt::face::ProviderFacefor").count(),
+        dense.matches("::ridl_rt::face::BindforPublisher<").count(),
+        "one ProviderFace impl per Publisher, and none for a Client"
+    );
     assert_eq!(
         cabin.matches("typeInterface=super::Cabin;").count(),
         2,

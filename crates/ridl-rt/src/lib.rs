@@ -42,7 +42,8 @@
 //! `set_timeout` — so that a member of an interface may carry one of those
 //! names. A consumer of a generated face brings them into scope with
 //! `use <crate>::<iface>::prelude::*;` for each interface whose face it uses;
-//! each prelude brings the traits that interface's types implement, and
+//! each prelude brings the traits that interface's types implement, except
+//! the marker traits `Face`, `ProviderFace` and `ConsumerFace`, and
 //! rustc reports a prelude as an unused import when the other imported
 //! preludes already bring every item it would add.
 //!

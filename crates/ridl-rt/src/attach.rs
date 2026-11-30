@@ -7,8 +7,8 @@
 //! component has on it. A runtime client reads the table to learn what to
 //! attach for a component.
 //!
-//! A component's start-up code obtains typed faces from something already
-//! attached, a [`PortSource`], through the provided methods of [`Component`].
+//! A component's start-up code obtains typed faces from a [`PortSource`]
+//! through the provided methods of [`Component`].
 //! Generated code implements [`Provides`] and [`Requires`] for each interface
 //! the system declares the component provides or requires, and the methods
 //! accept only those interfaces.
@@ -17,7 +17,7 @@
 //! generated code builds them in a `const` from another crate.
 
 use crate::contract::{CatalogRef, Interface, InterfaceNo, Member};
-use crate::face::{Bind, Face};
+use crate::face::{Bind, ConsumerFace, ProviderFace};
 
 /// The role a component has on an interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,7 +90,11 @@ impl CatalogUse {
     }
 }
 
-/// Hands out ports of something already attached. It does not attach.
+/// Hands out ports. The source holds no session, connection set-up or retry of
+/// its own; whether a call attaches is the source's own matter. A source that
+/// wraps an attached runtime hands out a port of it, and a source that
+/// attaches on each call (the node source of `ridl-loopback` does) returns the
+/// port of that attachment.
 pub trait PortSource {
     /// The port the source hands out.
     type Port;
@@ -114,91 +118,113 @@ pub trait Requires<I: Interface> {}
 ///
 /// The four provided methods bind faces and ports from a [`PortSource`]. Each
 /// accepts only an interface for which the component implements [`Provides`]
-/// or [`Requires`]: with the declarations below, binding a client of `Brake`,
-/// which `Cruise` only provides, does not compile.
-///
-/// ```
-/// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
-/// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
-/// # use ridl_rt::face::{Bind, Face};
-/// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
-/// # struct Speed;
-/// # impl Interface for Speed {
-/// #     const CATALOG: &'static CatalogRef = &C;
-/// #     const NUMBER: InterfaceNo = InterfaceNo(1);
-/// #     const PROVISIONAL: bool = false;
-/// #     const NAME: &'static str = "Speed";
-/// #     const MEMBERS: &'static [Member] = &[];
-/// # }
-/// # struct Brake;
-/// # impl Interface for Brake {
-/// #     const CATALOG: &'static CatalogRef = &C;
-/// #     const NUMBER: InterfaceNo = InterfaceNo(2);
-/// #     const PROVISIONAL: bool = false;
-/// #     const NAME: &'static str = "Brake";
-/// #     const MEMBERS: &'static [Member] = &[];
-/// # }
-/// # struct S;
-/// # impl PortSource for S {
-/// #     type Port = ();
-/// #     type Error = ();
-/// #     fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) }
-/// #     fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) }
-/// # }
-/// struct SpeedClient<P>(P);
-/// impl<P> Bind for SpeedClient<P> { type Port = P; fn new(p: P) -> Self { SpeedClient(p) } }
-/// impl<P> Face for SpeedClient<P> { type Interface = Speed; }
-///
-/// struct Cruise;
-/// impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
-/// impl Requires<Speed> for Cruise {}
-/// impl Provides<Brake> for Cruise {}
-///
-/// let s = S;
-/// let _client = Cruise::require::<SpeedClient<_>, _>(&s).unwrap();
-/// ```
-///
-/// ```compile_fail
-/// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
-/// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
-/// # use ridl_rt::face::{Bind, Face};
-/// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
-/// # struct Brake;
-/// # impl Interface for Brake {
-/// #     const CATALOG: &'static CatalogRef = &C;
-/// #     const NUMBER: InterfaceNo = InterfaceNo(2);
-/// #     const PROVISIONAL: bool = false;
-/// #     const NAME: &'static str = "Brake";
-/// #     const MEMBERS: &'static [Member] = &[];
-/// # }
-/// # struct S;
-/// # impl PortSource for S {
-/// #     type Port = ();
-/// #     type Error = ();
-/// #     fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) }
-/// #     fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) }
-/// # }
-/// struct BrakeClient<P>(P);
-/// impl<P> Bind for BrakeClient<P> { type Port = P; fn new(p: P) -> Self { BrakeClient(p) } }
-/// impl<P> Face for BrakeClient<P> { type Interface = Brake; }
-///
-/// struct Cruise;
-/// impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
-/// impl Provides<Brake> for Cruise {}
-///
-/// let s = S;
-/// let _client = Cruise::require::<BrakeClient<_>, _>(&s).unwrap();
-/// ```
+/// or [`Requires`], and the two that bind a face accept only a face of the
+/// matching side: [`ProviderFace`] for `provide` and [`ConsumerFace`] for
+/// `require`. The examples on each method show a call that compiles and the
+/// calls that do not.
 pub trait Component {
     /// One entry per catalog the component uses.
     const CATALOGS: &'static [CatalogUse];
 
     /// Binds a provider face (a publisher) of an interface the component
     /// provides, over the producer port `source` hands out for it.
+    ///
+    /// The face must be a [`ProviderFace`] of an interface the component
+    /// [`Provides`]. In the examples, `Cruise` provides `Brake` and requires `Speed`.
+    /// The first binds a publisher of `Brake`. The second does not compile, because
+    /// a client is a consumer face. The third does not compile, because `Cruise`
+    /// does not provide `Speed`.
+    ///
+    /// ```
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _p = Cruise::provide::<BrakePub<_>, _>(&s).unwrap();
+    /// ```
+    ///
+    /// ```compile_fail
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _p = Cruise::provide::<BrakeCli<_>, _>(&s).unwrap();
+    /// ```
+    ///
+    /// ```compile_fail
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _p = Cruise::provide::<SpeedPub<_>, _>(&s).unwrap();
+    /// ```
     fn provide<F, S>(source: &S) -> Result<F, S::Error>
     where
         S: PortSource,
-        F: Bind<Port = S::Port> + Face,
+        F: Bind<Port = S::Port> + ProviderFace,
         Self: Provides<F::Interface>,
     {
         source.producer::<F::Interface>().map(F::new)
@@ -206,16 +232,171 @@ pub trait Component {
 
     /// Binds a consumer face (a client) of an interface the component
     /// requires, over a new consumer port of the interface's catalog.
+    ///
+    /// The face must be a [`ConsumerFace`] of an interface the component
+    /// [`Requires`]. In the examples, `Cruise` provides `Brake` and requires `Speed`.
+    /// The first binds a client of `Speed`. The second does not compile, because a
+    /// publisher is a provider face. The third does not compile, because `Cruise`
+    /// does not require `Brake`.
+    ///
+    /// ```
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _c = Cruise::require::<SpeedCli<_>, _>(&s).unwrap();
+    /// ```
+    ///
+    /// ```compile_fail
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _c = Cruise::require::<SpeedPub<_>, _>(&s).unwrap();
+    /// ```
+    ///
+    /// ```compile_fail
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _c = Cruise::require::<BrakeCli<_>, _>(&s).unwrap();
+    /// ```
     fn require<F, S>(source: &S) -> Result<F, S::Error>
     where
         S: PortSource,
-        F: Bind<Port = S::Port> + Face,
+        F: Bind<Port = S::Port> + ConsumerFace,
         Self: Requires<F::Interface>,
     {
         source.consumer(F::Interface::CATALOG).map(F::new)
     }
 
     /// The producer port of `I`, for `serve`, which takes the user's provider.
+    ///
+    /// The component must implement [`Provides`] for `I`. In the examples, `Cruise`
+    /// provides `Brake` and requires `Speed`: the port of `Brake` is returned, and
+    /// the port of `Speed` does not compile.
+    ///
+    /// ```
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _p = Cruise::producer_port::<Brake, _>(&s).unwrap();
+    /// ```
+    ///
+    /// ```compile_fail
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _p = Cruise::producer_port::<Speed, _>(&s).unwrap();
+    /// ```
     fn producer_port<I, S>(source: &S) -> Result<S::Port, S::Error>
     where
         I: Interface,
@@ -226,6 +407,68 @@ pub trait Component {
     }
 
     /// A consumer port for `I`, for code that uses the port traits directly.
+    ///
+    /// The component must implement [`Requires`] for `I`. In the examples, `Cruise`
+    /// provides `Brake` and requires `Speed`: the port of `Speed` is returned, and
+    /// the port of `Brake` does not compile.
+    ///
+    /// ```
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _p = Cruise::consumer_port::<Speed, _>(&s).unwrap();
+    /// ```
+    ///
+    /// ```compile_fail
+    /// # use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
+    /// # use ridl_rt::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
+    /// # use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
+    /// # static C: CatalogRef = CatalogRef { name: "c", hash: CatalogHash([0; 32]) };
+    /// # struct Speed;
+    /// # struct Brake;
+    /// # impl Interface for Speed { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(1); const PROVISIONAL: bool = false; const NAME: &'static str = "Speed"; const MEMBERS: &'static [Member] = &[]; }
+    /// # impl Interface for Brake { const CATALOG: &'static CatalogRef = &C; const NUMBER: InterfaceNo = InterfaceNo(2); const PROVISIONAL: bool = false; const NAME: &'static str = "Brake"; const MEMBERS: &'static [Member] = &[]; }
+    /// # struct S;
+    /// # impl PortSource for S { type Port = (); type Error = (); fn producer<I: Interface>(&self) -> Result<(), ()> { Ok(()) } fn consumer(&self, _: &CatalogRef) -> Result<(), ()> { Ok(()) } }
+    /// # macro_rules! face { ($f:ident, $i:ident, $side:ident) => {
+    /// #     struct $f<P>(P);
+    /// #     impl<P> Bind for $f<P> { type Port = P; fn new(p: P) -> Self { $f(p) } }
+    /// #     impl<P> Face for $f<P> { type Interface = $i; }
+    /// #     impl<P> $side for $f<P> {}
+    /// # }; }
+    /// # face!(SpeedPub, Speed, ProviderFace);
+    /// # face!(SpeedCli, Speed, ConsumerFace);
+    /// # face!(BrakePub, Brake, ProviderFace);
+    /// # face!(BrakeCli, Brake, ConsumerFace);
+    /// # struct Cruise;
+    /// # impl Component for Cruise { const CATALOGS: &'static [CatalogUse] = &[]; }
+    /// # impl Requires<Speed> for Cruise {}
+    /// # impl Provides<Brake> for Cruise {}
+    /// # let s = S;
+    /// let _p = Cruise::consumer_port::<Brake, _>(&s).unwrap();
+    /// ```
     fn consumer_port<I, S>(source: &S) -> Result<S::Port, S::Error>
     where
         I: Interface,
@@ -291,7 +534,7 @@ mod tests {
         use super::{Speed, CATALOG};
         use crate::attach::{Component, PortSource, Provides, Requires};
         use crate::contract::{CatalogHash, CatalogRef, Interface, InterfaceNo, Member};
-        use crate::face::{Bind, Face};
+        use crate::face::{Bind, ConsumerFace, Face, ProviderFace};
         use core::cell::Cell;
 
         static BRAKE_CATALOG: CatalogRef = CatalogRef {
@@ -369,6 +612,8 @@ mod tests {
             type Interface = Speed;
         }
 
+        impl<P> ConsumerFace for SpeedClient<P> {}
+
         struct BrakePublisher<P>(P);
 
         impl<P> Bind for BrakePublisher<P> {
@@ -381,6 +626,8 @@ mod tests {
         impl<P> Face for BrakePublisher<P> {
             type Interface = Brake;
         }
+
+        impl<P> ProviderFace for BrakePublisher<P> {}
 
         struct Cruise;
 

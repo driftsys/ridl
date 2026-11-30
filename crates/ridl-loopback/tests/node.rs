@@ -551,7 +551,7 @@ mod source {
     use super::*;
     use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides, Requires};
     use ridl_rt::contract::Interface;
-    use ridl_rt::face::{Bind, Face};
+    use ridl_rt::face::{Bind, ConsumerFace, Face, ProviderFace};
 
     use ridl_rt_conformance::identity::ALPHA;
 
@@ -645,6 +645,7 @@ mod source {
     impl<P> Face for Publisher<P> {
         type Interface = Beta;
     }
+    impl<P> ProviderFace for Publisher<P> {}
     struct Client<P>(P);
     impl<P> Bind for Client<P> {
         type Port = P;
@@ -655,6 +656,7 @@ mod source {
     impl<P> Face for Client<P> {
         type Interface = Beta;
     }
+    impl<P> ConsumerFace for Client<P> {}
     struct Writer;
     impl Component for Writer {
         const CATALOGS: &'static [CatalogUse] = &[];
