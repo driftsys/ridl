@@ -908,7 +908,7 @@ _cabin-generate:
 #
 # The format and lint checks are here rather than in `fmt-check` and `lint`,
 # which run `--all` over this repository's workspace and so cannot see a crate
-# outside it. The consumer is linted with `--no-deps`, whose absence would lint
+# outside it. The consumer and the timed bind program are linted with `--no-deps`, whose absence would lint
 # a path dependency built from source.
 #
 # Every generated crate is checked with `cargo fmt --check`. The emitted
@@ -1154,9 +1154,9 @@ demo: _cabin-generate
         fi
     done
     # The timed bind: the generated `Publisher` bound over a timed port with
-    # `ridl-rt-timed`, the timer on a thread of its own. The program ends only
-    # after it joins that thread, so a hang fails the recipe by never
-    # returning; the line carries the value that travelled, as above.
+    # `ridl-rt-timed`, the timer on a thread of its own. The program ends itself
+    # with a non-zero status after 60 s, so a timer thread that never joins
+    # fails the recipe; the line carries the value that travelled, as above.
     if ! timed_output="$(cargo run --manifest-path examples/cabin/Cargo.toml -p timed --locked)"; then
         printf '%s\n' "$timed_output"
         echo "demo: the timed bind program did not run to completion" >&2

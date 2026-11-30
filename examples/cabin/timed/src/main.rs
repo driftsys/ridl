@@ -7,7 +7,8 @@
 //! publisher writes. A timer sends what the wrapper holds. This program runs
 //! the timer on a thread of its own, sends one temperature through the face,
 //! reads it back through a `Panel::require` client over the same loopback, and
-//! ends the timer by dropping every clone of the wrapper.
+//! ends the timer by dropping every clone of the wrapper and joining its
+//! thread. A watchdog thread ends the program with a non-zero status after 60 s.
 //!
 //! `just demo` runs it and matches the line that it prints, which carries the
 //! value that travelled. The program exits non-zero when the value does not
@@ -27,6 +28,7 @@ use veh_cabin::instances::veh::cabin::panel::Panel;
 use veh_cabin::veh::cabin as api;
 // ANCHOR_END: timed-bind
 use ridl_loopback::Loopback;
+use ridl_rt_timed::DrainReport;
 
 /// The ports of one `Loopback`, as a [`PortSource`]: every call attaches a new
 /// aggregate to the one store. It is the same source as the one in
@@ -46,8 +48,13 @@ impl PortSource for LoopbackSource<'_> {
     }
 }
 
-/// The period that `cabin.ridl` declares for `temperature` (`@10ms`).
-const PERIOD: Duration = Duration::from_millis(10);
+/// How long the program waits for a value to arrive. It is the bound that the
+/// consumer program uses for its blocking calls, long enough that a loaded
+/// machine does not reach it by delay alone.
+const WAIT: Duration = Duration::from_secs(10);
+
+/// How long the whole program may run before the watchdog ends it.
+const WATCHDOG: Duration = Duration::from_secs(60);
 
 /// Reads the temperature until it is `expected`, for at most `limit`. The
 /// timer sends a value on its own thread, so the read can run before the send.
@@ -63,6 +70,15 @@ fn wait_for(client: &Client<Loopback>, expected: i64, limit: Duration) -> Option
 }
 
 fn main() {
+    // A program that does not end by itself fails here: the watchdog is a
+    // detached thread that ends the process with a non-zero status, so a timer
+    // thread that never joins cannot hold `just demo` for ever.
+    std::thread::spawn(|| {
+        sleep(WATCHDOG);
+        eprintln!("timed: no result after {} s", WATCHDOG.as_secs());
+        std::process::exit(1);
+    });
+
     let rt = Loopback::new(*<api::Cabin as Interface>::CATALOG);
     let source = LoopbackSource(&rt);
 
@@ -80,12 +96,11 @@ fn main() {
 
     // ANCHOR: timed-send
     let value = 47;
-    let first_write = Instant::now();
     publisher
         .temperature(api::Temperature::new(value).expect("47 is inside Temperature's range"))
         .expect("stage temperature");
     publisher.commit();
-    let seen = wait_for(&client, value, Duration::from_secs(5));
+    let seen = wait_for(&client, value, WAIT);
     assert_eq!(
         seen,
         Some(value),
@@ -94,26 +109,22 @@ fn main() {
     println!("timed bind round trip: {value}");
     // ANCHOR_END: timed-send
 
-    // The strict period of 10 ms holds back a second value written inside the
-    // period: the client still reads the first value right after the commit,
-    // and reads the second after the period, when the timer thread sends it.
-    // The check of the held value applies only when the commit and the read
-    // both happened inside the period, which a stalled machine can miss.
-    let held = -12;
+    // The second value is written inside the strict period of 10 ms, so the
+    // timing holds it back and only the timer thread sends it. Its arrival
+    // shows that the timer of the bind runs and delivers. This program does
+    // not measure the hold: it runs on real time, and the unit tests of
+    // `ridl-rt-timed` pin the hold with a stepped clock.
+    let second = -12;
     publisher
-        .temperature(api::Temperature::new(held).expect("-12 is inside Temperature's range"))
+        .temperature(api::Temperature::new(second).expect("-12 is inside Temperature's range"))
         .expect("stage temperature");
     publisher.commit();
-    let right_after = client.temperature().ok().map(|sample| sample.value.get());
-    if first_write.elapsed() < PERIOD {
-        assert_eq!(
-            right_after,
-            Some(value),
-            "a value written inside the period is held"
-        );
-    }
-    let seen = wait_for(&client, held, Duration::from_secs(5));
-    assert_eq!(seen, Some(held), "the held value arrives after the period");
+    let seen = wait_for(&client, second, WAIT);
+    assert_eq!(
+        seen,
+        Some(second),
+        "the timer thread delivers the second value"
+    );
 
     // Ends the timer: every clone of the wrapper is dropped, then the thread
     // is joined.
@@ -122,5 +133,9 @@ fn main() {
     let report = timer_thread
         .join()
         .expect("the timer thread does not panic");
-    let _ = report;
+    assert_eq!(
+        report,
+        DrainReport::default(),
+        "the timer dropped, refused or failed a send"
+    );
 }
