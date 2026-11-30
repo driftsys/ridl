@@ -459,6 +459,7 @@ mod tests {
             5
         );
     }
+
     #[test]
     fn list_service_errors_name_interfaces_in_the_declaring_package() {
         let path = format!("{}/a/a.ridl", fixture("ws"));

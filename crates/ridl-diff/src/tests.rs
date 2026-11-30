@@ -7692,3 +7692,229 @@ fn every_new_nested_category_has_an_explain_entry() {
         );
     }
 }
+
+// --------------------------------------------------------------------------
+// Nested interface members: the target's package, and the depth row.
+// --------------------------------------------------------------------------
+
+/// A package `name` of the unit `app` holding `interfaces`.
+fn unit_package(name: &str, interfaces: Vec<v2::Interface>) -> v2::Package {
+    v2::Package {
+        name: name.to_string(),
+        unit: "app".to_string(),
+        ..app_package(interfaces)
+    }
+}
+
+/// The interface `Screen`, with the number 2, whose one nested member names
+/// `target` as the checker writes it: bare for the same package.
+fn screen_of(target: &str) -> v2::Interface {
+    frozen(
+        "Screen",
+        2,
+        vec![nested_to("slot", 1, None, target, &[(7, false)])],
+    )
+}
+
+/// A bare target names an interface of the declaring package, so moving the
+/// nesting interface to another package changes the target even though the
+/// written reference does not.
+#[test]
+fn a_moved_nesting_interface_with_a_bare_target_changes_the_target() {
+    let widget = |number| frozen("Widget", number, door_opened("DoorState"));
+    let old = unit_package("app", vec![screen_of("Widget"), widget(1)]);
+    let new_root = unit_package("app", vec![widget(1)]);
+    let new_ui = unit_package("app.ui", vec![screen_of("Widget"), widget(3)]);
+    let report = diff_sets(&[old], &[new_root, new_ui]);
+    let target = report
+        .changes
+        .iter()
+        .find(|change| change.category == Category::NestedTargetChanged)
+        .unwrap_or_else(|| panic!("no target change: {:?}", report.changes));
+    assert_eq!(target.before.as_deref(), Some("app.Widget"));
+    assert_eq!(target.after.as_deref(), Some("app.ui.Widget"));
+}
+
+/// The same move that keeps the qualified target keeps the target.
+#[test]
+fn a_moved_nesting_interface_with_a_qualified_target_keeps_the_target() {
+    let widget = frozen("Widget", 1, door_opened("DoorState"));
+    let old = unit_package("app", vec![screen_of("Widget"), widget.clone()]);
+    let new_root = unit_package("app", vec![widget]);
+    let new_ui = unit_package("app.ui", vec![screen_of("app.Widget")]);
+    let report = diff_sets(&[old], &[new_root, new_ui]);
+    assert!(
+        report
+            .changes
+            .iter()
+            .all(|change| change.category != Category::NestedTargetChanged),
+        "{:?}",
+        report.changes
+    );
+}
+
+/// A nested member of the same package is written bare, and the depth row
+/// finds it.
+#[test]
+fn the_depth_row_finds_a_bare_target_of_the_same_package() {
+    let package = |widget: Vec<v2::Decl>| {
+        app_package(vec![
+            screen_of("Widget"),
+            frozen("Widget", 1, widget),
+            frozen("Gadget", 3, vec![event("tick", 1, "T")]),
+        ])
+    };
+    let old = package(vec![event("doorOpened", 1, "T")]);
+    let new = package(vec![
+        event("doorOpened", 1, "T"),
+        nested_to("inner", 2, None, "Gadget", &[(30, false)]),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::NestedDepthIntroduced, Verdict::Compatible)]
+    );
+}
+
+#[test]
+fn an_indexed_to_named_switch_is_a_removal_and_an_addition() {
+    let old = screen_package(vec![nested_member("slot", 1, Some(1), &[(20, false)])]);
+    let new = screen_package(vec![nested_member("slot", 1, None, &[(7, false)])]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![
+            (Category::InteractionRemoved, Verdict::Breaking),
+            (Category::InteractionAppended, Verdict::Compatible),
+        ]
+    );
+}
+
+/// A new name that the old body already used is not a rename of the member
+/// that moved onto it.
+#[test]
+fn a_rename_onto_a_live_name_of_the_old_body_is_not_a_rename() {
+    let old = screen_package(vec![
+        nested_member("a", 1, None, &[(8, false)]),
+        signal("b", 2, "T"),
+    ]);
+    let new = screen_package(vec![nested_member("b", 1, None, &[(8, false)])]);
+    let report = diff_packages(&old, &new);
+    assert!(
+        report
+            .changes
+            .iter()
+            .all(|change| change.category != Category::NestedMemberRenamed),
+        "{:?}",
+        report.changes
+    );
+    assert_eq!(report.verdict, Verdict::Breaking);
+}
+
+/// A slot freed by an untombstoned removal and taken by the first nested
+/// member stays a reused identity: the append row is kept, beside the depth
+/// row.
+#[test]
+fn the_first_nested_member_in_a_reused_slot_keeps_the_append_row() {
+    let package = |widget: Vec<v2::Decl>| {
+        app_package(vec![
+            screen_of("app.Widget"),
+            frozen("Widget", 1, widget),
+            frozen("Gadget", 3, vec![event("tick", 1, "T")]),
+        ])
+    };
+    let old = package(vec![event("a", 1, "T"), event("gone", 2, "T")]);
+    let new = package(vec![
+        event("a", 1, "T"),
+        nested_to("inner", 2, None, "app.Gadget", &[(30, false)]),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![
+            (Category::InteractionRemoved, Verdict::Breaking),
+            (Category::NestedDepthIntroduced, Verdict::Compatible),
+            (Category::InteractionAppended, Verdict::Breaking),
+        ]
+    );
+}
+
+/// A first nested member inserted before an existing interaction is a
+/// breaking insertion, and the depth row is reported beside it.
+#[test]
+fn the_first_nested_member_inserted_reports_the_depth_beside_the_insertion() {
+    let package = |widget: Vec<v2::Decl>| {
+        app_package(vec![
+            screen_of("app.Widget"),
+            frozen("Widget", 1, widget),
+            frozen("Gadget", 3, vec![event("tick", 1, "T")]),
+        ])
+    };
+    let old = package(vec![event("a", 1, "T")]);
+    let new = package(vec![
+        nested_to("inner", 1, None, "app.Gadget", &[(30, false)]),
+        event("a", 2, "T"),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![
+            (Category::NestedDepthIntroduced, Verdict::Compatible),
+            (Category::InteractionInserted, Verdict::Breaking),
+        ]
+    );
+}
+
+/// Only the first nested member of an interface is the depth.
+#[test]
+fn a_second_nested_member_is_an_append() {
+    let package = |members: Vec<v2::Decl>| {
+        app_package(vec![
+            screen_of("app.Widget"),
+            frozen("Widget", 1, members),
+            frozen("Gadget", 3, vec![event("tick", 1, "T")]),
+        ])
+    };
+    let old = package(vec![nested_to("x", 1, None, "app.Gadget", &[(30, false)])]);
+    let new = package(vec![
+        nested_to("x", 1, None, "app.Gadget", &[(30, false)]),
+        nested_to("y", 2, None, "app.Gadget", &[(31, false)]),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::InteractionAppended, Verdict::Compatible)]
+    );
+}
+
+/// An inline shape of a service is never the target of a nested member, even
+/// when it is named like one.
+#[test]
+fn an_inline_shape_is_not_a_depth_target() {
+    let package = |members: Vec<v2::Decl>| v2::Package {
+        name: "app".to_string(),
+        decls: Vec::new(),
+        interfaces: vec![frozen(
+            "Screen",
+            2,
+            vec![nested_to("slot", 1, None, "app.Widget", &[(7, false)])],
+        )],
+        services: vec![inline_service("Widget", 5, members)],
+        retired: Vec::new(),
+        unit: String::new(),
+    };
+    let old = package(vec![event("a", 1, "T")]);
+    let new = package(vec![
+        event("a", 1, "T"),
+        nested_to("inner", 2, None, "app.Gadget", &[(30, false)]),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert!(
+        report
+            .changes
+            .iter()
+            .all(|change| change.category != Category::NestedDepthIntroduced),
+        "{:?}",
+        report.changes
+    );
+}

@@ -985,8 +985,10 @@ diag_codes! {
 
         /// A unit or a system that holds a nested member, at the build entry
         /// point (ridl §14.1, §16.2). Every code generator, `--emit catalog`
-        /// and the rsdl lowering refuse it and write nothing; the IR emits,
-        /// `ridl baseline` and `ridl diff` read it (driftsys/ridl#1084). Error;
+        /// and the rsdl lowering refuse it and write nothing; the IR emits of
+        /// a unit, `ridl baseline` and `ridl diff` read it, while a system
+        /// whose service lists an interface that nests is refused for every
+        /// emit (driftsys/ridl#1084). Error;
         /// as an error code it has no name and no level. Emitted by `ridlc`
         /// before any generator runs, and by the rsdl closure check, on the
         /// nested member or on the `offers` line.

@@ -1454,8 +1454,8 @@ pub fn explain(category: Category) -> &'static str {
             "The count of an indexed nested member was lowered.\n",
             "  compatible  every removed index is retired in the new side's\n",
             "              interfaces.lock (`ridl lock <unit> --retire Screen.slots`\n",
-            "              retires each index under the prefix), so no number is\n",
-            "              allocated again\n",
+            "              retires the indexes under the prefix that the source no\n",
+            "              longer declares), so no number is allocated again\n",
             "  note        a removed index the new lock does not retire is reported as\n",
             "              decl_removed, breaking, at the index's path, not as this\n",
             "              category. The path is the member's; the detail is the old\n",
@@ -1481,12 +1481,16 @@ pub fn explain(category: Category) -> &'static str {
         ),
         Category::NestedDepthIntroduced => concat!(
             "The first nested member of an interface that another interface nests.\n",
-            "  compatible  always on the wire — the member only appends an instance\n",
-            "              and moves no number. Visible in source: nesting is one\n",
-            "              level deep, so the interface that nests this one now fails\n",
+            "  compatible  on the wire — the member adds instances and moves no\n",
+            "              existing number. Visible in source: nesting is one level\n",
+            "              deep, so the interface that nests this one now fails\n",
             "              RIDL-159, which is why the text report lists it under the\n",
             "              heading \"compatible on the wire, visible in source\". The\n",
-            "              path is the new member's"
+            "              path is the new member's\n",
+            "  note        a member inserted before an existing interaction also draws\n",
+            "              interaction_inserted, which is breaking, and one placed in a\n",
+            "              slot an untombstoned removal freed also draws\n",
+            "              interaction_appended, breaking for the reused identity"
         ),
         Category::KindChanged => concat!(
             "An interaction whose kind changed (signal, event, command, query, fixed).\n",

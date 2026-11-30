@@ -574,7 +574,7 @@ pub(crate) struct InstanceMatching<'a> {
     /// The retired numbers of each unit on the new side.
     retired: BTreeMap<&'a str, BTreeSet<u32>>,
     /// The interfaces some nested member of the new side names.
-    targets: BTreeSet<&'a str>,
+    targets: BTreeSet<String>,
 }
 
 impl<'a> InstanceMatching<'a> {
@@ -582,12 +582,12 @@ impl<'a> InstanceMatching<'a> {
     pub(crate) fn new(old: &[&'a v2::Package], new: &[&'a v2::Package]) -> Self {
         let mut held: BTreeMap<(&str, String), HeldInstance<'a>> = BTreeMap::new();
         let mut retired: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
-        let mut targets: BTreeSet<&str> = BTreeSet::new();
+        let mut targets: BTreeSet<String> = BTreeSet::new();
         for package in by_name(new) {
             for shape in package.shapes() {
                 for member in &shape.interface.interactions {
                     if let Some(v2::decl::Kind::NestedMember(nested)) = &member.kind {
-                        targets.insert(nested.interface_ref.as_str());
+                        targets.insert(qualified_target(&package.name, &nested.interface_ref));
                     }
                 }
             }
@@ -1136,9 +1136,9 @@ impl<'a> NestedScope<'a, '_> {
             .collect()
     }
 
-    /// Whether another interface of the new side nests the new shape. A
-    /// nested member names a declared interface by its qualified name; an
-    /// inline shape of a service has none.
+    /// Whether another interface of the new side nests the new shape. The
+    /// nested references are compared as qualified names ([`qualified_target`]);
+    /// an inline shape of a service has none.
     fn is_nested_target(&self) -> bool {
         !self.new_shape.is_inline()
             && self
@@ -1206,6 +1206,17 @@ impl<'a> NestedScope<'a, '_> {
     }
 }
 
+/// The qualified name of the interface a nested member names. The checker
+/// writes a target of the declaring package bare and any other target
+/// qualified; an interface name holds no dot.
+fn qualified_target(package: &str, reference: &str) -> String {
+    if reference.contains('.') {
+        reference.to_string()
+    } else {
+        format!("{package}.{reference}")
+    }
+}
+
 /// Whether `decl` is a nested member.
 fn is_nested(decl: &v2::Decl) -> bool {
     matches!(decl.kind, Some(v2::decl::Kind::NestedMember(_)))
@@ -1239,13 +1250,17 @@ fn diff_nested(
     else {
         return;
     };
-    if a.interface_ref != b.interface_ref {
+    // The checker writes a target of the declaring package bare, so the two
+    // references are compared as qualified names of their own packages.
+    let before = qualified_target(&scope.old.name, &a.interface_ref);
+    let after = qualified_target(&scope.new.name, &b.interface_ref);
+    if before != after {
         emit(
             changes,
             path.to_string(),
             Category::NestedTargetChanged,
-            Some(a.interface_ref.clone()),
-            Some(b.interface_ref.clone()),
+            Some(before),
+            Some(after),
         );
     }
     match (a.count, b.count) {

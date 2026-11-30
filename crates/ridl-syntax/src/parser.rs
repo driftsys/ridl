@@ -1126,12 +1126,12 @@ impl<'a> Parser<'a> {
 
     /// `InterfaceDef = 'internal'? 'error'? 'interface' Name '{' (members
     /// ','?)* '}'` — an interface body holds interactions, `reserved`
-    /// tombstones and nested members only (ridl reference §14.1); a type declaration inside it
-    /// is RIDL-107, raised by the body loop. The body loop is the interaction
-    /// counterpart of [`Parser::block_body`]: members are announced by the
-    /// five interaction keywords instead of an `Ident`, and those keywords
-    /// are the recovery sync points, so garbage inside a body
-    /// resynchronizes at the next interaction.
+    /// tombstones and nested members only (ridl reference §14.1); a type
+    /// declaration inside it is RIDL-107, raised by the body loop. The body
+    /// loop is the interaction counterpart of [`Parser::block_body`]: members
+    /// are announced by the five interaction keywords instead of an `Ident`,
+    /// and those keywords are the recovery sync points, so garbage inside a
+    /// body resynchronizes at the next interaction.
     fn interface_def(&mut self) {
         self.start(SyntaxKind::InterfaceDef);
         self.modifiers();

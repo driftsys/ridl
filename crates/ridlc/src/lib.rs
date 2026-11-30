@@ -1628,7 +1628,7 @@ fn run_build_inner<E: From<std::io::Error>>(
         // sees it. A nested member reaches the codegen model as an interaction
         // with no kind, so no generator could name it. The IR dumps stay
         // allowed, because `ridl baseline` and `ridl diff` read the member.
-        if (generates_code || deployment.is_some()) && design_lints::has_nested_member(&packages) {
+        if generates_code && design_lints::has_nested_member(&packages) {
             let sites = design_lints::SiteIndex::new(
                 &db,
                 workspace.packages(&db),

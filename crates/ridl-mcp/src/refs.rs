@@ -297,6 +297,7 @@ mod tests {
             ]
         );
     }
+
     /// The nested interface is referenced by the interface that nests it, at
     /// the member's name (ADR-0037).
     #[test]
@@ -311,6 +312,7 @@ mod tests {
         let out = references(&snap, &input("fx.a.NestedWidget")).unwrap();
         assert_eq!(pairs(&out), [("fx.a", "NestedScreen", Some("slots"))]);
     }
+
     #[test]
     fn fallible_returns_report_both_named_types() {
         let interface: ridl_ir::v2::Interface = serde_json::from_value(serde_json::json!({
