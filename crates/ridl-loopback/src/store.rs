@@ -47,7 +47,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::task::Waker;
 
-use ridl_rt::contract::{default_ceiling, InterfaceNo, Kind, Ordinal, StreamNo};
+use ridl_rt::contract::{default_ceiling, InterfaceNo, Kind, Ordinal, StreamNo, Timing};
 use ridl_rt::correlate::{Forgotten, Settled, Table, Waiters};
 use ridl_rt::error::{CallError, Contract, Transport};
 use ridl_rt::port::{
@@ -370,10 +370,16 @@ pub(crate) struct Store {
     signals: BTreeMap<Key, SignalEntry>,
     checks: BTreeMap<Key, Check>,
     generations: BTreeMap<InterfaceNo, u64>,
+    /// The wakers `SignalWake` registered, by interface. A commit that touches
+    /// the interface takes them all.
+    publish_wakers: BTreeMap<InterfaceNo, Vec<Waker>>,
     fixed: BTreeMap<Key, Vec<u8>>,
     /// The limit of each member `set_limit` was given, in bytes. A member
     /// with no entry has the default ceiling of its kind.
     limits: BTreeMap<Key, usize>,
+    /// The timing of each member `register` recorded. A member with no entry
+    /// reads as `Freshness::Unbounded`.
+    timings: BTreeMap<Key, Timing>,
     sources: BTreeMap<usize, SourceState>,
     next_source_id: usize,
     table: Calls,
@@ -406,8 +412,10 @@ impl Store {
             signals: BTreeMap::new(),
             checks: BTreeMap::new(),
             generations: BTreeMap::new(),
+            publish_wakers: BTreeMap::new(),
             fixed: BTreeMap::new(),
             limits: BTreeMap::new(),
+            timings: BTreeMap::new(),
             sources: BTreeMap::new(),
             next_source_id: 0,
             table: Calls::new(None),
@@ -422,6 +430,17 @@ impl Store {
             next_handler_id: 0,
             fail_next_settle: false,
         }
+    }
+
+    // -- the member timings ------------------------------------------------
+
+    pub(crate) fn set_timing(&mut self, key: Key, timing: Timing) {
+        self.timings.insert(key, timing);
+    }
+
+    /// Removes every timing recorded under the interface number `iface`.
+    pub(crate) fn clear_timings(&mut self, iface: InterfaceNo) {
+        self.timings.retain(|&(number, _), _| number != iface);
     }
 
     // -- the member limits -------------------------------------------------
@@ -491,7 +510,11 @@ impl Store {
             });
         }
         out[..entry.bytes.len()].copy_from_slice(&entry.bytes);
-        Ok(sample_of(entry))
+        Ok(sample_of(
+            entry,
+            self.now,
+            self.timings.get(&(iface, ord)).copied(),
+        ))
     }
 
     /// Applies one writer handle's staged changes: one generation increment
@@ -501,6 +524,7 @@ impl Store {
         &mut self,
         staged: &mut BTreeMap<Key, Staged>,
         seqs: &mut BTreeMap<Key, u64>,
+        wake: &mut Vec<Waker>,
     ) {
         let stamp = self.now;
         // A `touch` of a channel with no publication re-affirms nothing, so it
@@ -512,6 +536,9 @@ impl Store {
         for (iface, _) in staged.keys() {
             if bumped.insert(*iface) {
                 *self.generations.entry(*iface).or_insert(0) += 1;
+                if let Some(wakers) = self.publish_wakers.remove(iface) {
+                    wake.extend(wakers);
+                }
             }
         }
         for (key, op) in std::mem::take(staged) {
@@ -551,6 +578,26 @@ impl Store {
                     changed_at,
                 },
             );
+        }
+    }
+
+    /// Stores a waker for the next commit that touches `iface`, unless one
+    /// that wakes the same task is already stored.
+    pub(crate) fn wake_on_publish(&mut self, iface: InterfaceNo, waker: &Waker) {
+        let stored = self.publish_wakers.entry(iface).or_default();
+        if !stored.iter().any(|w| w.will_wake(waker)) {
+            stored.push(waker.clone());
+        }
+    }
+
+    /// Removes the waker that `wake_on_publish` stored for `iface` and that
+    /// wakes the same task as `waker`.
+    pub(crate) fn cancel_publish_wake(&mut self, iface: InterfaceNo, waker: &Waker) {
+        if let Some(stored) = self.publish_wakers.get_mut(&iface) {
+            stored.retain(|w| !w.will_wake(waker));
+            if stored.is_empty() {
+                self.publish_wakers.remove(&iface);
+            }
         }
     }
 
@@ -626,7 +673,8 @@ impl Store {
                 Some(entry) => {
                     out[written..written + entry.bytes.len()].copy_from_slice(&entry.bytes);
                     written += entry.bytes.len();
-                    samples[index] = sample_of(entry);
+                    samples[index] =
+                        sample_of(entry, self.now, self.timings.get(&(iface, *ord)).copied());
                 }
             }
         }
@@ -1420,7 +1468,7 @@ impl Store {
             envelope: entry.envelope,
             trace: entry.trace,
             // No response bound: a bound is a member's timing annotation, and
-            // the loopback has no member table to read one from.
+            // the loopback has no table of members to read one from.
             remaining: None,
             len: entry.args.len(),
         };
@@ -1988,7 +2036,8 @@ fn register(
 
 /// The sample a channel with no publication answers with: the consumer's
 /// binding supplies the init value, so the port reports `Init` and copies
-/// nothing (ridl §4.4).
+/// nothing (ridl §4.4). It has no stamp to measure, so its freshness is
+/// `Unbounded` whatever the member's timing is.
 fn unpublished() -> RawSample {
     RawSample {
         provenance: Provenance::Init,
@@ -2001,13 +2050,13 @@ fn unpublished() -> RawSample {
     }
 }
 
-fn sample_of(entry: &SignalEntry) -> RawSample {
+/// The sample of a published channel. Its freshness is measured against the
+/// member's staleness bound when `register` recorded a timing, and is
+/// `Unbounded` otherwise.
+fn sample_of(entry: &SignalEntry, now: Timestamp, timing: Option<Timing>) -> RawSample {
     RawSample {
         provenance: entry.provenance,
-        // Every value is `Unbounded`: freshness is measured against a member's
-        // staleness bound, and the loopback has no member table to read one
-        // from.
-        freshness: Freshness::Unbounded,
+        freshness: Freshness::of(&entry.envelope, now, timing),
         envelope: entry.envelope,
         len: entry.bytes.len(),
     }

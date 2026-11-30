@@ -238,13 +238,13 @@ impl SignalReader for Memory {
             return Err(ReadError::Short { needed: self.len });
         };
         front.copy_from_slice(&self.bytes[..self.len]);
-        let freshness = match member.timing.and_then(|t| t.max) {
+        let freshness = match member.staleness_bound() {
             None => Freshness::Unbounded,
-            Some(max) => {
+            Some(bound) => {
                 let age = self.now().0 - self.envelope.stamp.0;
-                if age > max.0 {
+                if age > bound.0 {
                     Freshness::Stale {
-                        by: Duration(age - max.0),
+                        by: Duration(age - bound.0),
                     }
                 } else {
                     Freshness::Fresh

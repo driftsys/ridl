@@ -1,6 +1,6 @@
 //! `ridl-loopback` — the in-process reference runtime.
 //!
-//! This crate implements the fourteen port traits of
+//! This crate implements the fifteen port traits of
 //! [`ridl_rt::port`](https://docs.rs/ridl-rt) over one in-memory store. It is
 //! the first runtime in this workspace (ADR-0020 decision 6, which names the
 //! crate and keeps descriptor access behind `node`), and it is what the
@@ -33,8 +33,9 @@
 //! every handle, because each handle wakes its own waiters (see "Waking"
 //! below). The two stream
 //! extensions, [`StreamCaller`] and [`StreamHandler`], are on the caller and
-//! the handler handle.
-//! [`Loopback`] is the aggregate: it implements all fourteen port traits by
+//! the handler handle, and the signal extension [`SignalWake`] is on the reader
+//! handle.
+//! [`Loopback`] is the aggregate: it implements all fifteen port traits by
 //! delegating to the six role handles it holds, and it is what a generated
 //! `Client`, `Publisher` or `dispatch` is normally built over, and it states
 //! the encoding the face encodes with. Every handle carries that encoding as
@@ -70,10 +71,13 @@
 //! The raw `Loopback` holds no catalog descriptor. With `node`, `Node` reads
 //! deployment grants and returns restricted attachments; a debug listener
 //! attachment returns `WriteError::NotOwner`, `RaiseError::NotOwner` and
-//! `ServeError::NotOwner`. The raw loopback has no member table, and no ordinal
-//! it can call unknown, no member it can call unowned, and no timing
-//! annotation it can measure a value's freshness or a call's remaining time
-//! against. The raw `Loopback` therefore never returns:
+//! `ServeError::NotOwner`. `Node` offers no timing registration yet, so a
+//! `Node` store reports `Freshness::Unbounded` (driftsys/ridl#1496). The raw
+//! loopback holds no table of members. It has no ordinal it can call unknown,
+//! no member it can call unowned, and no timing annotation it can measure a
+//! call's remaining time against. It measures a signal's freshness only against
+//! a timing that [`Loopback::register`] recorded. The raw `Loopback` therefore
+//! never returns:
 //! `WriteError::NotOwner`, `RaiseError::NotOwner`, `ServeError::NotOwner`, any
 //! port error's `Contract` variant except
 //! [`FixedReader::read_fixed`]'s and the stream ports'
@@ -81,7 +85,8 @@
 //! for a claim only offered through `ReadError::ShortClaim`, and for a push,
 //! an end or a pull from the side that is not the stream's producer or
 //! receiver, and
-//! `Freshness::Fresh` or `Freshness::Stale`. Nothing detaches, because every
+//! `Freshness::Fresh` or `Freshness::Stale` for a signal whose interface
+//! `register` was not called for. Nothing detaches, because every
 //! handle holds the store alive, so `Detached` never appears either. Two
 //! things are bounded. The call table's [`Loopback::SLOTS`]: a send with
 //! every slot taken answers `SendError::Busy`. And the size of a payload: a
@@ -99,7 +104,9 @@
 //! under a kind of key one of its roles observes: a caller handle under
 //! `Interest::Outcome` and `Interest::Stream`, kept with each call, and one
 //! waker under `Interest::Slot`, a source handle one waker under
-//! `Interest::Event`, and a handler handle one waker under `Interest::Claim`
+//! `Interest::Event`, a reader handle a set of wakers per interface for
+//! `SignalWake::wake_on_publish` (each woken once by the next commit that
+//! touches the interface), and a handler handle one waker under `Interest::Claim`
 //! and one per stream of a claim under `Interest::ClaimStream`, kept with the
 //! claim's call. A handler also stores one per-claim forget waker through
 //! `StreamHandler::wake_on_claim_forget`, independently of stream wakers.
@@ -149,8 +156,8 @@ use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimForget, ClaimId, Clock, CoherentSignals, Correlation,
     Encoded, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError, RaiseError,
     RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError, SettleError,
-    SignalReader, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable, Watermark,
-    WriteError,
+    SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable,
+    Watermark, WriteError,
 };
 use ridl_rt::sample::{Duration, Timestamp};
 use ridl_rt::trace::TraceContext;
@@ -173,8 +180,8 @@ use store::Store;
 /// The six role handles of one runtime, as [`Loopback::split`] hands them out.
 /// Each carries the runtime's encoding `E`.
 pub struct Handles<E: Encoding = FlatBuffers> {
-    /// `Attached`, `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`
-    /// and `CoherentSignals`.
+    /// `Attached`, `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`,
+    /// `CoherentSignals` and `SignalWake`.
     pub reader: ReaderHandle<E>,
     /// `SignalWriter`.
     pub writer: WriterHandle<E>,
@@ -188,7 +195,7 @@ pub struct Handles<E: Encoding = FlatBuffers> {
     pub handler: HandlerHandle<E>,
 }
 
-/// The aggregate handle: one value implementing all fourteen port traits by
+/// The aggregate handle: one value implementing all fifteen port traits by
 /// delegating to the six role handles it holds.
 ///
 /// A face is built over one value implementing at least the port traits its
@@ -440,6 +447,28 @@ impl<E: Encoding> Loopback<E> {
         lock(&self.shared).set_limit((iface, ord), limit);
     }
 
+    /// Records the timing of every member of `I` that has one, so that a read
+    /// of a signal of `I` reports `Fresh` or `Stale` against the member's
+    /// staleness bound instead of `Unbounded`.
+    ///
+    /// The call first removes every entry recorded under `I::NUMBER`, so
+    /// calling it again for the same interface number replaces the entries
+    /// fully. A member with no timing keeps no entry. A signal reads
+    /// `Unbounded` when its timing declares no `max`, and when nothing has
+    /// published it yet, because it then has no stamp to measure.
+    ///
+    /// It takes `&self` because the store is shared: registering through one
+    /// attached aggregate affects every aggregate on that store.
+    pub fn register<I: ridl_rt::contract::Interface>(&self) {
+        let mut store = lock(&self.shared);
+        store.clear_timings(I::NUMBER);
+        for member in I::MEMBERS {
+            if let Some(timing) = member.timing {
+                store.set_timing((I::NUMBER, member.ordinal), timing);
+            }
+        }
+    }
+
     /// Makes the next `Handler::settle` on this runtime fail with
     /// `SettleError::TooLarge` and record no outcome.
     ///
@@ -454,7 +483,7 @@ impl<E: Encoding> Loopback<E> {
 }
 
 // ---------------------------------------------------------------------------
-// The aggregate's fourteen port implementations, each one a delegation.
+// The aggregate's fifteen port implementations, each one a delegation.
 // ---------------------------------------------------------------------------
 
 impl<E: Encoding> Attached for Loopback<E> {
@@ -519,6 +548,16 @@ impl<E: Encoding> CoherentSignals for Loopback<E> {
         samples: &mut [RawSample],
     ) -> Result<usize, ReadError> {
         self.handles.reader.read_coherent(iface, ords, out, samples)
+    }
+}
+
+impl<E: Encoding> SignalWake for Loopback<E> {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
+        self.handles.reader.wake_on_publish(iface, waker);
+    }
+
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker) {
+        self.handles.reader.cancel_publish_wake(iface, waker);
     }
 }
 

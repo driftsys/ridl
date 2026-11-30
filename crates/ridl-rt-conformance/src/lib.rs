@@ -18,11 +18,11 @@
 //!     // ...
 //! }
 //!
-//! // Every test of the ports every runtime presents, and those of the six
+//! // Every test of the ports every runtime presents, and those of the seven
 //! // extension flags named here; `trace` is the flag of a runtime that
 //! // carries the trace context. The `identity` and `identity_debug` flags
 //! // need `IdentityFactory` as well (see the `identity` module).
-//! ridl_rt_conformance::suite!(MyFactory; scannable, coherent, wakeable, trace, streams, claim_forget);
+//! ridl_rt_conformance::suite!(MyFactory; scannable, coherent, signal_wake, wakeable, trace, streams, claim_forget);
 //! ```
 //!
 //! `ridl-loopback` is the first runtime to run it
@@ -80,7 +80,7 @@
 //!   `Freshness::Unbounded`.
 //! - **A stream number beyond the first two stream parameters, and the size
 //!   of a stream's window.** The suite attaches to a catalog with no
-//!   descriptor, so a runtime under test holds no member table. Such a
+//!   descriptor, so a runtime under test holds no table of members. Such a
 //!   runtime must accept `REPLY_STREAM` on a query, and `StreamNo(1)` and
 //!   `StreamNo(2)` on any call; a stream number beyond those is not tested,
 //!   and neither is what a runtime with a member table answers for a stream
@@ -97,8 +97,9 @@
 //! - **A wake the contract allows but does not require.** A runtime may wake
 //!   a waiter spuriously, for a change that is not its key's, so a test
 //!   asserts that a change leaves a waker unwoken only where the contract
-//!   rules the wake out: a refresh, which wakes nothing, and a waker already
-//!   woken or displaced, which the contract clears. For `Wakeable`, whether a
+//!   rules the wake out: a refresh, which wakes nothing, a waker already woken or
+//!   displaced, which the contract clears, and, for `SignalWake`, a change that
+//!   is staged and not committed, and a waker that was cancelled. For `Wakeable`, whether a
 //!   registration whose key already holds is woken at once is the runtime's too: the task
 //!   reads the port after it registers, and finds the change either way. The
 //!   claim-forget extension requires and tests an immediate wake for forgotten
@@ -139,6 +140,7 @@ pub mod clock;
 pub mod coherent;
 pub mod events;
 pub mod scannable;
+pub mod signal_wake;
 pub mod signals;
 pub mod streams;
 pub mod wakeable;
@@ -156,7 +158,7 @@ pub trait Factory {
     /// handle, one the runtime offers or one its test crate writes over the
     /// role handles.
     ///
-    /// The extensions — the two signal extensions, `Wakeable`, and the two
+    /// The extensions — the three signal extensions, `Wakeable`, and the two
     /// stream extensions — are not in this bound, because a runtime may omit
     /// them; the tests of each
     /// ask for it where they need it, on this type and on the role handles
@@ -235,10 +237,10 @@ pub trait Factory {
 /// named first.
 ///
 /// `suite!(F)` writes the tests of the ports every runtime presents. Naming
-/// an extension after a semicolon adds its tests: `scannable` and
-/// `coherent`, the two signal extensions, `wakeable`, `trace`, and
+/// an extension after a semicolon adds its tests: `scannable`, `coherent` and
+/// `signal_wake`, the three signal extensions, `wakeable`, `trace`, and
 /// `streams`, the two stream extensions, in any combination, as in
-/// `suite!(F; scannable, coherent, wakeable, trace, streams)`.
+/// `suite!(F; scannable, coherent, signal_wake, wakeable, trace, streams)`.
 /// `claim_forget` selects the claim-forget capability for a runtime that
 /// overrides both provided methods of `StreamHandler`; it requires the same
 /// ports as `streams`, and leaves that existing group unchanged. A runtime
@@ -249,6 +251,7 @@ pub trait Factory {
 ///
 /// Each requires what that extension's tests ask for: `scannable` and
 /// `coherent` that `F::Runtime` implements the extension named,
+/// `signal_wake` that `F::Runtime` implements `SignalWake`,
 /// `wakeable` that `F::Runtime` and the three role handles `F` makes
 /// implement `Wakeable`, and that `F` and those handles are `'static`,
 /// because one test runs on a thread of its own, and `streams` that
@@ -339,6 +342,15 @@ macro_rules! suite {
         $crate::suite!(@tests $factory;
             coherent::a_coherent_read_answers_every_ordinal_from_one_publication,
             coherent::a_coherent_read_reports_a_short_output_and_a_short_sample_slice,
+        );
+    };
+    (@signal_wake $factory:ty) => {
+        $crate::suite!(@tests $factory;
+            signal_wake::a_commit_wakes_a_publish_waker_once,
+            signal_wake::the_same_wakers_second_registration_adds_nothing,
+            signal_wake::a_cancelled_publish_waker_is_not_woken,
+            signal_wake::one_commit_wakes_every_registered_waker,
+            signal_wake::a_touch_and_an_invalidation_wake_a_publish_waker,
         );
     };
     (@wakeable $factory:ty) => {
@@ -557,6 +569,7 @@ mod tests {
         Base,
         Scannable,
         Coherent,
+        SignalWake,
         Wakeable,
         Trace,
         Streams,
@@ -598,6 +611,7 @@ mod tests {
             ("events", include_str!("events.rs")),
             ("identity", include_str!("identity.rs")),
             ("scannable", include_str!("scannable.rs")),
+            ("signal_wake", include_str!("signal_wake.rs")),
             ("signals", include_str!("signals.rs")),
             ("streams", include_str!("streams.rs")),
             ("wakeable", include_str!("wakeable.rs")),
@@ -630,6 +644,7 @@ mod tests {
                     [
                         ("ScannableSignals", Arm::Scannable),
                         ("CoherentSignals", Arm::Coherent),
+                        ("SignalWake", Arm::SignalWake),
                         ("Wakeable", Arm::Wakeable),
                     ]
                     .into_iter()
@@ -659,7 +674,7 @@ mod tests {
     }
 
     /// The text of each arm of `suite!` that lists tests.
-    fn macro_arms() -> [(Arm, &'static str); 9] {
+    fn macro_arms() -> [(Arm, &'static str); 10] {
         let lib = include_str!("lib.rs");
         let between = |from: &str, to: &str| {
             let start = lib.find(from).expect("the arm's opening") + from.len();
@@ -674,7 +689,11 @@ mod tests {
             ),
             (
                 Arm::Coherent,
-                between("(@coherent $factory:ty) => {", "(@wakeable"),
+                between("(@coherent $factory:ty) => {", "(@signal_wake"),
+            ),
+            (
+                Arm::SignalWake,
+                between("(@signal_wake $factory:ty) => {", "(@wakeable"),
             ),
             (
                 Arm::Wakeable,

@@ -8,7 +8,8 @@
 //! are exactly the roles several threads may hold at once. `Wakeable`, a
 //! port trait outside the eleven roles, is on every handle, because each
 //! handle wakes its own waiters, and the two stream extensions are on the
-//! caller and the handler handle, beside the role each extends. Every handle here
+//! caller and the handler handle, beside the role each extends, and `SignalWake`
+//! is on the reader handle. Every handle here
 //! holds the same `Arc<Mutex<Store>>` and its own copy of the
 //! [`CatalogRef`](ridl_rt::contract::CatalogRef) the runtime was built with,
 //! so `Attached::catalog` can return a reference without reaching through the
@@ -22,17 +23,20 @@
 //! what each handle adds to them, and the split follows the receiver of those
 //! methods, as ADR-0021 decision 12 derives it:
 //!
-//! | Handle            | Port roles beside `Attached`, `Encoded` and `Wakeable`                        | Kinds of key it stores                                         | Threading     |
-//! | ----------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------- |
-//! | [`ReaderHandle`]  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals` | none                                                           | `Send + Sync` |
-//! | [`WriterHandle`]  | `SignalWriter`                                                                | none                                                           | `Send`        |
-//! | [`SourceHandle`]  | `EventSource`                                                                 | `Event`, one waker                                             | `Send`        |
-//! | [`SinkHandle`]    | `EventSink`                                                                   | none                                                           | `Send`        |
-//! | [`CallerHandle`]  | `Clock`, `Caller`, `StreamCaller`                                             | `Outcome` and `Stream`, kept with each call; `Slot`, one waker | `Send`        |
-//! | [`HandlerHandle`] | `Handler`, `StreamHandler`                                                    | `Claim`, one waker; `ClaimStream`, kept with each claim's call; one forget waker per claim | `Send`        |
+//! | Handle            | Port roles beside `Attached`, `Encoded` and `Wakeable`                                      | Kinds of key it stores                                                                     | Threading     |
+//! | ----------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------- |
+//! | [`ReaderHandle`]  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` | `Publish`, one waker for each task, per interface                                          | `Send + Sync` |
+//! | [`WriterHandle`]  | `SignalWriter`                                                                              | none                                                                                       | `Send`        |
+//! | [`SourceHandle`]  | `EventSource`                                                                               | `Event`, one waker                                                                         | `Send`        |
+//! | [`SinkHandle`]    | `EventSink`                                                                                 | none                                                                                       | `Send`        |
+//! | [`CallerHandle`]  | `Clock`, `Caller`, `StreamCaller`                                                           | `Outcome` and `Stream`, kept with each call; `Slot`, one waker                             | `Send`        |
+//! | [`HandlerHandle`] | `Handler`, `StreamHandler`                                                                  | `Claim`, one waker; `ClaimStream`, kept with each claim's call; one forget waker per claim | `Send`        |
 //!
 //! A handle stores a waker only under a kind of key one of its roles
-//! observes. For `Event` and `Claim` that is one waker per kind, and a
+//! observes. For `Publish` that is a set of wakers per interface, each one
+//! woken once by the next commit that touches the interface, and a waker that
+//! wakes the same task as a stored one is not stored again. For `Event` and
+//! `Claim` that is one waker per kind, and a
 //! change to any key of that kind wakes it (ADR-0021 decision 13). An
 //! `Outcome` waker is per call: it is kept with its call, and no change but
 //! that call's settlement, its `forget`, or the drop of the caller handle
@@ -65,8 +69,8 @@ use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimForget, ClaimId, Clock, CoherentSignals, Correlation,
     Encoded, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError, RaiseError,
     RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError, SettleError,
-    SignalReader, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable, Watermark,
-    WriteError,
+    SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Wakeable,
+    Watermark, WriteError,
 };
 use ridl_rt::sample::Timestamp;
 use ridl_rt::trace::TraceContext;
@@ -118,7 +122,7 @@ fn wake_at_once(waker: &Waker) {
 // ---------------------------------------------------------------------------
 
 /// The `&self` port roles: `Attached`, `Clock`, `SignalReader`,
-/// `FixedReader`, and the two signal extensions.
+/// `FixedReader`, and the three signal extensions.
 ///
 /// It is `Send + Sync`, so several threads may hold one and read at once, and
 /// a face that needs only `SignalReader` can be built over this handle
@@ -209,6 +213,16 @@ impl<E: Encoding> CoherentSignals for ReaderHandle<E> {
     }
 }
 
+impl<E: Encoding> SignalWake for ReaderHandle<E> {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
+        lock(&self.shared).wake_on_publish(iface, waker);
+    }
+
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker) {
+        lock(&self.shared).cancel_publish_wake(iface, waker);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The writer handle
 // ---------------------------------------------------------------------------
@@ -278,7 +292,9 @@ impl<E: Encoding> SignalWriter for WriterHandle<E> {
     }
 
     fn commit(&mut self) {
-        lock(&self.shared).commit(&mut self.staged, &mut self.seqs);
+        locked(&self.shared, |store, wake| {
+            store.commit(&mut self.staged, &mut self.seqs, wake);
+        });
     }
 }
 

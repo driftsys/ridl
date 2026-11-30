@@ -14,10 +14,11 @@
 //! - `the_clock_refuses_to_run_backwards` — what `advance` does with a
 //!   negative duration is left to a runtime. This panic is
 //!   `Loopback::advance`'s own precondition.
-//! - `every_value_is_unbounded_because_the_runtime_has_no_member_table` —
-//!   a report from a catalog descriptor. `Freshness::Unbounded` follows from
-//!   this runtime holding none; a runtime that reads a staleness bound
-//!   reports `Fresh` or `Stale`.
+//! - `an_unregistered_member_reads_unbounded` — a report from the timing of a
+//!   member. `Freshness::Unbounded` follows from this runtime holding no timing
+//!   for the member, because nothing called `Loopback::register`; a runtime
+//!   that reads a staleness bound reports `Fresh` or `Stale`.
+//!   `tests/freshness.rs` pins the registered case.
 //! - `a_sink_counts_its_own_channel_and_not_another_sinks` — two sinks on one
 //!   event channel. An event channel has one provider (ridl §5), so another
 //!   runtime may refuse the second sink; this runtime does not police the
@@ -225,8 +226,8 @@ use ridl_rt::contract::{CatalogHash, CatalogRef, InterfaceNo, Ordinal};
 use ridl_rt::error::{CallError, Contract, Transport};
 use ridl_rt::port::{
     Attached, Caller, ClaimId, Clock, EventSink, EventSource, FixedReader, Handler, Interest,
-    RaiseError, ReadError, SendError, SettleError, SignalReader, SignalWriter, Wakeable,
-    WriteError, REPLY_STREAM,
+    RaiseError, ReadError, SendError, SettleError, SignalReader, SignalWake, SignalWriter,
+    Wakeable, WriteError, REPLY_STREAM,
 };
 use ridl_rt::port::{Pull, PushError, StreamCaller, StreamHandler, StreamNo};
 use ridl_rt::sample::{Duration, Freshness, Provenance, Timestamp};
@@ -282,7 +283,7 @@ fn the_clock_refuses_to_run_backwards() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn every_value_is_unbounded_because_the_runtime_has_no_member_table() {
+fn an_unregistered_member_reads_unbounded() {
     let mut rt = runtime();
     rt.set(IFACE, ORD, &[1]).expect("set");
     rt.commit();
@@ -290,7 +291,7 @@ fn every_value_is_unbounded_because_the_runtime_has_no_member_table() {
     assert_eq!(
         rt.read(IFACE, ORD, &mut out).expect("read").freshness,
         Freshness::Unbounded,
-        "freshness is measured against a staleness bound this runtime cannot read"
+        "freshness is measured against a staleness bound, and none was registered"
     );
 }
 
@@ -3492,6 +3493,13 @@ fn every_wake_is_run_with_the_lock_released() {
     source.wake_on(Interest::Event(IFACE), &waker);
     sink.raise(IFACE, ORD, &[1], None).expect("raise");
     assert_released(&rx, "a raise");
+
+    let mut writer = rt.writer();
+    let (waker, rx) = lock_probe(&rt);
+    rt.reader().wake_on_publish(IFACE, &waker);
+    writer.set(IFACE, ORD, &[1]).expect("set");
+    writer.commit();
+    assert_released(&rx, "a commit with a publish waker");
 
     let (waker, rx) = lock_probe(&rt);
     source.wake_on(Interest::Event(IFACE), &waker);

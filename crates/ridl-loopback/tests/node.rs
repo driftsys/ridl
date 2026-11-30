@@ -511,3 +511,38 @@ fn attachment_wakes_and_delivers_events_claims_and_outcomes() {
         b.forget(call);
     }
 }
+
+#[test]
+fn attachment_wakes_a_publish_waker_and_cancels_it() {
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+    use std::task::{Wake, Waker};
+    struct Count(AtomicUsize);
+    impl Wake for Count {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let n = node();
+    let c = catalog(&n, "alpha");
+    let a = n.attach(id(1), &c).unwrap();
+    let mut b = n.attach(id(3), &c).unwrap();
+    let woken = Arc::new(Count(AtomicUsize::new(0)));
+    let cancelled = Arc::new(Count(AtomicUsize::new(0)));
+    let woken_waker = Waker::from(Arc::clone(&woken));
+    let cancelled_waker = Waker::from(Arc::clone(&cancelled));
+    a.wake_on_publish(IFACE, &woken_waker);
+    a.wake_on_publish(IFACE, &cancelled_waker);
+    a.cancel_publish_wake(IFACE, &cancelled_waker);
+    assert_eq!(
+        Arc::strong_count(&cancelled),
+        2,
+        "the cancelled waker is no longer held by the store"
+    );
+    b.set(IFACE, ORD, &[1]).unwrap();
+    b.commit();
+    assert_eq!(woken.0.load(Ordering::SeqCst), 1);
+    assert_eq!(cancelled.0.load(Ordering::SeqCst), 0);
+}

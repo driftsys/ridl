@@ -1,7 +1,7 @@
 //! The port contract suite of `ridl-rt-conformance`, run over this runtime.
 //!
-//! Six extension flags run here: those of both signal extensions
-//! (`scannable`, `coherent`), of `Wakeable`, of the two stream extensions
+//! Seven extension flags run here: those of the three signal extensions
+//! (`scannable`, `coherent`, `signal_wake`), of `Wakeable`, of the two stream extensions
 //! (`streams`), which the loopback implements, and `trace`, because the
 //! loopback carries the trace context. `claim_forget` checks the overridden
 //! claim-forget methods separately from the existing stream group. The tests
@@ -64,7 +64,7 @@ impl Factory for LoopbackFactory {
     }
 }
 
-ridl_rt_conformance::suite!(LoopbackFactory; scannable, coherent, wakeable, trace, streams, claim_forget);
+ridl_rt_conformance::suite!(LoopbackFactory; scannable, coherent, signal_wake, wakeable, trace, streams, claim_forget);
 
 #[cfg(feature = "node")]
 mod identity {
@@ -129,9 +129,9 @@ mod identity {
 
     // The public extension syntax always includes the base suite, so it runs again here.
     #[cfg(not(feature = "debug"))]
-    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, wakeable, trace, identity);
+    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, wakeable, trace, identity);
     #[cfg(feature = "debug")]
-    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, wakeable, trace, identity, identity_debug);
+    ridl_rt_conformance::suite!(NodeFactory; scannable, coherent, signal_wake, wakeable, trace, identity, identity_debug);
 }
 
 #[test]

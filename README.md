@@ -59,7 +59,7 @@ crates/                         The compiler workspace (typl + ridl)
 ├── ridl-fmt/                   The `ridl fmt` engine (rowan-based)
 ├── ridl-rt/                    The runtime library generated code links (no_std, no dependency)
 ├── ridl-loopback/              The in-process reference runtime over those ports (ADR-0020 decision 6)
-├── ridl-rt-timed/              The producer-side timing of signals and events: a wrapper over a ridl-rt port
+├── ridl-rt-timed/              The timing of signals and events: a provider-side wrapper and a consumer over a ridl-rt port
 └── ridl-transport-ws/          The WebSocket binding of the frame: a no_std codec and a server over the ridl-rt ports
 packages/                       TypeScript packages — ridl-runtime, the wasm codec loader, and ridl-transport-ws, the Deno and browser client of the WebSocket binding
 editors/vscode/                 VS Code extension (TextMate grammars + LSP client)

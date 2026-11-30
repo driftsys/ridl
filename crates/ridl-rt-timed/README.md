@@ -1,8 +1,10 @@
 # ridl-rt-timed
 
-A wrapper that enforces the timing contract of an interface on the provider
-side, for a port that implements the traits of
-[`ridl-rt`](https://crates.io/crates/ridl-rt).
+The timing contract of an interface, on both sides of a port that implements the
+traits of [`ridl-rt`](https://crates.io/crates/ridl-rt). The provider side is a
+wrapper that enforces the contract on what a provider writes. The consumer side
+is a consumer that yields what a port publishes and reports when the staleness
+bound of a signal passes.
 
 `TimedExt::timed::<I>()` takes an attached port and returns a `Timed` wrapper
 and a `Timer`. The wrapper reads the timing of every signal and event of the
@@ -16,13 +18,22 @@ the held values: `spawn_thread()` runs it on a thread, and with the `tokio`
 feature `spawn()` runs it as a tokio task. Drop every clone of the wrapper, then
 wait for the timer with `join`.
 
+`ConsumeExt::consume::<I>()` takes a port that also implements `SignalWake` and
+returns a `TimedConsumer`. It yields `Update::Sample` and `Update::Occurrence`
+for what the port publishes, `Update::Stale` once when the staleness bound of a
+signal passes with no newer sample, and `Update::Fresh` before the next sample.
+`try_next` does not wait, `next_blocking` waits on a thread, and with the
+`tokio` feature the consumer is a `futures_core::Stream`.
+
 The core compiles with `no_std` and `alloc`. The crate declares two cargo
 features. `std` is on by default; it links the standard library and gates the
 wrapper (`Timed`, `TimedExt`, `TimedPairExt`) and the timer (`Timer`), so
 without it the crate exports only `TimingOptions` and the error and report
 types. `tokio` is off by default; it adds the tokio timer and the
-`futures_sink::Sink` adapters `signal_sink` and `event_sink`.
+`futures_sink::Sink` adapters `signal_sink` and `event_sink` and the `Stream`
+implementation of the consumer.
 
 The crate documentation states the limits that a producer has to know: a commit
 can be split between signals, a timer that never runs loses a last write with no
-error, and the envelope of a queued event is stamped when it is sent.
+error, and the envelope of a queued event is stamped when it is sent, which also
+limits what a consumer can conclude from that stamp.

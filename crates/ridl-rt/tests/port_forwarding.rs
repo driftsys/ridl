@@ -22,7 +22,8 @@ use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimForget, ClaimId, Clock, CoherentSignals, Correlation,
     EventSink, EventSource, FixedReader, Handler, Pull, PushError, RaiseError, RawOccurrence,
     RawSample, ReadError, ScannableSignals, SendError, ServeError, SettleError, SignalReader,
-    SignalWriter, StreamCaller, StreamHandler, SubscribeError, Watermark, WriteError, REPLY_STREAM,
+    SignalWake, SignalWriter, StreamCaller, StreamHandler, SubscribeError, Watermark, WriteError,
+    REPLY_STREAM,
 };
 use ridl_rt::sample::{Envelope, Freshness, Provenance, Timestamp};
 use ridl_rt::trace::TraceContext;
@@ -64,6 +65,8 @@ struct Stub {
     /// The stream number of every stream call, in the order received.
     streams: Vec<StreamNo>,
     forget_waker: std::cell::RefCell<Option<std::task::Waker>>,
+    /// The interface of every `wake_on_publish` and every `cancel_publish_wake`.
+    publish: std::cell::RefCell<(Vec<InterfaceNo>, Vec<InterfaceNo>)>,
 }
 
 impl Attached for Stub {
@@ -275,6 +278,15 @@ impl CoherentSignals for Stub {
     }
 }
 
+impl SignalWake for Stub {
+    fn wake_on_publish(&self, iface: InterfaceNo, _: &std::task::Waker) {
+        self.publish.borrow_mut().0.push(iface);
+    }
+    fn cancel_publish_wake(&self, iface: InterfaceNo, _: &std::task::Waker) {
+        self.publish.borrow_mut().1.push(iface);
+    }
+}
+
 #[test]
 fn attached_is_reached_through_a_borrow() {
     fn over<P: Attached>(port: P) {
@@ -438,6 +450,26 @@ fn coherent_signals_is_reached_through_a_borrow() {
     let mut stub = Stub::default();
     assert_eq!(over(&stub), Ok(0));
     assert_eq!(over(&mut stub), Ok(0));
+}
+
+#[test]
+fn signal_wake_is_reached_through_a_borrow() {
+    fn over<P: SignalWake>(port: P, iface: InterfaceNo) {
+        let waker = std::task::Waker::noop();
+        port.wake_on_publish(iface, waker);
+        port.cancel_publish_wake(iface, waker);
+    }
+    let mut stub = Stub::default();
+    over(&stub, InterfaceNo(5));
+    over(&mut stub, InterfaceNo(6));
+    assert_eq!(
+        *stub.publish.borrow(),
+        (
+            vec![InterfaceNo(5), InterfaceNo(6)],
+            vec![InterfaceNo(5), InterfaceNo(6)]
+        ),
+        "each method reaches the inner port through `&P` and `&mut P`, with its interface"
+    );
 }
 
 #[test]

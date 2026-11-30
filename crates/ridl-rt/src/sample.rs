@@ -93,29 +93,31 @@ pub enum Freshness {
 
 impl Freshness {
     /// The freshness of a value whose envelope is `envelope`, read at `now`,
-    /// against the `max` of its member's `timing` (ridl §4, §9; frame
-    /// specification §8).
+    /// against the staleness bound of its member's `timing`
+    /// ([`Timing::staleness_bound`]; ridl §4, §9; frame specification §8).
     ///
-    /// With `stamp` the envelope's timestamp: `Fresh` while
-    /// `now − stamp ≤ max`, `Stale { by: now − stamp − max }` past it, and
-    /// `Unbounded` when `timing` is `None` or carries no `max`. `min` plays no
-    /// part. Under a strict period `@Xms`, `max` holds the period, so the
-    /// period is the bound. A `stamp` later than `now` gives a negative age,
-    /// which the formula makes `Fresh`. The age subtraction `now − stamp`
-    /// saturates at the ends of the `i64` range instead of overflowing.
+    /// With `stamp` the envelope's timestamp and `bound` the staleness bound:
+    /// `Fresh` while `now − stamp ≤ bound`, `Stale { by: now − stamp − bound }`
+    /// past it, and `Unbounded` when `timing` is `None` or carries no `max`.
+    /// `min` plays no part. The bound is `max`, except under a strict period
+    /// `@Xms`, where it is `2 × X`: a signal published every `X` is still
+    /// fresh after one lost sample, and stale after two. A `stamp` later than
+    /// `now` gives a negative age, which the formula makes `Fresh`. The age
+    /// subtraction `now − stamp` saturates at the ends of the `i64` range
+    /// instead of overflowing.
     ///
     /// Pass the member's `timing` as the descriptor holds it:
     /// `Freshness::of(&envelope, now, member.timing)`.
     pub fn of(envelope: &Envelope, now: Timestamp, timing: Option<Timing>) -> Freshness {
-        let Some(max) = timing.and_then(|timing| timing.max) else {
+        let Some(bound) = timing.and_then(|timing| timing.staleness_bound()) else {
             return Freshness::Unbounded;
         };
         let age = now.0.saturating_sub(envelope.stamp.0);
-        if age <= max.0 {
+        if age <= bound.0 {
             Freshness::Fresh
         } else {
             Freshness::Stale {
-                by: Duration(age.saturating_sub(max.0)),
+                by: Duration(age.saturating_sub(bound.0)),
             }
         }
     }

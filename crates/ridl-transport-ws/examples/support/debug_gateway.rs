@@ -152,6 +152,9 @@ impl Gateway {
                         continue;
                     }
                     table.insert(target.iface, target.ord, target.kind, max);
+                    if full.strict_period(target.iface, target.ord) {
+                        table.set_strict_period(target.iface, target.ord);
+                    }
                     if full.reply_stream(target.iface, target.ord) {
                         table.set_reply_stream(target.iface, target.ord);
                     }
