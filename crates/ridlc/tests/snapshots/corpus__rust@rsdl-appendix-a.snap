@@ -1,5 +1,6 @@
 ---
 source: crates/ridlc/tests/corpus.rs
+assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/rsdl-appendix-a/ridl.toml
 ---
@@ -379,6 +380,30 @@ pub mod cruise_control {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::CruiseControl: ::ridl_rt::contract::Sizes<P::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::Speed: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::LeverCmd: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::CruiseControl;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::CruiseControl: ::ridl_rt::contract::Sizes<P::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::Speed: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::LeverCmd: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     ///The future of command `setLever`, returned by `Client::set_lever`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct SetLeverCall<
@@ -704,6 +729,26 @@ pub mod cruise_control {
             Publisher { port }
         }
     }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::CruiseControl: ::ridl_rt::contract::Sizes<W::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<W::Encoding>,
+        crate::veh::common::Speed: ::ridl_rt::payload::Payload<W::Encoding>,
+        crate::veh::common::LeverCmd: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::CruiseControl;
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::ProviderFace for Publisher<W>
+    where
+        super::CruiseControl: ::ridl_rt::contract::Sizes<W::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<W::Encoding>,
+        crate::veh::common::Speed: ::ridl_rt::payload::Payload<W::Encoding>,
+        crate::veh::common::LeverCmd: ::ridl_rt::payload::Payload<W::Encoding>,
+    {}
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
     > ::ridl_rt::face::Publish for Publisher<W>
@@ -1152,6 +1197,30 @@ pub mod cruise_control {
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
                 + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::CruiseControl: ::ridl_rt::contract::Sizes<P::Encoding>,
+            crate::veh::common::Engaged: ::ridl_rt::payload::Payload<P::Encoding>,
+            crate::veh::common::Speed: ::ridl_rt::payload::Payload<P::Encoding>,
+            crate::veh::common::LeverCmd: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::CruiseControl;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            super::super::CruiseControl: ::ridl_rt::contract::Sizes<P::Encoding>,
+            crate::veh::common::Engaged: ::ridl_rt::payload::Payload<P::Encoding>,
+            crate::veh::common::Speed: ::ridl_rt::payload::Payload<P::Encoding>,
+            crate::veh::common::LeverCmd: ::ridl_rt::payload::Payload<P::Encoding>,
+        {}
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::CruiseControl: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -1386,6 +1455,22 @@ pub mod lane_assist {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::LaneAssist: ::ridl_rt::contract::Sizes<P::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::LaneAssist;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::LaneAssist: ::ridl_rt::contract::Sizes<P::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     ///Stages the invalid state of one signal of interface `LaneAssist`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
         ///Stages the invalid state for signal `active`, with `Cause::Declared`. It is published by `commit`.
@@ -1464,6 +1549,22 @@ pub mod lane_assist {
             Publisher { port }
         }
     }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::LaneAssist: ::ridl_rt::contract::Sizes<W::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::LaneAssist;
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::ProviderFace for Publisher<W>
+    where
+        super::LaneAssist: ::ridl_rt::contract::Sizes<W::Encoding>,
+        crate::veh::common::Engaged: ::ridl_rt::payload::Payload<W::Encoding>,
+    {}
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
     > ::ridl_rt::face::Publish for Publisher<W>
@@ -2402,6 +2503,958 @@ for VehDiagAccessReadFaultsParams {
     ) -> Self {
         let __view = r.view();
         __ridl_fb_decode_VehDiagAccessReadFaultsParams(__view.buf, __view.table)
+    }
+}
+/// Descriptor for service `Access`: its catalog, number, name and members, as `ridl_rt::contract::Interface`.
+///
+/// Its size table in FlatBuffers is `<Access as Sizes<FlatBuffers>>`: the space each member reserves, and the largest buffer a call or an event of this interface needs.
+pub struct Access;
+impl ::ridl_rt::contract::Interface for Access {
+    const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
+        name: "veh",
+        hash: ::ridl_rt::contract::CatalogHash([
+            36, 106, 63, 189, 152, 23, 215, 222, 251, 110, 114, 169, 52, 83, 17, 29, 112,
+            233, 111, 8, 68, 229, 173, 57, 102, 227, 114, 38, 38, 0, 99, 146,
+        ]),
+    };
+    const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(3);
+    const PROVISIONAL: ::core::primitive::bool = true;
+    const NAME: &'static ::core::primitive::str = "Access";
+    const MEMBERS: &'static [::ridl_rt::contract::Member] = &[
+        ::ridl_rt::contract::Member {
+            ordinal: ::ridl_rt::contract::Ordinal(1),
+            kind: ::ridl_rt::contract::Kind::Query,
+            name: "readFaults",
+            timing: ::core::option::Option::Some(::ridl_rt::contract::Timing {
+                mode: ::ridl_rt::contract::TimingMode::Range,
+                min: ::core::option::Option::None,
+                max: ::core::option::Option::Some(::ridl_rt::sample::Duration(100000)),
+            }),
+            payloads: &[
+                ::ridl_rt::contract::PayloadInfo {
+                    type_name: "VehDiagAccessReadFaultsParams",
+                },
+                ::ridl_rt::contract::PayloadInfo {
+                    type_name: "veh.common.FaultReport",
+                },
+            ],
+            streams: &[],
+        },
+    ];
+}
+impl ::ridl_rt::contract::Sizes<::ridl_rt::encoding::FlatBuffers> for Access {
+    const RESERVATIONS: &'static [::core::primitive::u64] = &[
+        <VehDiagAccessReadFaultsParams as ::ridl_rt::payload::Payload<
+            ::ridl_rt::encoding::FlatBuffers,
+        >>::MAX_SIZE as ::core::primitive::u64
+            + <crate::veh::common::FaultReport as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_SIZE as ::core::primitive::u64,
+    ];
+    const MAX_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <VehDiagAccessReadFaultsParams as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_SIZE,
+            <crate::veh::common::FaultReport as ::ridl_rt::payload::Payload<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    const EVENT_SOURCE_BUFFER_SIZE: ::core::primitive::usize = 0usize;
+    type ClaimBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::MAX_BUFFER_SIZE];
+    type EventBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+    const CLAIM_BUFFER: Self::ClaimBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::MAX_BUFFER_SIZE];
+    const EVENT_BUFFER: Self::EventBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+}
+#[doc(hidden)]
+pub struct AccessReadFaults;
+impl ::ridl_rt::contract::Interaction for AccessReadFaults {
+    type Iface = Access;
+    const MEMBER: &'static ::ridl_rt::contract::Member = &<Access as ::ridl_rt::contract::Interface>::MEMBERS[0];
+    const ROW: ::core::primitive::usize = 0;
+}
+impl ::ridl_rt::contract::Query for AccessReadFaults {
+    type Args = VehDiagAccessReadFaultsParams;
+    type Reply = crate::veh::common::FaultReport;
+    fn require(_args: &Self::Args) -> ::core::result::Result<(), ()> {
+        ::core::result::Result::Ok(())
+    }
+    fn ensure(
+        _args: &Self::Args,
+        _reply: &Self::Reply,
+    ) -> ::core::result::Result<(), ()> {
+        ::core::result::Result::Ok(())
+    }
+}
+///The generated interaction face of service `Access`.
+#[allow(clippy::module_inception)]
+pub mod access {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+    pub(crate) struct ReadFaultsCorrelation(pub ::ridl_rt::port::Correlation);
+    #[track_caller]
+    fn check_catalog(found: &::ridl_rt::contract::CatalogRef) {
+        let expected = <super::Access as ::ridl_rt::contract::Interface>::CATALOG;
+        if *found != *expected {
+            ::core::panic!(
+                "the face of service `Access` was generated from catalog {:?}, but the port is attached to catalog {:?}",
+                expected, found
+            );
+        }
+    }
+    ///The consumer face of service `Access`, generic over exactly the ports the interface's interactions need. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, in scope through `prelude`.
+    pub struct Client<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > {
+        port: P,
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > Client<P>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        /// Sends query `readFaults` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
+        ///
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        ///
+        /// # Rules
+        ///
+        /// - response within 100000 us
+        pub fn read_faults(
+            &mut self,
+            args: super::VehDiagAccessReadFaultsParams,
+        ) -> ReadFaultsCall<'_, P> {
+            let __arg = args;
+            let deadline = <super::AccessReadFaults as ::ridl_rt::contract::Interaction>::MEMBER
+                .call_deadline()
+                .map(|max| ::ridl_rt::sample::Timestamp(
+                    self.port.now().0.saturating_add(max.0),
+                ));
+            let phase = match send_read_faults(&mut self.port, &__arg) {
+                Ok(correlation) => ReadFaultsPhase::Waiting(correlation),
+                Err(::ridl_rt::port::SendError::Busy) => ReadFaultsPhase::Unsent(__arg),
+                Err(error) => ReadFaultsPhase::Failed(error),
+            };
+            ReadFaultsCall {
+                port: &mut self.port,
+                phase,
+                deadline,
+            }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Bind for Client<P>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Port = P;
+        /// Binds the face to a port. The port is held by value: pass a handle, or a `&mut` borrow of one.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before the port is stored. A program that must not panic makes the same comparison first, `port.catalog() == <Access as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Access` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        fn new(port: P) -> Self {
+            check_catalog(::ridl_rt::port::Attached::catalog(&port));
+            Client { port }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Access;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
+    ///The future of query `readFaults`, returned by `Client::read_faults`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
+    pub struct ReadFaultsCall<
+        'a,
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > {
+        port: &'a mut P,
+        phase: ReadFaultsPhase,
+        deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
+    }
+    enum ReadFaultsPhase {
+        Unsent(super::VehDiagAccessReadFaultsParams),
+        Waiting(ReadFaultsCorrelation),
+        Failed(::ridl_rt::port::SendError),
+        Done,
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ReadFaultsCall<'_, P>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        fn expired(&self) -> bool {
+            self.deadline.is_some_and(|deadline| self.port.now() > deadline)
+        }
+        #[cfg(feature = "std")]
+        fn sent(&self) -> bool {
+            matches!(self.phase, ReadFaultsPhase::Waiting(_))
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::core::future::Future for ReadFaultsCall<'_, P>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Output = ::core::result::Result<
+            crate::veh::common::FaultReport,
+            ::ridl_rt::error::ClientError,
+        >;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            cx: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            let this = self.get_mut();
+            loop {
+                match ::core::mem::replace(&mut this.phase, ReadFaultsPhase::Done) {
+                    ReadFaultsPhase::Done => {
+                        panic!("`ReadFaultsCall` polled after completion")
+                    }
+                    ReadFaultsPhase::Failed(error) => {
+                        return ::core::task::Poll::Ready(
+                            Err(::ridl_rt::error::ClientError::Send(error)),
+                        );
+                    }
+                    ReadFaultsPhase::Unsent(__arg) => {
+                        if this.expired() {
+                            return ::core::task::Poll::Ready(
+                                Err(
+                                    ::ridl_rt::error::ClientError::Send(
+                                        ::ridl_rt::port::SendError::Busy,
+                                    ),
+                                ),
+                            );
+                        }
+                        this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
+                        match send_read_faults(&mut *this.port, &__arg) {
+                            Ok(correlation) => {
+                                this.phase = ReadFaultsPhase::Waiting(correlation);
+                            }
+                            Err(::ridl_rt::port::SendError::Busy) => {
+                                this.phase = ReadFaultsPhase::Unsent(__arg);
+                                return ::core::task::Poll::Pending;
+                            }
+                            Err(error) => {
+                                return ::core::task::Poll::Ready(
+                                    Err(::ridl_rt::error::ClientError::Send(error)),
+                                );
+                            }
+                        }
+                    }
+                    ReadFaultsPhase::Waiting(correlation) => {
+                        this.port
+                            .wake_on(
+                                ::ridl_rt::port::Interest::Outcome(correlation.0),
+                                cx.waker(),
+                            );
+                        let outcome = match poll_read_faults_reply(
+                            &mut *this.port,
+                            correlation,
+                        ) {
+                            Ok(Some(outcome)) => {
+                                outcome.map_err(::ridl_rt::error::ClientError::Call)
+                            }
+                            Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
+                            Ok(None) => {
+                                if !this.expired() {
+                                    this.phase = ReadFaultsPhase::Waiting(correlation);
+                                    return ::core::task::Poll::Pending;
+                                }
+                                Err(
+                                    ::ridl_rt::error::ClientError::Call(
+                                        ::ridl_rt::error::CallError::Transport(
+                                            ::ridl_rt::error::Transport::Timeout,
+                                        ),
+                                    ),
+                                )
+                            }
+                        };
+                        this.port.forget(correlation.0);
+                        return ::core::task::Poll::Ready(outcome);
+                    }
+                }
+            }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::core::ops::Drop for ReadFaultsCall<'_, P> {
+        fn drop(&mut self) {
+            if let ReadFaultsPhase::Waiting(correlation) = &self.phase {
+                self.port.forget(correlation.0);
+            }
+        }
+    }
+    pub(crate) fn send_read_faults<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller,
+    >(
+        __port: &mut P,
+        args: &super::VehDiagAccessReadFaultsParams,
+    ) -> ::core::result::Result<ReadFaultsCorrelation, ::ridl_rt::port::SendError>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        let __arg = args;
+        <super::AccessReadFaults as ::ridl_rt::contract::Query>::require(__arg)
+            .map_err(|()| {
+                ::ridl_rt::port::SendError::Contract(
+                    ::ridl_rt::error::Contract::PreconditionFailed,
+                )
+            })?;
+        let mut __buf = <super::VehDiagAccessReadFaultsParams as ::ridl_rt::payload::Payload<
+            P::Encoding,
+        >>::BUFFER;
+        let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+            &mut __buf,
+        );
+        let bytes = match ::ridl_rt::payload::Ref::<
+            super::VehDiagAccessReadFaultsParams,
+            P::Encoding,
+        >::encode(__arg, buf) {
+            Ok(encoded) => encoded.bytes(),
+            Err(::ridl_rt::payload::EncodeError::Contract(__violation)) => {
+                return ::core::result::Result::Err(
+                    ::ridl_rt::port::SendError::Contract(
+                        ::ridl_rt::error::Contract::InvalidValue(__violation),
+                    ),
+                );
+            }
+            Err(::ridl_rt::payload::EncodeError::Capacity { needed, available }) => {
+                unreachable!(
+                    "encoding `VehDiagAccessReadFaultsParams` needs {} bytes and the argument buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                    needed, available
+                )
+            }
+            Err(_) => unreachable!("encoding `VehDiagAccessReadFaultsParams` failed"),
+        };
+        __port
+            .query(
+                <super::Access as ::ridl_rt::contract::Interface>::NUMBER,
+                ::ridl_rt::contract::Ordinal(1u32),
+                bytes,
+                ::core::option::Option::None,
+            )
+            .map(ReadFaultsCorrelation)
+    }
+    pub(crate) fn poll_read_faults_reply<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller,
+    >(
+        port: &mut P,
+        correlation: ReadFaultsCorrelation,
+    ) -> ::core::result::Result<
+        ::core::option::Option<
+            ::core::result::Result<
+                crate::veh::common::FaultReport,
+                ::ridl_rt::error::CallError,
+            >,
+        >,
+        ::ridl_rt::port::ReadError,
+    >
+    where
+        super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        let mut __buf = <crate::veh::common::FaultReport as ::ridl_rt::payload::Payload<
+            P::Encoding,
+        >>::BUFFER;
+        let buf: &mut [::core::primitive::u8] = ::core::convert::AsMut::as_mut(
+            &mut __buf,
+        );
+        match port.reply(correlation.0, buf)? {
+            None => Ok(None),
+            Some(Err(error)) => Ok(Some(Err(error))),
+            Some(Ok(len)) => {
+                Ok(
+                    Some(
+                        match ::ridl_rt::payload::Ref::<
+                            crate::veh::common::FaultReport,
+                            P::Encoding,
+                        >::verify(&buf[..len]) {
+                            Ok(checked) => Ok(checked.decode()),
+                            Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                                Err(
+                                    ::ridl_rt::error::CallError::Contract(
+                                        ::ridl_rt::error::Contract::InvalidValue(violation),
+                                    ),
+                                )
+                            }
+                            Err(_) => {
+                                Err(
+                                    ::ridl_rt::error::CallError::Transport(
+                                        ::ridl_rt::error::Transport::Corrupt,
+                                    ),
+                                )
+                            }
+                        },
+                    ),
+                )
+            }
+        }
+    }
+    /// What an application implements to serve service `Access`'s calls.
+    ///
+    /// An argument is taken by reference because `serve` reads it again when it evaluates a query's `ensure` clauses.
+    pub trait Provider {
+        ///Serves query `readFaults`. A reply that breaks an `ensure` clause is discarded by `serve`, which settles `ContractBroken` instead.
+        ///
+        /// # Rules
+        ///
+        /// - response within 100000 us
+        fn read_faults(
+            &mut self,
+            args: &super::VehDiagAccessReadFaultsParams,
+        ) -> crate::veh::common::FaultReport;
+    }
+    pub(crate) fn dispatch<H, P>(
+        h: &mut H,
+        p: &mut P,
+        buf: &mut [u8],
+        budget: &mut usize,
+    ) -> ::core::result::Result<usize, ::ridl_rt::port::ReadError>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler,
+        P: Provider,
+        super::Access: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        if buf.len()
+            < <super::Access as ::ridl_rt::contract::Sizes<H::Encoding>>::MAX_BUFFER_SIZE
+        {
+            return Ok(0);
+        }
+        let mut settled = 0usize;
+        while *budget > 0 {
+            let settlement = match h.next_claim(buf) {
+                Ok(None) => break,
+                Err(::ridl_rt::port::ReadError::ShortClaim { claim, .. }) => {
+                    let settlement = h
+                        .settle(
+                            claim,
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            ),
+                        );
+                    if settlement.is_err() {
+                        return Ok(settled);
+                    }
+                    settlement
+                }
+                Err(error) => return Err(error),
+                Ok(Some(claim)) => {
+                    if claim.iface
+                        != <super::Access as ::ridl_rt::contract::Interface>::NUMBER
+                    {
+                        h.settle(
+                            claim.id,
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::UnknownInteraction,
+                                ),
+                            ),
+                        )
+                    } else {
+                        match claim.ord {
+                            ::ridl_rt::contract::Ordinal(1u32) => {
+                                let decoded = match ::ridl_rt::payload::Ref::<
+                                    super::VehDiagAccessReadFaultsParams,
+                                    H::Encoding,
+                                >::verify(&buf[..claim.len]) {
+                                    Ok(checked) => Ok(checked.decode()),
+                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                                        Err(
+                                            ::ridl_rt::error::CallError::Transport(
+                                                ::ridl_rt::error::Transport::Corrupt,
+                                            ),
+                                        )
+                                    }
+                                    Err(
+                                        ::ridl_rt::payload::VerifyError::Contract(violation),
+                                    ) => {
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::InvalidValue(violation),
+                                            ),
+                                        )
+                                    }
+                                    Err(_) => {
+                                        Err(
+                                            ::ridl_rt::error::CallError::Transport(
+                                                ::ridl_rt::error::Transport::Corrupt,
+                                            ),
+                                        )
+                                    }
+                                };
+                                match decoded {
+                                    Err(error) => h.settle(claim.id, Err(error)),
+                                    Ok(__arg) => {
+                                        match <super::AccessReadFaults as ::ridl_rt::contract::Query>::require(
+                                            &__arg,
+                                        ) {
+                                            Err(()) => {
+                                                h.settle(
+                                                    claim.id,
+                                                    Err(
+                                                        ::ridl_rt::error::CallError::Contract(
+                                                            ::ridl_rt::error::Contract::PreconditionFailed,
+                                                        ),
+                                                    ),
+                                                )
+                                            }
+                                            Ok(()) => {
+                                                let reply = p.read_faults(&__arg);
+                                                match <super::AccessReadFaults as ::ridl_rt::contract::Query>::ensure(
+                                                    &__arg,
+                                                    &reply,
+                                                ) {
+                                                    Err(()) => {
+                                                        h.settle(
+                                                            claim.id,
+                                                            Err(
+                                                                ::ridl_rt::error::CallError::Contract(
+                                                                    ::ridl_rt::error::Contract::ContractBroken,
+                                                                ),
+                                                            ),
+                                                        )
+                                                    }
+                                                    Ok(()) => {
+                                                        match ::ridl_rt::payload::Ref::<
+                                                            crate::veh::common::FaultReport,
+                                                            H::Encoding,
+                                                        >::encode(&reply, buf) {
+                                                            Ok(encoded) => {
+                                                                let bytes = encoded.bytes();
+                                                                match h.settle(claim.id, Ok(bytes)) {
+                                                                    Err(::ridl_rt::port::SettleError::TooLarge { .. }) => {
+                                                                        h.settle(
+                                                                            claim.id,
+                                                                            Err(
+                                                                                ::ridl_rt::error::CallError::Transport(
+                                                                                    ::ridl_rt::error::Transport::Corrupt,
+                                                                                ),
+                                                                            ),
+                                                                        )
+                                                                    }
+                                                                    settled => settled,
+                                                                }
+                                                            }
+                                                            Err(
+                                                                ::ridl_rt::payload::EncodeError::Contract(__violation),
+                                                            ) => {
+                                                                h.settle(
+                                                                    claim.id,
+                                                                    Err(
+                                                                        ::ridl_rt::error::CallError::Contract(
+                                                                            ::ridl_rt::error::Contract::InvalidValue(__violation),
+                                                                        ),
+                                                                    ),
+                                                                )
+                                                            }
+                                                            Err(
+                                                                ::ridl_rt::payload::EncodeError::Capacity {
+                                                                    needed,
+                                                                    available,
+                                                                },
+                                                            ) => {
+                                                                unreachable!(
+                                                                    "encoding `veh.common.FaultReport` needs {} bytes and the dispatch buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                                                                    needed, available
+                                                                )
+                                                            }
+                                                            Err(_) => {
+                                                                unreachable!("encoding `veh.common.FaultReport` failed")
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {
+                                h.settle(
+                                    claim.id,
+                                    Err(
+                                        ::ridl_rt::error::CallError::Contract(
+                                            ::ridl_rt::error::Contract::UnknownInteraction,
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            };
+            *budget -= 1;
+            if settlement.is_ok() {
+                settled += 1;
+            }
+        }
+        Ok(settled)
+    }
+    const SERVE_BUDGET: usize = 32;
+    /// Serves service `Access`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending` without waking it. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `h` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before `Handler::serve` is called. A program that must not panic makes the same comparison first, `h.catalog() == <Access as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Access` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+    #[track_caller]
+    pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+        super::Access: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        check_catalog(::ridl_rt::port::Attached::catalog(&h));
+        let state = match h
+            .serve(
+                <super::Access as ::ridl_rt::contract::Interface>::NUMBER,
+                &[::ridl_rt::contract::Ordinal(1u32)],
+            )
+        {
+            Ok(()) => ServeState::Serving,
+            Err(error) => ServeState::Refused(error),
+        };
+        Serve {
+            handler: h,
+            provider: p,
+            buf: <super::Access as ::ridl_rt::contract::Sizes<
+                H::Encoding,
+            >>::CLAIM_BUFFER,
+            state,
+        }
+    }
+    ///The future `serve` returns over service `Access`. It holds the handler, the provider, and the claim buffer of `<Access as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the encoding the handler port carries. It never resolves to `Ok`, and polling it again after it resolved panics.
+    #[must_use = "claims are served only while the future is polled"]
+    pub struct Serve<
+        'a,
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+    >
+    where
+        super::Access: ::ridl_rt::contract::Sizes<H::Encoding>,
+    {
+        handler: H,
+        provider: &'a mut P,
+        buf: <super::Access as ::ridl_rt::contract::Sizes<H::Encoding>>::ClaimBuffer,
+        state: ServeState,
+    }
+    #[derive(Clone, Copy)]
+    enum ServeState {
+        Refused(::ridl_rt::port::ServeError),
+        Serving,
+        Done,
+    }
+    /// `Unpin` whatever `H` is: nothing in the future is pinned, and a
+    /// frame loop that stores it in its own state polls it through
+    /// `Pin::new`.
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+    > ::core::marker::Unpin for Serve<'_, H, P>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<H::Encoding>,
+    {}
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+    > ::core::future::Future for Serve<'_, H, P>
+    where
+        super::Access: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        type Output = ::core::result::Result<
+            ::core::convert::Infallible,
+            ::ridl_rt::error::ProviderError,
+        >;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            cx: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            let this = self.get_mut();
+            match this.state {
+                ServeState::Done => panic!("`Serve` polled after completion"),
+                ServeState::Refused(error) => {
+                    this.state = ServeState::Done;
+                    ::core::task::Poll::Ready(
+                        Err(::ridl_rt::error::ProviderError::Serve(error)),
+                    )
+                }
+                ServeState::Serving => {
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Access as ::ridl_rt::contract::Interface>::NUMBER,
+                            ),
+                            cx.waker(),
+                        );
+                    let mut budget = SERVE_BUDGET;
+                    match dispatch(
+                        &mut this.handler,
+                        &mut *this.provider,
+                        ::core::convert::AsMut::as_mut(&mut this.buf),
+                        &mut budget,
+                    ) {
+                        Ok(_) => {
+                            if budget == 0 {
+                                cx.waker().wake_by_ref();
+                            }
+                            ::core::task::Poll::Pending
+                        }
+                        Err(error) => {
+                            this.state = ServeState::Done;
+                            ::core::task::Poll::Ready(
+                                Err(::ridl_rt::error::ProviderError::Claim(error)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ///The traits a consumer of service `Access`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
+    pub mod prelude {
+        pub use ::ridl_rt::face::Bind;
+        #[cfg(feature = "std")]
+        pub use ::ridl_rt::face::Timeout;
+    }
+    ///The blocking face of service `Access`, under the crate's `std` feature: `Client`, and `serve` when the interface declares a command or a query, as `ridl_rt::task::block_on` over the async face's futures, each bounded by a timeout. What a call does is the future's; this module adds the thread's wait and the timeout.
+    #[cfg(feature = "std")]
+    pub mod blocking {
+        fn __deadline_after(
+            timeout: ::core::option::Option<::std::time::Duration>,
+        ) -> ::core::option::Option<::std::time::Instant> {
+            timeout.and_then(|timeout| ::std::time::Instant::now().checked_add(timeout))
+        }
+        ///The blocking consumer face of service `Access`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The member's `max` is measured by the future on the port's clock, and read only when the port wakes the call: a runtime that measures the bound and wakes the waiter when it passes ends the call at `max`; one that does not, `ridl-loopback` among them, leaves an unserved call waiting until this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or at `max` on a runtime that wakes at it. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, all in scope through the parent module's `prelude`.
+        pub struct Client<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > {
+            inner: super::Client<P>,
+            timeout: ::core::option::Option<::std::time::Duration>,
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > Client<P>
+        where
+            super::super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >,
+            crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            ///Sends query `readFaults` and waits for its outcome, as `block_on` over `Client::read_faults`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Timeout`; either way nothing is left waiting at the port.
+            ///
+            /// # Rules
+            ///
+            /// - response within 100000 us
+            pub fn read_faults(
+                &mut self,
+                args: super::super::VehDiagAccessReadFaultsParams,
+            ) -> ::core::result::Result<
+                crate::veh::common::FaultReport,
+                ::ridl_rt::error::ClientError,
+            > {
+                let __deadline = __deadline_after(self.timeout);
+                let mut __call = self.inner.read_faults(args);
+                match ::ridl_rt::task::block_on(&mut __call, __deadline) {
+                    Some(outcome) => outcome,
+                    None if __call.sent() => {
+                        Err(
+                            ::ridl_rt::error::ClientError::Call(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Timeout,
+                                ),
+                            ),
+                        )
+                    }
+                    None => {
+                        Err(
+                            ::ridl_rt::error::ClientError::Send(
+                                ::ridl_rt::port::SendError::Busy,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Bind for Client<P>
+        where
+            super::super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >,
+            crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Port = P;
+            /// Binds the face to a port, with no timeout. The port is held by value: pass a handle, or a `&mut` borrow of one.
+            ///
+            /// # Panics
+            ///
+            /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, by `super::Client`'s `new`. A program that must not panic makes the same comparison first, `port.catalog() == <Access as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Access` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+            #[track_caller]
+            fn new(port: P) -> Self {
+                Client {
+                    inner: <super::Client<P> as ::ridl_rt::face::Bind>::new(port),
+                    timeout: None,
+                }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >,
+            crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Access;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            super::super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >,
+            crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+        {}
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Timeout for Client<P>
+        where
+            super::super::Access: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >,
+            crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            /// Sets the timeout every waiting method of this client is
+            /// bounded by, and returns the client. A timeout shorter than a
+            /// member's `max` is accepted, and ends the call first; a longer
+            /// one ends an unserved call at `max` only on a runtime that
+            /// wakes the call when its bound passes.
+            fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
+                self.timeout = Some(timeout);
+                self
+            }
+            /// Sets or clears the timeout every waiting method of this
+            /// client is bounded by.
+            fn set_timeout(
+                &mut self,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) {
+                self.timeout = timeout;
+            }
+        }
+        /// Serves service `Access`'s commands and queries with `p`, over the handler port `h`, on the calling thread, until the handler port fails or `timeout` passes: it is `block_on` over `serve`. A failure is returned as `serve`'s future resolves to it; the timeout is `Ok(())`, so a loop that also does other work can call this repeatedly. With `None` it returns only on a failure. `h` is dropped when this returns.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `h` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, by `super::serve`. A program that must not panic makes the same comparison first, `h.catalog() == <Access as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Access` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        pub fn serve<H, P>(
+            h: H,
+            p: &mut P,
+            timeout: ::core::option::Option<::std::time::Duration>,
+        ) -> ::core::result::Result<(), ::ridl_rt::error::ProviderError>
+        where
+            H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable,
+            P: super::Provider,
+            super::super::Access: ::ridl_rt::contract::Sizes<H::Encoding>,
+            super::super::VehDiagAccessReadFaultsParams: ::ridl_rt::payload::Payload<
+                H::Encoding,
+            >,
+            crate::veh::common::FaultReport: ::ridl_rt::payload::Payload<H::Encoding>,
+        {
+            let __deadline = __deadline_after(timeout);
+            let mut __serve = super::serve(h, p);
+            match ::ridl_rt::task::block_on(&mut __serve, __deadline) {
+                Some(Ok(never)) => match never {}
+                Some(Err(error)) => Err(error),
+                None => Ok(()),
+            }
+        }
     }
 }
 

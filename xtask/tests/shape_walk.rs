@@ -101,8 +101,8 @@ const ALLOWED: &[Allowed] = &[
         why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not of \
               `Package::interfaces`: this backend reads the lowered \
               model, whose list is `Package::shapes()` order and \
-              already holds an inline shape, which this walk skips by its \
-              identity",
+              already holds an inline shape, which this walk handles like a \
+              declared interface",
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/docs.rs",
@@ -110,13 +110,41 @@ const ALLOWED: &[Allowed] = &[
         why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, for \
               the reason the descriptor layer's is: a doc link to an \
               interface resolves against the lowered model's list, and an \
-              inline shape, which has no declared identity, is skipped",
+              inline shape resolves under the service's declared name",
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/face.rs",
         lines: 1,
         why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, for \
               the reason the descriptor layer's is",
+    },
+    Allowed {
+        path: "crates/ridl-backend-rust/src/instances.rs",
+        lines: 4,
+        why: "three reads are of `ComponentInterfaces::interfaces`, the \
+              interfaces a component uses, not of `Package::interfaces`; the \
+              fourth is of `ridl_ir::codegen::v1::Model::interfaces`, which is \
+              lowered from `Package::shapes()` and holds an inline shape \
+              beside a declared one",
+    },
+    Allowed {
+        path: "crates/ridl-ir/src/codegen/uses.rs",
+        lines: 11,
+        why: "the reads are of `RegionInterface` lists and of \
+              `ComponentInterfaces::interfaces`, the interfaces a component \
+              uses; none is a package's declared interface list",
+    },
+    Allowed {
+        path: "crates/ridl-rt/src/attach.rs",
+        lines: 1,
+        why: "a test reads the `interfaces` field of an attach table entry \
+              of a component, which is no package's interface list",
+    },
+    Allowed {
+        path: "crates/ridlc/src/lib.rs",
+        lines: 1,
+        why: "the read is of `ComponentInterfaces::interfaces`, the interfaces \
+              a component uses, not of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/claims.rs",
@@ -130,10 +158,11 @@ const ALLOWED: &[Allowed] = &[
         why: "both reads are of `ridl_ir::codegen::v1::Model::interfaces`, \
               for the reason the descriptor layer's is: the pipeline's \
               per-interface walk, and `generate_face_with` handing every \
-              interface to the claim table, which skips an inline shape as \
-              the descriptor layer does (the encoding alias's collision \
-              check, an earlier second read, was retired with the alias on \
-              2026-09-29)",
+              interface to the claim table, which claims the names of an \
+              inline shape as it does for a declared interface (the encoding alias's collision \
+              check, an earlier read, was retired with the alias on \
+              2026-09-29, and so was the pipeline's separate check that every \
+              shape carries its name, which the walk makes itself)",
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/tests.rs",
@@ -289,12 +318,12 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-transport-ws/examples/support/debug_gateway.rs",
-        lines: 1,
-        why: "a test edits the owned catalog descriptor's `Catalog.interfaces` field to verify copied member limits",
+        lines: 2,
+        why: "tests edit the owned catalog descriptor's `Catalog.interfaces` field to verify copied member limits and the copied strict period",
     },
     Allowed {
         path: "crates/ridl-transport-ws/tests/descriptor.rs",
-        lines: 10,
+        lines: 13,
         why: "a test fixture building and editing the owned descriptor \
               `Catalog.interfaces` field, not a read of `Package::interfaces`",
     },
@@ -389,6 +418,13 @@ const ALLOWED: &[Allowed] = &[
               trip and the pre-lock snapshot test, which set and \
               read `number` and `provisional` on a fixture's first \
               interface",
+    },
+    Allowed {
+        path: "crates/ridl-loopback/src/node.rs",
+        lines: 1,
+        why: "a Node reads the timings of an embedded catalog descriptor's own \
+              `Catalog.interfaces` field, which already lists every inline \
+              shape, not a read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-mcp/src/metrics.rs",

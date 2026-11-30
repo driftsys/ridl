@@ -189,8 +189,8 @@ fn a_signal_only_interface_gets_a_client_bound_only_by_signal_reader() {
 fn an_event_only_interface_gets_a_client_bound_by_event_source_and_wakeable() {
     // The third bound set of note F-10: an event needs `Wakeable`, because
     // `next_event` returns a future that waits on the queue, and not `Clock`,
-    // because an event has no response bound; its time to live is applied by
-    // the runtime inside `EventSource::next`.
+    // because an event has no response bound; a runtime applies its time to
+    // live inside `EventSource::next`.
     let d = dense(&module(&face(), "siren"));
 
     assert!(
@@ -1807,5 +1807,50 @@ fn a_query_with_two_parameter_streams_has_no_face_method() {
     assert!(
         source.contains("struct MultipleCombine"),
         "the descriptor row remains"
+    );
+}
+
+#[test]
+fn every_face_names_its_interface() {
+    let source = face();
+    let dense = dense(&source);
+    let binds = dense.matches("::ridl_rt::face::BindforClient<").count()
+        + dense.matches("::ridl_rt::face::BindforPublisher<").count();
+    assert!(binds > 0, "the fixture has faces with a Bind impl");
+    assert_eq!(
+        dense.matches("::ridl_rt::face::Facefor").count(),
+        binds,
+        "one Face impl per Bind impl"
+    );
+    let cabin = self::dense(&module(&source, "cabin"));
+    assert!(
+        cabin.contains("::ridl_rt::face::FaceforClient<P>where")
+            && cabin.contains("::ridl_rt::face::FaceforPublisher<W>where"),
+        "{cabin}"
+    );
+    assert!(
+        cabin.contains("::ridl_rt::face::ConsumerFaceforClient<P>where")
+            && cabin.contains("::ridl_rt::face::ProviderFaceforPublisher<W>where"),
+        "{cabin}"
+    );
+    assert_eq!(
+        dense.matches("::ridl_rt::face::ConsumerFacefor").count(),
+        dense.matches("::ridl_rt::face::BindforClient<").count(),
+        "one ConsumerFace impl per Client, and none for a Publisher"
+    );
+    assert_eq!(
+        dense.matches("::ridl_rt::face::ProviderFacefor").count(),
+        dense.matches("::ridl_rt::face::BindforPublisher<").count(),
+        "one ProviderFace impl per Publisher, and none for a Client"
+    );
+    assert_eq!(
+        cabin.matches("typeInterface=super::Cabin;").count(),
+        2,
+        "{cabin}"
+    );
+    assert_eq!(
+        cabin.matches("typeInterface=super::super::Cabin;").count(),
+        1,
+        "{cabin}"
     );
 }

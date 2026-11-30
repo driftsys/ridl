@@ -1090,6 +1090,17 @@ const RSDL_PROFILE_CODES: &[(&str, Provoked)] = &[
                      `crates/ridlc/tests/cli.rs`",
         },
     ),
+    (
+        "RSDL-808",
+        Elsewhere {
+            fixture: "crates/ridlc/tests/rust_crate_emit.rs",
+            reason: "the lint needs the backend to skip an interface, which only a build that \
+                     emits Rust for a workspace with a system does, so it is never a compile \
+                     diagnostic and `check` never raises it. Provoked by \
+                     `a_component_with_an_untyped_interface_draws_the_lint_and_still_builds` in \
+                     `crates/ridlc/tests/rust_crate_emit.rs`",
+        },
+    ),
     ("RSDL-901", Showcase),
     ("RSDL-903", Showcase),
     ("RSDL-904", Showcase),

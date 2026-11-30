@@ -279,13 +279,13 @@ fn package_with_pump_as_a_service_shape(ty: v2::FieldType) -> v2::Package {
     package
 }
 
-/// A service's inline shape has no declared name, so the pipeline emits no
-/// descriptors and no face for it and leaves no note; the codec still walks
-/// its interactions. Its induced request with no finite bound is left out
-/// of the roots, as any unbounded root is, and refuses nothing under either
-/// codec.
+/// A service's inline shape is walked like an interface's. Its induced
+/// request with no finite bound is left out of the roots, as any unbounded
+/// root is, so its descriptors are refused: the pipeline leaves the note of
+/// a skipped service and no descriptor, and the other interface keeps its
+/// face.
 #[test]
-fn an_unbounded_induced_request_of_a_service_shape_refuses_nothing() {
+fn an_unbounded_induced_request_of_a_service_shape_is_refused_like_an_interface() {
     let package = package_with_pump_as_a_service_shape(v2::FieldType {
         kind: Some(v2::field_type::Kind::Primitive(
             v2::PrimitiveType::String as i32,
@@ -301,7 +301,12 @@ fn an_unbounded_induced_request_of_a_service_shape_refuses_nothing() {
             .rust_source;
         compiles(&source);
         assert!(
-            !source.contains("__RIDL_NO_FACE_"),
+            source.contains("__RIDL_NO_FACE_Pump"),
+            "{encodings:?}: {source}"
+        );
+        assert!(source.contains("Service `Pump`"), "{encodings:?}: {source}");
+        assert!(
+            !source.contains("pub struct Pump;"),
             "{encodings:?}: {source}"
         );
         assert!(source.contains("pub mod healthy"), "{source}");

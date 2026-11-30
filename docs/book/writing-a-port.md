@@ -19,7 +19,9 @@ Three properties hold for every port method. It returns without waiting: a face
 that waits registers its interest with the runtime and reads the port again when
 the runtime wakes it. It names no payload type: it carries an interface number,
 an ordinal and bytes, and the generated code encodes and decodes. It takes no
-current time: the runtime reads its own clock.
+current time: the runtime reads its own clock. The one exception is the stamp
+that `EventRaiseAt::raise_at` takes, which is the time an occurrence was raised,
+not the current time.
 
 A runtime exposes one handle type for each port trait it implements, and it may
 also offer an aggregate handle that implements every trait one interface's face
@@ -41,11 +43,13 @@ a `&mut self` method, and checks this itself.
 | `SignalWriter`     | stages signal changes and publishes them with `commit`           | the producer: `Publisher`                                               |
 | `EventSource`      | subscribes to events and takes the next occurrence               | the consumer: `Client`                                                  |
 | `EventSink`        | raises an occurrence                                             | the producer: `Publisher`                                               |
+| `EventRaiseAt`     | raises an occurrence with a given stamp (extension)              | the producer of `ridl-rt-timed`; no generated face calls it             |
 | `Caller`           | sends a command or a query and reads its outcome                 | the consumer: `Client`                                                  |
 | `Handler`          | serves members, takes each call, and settles it                  | the provider: `serve`                                                   |
 | `FixedReader`      | reads a provisioned `fixed` value                                | the application, directly; the face has no method over it               |
 | `ScannableSignals` | walks the signals that changed since a mark (extension)          | a consumer that scans a store; no generated face calls it               |
 | `CoherentSignals`  | reads several signals from one publication (extension)           | a consumer that needs one coherent set; no generated face calls it      |
+| `SignalWake`       | wakes a waiting task when a signal is published (extension)      | the consumer of `ridl-rt-timed`; no generated face calls it             |
 | `Wakeable`         | wakes a waiting task when a port may have changed (extension)    | a `Client` with events or calls, and `serve`                            |
 | `StreamCaller`     | pushes, pulls, ends and aborts the streams of a call (extension) | a `Client` with a supported reply or parameter stream                   |
 | `StreamHandler`    | the same on the provider's side, keyed by the claim (extension)  | `serve`, for a supported reply or parameter stream                      |
@@ -113,17 +117,22 @@ It fails with `ReadError`. How a value is provisioned into the runtime is the
 runtime's own API, not a port.
 
 **Extensions.** A runtime may omit `ScannableSignals`, `CoherentSignals`,
-`StreamCaller` and `StreamHandler`, because they describe mechanisms that some
-runtimes have. `ScannableSignals` reports a generation counter for each
-interface and writes the signals that changed since a `Watermark`; neither
-method returns an error. `CoherentSignals::read_coherent` answers several
-ordinals of one interface from one publication and fails with `ReadError`. A
-runtime whose transport delivers each field separately cannot present it.
-`Wakeable::wake_on` stores a waker for an `Interest` — a call's outcome, a free
-call slot, an event, a claim, or a stream of a call or of a claim — and wakes it
-when that interest may have changed. A runtime that serves a generated async
-client implements `Wakeable`, because every face future that waits is bounded on
-it.
+`SignalWake`, `EventRaiseAt`, `StreamCaller` and `StreamHandler`, because they
+describe mechanisms that some runtimes have. `ScannableSignals` reports a
+generation counter for each interface and writes the signals that changed since
+a `Watermark`; neither method returns an error. `CoherentSignals::read_coherent`
+answers several ordinals of one interface from one publication and fails with
+`ReadError`. A runtime whose transport delivers each field separately cannot
+present it. `SignalWake::wake_on_publish` stores a waker that the next commit
+touching a signal of an interface wakes once, and `cancel_publish_wake` removes
+it again; the consumer of `ridl-rt-timed` requires the trait.
+`EventRaiseAt::raise_at` raises an occurrence with a stamp the caller gives and
+fails with `RaiseError`; the timed producer of `ridl-rt-timed` requires it of
+the port it wraps. `Wakeable::wake_on` stores a waker for an `Interest` — a
+call's outcome, a free call slot, an event, a claim, or a stream of a call or of
+a claim — and wakes it when that interest may have changed. A runtime that
+serves a generated async client implements `Wakeable`, because every face future
+that waits is bounded on it.
 
 `StreamHandler` also provides `claim_forget` and `wake_on_claim_forget`. A
 provider registers first, then queries whether the caller forgot the call,
@@ -199,19 +208,20 @@ impl Factory for MyFactory {
     fn fail_next_settle(runtime: &mut MyRuntime) { /* ... */ }
 }
 
-ridl_rt_conformance::suite!(MyFactory; scannable, coherent, wakeable, trace);
+ridl_rt_conformance::suite!(MyFactory; scannable, coherent, signal_wake, wakeable, trace);
 ```
 
-The `wakeable` flag also requires that the three role handles implement
-`Wakeable`, and that the factory and the handles are `'static`, because one test
-runs on a thread of its own. The `streams` flag runs the tests of `StreamCaller`
-and `StreamHandler`, and requires that the runtime implements both and
-`Wakeable`. The separate `claim_forget` flag tests the provided claim-forget
-methods for a runtime that overrides them; a runtime retaining their defaults
-omits this flag while still running `streams`. It requires the same stream and
-wake ports and adds no requirement to `Factory`. The working example is
+The `signal_wake` flag requires that the runtime implements `SignalWake`. The
+`wakeable` flag also requires that the three role handles implement `Wakeable`,
+and that the factory and the handles are `'static`, because one test runs on a
+thread of its own. The `streams` flag runs the tests of `StreamCaller` and
+`StreamHandler`, and requires that the runtime implements both and `Wakeable`.
+The separate `claim_forget` flag tests the provided claim-forget methods for a
+runtime that overrides them; a runtime retaining their defaults omits this flag
+while still running `streams`. It requires the same stream and wake ports and
+adds no requirement to `Factory`. The working example is
 [`crates/ridl-loopback/tests/conformance.rs`][loopback-conformance], which runs
-the suite over `ridl-loopback` with its six base extension flags. Of the eight
+the suite over `ridl-loopback` with its seven base extension flags. Of the nine
 available flags, `identity` additionally runs with `node`, and `identity_debug`
 runs with `debug`.
 

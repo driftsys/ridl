@@ -877,7 +877,8 @@ form §6.2):
 
 > **`min` = rate floor** — the minimum interval between publications. **`max` =
 > staleness bound** — the maximum age, measured on envelope sender timestamps
-> (§3.1), before the value or occurrence is stale.
+> (§3.1), before the value or occurrence is stale; a strict period `@X` is the
+> exception, whose staleness bound is `2 × X` (§9.2).
 
 So the naive reading of `@[20ms..500ms]` — "not faster than 20ms, not staler
 than 500ms" — is the correct one, and it is the same reading on a signal and on
@@ -970,9 +971,11 @@ message; none is a parse error.
 A signal's `@Xms` or `@[..max]` is an alertable **freshness SLO**: a subscriber
 that has not seen a publication within the bound may treat the value as stale —
 generated bindings expose staleness, and the observability conventions map the
-bound to an OTel attribute. Every timing bound — the rate floor, the staleness
-bound, and the derived debounce, refresh, throttle and TTL behaviour — is
-evaluated on **envelope timestamps** (§3.1), never on payload content.
+bound to an OTel attribute. For `@[..max]` the bound is `max`. For a strict
+period `@X` the bound is `2 × X`: a signal is stale once its age passes `2 × X`,
+so that one lost sample is tolerated. Every timing bound — the rate floor, the
+staleness bound, and the derived debounce, refresh, throttle and TTL behaviour —
+is evaluated on **envelope timestamps** (§3.1), never on payload content.
 
 _DDS students will recognise `max` as the DEADLINE QoS and staleness as
 LIVELINESS — ridl puts them in the contract instead of a QoS profile; see
@@ -1961,7 +1964,7 @@ generatable from the IR alone. From one provided interface:
 - one **store** — its signals, laid out as one coherent block behind a single
   generation counter; each cell seeded with the payload's init value (§4.4),
   carrying provenance and the envelope (§3.1), and evaluated against its own
-  `max` staleness bound (§9);
+  `max` staleness bound (`2 × X` under a strict period `@X`) (§9);
 - one **dispatcher** — its events, commands, and queries, routed by the
   interface's single ordinal sequence (§11), with the typl constraints checked
   before the handler and the response bound applied per its per-kind derivation
@@ -2757,7 +2760,7 @@ errors-as-data (no error syntax at all) and derived Stratum 2, typl vocabulary
 | **consumer**                         | any component bound to an interface it does not own: subscribes, calls                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | **state vs occurrence**              | the load-bearing distinction behind signal/event: state exists while unchanged and may be cached; an occurrence happens once and is meaningful individually                                                                                                                                                                                                                                                                                                                                                         |
 | **timing annotation**                | the `@` clause making publication timing part of the contract: `@Xms` strict periodic or `@[min..max]`                                                                                                                                                                                                                                                                                                                                                                                                              |
-| **rate floor / staleness bound**     | the one generic meaning of `min` / `max` on any timing range (§9): minimum interval between publications / maximum age on envelope timestamps before the value or occurrence is stale                                                                                                                                                                                                                                                                                                                               |
+| **rate floor / staleness bound**     | the one generic meaning of `min` / `max` on any timing range (§9): minimum interval between publications / maximum age on envelope timestamps before the value or occurrence is stale (`2 × X` under a strict period `@X`)                                                                                                                                                                                                                                                                                          |
 | **debounce / refresh ceiling**       | the signal _derivation_ of rate floor / staleness bound (§9): coalesce updates faster than `min` / re-publish at least every `max` even unchanged                                                                                                                                                                                                                                                                                                                                                                   |
 | **throttle / TTL**                   | the event _derivation_ of rate floor / staleness bound (§9): the provider must not raise faster than `min` / an occurrence older than `max` is discarded                                                                                                                                                                                                                                                                                                                                                            |
 | **default timing**                   | the compile-time-configurable range (`[100ms..1000ms]`, `ridl.toml [defaults].timing`) applied to untimed signals and events, with `command_timing` and `query_timing` (`[..1s]`, `[..3s]`) for the response bound of a command or query; always resolved to concrete bounds in the IR                                                                                                                                                                                                                              |

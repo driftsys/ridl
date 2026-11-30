@@ -1700,8 +1700,12 @@ impl<'a> Lowering<'a> {
                             .map(|position| position as u32)
                     })
                     .flatten();
+                let name = dotted_name(&service.name);
+                // A service name is a dotted path with at least one segment,
+                // so the last segment is always present for a valid package.
+                let declared = name.segments.last().map(|last| spellings(last));
                 v1::Service {
-                    name: Some(dotted_name(&service.name)),
+                    name: Some(name),
                     visibility: service.visibility,
                     doc: service.doc.clone(),
                     labels: service.labels.clone(),
@@ -1713,6 +1717,7 @@ impl<'a> Lowering<'a> {
                     since: service.since.clone(),
                     // `rules::rules` has no item for a service.
                     rules: Vec::new(),
+                    declared,
                 }
             })
             .collect()

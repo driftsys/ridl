@@ -35,9 +35,11 @@ bound is discarded, that a provider checks a `require` clause before your code
 sees the call. **Every one of those is a requirement the specification places on
 a runtime and its transport bindings, and no command in this chapter runs one.**
 The repository does hold an in-process runtime, `ridl-loopback`, which carries a
-last value from a provider to a consumer inside one program; it measures nothing
-against a staleness bound, and nothing the compiler emits links it. So what you
-run below neither delivers a message nor enforces a contract.
+last value from a provider to a consumer inside one program; it measures a
+signal against a staleness bound only when a program registered the interface's
+timing (a `Node` built from a deployment descriptor records the timings of its
+embedded catalogs), and nothing the compiler emits links it. So what you run
+below neither delivers a message nor enforces a contract.
 
 The sentences are written in the present tense because they describe what the
 contract means, which is the thing you are designing against. They do not
@@ -513,9 +515,10 @@ interface Sampling {
 
 The bounds have one meaning everywhere: `min` is the **rate floor**, the minimum
 interval between publications, and `max` is the **staleness bound**, the maximum
-age of the value. Those two bounds are what the compiler records in the IR, and
-they are all it records. What a binding is _required_ to do at each bound
-follows from the declaring keyword — specified, not implemented:
+age of the value (under a strict period `@Xms`, twice the period). Those two
+bounds are what the compiler records in the IR, and they are all it records.
+What a binding is _required_ to do at each bound follows from the declaring
+keyword — specified, not implemented:
 
 | Bound                   | Required on a `signal` (state)                 | Required on an `event` (occurrence)        |
 | ----------------------- | ---------------------------------------------- | ------------------------------------------ |

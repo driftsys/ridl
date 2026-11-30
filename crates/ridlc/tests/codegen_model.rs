@@ -938,7 +938,8 @@ fn the_cabin_deployment_section_is_rendered_end_to_end() {
         "maps": [],
         "attributes": [],
         "number": 1,
-        "provisional": true
+        "provisional": true,
+        "requires": []
       },
       {
         "component": "veh.cabin.Panel",
@@ -951,7 +952,21 @@ fn the_cabin_deployment_section_is_rendered_end_to_end() {
         ],
         "attributes": [],
         "number": 2,
-        "provisional": true
+        "provisional": true,
+        "requires": [
+          {
+            "catalog": "veh.cabin",
+            "number": 1,
+            "name": "Cabin",
+            "inline": false
+          },
+          {
+            "catalog": "veh.cabin",
+            "number": 2,
+            "name": "Horn",
+            "inline": false
+          }
+        ]
       },
       {
         "component": "veh.cabin.Telemetry",
@@ -964,7 +979,15 @@ fn the_cabin_deployment_section_is_rendered_end_to_end() {
         ],
         "attributes": [],
         "number": 3,
-        "provisional": true
+        "provisional": true,
+        "requires": [
+          {
+            "catalog": "veh.cabin",
+            "number": 1,
+            "name": "Cabin",
+            "inline": false
+          }
+        ]
       }
     ],
     "channels": [

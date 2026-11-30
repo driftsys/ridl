@@ -47,7 +47,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::task::Waker;
 
-use ridl_rt::contract::{default_ceiling, InterfaceNo, Kind, Ordinal, StreamNo};
+use ridl_rt::contract::{default_ceiling, InterfaceNo, Kind, Ordinal, StreamNo, Timing};
 use ridl_rt::correlate::{Forgotten, Settled, Table, Waiters};
 use ridl_rt::error::{CallError, Contract, Transport};
 use ridl_rt::port::{
@@ -57,6 +57,8 @@ use ridl_rt::port::{
 };
 use ridl_rt::sample::{Cause, Envelope, Freshness, Provenance, Timestamp};
 use ridl_rt::trace::TraceContext;
+
+use crate::clock::ClockSource;
 
 /// One interaction, addressed the way every port method addresses one.
 pub(crate) type Key = (InterfaceNo, Ordinal);
@@ -366,16 +368,28 @@ impl CallEntry {
 /// a reference runtime a test compares output against has no reason to be
 /// nondeterministic.
 pub(crate) struct Store {
+    /// The last time `now` returned: the manual counter, or the floor under
+    /// a source that steps back.
     now: Timestamp,
+    source: ClockSource,
     signals: BTreeMap<Key, SignalEntry>,
     checks: BTreeMap<Key, Check>,
     generations: BTreeMap<InterfaceNo, u64>,
+    /// The wakers `SignalWake` registered, by interface. A commit that touches
+    /// the interface takes them all.
+    publish_wakers: BTreeMap<InterfaceNo, Vec<Waker>>,
     fixed: BTreeMap<Key, Vec<u8>>,
     /// The limit of each member `set_limit` was given, in bytes. A member
     /// with no entry has the default ceiling of its kind.
     limits: BTreeMap<Key, usize>,
+    /// The timing of each member `register`, or a `Node` from its descriptor,
+    /// recorded. A member with no entry reads as `Freshness::Unbounded`.
+    timings: BTreeMap<Key, Timing>,
     sources: BTreeMap<usize, SourceState>,
     next_source_id: usize,
+    /// The stamp of the last occurrence raised on each event, which the next
+    /// occurrence's stamp may not be earlier than.
+    last_event_stamp: BTreeMap<Key, Timestamp>,
     table: Calls,
     /// The calls the table holds, by slot.
     calls: BTreeMap<usize, CallEntry>,
@@ -400,14 +414,18 @@ pub(crate) struct Store {
 }
 
 impl Store {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(source: ClockSource) -> Self {
         Store {
             now: Timestamp(0),
+            source,
+            last_event_stamp: BTreeMap::new(),
             signals: BTreeMap::new(),
             checks: BTreeMap::new(),
             generations: BTreeMap::new(),
+            publish_wakers: BTreeMap::new(),
             fixed: BTreeMap::new(),
             limits: BTreeMap::new(),
+            timings: BTreeMap::new(),
             sources: BTreeMap::new(),
             next_source_id: 0,
             table: Calls::new(None),
@@ -422,6 +440,17 @@ impl Store {
             next_handler_id: 0,
             fail_next_settle: false,
         }
+    }
+
+    // -- the member timings ------------------------------------------------
+
+    pub(crate) fn set_timing(&mut self, key: Key, timing: Timing) {
+        self.timings.insert(key, timing);
+    }
+
+    /// Removes every timing recorded under the interface number `iface`.
+    pub(crate) fn clear_timings(&mut self, iface: InterfaceNo) {
+        self.timings.retain(|&(number, _), _| number != iface);
     }
 
     // -- the member limits -------------------------------------------------
@@ -452,11 +481,20 @@ impl Store {
 
     // -- the clock ---------------------------------------------------------
 
-    pub(crate) fn now(&self) -> Timestamp {
+    /// The source's time, never earlier than the last value returned.
+    pub(crate) fn now(&mut self) -> Timestamp {
+        if let Some(read) = self.source.read() {
+            self.now = self.now.max(read);
+        }
         self.now
     }
 
     pub(crate) fn advance(&mut self, by: ridl_rt::sample::Duration) {
+        assert!(
+            matches!(self.source, ClockSource::Manual),
+            "`advance` moves the manual clock, and this runtime reads {}",
+            self.source.name()
+        );
         assert!(by.0 >= 0, "the clock advances forward: `by` is {}", by.0);
         self.now = Timestamp(self.now.0.saturating_add(by.0));
     }
@@ -477,11 +515,12 @@ impl Store {
     }
 
     pub(crate) fn read(
-        &self,
+        &mut self,
         iface: InterfaceNo,
         ord: Ordinal,
         out: &mut [u8],
     ) -> Result<RawSample, ReadError> {
+        let now = self.now();
         let Some(entry) = self.signals.get(&(iface, ord)) else {
             return Ok(unpublished());
         };
@@ -491,7 +530,11 @@ impl Store {
             });
         }
         out[..entry.bytes.len()].copy_from_slice(&entry.bytes);
-        Ok(sample_of(entry))
+        Ok(sample_of(
+            entry,
+            now,
+            self.timings.get(&(iface, ord)).copied(),
+        ))
     }
 
     /// Applies one writer handle's staged changes: one generation increment
@@ -501,8 +544,9 @@ impl Store {
         &mut self,
         staged: &mut BTreeMap<Key, Staged>,
         seqs: &mut BTreeMap<Key, u64>,
+        wake: &mut Vec<Waker>,
     ) {
-        let stamp = self.now;
+        let stamp = self.now();
         // A `touch` of a channel with no publication re-affirms nothing, so it
         // is dropped here rather than publishing a zero-length value as
         // `Live`. It is dropped before the generation is advanced, so a commit
@@ -512,6 +556,9 @@ impl Store {
         for (iface, _) in staged.keys() {
             if bumped.insert(*iface) {
                 *self.generations.entry(*iface).or_insert(0) += 1;
+                if let Some(wakers) = self.publish_wakers.remove(iface) {
+                    wake.extend(wakers);
+                }
             }
         }
         for (key, op) in std::mem::take(staged) {
@@ -551,6 +598,26 @@ impl Store {
                     changed_at,
                 },
             );
+        }
+    }
+
+    /// Stores a waker for the next commit that touches `iface`, unless one
+    /// that wakes the same task is already stored.
+    pub(crate) fn wake_on_publish(&mut self, iface: InterfaceNo, waker: &Waker) {
+        let stored = self.publish_wakers.entry(iface).or_default();
+        if !stored.iter().any(|w| w.will_wake(waker)) {
+            stored.push(waker.clone());
+        }
+    }
+
+    /// Removes the waker that `wake_on_publish` stored for `iface` and that
+    /// wakes the same task as `waker`.
+    pub(crate) fn cancel_publish_wake(&mut self, iface: InterfaceNo, waker: &Waker) {
+        if let Some(stored) = self.publish_wakers.get_mut(&iface) {
+            stored.retain(|w| !w.will_wake(waker));
+            if stored.is_empty() {
+                self.publish_wakers.remove(&iface);
+            }
         }
     }
 
@@ -599,7 +666,7 @@ impl Store {
     /// Answers every ordinal from the one publication state the lock is held
     /// over, which is what makes the read coherent.
     pub(crate) fn read_coherent(
-        &self,
+        &mut self,
         iface: InterfaceNo,
         ords: &[Ordinal],
         out: &mut [u8],
@@ -608,6 +675,7 @@ impl Store {
         if samples.len() < ords.len() {
             return Err(ReadError::TooFewSamples { needed: ords.len() });
         }
+        let now = self.now();
         let needed: usize = ords
             .iter()
             .map(|ord| {
@@ -626,7 +694,8 @@ impl Store {
                 Some(entry) => {
                     out[written..written + entry.bytes.len()].copy_from_slice(&entry.bytes);
                     written += entry.bytes.len();
-                    samples[index] = sample_of(entry);
+                    samples[index] =
+                        sample_of(entry, now, self.timings.get(&(iface, *ord)).copied());
                 }
             }
         }
@@ -721,6 +790,14 @@ impl Store {
     /// An occurrence longer than the event's limit is refused with that
     /// limit and queued for no source; `seq` is read only when the
     /// occurrence is admitted, so a refusal draws no sequence number.
+    ///
+    /// `stamp` is the raise time. It is refused with `InvalidStamp` when it is
+    /// later than the clock, or earlier than the stamp of the previous
+    /// occurrence on the same event. Both checks run before `admit`, so a
+    /// refused stamp changes nothing. The stamp check comes before the size
+    /// check: a too-late stamp on an oversize event is refused with
+    /// `InvalidStamp`, not `TooLarge`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn raise(
         &mut self,
         iface: InterfaceNo,
@@ -728,15 +805,23 @@ impl Store {
         bytes: &[u8],
         seq: impl FnOnce() -> u64,
         trace: Option<TraceContext>,
+        stamp: Timestamp,
         wake: &mut Vec<Waker>,
     ) -> Result<(), RaiseError> {
+        let now = self.now();
+        if stamp > now
+            || self
+                .last_event_stamp
+                .get(&(iface, ord))
+                .is_some_and(|last| stamp < *last)
+        {
+            return Err(RaiseError::InvalidStamp);
+        }
         self.admit((iface, ord), Kind::Event, bytes.len())
             .map_err(|cap| RaiseError::TooLarge { cap })?;
         let seq = seq();
-        let envelope = Envelope {
-            stamp: self.now,
-            seq,
-        };
+        self.last_event_stamp.insert((iface, ord), stamp);
+        let envelope = Envelope { stamp, seq };
         for state in self.sources.values_mut() {
             if state.subscribed.contains(&(iface, ord)) {
                 state.queue.push_back(QueuedEvent {
@@ -753,7 +838,8 @@ impl Store {
     }
 
     /// Stores a source's `Interest::Event` waker, or wakes it at once when an
-    /// occurrence is already in the source's queue. The interface of the key
+    /// occurrence that is not past its time to live is already in the source's
+    /// queue (expired front occurrences are dropped first). The interface of the key
     /// is not kept: the handle holds one `Event` waker, and any occurrence
     /// queued for it wakes that waker.
     pub(crate) fn wait_event(
@@ -763,10 +849,14 @@ impl Store {
         waker: &Waker,
         wake: &mut Vec<Waker>,
     ) {
+        let now = self.now();
+        let timings = &self.timings;
         let Some(state) = self.sources.get_mut(&id) else {
             wake.push(waker.clone());
             return;
         };
+        // An expired occurrence is not waiting: `next` would drop it.
+        drop_expired(state, timings, now);
         let ready = !state.queue.is_empty();
         register(&mut state.waiters, what, waker, ready, wake);
     }
@@ -776,9 +866,12 @@ impl Store {
         id: usize,
         out: &mut [u8],
     ) -> Result<Option<RawOccurrence>, ReadError> {
+        let now = self.now();
+        let timings = &self.timings;
         let Some(state) = self.sources.get_mut(&id) else {
             return Ok(None);
         };
+        drop_expired(state, timings, now);
         let Some(front) = state.queue.front() else {
             return Ok(None);
         };
@@ -825,7 +918,7 @@ impl Store {
         let sent = self.next_sent;
         self.next_sent += 1;
         let envelope = Envelope {
-            stamp: self.now,
+            stamp: self.now(),
             seq,
         };
         self.calls.insert(
@@ -1420,7 +1513,7 @@ impl Store {
             envelope: entry.envelope,
             trace: entry.trace,
             // No response bound: a bound is a member's timing annotation, and
-            // the loopback has no member table to read one from.
+            // the loopback has no table of members to read one from.
             remaining: None,
             len: entry.args.len(),
         };
@@ -1988,7 +2081,8 @@ fn register(
 
 /// The sample a channel with no publication answers with: the consumer's
 /// binding supplies the init value, so the port reports `Init` and copies
-/// nothing (ridl §4.4).
+/// nothing (ridl §4.4). It has no stamp to measure, so its freshness is
+/// `Unbounded` whatever the member's timing is.
 fn unpublished() -> RawSample {
     RawSample {
         provenance: Provenance::Init,
@@ -2001,14 +2095,33 @@ fn unpublished() -> RawSample {
     }
 }
 
-fn sample_of(entry: &SignalEntry) -> RawSample {
+/// The sample of a published channel. Its freshness is measured against the
+/// member's staleness bound when a timing was recorded (by `register`, or by a
+/// `Node` from its descriptor), and is `Unbounded` otherwise.
+fn sample_of(entry: &SignalEntry, now: Timestamp, timing: Option<Timing>) -> RawSample {
     RawSample {
         provenance: entry.provenance,
-        // Every value is `Unbounded`: freshness is measured against a member's
-        // staleness bound, and the loopback has no member table to read one
-        // from.
-        freshness: Freshness::Unbounded,
+        freshness: Freshness::of(&entry.envelope, now, timing),
         envelope: entry.envelope,
         len: entry.bytes.len(),
+    }
+}
+
+/// Drops every occurrence at the front of a source's queue that is past its
+/// time to live (ridl §5.2): its age is greater than the `max` of its member's
+/// recorded timing. A dropped occurrence is never returned, so the consumer
+/// sees a gap in `seq`. A member with no recorded timing, or a timing with no
+/// `max`, keeps its occurrences whatever their age.
+fn drop_expired(state: &mut SourceState, timings: &BTreeMap<Key, Timing>, now: Timestamp) {
+    while let Some(front) = state.queue.front() {
+        let max = timings
+            .get(&(front.iface, front.ord))
+            .and_then(|timing| timing.max);
+        let age = now.0.saturating_sub(front.envelope.stamp.0);
+        if max.is_some_and(|max| age > max.0) {
+            state.queue.pop_front();
+        } else {
+            break;
+        }
     }
 }

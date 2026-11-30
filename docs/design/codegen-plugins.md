@@ -188,6 +188,12 @@ member, which is additive, and a plugin renders `Rule.text` for a member it does
 not know. What each field holds is in
 [the book's chapter](../book/codegen-plugins.md#the-documentation-fields).
 
+`Service.declared` (field 12) holds the spellings of the service's declared
+name, for the inline form and the named form. The `Interface.identity` of an
+inline shape stays the global name of the service, so a plugin reaches the
+spellings of the declared name through `Interface.inline_of_service`, the index
+of the `Service` in `Model.services`.
+
 **The path rule** every host applies before it writes a file
 (`ridl_ir::codegen::check_path`): `/`-separated components, none empty, none `.`
 or `..`, no leading `/`, no drive letter, no backslash, no NUL. A response with
@@ -474,12 +480,13 @@ In this order:
    service that lists it.
 3. **Instances**, in the placement order of the system IR. Each has the
    component, the instance name, the machine and the `external` flag, the
-   interfaces the instance offers (the regions whose slots it writes), and the
+   interfaces the instance offers (the regions whose slots it writes), the
+   interfaces it requires (one key per interface, in the order of `offers`), the
    catalogs it maps (the catalogs its `requires` lines reach), the backend keys
    of the placement line that placed the instance, as declared, and the
    instance's `number` from `instances.lock` with its `provisional` flag, true
    when the lock holds no entry for the instance yet. An instance that offers,
-   maps or declares nothing is listed with empty lists.
+   requires, maps or declares nothing is listed with empty lists.
 4. **Channels**, in the order (catalog, interface number, member ordinal,
    producer component, producer instance). A channel is one member of an
    interface from one producer instance, with that member's kind, the producer

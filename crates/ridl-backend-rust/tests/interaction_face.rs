@@ -508,6 +508,138 @@ fn round_trip_query_reply_is_delivered() {
     );
 }
 
+/// A `Provider` for `Panel`, the fixture's service declared with an inline
+/// body. It records the levels it was asked to set and replies to `average`
+/// with a test-controlled value.
+struct PanelProvider {
+    set_level_calls: Vec<i64>,
+    next_average: i64,
+}
+
+impl generated::panel::Provider for PanelProvider {
+    fn set_level(&mut self, level: &generated::Level) {
+        self.set_level_calls.push(level.get());
+    }
+
+    fn average(&mut self, _window: &generated::Window) -> generated::Average {
+        generated::Average::new_unchecked(self.next_average)
+    }
+}
+
+#[test]
+fn inline_service_signal_publish_and_read() {
+    let mut port = loopback();
+    {
+        let mut publisher = generated::panel::Publisher::new(&mut port);
+        publisher
+            .level(generated::Level::new_unchecked(21))
+            .expect("set");
+        publisher.commit();
+    }
+
+    let client = generated::panel::Client::new(&mut port);
+    let sample = client.level().expect("read");
+    assert_eq!(sample.value.get(), 21);
+    assert_eq!(sample.provenance, Provenance::Live);
+}
+
+#[test]
+fn inline_service_event_raise_and_receive() {
+    use generated::panel::Subscribe;
+
+    let mut port = loopback();
+    {
+        let mut client = generated::panel::Client::new(&mut port);
+        client.subscribe_tripped().expect("subscribe");
+    }
+    {
+        let mut publisher = generated::panel::Publisher::new(&mut port);
+        publisher
+            .tripped(generated::Warning {
+                code: generated::Level::new_unchecked(9),
+                health: generated::Health::Warn,
+            })
+            .expect("raise");
+    }
+
+    let mut client = generated::panel::Client::new(&mut port);
+    let mut next = client.next_event();
+    let Poll::Ready(event) = poll_once(&mut next) else {
+        panic!("an occurrence is waiting, so the future is ready on its first poll");
+    };
+    match event.expect("next_event") {
+        generated::panel::Event::Tripped(occurrence) => {
+            let warning = occurrence.payload.expect("payload verifies");
+            assert_eq!(warning.code.get(), 9);
+            assert!(matches!(warning.health, generated::Health::Warn));
+        }
+    }
+    drop(next);
+    let mut next = client.next_event();
+    assert!(
+        poll_once(&mut next).is_pending(),
+        "the raised value is received once"
+    );
+}
+
+#[test]
+fn inline_service_command_is_acknowledged() {
+    let mut rt = loopback();
+    let handler = rt.handler();
+    let mut provider = PanelProvider {
+        set_level_calls: Vec::new(),
+        next_average: 0,
+    };
+    let mut serve = generated::panel::serve(handler, &mut provider);
+
+    let mut client = generated::panel::Client::new(&mut rt);
+    let mut call = client.set_level(generated::Level::new_unchecked(42));
+    assert!(
+        poll_once(&mut call).is_pending(),
+        "the call was sent, and nothing has served it"
+    );
+    assert!(poll_once(&mut serve).is_pending());
+    assert_eq!(poll_once(&mut call), Poll::Ready(Ok(())));
+
+    drop(serve);
+    assert_eq!(provider.set_level_calls, vec![42]);
+}
+
+#[test]
+fn inline_service_query_reply_is_delivered() {
+    let mut rt = loopback();
+    let handler = rt.handler();
+    let mut provider = PanelProvider {
+        set_level_calls: Vec::new(),
+        next_average: 7,
+    };
+    let mut serve = generated::panel::serve(handler, &mut provider);
+
+    let mut client = generated::panel::Client::new(&mut rt);
+    let mut call = client.average(generated::Window::new_unchecked(10));
+    assert!(
+        poll_once(&mut call).is_pending(),
+        "the query was sent, and nothing has served it"
+    );
+    assert!(poll_once(&mut serve).is_pending());
+    assert_eq!(
+        poll_once(&mut call),
+        Poll::Ready(Ok(generated::Average::new_unchecked(7)))
+    );
+}
+
+#[test]
+fn inline_service_descriptor_names_the_service() {
+    assert_eq!(
+        <generated::Panel as ridl_rt::contract::Interface>::NAME,
+        "Panel"
+    );
+    assert_eq!(
+        *<generated::Panel as ridl_rt::contract::Interface>::CATALOG,
+        CATALOG
+    );
+}
+
 #[test]
 fn round_trip_failing_require_settles_precondition_failed() {
     use ridl_rt::contract::Interaction;

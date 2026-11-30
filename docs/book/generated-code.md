@@ -29,14 +29,40 @@ package, and a build from one names the crate `ridl_generated`.
 
 A workspace that declares a `system` adds an `instances` module to the crate,
 written to `__ridl_instances.rs`. It holds one `pub const <NAME>: i32` for the
-number of each instance of the system, from `instances.lock`. A component is a
-module, named by its qualified name in snake case, and an instance is a
-constant, named by its instance name in screaming snake case: instance `primary`
-of component `veh.adas.Cruise` is `instances::veh::adas::cruise::PRIMARY`. The
-documentation of a constant names its key in `instances.lock`, and says so when
-the number is provisional, which means that the lock holds no entry for it yet
-and `ridl lock` writes it. A package whose first name segment is `instances`
-makes the build fail, because the module name is taken.
+number of each instance of the system, from `instances.lock`, and the marker
+types described below. A component is a module, named by its qualified name in
+snake case, and an instance is a constant, named by its instance name in
+screaming snake case: instance `primary` of component `veh.adas.Cruise` is
+`instances::veh::adas::cruise::PRIMARY`. The documentation of a constant names
+its key in `instances.lock`, and says so when the number is provisional, which
+means that the lock holds no entry for it yet and `ridl lock` writes it. A
+package whose first name segment is `instances` makes the build fail, because
+the module name is taken.
+
+When `[backend.rust] encodings` names an encoding, the module also holds a
+marker type for each component that provides or requires an interface, provided
+that every one of those interfaces has a generated Rust type (see
+[When a component has no attach table](#when-a-component-has-no-attach-table)).
+The marker type is named by the component's name in Pascal case and placed in
+the component's module: `instances::veh::cabin::panel::Panel` for the component
+`veh.cabin.Panel`. The marker type implements `ridl_rt::attach::Component`, and
+its `CATALOGS` constant is the attach table of the component. It also implements
+`ridl_rt::attach::Requires<I>` for each interface `I` that the component
+requires and `ridl_rt::attach::Provides<I>` for each interface that it provides,
+which is both for an interface with the role `Both`. The table has one entry per
+catalog that the component uses, and each entry holds the catalog reference, the
+bytes of the catalog descriptor, and one `InterfaceUse` for each interface of
+that catalog that the component provides or requires. A component provides the
+interfaces of the services it offers, and requires the interfaces named by its
+`requires` lines; the table holds no other interface. An `InterfaceUse` carries
+the number, the name and the members of the interface, and the `Role` of the
+component: `Provided`, `Required`, or `Both` when the component provides and
+requires the same interface. A runtime client reads the table to learn what to
+attach for the component. The bytes of a catalog descriptor are the bytes that
+`--emit catalog` writes for it, held once for the crate as a constant of the
+module that is hidden from the documentation, and the build lowers the catalogs
+for the table even when `catalog` is not among the emits. A component that
+provides and requires no interface has no marker type.
 
 The cabin program imports the package module as `api`, the face of the interface
 `Cabin` as `cabin`, and the face's `prelude`:
@@ -50,14 +76,18 @@ The cabin program imports the package module as `api`, the face of the interface
 and, under the crate's `std` feature, `Timeout` (`with_timeout` and
 `set_timeout`); and, without a name, the interface's own `Subscribe`
 (`subscribe_<event>`) and `Invalidate` (`invalidate_<signal>`) traits. Each
-interface's prelude holds only the traits its face implements. These methods are
-trait methods rather than inherent methods so that a member of the interface can
-have one of these names. Without the `use` of the prelude, `cabin::Client::new`
-does not compile. The other imports are for the snippets below: `Loopback` is
-the runtime, `CatalogRef` and `Interface` name the catalog the face was
-generated from, and `Provenance` is read from a signal sample. A `Loopback`
-carries FlatBuffers, which is its default encoding; the face takes the encoding
-from the port it is bound to and names none itself.
+interface's prelude holds only the traits its face implements. Every face also
+implements `ridl_rt::face::Face`, whose `Interface` type is the generated
+descriptor type of the interface, and a side marker: `ProviderFace` for a
+`Publisher`, `ConsumerFace` for a `Client` and a `blocking::Client`. These three
+traits carry no method, and the prelude does not re-export them. These methods
+are trait methods rather than inherent methods so that a member of the interface
+can have one of these names. Without the `use` of the prelude,
+`cabin::Client::new` does not compile. The other imports are for the snippets
+below: `Loopback` is the runtime, `CatalogRef` and `Interface` name the catalog
+the face was generated from, and `Provenance` is read from a signal sample. A
+`Loopback` carries FlatBuffers, which is its default encoding; the face takes
+the encoding from the port it is bound to and names none itself.
 
 The package module holds:
 
@@ -106,6 +136,152 @@ The package module holds:
   `api::cabin`), present under the same condition. The face is what the
   application calls.
 
+### Binding the faces of a component
+
+The marker type also binds faces. `ridl_rt::attach::Component` has four provided
+methods, each of which takes a `ridl_rt::attach::PortSource` and returns what
+the source hands out:
+
+- `provide::<F, _>(&source)` returns a face `F` of an interface that the
+  component provides, bound to the producer port of that interface. `F` is a
+  provider face: a `Publisher`.
+- `require::<F, _>(&source)` returns a face `F` of an interface that the
+  component requires, bound to a new consumer port of the catalog of that
+  interface. `F` is a consumer face: a `Client` or a `blocking::Client`.
+- `producer_port::<I, _>(&source)` returns the producer port of the provided
+  interface `I`, for the generated `serve`, which also takes the application's
+  provider.
+- `consumer_port::<I, _>(&source)` returns a consumer port of the required
+  interface `I`, for code that uses the port traits directly.
+
+A method compiles only for an interface that the system declares for the
+component: `provide` and `producer_port` need `Provides<I>`, `require` and
+`consumer_port` need `Requires<I>`. `provide` and `require` also check the side
+of the face. Every generated `Publisher` implements
+`ridl_rt::face::ProviderFace`, and every generated `Client` and
+`blocking::Client` implements `ridl_rt::face::ConsumerFace`; `provide` accepts
+only the first, and `require` only the second, so the other side of a face does
+not compile. The cabin example binds a face through each of the first two.
+`Climate` provides `Cabin` and `Panel` requires it, so a `Climate::require` or a
+`Panel::provide` of the same face does not compile:
+
+```rust,noplayground
+{{#include ../../examples/cabin/consumer/src/main.rs:component-bind}}
+```
+
+A `PortSource` has two methods: `producer::<I>()` returns the port that provides
+the interface `I`, and `consumer(catalog)` returns a port that consumes from
+`catalog`. It holds no session, connection set-up or retry; whether a call
+attaches is the source's own matter, and a call that cannot hand out a port
+returns the source's `Error`. A runtime implements the trait once. The cabin
+program implements it over its `Loopback`, where every call attaches a new
+aggregate to the one store:
+
+```rust,noplayground
+{{#include ../../examples/cabin/consumer/src/main.rs:port-source}}
+```
+
+The bind chooses the face and the port, never the connection: the caller of
+`provide` and `require` chooses the source. `ridl-loopback`'s `Node::source`
+returns such a source for one instance of a node, under its `node` feature.
+
+### Binding a provider face with timing
+
+The binds above put no timing on a face. The crate `ridl-rt-timed` adds the bind
+that does, as the extension trait `ridl_rt_timed::TimedComponent`, which every
+`ridl_rt::attach::Component` implements. The generated crate does not depend on
+`ridl-rt-timed`; the application that binds the face does. The cabin example
+does not use `ridl-rt-timed`, so the next snippet is an illustration, not
+compiled: it shows how a component `Climate` would bind the timed face of the
+interface that it provides:
+
+```rust,ignore
+use ridl_rt_timed::{Timed, TimedComponent};
+
+let (mut publisher, port, timer) =
+    Climate::timed_publisher::<cabin::Publisher<Timed<api::Cabin, _>>, _>(&source)
+        .expect("the source hands out a port, and the timing can be met");
+```
+
+`timed_publisher::<F, S>(&source)` does what `provide` does: it asks the source
+for the producer port of the interface, wraps the port in a `Timed` that
+enforces the timing of the interface, and builds the provider face `F` over the
+wrapper. It returns three values:
+
+- the face, which the application writes through as it writes through a face
+  from `provide`;
+- a clone of the wrapper, for `Timed::take_error`, which returns the first
+  failure of a send that no caller received, and `Timed::report`, which returns
+  what was dropped, refused or failed so far. The clone stages its own values,
+  so a `commit` on it does not publish what the face staged;
+- the `Timer`, which is not started.
+
+A value that the timing holds back is not sent until the timer runs.
+`timer.run()` is a future that an executor runs, and needs the `tokio` feature
+of `ridl-rt-timed`; `timer.run_blocking()` blocks the calling thread and returns
+only after every clone of the wrapper is dropped and the pending sends are done,
+or when the inner port is gone. The face and the returned port are clones, so a
+thread that holds either while it calls `run_blocking` never returns; the timer
+runs on a thread of its own. A timer that is dropped without running makes a
+later write on the face return `Detached`. `timed_publisher_with(&source, opts)`
+takes a `ridl_rt_timed::TimingOptions` in place of the default options. The call
+returns `TimedBindError::Source` when the source hands out no port and
+`TimedBindError::Timing` when the wrapper cannot meet a timing of the interface.
+The crate documentation of `ridl-rt-timed` states the remaining limits of the
+timer.
+
+The port of the source must implement `Attached` and `Encoded`. A generated
+`Publisher` of an interface that has an event also needs the wrapper to be an
+`EventSink`, and the wrapper is one only over a port that implements
+`EventRaiseAt` and `Clock`, so the port of the source must implement those two
+traits as well. A `Publisher` of an interface that has signals and no event
+needs neither.
+
+There is no timed bind for the consumer side. A component that requires an
+interface takes its consumer port from the source and wraps it with
+`ridl_rt_timed::ConsumeExt`, which reports when the staleness bound of a signal
+passes. The next snippet is an illustration, not compiled:
+
+```rust,ignore
+use ridl_rt_timed::ConsumeExt;
+
+let port = Panel::consumer_port::<api::Cabin, _>(&source)
+    .expect("the source hands out a port");
+let consumer = port
+    .consume::<api::Cabin>()
+    .expect("the port accepts the subscriptions of the interface");
+```
+
+`ConsumeExt` is available under the `std` feature of `ridl-rt-timed`, and it
+needs a port that implements `SignalReader`, `SignalWake`, `EventSource`,
+`Wakeable` and `Clock`.
+
+### When a component has no attach table
+
+A component has a marker type and an attach table only when every interface that
+it provides or requires has a generated Rust type, which is a descriptor that
+implements `ridl_rt::contract::Interface`. When one of its interfaces has none,
+the module holds no marker type for the component, and the build raises the lint
+`component-not-attachable` (RSDL-808), which names the component and the
+interface. One kind of interface has no generated Rust type: one that the Rust
+backend skips because its face cannot carry it, whether it is declared with
+`interface` or is the inline body of a `service`. The backend leaves a note
+named `__RIDL_NO_FACE_<Name>` in the generated file of its package, with the
+reason. An inline service that the face can carry has a descriptor named by the
+service's declared name, as a declared interface with the same body has, so a
+component that uses it gets its table.
+
+A build whose `[backend.rust]` table names no `encodings` generates no
+descriptor at all, so it gets no marker type and raises no warning. The lint is
+raised only when the table names at least one encoding, whether or not an
+interface of the crate has a generated type.
+
+To get the table, repair the reason that the note gives, so that the interface
+gets a generated type. For a component that nothing attaches to from Rust, set
+the lint to `allow` in `[lints]`. Set it to `deny` to make it an error, which
+stops the build before it writes any artifact, as for every other lint. The
+[lints page](lints.md) lists the lint.
+
 ## The face
 
 Each interface module holds the parts its own interactions need:
@@ -129,10 +305,19 @@ An upload command or an upload query with a plain reply adds blocking `serve`,
 but no blocking client method. Where the module is emitted, it has a blocking
 `Client` only when the interface also has a signal, an event or a plain call.
 
+A `service` with an inline body gets the same descriptor and face as an
+`interface` with that body, named by the service's name: `service Panel { ... }`
+gives the descriptor `Panel` and the module `panel`, and `Interface::NAME` is
+`"Panel"`. A `service` that lists interfaces (`service Control: Cabin, Horn`)
+adds no item, because each listed interface has its own. The TypeScript backend
+emits no client class for an inline body
+([driftsys/ridl#1486](https://github.com/driftsys/ridl/issues/1486)).
+
 An interface the face cannot carry gets none of these items and no interaction
 descriptor. In their place, the package module holds a `__RIDL_NO_FACE_<NAME>`
-constant whose documentation names the interface and the reason; the
-[CLI reference](cli-reference.md#ridl-build) lists the cases.
+constant whose documentation names the interface (the service, for an inline
+service body) and the reason; the [CLI reference](cli-reference.md#ridl-build)
+lists the cases.
 
 A call always sends one named type. A command or query with exactly one
 parameter of a named type sends that type. Any other parameter list gets an
@@ -142,13 +327,16 @@ documentation. A call with no parameter sends the same kind of struct with no
 field. A query whose reply is a tuple, or that declares no return type, gets a
 reply struct named `<Interface><Call>Reply` in the same way. These structs are
 generated types of the package module, and the face methods take and return them
-like any other payload. The wire backends emit the matching positional `.proto`
-messages and `.fbs` tables under the names assigned by lowering. When an induced
-payload has no finite bound in an encoding the manifest names — no finite
-FlatBuffers bound under `flatbuffers`; no finite proto3 bound, or a member
-proto3 cannot represent, under `proto3` — its interface is skipped with the
-refusal constant described above rather than emitting a descriptor that names a
-missing codec.
+like any other payload. For an inline service body the compiler names them from
+the service's global name in the same way: the call `getBounds` of the service
+`HvacCabin` in package `veh.cluster` gets the argument struct
+`VehClusterHvacCabinGetBoundsParams`. The wire backends emit the matching
+positional `.proto` messages and `.fbs` tables under the names assigned by
+lowering. When an induced payload has no finite bound in an encoding the
+manifest names — no finite FlatBuffers bound under `flatbuffers`; no finite
+proto3 bound, or a member proto3 cannot represent, under `proto3` — its
+interface is skipped with the refusal constant described above rather than
+emitting a descriptor that names a missing codec.
 
 The face opens no socket and holds no runtime. Each `Client`, `Publisher` and
 `serve` runs over a _port_ that the application passes in, and a port comes from
@@ -453,10 +641,11 @@ A command or query call resolves to `Result<_, ClientError>`:
 
 When a call's `max` bound passes, a sent command resolves to
 `Transport::Undelivered` and a sent query to `Transport::Timeout`. The bound is
-measured on the port's clock, so it depends on the runtime. The clock of
-`ridl-loopback` moves only when the program calls `Loopback::advance`, so over
-it a bound passes only after the program advances the clock past it; until then,
-a call that is never served returns only at the blocking client's own timeout.
+measured on the port's clock, so it depends on the runtime. The manual clock
+that `Loopback::new` starts with moves only when the program calls
+`Loopback::advance`, so over it a bound passes only after the program advances
+the clock past it; until then, a call that is never served returns only at the
+blocking client's own timeout.
 
 A signal read returns `Result<Sample<T>, ReadError>`. `serve` resolves to
 `ProviderError::Serve` when the handler refuses the interface's members, which

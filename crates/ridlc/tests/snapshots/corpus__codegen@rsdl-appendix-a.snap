@@ -453,7 +453,14 @@ input_file: crates/ridlc/tests/corpus/rsdl-appendix-a/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Cruise",
+        "snake": "cruise",
+        "camel": "Cruise",
+        "screaming": "CRUISE",
+        "pascal": "Cruise"
+      }
     },
     {
       "name": {
@@ -475,7 +482,14 @@ input_file: crates/ridlc/tests/corpus/rsdl-appendix-a/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Lane",
+        "snake": "lane",
+        "camel": "Lane",
+        "screaming": "LANE",
+        "pascal": "Lane"
+      }
     }
   ],
   "catalog": {
@@ -1550,7 +1564,14 @@ input_file: crates/ridlc/tests/corpus/rsdl-appendix-a/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Access",
+        "snake": "access",
+        "camel": "Access",
+        "screaming": "ACCESS",
+        "pascal": "Access"
+      }
     }
   ],
   "catalog": {

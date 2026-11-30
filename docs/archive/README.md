@@ -1119,3 +1119,33 @@ provenance. Nothing here is normative — the current references live in
   [the distribution technote](../technotes/toolchain-distribution.md). The
   production public key is a placeholder until the owner supplies the release
   key, and the signing secrets must exist before the next editor release.
+- **2026-11-27-component-attach-tables-design.md** and
+  **2026-11-29-component-attach-plan.md** — the design/plan pair for the
+  generated component attach: the attach table of each component, the marker
+  type, the lint RSDL-808, `attach::PortSource`, the `Provides` and `Requires`
+  marker traits, the four binds of `attach::Component`, `face::Face` and
+  `ridl-loopback`'s `Node::source`. Archived verbatim on 2026-11-30, after the
+  implementation tests passed on the development branch. This is not a merge or
+  release claim. The plan's tasks and code listings are not a description of the
+  as-built code. One point differs from the plan: the cabin example does not
+  build a `Node`; its consumer defines a `PortSource` over `Loopback`, because
+  the cabin test compiles the consumer with `rustc` alone and `Node` needs the
+  `node` feature. Not in this change: a bind that adds the timing of
+  `ridl-rt-timed` to a face, and a change to `ridl-rt-conformance`. The durable
+  records are the 2026-11-30 amendment of
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+  [the `ridl-rt` design record](../design/ridl-rt.md),
+  [the interaction face record](../design/interaction-face.md),
+  [the `ridl-loopback` record](../design/ridl-loopback.md) and
+  [the generated code chapter](../book/generated-code.md).
+- **2026-11-30-timed-bind-plan.md** — the plan for the timed bind of a
+  component: the extension trait `ridl_rt_timed::TimedComponent`, with
+  `timed_publisher` and `timed_publisher_with`, and the error `TimedBindError`.
+  Archived verbatim on 2026-11-30, after the implementation tests passed on the
+  development branch. This is not a merge or release claim. The plan's tasks and
+  code listings are not a description of the as-built code. Not in this change:
+  a bind for the consumer side, and a generated crate compiled against the bind.
+  The durable records are
+  [the generated code chapter](../book/generated-code.md), the crate
+  documentation of `ridl-rt-timed` and
+  [the architecture technote](../technotes/walking-skeleton-architecture.md).

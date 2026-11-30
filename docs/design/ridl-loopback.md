@@ -1,7 +1,7 @@
 # `ridl-loopback` — the in-process reference runtime
 
 `ridl-loopback` is the first runtime in this workspace. It implements the
-fourteen port traits of `ridl-rt`'s `port` module over one in-memory store, so a
+sixteen port traits of `ridl-rt`'s `port` module over one in-memory store, so a
 generated interaction face can be built over a runtime rather than over a test
 double.
 [ADR-0020](../decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
@@ -120,20 +120,21 @@ roles several threads may hold at once. `Wakeable`, a port trait outside the
 eleven roles, is implemented on every handle rather than grouped, because each
 handle wakes its own waiters ("Waking", below). The two stream extensions,
 `StreamCaller` and `StreamHandler`, are on the caller and the handler handle,
-beside the role they extend.
+beside the role they extend, and the signal extension `SignalWake` is on the
+reader handle.
 
 Every handle implements `Attached`, which every port trait but `Clock` and
 `Wakeable` carries as a supertrait, and `Encoded`. The table lists what each
 handle adds to them.
 
-| Handle          | Port roles beside `Attached` and `Encoded`                                                | Threading     |
-| --------------- | ----------------------------------------------------------------------------------------- | ------------- |
-| `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `Wakeable` | `Send + Sync` |
-| `WriterHandle`  | `SignalWriter`, `Wakeable`                                                                | `Send`        |
-| `SourceHandle`  | `EventSource`, `Wakeable`                                                                 | `Send`        |
-| `SinkHandle`    | `EventSink`, `Wakeable`                                                                   | `Send`        |
-| `CallerHandle`  | `Clock`, `Caller`, `StreamCaller`, `Wakeable`                                             | `Send`        |
-| `HandlerHandle` | `Handler`, `StreamHandler`, `Wakeable`                                                    | `Send`        |
+| Handle          | Port roles beside `Attached` and `Encoded`                                                              | Threading     |
+| --------------- | ------------------------------------------------------------------------------------------------------- | ------------- |
+| `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `Wakeable` | `Send + Sync` |
+| `WriterHandle`  | `SignalWriter`, `Wakeable`                                                                              | `Send`        |
+| `SourceHandle`  | `EventSource`, `Wakeable`                                                                               | `Send`        |
+| `SinkHandle`    | `Clock`, `EventSink`, `EventRaiseAt`, `Wakeable`                                                        | `Send`        |
+| `CallerHandle`  | `Clock`, `Caller`, `StreamCaller`, `Wakeable`                                                           | `Send`        |
+| `HandlerHandle` | `Handler`, `StreamHandler`, `Wakeable`                                                                  | `Send`        |
 
 The caller handle carries `Clock` as well as the reader handle, because a
 generated async `Client` over an interface with a call is bound on `Caller`,
@@ -141,7 +142,9 @@ generated async `Client` over an interface with a call is bound on `Caller`,
 ([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 6),
 and a role handle that cannot build one is not a handle for that role. The Rust
 backend emits that client; the roles were here first, so that it could be built
-over this handle. Both handles read the one clock in the store.
+over this handle. The sink handle carries `Clock` too, because the timed
+producer of `ridl-rt-timed` reads the time of a raise from the port it wraps, so
+that `sink()` can be wrapped. The three handles read the one clock in the store.
 
 The split follows the receiver, as ADR-0021 decision 12 derives it: every method
 on the reader handle takes `&self`, so several threads may read one store at
@@ -156,7 +159,7 @@ the assertion ADR-0021 decision 12 asks a runtime crate to carry.
 asserting them.
 
 **`Loopback` is the aggregate.** It holds one of each handle, implements all
-fourteen port traits by delegating to the one that has each, and is what
+sixteen port traits by delegating to the one that has each, and is what
 `Loopback::new(catalog)` returns. It exists because a generated `Client` is
 commonly bound over `SignalReader + EventSource + Caller` at once and no single
 role handle satisfies a multi-trait bound (ADR-0021 decision 12, second
@@ -299,20 +302,22 @@ changes the cause to `Declared`.
 
 **Every handle implements `Wakeable`, and a handle stores a waker only under a
 kind of key one of its roles observes**. A caller handle observes `Outcome`,
-`Slot` and `Stream`, a source handle `Event`, and a handler handle `Claim` and
-`ClaimStream`. For `Slot`, `Event` and `Claim` the store keeps one waker per
-kind of key per handle, as ADR-0021 decision 13 states the contract: one `Slot`
-waker on a caller, one `Event` waker on a source and one `Claim` waker on a
-handler, whatever interface each was registered under, and a change to any key
-of the kind wakes the stored waker, so a task that registers `Event(a)` and then
-`Event(b)` on one source is woken by an occurrence of either. Each handle's
-three are a `ridl_rt::correlate::Waiters`. An `Outcome` waker is per call: it is
-kept with its call in the slot of the call table, `ridl_rt::correlate::Table`,
-because the outcome is the call's, and no change but that call's settlement, its
-`forget`, or the drop of the caller handle that sent it wakes it (a displacement
-by another task does, as for every kind). A `Stream` waker is per stream of a
-call, and is kept with the call in the same slot, through
-`Table::wake_on_stream`, one for each of up to
+`Slot` and `Stream`, a source handle `Event`, a handler handle `Claim` and
+`ClaimStream`, and a reader handle `Publish`, a set of wakers per interface that
+each wake once (`SignalWake`; the section "The three signal extensions are
+implemented" describes it). For `Slot`, `Event` and `Claim` the store keeps one
+waker per kind of key per handle, as ADR-0021 decision 13 states the contract:
+one `Slot` waker on a caller, one `Event` waker on a source and one `Claim`
+waker on a handler, whatever interface each was registered under, and a change
+to any key of the kind wakes the stored waker, so a task that registers
+`Event(a)` and then `Event(b)` on one source is woken by an occurrence of
+either. Each handle's three are a `ridl_rt::correlate::Waiters`. An `Outcome`
+waker is per call: it is kept with its call in the slot of the call table,
+`ridl_rt::correlate::Table`, because the outcome is the call's, and no change
+but that call's settlement, its `forget`, or the drop of the caller handle that
+sent it wakes it (a displacement by another task does, as for every kind). A
+`Stream` waker is per stream of a call, and is kept with the call in the same
+slot, through `Table::wake_on_stream`, one for each of up to
 `ridl_rt::correlate::STREAM_WAKERS` streams. A `ClaimStream` waker is per stream
 of a claim, and is kept with the stream itself on the call's entry in the store,
 because `Waiters` and `Table` hold no provider-side key. The aggregate sends
@@ -382,10 +387,10 @@ answer:
 
 - **A registration whose key already holds is woken at once**, rather than
   stored: an outcome already recorded, an occurrence already queued for the
-  source, a call the handler serves already waiting. The same holds for an
-  `Outcome` of a correlation that names no call in flight — unknown or forgotten
-  — for which no outcome will ever be recorded, and for a `Slot` registration
-  while a slot of the call table is free.
+  source that is not past its time to live, a call the handler serves already
+  waiting. The same holds for an `Outcome` of a correlation that names no call
+  in flight — unknown or forgotten — for which no outcome will ever be recorded,
+  and for a `Slot` registration while a slot of the call table is free.
 - **A reclaim wakes every caller's `Slot` waiter**, not one of them: the first
   to send again takes the slot, and the others find the table full, answer
   `SendError::Busy` again, and register again. A queue of waiters, woken one at
@@ -435,17 +440,17 @@ error, which wakes its `Outcome` and `Stream` waiters
 `Drop` removes the handler's state from the store, its stored `Claim` waker with
 it, so no later send reaches a waker of a handler that is gone.
 
-**The limit, stated.** This runtime measures no bound: its clock moves only
-under `Loopback::advance`, and nothing here settles a call as `Undelivered` or
-`Timeout` when its `max` passes, so nothing wakes a task when a call's deadline
-passes. A call over this runtime is polled again when a key wakes it — its
-settlement, its `forget`, or a reclaimed slot while it waits for one — or when
-the executor polls it for its own reasons: a blocking client's park timeout, or
-a frame loop's cadence. Under a general executor with no timeout, a call whose
-provider never settles it waits for as long as that is true. That is this
-runtime's limit, not a defect of the face, whose future has no timer of its own
-(ADR-0023 decision 6, "The bound"); whether this runtime ever measures a bound
-is not decided.
+**The limit, stated.** This runtime measures no bound: with the manual clock,
+its clock moves only under `Loopback::advance`, and nothing here settles a call
+as `Undelivered` or `Timeout` when its `max` passes, so nothing wakes a task
+when a call's deadline passes. A call over this runtime is polled again when a
+key wakes it — its settlement, its `forget`, or a reclaimed slot while it waits
+for one — or when the executor polls it for its own reasons: a blocking client's
+park timeout, or a frame loop's cadence. Under a general executor with no
+timeout, a call whose provider never settles it waits for as long as that is
+true. That is this runtime's limit, not a defect of the face, whose future has
+no timer of its own (ADR-0023 decision 6, "The bound"); whether this runtime
+ever measures a bound is not decided.
 
 The contract cases are in the `ridl-rt-conformance` suite this runtime runs, in
 its `wakeable` module and in the two slot cases of its `calls` module;
@@ -517,29 +522,30 @@ fails whichever handler settles next.
 the chunks pushed and not yet pulled, whether its producer ended it, and the
 outcome it stopped with and the side that stopped it; a stream has state from
 the first operation that names it, and a pull of a stream nothing named yet
-answers `Pull::Pending`. The loopback has no member table, so it accepts every
-stream number on every call, and a stream number is unknown only when its call
-is. A claim only offered through `ReadError::ShortClaim` has no streams: the
-handler takes it before a stream operation on it, which otherwise answers
-`Contract::UnknownInteraction`, so an offer that moves to another handler or
-stays among the waiting calls carries no stream one holder has partly read. A
-stream parameter that an operation named and that the provider never reads, such
-as a stream number the member does not declare, holds the call's slot after a
-forget until the handler drops. The loopback also accepts `REPLY_STREAM` on a
-command's claim, and `end_claim(REPLY_STREAM)` there acknowledges the command.
-Each stream has one producer: the provider pushes the reply stream
-(`REPLY_STREAM`) and the caller pushes each stream parameter, and a push, an end
-or a pull from the other side answers `Contract::UnknownInteraction`; an abort
-is accepted from either side. A receiver's abort drops the chunks it has not
-read, so its later pulls answer `Failed` with its own outcome, or `End` or the
-earlier outcome when the stream had already finished, in which case the abort
-answers `Ended`. A stream holds `Loopback::STREAM_WINDOW` — four — non-empty
-chunks; a push of a non-empty chunk into a full stream answers 0 and takes
-nothing, and an empty chunk is always taken. Because an empty chunk is always
-taken, as the contract requires, the window does not bound a producer that
-pushes empty chunks and never ends the stream: each one is stored until it is
-pulled. A chunk longer than the member's limit is refused with
-`PushError::TooLarge`, under the limit a settlement's reply has.
+answers `Pull::Pending`. The loopback holds no table of the members' streams, so
+it accepts every stream number on every call, and a stream number is unknown
+only when its call is. A claim only offered through `ReadError::ShortClaim` has
+no streams: the handler takes it before a stream operation on it, which
+otherwise answers `Contract::UnknownInteraction`, so an offer that moves to
+another handler or stays among the waiting calls carries no stream one holder
+has partly read. A stream parameter that an operation named and that the
+provider never reads, such as a stream number the member does not declare, holds
+the call's slot after a forget until the handler drops. The loopback also
+accepts `REPLY_STREAM` on a command's claim, and `end_claim(REPLY_STREAM)` there
+acknowledges the command. Each stream has one producer: the provider pushes the
+reply stream (`REPLY_STREAM`) and the caller pushes each stream parameter, and a
+push, an end or a pull from the other side answers
+`Contract::UnknownInteraction`; an abort is accepted from either side. A
+receiver's abort drops the chunks it has not read, so its later pulls answer
+`Failed` with its own outcome, or `End` or the earlier outcome when the stream
+had already finished, in which case the abort answers `Ended`. A stream holds
+`Loopback::STREAM_WINDOW` — four — non-empty chunks; a push of a non-empty chunk
+into a full stream answers 0 and takes nothing, and an empty chunk is always
+taken. Because an empty chunk is always taken, as the contract requires, the
+window does not bound a producer that pushes empty chunks and never ends the
+stream: each one is stored until it is pulled. A chunk longer than the member's
+limit is refused with `PushError::TooLarge`, under the limit a settlement's
+reply has.
 
 The caller addresses a call's streams by its correlation while the table holds
 it and the caller has not forgotten it. The provider addresses them by the claim
@@ -579,10 +585,10 @@ a caller still pushing to an acknowledged command learns the provider is gone.
 After the caller refused the reply stream, `end_claim` settles the claim with
 that refusal rather than `Ok`. This holds a slot no longer than the provider's
 reading, and uses no storage beyond the slot, at the cost of a caller finding
-the table full sooner. With no member table, the store counts only the stream
-parameters an operation has already named: after the forget of a settled call
-none of whose stream parameters was named, the forget completes at once, the
-claim is no longer known, and a stream operation on it answers
+the table full sooner. With no table of members, the store counts only the
+stream parameters an operation has already named: after the forget of a settled
+call none of whose stream parameters was named, the forget completes at once,
+the claim is no longer known, and a stream operation on it answers
 `Contract::UnknownInteraction`. After every settlement and every forget that the
 table does not answer `Unknown`, the store takes the slot's `Stream` wakers with
 `Table::take_streams`, and a reclaim also takes the provider's wakers, before
@@ -690,14 +696,14 @@ call out of the waiting queue before it drops the entry for that reason.
 and `a_dropped_callers_claimed_call_is_withdrawn_when_its_handler_is_dropped`
 pin the rule.
 
-## The two signal extensions are implemented
+## The three signal extensions are implemented
 
-**`ScannableSignals` and `CoherentSignals` are both implemented on the reader
-handle.** `ridl_rt::port` permits a runtime to omit either, and the test double
-this crate replaces omitted both. Implementing them is what makes this a
-reference runtime rather than a second double: they are the two mechanisms a
-consumer of a store-shaped runtime actually uses, and under one store and one
-lock each is a few lines.
+**`ScannableSignals`, `CoherentSignals` and `SignalWake` are all implemented on
+the reader handle.** `ridl_rt::port` permits a runtime to omit any of them, and
+the test double this crate replaces omitted the first two. Implementing them is
+what makes this a reference runtime rather than a second double: they are the
+mechanisms a consumer of a store-shaped runtime actually uses, and under one
+store and one lock each is a few lines.
 
 - **`generation(iface)`** is a counter per interface that each commit to that
   interface increments once, however many signals the commit carries.
@@ -718,16 +724,23 @@ lock each is a few lines.
   `ReadError::Short` with the size of the whole set, not of the first value, and
   `ReadError::TooFewSamples` when `samples` is shorter than `ords`.
 
-Neither turned out to be large, so neither is deferred.
+- **`wake_on_publish`** stores a waker per interface. The next commit that sets,
+  invalidates, or touches a signal that has a publication on that interface
+  takes every stored waker out of the store and wakes it after the lock is
+  released, so each waker is woken once. A waker for which `Waker::will_wake` is
+  true of a stored one is not stored again, and `cancel_publish_wake` removes a
+  waker that was stored and not yet woken.
 
-## The clock is hand-driven
+None turned out to be large, so none is deferred.
 
-**`Clock::now` reads a counter that only `Loopback::advance(Duration)` moves.**
-It never reads wall-clock time, so a round trip over this runtime produces the
-same timestamps on every run and on every machine, and a test can place a
-publication at an exact time. Two runtimes constructed at different real times
-start at the same logical time, which
-`two_runtimes_start_at_the_same_logical_time` in
+## The clock has a source
+
+**`Clock::now` reads the runtime's clock source, which `Loopback::new` sets to a
+counter that only `Loopback::advance(Duration)` moves.** That manual clock never
+reads wall-clock time, so a round trip over this runtime produces the same
+timestamps on every run and on every machine, and a test can place a publication
+at an exact time. Two runtimes constructed at different real times start at the
+same logical time, which `two_runtimes_start_at_the_same_logical_time` in
 `crates/ridl-loopback/tests/ports.rs` pins.
 
 `advance` panics on a negative duration and saturates rather than overflowing: a
@@ -736,10 +749,28 @@ the panic a debug build gives on overflow would be a panic inside a port call. A
 panic is the failure mode because `advance` is the aggregate's own method and
 not a port method, so no port contract has a way to report it.
 
-A wall-clock variant is rejected for this story rather than forever: it would
-make every envelope timestamp in every test a value the test cannot state, and
-nothing needs real time until something measures a real bound. A runtime that
-does needs a second clock source, which is a later option and not this story.
+`Loopback::with_clock(catalog, ClockSource)` and
+`Node::from_descriptor_with_clock` choose another source:
+
+- `ClockSource::Manual` is the default above.
+- `ClockSource::System` reads the system clock, which reports UTC, and adds
+  `TAI_MINUS_UTC` (37 seconds, the offset of TAI from UTC in force since
+  2017-01-01) to read TAI. The constant must be updated if a leap second is
+  added. Time passes by itself, so a freshness bound or a lifetime expires in
+  real time.
+- `ClockSource::Supplied` holds any `ridl_rt::port::Clock`, for example one read
+  from a gPTP hardware clock.
+
+The store keeps the last time it returned and returns the larger of that and the
+source's reading, so a source that steps back, as a corrected system clock can,
+does not stamp an envelope before one already stamped. On a source other than
+the manual clock, `advance` panics with a message that names the source. A test
+that needs a time it can state uses the manual clock; a program that needs time
+to pass uses another source. The stamp of `raise` and the time of a read are
+both this clock's `now`.
+
+The loopback implements `EventRaiseAt`, and refuses a stamp by the rule that
+[the `ridl-rt` design record](ridl-rt.md#the-ports) states.
 
 ## Sequence numbers are per sender handle
 
@@ -849,9 +880,11 @@ comparison on receive would never refuse anything.
 
 ## What it cannot report
 
-The loopback holds no catalog descriptor. driftsys/ridl#381 writes the
-descriptor file; giving the loopback one is not yet assigned to a story. So
-there is no member table, and therefore:
+A `Loopback` holds no catalog descriptor. driftsys/ridl#381 writes the
+descriptor file; giving a `Loopback` one is not yet assigned to a story. A
+`Node` store reads the timings of its embedded catalog, and nothing else of it.
+So there is no table of members, only the timings `register` records (or, on a
+`Node`, the timings of its embedded catalogs), and therefore:
 
 - **no unknown ordinal.** Nothing here can tell an ordinal that names no member
   from one that names a member with no value yet, so no port error's `Contract`
@@ -867,11 +900,28 @@ there is no member table, and therefore:
   `ServeError::NotOwner` are never returned by raw loopback handles. A `Node`
   attachment for the debug listener refuses publishing, raising and serving with
   those errors. Other attachments have no per-member write ownership check.
-- **no freshness and no remaining time.** Every sample reads
-  `Freshness::Unbounded` and every claim reads `remaining: None`, because both
-  are measured against a member's timing annotation.
-- **no time to live.** `EventSource::next` discards nothing: the age at which an
-  occurrence is discarded is a member's, too.
+- **no remaining time, and freshness only for a registered interface or a `Node`
+  catalog.** `Loopback::register::<I>()` records the timing of every member of
+  `I` that has one, replacing every entry recorded under the interface number of
+  `I`. A signal of such a member reads `Fresh` or `Stale` against its staleness
+  bound (`max`, or twice the period under a strict period). Every other sample
+  reads `Freshness::Unbounded`: a member of an interface that was not
+  registered, a member whose timing declares no `max`, a member whose `min_us`
+  or `max_us` in a descriptor is written with a minus sign, is not a number, is
+  not finite, or does not fit the clock type (only the rounding of a fractional
+  value, to the nearest microsecond with halves away from zero, matches
+  `ridl
+  build`; non-numeric, negative and oversize text leave the member
+  untimed here), and a signal nothing has published yet. Every claim reads
+  `remaining: None`, because it is measured against a member's timing
+  annotation. `Node::from_descriptor` records the timings of each catalog that
+  an instance on the selected machine offers or maps, so a `Node` store needs no
+  registration.
+- **no time to live without a recorded timing.** `EventSource::next` drops an
+  occurrence whose age is greater than the `max` of its member, and keeps one
+  whose age equals `max`. A member with no recorded timing, or a timing with no
+  `max`, keeps every occurrence. A dropped occurrence is not returned and leaves
+  a gap in `seq`; the `Short` check applies to the occurrence that is returned.
 
 Three more, for reasons other than the descriptor: nothing detaches, because
 every handle holds the store alive, so `Detached` never appears; nothing but the
@@ -981,6 +1031,16 @@ to a node"; this section states how the crate carries them.
   `WriteError::NotOwner`, `raise` returns `RaiseError::NotOwner`, `serve`
   returns `ServeError::NotOwner`, `next_claim` returns no claim, and `commit`
   does nothing.
+- **A node hands out ports through a source.** `Node::source(who)` returns a
+  `NodeSource`, the `ridl_rt::attach::PortSource` of the instance `who`.
+  `producer::<I>()` attaches `who` to the catalog of `I`, and
+  `consumer(catalog)` attaches `who` to `catalog`. Each call attaches again and
+  returns its own `Attachment`; a refusal of `attach` is the error of the call.
+  Two limits separate it from a stricter runtime. The grant is per catalog, so a
+  producer port and a consumer port of one instance both reach every interface
+  of the catalog, whichever interface the bind named. And the node does not
+  refuse a second producer port for one interface: two calls of `producer` for
+  the same interface both succeed.
 - **The descriptor dependency is optional.** Without `node`, the crate does not
   link `ridl-descriptor`. The packaged crate leaves out `tests/node.rs`, which
   reads the conformance fixture from outside the package; it runs in the
@@ -989,14 +1049,15 @@ to a node"; this section states how the crate carries them.
 ## It runs the port contract suite
 
 `crates/ridl-loopback/tests/conformance.rs` runs every test of
-`ridl-rt-conformance` over this runtime with the six base extension flags:
-`scannable`, `coherent`, `wakeable`, `trace`, `streams` and `claim_forget`. The
-two additional flags, `identity` and `identity_debug`, run with `node` and
-`debug`, respectively. The factory it writes for the suite is the aggregate, the
-`SourceHandle`, `CallerHandle` and `HandlerHandle` that `Loopback::source`,
-`Loopback::caller` and `Loopback::handler` hand out, `Loopback::SLOTS` as the
-size of the call table the suite fills, and `Loopback::advance` and
-`Loopback::fail_next_settle` as the suite's clock hook and fault hook.
+`ridl-rt-conformance` over this runtime with the eight base extension flags:
+`scannable`, `coherent`, `signal_wake`, `raise_at`, `wakeable`, `trace`,
+`streams` and `claim_forget`. The two additional flags, `identity` and
+`identity_debug`, run with `node` and `debug`, respectively. The factory it
+writes for the suite is the aggregate, the `SourceHandle`, `CallerHandle` and
+`HandlerHandle` that `Loopback::source`, `Loopback::caller` and
+`Loopback::handler` hand out, `Loopback::SLOTS` as the size of the call table
+the suite fills, and `Loopback::advance` and `Loopback::fail_next_settle` as the
+suite's clock hook and fault hook.
 
 The suite states only what the port contract states. Its handlers call `serve`
 before they take a claim, so the deviation from `Handler::serve` recorded under

@@ -71,7 +71,7 @@ fn encoding_bounds(port: &Ident, iface: &Ident, payloads: &[&str]) -> TokenStrea
 #[allow(clippy::too_many_arguments)]
 pub(super) fn blocking(
     iface: &Ident,
-    iface_name: &str,
+    subject: &str,
     payloads: &[&str],
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
@@ -91,7 +91,7 @@ pub(super) fn blocking(
     if has_client {
         items.push(client(
             iface,
-            iface_name,
+            subject,
             &encoding_bounds(&ident("P"), iface, payloads),
             signals,
             events,
@@ -103,7 +103,7 @@ pub(super) fn blocking(
     if has_calls {
         items.push(serve(
             iface,
-            iface_name,
+            subject,
             &encoding_bounds(&ident("H"), iface, payloads),
             !streams.is_empty()
                 || commands
@@ -115,7 +115,7 @@ pub(super) fn blocking(
     }
 
     let doc = format!(
-        "The blocking face of interface `{iface_name}`, under the crate's `std` \
+        "The blocking face of {subject}, under the crate's `std` \
          feature: `Client`, and `serve` when the interface declares a command \
          or a query, as `ridl_rt::task::block_on` over the async face's \
          futures, each bounded by a timeout. What a call does is the future's; \
@@ -125,7 +125,7 @@ pub(super) fn blocking(
         doc
     } else {
         format!(
-            "The blocking provider face of interface `{iface_name}`, under the crate's std feature. The serve function runs the async provider until its timeout or a port failure."
+            "The blocking provider face of {subject}, under the crate's std feature. The serve function runs the async provider until its timeout or a port failure."
         )
     };
     Some(quote! {
@@ -158,7 +158,7 @@ fn deadline_after() -> TokenStream {
 #[allow(clippy::too_many_arguments)]
 fn client(
     iface: &Ident,
-    iface_name: &str,
+    subject: &str,
     encoding: &TokenStream,
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
@@ -248,8 +248,8 @@ fn client(
             }
         });
         let doc = format!(
-            "Waits for the next occurrence of any subscribed event of interface \
-             `{iface_name}` and returns it, routed to its variant by ordinal, \
+            "Waits for the next occurrence of any subscribed event of \
+             {subject} and returns it, routed to its variant by ordinal, \
              or `Ok(None)` when this client's timeout passes first. With no \
              timeout it returns only with an occurrence or a read failure. It \
              is `block_on` over the async client's \
@@ -311,7 +311,7 @@ fn client(
          is the parent module's `Subscribe`'s"
     };
     let doc = format!(
-        "The blocking consumer face of interface `{iface_name}`: the async \
+        "The blocking consumer face of {subject}: the async \
          `Client` with a timeout, over the same ports. Every call is \
          `ridl_rt::task::block_on` over the async call's future, so a call \
          parks the calling thread until its outcome or this client's timeout. \
@@ -349,6 +349,19 @@ fn client(
                     timeout: None,
                 }
             }
+        }
+
+        impl<P: #(#bounds)+*> ::ridl_rt::face::Face for Client<P>
+        where
+            #encoding
+        {
+            type Interface = super::super::#iface;
+        }
+
+        impl<P: #(#bounds)+*> ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            #encoding
+        {
         }
 
         impl<P: #(#bounds)+*> ::ridl_rt::face::Timeout for Client<P>
@@ -437,10 +450,10 @@ fn call_method(call: &Call, kind: &str, output: TokenStream, expired: &str) -> T
 /// to `Ok`, so `Ok(())` here means the timeout passed (note F-11). The handler
 /// repeats `serve`'s bound on `StreamHandler` when the interface declares a
 /// stream member, which `serve` drives.
-fn serve(iface: &Ident, iface_name: &str, encoding: &TokenStream, streams: bool) -> TokenStream {
+fn serve(iface: &Ident, subject: &str, encoding: &TokenStream, streams: bool) -> TokenStream {
     let stream_bound = streams.then(|| quote! { + ::ridl_rt::port::StreamHandler });
     let doc = format!(
-        "Serves interface `{iface_name}`'s commands and queries with `p`, over \
+        "Serves {subject}'s commands and queries with `p`, over \
          the handler port `h`, on the calling thread, until the handler port \
          fails or `timeout` passes: it is `block_on` over `serve`. A failure \
          is returned as `serve`'s future resolves to it; the timeout is \

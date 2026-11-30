@@ -386,7 +386,8 @@ impl Member {
     /// This function takes no position on what a caller does with `None`.
     ///
     /// The function reads `max` whatever the member's `kind`. On a `signal`
-    /// `max` is the staleness bound and on an `event` the time to live
+    /// `max` is the staleness bound (twice the period under a strict period,
+    /// see [`Timing::staleness_bound`]) and on an `event` the time to live
     /// (ridl §9), neither of which is a call deadline, so call it on a
     /// `command` or a `query`.
     pub fn call_deadline(&self) -> Option<Duration> {
@@ -404,8 +405,9 @@ impl Member {
     }
 
     /// The staleness bound of the member's `timing`
-    /// ([`Timing::staleness_bound`]). `None` when the member has no timing
-    /// (see [`Member::timing`]) or when its timing declares no `max`.
+    /// ([`Timing::staleness_bound`]): `max`, or twice the period under a
+    /// strict period. `None` when the member has no timing (see
+    /// [`Member::timing`]) or when its timing declares no `max`.
     pub const fn staleness_bound(&self) -> Option<Duration> {
         match self.timing {
             Some(timing) => timing.staleness_bound(),
@@ -428,7 +430,8 @@ pub enum TimingMode {
 /// A member's timing (ridl §9).
 ///
 /// `max` is the staleness bound of a signal, the time to live of an event, and
-/// the response bound of a call.
+/// the response bound of a call. Under a strict period the staleness bound is
+/// twice `max` ([`Timing::staleness_bound`]).
 ///
 /// Under `StrictPeriodic`, `min` and `max` both hold the period.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -453,16 +456,24 @@ impl Timing {
         self.min
     }
 
-    /// The staleness bound: `max`, the longest a signal's value stays fresh
-    /// without a new publication (ridl §9). `None` when the range declares no
-    /// upper bound, as in `@[200ms..]`. Under `StrictPeriodic` it is the
-    /// period.
+    /// The staleness bound: the longest a signal's value stays fresh without
+    /// a new publication (ridl §9). `None` when `max` is absent, as in
+    /// `@[200ms..]`.
+    ///
+    /// Under `Range` it is `max`. Under `StrictPeriodic` it is twice the
+    /// period, so that a consumer tolerates one lost sample before it reports
+    /// the value stale; the doubling saturates at the end of the `i64` range.
     ///
     /// The function reads `max` whatever the member's kind; on an `event`
     /// `max` is the time to live, and on a `command` or a `query` it is the
     /// response bound, which [`Member::call_deadline`] reads.
     pub const fn staleness_bound(&self) -> Option<Duration> {
-        self.max
+        match (self.mode, self.max) {
+            (TimingMode::StrictPeriodic, Some(period)) => {
+                Some(Duration(period.0.saturating_mul(2)))
+            }
+            (_, max) => max,
+        }
     }
 }
 
@@ -541,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rate_floor_is_min_and_the_staleness_bound_is_max() {
+    fn the_rate_floor_is_min_and_a_range_staleness_bound_is_max() {
         let both = timing(Some(100_000), Some(1_000_000));
         assert_eq!(both.rate_floor(), Some(Duration(100_000)));
         assert_eq!(both.staleness_bound(), Some(Duration(1_000_000)));
@@ -551,6 +562,21 @@ mod tests {
         let bound_only = timing(None, Some(2_000_000));
         assert_eq!(bound_only.rate_floor(), None);
         assert_eq!(bound_only.staleness_bound(), Some(Duration(2_000_000)));
+    }
+
+    #[test]
+    fn a_strict_period_doubles_the_staleness_bound() {
+        let strict = Timing {
+            mode: TimingMode::StrictPeriodic,
+            min: Some(Duration(10_000)),
+            max: Some(Duration(10_000)),
+        };
+        assert_eq!(strict.rate_floor(), Some(Duration(10_000)));
+        assert_eq!(strict.staleness_bound(), Some(Duration(20_000)));
+        assert_eq!(
+            timing(None, Some(500_000)).staleness_bound(),
+            Some(Duration(500_000))
+        );
     }
 
     #[test]
@@ -592,7 +618,7 @@ mod tests {
             None => None,
         };
         assert_eq!(FLOOR, Some(Duration(10_000)));
-        assert_eq!(BOUND, Some(Duration(10_000)));
+        assert_eq!(BOUND, Some(Duration(20_000)));
         assert_eq!(PERIOD, Some(core::time::Duration::from_millis(10)));
     }
 

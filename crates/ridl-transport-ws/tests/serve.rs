@@ -286,6 +286,68 @@ fn serve_answers_attach_and_streams_a_signal_change() {
 }
 
 #[test]
+fn touch_reaches_client() {
+    let (server, client) = pair();
+    let rt = Loopback::new(CATALOG);
+    let mut provider = rt.attach();
+    let handle = spawn(server, Scanning(rt), config());
+
+    let mut ws = connect(client, SUBPROTOCOL).unwrap();
+    attach(&mut ws);
+    send(&mut ws, Frame::Subscribe(SIGNAL));
+    assert_eq!(
+        decode(&recv(&mut ws)).unwrap(),
+        Frame::Answer {
+            target: SIGNAL,
+            outcome: AnswerOutcome::Accepted,
+        }
+    );
+    assert_eq!(
+        decode(&recv(&mut ws)).unwrap(),
+        publish(0, 0, PublishState::Init)
+    );
+
+    provider.set(IFACE, Ordinal(1), &[1, 2, 3]).unwrap();
+    provider.commit();
+    let first = recv(&mut ws);
+    let Frame::Publish {
+        envelope: first_envelope,
+        state: PublishState::Live(first_bytes),
+        ..
+    } = decode(&first).unwrap()
+    else {
+        panic!("expected a live publish");
+    };
+    assert_eq!(first_bytes, [1, 2, 3]);
+
+    // The loopback clock is a counter that only `advance` moves, so the test
+    // moves it between the two commits.
+    provider.advance(ridl_rt::sample::Duration(50_000));
+    provider.touch(IFACE, Ordinal(1)).unwrap();
+    provider.commit();
+    let second = recv(&mut ws);
+    let Frame::Publish {
+        envelope: second_envelope,
+        state: PublishState::Live(second_bytes),
+        ..
+    } = decode(&second).unwrap()
+    else {
+        panic!("expected a live publish");
+    };
+    assert_eq!(second_bytes, first_bytes);
+    assert!(
+        second_envelope.stamp > first_envelope.stamp,
+        "touch stamp {:?} is not later than {:?}",
+        second_envelope.stamp,
+        first_envelope.stamp
+    );
+
+    ws.close(None).unwrap();
+    assert_eq!(recv_close(&mut ws), Some(CloseCode::Normal));
+    handle.join();
+}
+
+#[test]
 fn a_rejected_handshake_returns_rejected() {
     let (server, client) = pair();
     let handle = spawn(server, Scanning(Loopback::new(CATALOG)), config());

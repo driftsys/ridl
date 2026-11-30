@@ -5,9 +5,10 @@ use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use ridl_descriptor::deployment;
-use ridl_rt::contract::{CatalogHash, CatalogRef, InstanceNo};
+use ridl_rt::attach::PortSource;
+use ridl_rt::contract::{CatalogHash, CatalogRef, InstanceNo, Interface};
 
-use crate::Loopback;
+use crate::{ClockSource, Loopback};
 mod attachment;
 pub use attachment::Attachment;
 
@@ -81,6 +82,66 @@ impl fmt::Display for AttachError {
 }
 impl std::error::Error for AttachError {}
 
+/// Records the timing of every member of the catalog in `bytes` that has one,
+/// so that a read of a signal on `store` reports `Fresh` or `Stale` as
+/// [`Loopback::register`] does for a generated interface.
+///
+/// A fractional bound is rounded to the nearest microsecond with halves away
+/// from zero, as `parse_micros` of `ridl-backend-rust` rounds it for a generated
+/// descriptor. The other cases differ from `parse_micros`, which falls back to 0
+/// for text that is not a number and saturates a value that does not fit: a
+/// member whose `min_us` or `max_us` is written with a minus sign (including
+/// `-0`, `-0.0` and a value that underflows to it), is not a number, is not
+/// finite, or does not fit the clock type is left untimed here, and reads
+/// `Unbounded`.
+fn record_timings(store: &Loopback, bytes: &[u8]) {
+    use ridl_descriptor::TimingMode as Wire;
+    use ridl_rt::contract::{InterfaceNo, Ordinal, Timing, TimingMode};
+    use ridl_rt::sample::Duration;
+    let micros = |text: Option<&str>| -> Option<Option<Duration>> {
+        let Some(t) = text else {
+            return Some(None);
+        };
+        // A bound written with a minus sign is untimed, "-0" and "-0.0" too.
+        if t.starts_with('-') {
+            return None;
+        }
+        if let Ok(us) = t.parse::<i64>() {
+            return Some(Some(Duration(us)));
+        }
+        let value = t.parse::<f64>().ok()?;
+        // 2^63 is the first value that no longer fits an i64.
+        (!value.is_sign_negative() && value.round() < 9_223_372_036_854_775_808.0)
+            .then(|| Some(Duration(value.round() as i64)))
+    };
+    let catalog = ridl_descriptor::verify(bytes).expect("verified");
+    let mut shared = crate::handle::lock(&store.shared);
+    for interface in catalog.interfaces().expect("verified") {
+        let interface = interface.expect("verified");
+        let number = InterfaceNo(interface.number().expect("verified"));
+        for member in interface.members().expect("verified") {
+            let member = member.expect("verified");
+            let Some(timing) = member.timing().expect("verified") else {
+                continue;
+            };
+            let mode = match timing.mode().expect("verified") {
+                Wire::StrictPeriodic => TimingMode::StrictPeriodic,
+                _ => TimingMode::Range,
+            };
+            let (Some(min), Some(max)) = (
+                micros(timing.min_us().expect("verified")),
+                micros(timing.max_us().expect("verified")),
+            ) else {
+                continue;
+            };
+            shared.set_timing(
+                (number, Ordinal(member.ordinal().expect("verified"))),
+                Timing { mode, min, max },
+            );
+        }
+    }
+}
+
 /// The catalog stores and attachment grants of one machine.
 ///
 /// Available with `node`. `debug` additionally permits twins and read-only
@@ -94,6 +155,18 @@ impl Node {
     /// Verifies the descriptor before selecting the machine and its catalogs.
     /// The bytes remain alive because catalog names borrow them.
     pub fn from_descriptor(bytes: &'static [u8], machine: &str) -> Result<Self, NodeError> {
+        Self::from_descriptor_with_clock(bytes, machine, || ClockSource::Manual)
+    }
+
+    /// As [`from_descriptor`](Node::from_descriptor), with each store reading
+    /// its time from the source `clock` returns. `clock` is called once per
+    /// store, so a source that is not shared by the stores (a counter, for
+    /// example) is a new one each time.
+    pub fn from_descriptor_with_clock(
+        bytes: &'static [u8],
+        machine: &str,
+        clock: impl Fn() -> ClockSource,
+    ) -> Result<Self, NodeError> {
         let view = deployment::verify(bytes).map_err(NodeError::InvalidDescriptor)?;
         if !view
             .machines()
@@ -117,6 +190,7 @@ impl Node {
                             .try_into()
                             .expect("verified hash"),
                     ),
+                    c.bytes().expect("verified"),
                 )
             })
             .collect();
@@ -137,7 +211,7 @@ impl Node {
             let mut granted = BTreeSet::new();
             for name in names {
                 let mut found = false;
-                for &(embedded_name, hash) in &catalogs {
+                for &(embedded_name, hash, embedded_bytes) in &catalogs {
                     if embedded_name != name {
                         continue;
                     }
@@ -145,10 +219,15 @@ impl Node {
                     let key = (embedded_name, hash);
                     granted.insert(key);
                     stores.entry(key).or_insert_with(|| {
-                        Loopback::new(CatalogRef {
-                            name: embedded_name,
-                            hash,
-                        })
+                        let store = Loopback::with_clock(
+                            CatalogRef {
+                                name: embedded_name,
+                                hash,
+                            },
+                            clock(),
+                        );
+                        record_timings(&store, embedded_bytes);
+                        store
                     });
                 }
                 if !found {
@@ -217,6 +296,40 @@ impl Node {
             },
             listener,
         })
+    }
+
+    /// A port source for the instance `who`: every port it hands out is an
+    /// attachment of `who` to this node.
+    pub fn source(&self, who: InstanceNo) -> NodeSource<'_> {
+        NodeSource { node: self, who }
+    }
+}
+
+/// The [`PortSource`] of one instance over a [`Node`].
+///
+/// `producer::<I>()` attaches the instance to `I::CATALOG`, and
+/// `consumer(catalog)` attaches it to `catalog`. Each call attaches again and
+/// returns its own [`Attachment`], so a refusal of [`Node::attach`] is the
+/// error of the call.
+///
+/// Two limits separate it from a stricter runtime. The node grants an instance
+/// per catalog, not per interface, so a port of either kind reaches every
+/// interface of the catalog. And it does not refuse a second producer port for
+/// one interface: two calls of `producer` for the same interface both succeed.
+pub struct NodeSource<'a> {
+    node: &'a Node,
+    who: InstanceNo,
+}
+impl PortSource for NodeSource<'_> {
+    type Port = Attachment;
+    type Error = AttachError;
+
+    fn producer<I: Interface>(&self) -> Result<Attachment, AttachError> {
+        self.node.attach(self.who, I::CATALOG)
+    }
+
+    fn consumer(&self, catalog: &CatalogRef) -> Result<Attachment, AttachError> {
+        self.node.attach(self.who, catalog)
     }
 }
 fn is_listener(who: InstanceNo) -> bool {
@@ -323,6 +436,468 @@ mod tests {
                 },
             ]
         );
+    }
+
+    use ridl_descriptor::{
+        Catalog, Interface, Kind, Member, Timing as Wire, TimingMode as WireMode,
+    };
+    use ridl_rt::contract::{InterfaceNo, Ordinal};
+    use ridl_rt::sample::{Duration, Freshness};
+
+    fn signal(ordinal: u32, mode: WireMode, min: Option<&str>, max: Option<&str>) -> Member {
+        Member {
+            name: "s".into(),
+            ordinal,
+            kind: Kind::Signal,
+            timing: Some(Box::new(Wire {
+                mode,
+                min_us: min.map(String::from),
+                max_us: max.map(String::from),
+            })),
+            ..Default::default()
+        }
+    }
+
+    /// A `[..max]` signal.
+    fn range(ordinal: u32, max: &str) -> Member {
+        signal(ordinal, WireMode::Range, None, Some(max))
+    }
+
+    /// A strict periodic signal of `period` microseconds.
+    fn strict(ordinal: u32, period: &str) -> Member {
+        signal(
+            ordinal,
+            WireMode::StrictPeriodic,
+            Some(period),
+            Some(period),
+        )
+    }
+
+    fn untimed(ordinal: u32) -> Member {
+        Member {
+            name: "s".into(),
+            ordinal,
+            kind: Kind::Signal,
+            ..Default::default()
+        }
+    }
+
+    fn catalog(name: &str, hash: u8, interfaces: Vec<(u32, Vec<Member>)>) -> Catalog {
+        Catalog {
+            version: ridl_descriptor::SCHEMA_VERSION,
+            name: name.into(),
+            hash: vec![hash; 32],
+            interfaces: interfaces
+                .into_iter()
+                .map(|(number, members)| Interface {
+                    name: format!("I{number}"),
+                    number,
+                    members,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// A descriptor that embeds `catalogs`, with instance 1 on machine
+    /// `Local` mapping `maps` and offering `offers` (catalog name, interface
+    /// number).
+    fn descriptor(catalogs: &[Catalog], maps: &[&str], offers: &[(&str, u32)]) -> &'static [u8] {
+        use ridl_descriptor::deployment::{
+            self, DeployedInterface, Deployment, EmbeddedCatalog, Instance, InterfaceKey, Machine,
+        };
+        let descriptor = Deployment {
+            version: deployment::SCHEMA_VERSION,
+            system: "test.System".into(),
+            name: "Test".into(),
+            package: "test".into(),
+            machines: vec![Machine {
+                name: "Local".into(),
+                ..Default::default()
+            }],
+            catalogs: catalogs
+                .iter()
+                .map(|c| EmbeddedCatalog {
+                    name: c.name.clone(),
+                    hash: c.hash.clone(),
+                    bytes: ridl_descriptor::finish(c),
+                })
+                .collect(),
+            interfaces: offers
+                .iter()
+                .map(|&(catalog, number)| DeployedInterface {
+                    catalog: catalog.into(),
+                    number,
+                    name: format!("I{number}"),
+                    ..Default::default()
+                })
+                .collect(),
+            instances: vec![Instance {
+                component: "test.Component".into(),
+                instance: "test.Component/Unit".into(),
+                machine: "Local".into(),
+                number: 1,
+                maps: maps.iter().map(|m| m.to_string()).collect(),
+                offers: offers
+                    .iter()
+                    .map(|&(catalog, number)| InterfaceKey {
+                        catalog: catalog.into(),
+                        number,
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        Box::leak(deployment::finish(&descriptor).into_boxed_slice())
+    }
+
+    /// Publishes every ordinal of `iface` on the store of `catalog` at the
+    /// store's current clock time, advances that clock by `age` microseconds,
+    /// and reads each ordinal.
+    fn aged_reads(
+        node: &mut Node,
+        catalog: &CatalogRef,
+        iface: u32,
+        ordinals: &[u32],
+        age: i64,
+    ) -> Vec<Freshness> {
+        use ridl_rt::port::*;
+        let mut port = node.attach(InstanceNo::new(1).unwrap(), catalog).unwrap();
+        for &ordinal in ordinals {
+            port.set(InterfaceNo(iface), Ordinal(ordinal), &[1])
+                .unwrap();
+        }
+        port.commit();
+        node.stores
+            .get_mut(&(catalog.name, catalog.hash))
+            .unwrap()
+            .advance(Duration(age));
+        ordinals
+            .iter()
+            .map(|&ordinal| {
+                let mut out = [0; 4];
+                port.read(InterfaceNo(iface), Ordinal(ordinal), &mut out)
+                    .unwrap()
+                    .freshness
+            })
+            .collect()
+    }
+
+    fn stale(us: i64) -> Freshness {
+        Freshness::Stale { by: Duration(us) }
+    }
+
+    fn only_catalog(node: &Node) -> CatalogRef {
+        *node.catalogs().next().unwrap()
+    }
+
+    #[test]
+    fn node_store_reports_freshness_from_the_embedded_timings() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(7, vec![strict(1, "100000"), untimed(2), range(3, "300000")])],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1, 2, 3], 150_000),
+            [Freshness::Fresh, Freshness::Unbounded, Freshness::Fresh]
+        );
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(100_000));
+        let port = node.attach(InstanceNo::new(1).unwrap(), &c).unwrap();
+        use ridl_rt::port::SignalReader;
+        let read = |ordinal| {
+            port.read(InterfaceNo(7), Ordinal(ordinal), &mut [0; 4])
+                .unwrap()
+                .freshness
+        };
+        assert_eq!(read(1), stale(50_000));
+        assert_eq!(read(2), Freshness::Unbounded);
+        assert_eq!(read(3), Freshness::Fresh);
+    }
+
+    #[test]
+    fn range_and_unspecified_modes_use_max_as_the_bound() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(
+                7,
+                vec![
+                    range(1, "100000"),
+                    signal(2, WireMode::Unspecified, None, Some("100000")),
+                ],
+            )],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1, 2], 150_000),
+            [stale(50_000), stale(50_000)]
+        );
+    }
+
+    #[test]
+    fn malformed_bounds_leave_the_member_untimed() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(
+                7,
+                vec![
+                    signal(1, WireMode::Range, Some("abc"), Some("100000")),
+                    range(2, "abc"),
+                    range(3, "99999999999999999999"),
+                    range(4, "abc1.5"),
+                    range(5, "100000"),
+                    range(6, "9223372036854775807"),
+                    range(7, "9223372036854775808"),
+                    range(8, "-5"),
+                ],
+            )],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1, 2, 3, 4, 5, 6, 7, 8], 150_000),
+            [
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                stale(50_000),
+                Freshness::Fresh,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_fractional_bound_is_rounded_to_the_nearest_microsecond() {
+        // The age is 150 000 us, so a bound of `b` reads Stale by 150 000 - b.
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(
+                7,
+                vec![
+                    range(1, "100000.4"),
+                    range(2, "100000.5"),
+                    range(3, "100001.5"),
+                    range(4, "1e5"),
+                    range(5, "100000.0"),
+                    range(6, "0.4"),
+                    range(7, "NaN"),
+                    range(8, "inf"),
+                    range(9, "-0.5"),
+                    range(10, "9223372036854775808.0"),
+                    range(11, "-1e-400"),
+                    range(12, "-0.4"),
+                    range(13, "0.0"),
+                    range(14, "-0"),
+                    range(15, "-0.0"),
+                ],
+            )],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(
+                &mut node,
+                &c,
+                7,
+                &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+                150_000
+            ),
+            [
+                stale(50_000),
+                stale(49_999),
+                stale(49_998),
+                stale(50_000),
+                stale(50_000),
+                stale(150_000),
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+                stale(150_000),
+                Freshness::Unbounded,
+                Freshness::Unbounded,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_timed_member_that_is_not_a_signal_leaves_signal_reads_unaffected() {
+        let mut event = strict(2, "100000");
+        event.kind = Kind::Event;
+        let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000"), event])]);
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        // An event has no signal read on the port, so this pins only that the
+        // timing of the event is keyed by its own ordinal and does not replace
+        // the timing of the signal.
+        assert_eq!(aged_reads(&mut node, &c, 7, &[1], 150_000), [stale(50_000)]);
+    }
+
+    #[test]
+    fn a_node_store_drops_an_event_past_the_max_of_its_descriptor_timing() {
+        use ridl_rt::port::*;
+        let mut timed = range(1, "100000");
+        timed.kind = Kind::Event;
+        let mut untimed = untimed(2);
+        untimed.kind = Kind::Event;
+        let catalog = catalog("timed", 9, vec![(7, vec![timed, untimed])]);
+        let mut node =
+            Node::from_descriptor(descriptor(&[catalog], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        let mut source = node.attach(InstanceNo::new(1).unwrap(), &c).unwrap();
+        source
+            .subscribe(InterfaceNo(7), &[Ordinal(1), Ordinal(2)])
+            .unwrap();
+        let mut out = [0; 4];
+        source
+            .raise(InterfaceNo(7), Ordinal(1), &[1], None)
+            .unwrap();
+        source
+            .raise(InterfaceNo(7), Ordinal(2), &[2], None)
+            .unwrap();
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(100_000));
+        // The age equals `max`: both occurrences are kept.
+        let got = source.next(&mut out).unwrap().expect("at exactly max");
+        assert_eq!((got.ord, out[0]), (Ordinal(1), 1));
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(1));
+        // Past `max`, the timed one is dropped and the untimed one is kept.
+        source
+            .raise(InterfaceNo(7), Ordinal(1), &[3], None)
+            .unwrap();
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(100_001));
+        let got = source.next(&mut out).unwrap().expect("the untimed event");
+        assert_eq!((got.ord, out[0]), (Ordinal(2), 2));
+        assert_eq!(source.next(&mut out).unwrap(), None);
+    }
+
+    #[test]
+    fn a_range_signal_with_no_max_reads_unbounded() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(7, vec![signal(1, WireMode::Range, Some("100000"), None)])],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1], 150_000),
+            [Freshness::Unbounded]
+        );
+    }
+
+    #[test]
+    fn a_catalog_used_only_on_another_machine_gets_no_store() {
+        use ridl_descriptor::deployment::{self, Deployment, Instance, Machine};
+        let local = catalog("local", 1, vec![(7, vec![range(1, "100000")])]);
+        let remote = catalog("remote", 5, vec![(7, vec![range(1, "100000")])]);
+        let bytes = descriptor(&[local, remote], &["local"], &[]);
+        let mut parsed = Deployment::try_from(deployment::verify(bytes).unwrap()).unwrap();
+        parsed.machines.push(Machine {
+            name: "Other".into(),
+            ..Default::default()
+        });
+        parsed.instances.push(Instance {
+            component: "test.Component".into(),
+            instance: "test.Component/Far".into(),
+            machine: "Other".into(),
+            number: 2,
+            maps: vec!["remote".into()],
+            ..Default::default()
+        });
+        let bytes: &'static [u8] = Box::leak(deployment::finish(&parsed).into_boxed_slice());
+        let node = Node::from_descriptor(bytes, "Local").unwrap();
+        let names: Vec<_> = node.catalogs().map(|c| c.name).collect();
+        assert_eq!(names, ["local"]);
+        let remote = CatalogRef {
+            name: "remote",
+            hash: CatalogHash([5; 32]),
+        };
+        assert_eq!(
+            node.attach(InstanceNo::new(1).unwrap(), &remote).err(),
+            Some(AttachError::UnknownCatalog)
+        );
+    }
+
+    #[test]
+    fn every_interface_of_a_catalog_is_recorded() {
+        let timed = catalog(
+            "timed",
+            9,
+            vec![
+                (7, vec![strict(1, "100000")]),
+                (8, vec![range(1, "300000")]),
+            ],
+        );
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(aged_reads(&mut node, &c, 7, &[1], 250_000), [stale(50_000)]);
+        assert_eq!(aged_reads(&mut node, &c, 8, &[1], 0), [Freshness::Fresh]);
+    }
+
+    #[test]
+    fn each_store_records_the_timings_of_its_own_catalog() {
+        // Two catalogs share the name `a` and differ in hash; a third has
+        // its own name. All three have interface 7 with a signal at ordinal 1.
+        let catalogs = [
+            catalog("a", 1, vec![(7, vec![range(1, "100000")])]),
+            catalog("a", 2, vec![(7, vec![range(1, "300000")])]),
+            catalog("b", 3, vec![(7, vec![range(1, "1000000")])]),
+        ];
+        let mut node =
+            Node::from_descriptor(descriptor(&catalogs, &["a", "b"], &[]), "Local").unwrap();
+        let refs: Vec<CatalogRef> = node.catalogs().copied().collect();
+        assert_eq!(refs.len(), 3);
+        // Each catalog has a different result at 500 ms.
+        let expected = [
+            (("a", CatalogHash([1; 32])), stale(400_000)),
+            (("a", CatalogHash([2; 32])), stale(200_000)),
+            (("b", CatalogHash([3; 32])), Freshness::Fresh),
+        ];
+        for (key, want) in expected {
+            let c = refs.iter().find(|c| (c.name, c.hash) == key).unwrap();
+            assert_eq!(aged_reads(&mut node, c, 7, &[1], 500_000), [want]);
+        }
+    }
+
+    #[test]
+    fn an_offered_catalog_gets_timings_too() {
+        let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &[], &[("timed", 7)]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(aged_reads(&mut node, &c, 7, &[1], 150_000), [stale(50_000)]);
     }
 
     #[cfg(feature = "debug")]

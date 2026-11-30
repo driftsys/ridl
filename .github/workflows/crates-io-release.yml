@@ -218,7 +218,8 @@ jobs:
           # ridlc, so it is last of all. ridl-descriptor depends on ridl-ir, so
           # it publishes after ridl-ir, and before ridlc, which depends on it.
           # ridl-transport-ws depends on ridl-rt and, optionally, on
-          # ridl-descriptor, so it follows both.
+          # ridl-descriptor, so it follows both. ridl-rt-timed depends on ridl-rt
+          # and, as a dev-dependency, on ridl-loopback, so it follows both.
           publish ridl-syntax
           publish ridl-ir
           publish ridl-descriptor
@@ -226,6 +227,7 @@ jobs:
           publish ridl-rt-conformance
           publish ridl-loopback
           publish ridl-transport-ws
+          publish ridl-rt-timed
           publish ridl-core
           publish ridl-sem
           publish ridl-diff

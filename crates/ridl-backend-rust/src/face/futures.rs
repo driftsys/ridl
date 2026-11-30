@@ -16,7 +16,7 @@ use quote::quote;
 /// declares an event, `NextEvent` after them.
 pub(super) fn futures(
     iface: &Ident,
-    iface_name: &str,
+    subject: &str,
     payloads: &[&str],
     events: &[(Member, &str)],
     commands: &[Call],
@@ -62,7 +62,7 @@ pub(super) fn futures(
         items.push(stream_value(call, &encoding));
     }
     if !events.is_empty() {
-        items.push(next_event_future(iface, iface_name, &encoding));
+        items.push(next_event_future(iface, subject, &encoding));
     }
     items
 }
@@ -733,14 +733,14 @@ fn stream_value(call: &Call, encoding: &TokenStream) -> TokenStream {
 
 /// The event future: no deadline, because an event has no response bound,
 /// and no `Drop`, because it holds nothing at the port (note F-10).
-fn next_event_future(iface: &Ident, iface_name: &str, encoding: &TokenStream) -> TokenStream {
+fn next_event_future(iface: &Ident, subject: &str, encoding: &TokenStream) -> TokenStream {
     let number = interface_number(iface);
     let bounds = quote! {
         ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable
     };
     let doc = format!(
         "The future of `ridl_rt::face::Events::next_event` on the `Client` of \
-         interface `{iface_name}`. Each \
+         {subject}. Each \
          poll registers its interest in the interface's events, reads the \
          queue once, and returns: an occurrence resolves it, and a read \
          failure resolves it with that failure. It can be polled again after \

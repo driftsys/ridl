@@ -961,3 +961,152 @@ interface Cabin {
         ],
     );
 }
+
+/// An inline service's member descriptors are claimed like an interface's:
+/// `PanelTemperature` is the member descriptor of `temperature` and also a
+/// declaration.
+#[test]
+fn a_member_descriptor_of_an_inline_service_named_like_a_declaration_is_refused() {
+    let message = refusal(
+        "inline_member",
+        "package probe.inline_member
+
+type PanelTemperature : integer [-40..85]
+
+service Panel {
+  signal temperature : PanelTemperature @10ms
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`PanelTemperature`",
+            "declaration `PanelTemperature`",
+            "member `temperature`",
+            "service `Panel`",
+        ],
+    );
+}
+
+/// The face module of an inline service is claimed by the snake case of its
+/// declared name, in the same namespace as a named interface's.
+#[test]
+fn an_inline_service_and_an_interface_equal_under_snake_case_are_refused() {
+    let message = refusal(
+        "inline_module",
+        "package probe.inline_module
+
+type Level : integer [0..100]
+
+interface HttpServer {
+  signal level : Level @10ms
+}
+
+service HTTPServer {
+  signal level : Level @10ms
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`http_server`",
+            "interface `HttpServer`",
+            "service `HTTPServer`",
+        ],
+    );
+}
+
+/// The descriptor of an inline service is claimed in the package's tables:
+/// `HvacCabin` is the descriptor of member `cabin` of interface `Hvac` and
+/// the descriptor of service `HvacCabin`.
+#[test]
+fn the_descriptor_of_an_inline_service_named_like_a_member_descriptor_is_refused() {
+    let message = refusal(
+        "inline_descriptor",
+        "package probe.inline_descriptor
+
+type Level : integer [0..100]
+
+interface Hvac {
+  signal cabin : Level @10ms
+}
+
+service HvacCabin {
+  signal level : Level @10ms
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`HvacCabin`",
+            "member `cabin`",
+            "interface `Hvac`",
+            "the descriptor of service `HvacCabin`",
+        ],
+    );
+}
+
+/// Two members of an inline service that are equal under `camel_case` are
+/// refused with the service as the subject, as for an interface. The
+/// per-module tables of `face_module` are not reached here: the descriptors
+/// of such a pair meet first in the package's table, so the module tables
+/// stay covered by the unit tests of `claims.rs`.
+#[test]
+fn two_members_of_an_inline_service_equal_under_camel_case_are_refused() {
+    let message = refusal(
+        "inline_members",
+        "package probe.inline_members
+
+type Level : integer [0..100]
+
+service Panel {
+  signal XY : Level @10ms
+  signal x_y : Level @10ms
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`PanelXY`",
+            "member `XY`",
+            "member `x_y`",
+            "service `Panel`",
+        ],
+    );
+}
+
+/// `generate_face_with` claims the names of an inline service's shape as it
+/// does for an interface.
+#[test]
+fn generate_face_claims_the_inline_service_it_emits() {
+    let output = ridlc::compile(
+        "face_inline.ridl",
+        "package probe.faceinline
+
+type Level : integer [0..100]
+
+service Panel {
+  signal XY : Level @10ms
+  signal x_y : Level @10ms
+}
+",
+    );
+    let err = generate_face_with(&output.package, &[WireEncoding::FlatBuffers])
+        .expect_err("the pair is refused");
+    for part in [
+        "`PanelXY`",
+        "member `XY`",
+        "member `x_y`",
+        "service `Panel`",
+    ] {
+        assert!(
+            err.message.contains(part),
+            "must name {part:?}: {}",
+            err.message
+        );
+    }
+}

@@ -143,6 +143,7 @@ RSDL-804 warning lint=unclaimed-backend-key default=warn
 RSDL-805 warning lint=depth-below-bound default=warn
 RSDL-806 warning lint=depth-underivable default=warn
 RSDL-807 warning lint=link-encoding-not-emitted default=warn
+RSDL-808 warning lint=component-not-attachable default=warn
 RSDL-901 error
 RSDL-903 error
 RSDL-904 error

@@ -153,6 +153,11 @@ throw (R-DS-10). It still advances the session's event channel sequence counter
 show a gap, which the Rust consumer records as loss (§5.2). The payload bytes
 are encoded by the caller, as for `connect`.
 
+The TypeScript provider applies no timing: `publish` sends the value at once,
+with no `min` throttle and no refresh before `max`. The node stamps each commit,
+so a value's stamp is the time of that commit on the host, not the time you pass
+to `publish` (driftsys/ridl#1490).
+
 The gateway answers the handshake before it upgrades the connection:
 
 | Answer | Meaning                                                                                                                                 |

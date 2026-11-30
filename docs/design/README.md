@@ -14,7 +14,7 @@ choices, see [`../decisions/`](../decisions/).
   choices are [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md).
 - **ridl-loopback.md** — the in-process reference runtime as built: the crate
   and its one dependency, the one store behind one lock, the six role handles
-  and the aggregate, the two signal extensions, the hand-driven clock, the per
+  and the aggregate, the three signal extensions, the clock source, the per
   handle sequence counters, and what it cannot report until it has a catalog
   descriptor. The decisions behind its choices are
   [ADR-0020](../decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)

@@ -235,6 +235,31 @@ that says no port implements `Encoded` as superseded, and record the second
 break of that change: the generated face's `Encoded` bound and the type
 parameter of `ridl-loopback`, shipped in 0.10.0.
 
+**Amendment (2026-11-30) — decision 1.** Decision 1 says that which connection a
+catalog is attached to is assigned outside generated code. That stays true: the
+caller chooses the source. A component's start-up code may now call four
+provided methods of `ridl_rt::attach::Component`, which ask a `PortSource` for
+ports; the source holds no session, connection set-up or retry, and whether a
+call attaches is the source's own matter. `ridl-rt` holds that trait and no
+attach, session or retry abstraction. The change adds `attach::PortSource`,
+`attach::Provides`, `attach::Requires`, four provided methods on
+`attach::Component` (`provide`, `require`, `producer_port`, `consumer_port`) and
+three traits of `face` with no method: `Face`, which every generated face
+implements, and `ProviderFace` and `ConsumerFace`, which name its side. It adds
+items and changes none. The generated crate gains the impls of `Provides` and
+`Requires` on the component markers, and the impls of `Face` on every face,
+`ProviderFace` on each `Publisher` and `ConsumerFace` on each `Client` and
+`blocking::Client`. [The `ridl-rt` design record](../design/ridl-rt.md) holds
+the surface.
+
+**Amendment (2026-11-30) — decision 11** adds the port trait `EventRaiseAt`, a
+subtrait of `EventSink` whose `raise_at` takes the raise time of an occurrence,
+and the variant `RaiseError::InvalidStamp` that it returns for a stamp later
+than the runtime's clock or earlier than the previous stamp of the same event.
+`ridl-rt-timed` sends a queued occurrence with it, so the stamp is the raise
+time (driftsys/ridl#1500). The design record is
+[the `ridl-rt` design record](../design/ridl-rt.md).
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -262,6 +287,12 @@ with no `unsafe` and no second verification pass.
    provisional number is marked on the interface's descriptor
    (`Interface::PROVISIONAL`), not on the type, because it routes exactly like a
    frozen one and a flag bit would take width the next decision fixes.
+
+   **Amendment (2026-11-30).** The sentence "which connection a catalog is
+   attached to is assigned outside generated code" holds: see the Status
+   section's amendment of the same date for the binds of
+   `ridl_rt::attach::Component` that a component's start-up code calls with a
+   `PortSource`, and for the impls that generated code emits.
 
 2. **`Ordinal` and `InterfaceNo` are `u32`; `CatalogHash` is `[u8; 32]`,
    SHA-256.** The first is gate GW's width, which lane L posted on

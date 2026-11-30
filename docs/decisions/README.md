@@ -323,7 +323,11 @@ other entry below is Accepted.
   `SignalReader`, `EventSource` and `StreamCaller`,
   `@driftsys/ridl-transport-ws` implements them and depends on the runtime, and
   the generated TypeScript module holds a client class for each interface with a
-  member that has a method (driftsys/ridl#1262).
+  member that has a method (driftsys/ridl#1262). Amended 2026-11-29 on decision
+  6: `ridl-rt-timed` is the layer above the port traits for the timing contract
+  of signals and events, on the provider side and the consumer side; its `tokio`
+  feature is off by default. Amended 2026-11-30: its `tokio` feature also
+  depends on `futures-core`.
 
 - **ADR-0021 — The `ridl-rt` 0.1 API: identity, the proof type, the port
   dispositions, and the release policy.** Fixes what the earlier records left
@@ -381,7 +385,15 @@ other entry below is Accepted.
   additive items: the `proto3` module and the `Malformed` variants `Varint`,
   `WireType` and `Duplicate`; the proto3 view is the verified bytes, and a
   proto3 type with no finite size bound is refused, so `Payload` and `Sizes` do
-  not change.
+  not change. Its 2026-11-30 amendment, on decision 1, adds the binds of
+  `attach::Component`, which a component's start-up code calls to ask a
+  `PortSource` for ports, and the traits `Provides`, `Requires`, `Face`,
+  `ProviderFace` and `ConsumerFace`; the caller still chooses the source, and
+  `ridl-rt` holds no attach, session or retry abstraction. Its other 2026-11-30
+  amendment, on decision 11, adds the port trait `EventRaiseAt`, whose
+  `raise_at` takes the raise time of an occurrence, and the variant
+  `RaiseError::InvalidStamp` it returns for a stamp later than the runtime's
+  clock or earlier than the previous stamp of the same event.
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact
@@ -736,6 +748,10 @@ other entry below is Accepted.
   `service:` lock key, the implicit component name and every name derived from
   an inline shape follow the global name. Amends ADR-0015 decisions 12, 14, 15
   and 16, and adds dated notes to ADR-0008, ADR-0016, ADR-0022 and ADR-0002.
+  Amended 2026-11-29: decision 8 no longer holds for Rust, which emits the
+  interaction face and the descriptors for an inline shape too
+  (driftsys/ridl#1485); the TypeScript client classes stay for declared
+  interfaces only.
 
 - **ADR-0035 — The authoring skill, its gates, its distribution and its evals.**
   _Accepted 2026-11-22._ The `ridl-authoring` skill is `SKILL.md` and

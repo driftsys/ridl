@@ -81,6 +81,16 @@ impl CoherentSignals for Attachment {
     }
 }
 
+impl SignalWake for Attachment {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker) {
+        self.ports.wake_on_publish(iface, waker);
+    }
+
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &Waker) {
+        self.ports.cancel_publish_wake(iface, waker);
+    }
+}
+
 impl SignalWriter for Attachment {
     fn set(&mut self, iface: InterfaceNo, ord: Ordinal, bytes: &[u8]) -> Result<(), WriteError> {
         if self.listener {
@@ -136,6 +146,22 @@ impl EventSink for Attachment {
             return Err(RaiseError::NotOwner);
         }
         self.ports.raise(iface, ord, bytes, trace)
+    }
+}
+
+impl EventRaiseAt for Attachment {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+        stamp: Timestamp,
+    ) -> Result<(), RaiseError> {
+        if self.listener {
+            return Err(RaiseError::NotOwner);
+        }
+        self.ports.raise_at(iface, ord, bytes, trace, stamp)
     }
 }
 

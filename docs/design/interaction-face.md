@@ -27,8 +27,9 @@ cited below by decision number (F-1 to F-15). Read this record together with
 function beside the domain-type emission:
 
 - `src/descriptors.rs` — one `ridl_rt::contract::Interface` implementation per
-  named interface, one `Interaction` implementation per member, and the
-  generated buffer-size constants.
+  interface shape (a declared interface or a service's inline shape, which the
+  service's declared name names), one `Interaction` implementation per member,
+  and the generated buffer-size constants.
 - `src/face.rs`, with its submodules under `src/face/` — `Client`, `Publisher`,
   `Provider` and the `Event` enum in `face.rs`; the named futures in
   `futures.rs`; the internal poll face in `poll.rs`; the internal one-pass step
@@ -52,13 +53,17 @@ below is the record. Why a companion entry point rather than folding the face
 into `generate` is
 [ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 2.
 
+`generate_face_with` refuses an interface shape whose face it cannot carry,
+where `generate_pipeline` skips it with a `__RIDL_NO_FACE_<NAME>` note. The
+refusal covers a service's inline shape as it covers a declared interface: a
+package whose inline shape holds a call the face cannot carry is refused by
+`generate_face_with`, and the pipeline emits the note.
+
 ## The descriptors
 
 An `internal` interface's descriptors are `pub(crate)` (see "The consumer
-face"). For each named interface reached through `Package::shapes()` (a
-service's inline shape is skipped — its identity name is the global service
-name, not a single Rust identifier, and descriptors for one are a follow-up),
-the emitter writes:
+face"). For each interface shape reached through `Package::shapes()`, the
+emitter writes:
 
 - a unit struct with an `Interface` impl carrying `CATALOG`, `NUMBER`,
   `PROVISIONAL`, `NAME` and `MEMBERS`, and one `Sizes<E>` impl per encoding the
@@ -68,6 +73,17 @@ the emitter writes:
 - a unit struct per interaction with an `Interaction` impl (`type Iface`,
   `const MEMBER`, `const ROW`) and the kind's trait — `Signal`, `Event`,
   `Command`, `Query` or `Fixed`.
+
+**An inline service body gets the same items, named by the service's declared
+name.** For `service HvacCabin { signal cabinTemp : … }` the descriptor is
+`HvacCabin`, the member descriptor is `HvacCabinCabinTemp` and the face module
+is `hvac_cabin`. `Interface::NAME` is the declared name, not the global name
+that the shape's `identity` carries. The descriptor, the member descriptors and
+the face module are claimed in the name-collision tables like those of a named
+interface, with sources that say "service `HvacCabin`". The face module's
+documentation is read from the model's `Service`, because the inline `Interface`
+carries none. A shape whose face cannot be emitted gets the note
+`__RIDL_NO_FACE_<Declared>`, as a named interface does.
 
 **The interface number is the IR's own, never invented.** The example package
 carries no `interfaces.lock`, so `Interface::NUMBER` and
@@ -215,8 +231,10 @@ the sizer's cause. The pipeline skips that interface with the same refusal
 marker, leaving the package's domain types and its other interfaces unaffected
 (`tests/induced_call_refusals.rs`).
 
-`src/face.rs` emits, per named interface that is not `internal` and has at least
-one member the face covers, one `pub mod` named after the interface.
+`src/face.rs` emits, per interface shape that is not `internal` and has at least
+one member the face covers, one `pub mod`. A declared interface's module is
+named after the interface; an inline shape's module is named after the service's
+declared name.
 
 `Bind::new` registers `payload::check::<T, P::Encoding>` through
 `SignalReader::check_with` once per signal, before storing the port (before
@@ -306,9 +324,10 @@ Its consumer side is:
   already bring every item it would add): it re-exports by name the
   `ridl_rt::face` traits the module's types implement (`Bind`; `Events` with an
   event; `Publish` with a signal; `Timeout` under `cfg(feature = "std")` where
-  the `blocking` module is emitted) and the module's own `Subscribe` and
-  `Invalidate` as `_`, so two interfaces' preludes share one scope without
-  conflict.
+  the `blocking` module is emitted), except the marker traits `Face`,
+  `ProviderFace` and `ConsumerFace`, which are reachable only by their paths and
+  carry no method, and the module's own `Subscribe` and `Invalidate` as `_`, so
+  two interfaces' preludes share one scope without conflict.
 
 **A face holds its port by value and has no lifetime parameter.** `Client<P>`
 and `Publisher<W>` hold `P` and `W`, and `new` takes the port by value. A
@@ -367,13 +386,13 @@ amended).
 `Next<'a> = NextEvent<'a, P>`), with `P: EventSource + Wakeable` and
 `Output = Result<Event, ReadError>`, registers `Interest::Event`, reads the
 queue once, and returns; it has no deadline — an event has no response bound,
-and its `max` is the time to live the runtime applies inside `EventSource::next`
-— and no `Drop`, and it can be polled again for the next occurrence. The
-interface number is checked before the ordinal, for the reason `serve` checks
-it: a port is attached to a whole catalog, ordinals restart at 1 in each
-interface, and an occurrence of a sibling interface at the same ordinal would
-otherwise be decoded as this interface's payload; such an occurrence is
-`Contract::UnknownInteraction`.
+and its `max` is a time to live that a runtime applies inside
+`EventSource::next`, as the loopback does — and no `Drop`, and it can be polled
+again for the next occurrence. The interface number is checked before the
+ordinal, for the reason `serve` checks it: a port is attached to a whole
+catalog, ordinals restart at 1 in each interface, and an occurrence of a sibling
+interface at the same ordinal would otherwise be decoded as this interface's
+payload; such an occurrence is `Contract::UnknownInteraction`.
 
 **The futures are named, `Unpin`, and store nothing they cannot forget.** A
 named type is what a `no_std` frame loop needs: a value it can store in its own
@@ -417,9 +436,18 @@ traits of `ridl_rt::face` — `Bind::new` on all three faces, `Events::next_even
 on both clients, `Timeout::{with_timeout, set_timeout}` on the blocking client,
 `Publish::commit` on `Publisher` — and the derived ones are methods of two
 traits generated inside the interface module, `Subscribe` (both clients) and
-`Invalidate` (`Publisher`), while every member method stays inherent. The
-`prelude` module puts them in scope; the emitter's own calls into the async
-client are written through the traits' paths
+`Invalidate` (`Publisher`), while every member method stays inherent. Each face
+also implements `ridl_rt::face::Face`, a trait with no method whose `Interface`
+type is the interface's descriptor type (`super::<Name>`, and
+`super::super::<Name>` from the `blocking` module). A `Publisher` implements the
+marker trait `ProviderFace`, and `Client` and `blocking::Client` implement the
+marker trait `ConsumerFace`; both have `Face` as a supertrait and no method.
+`Face` lets a component's `provide` and `require` check the component's role on
+the interface, and the side marker lets them check the side of the face:
+`provide` accepts only a `ProviderFace`, and `require` only a `ConsumerFace`.
+The `prelude` module puts the traits of the fixed methods and the two derived
+traits in scope, and not these three marker traits; the emitter's own calls into
+the async client are written through the traits' paths
 (`<super::Client<P> as ::ridl_rt::face::Bind>::new(port)`,
 `::ridl_rt::face::Events::next_event(&mut self.inner)`,
 `super::Subscribe::subscribe_<event>(&mut self.inner)`), so a member of that
@@ -883,9 +911,9 @@ make the two clients' signatures differ in more than the future, and an absolute
 wants one call bounded differently sets the timeout before it. `None` by default
 because, on a runtime that measures the bound and wakes at it, a member with a
 `max` is bounded by the future, and a member with no `max` waits. Over
-`ridl-loopback`, whose clock moves only under `advance`, a blocking call whose
-provider never serves returns only at a timeout the caller set, so a test over
-the loopback sets one (F-11).
+`ridl-loopback` with the manual clock `Loopback::new` starts with, which moves
+only under `advance`, a blocking call whose provider never serves returns only
+at a timeout the caller set, so a test over the loopback sets one (F-11).
 
 **The feature.** The manifest `ridl build` emits declares
 `std = ["ridl-rt/std"]`, on by default, and the `blocking` module is under the
@@ -992,10 +1020,11 @@ loopback's reader, source and caller handles — with a log of every `Caller` an
 provider side, and fill the call table while a future is alive. Earlier the
 ports were instead a disposable double at `tests/support/loopback.rs`; it was
 deleted and its tests moved into `crates/ridl-loopback/tests/ports.rs`. The
-runtime is in-process, with a clock the test advances by hand and no I/O, by
-design and not as a placeholder; its limit is that it measures no bound of its
-own, so a call over it whose provider never serves is bounded by the future's
-deadline or the blocking client's timeout and by nothing else.
+runtime is in-process, with no I/O and, in these tests, the manual clock the
+test advances by hand, by design and not as a placeholder; its limit is that it
+measures no bound of its own, so a call over it whose provider never serves is
+bounded by the future's deadline or the blocking client's timeout and by nothing
+else.
 
 ## The fixture and the round trip
 
@@ -1006,8 +1035,9 @@ one all-fixed-size struct, no optional field, sequence, map, union, string or
 bytes. The stand-in is gone and the generated codec carries every typl shape, so
 the cut is now a limit on what this fixture exercises rather than on what the
 face can carry; the codec's own suites (`tests/flatbuffers_roundtrip.rs`,
-`tests/flatbuffers_conformance.rs`) run the wider corpus. It declares four
-interfaces:
+`tests/flatbuffers_conformance.rs`) run the wider corpus. It declares eight
+interfaces and the inline service `Panel`, which has the four members of
+`Cabin`. The first four interfaces are:
 
 - **`Cabin`** — one signal, one event, one command (`setLevel`, with a `require`
   clause and `@[..50ms]`) and one query (`average`, with a `require` and an

@@ -32,15 +32,18 @@ port traits and contains no implementation of them (ADR-0020 decision 6). The
 one runtime in this workspace is `ridl-loopback`
 ([its design record](../design/ridl-loopback.md)), which the examples below run
 against: it holds every value in a map behind one lock, in one process, and its
-clock is a counter a test advances by hand. It carries no frame and opens no
-socket, so everything in this note that describes delivery over a transport,
-timing or staleness is still describing what the specification requires of a
-runtime rather than behaviour `ridl-loopback` produces — it measures nothing
-against a staleness bound and discards nothing for age, because it holds no
-member table to read a bound from. The other implementations of the ports in the
-tree are test doubles, not runtimes: `MinimalSignalOnlyPort` in
-`crates/ridl-backend-rust/tests/interaction_face.rs`, and `Stub` and `Memory`
-inside `ridl-rt`'s own `tests/ports.rs` and `examples/read_sample.rs`.
+clock, by default, is a counter a test advances by hand. It carries no frame and
+opens no socket, so everything in this note that describes delivery over a
+transport, timing or staleness is still describing what the specification
+requires of a runtime rather than behaviour `ridl-loopback` produces — it
+measures a signal against a staleness bound only for an interface a program
+registered with `Loopback::register`, or for a catalog a `Node` read from its
+deployment descriptor, and it applies the time to live of an event only through
+a recorded timing (see "Two more properties of the port" below). The other
+implementations of the ports in the tree are test doubles, not runtimes:
+`MinimalSignalOnlyPort` in `crates/ridl-backend-rust/tests/interaction_face.rs`,
+and `Stub` and `Memory` inside `ridl-rt`'s own `tests/ports.rs` and
+`examples/read_sample.rs`.
 
 **One `use` line for the prelude.** The fixed methods of a generated face —
 `new`, `next_event`, `commit`, and the blocking client's `with_timeout` and
@@ -60,7 +63,8 @@ With it, every call site is the one an inherent method would have. Without it,
 `cabin::Client::new(&mut port)` is E0599 with the help "items from traits can
 only be used if the trait is in scope". A consumer imports the prelude of each
 interface whose face it uses: each prelude brings the `ridl_rt::face` traits
-that interface's types implement and that interface's own `Subscribe` and
+that interface's types implement, except the marker traits `Face`,
+`ProviderFace` and `ConsumerFace`, and that interface's own `Subscribe` and
 `Invalidate`, so `horn::prelude` (signals only) brings no `Timeout`, and the
 `with_timeout` of another interface's `blocking::Client` is E0599 with only
 `horn::prelude` in scope. rustc reports a prelude as an unused import when the
@@ -411,7 +415,9 @@ publisher.warning(Warning { code: Level(5), health: Health::Warn })?;
 ```
 
 There is no `commit`. `EventSink::raise` publishes one occurrence immediately —
-an event is not staged, because there is no coherent set to assemble.
+an event is not staged, because there is no coherent set to assemble. A port
+that implements `EventRaiseAt` also offers `raise_at`, which takes the time the
+occurrence was raised, for a producer that sends it later.
 
 Receiving takes two calls. `subscribe_warning` is a method of the generated
 `cabin::Subscribe` trait and `next_event` of `ridl_rt::face::Events`, both in
@@ -482,8 +488,16 @@ the signal path puts inside its `Provenance`.
 
 Two more properties of the port that generated code cannot give you and you
 should know: occurrences arrive in order, and a gap in `envelope.seq` is a loss
-(ridl §3.1); and an occurrence older than its time to live is discarded by the
-runtime rather than delivered (ridl §5.2).
+(ridl §3.1). Ridl §5.2 also says that a consumer discards an occurrence older
+than its time to live. The loopback runtime applies that check inside `next` for
+a member whose timing has a `max`, so the consumer sees a dropped occurrence as
+a gap in `envelope.seq`; the provided session of the WebSocket server applies it
+when it receives a frame, and re-raises the occurrences it keeps with new local
+sequence numbers, so no gap shows in `envelope.seq` there, though the session
+records an event gap note when the remote `seq` has one. The timed consumer of
+`ridl-rt-timed` does not apply it itself, and over a port that does not apply
+it, a consumer that needs the check compares the stamp of the envelope with its
+own clock.
 
 ## Step 5 — a call, consumer side
 
@@ -898,6 +912,7 @@ set of causes:
 | `TooLarge { cap }`   | `WriteError`, `RaiseError`, `SendError`, `SettleError`, `PushError`                               |
 | `Busy`               | `RaiseError`, `SendError`. Retryable.                                                             |
 | `NotOwner`           | `WriteError`, `RaiseError`, `ServeError`                                                          |
+| `InvalidStamp`       | `RaiseError`, from `EventRaiseAt::raise_at` only                                                  |
 
 `ReadError` serves every read on every port, so some of its variants are
 unreachable for a given method — `TooFewSamples` belongs to `read_coherent`

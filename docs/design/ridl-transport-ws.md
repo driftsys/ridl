@@ -356,18 +356,22 @@ table is found on the embedder's thread before `serve` runs.
 
 `MemberTable` holds the unit name, the catalog hash, and a map from
 `(InterfaceNo, Ordinal)` to the member's kind, its `max` bound and its payload
-limit. `insert` keeps a replaced entry's limit; an entry under a new key has no
-limit. `set_limit` sets the limit of an existing entry and `limit` reads it. A
-retired interface and a reserved ordinal have no entry (§6.4). The embedder
-builds it through `new` and `insert`, or, with the `descriptor` feature, with
-`MemberTable::from_descriptor` from the bytes of a `<unit>.catalog.binfb` file.
-`from_descriptor` verifies the buffer with `ridl_descriptor::verify`, adds one
-entry for each member, with its `max_us` as the bound and its `limit` as the
-payload limit (a member whose `limit` is absent has the default ceiling of its
-kind as its limit), and adds each hash of the descriptor's `compatible` list; it
-returns `DescriptorError` for a buffer that fails verification, a hash that is
-not 32 bytes, an interface number or an ordinal of 0, and a `max_us` that is not
-a decimal `u64`.
+limit, and whether the member has a strict period. `insert` keeps a replaced
+entry's limit; an entry under a new key has no limit. `insert` clears the strict
+period mark, `set_strict_period` sets it on an existing entry and
+`strict_period` reads it; `staleness_bound` is `max`, or twice `max` for a
+marked entry. `set_limit` sets the limit of an existing entry and `limit` reads
+it. A retired interface and a reserved ordinal have no entry (§6.4). The
+embedder builds it through `new` and `insert`, or, with the `descriptor`
+feature, with `MemberTable::from_descriptor` from the bytes of a
+`<unit>.catalog.binfb` file. `from_descriptor` verifies the buffer with
+`ridl_descriptor::verify`, adds one entry for each member, with its `max_us` as
+the bound, the strict period mark when its timing mode is a strict period, and
+its `limit` as the payload limit (a member whose `limit` is absent has the
+default ceiling of its kind as its limit), and adds each hash of the
+descriptor's `compatible` list; it returns `DescriptorError` for a buffer that
+fails verification, a hash that is not 32 bytes, an interface number or an
+ordinal of 0, and a `max_us` that is not a decimal `u64`.
 
 The ports are an associated type rather than supertraits so that an embedder, or
 a test crate, can serve a runtime type it does not own: the orphan rule forbids
@@ -705,7 +709,7 @@ code is `server/provided/calls.rs`.
   these cases: the member is not a command or a query of the table, or its reply
   is a stream (`contract(UnknownInteraction)`; a streamed reply is not served
   over version 2); the claim's remaining time is negative, or the claim is older
-  than the member's bound (`Undelivered` for a command, `Timeout` for a query);
+  than the member's `max` (`Undelivered` for a command, `Timeout` for a query);
   the arguments are longer than the member's limit (D-26) or the `request` does
   not fit `max_message_bytes` (`Corrupt`); a claim longer than the buffer
   (`ShortClaim`) is settled `Corrupt`.
@@ -1484,6 +1488,12 @@ archived plan
   The WebSocket layer, the pings, the write timeout and the close codes are
   those of the providing role (D-21 to D-23).
 
+The TypeScript provider applies no producer timing: no `min` throttle, no
+refresh before `max`, and no event time to live beyond the host's existing bound
+check. `publish` sends at once. The node stamps each commit, so the stamp of a
+value is the host's commit time, not the time the client gave. Timing for a
+TypeScript provider is tracked in driftsys/ridl#1490.
+
 **D-29. The provided session is a full consumer.** Writing a remote provider's
 frames straight into `SignalWriter` and `EventSink` cannot follow the consumer
 rules of frame specification §5 to §9, which the "Reversed role" section applies
@@ -1507,7 +1517,8 @@ result:
   `Invalid(Detected(Corrupt))` before any verification (ADR-0030 decisions 15
   and 19), and the last good value stays. Any other live payload is `Live` and
   becomes the last good value. Freshness is computed against the local clock and
-  the member's bound from the remote stamp.
+  the member's staleness bound from the remote stamp: the `max` of its timing,
+  or twice the `max` under a strict period (`MemberTable::staleness_bound`).
 - **Events.** A gap in the `seq` is counted and delivered with the next
   occurrence, and recorded as `Note::EventGap`. An occurrence older than the
   member's bound is not delivered, and its gap is still recorded, because the

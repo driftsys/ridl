@@ -35,7 +35,7 @@ one file per deployment.
 | `finish`, `verify`, `VerifyError`, `SCHEMA_VERSION`, `FILE_IDENTIFIER`, `FILE_SUFFIX`, `MAX_ATTRIBUTE_DEPTH` | `crates/ridl-descriptor/src/deployment.rs`                   |
 | The lowering from the system IR (`lower`, `DeploymentLowerError`)                                            | `crates/ridl-descriptor/src/deployment/lower.rs`             |
 | The JSON view (`to_json`)                                                                                    | `crates/ridl-descriptor/src/deployment/describe.rs`          |
-| `offers` and `maps` of an instance (`lower_deployment`)                                                      | `crates/ridl-ir/src/codegen.rs`                              |
+| `offers` and `maps` of an instance (`lower_deployment`)                                                      | `crates/ridl-ir/src/codegen/deployment.rs`                   |
 | `Emit::Deployment`, `write_deployments`                                                                      | `crates/ridlc/src/lib.rs`                                    |
 | `ridl describe` (`run_describe`)                                                                             | `crates/ridl/src/main.rs`                                    |
 | The placement's backend keys in the codegen deployment section (`Instance.attributes`)                       | `crates/ridl-ir/proto/ridl/codegen/v1/deployment.proto`      |
@@ -152,6 +152,29 @@ every deployment of the system shares them. Each constant's documentation names
 its key in `instances.lock` and says when the number is provisional. The
 [generated-code chapter](../book/generated-code.md#typescript) describes the
 TypeScript file's export.
+
+The `instances` module of the Rust crate also holds, for each component that
+provides or requires an interface, a marker type that implements
+`ridl_rt::attach::Component`, and that implements `Provides` and `Requires` for
+its interfaces, as
+[the book states](../book/generated-code.md#what-the-crate-contains). Its
+`CATALOGS` constant lists, per catalog the component uses, the catalog
+reference, the bytes of the catalog descriptor and one `InterfaceUse` per
+interface with the component's `Role` on it. The component's interfaces are the
+ones that `ridl_ir::codegen::component_interfaces` derives from the system IR:
+the interfaces of the services it offers, and the interfaces its `requires`
+lines resolve to. The marker type is named by the component's name in Pascal
+case, in the component's module, as `instances::veh::cabin::panel::Panel` is for
+`veh.cabin.Panel`. The bytes are the bytes of the catalog descriptor in the same
+build, held once per catalog as a hidden constant of the module, so a build that
+emits Rust lowers the catalogs of the components even without `--emit catalog`.
+A component with an interface that has no generated Rust type gets no marker
+type and draws RSDL-808 (`component-not-attachable`), unless the build names no
+`[backend.rust]` encoding, in which case no component gets a marker type or a
+warning. The
+[generated-code chapter](../book/generated-code.md#when-a-component-has-no-attach-table)
+says which interfaces have none: those whose face the backend cannot carry. The
+marker types are per system, as the constants are.
 
 `provisional` is true when the instance has no live entry in `instances.lock`.
 Its number is then the next free one at the time of the build, and a later

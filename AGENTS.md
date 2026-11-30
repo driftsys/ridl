@@ -7,30 +7,33 @@ A shared vocabulary layer (`typl`) plus three description languages over it
 `uxdl` as a family member and gave `ridl` a boundary model instead.
 
 This repository holds the specifications, the architecture decision records
-(ADRs), the implementation roadmap, and the compiler workspace: twenty-two
+(ADRs), the implementation roadmap, and the compiler workspace: twenty-three
 crates under `crates/` — `ridl-syntax`, `ridl-core`, `ridl-sem`, `ridl-ir`,
 `ridl-descriptor` (the schemas, accessors and verifiers of the catalog and
 deployment descriptors), `ridlc`, `ridl`, `ridl-lsp`, `ridl-mcp`,
 `ridl-backend-rust`, `ridl-backend-ts`, `ridl-backend-proto`,
 `ridl-backend-flatbuffers`, `ridl-backend-podbuf` (the C header of the podbuf
 layout), `ridl-diff`, `ridl-fmt`, `ridl-rt`, `ridl-loopback`,
-`ridl-transport-ws` (the WebSocket binding of the frame), `ridl-rt-conformance`
-(the port contract tests any runtime runs, published for runtimes outside this
-repository), and `ridlc-gen-model` and `ridlc-gen-rust` (the reference codegen
-plugins, test-only) — plus `xtask` at the root, `packages/` (the TypeScript
-packages; `packages/ridl-transport-ws` is the Deno and browser client of the
-WebSocket binding, and `packages/ridl-runtime` loads the generated wasm codec
-and holds the port interfaces and call helpers of the generated client classes),
-the `editors/vscode` extension, `skills/` (the `ridl-authoring` agent skill,
-which the extension and the editor release package), `evals/` (the public
-corpus, the calibration records and the eval tasks for design evaluation, which
-`cargo xtask eval` runs, outside the published crates and the book), and
-`examples/`, whose worked examples are compiled and run by the test suite rather
-than being prose. The typl v0.1 toolchain (epic E1), the ridl interface layer
-over it (epic E2) and rsdl's checks, lowering and `ridl diff` at the system
-(epic E6) are built; the boundary model (epic E3) is sequenced in the roadmap,
-and `rmdl` stays a Proposed draft with no implementation. See
-`docs/technotes/walking-skeleton-architecture.md` for the as-built map.
+`ridl-transport-ws` (the WebSocket binding of the frame), `ridl-rt-timed` (the
+producer-side timing of signals and events, the bind of a provider face of a
+component over a timed port, and a consumer that reports staleness),
+`ridl-rt-conformance` (the port contract tests any runtime runs, published for
+runtimes outside this repository), and `ridlc-gen-model` and `ridlc-gen-rust`
+(the reference codegen plugins, test-only) — plus `xtask` at the root,
+`packages/` (the TypeScript packages; `packages/ridl-transport-ws` is the Deno
+and browser client of the WebSocket binding, and `packages/ridl-runtime` loads
+the generated wasm codec and holds the port interfaces and call helpers of the
+generated client classes), the `editors/vscode` extension, `skills/` (the
+`ridl-authoring` agent skill, which the extension and the editor release
+package), `evals/` (the public corpus, the calibration records and the eval
+tasks for design evaluation, which `cargo xtask eval` runs, outside the
+published crates and the book), and `examples/`, whose worked examples are
+compiled and run by the test suite rather than being prose. The typl v0.1
+toolchain (epic E1), the ridl interface layer over it (epic E2) and rsdl's
+checks, lowering and `ridl diff` at the system (epic E6) are built; the boundary
+model (epic E3) is sequenced in the roadmap, and `rmdl` stays a Proposed draft
+with no implementation. See `docs/technotes/walking-skeleton-architecture.md`
+for the as-built map.
 
 **Start from the map for your task, then read what the task touches.**
 
@@ -203,9 +206,10 @@ member; rsdl is the apex.
                          default features and with all features; ridl-loopback
                          with node (conformance dev-dependencies enable ridl-rt
                          debug) and with debug; ridl-rt-conformance
-                         with debug; ridl-transport-ws with descriptor; and the
-                         docstore server tests, after generating its Rust API
-                         and catalog
+                         with debug; ridl-rt-timed without default features
+                         and with all features; ridl-transport-ws with
+                         descriptor; and the docstore server tests, after
+                         generating its Rust API and catalog
     just test-backend    the first of the four parts of test, which CI runs
                          as parallel jobs: ridl-backend-rust's tests
     just test-cli        ridl-cli's and ridlc's tests
@@ -216,7 +220,8 @@ member; rsdl is the apex.
                          with node and ridl-rt debug off, all targets with node
                          (conformance dev-dependencies enable ridl-rt debug),
                          and all targets with debug; ridl-rt-conformance with debug,
-                         and ridl-transport-ws with descriptor
+                         ridl-rt-timed without default features and with all
+                         features, and ridl-transport-ws with descriptor
     just wasm-check      cargo check for wasm32 with --no-default-features,
                          and ridl-descriptor with its default features off,
                          and with only dedup on, for a
@@ -226,7 +231,9 @@ member; rsdl is the apex.
                          thumbv7em-none-eabihf; cargo check -p ridl-rt
                          --no-default-features --features debug
                          --target thumbv7em-none-eabihf; and cargo check
-                         -p ridl-rt --all-features for wasm32
+                         -p ridl-rt --all-features for wasm32; and cargo check
+                         -p ridl-rt-timed --no-default-features --target
+                         thumbv7em-none-eabihf
     just compat-check    build and test the packaged ridl-rt and
                          ridl-rt-conformance crates as edition
                          2021 with the rust-version in crates/ridl-rt/Cargo.toml
@@ -234,6 +241,9 @@ member; rsdl is the apex.
                          check both crates' LICENSE files, build the packaged
                          ridl-loopback, ridl-transport-ws (with its default
                          features on, off, and with its descriptor feature),
+                         ridl-rt-timed (default features, none, and all
+                         features; its manifest must set the same
+                         rust-version and edition 2021),
                          ridl-ir and ridl-descriptor at that rust-version, and
                          check the crate ridl build emits for examples/cabin
                          (built with rustc, with only the std feature on) and
@@ -256,8 +266,12 @@ member; rsdl is the apex.
                          assertions are evaluated for a 32-bit and a 64-bit
                          target; the program also encodes, verifies and decodes
                          one value through the generated podbuf codec and fails
-                         unless it reports `podbuf round trip: 21.5`; the corpus
-                         crate is also linted with clippy,
+                         unless it reports `podbuf round trip: 21.5`; it also
+                         binds a `Publisher` and a `Client` through the
+                         generated component markers over a `PortSource` of the
+                         same loopback, sends one temperature through them and
+                         fails unless it reports `component bind round trip: 33`;
+                         the corpus crate is also linted with clippy,
                          with its default features and with them off for that
                          target, under -D warnings, so any diagnostic fails
                          it, dead_code included; a third crate, generated
@@ -460,9 +474,15 @@ them.
   is `ridl-loopback`, which runs in process, is reached only from a test or a
   program that links it, and is not reachable from anything the CLI emits (the
   section "The face is emitted by `ridl build`" of
-  `docs/design/interaction-face.md` says what the CLI does emit). So prose about
-  delivery, timing behaviour, or provider-side contract enforcement is still
-  describing the specification — say so where it appears.
+  `docs/design/interaction-face.md` says what the CLI does emit). The crate
+  `ridl-rt-timed` adds opt-in producer-side signal coalescing, refresh, strict
+  periodic ticks, event throttling, an event queue cap and a drop of queued
+  events past their TTL over a port, a queued event sent with its raise time, a
+  bind that gives a provider face of a component such a timed port
+  (`TimedComponent`), and a consumer side that yields what a port publishes and
+  reports `Stale` and `Fresh`; no runtime applies them by itself. So prose about
+  delivery, other timing behaviour, or provider-side contract enforcement is
+  still describing the specification — say so where it appears.
 - **Prose — comments, commit messages, docs, PR descriptions — is plain and
   literal**: no idioms, no figures of speech. Technical terms and acronyms stay
   as they are.

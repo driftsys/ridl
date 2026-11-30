@@ -1,5 +1,6 @@
 ---
 source: crates/ridlc/tests/corpus.rs
+assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
 ---
@@ -1639,6 +1640,30 @@ pub mod telemetry {
             Client { port }
         }
     }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Telemetry: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Odometer: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Percent: ::ridl_rt::payload::Payload<P::Encoding>,
+    {
+        type Interface = super::Telemetry;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::Telemetry: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Odometer: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<P::Encoding>,
+        super::Percent: ::ridl_rt::payload::Payload<P::Encoding>,
+    {}
     ///The future of query `fuelLevel`, returned by `Client::fuel_level`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct FuelLevelCall<
@@ -1962,6 +1987,26 @@ pub mod telemetry {
             Publisher { port }
         }
     }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::Face for Publisher<W>
+    where
+        super::Telemetry: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Odometer: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Percent: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        type Interface = super::Telemetry;
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
+    > ::ridl_rt::face::ProviderFace for Publisher<W>
+    where
+        super::Telemetry: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Odometer: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<W::Encoding>,
+        super::Percent: ::ridl_rt::payload::Payload<W::Encoding>,
+    {}
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter,
     > ::ridl_rt::face::Publish for Publisher<W>
@@ -2450,6 +2495,34 @@ pub mod telemetry {
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
                 + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Telemetry: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Odometer: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >,
+            super::super::Percent: ::ridl_rt::payload::Payload<P::Encoding>,
+        {
+            type Interface = super::super::Telemetry;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            super::super::Telemetry: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Odometer: ::ridl_rt::payload::Payload<P::Encoding>,
+            super::super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<
+                P::Encoding,
+            >,
+            super::super::Percent: ::ridl_rt::payload::Payload<P::Encoding>,
+        {}
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
         > ::ridl_rt::face::Timeout for Client<P>
         where
             super::super::Telemetry: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -2676,3 +2749,16 @@ impl ::ridl_rt::payload::Payload<::ridl_rt::encoding::FlatBuffers> for DoorFault
 
 
 // ===== package fleet.vehicle =====
+/// Service `Mirrors` carries no generated interaction face.
+///
+/// The emitter refused it: cannot translate contract clause `door <= 7`: the subject's scalar is declared in another package that was not given to the backend
+///
+/// A contract clause outside what the narrow translator accepts — `<subject> <comparison> <numeric literal>`, conjoined with `&&`. Write each `require` and `ensure` clause in that form to get a face. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
+///
+/// Its descriptors are absent for the reason above: the refusal is
+/// raised by the descriptor emitter, which the face is built on. The
+/// rest of this package — its domain types, its codec, and every
+/// other interface — is unaffected, which is why the build succeeded
+/// (interaction-face design rule 2).
+#[allow(dead_code, non_upper_case_globals)]
+const __RIDL_NO_FACE_Mirrors: () = ();

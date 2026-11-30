@@ -2291,6 +2291,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ridl-rt-timed"
+version = "0.23.0"
+dependencies = [
+ "futures",
+ "futures-core",
+ "futures-sink",
+ "ridl-loopback",
+ "ridl-rt",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "ridl-sem"
 version = "0.23.0"
 dependencies = [

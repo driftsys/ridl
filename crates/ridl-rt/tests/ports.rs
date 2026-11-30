@@ -16,7 +16,7 @@ use ridl_rt::error::{CallError, Contract};
 use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimId, Clock, CoherentSignals, Correlation, EventSink,
     EventSource, FixedReader, Handler, Interest, RaiseError, RawOccurrence, RawSample, ReadError,
-    ScannableSignals, SendError, ServeError, SettleError, SignalReader, SignalWriter,
+    ScannableSignals, SendError, ServeError, SettleError, SignalReader, SignalWake, SignalWriter,
     SubscribeError, Wakeable, Watermark, WriteError,
 };
 use ridl_rt::sample::{Envelope, Freshness, Provenance, Timestamp};
@@ -189,6 +189,18 @@ impl CoherentSignals for Stub {
     }
 }
 
+/// Wakes the waker at once on a registration and on a cancellation, so a test
+/// can tell which of the two methods reached it.
+impl SignalWake for Stub {
+    fn wake_on_publish(&self, _: InterfaceNo, waker: &Waker) {
+        waker.wake_by_ref();
+    }
+    fn cancel_publish_wake(&self, _: InterfaceNo, waker: &Waker) {
+        waker.wake_by_ref();
+        waker.wake_by_ref();
+    }
+}
+
 /// Wakes the waker at once for `Interest::Slot` and stores nothing for any
 /// other key, so a test can tell which key reached it.
 impl Wakeable for Stub {
@@ -358,6 +370,7 @@ macro_rules! traits_of {
             probe!(FixedReader),
             probe!(ScannableSignals),
             probe!(CoherentSignals),
+            probe!(SignalWake),
             probe!(Wakeable),
         ]
         .into_iter()
@@ -389,6 +402,10 @@ fn each_port_has_exactly_its_supertraits() {
     assert_eq!(
         traits_of!(dyn CoherentSignals),
         ["Attached", "SignalReader", "CoherentSignals"]
+    );
+    assert_eq!(
+        traits_of!(dyn SignalWake),
+        ["Attached", "SignalReader", "SignalWake"]
     );
     assert_eq!(traits_of!(dyn Wakeable), ["Wakeable"]);
 }
@@ -445,6 +462,17 @@ fn wakeable_is_usable_as_a_trait_object() {
     let wakeable: &dyn Wakeable = &Stub;
     wakeable.wake_on(Interest::Slot, &waker);
     assert_eq!(count.0.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn signal_wake_is_usable_as_a_trait_object() {
+    let count = Arc::new(Count(AtomicUsize::new(0)));
+    let waker = Waker::from(Arc::clone(&count));
+    let port: &dyn SignalWake = &Stub;
+    port.wake_on_publish(IFACE, &waker);
+    assert_eq!(count.0.load(Ordering::SeqCst), 1);
+    port.cancel_publish_wake(IFACE, &waker);
+    assert_eq!(count.0.load(Ordering::SeqCst), 3);
 }
 
 // `Wakeable` is reached through `&P` and `&mut P` the way every other port

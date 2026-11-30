@@ -1,0 +1,45 @@
+# ridl-rt-timed
+
+The timing contract of an interface, on both sides of a port that implements the
+traits of [`ridl-rt`](https://crates.io/crates/ridl-rt). The provider side is a
+wrapper that enforces the contract on what a provider writes. The consumer side
+is a consumer that yields what a port publishes and reports when the staleness
+bound of a signal passes.
+
+`TimedExt::timed::<I>()` takes an attached port and returns a `Timed` wrapper
+and a `Timer`. The wrapper reads the timing of every signal and event of the
+interface `I` from its member descriptors. A generated `Publisher` can own the
+wrapper in place of the port. A signal value that arrives inside its `min`
+window is held and sent when the window ends; an event that arrives inside its
+window is queued, or refused with `Busy` when the queue holds `max_queue` events
+or when its projected send time is later than `max` less the margin. The queued
+events are sent one `min` apart, the first when the window ends. The timer sends
+the held values: `spawn_thread()` runs it on a thread, and with the `tokio`
+feature `spawn()` runs it as a tokio task. Drop every clone of the wrapper, then
+wait for the timer with `join`.
+
+`TimedComponent::timed_publisher` does what `Component::provide` of `ridl-rt`
+does, over a timed port: it takes the producer port of an interface from a
+`PortSource`, wraps it, and returns the provider face, a clone of the wrapper
+and the timer, which it does not start.
+
+`ConsumeExt::consume::<I>()` takes a port that also implements `SignalWake` and
+returns a `TimedConsumer`. It yields `Update::Sample` and `Update::Occurrence`
+for what the port publishes, `Update::Stale` once when the staleness bound of a
+signal passes with no newer sample, and `Update::Fresh` before the next sample.
+`try_next` does not wait, `next_blocking` waits on a thread, and with the
+`tokio` feature the consumer is a `futures_core::Stream`.
+
+The core compiles with `no_std` and `alloc`. The crate declares two cargo
+features. `std` is on by default; it links the standard library and gates the
+wrapper (`Timed`, `TimedExt`, `TimedPairExt`), the timer (`Timer`) and the timed
+bind of a component (`TimedComponent`, `TimedBindError`), so without it the
+crate exports only `TimingOptions` and the error and report types. `tokio` is
+off by default; it adds the tokio timer and the `futures_sink::Sink` adapters
+`signal_sink` and `event_sink` and the `Stream` implementation of the consumer.
+
+The wrapper needs an inner port that implements `EventRaiseAt` and `Clock` for
+its events: a queued event is sent with `raise_at` and the time it was raised,
+read from the inner port's clock. The crate documentation states the limits that
+a producer has to know: a commit can be split between signals, and a timer that
+never runs loses a last write with no error.

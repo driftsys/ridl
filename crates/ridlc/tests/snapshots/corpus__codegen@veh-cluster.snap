@@ -8458,7 +8458,7 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "number": 1,
       "provisional": true,
       "visibility": "VISIBILITY_PUBLIC",
-      "doc": "The fault history as a stream of `FaultResult`. It is a top-level\ninterface with a stream in return position, which the Rust face carries,\nbeside the inline shape below, whose face the Rust backend skips.",
+      "doc": "The fault history as a stream of `FaultResult`. It is a top-level\ninterface with a stream in return position, which the Rust face carries,\nbeside the inline shape below, which gets no Rust face: a `require` clause\nof its `setTarget` command names the shape's own signal instead of the\ncommand's parameter, and the face translator cannot translate that.",
       "labels": [],
       "slots": [
         {
@@ -11039,7 +11039,14 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Wheels",
+        "snake": "wheels",
+        "camel": "Wheels",
+        "screaming": "WHEELS",
+        "pascal": "Wheels"
+      }
     },
     {
       "name": {
@@ -11061,7 +11068,14 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Status",
+        "snake": "status",
+        "camel": "Status",
+        "screaming": "STATUS",
+        "pascal": "Status"
+      }
     },
     {
       "name": {
@@ -11083,7 +11097,14 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "Standby",
+        "snake": "standby",
+        "camel": "Standby",
+        "screaming": "STANDBY",
+        "pascal": "Standby"
+      }
     },
     {
       "name": {
@@ -11107,7 +11128,14 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "links": [],
       "see": [],
       "since": [],
-      "rules": []
+      "rules": [],
+      "declared": {
+        "declared": "HvacCabin",
+        "snake": "hvac_cabin",
+        "camel": "HvacCabin",
+        "screaming": "HVAC_CABIN",
+        "pascal": "HvacCabin"
+      }
     }
   ],
   "catalog": {

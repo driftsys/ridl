@@ -152,6 +152,9 @@ impl Gateway {
                         continue;
                     }
                     table.insert(target.iface, target.ord, target.kind, max);
+                    if full.strict_period(target.iface, target.ord) {
+                        table.set_strict_period(target.iface, target.ord);
+                    }
                     if full.reply_stream(target.iface, target.ord) {
                         table.set_reply_stream(target.iface, target.ord);
                     }
@@ -312,6 +315,54 @@ mod tests {
                 Some(17 + ordinal)
             );
         }
+    }
+
+    #[test]
+    fn injection_table_keeps_the_strict_period_staleness_bound() {
+        use ridl_rt::contract::{InterfaceNo, Ordinal};
+        use ridl_transport_ws::ProvidedBackend;
+        use std::time::Duration;
+        let bytes = include_bytes!(
+            "../../../ridl-rt-conformance/fixtures/identity/identity.deployment.binfb"
+        );
+        let mut descriptor =
+            deployment::Deployment::try_from(deployment::verify(bytes).unwrap()).unwrap();
+        let embedded = descriptor
+            .catalogs
+            .iter_mut()
+            .find(|c| c.name == "alpha")
+            .unwrap();
+        let mut catalog =
+            ridl_descriptor::Catalog::try_from(ridl_descriptor::verify(&embedded.bytes).unwrap())
+                .unwrap();
+        let signal = catalog.interfaces[0]
+            .members
+            .iter_mut()
+            .find(|m| m.ordinal == 1)
+            .unwrap();
+        signal.timing = Some(Box::new(ridl_descriptor::Timing {
+            mode: ridl_descriptor::TimingMode::StrictPeriodic,
+            min_us: Some("30000".into()),
+            max_us: Some("30000".into()),
+        }));
+        embedded.bytes = ridl_descriptor::finish(&catalog);
+        let bytes = Box::leak(deployment::finish(&descriptor).into_boxed_slice());
+        let gateway = Gateway::from_descriptor(bytes, "Local").unwrap();
+        let backend = gateway.select_injection("/alpha.First/Unit/alpha").unwrap();
+        // Twice the period, not the period.
+        assert_eq!(
+            backend
+                .members()
+                .staleness_bound(InterfaceNo(1), Ordinal(1)),
+            Some(Duration::from_millis(60))
+        );
+        // A member that keeps its range timing is not doubled.
+        assert_eq!(
+            backend
+                .members()
+                .staleness_bound(InterfaceNo(1), Ordinal(2)),
+            Some(Duration::from_millis(100))
+        );
     }
 
     #[test]
