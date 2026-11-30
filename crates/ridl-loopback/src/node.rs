@@ -90,8 +90,9 @@ impl std::error::Error for AttachError {}
 /// descriptor. The other cases differ from `parse_micros`, which falls back to 0
 /// for text that is not a number and saturates a value that does not fit: a
 /// member whose `min_us` or `max_us` is written with a minus sign (including
-/// `-0`, `-0.0` and a value that underflows to it), is not a number, is not finite, or does not fit the
-/// clock type is left untimed here, and reads `Unbounded`.
+/// `-0`, `-0.0` and a value that underflows to it), is not a number, is not
+/// finite, or does not fit the clock type is left untimed here, and reads
+/// `Unbounded`.
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
     use ridl_rt::contract::{InterfaceNo, Ordinal, Timing, TimingMode};
