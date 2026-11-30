@@ -335,8 +335,10 @@ struct Parser<'a> {
     /// the cursor — the groups, prefixes and chain wraps the node built next
     /// will sit under — which is what the height bound is measured against.
     depth: usize,
-    /// Whether the type being parsed is the type of a nested interface member,
-    /// whose array count is one integer literal and never a range.
+    /// Whether the next array bound is the count of a nested interface
+    /// member, which is one integer literal and never a range. Set for the
+    /// member's own `[Interface; N]` only, and cleared when an array starts,
+    /// so a bound inside the member type is not a count.
     count_only: bool,
     /// Whether the expression being parsed has already drawn FORM-102. A
     /// later part of the same expression that does not fit either goes flat
@@ -536,15 +538,31 @@ impl<'a> Parser<'a> {
     /// [`SyntaxKind::ErrorNode`]. The profile-boundary arms (TYPL-304,
     /// RIDL-403) share it, so they recover exactly as FORM-102/FORM-105 do.
     fn recover(&mut self, is_sync: impl Fn(SyntaxKind) -> bool) {
+        self.recover_at(|_, kind| is_sync(kind));
+    }
+
+    /// [`recover`](Parser::recover) with a sync test that can also read the
+    /// parser, such as [`Parser::at_line_start`].
+    fn recover_at(&mut self, is_sync: impl Fn(&Self, SyntaxKind) -> bool) {
         self.start(SyntaxKind::ErrorNode);
         self.bump();
         while let Some(kind) = self.current() {
-            if is_sync(kind) {
+            if is_sync(self, kind) {
                 break;
             }
             self.bump();
         }
         self.builder.finish_node();
+    }
+
+    /// Whether the current significant token is the first one on its line:
+    /// the trivia before it holds a line break, or it starts the input.
+    fn at_line_start(&self) -> bool {
+        let at = self.significant_pos();
+        at == 0
+            || self.tokens[self.pos..at]
+                .iter()
+                .any(|token| token.text.contains('\n'))
     }
 
     // --- grammar productions --------------------------------------------
@@ -1128,10 +1146,11 @@ impl<'a> Parser<'a> {
     /// ','?)* '}'` — an interface body holds interactions, `reserved`
     /// tombstones and nested members only (ridl reference §14.1); a type
     /// declaration inside it is RIDL-107, raised by the body loop. The body
-    /// loop is the interaction counterpart of [`Parser::block_body`]: members
-    /// are announced by the five interaction keywords instead of an `Ident`,
-    /// and those keywords are the recovery sync points, so garbage inside a
-    /// body resynchronizes at the next interaction.
+    /// loop is the interaction counterpart of [`Parser::block_body`]: an
+    /// interaction is announced by one of the five interaction keywords and a
+    /// nested member by an `Ident`, and those tokens are the recovery sync
+    /// points (an `Ident` only at the start of a line), so garbage inside a
+    /// body resynchronizes at the next member.
     fn interface_def(&mut self) {
         self.start(SyntaxKind::InterfaceDef);
         self.modifiers();
@@ -1147,11 +1166,13 @@ impl<'a> Parser<'a> {
 
     /// The interaction-body loop shared by an `interface` body and a
     /// `service` inline body: the opening `{` has already been
-    /// consumed. Members are announced by the five interaction keywords, and
-    /// those keywords plus the top-level starters are the recovery sync
-    /// points, so garbage inside a body resynchronizes at the next
-    /// interaction. A `service` inline body runs the same structural pass as
-    /// an interface (ridl reference §14.5).
+    /// consumed. An interaction is announced by one of the five interaction
+    /// keywords and a nested member by an `Ident`; those tokens (an `Ident`
+    /// only at the start of a line), `reserved` and the top-level starters
+    /// are the recovery sync points, so garbage
+    /// inside a body resynchronizes at the next member. A `service` inline
+    /// body runs the same structural pass as an interface (ridl reference
+    /// §14.5).
     ///
     /// `noun` and `shape` name the enclosing construct for the RIDL-107
     /// message — `"an interface"`/`"interface"` or `"a service"`/`"service"`.
@@ -1220,13 +1241,21 @@ impl<'a> Parser<'a> {
                     self.error_at_current("FORM-103", "unclosed `{`".to_string());
                     break;
                 }
-                Some(_) => self.err_and_recover("in an interface body", |kind| {
-                    matches!(
-                        kind,
-                        SyntaxKind::RBrace | SyntaxKind::Comma | SyntaxKind::ReservedKw
-                    ) || is_interaction_start(kind)
-                        || is_top_level_start(kind)
-                }),
+                // An identifier is a sync point only at the start of a line,
+                // where a nested member starts; inside a line of garbage it
+                // is part of the garbage.
+                Some(_) => {
+                    let (code, message) = self.unexpected_token_diag("in an interface body");
+                    self.error_at_current(code, message);
+                    self.recover_at(|parser, kind| {
+                        matches!(
+                            kind,
+                            SyntaxKind::RBrace | SyntaxKind::Comma | SyntaxKind::ReservedKw
+                        ) || (kind == SyntaxKind::Ident && parser.at_line_start())
+                            || is_interaction_start(kind)
+                            || is_top_level_start(kind)
+                    });
+                }
             }
         }
     }
@@ -1416,7 +1445,9 @@ impl<'a> Parser<'a> {
         self.start(SyntaxKind::NestedMemberDef);
         self.name();
         self.expect(SyntaxKind::Colon);
-        let outer = std::mem::replace(&mut self.count_only, true);
+        self.eat_trivia();
+        let indexed = self.at(SyntaxKind::LBracket);
+        let outer = std::mem::replace(&mut self.count_only, indexed);
         self.field_type();
         self.count_only = outer;
         self.interaction_annotations();
@@ -2429,6 +2460,9 @@ impl<'a> Parser<'a> {
     /// node kind is decided by the token after the first type, then wrapped
     /// around everything from the checkpoint (the `[`).
     fn array_or_map(&mut self, checkpoint: rowan::Checkpoint) {
+        // The count rule applies to this array's own bound, never to a
+        // bound inside its element type.
+        let count = std::mem::replace(&mut self.count_only, false);
         self.bump(); // '['
         self.field_type(); // the element or key type
         if self.at(SyntaxKind::Colon) {
@@ -2441,7 +2475,9 @@ impl<'a> Parser<'a> {
                 .start_node_at(checkpoint, SyntaxKind::ArrayType.into());
         }
         self.expect(SyntaxKind::Semicolon);
+        self.count_only = count;
         self.bound();
+        self.count_only = false;
         self.expect(SyntaxKind::RBracket);
         self.builder.finish_node();
     }
@@ -2736,6 +2772,53 @@ mod tests {
             parse.errors().is_empty(),
             "the fixture must parse without errors, got: {:?}",
             parse.errors(),
+        );
+    }
+
+    /// The messages of the diagnostics of a ridl parse of `source`.
+    fn ridl_messages(source: &str) -> Vec<String> {
+        parse(source, Profile::Ridl)
+            .errors()
+            .iter()
+            .map(|error| error.message.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_range_as_the_count_of_a_nested_member_is_a_syntax_error() {
+        let messages = ridl_messages("package p\ninterface S {\n  slots : [Widget; 0..5]\n}\n");
+        assert_eq!(
+            messages,
+            vec!["a nested member count is one integer literal, not a range"]
+        );
+    }
+
+    /// Only the count of the member's own `[Interface; N]` is a count: a
+    /// length bound of a string and the bound of an element array are not,
+    /// and the checker reports their member type (RIDL-164).
+    #[test]
+    fn a_bound_that_is_not_the_count_of_a_nested_member_is_not_refused() {
+        let messages = ridl_messages(
+            "package p\ninterface S {\n  a : string[1..10]\n  b : [[Widget; 1..2]; 3]\n}\n",
+        );
+        assert!(messages.is_empty(), "{messages:?}");
+    }
+
+    /// Recovery from a stray token in an interface body stops at the next
+    /// identifier, so the nested member on the next line keeps its place.
+    #[test]
+    fn recovery_in_an_interface_body_keeps_the_next_nested_member() {
+        let parse = parse(
+            "package p\ninterface S {\n  ]\n  slot : Widget\n}\n",
+            Profile::Ridl,
+        );
+        assert_eq!(parse.errors().len(), 1, "{:?}", parse.errors());
+        assert!(
+            parse
+                .syntax()
+                .descendants()
+                .any(|node| node.kind() == SyntaxKind::NestedMemberDef),
+            "the member after the stray `]` is parsed"
         );
     }
 
