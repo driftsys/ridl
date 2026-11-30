@@ -926,14 +926,14 @@ diag_codes! {
             "payload above the default ceiling of its kind or with no finite bound";
 
         /// A nested member whose interface itself has a nested member (ridl
-        /// §14.1, §16.2). Nesting is one level deep. Error; as an error code
+        /// §14.1, §16.4). Nesting is one level deep. Error; as an error code
         /// it has no name and no level. Emitted by the checker, on the nested
         /// member.
         RIDL_159 = "RIDL-159", Error,
             "nested member names an interface that itself has a nested member";
 
         /// A nested interface that reaches itself through nested members (ridl
-        /// §14.1, §16.2). The depth limit makes it unreachable from source;
+        /// §14.1, §16.4). The depth limit makes it unreachable from source;
         /// the code exists so that raising the depth finds the check in place.
         /// Error; as an error code it has no name and no level. Emitted by the
         /// checker, on the nested member.
@@ -941,7 +941,7 @@ diag_codes! {
             "nested interface reaches itself through nested members";
 
         /// A nested member that carries an `@` timing or an attribute block,
-        /// a contract clause included (ridl §14.1, §16.2). Both belong to the
+        /// a contract clause included (ridl §14.1, §16.4). Both belong to the
         /// interactions of the nested interface. Error; as an error code it
         /// has no name and no level. Emitted by the checker, on the nested
         /// member.
@@ -949,7 +949,7 @@ diag_codes! {
             "nested member carries an `@` timing or an attribute block, a contract clause included";
 
         /// A public interface, or an inline service shape, that nests an
-        /// `internal` interface (ridl §14.1, §16.2). The nested instances are
+        /// `internal` interface (ridl §14.1, §16.4). The nested instances are
         /// public contract surface, as for RIDL-143. Error; as an error code
         /// it has no name and no level. Emitted by the checker, on the nested
         /// member.
@@ -957,26 +957,26 @@ diag_codes! {
             "public interface, or inline service shape, nests an `internal` interface";
 
         /// A nested member whose name does not start with an ASCII lowercase
-        /// letter (ridl §14.1, §16.2). Error; as an error code it has no name
+        /// letter (ridl §14.1, §16.4). Error; as an error code it has no name
         /// and no level. Emitted by the checker, on the nested member.
         RIDL_163 = "RIDL-163", Error,
             "nested member name does not start with an ASCII lowercase letter";
 
         /// A nested member whose type is not an interface name or
-        /// `[Interface; N]` (ridl §14.1, §16.2). Error; as an error code it
+        /// `[Interface; N]` (ridl §14.1, §16.4). Error; as an error code it
         /// has no name and no level. Emitted by the checker, on the type of
         /// the nested member.
         RIDL_164 = "RIDL-164", Error,
             "nested member type is not an interface name or `[Interface; N]`";
 
-        /// A nested member whose count is 0 or above 255 (ridl §14.1, §16.2).
+        /// A nested member whose count is 0 or above 255 (ridl §14.1, §16.4).
         /// Error; as an error code it has no name and no level. Emitted by the
         /// checker, on the count.
         RIDL_165 = "RIDL-165", Error,
             "nested member count is 0 or above 255";
 
         /// A nested member that names an interface of another unit (ridl
-        /// §14.1, §16.2). `ridl diff` does not compare a remote package, so a
+        /// §14.1, §16.4). `ridl diff` does not compare a remote package, so a
         /// change there would alter the wire with no row. Error; as an error
         /// code it has no name and no level. Emitted by the checker, on the
         /// nested member.
@@ -984,11 +984,11 @@ diag_codes! {
             "nested member names an interface of another unit";
 
         /// A unit or a system that holds a nested member, at the build entry
-        /// point (ridl §14.1, §16.2). Every code generator, `--emit catalog`
+        /// point (ridl §14.1, §16.4). Every code generator, `--emit catalog`
         /// and the rsdl lowering refuse it and write nothing; the IR emits of
         /// a unit, `ridl baseline` and `ridl diff` read it, while a system
         /// whose service lists an interface that nests is refused for every
-        /// emit (driftsys/ridl#1084). Error;
+        /// emit (driftsys/ridl#1512). Error;
         /// as an error code it has no name and no level. Emitted by `ridlc`
         /// before any generator runs, and by the rsdl closure check, on the
         /// nested member or on the `offers` line.

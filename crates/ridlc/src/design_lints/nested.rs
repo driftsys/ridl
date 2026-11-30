@@ -35,7 +35,7 @@ pub(crate) fn nested_refusals(packages: &[&v2::Package], sites: &SiteIndex) -> V
                 message: format!(
                     "nested interface members are not generated yet: `{shape}.{}` nests `{}`, \
                      so this build wrote nothing — remove the member, or build with an IR \
-                     emit only (driftsys/ridl#1084)",
+                     emit only (driftsys/ridl#1512)",
                     member.name, nested.interface_ref,
                 ),
                 primary,

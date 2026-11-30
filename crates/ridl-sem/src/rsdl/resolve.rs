@@ -104,7 +104,7 @@ pub(super) fn resolve(
                     format!(
                         "`{name}` lists `{}`, which holds a nested interface member, and nested \
                          members are not generated yet, so the system is not lowered \
-                         (driftsys/ridl#1084)",
+                         (driftsys/ridl#1512)",
                         interface.text(),
                     ),
                 );
