@@ -290,8 +290,9 @@ as before. A reader that is lenient on unknown keys and fields (§3), such as a
 consumer's protobuf reader, skips field 22 and sees the `oneof` unset on a
 nested member. A strict JSON reader built before the change, as the `ridl_ir`
 JSON readers are, refuses an input that holds one, and must be rebuilt against
-the schema that adds the member. The `ridl_ir` binary reader skips field 22, as
-the lenient readers do.
+the schema that adds the member. A `ridl_ir` binary reader built before the
+change skips field 22, as the lenient readers do; the reader built with it
+decodes field 22 into the nested member.
 
 One rename was made in place, against this rule: `ridl.codegen.v1` renamed
 `PodbufForm.descriptor` to `tail_descriptor` (driftsys/ridl#1254), because
