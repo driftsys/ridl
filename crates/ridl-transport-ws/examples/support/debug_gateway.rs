@@ -356,6 +356,13 @@ mod tests {
                 .staleness_bound(InterfaceNo(1), Ordinal(1)),
             Some(Duration::from_millis(60))
         );
+        // A member that keeps its range timing is not doubled.
+        assert_eq!(
+            backend
+                .members()
+                .staleness_bound(InterfaceNo(1), Ordinal(2)),
+            Some(Duration::from_millis(100))
+        );
     }
 
     #[test]

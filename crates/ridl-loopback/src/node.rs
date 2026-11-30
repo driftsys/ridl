@@ -85,11 +85,13 @@ impl std::error::Error for AttachError {}
 /// so that a read of a signal on `store` reports `Fresh` or `Stale` as
 /// [`Loopback::register`] does for a generated interface.
 ///
-/// A bound is read as `ridl-backend-rust` reads it for a generated descriptor:
-/// an integer number of microseconds as it is, a fractional number rounded to
-/// the nearest microsecond with halves away from zero. A member whose `min_us`
-/// or `max_us` is negative, is not a number, is not finite, or does not fit the
-/// clock type is left untimed, and reads `Unbounded`.
+/// A fractional bound is rounded to the nearest microsecond with halves away
+/// from zero, as `parse_micros` of `ridl-backend-rust` rounds it for a generated
+/// descriptor. The other cases differ from `parse_micros`, which falls back to 0
+/// for text that is not a number and saturates a value that does not fit: a
+/// member whose `min_us` or `max_us` is negative (including `-0.0` and a value
+/// that underflows to it), is not a number, is not finite, or does not fit the
+/// clock type is left untimed here, and reads `Unbounded`.
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
     use ridl_rt::contract::{InterfaceNo, Ordinal, Timing, TimingMode};
@@ -103,7 +105,7 @@ fn record_timings(store: &Loopback, bytes: &[u8]) {
         }
         let value = t.parse::<f64>().ok()?;
         // 2^63 is the first value that no longer fits an i64.
-        (value >= 0.0 && value.round() < 9_223_372_036_854_775_808.0)
+        (!value.is_sign_negative() && value.round() < 9_223_372_036_854_775_808.0)
             .then(|| Some(Duration(value.round() as i64)))
     };
     let catalog = ridl_descriptor::verify(bytes).expect("verified");
@@ -644,6 +646,8 @@ mod tests {
                     range(8, "inf"),
                     range(9, "-0.5"),
                     range(10, "9223372036854775808.0"),
+                    range(11, "-1e-400"),
+                    range(12, "-0.4"),
                 ],
             )],
         );
@@ -651,7 +655,13 @@ mod tests {
             Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
         let c = only_catalog(&node);
         assert_eq!(
-            aged_reads(&mut node, &c, 7, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 150_000),
+            aged_reads(
+                &mut node,
+                &c,
+                7,
+                &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+                150_000
+            ),
             [
                 stale(50_000),
                 stale(49_999),
@@ -659,6 +669,8 @@ mod tests {
                 stale(50_000),
                 stale(50_000),
                 stale(150_000),
+                Freshness::Unbounded,
+                Freshness::Unbounded,
                 Freshness::Unbounded,
                 Freshness::Unbounded,
                 Freshness::Unbounded,
@@ -675,6 +687,9 @@ mod tests {
         let mut node =
             Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
         let c = only_catalog(&node);
+        // An event has no signal read on the port, so this pins only that the
+        // timing of the event is keyed by its own ordinal and does not replace
+        // the timing of the signal.
         assert_eq!(aged_reads(&mut node, &c, 7, &[1], 150_000), [stale(50_000)]);
     }
 
