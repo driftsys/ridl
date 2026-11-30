@@ -81,6 +81,54 @@ impl fmt::Display for AttachError {
 }
 impl std::error::Error for AttachError {}
 
+/// The bytes of the embedded catalog called `name`.
+fn embedded_bytes<'a>(view: &deployment::DeploymentRef<'a>, name: &str) -> &'a [u8] {
+    view.catalogs()
+        .expect("verified")
+        .into_iter()
+        .map(|c| c.expect("verified"))
+        .find(|c| c.name().expect("verified") == name)
+        .expect("catalog listed by name")
+        .bytes()
+        .expect("verified")
+}
+
+/// Records the timing of every member of the catalog in `bytes` that has one,
+/// so that a read of a signal on `store` reports `Fresh` or `Stale` as
+/// [`Loopback::register`] does for a generated interface.
+fn record_timings(store: &Loopback, bytes: &[u8]) {
+    use ridl_descriptor::TimingMode as Wire;
+    use ridl_rt::contract::{InterfaceNo, Ordinal, Timing, TimingMode};
+    use ridl_rt::sample::Duration;
+    let micros = |text: Option<&str>| {
+        text.map(|t| Duration(t.parse().expect("verified timing in microseconds")))
+    };
+    let catalog = ridl_descriptor::verify(bytes).expect("verified");
+    let mut shared = crate::handle::lock(&store.shared);
+    for interface in catalog.interfaces().expect("verified") {
+        let interface = interface.expect("verified");
+        let number = InterfaceNo(interface.number().expect("verified"));
+        for member in interface.members().expect("verified") {
+            let member = member.expect("verified");
+            let Some(timing) = member.timing().expect("verified") else {
+                continue;
+            };
+            let mode = match timing.mode().expect("verified") {
+                Wire::StrictPeriodic => TimingMode::StrictPeriodic,
+                _ => TimingMode::Range,
+            };
+            shared.set_timing(
+                (number, Ordinal(member.ordinal().expect("verified"))),
+                Timing {
+                    mode,
+                    min: micros(timing.min_us().expect("verified")),
+                    max: micros(timing.max_us().expect("verified")),
+                },
+            );
+        }
+    }
+}
+
 /// The catalog stores and attachment grants of one machine.
 ///
 /// Available with `node`. `debug` additionally permits twins and read-only
@@ -145,10 +193,12 @@ impl Node {
                     let key = (embedded_name, hash);
                     granted.insert(key);
                     stores.entry(key).or_insert_with(|| {
-                        Loopback::new(CatalogRef {
+                        let store = Loopback::new(CatalogRef {
                             name: embedded_name,
                             hash,
-                        })
+                        });
+                        record_timings(&store, embedded_bytes(&view, embedded_name));
+                        store
                     });
                 }
                 if !found {
@@ -323,6 +373,118 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// A descriptor with one catalog `timed`, mapped by instance 1, holding
+    /// interface 7 with a strict 100 ms signal at ordinal 1, a signal with no
+    /// timing at ordinal 2 and a `[..300ms]` signal at ordinal 3.
+    fn timed_descriptor() -> &'static [u8] {
+        use ridl_descriptor::deployment::{self, Deployment, EmbeddedCatalog, Instance, Machine};
+        use ridl_descriptor::{Catalog, Interface, Kind, Member, Timing, TimingMode};
+        let member = |ordinal, timing| Member {
+            name: "s".into(),
+            ordinal,
+            kind: Kind::Signal,
+            timing,
+            ..Default::default()
+        };
+        let micros = |us: &str| Some(us.to_string());
+        let catalog = Catalog {
+            version: ridl_descriptor::SCHEMA_VERSION,
+            name: "timed".into(),
+            hash: vec![9; 32],
+            interfaces: vec![Interface {
+                name: "Timed".into(),
+                number: 7,
+                members: vec![
+                    member(
+                        1,
+                        Some(Box::new(Timing {
+                            mode: TimingMode::StrictPeriodic,
+                            min_us: micros("100000"),
+                            max_us: micros("100000"),
+                        })),
+                    ),
+                    member(2, None),
+                    member(
+                        3,
+                        Some(Box::new(Timing {
+                            mode: TimingMode::Range,
+                            min_us: None,
+                            max_us: micros("300000"),
+                        })),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let descriptor = Deployment {
+            version: deployment::SCHEMA_VERSION,
+            system: "test.System".into(),
+            name: "Test".into(),
+            package: "test".into(),
+            machines: vec![Machine {
+                name: "Local".into(),
+                ..Default::default()
+            }],
+            catalogs: vec![EmbeddedCatalog {
+                name: "timed".into(),
+                hash: vec![9; 32],
+                bytes: ridl_descriptor::finish(&catalog),
+            }],
+            instances: vec![Instance {
+                component: "test.Component".into(),
+                instance: "test.Component/Unit".into(),
+                machine: "Local".into(),
+                number: 1,
+                maps: vec!["timed".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        Box::leak(deployment::finish(&descriptor).into_boxed_slice())
+    }
+
+    #[test]
+    fn node_store_reports_freshness_from_the_embedded_timings() {
+        use ridl_rt::contract::{InterfaceNo, Ordinal};
+        use ridl_rt::port::*;
+        use ridl_rt::sample::{Duration, Freshness};
+        let mut node = Node::from_descriptor(timed_descriptor(), "Local").unwrap();
+        let catalog = *node.catalogs().next().unwrap();
+        let key = (catalog.name, catalog.hash);
+        let iface = InterfaceNo(7);
+        let mut port = node.attach(InstanceNo::new(1).unwrap(), &catalog).unwrap();
+        for ordinal in 1..=3 {
+            port.set(iface, Ordinal(ordinal), &[1]).unwrap();
+        }
+        port.commit();
+        let read = |port: &Attachment, ordinal| {
+            let mut out = [0; 4];
+            port.read(iface, Ordinal(ordinal), &mut out)
+                .unwrap()
+                .freshness
+        };
+        node.stores
+            .get_mut(&key)
+            .unwrap()
+            .advance(Duration(150_000));
+        assert_eq!(read(&port, 1), Freshness::Fresh);
+        assert_eq!(read(&port, 2), Freshness::Unbounded);
+        assert_eq!(read(&port, 3), Freshness::Fresh);
+        node.stores
+            .get_mut(&key)
+            .unwrap()
+            .advance(Duration(100_000));
+        assert_eq!(
+            read(&port, 1),
+            Freshness::Stale {
+                by: Duration(50_000)
+            }
+        );
+        assert_eq!(read(&port, 2), Freshness::Unbounded);
+        assert_eq!(read(&port, 3), Freshness::Fresh);
     }
 
     #[cfg(feature = "debug")]

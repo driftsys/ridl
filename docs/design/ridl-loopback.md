@@ -879,16 +879,16 @@ therefore:
   `ServeError::NotOwner` are never returned by raw loopback handles. A `Node`
   attachment for the debug listener refuses publishing, raising and serving with
   those errors. Other attachments have no per-member write ownership check.
-- **no remaining time, and freshness only for a registered interface.**
-  `Loopback::register::<I>()` records the timing of every member of `I` that has
-  one, replacing every entry recorded under the interface number of `I`. A
-  signal of such a member reads `Fresh` or `Stale` against its staleness bound
-  (`max`, or twice the period under a strict period). Every other sample reads
-  `Freshness::Unbounded`: a member of an interface that was not registered, a
-  member whose timing declares no `max`, and a signal nothing has published yet.
-  Every claim reads `remaining: None`, because it is measured against a member's
-  timing annotation. A `Node` store offers no registration yet
-  (driftsys/ridl#1496), so it reads `Unbounded`.
+- **no remaining time, and freshness only for a registered interface or a `Node`
+  catalog.** `Loopback::register::<I>()` records the timing of every member of
+  `I` that has one, replacing every entry recorded under the interface number of
+  `I`. A signal of such a member reads `Fresh` or `Stale` against its staleness
+  bound (`max`, or twice the period under a strict period). Every other sample
+  reads `Freshness::Unbounded`: a member of an interface that was not
+  registered, a member whose timing declares no `max`, and a signal nothing has
+  published yet. Every claim reads `remaining: None`, because it is measured
+  against a member's timing annotation. `Node::from_descriptor` records the
+  timings of every embedded catalog, so a `Node` store needs no registration.
 - **no time to live.** `EventSource::next` discards nothing: the age at which an
   occurrence is discarded is a member's, too.
 
