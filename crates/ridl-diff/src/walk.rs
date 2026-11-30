@@ -47,7 +47,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ridl_ir::{projection, v2};
 
 use crate::classify::{struct_slots, union_slots, value_slots};
-use crate::{Category, Change, Verdict, emit, emit_old_slot, frozen};
+use crate::{Category, Change, Verdict, emit, emit_old_slot, frozen, frozen_number};
 
 /// Walks two matched packages, appending every difference to `changes`.
 /// `matching` is the unit-wide pass 1 of the interface walk over the two
@@ -61,6 +61,7 @@ pub(crate) fn walk_packages<'a>(
     let pkg = new.name.as_str();
     diff_decls(pkg, &old.decls, &new.decls, changes);
     diff_interfaces(pkg, old, new, matching, changes);
+    diff_instances(old, matching, changes);
     diff_services(pkg, &old.services, &new.services, changes);
 }
 
@@ -458,6 +459,8 @@ pub(crate) struct Matching<'a> {
     taken: BTreeSet<ShapeAddress<'a>>,
     /// The retired numbers of each unit on the new side.
     retired: BTreeMap<&'a str, BTreeSet<u32>>,
+    /// The nested-member instances, paired in the same run.
+    instances: InstanceMatching<'a>,
 }
 
 impl<'a> Matching<'a> {
@@ -507,6 +510,7 @@ impl<'a> Matching<'a> {
             pairs,
             taken,
             retired,
+            instances: InstanceMatching::new(old, new),
         }
     }
 
@@ -543,6 +547,114 @@ impl<'a> Matching<'a> {
             }
         }
         pairs
+    }
+}
+
+/// A new-side instance with the package that holds it.
+type HeldInstance<'a> = (&'a v2::Package, v2::InstanceSlot<'a>);
+
+/// Pairs the nested-member instances of two package sets (ADR-0037), run
+/// once before any package pair is walked, as [`Matching`] is for shapes.
+///
+/// An old instance pairs in two steps. First by path: the same package and
+/// the same lock key text ([`v2::Package::instance_name`]). Then, for an old
+/// instance with a frozen number that step left unpaired, by that number: the
+/// new instance of the same unit that carries it and that no path claimed. The
+/// second step is what lets a member renamed with its numbers kept stay one
+/// instance. An old instance that neither step pairs has no counterpart; the
+/// caller reads [`InstanceMatching::retires`] to tell a sanctioned removal
+/// from a lost number.
+///
+/// Both sides are read in package name order, so the result does not depend on
+/// the order of the slices.
+pub(crate) struct InstanceMatching<'a> {
+    /// An old instance, by its package name and lock key text, to the new
+    /// instance paired with it.
+    pairs: BTreeMap<(&'a str, String), HeldInstance<'a>>,
+    /// The retired numbers of each unit on the new side.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "read by the removed-member rows through `retires`"
+        )
+    )]
+    retired: BTreeMap<&'a str, BTreeSet<u32>>,
+}
+
+impl<'a> InstanceMatching<'a> {
+    /// Pairs the instances of `old` with those of `new`.
+    pub(crate) fn new(old: &[&'a v2::Package], new: &[&'a v2::Package]) -> Self {
+        let mut held: BTreeMap<(&str, String), HeldInstance<'a>> = BTreeMap::new();
+        let mut retired: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
+        for package in by_name(new) {
+            for slot in package.instances() {
+                held.insert(
+                    (package.name.as_str(), package.instance_name(&slot)),
+                    (package, slot),
+                );
+            }
+            retired
+                .entry(v2::unit_of(package))
+                .or_default()
+                .extend(package.retired.iter().map(|entry| entry.number));
+        }
+
+        let mut pairs = BTreeMap::new();
+        let mut taken: BTreeSet<(&str, String)> = BTreeSet::new();
+        let mut unpaired = Vec::new();
+        for package in by_name(old) {
+            for slot in package.instances() {
+                let name = package.instance_name(&slot);
+                let key = (package.name.as_str(), name);
+                if let Some(&found) = held.get(&key) {
+                    taken.insert(key.clone());
+                    pairs.insert(key, found);
+                } else if frozen_number(slot.instance.number, slot.instance.provisional) {
+                    unpaired.push((package, key, slot.instance.number));
+                }
+            }
+        }
+
+        // Each unit's frozen numbers among the new instances no path claimed.
+        // The checker refuses a lock that gives two instances of a unit one
+        // number (RIDL-410), so the first is kept.
+        let mut by_number: BTreeMap<(&str, u32), (&str, String)> = BTreeMap::new();
+        for (key, (package, slot)) in &held {
+            if !taken.contains(key)
+                && frozen_number(slot.instance.number, slot.instance.provisional)
+            {
+                by_number
+                    .entry((v2::unit_of(package), slot.instance.number))
+                    .or_insert_with(|| key.clone());
+            }
+        }
+        for (package, key, number) in unpaired {
+            let Some(target) = by_number.get(&(v2::unit_of(package), number)) else {
+                continue;
+            };
+            if taken.insert(target.clone()) {
+                pairs.insert(key, held[target]);
+            }
+        }
+        Self { pairs, retired }
+    }
+
+    /// The new instance paired with the old instance named `name` of the
+    /// package `package`, with the package that holds it.
+    pub(crate) fn pair(&self, package: &str, name: &str) -> Option<HeldInstance<'a>> {
+        self.pairs.get(&(package, name.to_string())).copied()
+    }
+
+    /// Whether `number` is retired in `unit` on the new side.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "read by the removed-member rows")
+    )]
+    pub(crate) fn retires(&self, unit: &str, number: u32) -> bool {
+        self.retired
+            .get(unit)
+            .is_some_and(|numbers| numbers.contains(&number))
     }
 }
 
@@ -703,12 +815,23 @@ fn diff_interfaces<'a>(
 /// forward from such a snapshot, on the new side for a diff in reverse. Two
 /// frozen numbers are matched by number and never differ here.
 fn emit_number(changes: &mut Vec<Change>, path: String, old: &v2::Interface, new: &v2::Interface) {
-    if old.number == 0 || new.number == 0 {
+    emit_number_pair(
+        changes,
+        path,
+        (old.number, old.provisional),
+        (new.number, new.provisional),
+    );
+}
+
+/// [`emit_number`] over a number and its provisional flag, which an interface
+/// and a nested instance both carry.
+fn emit_number_pair(changes: &mut Vec<Change>, path: String, old: (u32, bool), new: (u32, bool)) {
+    if old.0 == 0 || new.0 == 0 {
         return;
     }
-    let category = if old.number != new.number {
+    let category = if old.0 != new.0 {
         Category::InterfaceNumberChanged
-    } else if old.provisional && !new.provisional {
+    } else if old.1 && !new.1 {
         Category::InterfaceFrozen
     } else {
         return;
@@ -717,17 +840,41 @@ fn emit_number(changes: &mut Vec<Change>, path: String, old: &v2::Interface, new
         changes,
         path,
         category,
-        Some(number_detail(old)),
-        Some(number_detail(new)),
+        Some(number_detail(old.0, old.1)),
+        Some(number_detail(new.0, new.1)),
     );
 }
 
-/// An interface's number as a change detail: `2`, or `2 (provisional)`.
-fn number_detail(interface: &v2::Interface) -> String {
-    if interface.provisional {
-        format!("{} (provisional)", interface.number)
+/// A number as a change detail: `2`, or `2 (provisional)`.
+fn number_detail(number: u32, provisional: bool) -> String {
+    if provisional {
+        format!("{number} (provisional)")
     } else {
-        interface.number.to_string()
+        number.to_string()
+    }
+}
+
+/// The instance walk of one old package: each nested-member instance that
+/// [`InstanceMatching`] paired has its number compared with `emit_number_pair`
+/// as a shape's is. The path is `<package>/<shape>/<member>[.<index>]`, with
+/// the package that holds the new side. An instance with no counterpart is
+/// not reported here.
+fn diff_instances<'a>(old: &'a v2::Package, matching: &Matching<'a>, changes: &mut Vec<Change>) {
+    for slot in old.instances() {
+        let name = old.instance_name(&slot);
+        let Some((held_by, new_slot)) = matching.instances.pair(&old.name, &name) else {
+            continue;
+        };
+        let member = match new_slot.index {
+            Some(index) => format!("{}.{index}", new_slot.member.name),
+            None => new_slot.member.name.clone(),
+        };
+        emit_number_pair(
+            changes,
+            format!("{}/{}/{member}", held_by.name, new_slot.shape.name),
+            (slot.instance.number, slot.instance.provisional),
+            (new_slot.instance.number, new_slot.instance.provisional),
+        );
     }
 }
 

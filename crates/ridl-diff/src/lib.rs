@@ -454,7 +454,13 @@ pub(crate) fn emit_old_slot(
 /// before the lock existed. The walk matches by number only when both sides
 /// have one, and the classifier re-finds the old side the same way.
 pub(crate) fn frozen(interface: &ridl_ir::v2::Interface) -> bool {
-    interface.number != 0 && !interface.provisional
+    frozen_number(interface.number, interface.provisional)
+}
+
+/// [`frozen`] over a number and its provisional flag, which a nested
+/// instance carries as an interface does.
+pub(crate) fn frozen_number(number: u32, provisional: bool) -> bool {
+    number != 0 && !provisional
 }
 
 /// Settles the verdict of every change the walk of one package pair produced.

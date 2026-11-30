@@ -7170,3 +7170,176 @@ fn old_slot_changes_carry_the_old_ordinal_and_tombstone_flag() {
         (Some(7), true)
     );
 }
+
+// --------------------------------------------------------------------------
+// Nested interface members: instance numbers (ADR-0037).
+// --------------------------------------------------------------------------
+
+/// A nested member of `interface_ref` holding one instance per `(number,
+/// provisional)` pair: the named form when `count` is `None`.
+fn nested_member(
+    name: &str,
+    ordinal: u32,
+    count: Option<u32>,
+    instances: &[(u32, bool)],
+) -> v2::Decl {
+    interaction(
+        name,
+        ordinal,
+        v2::decl::Kind::NestedMember(v2::NestedMember {
+            interface_ref: "app.Widget".to_string(),
+            count,
+            instances: instances
+                .iter()
+                .map(|&(number, provisional)| v2::NestedInstance {
+                    number,
+                    provisional,
+                })
+                .collect(),
+        }),
+    )
+}
+
+/// A package `app` holding a frozen `Widget` and a frozen `Screen` whose
+/// body is `members`.
+fn screen_package(members: Vec<v2::Decl>) -> v2::Package {
+    v2::Package {
+        name: "app".to_string(),
+        decls: Vec::new(),
+        interfaces: vec![
+            frozen("Screen", 2, members),
+            frozen("Widget", 1, door_opened("DoorState")),
+        ],
+        services: Vec::new(),
+        retired: Vec::new(),
+        unit: String::new(),
+    }
+}
+
+fn change_categories(report: &crate::DiffReport) -> Vec<Category> {
+    report
+        .changes
+        .iter()
+        .map(|change| change.category)
+        .collect()
+}
+
+/// An instance number that `ridl lock` froze in place is compatible, as a
+/// frozen interface number is.
+#[test]
+fn an_instance_number_frozen_in_place_is_interface_frozen() {
+    let old = screen_package(vec![nested_member("slot0", 1, None, &[(7, true)])]);
+    let new = screen_package(vec![nested_member("slot0", 1, None, &[(7, false)])]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(change_categories(&report), vec![Category::InterfaceFrozen]);
+    assert_eq!(report.changes[0].path, "app/Screen/slot0");
+    assert_eq!(report.changes[0].before.as_deref(), Some("7 (provisional)"));
+    assert_eq!(report.changes[0].after.as_deref(), Some("7"));
+    assert_eq!(report.verdict, Verdict::Compatible);
+}
+
+/// A frozen number that differs at one path moves the routing key.
+#[test]
+fn an_instance_number_changed_at_one_path_is_breaking() {
+    let old = screen_package(vec![nested_member(
+        "slots",
+        1,
+        Some(2),
+        &[(7, false), (8, false)],
+    )]);
+    let new = screen_package(vec![nested_member(
+        "slots",
+        1,
+        Some(2),
+        &[(7, false), (12, false)],
+    )]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        change_categories(&report),
+        vec![Category::InterfaceNumberChanged]
+    );
+    assert_eq!(report.verdict, Verdict::Breaking);
+}
+
+/// The path of an instance change names the package, the shape, the member
+/// and, for the indexed form, the index.
+#[test]
+fn an_instance_change_path_names_the_member_and_index() {
+    let old = screen_package(vec![nested_member(
+        "slots",
+        1,
+        Some(2),
+        &[(7, false), (8, false)],
+    )]);
+    let new = screen_package(vec![nested_member(
+        "slots",
+        1,
+        Some(2),
+        &[(7, false), (12, false)],
+    )]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(report.changes[0].path, "app/Screen/slots.1");
+    assert_eq!(report.changes[0].before.as_deref(), Some("8"));
+    assert_eq!(report.changes[0].after.as_deref(), Some("12"));
+}
+
+/// Equal instances report nothing.
+#[test]
+fn an_unchanged_nested_member_reports_nothing() {
+    let old = screen_package(vec![nested_member("slot0", 1, None, &[(7, false)])]);
+    let new = screen_package(vec![nested_member("slot0", 1, None, &[(7, false)])]);
+    let report = diff_packages(&old, &new);
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+}
+
+/// A number 0 on either side was never allocated and is not compared.
+#[test]
+fn an_instance_number_zero_is_not_compared() {
+    let old = screen_package(vec![nested_member("slot0", 1, None, &[(0, false)])]);
+    let new = screen_package(vec![nested_member("slot0", 1, None, &[(7, false)])]);
+    let report = diff_packages(&old, &new);
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+}
+
+/// Instances pair by path first and then by frozen number, so a member
+/// renamed with its numbers kept pairs its instances at the new path.
+#[test]
+fn instance_matching_pairs_by_path_then_by_frozen_number() {
+    use crate::walk::InstanceMatching;
+
+    let old = screen_package(vec![
+        nested_member("keep", 1, None, &[(7, false)]),
+        nested_member("before", 2, None, &[(8, false)]),
+    ]);
+    let new = screen_package(vec![
+        nested_member("keep", 1, None, &[(9, false)]),
+        nested_member("after", 2, None, &[(8, false)]),
+    ]);
+    let matching = InstanceMatching::new(&[&old], &[&new]);
+    // Same path, different number: the path wins.
+    let (_, kept) = matching.pair("app", "Screen.keep").expect("paired by path");
+    assert_eq!(kept.instance.number, 9);
+    // New path, same frozen number: the number pairs it.
+    let (_, moved) = matching
+        .pair("app", "Screen.before")
+        .expect("paired by number");
+    assert_eq!(moved.member.name, "after");
+    assert!(matching.pair("app", "Screen.absent").is_none());
+}
+
+/// A number the new side retires in the unit is a sanctioned removal.
+#[test]
+fn instance_matching_reports_the_retired_numbers_of_a_unit() {
+    use crate::walk::InstanceMatching;
+
+    let old = screen_package(vec![nested_member("slot0", 1, None, &[(7, false)])]);
+    let mut new = screen_package(vec![]);
+    new.retired.push(v2::RetiredInterface {
+        number: 7,
+        ..Default::default()
+    });
+    let matching = InstanceMatching::new(&[&old], &[&new]);
+    assert!(matching.retires("app", 7));
+    assert!(!matching.retires("app", 8));
+    assert!(!matching.retires("other", 7));
+}
