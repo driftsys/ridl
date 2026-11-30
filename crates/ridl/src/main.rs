@@ -1525,8 +1525,8 @@ fn untombstoned_removal_message(change: &ridl_diff::Change) -> String {
 /// provisional instance number is RIDL-411, and a published instance number
 /// that the fresh snapshots neither carry nor retire is RIDL-412
 /// ([`dropped_instance_numbers`]). The second check reads the snapshots
-/// directly and is skipped under history reset, which preserves the prior
-/// baseline.
+/// directly. Under history reset it skips only an instance of a unit that the
+/// workspace no longer has, as it does for a shape.
 ///
 /// The published snapshots are read flat from `out_dir` through
 /// [`load_published`], as [`untombstoned_removals`] reads them and for the
@@ -1575,17 +1575,22 @@ fn interface_refusals(
         }
     }
 
-    if !reset_history {
-        for (package, key, number) in dropped_instance_numbers(&sets.published, fresh) {
-            refusals.push(Diagnostic {
-                code: DiagCode::RIDL_412,
-                severity: Severity::Error,
-                message: dropped_instance_message(package, &key, number),
-                primary: detached_span(),
-                labels: Vec::new(),
-                fixits: Vec::new(),
-            });
+    for (package, key, number) in dropped_instance_numbers(&sets.published, fresh) {
+        // History reset drops the refusal only for a unit the workspace no
+        // longer has, which the shape note already reports.
+        let unit = published_unit(package, fresh);
+        let unit_gone = ridl_ir::v2::packages_of_unit(unit, fresh).next().is_none();
+        if reset_history && unit_gone {
+            continue;
         }
+        refusals.push(Diagnostic {
+            code: DiagCode::RIDL_412,
+            severity: Severity::Error,
+            message: dropped_instance_message(package, &key, number),
+            primary: detached_span(),
+            labels: Vec::new(),
+            fixits: Vec::new(),
+        });
     }
 
     if let Some(report) = &sets.report {
@@ -1805,7 +1810,8 @@ fn dropped_numbers<'a>(
 }
 
 /// Whether the number a published shape holds is one the lock allocated and
-/// no package of its unit in the fresh set declares or retires.
+/// no package of its unit in the fresh set declares, on a shape or on a nested
+/// instance, or retires.
 fn number_is_lost(
     package: &ridl_ir::v2::Package,
     shape: &ridl_ir::v2::InterfaceShape<'_>,
@@ -1824,6 +1830,9 @@ fn number_is_lost(
             || member
                 .shapes()
                 .any(|shape| !shape.interface.provisional && shape.interface.number == number)
+            || member
+                .instances()
+                .any(|other| !other.instance.provisional && other.instance.number == number)
     });
     !kept
 }

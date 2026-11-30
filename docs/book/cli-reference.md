@@ -617,12 +617,12 @@ Reset preserves the prior managed baseline and publishes complete current
 evidence. It may discard absent or invalid context and catalog histories. Both
 modes parse all prior local snapshots and retain compilation refusals. Reset
 skips only the publication refusal for a whole unit removed on purpose;
-provisional interface numbers (RIDL-411), numbers lost from a remaining unit
-(RIDL-412), packages removed from a remaining unit (RIDL-412) and untombstoned
-interaction removals (RIDL-408) still refuse publication. A snapshot published
-before the IR recorded the unit follows
-[the legacy snapshot rule](#legacy-snapshots-and-the-publication-gate). Repair
-skips none of these checks. Restore corrupt local snapshots before either
+provisional interface and nested-instance numbers (RIDL-411), numbers lost from
+a remaining unit, interface or nested-instance (RIDL-412), packages removed from
+a remaining unit (RIDL-412) and untombstoned interaction removals (RIDL-408)
+still refuse publication. A snapshot published before the IR recorded the unit
+follows [the legacy snapshot rule](#legacy-snapshots-and-the-publication-gate).
+Repair skips none of these checks. Restore corrupt local snapshots before either
 operation. There is no force option. The flags are mutually exclusive; the
 positional source defaults to `.` and output discovery is the same as ordinary
 publication.
