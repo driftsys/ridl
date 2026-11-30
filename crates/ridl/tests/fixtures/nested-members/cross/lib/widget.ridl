@@ -1,0 +1,7 @@
+package lib
+
+type Level: integer [0..100]
+
+interface Widget {
+  signal level: Level @[100ms..1s]
+}

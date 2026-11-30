@@ -672,6 +672,27 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
                      `crates/ridl-sem/src/check/nested.rs`",
         },
     ),
+    (
+        "RIDL-166",
+        Elsewhere {
+            fixture: "crates/ridl/tests/nested_refusal.rs",
+            reason: "the target of the member is an interface of another unit, so the \
+                     showcase, which is one unit, cannot hold it. Provoked by \
+                     `ridl_166_cross_unit_nested_member` in \
+                     `crates/ridl/tests/nested_refusal.rs`",
+        },
+    ),
+    (
+        "RIDL-167",
+        Elsewhere {
+            fixture: "crates/ridl/tests/nested_refusal.rs",
+            reason: "the refusal runs at the build entry point and in the rsdl closure \
+                     check, and the corpus runner assembles its own passes, so the showcase \
+                     compile never reaches it. Provoked by `build_refuses_every_code_emit` \
+                     and `check_refuses_a_system_whose_service_nests` in \
+                     `crates/ridl/tests/nested_refusal.rs`",
+        },
+    ),
     ("RIDL-161", Showcase),
     ("RIDL-162", Showcase),
     ("RIDL-163", Showcase),
@@ -1325,16 +1346,6 @@ const DEFERRED_OR_RETIRED: &[(&str, u16, &str)] = &[
         158,
         "retired: the podbuf codec and the C header carry an open enum or enum set \
          (ADR-0031 decision 12)",
-    ),
-    (
-        "RIDL",
-        166,
-        "deferred: no pass emits it yet (driftsys/ridl#1084)",
-    ),
-    (
-        "RIDL",
-        167,
-        "deferred: no pass emits it yet (driftsys/ridl#1084)",
     ),
     (
         "RIDL",

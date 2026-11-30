@@ -975,6 +975,24 @@ diag_codes! {
         RIDL_165 = "RIDL-165", Error,
             "nested member count is 0 or above 255";
 
+        /// A nested member that names an interface of another unit (ridl
+        /// §14.1, §16.2). `ridl diff` does not compare a remote package, so a
+        /// change there would alter the wire with no row. Error; as an error
+        /// code it has no name and no level. Emitted by the checker, on the
+        /// nested member.
+        RIDL_166 = "RIDL-166", Error,
+            "nested member names an interface of another unit";
+
+        /// A unit or a system that holds a nested member, at the build entry
+        /// point (ridl §14.1, §16.2). Every code generator, `--emit catalog`
+        /// and the rsdl lowering refuse it and write nothing; the IR emits,
+        /// `ridl baseline` and `ridl diff` read it (driftsys/ridl#1084). Error;
+        /// as an error code it has no name and no level. Emitted by `ridlc`
+        /// before any generator runs, and by the rsdl closure check, on the
+        /// nested member or on the `offers` line.
+        RIDL_167 = "RIDL-167", Error,
+            "nested interface members are not generated yet";
+
         /// Stream `<T>` on a `signal` or `event` payload (ridl §12.3, §16.2).
         /// Emitted by the checker.
         RIDL_201 = "RIDL-201", Error,

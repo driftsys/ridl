@@ -42,7 +42,7 @@ error[RIDL-301]: `require` not valid on fixed — contracts belong to `command` 
 21 │     require true
    │     ^^^^^^^^^^^^
 
-error[RIDL-107]: `struct` starts a typl declaration, and an interface body holds interactions and `reserved` tombstones only — move the declaration to package level, beside the interface (ridl reference §14.1)
+error[RIDL-107]: `struct` starts a typl declaration, and an interface body holds interactions, `reserved` tombstones and nested members only — move the declaration to package level, beside the interface (ridl reference §14.1)
    ┌─ tests/corpus/ridl-diag-showcase/main/kinds.ridl:25:3
    │
 25 │   struct Nested {

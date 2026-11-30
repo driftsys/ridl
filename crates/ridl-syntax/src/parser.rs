@@ -1125,8 +1125,8 @@ impl<'a> Parser<'a> {
     // --- ridl interaction productions (ridl reference Appendix C) --
 
     /// `InterfaceDef = 'internal'? 'error'? 'interface' Name '{' (members
-    /// ','?)* '}'` — an interface body holds interactions and `reserved`
-    /// tombstones only (ridl reference §14.1); a type declaration inside it
+    /// ','?)* '}'` — an interface body holds interactions, `reserved`
+    /// tombstones and nested members only (ridl reference §14.1); a type declaration inside it
     /// is RIDL-107, raised by the body loop. The body loop is the interaction
     /// counterpart of [`Parser::block_body`]: members are announced by the
     /// five interaction keywords instead of an `Ident`, and those keywords
@@ -1204,9 +1204,10 @@ impl<'a> Parser<'a> {
                     self.error_at_current(
                         "RIDL-107",
                         format!(
-                            "`{}` starts a typl declaration, and {noun} body holds interactions \
-                             and `reserved` tombstones only — move the declaration to package \
-                             level, beside the {shape} (ridl reference §14.1)",
+                            "`{}` starts a typl declaration, and {noun} body holds interactions, \
+                             `reserved` tombstones and nested members only — move the \
+                             declaration to package level, beside the {shape} (ridl reference \
+                             §14.1)",
                             self.current_text(),
                         ),
                     );

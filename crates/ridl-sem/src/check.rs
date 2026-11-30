@@ -12666,6 +12666,25 @@ mod tests {
         )
     }
 
+    /// A `.ridl` package `name` that belongs to the unit `unit`.
+    fn ridl_package_in_unit(db: &RidlDatabase, name: &str, unit: &str, text: &str) -> Package {
+        let file = InputFile::new(
+            db,
+            format!("{}.ridl", name.replace('.', "/")),
+            text.to_string(),
+        );
+        Package::new(
+            db,
+            name.to_string(),
+            unit.to_string(),
+            vec![file],
+            PackageOrigin::WorkspaceMember,
+            BTreeMap::new(),
+            TimingDefaults::default(),
+            None,
+        )
+    }
+
     /// A single-file `.ridl` package carrying configured `[defaults]` timing
     /// strings (the raw strings the checker parses, ridl §9.1 and §9.3).
     fn ridl_package_with_default(
@@ -17104,10 +17123,11 @@ interface VehicleStatus {
              interface Widget {\n  signal data : Speed @10ms\n}\n\
              interface Inner {\n  widget : Widget\n}\n",
         );
-        let app = ridl_package(
+        let app = ridl_package_in_unit(
             &db,
-            "app",
-            "package app\ninterface Outer {\n  inner : widgets.Inner\n}\n",
+            "widgets.app",
+            "widgets",
+            "package widgets.app\ninterface Outer {\n  inner : widgets.Inner\n}\n",
         );
         let ws = Workspace::new(&db, vec![widgets, app], BTreeMap::new());
         let checked = without_missing_docs(check_package(&db, ws, app, std));
@@ -17117,6 +17137,30 @@ interface VehicleStatus {
             "got: {:?}",
             checked.diagnostics
         );
+    }
+
+    /// A nested member names an interface of its own unit; an interface of
+    /// another unit draws RIDL-166, because `ridl diff` does not compare a
+    /// remote package (ridl §14.1).
+    #[test]
+    fn ridl_166_a_nested_member_names_an_interface_of_another_unit() {
+        let source = "package app\nimport widgets.Widget\ninterface Outer {\n  inner : Widget\n}\n";
+        let widgets_text = "package widgets\ntype Speed: km/h [0.0..300.0 step 0.5]\n\
+             interface Widget {\n  signal data : Speed @10ms\n}\n";
+        for (unit, expected) in [("app", vec!["RIDL-166"]), ("widgets", Vec::new())] {
+            let mut db = RidlDatabase::default();
+            let std = std_package(&mut db);
+            let widgets = ridl_package(&db, "widgets", widgets_text);
+            let app = ridl_package_in_unit(&db, "app", unit, source);
+            let ws = Workspace::new(&db, vec![widgets, app], BTreeMap::new());
+            let checked = without_missing_docs(check_package(&db, ws, app, std));
+            assert_eq!(
+                codes(&checked),
+                expected,
+                "unit {unit}: {:?}",
+                checked.diagnostics
+            );
+        }
     }
 
     #[test]

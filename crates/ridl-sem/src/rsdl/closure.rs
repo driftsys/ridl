@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ridl_core::diag::DiagCode;
 use ridl_core::package::{CatalogEntry, Package, ServiceCatalog, Workspace, package_of};
+use ridl_syntax::ast;
 
 use super::distribution::DistributionFacts;
 use super::resolve::{ResolvedRequire, requires_own_service};
@@ -329,6 +330,44 @@ impl<'a> Lookup<'a> {
                 .get(package)
                 .and_then(|resolution| resolution.symbols.get(name))
                 .is_some_and(|symbol| symbol.package == package)
+    }
+
+    /// Whether the source of `interface` declares a nested member (ridl
+    /// §14.1). The rsdl lowering does not generate one yet, so a closure
+    /// service that lists such an interface is refused (RIDL-167). An
+    /// interface the package does not declare has none.
+    pub(super) fn nests_members(&self, interface: &InterfaceId) -> bool {
+        let (package, identity) = match interface {
+            InterfaceId::Declared { package, name } => (package.clone(), name.clone()),
+            InterfaceId::Inline { service } => {
+                let Some(entry) = self.catalog.entries.get(service) else {
+                    return false;
+                };
+                (entry.package.clone(), service.clone())
+            }
+        };
+        let Some(target) = package_of(self.db, self.ws, package.clone()) else {
+            return false;
+        };
+        target.files(self.db).iter().any(|file| {
+            source_file(self.db, *file).shapes().any(|shape| {
+                let is_form = matches!(
+                    (&shape, interface),
+                    (
+                        ast::InterfaceShape::Interface(_),
+                        InterfaceId::Declared { .. }
+                    ) | (
+                        ast::InterfaceShape::ServiceInline(_),
+                        InterfaceId::Inline { .. }
+                    )
+                );
+                is_form
+                    && shape.identity(&package).as_deref() == Some(identity.as_str())
+                    && shape
+                        .members()
+                        .any(|member| matches!(member, ast::InterfaceMember::Nested(_)))
+            })
+        })
     }
 
     /// The declaration `name` of package `package`, as seen from `from`: a

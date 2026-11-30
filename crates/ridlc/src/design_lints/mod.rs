@@ -8,12 +8,14 @@ use ridl_sem::{CheckedPackage, Resolution};
 mod ceiling;
 mod cohesion;
 mod limits;
+mod nested;
 mod podbuf;
 mod shapes;
 mod sites;
 mod units;
 
-use sites::SiteIndex;
+pub(crate) use nested::{has_nested_member, nested_refusals};
+pub(crate) use sites::SiteIndex;
 
 pub use cohesion::cohesion_groups;
 

@@ -992,6 +992,24 @@ expression: log
               }
             },
             {
+              "id": "RIDL-166",
+              "shortDescription": {
+                "text": "nested member names an interface of another unit"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "RIDL-167",
+              "shortDescription": {
+                "text": "nested interface members are not generated yet"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
               "id": "RIDL-201",
               "shortDescription": {
                 "text": "stream `<T>` on a `signal` or `event` payload"
@@ -2032,7 +2050,7 @@ expression: log
         },
         {
           "ruleId": "MANI-101",
-          "ruleIndex": 201,
+          "ruleIndex": 203,
           "level": "error",
           "message": {
             "text": "could not fetch `demo`"

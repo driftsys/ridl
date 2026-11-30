@@ -1,5 +1,5 @@
 //! The checker rules of a nested interface member (ridl reference §14.1,
-//! ADR-0037): the codes RIDL-159 to RIDL-165.
+//! ADR-0037): the codes RIDL-159 to RIDL-166.
 //!
 //! A nested member `name : Interface` or `name : [Interface; N]` shares its
 //! body with the interactions. This module checks the member itself; the member
@@ -113,6 +113,23 @@ pub(super) fn check_nested_member(
             ),
         );
         return None;
+    }
+
+    // An interface of another unit: `ridl diff` does not compare a remote
+    // package, so a change there would alter the wire with no row.
+    if let Some(target_package) = checker.package_handle(&symbol.package)
+        && target_package.unit(checker.db) != checker.pkg.unit(checker.db)
+    {
+        checker.error(
+            DiagCode::RIDL_166,
+            member_range,
+            format!(
+                "`{written}` is an interface of the unit `{}`, and a nested member names an \
+                 interface of its own unit only — a change in another unit would alter the \
+                 wire with no `ridl diff` row (ridl §14.1)",
+                target_package.unit(checker.db),
+            ),
+        );
     }
 
     if outer_public && symbol.internal {
