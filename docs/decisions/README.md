@@ -383,7 +383,10 @@ other entry below is Accepted.
   additive items: the `proto3` module and the `Malformed` variants `Varint`,
   `WireType` and `Duplicate`; the proto3 view is the verified bytes, and a
   proto3 type with no finite size bound is refused, so `Payload` and `Sizes` do
-  not change.
+  not change. Its 2026-11-30 amendment, on decision 1, lets generated code ask a
+  `PortSource` for the ports of something already attached, through the binds of
+  `attach::Component`; the caller still chooses the source, and `ridl-rt` holds
+  no attach, session or retry abstraction.
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact

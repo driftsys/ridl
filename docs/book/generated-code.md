@@ -134,6 +134,51 @@ The package module holds:
   `api::cabin`), present under the same condition. The face is what the
   application calls.
 
+### Binding the faces of a component
+
+The marker type also binds faces. `ridl_rt::attach::Component` has four provided
+methods, each of which takes a `ridl_rt::attach::PortSource` and returns what
+the source hands out:
+
+- `provide::<F, _>(&source)` returns a face `F` of an interface that the
+  component provides, bound to the producer port of that interface. The face is
+  a `Publisher`.
+- `require::<F, _>(&source)` returns a face `F` of an interface that the
+  component requires, bound to a new consumer port of the catalog of that
+  interface. The face is a `Client`.
+- `producer_port::<I, _>(&source)` returns the producer port of the provided
+  interface `I`, for the generated `serve`, which also takes the application's
+  provider.
+- `consumer_port::<I, _>(&source)` returns a consumer port of the required
+  interface `I`, for code that uses the port traits directly.
+
+A method compiles only for an interface that the system declares for the
+component: `provide` and `producer_port` need `Provides<I>`, `require` and
+`consumer_port` need `Requires<I>`. The cabin example binds a face through each
+of the first two. `Climate` provides `Cabin` and `Panel` requires it, so a
+`Climate::require` or a `Panel::provide` of the same face does not compile:
+
+```rust,noplayground
+{{#include ../../examples/cabin/consumer/src/main.rs:component-bind}}
+```
+
+A `PortSource` has two methods: `producer::<I>()` returns the port that provides
+the interface `I`, and `consumer(catalog)` returns a port that consumes from
+`catalog`. It attaches nothing; it hands out ports of something that a runtime
+has already attached, and a call that cannot hand out a port returns the
+source's `Error`. A runtime implements the trait once. The cabin program
+implements it over its `Loopback`, where every call attaches a new aggregate to
+the one store:
+
+```rust,noplayground
+{{#include ../../examples/cabin/consumer/src/main.rs:port-source}}
+```
+
+The bind chooses the face and the port, never the connection: the caller of
+`provide` and `require` chooses the source. `ridl-loopback`'s `Node::source`
+returns such a source for one instance of a node, under its `node` feature. No
+bind adds the timing of `ridl-rt-timed` to a face today.
+
 ### When a component has no attach table
 
 A component has a marker type and an attach table only when every interface that

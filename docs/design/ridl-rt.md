@@ -83,6 +83,7 @@ pub trait Timeout: Sized {
     fn set_timeout(&mut self, timeout: Option<core::time::Duration>);
 }
 pub trait Publish { fn commit(&mut self); }
+pub trait Face { type Interface: Interface; }
 ```
 
 `Bind` is implemented by the async `Client<P>`, `blocking::Client<P>` and
@@ -94,16 +95,18 @@ associated type is generic over the borrow, and it gives `next_event` a
 namespace and nothing more, since `Next` carries no bound; `Timeout` by
 `blocking::Client<P>` alone, which is why it is under `std` although
 `core::time::Duration` would let it compile without; `Publish` by `Publisher<W>`
-of an interface that declares a signal. The two derived methods a face adds
-beside a member, `subscribe_<event>` and `invalidate_<signal>`, are methods of
-two traits the emitter generates inside each interface module, `Subscribe` and
-`Invalidate`, and each interface module carries a `prelude` that re-exports the
-traits here its types implement by name and its own two as `_`; a consumer
-writes `use <crate>::<iface>::prelude::*;` for each interface whose face it
-uses, and rustc reports a prelude as an unused import when the other imported
-preludes already bring every item it would add. No runtime implements anything
-here, so `ridl-rt-conformance` does not test it; the generated face's own tests
-do (`crates/ridl-backend-rust/tests/face_compile.rs` and `face_generation.rs`).
+of an interface that declares a signal; `Face` by every generated face, as a
+trait with no method that names the interface of the face. The two derived
+methods a face adds beside a member, `subscribe_<event>` and
+`invalidate_<signal>`, are methods of two traits the emitter generates inside
+each interface module, `Subscribe` and `Invalidate`, and each interface module
+carries a `prelude` that re-exports the traits here its types implement by name
+and its own two as `_`; a consumer writes `use <crate>::<iface>::prelude::*;`
+for each interface whose face it uses, and rustc reports a prelude as an unused
+import when the other imported preludes already bring every item it would add.
+No runtime implements anything here, so `ridl-rt-conformance` does not test it;
+the generated face's own tests do
+(`crates/ridl-backend-rust/tests/face_compile.rs` and `face_generation.rs`).
 
 `Source`, `ByteSource`, `Consumer` and `ByteConsumer` are the traits of the
 module an application implements. A `Provider` method for a query whose reply is

@@ -95,6 +95,7 @@ use ridl_rt::attach::{Component, PortSource};
 use veh_cabin::instances::veh::cabin::climate::Climate;
 use veh_cabin::instances::veh::cabin::panel::Panel;
 
+// ANCHOR: port-source
 /// The ports of one `Loopback`, as a [`PortSource`]: every call attaches a new
 /// aggregate to the one store, whichever interface or catalog it is asked for.
 /// A runtime implements `PortSource` once; `ridl-loopback` has `NodeSource`
@@ -113,6 +114,7 @@ impl PortSource for LoopbackSource<'_> {
         Ok(self.0.attach())
     }
 }
+// ANCHOR_END: port-source
 
 /// The catalog the runtime is attached to: the one the face was generated
 /// from. The face's `Bind::new` and `serve` compare the port's catalog with
@@ -328,10 +330,12 @@ fn main() {
     // bound to another store, or one that read the older value, fails here.
     {
         let source = LoopbackSource(&rt);
+        // ANCHOR: component-bind
         let mut publisher: cabin::Publisher<_> =
             Climate::provide(&source).expect("the source hands out a port");
         let client: cabin::Client<_> =
             Panel::require(&source).expect("the source hands out a port");
+        // ANCHOR_END: component-bind
         publisher
             .temperature(api::Temperature::new(33).expect("33 is inside Temperature's range"))
             .expect("publish temperature");

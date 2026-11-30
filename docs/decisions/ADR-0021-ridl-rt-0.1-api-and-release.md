@@ -235,6 +235,19 @@ that says no port implements `Encoded` as superseded, and record the second
 break of that change: the generated face's `Encoded` bound and the type
 parameter of `ridl-loopback`, shipped in 0.10.0.
 
+**Amendment (2026-11-30) — decision 1.** Decision 1 says that which connection a
+catalog is attached to is assigned outside generated code. That stays true: the
+caller chooses the source. Generated code may now ask a `PortSource` for the
+ports of something already attached, and the binds of
+`ridl_rt::attach::Component` do so. `ridl-rt` holds that trait and no attach,
+session or retry abstraction. The change adds `attach::PortSource`,
+`attach::Provides`, `attach::Requires`, four provided methods on
+`attach::Component` (`provide`, `require`, `producer_port`, `consumer_port`) and
+`face::Face`, a trait with no method that every generated face implements; it
+adds items and changes none, and the generated crate gains the impls of
+`Provides`, `Requires` and `Face`.
+[The `ridl-rt` design record](../design/ridl-rt.md) holds the surface.
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -262,6 +275,11 @@ with no `unsafe` and no second verification pass.
    provisional number is marked on the interface's descriptor
    (`Interface::PROVISIONAL`), not on the type, because it routes exactly like a
    frozen one and a flag bit would take width the next decision fixes.
+
+   **Amendment (2026-11-30).** The sentence "which connection a catalog is
+   attached to is assigned outside generated code" holds: see the Status
+   section's amendment of the same date for what generated code may ask a
+   `PortSource`.
 
 2. **`Ordinal` and `InterfaceNo` are `u32`; `CatalogHash` is `[u8; 32]`,
    SHA-256.** The first is gate GW's width, which lane L posted on

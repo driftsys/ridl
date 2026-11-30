@@ -322,10 +322,10 @@ Its consumer side is:
   `use <crate>::<iface>::prelude::*;`, for each interface whose face it uses
   (rustc reports a prelude as an unused import when the other imported preludes
   already bring every item it would add): it re-exports by name the
-  `ridl_rt::face` traits the module's types implement, except `Face`, which is
-  reachable only by its path and carries no method (`Bind`; `Events` with an
+  `ridl_rt::face` traits the module's types implement (`Bind`; `Events` with an
   event; `Publish` with a signal; `Timeout` under `cfg(feature = "std")` where
-  the `blocking` module is emitted) and the module's own `Subscribe` and
+  the `blocking` module is emitted), except `Face`, which is reachable only by
+  its path and carries no method, and the module's own `Subscribe` and
   `Invalidate` as `_`, so two interfaces' preludes share one scope without
   conflict.
 
