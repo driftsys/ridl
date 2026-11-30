@@ -527,13 +527,15 @@ first at once and opens a window to 50 ms. The next 9 are projected at 50, 100,
 
 Two consequences:
 
-- **Known deviation from §5 and §9 (the owner accepted it, D-29).** The envelope
-  is stamped when an occurrence is sent, not when it is raised:
-  `EventSink::raise` takes no timestamp. A queued occurrence looks fresher to
-  the consumer than it is, by up to `max − margin`. A consumer that applies the
-  TTL on the envelope stamp can therefore accept an occurrence up to about 2 ×
-  `max` after it was raised. The fix is a "raised at" timestamp in the port,
-  which changes a frozen surface; it is a step-2 item.
+- **Resolved deviation from §5 and §9 (D-29, resolved 2026-11-30 under
+  driftsys/ridl#1500).** The design above stamped the envelope when an
+  occurrence was sent, because `EventSink::raise` takes no timestamp, so a
+  queued occurrence looked fresher to the consumer than it was, by up to
+  `max − margin`. The wrapper now reads the runtime's `Clock` when the program
+  raises the occurrence and sends it with `EventRaiseAt::raise_at` and that
+  time, so the stamp is the raise time. The consumer-side check of the TTL on
+  the stamp is not implemented in this workspace. A remote provider's occurrence
+  over the WebSocket server is still stamped on arrival (driftsys/ridl#1504).
 - Order is kept per event, not across events: each event has its own throttle.
   The reference detects loss per channel (`seq`), so this meets it.
 
@@ -696,7 +698,7 @@ of threads.
 | D-26 | A never-written signal sends nothing until its first write                                                                                              | Claude                     |
 | D-27 | A queued event keeps its `TraceContext`                                                                                                                 | Claude                     |
 | D-28 | Condition variable and waker both notified; works with both features on                                                                                 | Claude                     |
-| D-29 | Queued events are stamped at send: a known deviation from §5 and §9 until a "raised at" stamp exists                                                    | owner                      |
+| D-29 | (resolved 2026-11-30) Queued events were stamped at send; `EventRaiseAt::raise_at` now stamps the raise time                                            | owner                      |
 | D-30 | (replaced by D-36) Keep the slot grid; the refresh is ordered after the window end                                                                      | owner                      |
 | D-31 | The refresh never fires inside a window; at the window end a held value is the refresh; `min` wins over the margin                                      | Claude                     |
 | D-32 | Staging per clone; only committed values are held or sent                                                                                               | Claude                     |
@@ -746,8 +748,8 @@ of threads.
 - Consumer side: landed under driftsys/ridl#1489.
 - Signals for the connection and lifecycle state of components, services and
   interfaces.
-- A "raised at" timestamp for queued events, which removes the deviation of
-  D-29.
+- A "raised at" timestamp for queued events: landed under driftsys/ridl#1500
+  (D-29 resolved).
 - A Kotlin version of the wrapper: a `TimedWriter` decorator over the existing
   `SignalWriter` and `EventSink` ports of `ridl-rt-kt`, driven by
   `Member.timing` and passed to the generated `<Iface>Publisher(port)`, so no

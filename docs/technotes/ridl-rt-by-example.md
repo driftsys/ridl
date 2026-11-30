@@ -485,8 +485,9 @@ the signal path puts inside its `Provenance`.
 
 Two more properties of the port that generated code cannot give you and you
 should know: occurrences arrive in order, and a gap in `envelope.seq` is a loss
-(ridl §3.1); and an occurrence older than its time to live is discarded by the
-runtime rather than delivered (ridl §5.2).
+(ridl §3.1). Ridl §5.2 also says that a consumer discards an occurrence older
+than its time to live; that check is not implemented in this workspace, so a
+consumer that needs it compares the stamp of the envelope with its own clock.
 
 ## Step 5 — a call, consumer side
 
@@ -901,6 +902,7 @@ set of causes:
 | `TooLarge { cap }`   | `WriteError`, `RaiseError`, `SendError`, `SettleError`, `PushError`                               |
 | `Busy`               | `RaiseError`, `SendError`. Retryable.                                                             |
 | `NotOwner`           | `WriteError`, `RaiseError`, `ServeError`                                                          |
+| `InvalidStamp`       | `RaiseError`, from `EventRaiseAt::raise_at` only                                                  |
 
 `ReadError` serves every read on every port, so some of its variants are
 unreachable for a given method — `TooFewSamples` belongs to `read_coherent`

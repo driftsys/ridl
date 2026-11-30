@@ -206,7 +206,8 @@ pub trait EventSource: Attached {
     /// occurrence is waiting.
     ///
     /// Occurrences come in order, and a gap in `seq` is a loss (ridl §3.1). An
-    /// occurrence older than its time to live is discarded here (ridl §5.2).
+    /// occurrence older than its time to live is to be discarded (ridl §5.2);
+    /// no runtime in this workspace applies that rule.
     /// [`ReadError::Short`] does not consume the occurrence: the next call
     /// returns the same one.
     fn next(&mut self, out: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError>;
