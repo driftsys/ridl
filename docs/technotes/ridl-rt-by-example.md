@@ -414,7 +414,9 @@ publisher.warning(Warning { code: Level(5), health: Health::Warn })?;
 ```
 
 There is no `commit`. `EventSink::raise` publishes one occurrence immediately —
-an event is not staged, because there is no coherent set to assemble.
+an event is not staged, because there is no coherent set to assemble. A port
+that implements `EventRaiseAt` also offers `raise_at`, which takes the time the
+occurrence was raised, for a producer that sends it later.
 
 Receiving takes two calls. `subscribe_warning` is a method of the generated
 `cabin::Subscribe` trait and `next_event` of `ridl_rt::face::Events`, both in

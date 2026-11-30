@@ -438,17 +438,17 @@ error, which wakes its `Outcome` and `Stream` waiters
 `Drop` removes the handler's state from the store, its stored `Claim` waker with
 it, so no later send reaches a waker of a handler that is gone.
 
-**The limit, stated.** This runtime measures no bound: its clock moves only
-under `Loopback::advance`, and nothing here settles a call as `Undelivered` or
-`Timeout` when its `max` passes, so nothing wakes a task when a call's deadline
-passes. A call over this runtime is polled again when a key wakes it — its
-settlement, its `forget`, or a reclaimed slot while it waits for one — or when
-the executor polls it for its own reasons: a blocking client's park timeout, or
-a frame loop's cadence. Under a general executor with no timeout, a call whose
-provider never settles it waits for as long as that is true. That is this
-runtime's limit, not a defect of the face, whose future has no timer of its own
-(ADR-0023 decision 6, "The bound"); whether this runtime ever measures a bound
-is not decided.
+**The limit, stated.** This runtime measures no bound: with the manual clock,
+its clock moves only under `Loopback::advance`, and nothing here settles a call
+as `Undelivered` or `Timeout` when its `max` passes, so nothing wakes a task
+when a call's deadline passes. A call over this runtime is polled again when a
+key wakes it — its settlement, its `forget`, or a reclaimed slot while it waits
+for one — or when the executor polls it for its own reasons: a blocking client's
+park timeout, or a frame loop's cadence. Under a general executor with no
+timeout, a call whose provider never settles it waits for as long as that is
+true. That is this runtime's limit, not a defect of the face, whose future has
+no timer of its own (ADR-0023 decision 6, "The bound"); whether this runtime
+ever measures a bound is not decided.
 
 The contract cases are in the `ridl-rt-conformance` suite this runtime runs, in
 its `wakeable` module and in the two slot cases of its `calls` module;
@@ -766,6 +766,10 @@ the manual clock, `advance` panics with a message that names the source. A test
 that needs a time it can state uses the manual clock; a program that needs time
 to pass uses another source. The stamp of `raise` and the time of a read are
 both this clock's `now`.
+
+The loopback implements `EventRaiseAt`. Its `raise_at` refuses a stamp later
+than the clock's `now`, or earlier than the previous stamp on the same
+`(interface, ordinal)`, with `RaiseError::InvalidStamp`, and raises nothing.
 
 ## Sequence numbers are per sender handle
 
