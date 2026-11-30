@@ -11,9 +11,10 @@ description = "The timing contract of an interface's signals and events: a wrapp
 keywords = ["ridl", "runtime", "timing", "reactive"]
 
 # The core compiles with `no_std` and `alloc`. `std` links the standard library
-# and gates the wrapper and the timer, so a build without it exports only the
-# options and the error and report types. `tokio` adds the timer that runs on
-# the tokio runtime.
+# and gates the producer side, the consumer side and the timed bind, so a build
+# without it exports only the options and the error and report types (the crate
+# documentation lists each item). `tokio` adds the timer that runs on the tokio
+# runtime.
 [features]
 default = ["std"]
 std = ["ridl-rt/std"]
