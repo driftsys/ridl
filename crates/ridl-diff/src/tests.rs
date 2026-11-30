@@ -7515,6 +7515,26 @@ fn an_indexed_member_renamed_with_its_numbers_is_one_rename() {
 }
 
 #[test]
+fn a_rename_that_also_lowers_the_count_reports_both_rows() {
+    let old = screen_package(vec![nested_member("slots", 1, Some(3), &frozen_run(10, 3))]);
+    let mut new = screen_package(vec![nested_member(
+        "panels",
+        1,
+        Some(2),
+        &frozen_run(10, 2),
+    )]);
+    retire(&mut new, &[12]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![
+            (Category::NestedMemberRenamed, Verdict::Compatible),
+            (Category::NestedCountLowered, Verdict::Compatible),
+        ]
+    );
+}
+
+#[test]
 fn a_rename_that_moves_the_ordinal_is_not_a_rename() {
     let old = screen_package(vec![
         nested_member("before", 1, None, &[(8, false)]),

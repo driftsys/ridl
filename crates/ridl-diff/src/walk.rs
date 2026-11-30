@@ -1168,11 +1168,12 @@ impl<'a> NestedScope<'a, '_> {
             .collect()
     }
 
-    /// The new nested member that every instance of the old member `old_decl`
-    /// moved to with its number: the same slot of the new body, the same form,
-    /// another name. `None` when the old member has no instance, when one
-    /// instance has no counterpart or lands elsewhere, or when the new name
-    /// was a live name of the old body.
+    /// The new nested member that the instances of the old member `old_decl`
+    /// moved to with their numbers: the same slot of the new body, the same
+    /// form, another name. An instance with no counterpart is a lowered count
+    /// and is judged by the member row. `None` when no instance has a
+    /// counterpart, when a counterpart lands on another member, shape or
+    /// index, or when the new name was a live name of the old body.
     fn renamed_to(
         &self,
         old_decl: &v2::Decl,
@@ -1184,7 +1185,9 @@ impl<'a> NestedScope<'a, '_> {
         let mut target: Option<&'a v2::Decl> = None;
         for slot in self.old_instances(&old_decl.name) {
             let name = self.old.instance_name(&slot);
-            let (_, found) = self.matching.pair(&self.old.name, &name)?;
+            let Some((_, found)) = self.matching.pair(&self.old.name, &name) else {
+                continue;
+            };
             if !std::ptr::eq(found.shape.interface, self.new_shape.interface)
                 || found.index != slot.index
             {
