@@ -7918,3 +7918,184 @@ fn an_inline_shape_is_not_a_depth_target() {
         report.changes
     );
 }
+
+// --------------------------------------------------------------------------
+// Nested interface members: interface identity and lost instance numbers.
+// --------------------------------------------------------------------------
+
+/// Renaming the nested interface with `ridl lock --rename` keeps its number,
+/// so the member still names the same interface: the rename is the one row.
+#[test]
+fn a_renamed_target_interface_is_not_a_target_change() {
+    let package = |target: &str| {
+        app_package(vec![
+            screen_of(&format!("app.{target}")),
+            frozen(target, 1, door_opened("DoorState")),
+        ])
+    };
+    let report = diff_packages(&package("Widget"), &package("Panel"));
+    assert_eq!(
+        rows(&report),
+        vec![(Category::InterfaceRenamed, Verdict::Compatible)],
+        "{:?}",
+        report.changes
+    );
+    assert_eq!(report.verdict, Verdict::Compatible);
+}
+
+/// Instances that kept their numbers under another name but swapped their
+/// indexes are not a rename: each index now carries another number.
+#[test]
+fn a_rename_that_swaps_the_indexes_is_not_a_rename() {
+    let old = screen_package(vec![nested_member(
+        "slots",
+        1,
+        Some(2),
+        &[(10, false), (11, false)],
+    )]);
+    let new = screen_package(vec![nested_member(
+        "panels",
+        1,
+        Some(2),
+        &[(11, false), (10, false)],
+    )]);
+    let report = diff_packages(&old, &new);
+    assert!(
+        report
+            .changes
+            .iter()
+            .all(|change| change.category != Category::NestedMemberRenamed),
+        "{:?}",
+        report.changes
+    );
+    assert_eq!(report.verdict, Verdict::Breaking);
+}
+
+/// A lowered count whose removed index moved its number to another member is
+/// not a retirement: the index is reported removed, and the change is
+/// breaking.
+#[test]
+fn a_lowered_count_whose_index_moved_to_another_member_is_breaking() {
+    let old = screen_package(vec![nested_member("slots", 1, Some(2), &frozen_run(10, 2))]);
+    let new = screen_package(vec![
+        nested_member("slots", 1, Some(1), &frozen_run(10, 1)),
+        nested_to("spare", 2, None, "app.Gadget", &[(11, false)]),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert!(
+        report
+            .changes
+            .iter()
+            .all(|change| change.category != Category::NestedCountLowered),
+        "{:?}",
+        report.changes
+    );
+    let removed = report
+        .changes
+        .iter()
+        .find(|change| change.category == Category::DeclRemoved)
+        .unwrap_or_else(|| panic!("no removal: {:?}", report.changes));
+    assert_eq!(removed.path, "app/Screen/slots.1");
+    assert_eq!(report.verdict, Verdict::Breaking);
+}
+
+/// A retired outer interface whose instance number is neither kept nor
+/// retired lost that number: the instance is reported removed.
+#[test]
+fn a_retired_outer_interface_with_an_unretired_instance_is_breaking() {
+    let old = screen_package(vec![nested_member("slot", 1, None, &[(7, false)])]);
+    let mut new = app_package(vec![frozen("Widget", 1, door_opened("DoorState"))]);
+    retire(&mut new, &[2]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![
+            (Category::InterfaceRetired, Verdict::Compatible),
+            (Category::DeclRemoved, Verdict::Breaking),
+        ],
+        "{:?}",
+        report.changes
+    );
+    assert_eq!(report.changes[1].path, "app/Screen/slot");
+
+    retire(&mut new, &[7]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::InterfaceRetired, Verdict::Compatible)]
+    );
+}
+
+/// An indexed member removed under a tombstone with live numbers reports each
+/// unretired index at its own path.
+#[test]
+fn an_indexed_member_removed_with_live_keys_names_each_index() {
+    let old = screen_package(vec![nested_member("slots", 1, Some(3), &frozen_run(10, 3))]);
+    let mut new = screen_package(vec![reserved("slots", 1)]);
+    retire(&mut new, &[11]);
+    let report = diff_packages(&old, &new);
+    let paths: Vec<&str> = report
+        .changes
+        .iter()
+        .map(|change| change.path.as_str())
+        .collect();
+    assert_eq!(paths, vec!["app/Screen/slots.0", "app/Screen/slots.2"]);
+    assert_eq!(report.verdict, Verdict::Breaking);
+}
+
+/// An instance number that moved to a member of another interface, in the
+/// same slot of that interface's body, is not a rename of the old member.
+#[test]
+fn an_instance_moved_to_another_interface_is_not_a_rename() {
+    let old = app_package(vec![
+        frozen(
+            "Screen",
+            2,
+            vec![nested_member("a", 1, None, &[(8, false)])],
+        ),
+        frozen("Panel", 3, vec![nested_member("x", 1, None, &[(9, false)])]),
+        frozen("Widget", 1, door_opened("DoorState")),
+    ]);
+    let new = app_package(vec![
+        frozen(
+            "Screen",
+            2,
+            vec![nested_member("b", 1, None, &[(9, false)])],
+        ),
+        frozen("Panel", 3, vec![nested_member("y", 1, None, &[(8, false)])]),
+        frozen("Widget", 1, door_opened("DoorState")),
+    ]);
+    let report = diff_packages(&old, &new);
+    assert!(
+        report
+            .changes
+            .iter()
+            .all(|change| change.category != Category::NestedMemberRenamed),
+        "{:?}",
+        report.changes
+    );
+}
+
+/// Instance numbers pair only within one unit: the lock of another unit
+/// allocated its numbers independently.
+#[test]
+fn instance_matching_does_not_pair_numbers_across_units() {
+    use crate::walk::InstanceMatching;
+
+    let old = unit_package("app", vec![screen_of("Widget")]);
+    let mut other = unit_package(
+        "lib",
+        vec![frozen(
+            "Screen",
+            2,
+            vec![nested_to("moved", 1, None, "Widget", &[(7, false)])],
+        )],
+    );
+    other.unit = "lib".to_string();
+    let new = unit_package("app", vec![frozen("Screen", 2, Vec::new())]);
+    let matching = InstanceMatching::new(&[&old], &[&new, &other]);
+    assert!(
+        matching.pair("app", "Screen.slot").is_none(),
+        "number 7 of unit lib is not number 7 of unit app"
+    );
+}

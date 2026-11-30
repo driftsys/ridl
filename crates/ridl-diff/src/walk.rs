@@ -521,6 +521,14 @@ impl<'a> Matching<'a> {
             .is_some_and(|numbers| numbers.contains(&number))
     }
 
+    /// The qualified name on the new side of the declared interface that
+    /// pass 1 paired with the old interface `name` of the package `package`.
+    fn paired_name(&self, package: &str, name: &str) -> Option<String> {
+        self.pairs
+            .get(&(package, (false, name)))
+            .map(|(held_by, shape)| format!("{}.{}", held_by.name, shape.name))
+    }
+
     /// Pairs old shapes by frozen number, then unmatched shapes by name and form.
     pub(crate) fn pairs_for(
         &self,
@@ -754,6 +762,18 @@ fn diff_interfaces<'a>(
                     None,
                 );
             }
+            // Each instance of the shape's nested members is an interface of
+            // the unit, whose number is lost unless the lock retires it.
+            for slot in old.instances() {
+                if std::ptr::eq(slot.shape.interface, old_shape.interface)
+                    && is_lost(&matching.instances, old, &slot, None)
+                {
+                    emit_instance_removed(
+                        changes,
+                        &format!("{pkg}/{}/{}", old_shape.name, instance_suffix(&slot)),
+                    );
+                }
+            }
             continue;
         };
         // The path carries the package that holds the new side, which is
@@ -795,7 +815,7 @@ fn diff_interfaces<'a>(
             );
         }
         let nested = NestedScope {
-            matching: &matching.instances,
+            matching,
             old,
             new: new_package,
             old_shape: *old_shape,
@@ -882,13 +902,14 @@ fn diff_instances<'a>(old: &'a v2::Package, matching: &Matching<'a>, changes: &m
         let Some((held_by, new_slot)) = matching.instances.pair(&old.name, &name) else {
             continue;
         };
-        let member = match new_slot.index {
-            Some(index) => format!("{}.{index}", new_slot.member.name),
-            None => new_slot.member.name.clone(),
-        };
         emit_number_pair(
             changes,
-            format!("{}/{}/{member}", held_by.name, new_slot.shape.name),
+            format!(
+                "{}/{}/{}",
+                held_by.name,
+                new_slot.shape.name,
+                instance_suffix(&new_slot)
+            ),
             (slot.instance.number, slot.instance.provisional),
             (new_slot.instance.number, new_slot.instance.provisional),
         );
@@ -955,7 +976,7 @@ fn diff_interface(
                 // A nested member's instances are interfaces of the unit: the
                 // tombstone retires the slot, and the lock must retire each
                 // instance number as well (ADR-0037).
-                let live = nested.unretired(old_decl);
+                let live = nested.unretired(old_decl, None);
                 if live.is_empty() {
                     emit_old_slot(
                         changes,
@@ -1117,7 +1138,7 @@ fn diff_interface(
 /// bodies: the instance pairing of the whole comparison, the two packages and
 /// the two shapes whose bodies are walked.
 struct NestedScope<'a, 'm> {
-    matching: &'m InstanceMatching<'a>,
+    matching: &'m Matching<'a>,
     old: &'a v2::Package,
     new: &'a v2::Package,
     old_shape: v2::InterfaceShape<'a>,
@@ -1143,29 +1164,34 @@ impl<'a> NestedScope<'a, '_> {
         !self.new_shape.is_inline()
             && self
                 .matching
+                .instances
                 .is_nested_target(&format!("{}.{}", self.new.name, self.new_shape.name))
     }
 
-    /// The old instances of `member` with no counterpart on the new side and
-    /// no retired number in the unit, each as the path suffix that names it:
-    /// empty for the named form, `.<index>` for the indexed form. A removed
-    /// instance whose number is not retired leaves a live lock entry with no
-    /// declaration.
-    fn unretired(&self, old_decl: &v2::Decl) -> Vec<String> {
-        let unit = v2::unit_of(self.old);
+    /// The old instances of `member` that are lost ([`is_lost`]) when the
+    /// member's counterpart on the new side is `counterpart`, each as the
+    /// path suffix that names it: empty for the named form, `.<index>` for
+    /// the indexed form.
+    fn unretired(&self, old_decl: &v2::Decl, counterpart: Option<&v2::Decl>) -> Vec<String> {
         self.old_instances(&old_decl.name)
             .into_iter()
-            .filter(|slot| {
-                let name = self.old.instance_name(slot);
-                self.matching.pair(&self.old.name, &name).is_none()
-                    && !(frozen_number(slot.instance.number, slot.instance.provisional)
-                        && self.matching.retires(unit, slot.instance.number))
-            })
+            .filter(|slot| is_lost(&self.matching.instances, self.old, slot, counterpart))
             .map(|slot| {
                 slot.index
                     .map_or_else(String::new, |index| format!(".{index}"))
             })
             .collect()
+    }
+
+    /// Whether the old target `before` and the new target `after`, both
+    /// qualified, name one interface: the same name, or an interface whose
+    /// frozen number pass 1 paired under another name (a target renamed with
+    /// `ridl lock --rename`).
+    fn same_target(&self, before: &str, after: &str) -> bool {
+        before == after
+            || before.rsplit_once('.').is_some_and(|(package, name)| {
+                self.matching.paired_name(package, name).as_deref() == Some(after)
+            })
     }
 
     /// The new nested member that the instances of the old member `old_decl`
@@ -1185,7 +1211,7 @@ impl<'a> NestedScope<'a, '_> {
         let mut target: Option<&'a v2::Decl> = None;
         for slot in self.old_instances(&old_decl.name) {
             let name = self.old.instance_name(&slot);
-            let Some((_, found)) = self.matching.pair(&self.old.name, &name) else {
+            let Some((_, found)) = self.matching.instances.pair(&self.old.name, &name) else {
                 continue;
             };
             if !std::ptr::eq(found.shape.interface, self.new_shape.interface)
@@ -1214,6 +1240,33 @@ fn qualified_target(package: &str, reference: &str) -> String {
         reference.to_string()
     } else {
         format!("{package}.{reference}")
+    }
+}
+
+/// Whether the old instance `slot` of `package` lost its number: it is not
+/// kept by an instance of `counterpart`, the new member that stands for its
+/// member, and its number is not retired in the unit. An instance whose
+/// number moved to another member is not kept: the number now serves that
+/// member, and only a retired entry sanctions the removal of an instance.
+fn is_lost(
+    matching: &InstanceMatching<'_>,
+    package: &v2::Package,
+    slot: &v2::InstanceSlot<'_>,
+    counterpart: Option<&v2::Decl>,
+) -> bool {
+    let kept = matching
+        .pair(&package.name, &package.instance_name(slot))
+        .is_some_and(|(_, found)| counterpart.is_some_and(|decl| std::ptr::eq(found.member, decl)));
+    let retired = frozen_number(slot.instance.number, slot.instance.provisional)
+        && matching.retires(v2::unit_of(package), slot.instance.number);
+    !kept && !retired
+}
+
+/// The member name of an instance, with `.<index>` for the indexed form.
+fn instance_suffix(slot: &v2::InstanceSlot<'_>) -> String {
+    match slot.index {
+        Some(index) => format!("{}.{index}", slot.member.name),
+        None => slot.member.name.clone(),
     }
 }
 
@@ -1254,7 +1307,7 @@ fn diff_nested(
     // references are compared as qualified names of their own packages.
     let before = qualified_target(&scope.old.name, &a.interface_ref);
     let after = qualified_target(&scope.new.name, &b.interface_ref);
-    if before != after {
+    if !scope.same_target(&before, &after) {
         emit(
             changes,
             path.to_string(),
@@ -1272,7 +1325,7 @@ fn diff_nested(
             Some(after.to_string()),
         ),
         (Some(before), Some(after)) if after < before => {
-            let live = scope.unretired(old);
+            let live = scope.unretired(old, Some(new));
             if live.is_empty() {
                 emit(
                     changes,
@@ -2189,10 +2242,10 @@ fn limit_str(limit: Option<u32>) -> String {
     limit.map_or_else(|| "none".to_string(), |bytes| bytes.to_string())
 }
 
-/// `app.Widget` or `app.Widget[5]`.
+/// `app.Widget` or `[app.Widget; 5]`, the source form of the member type.
 fn nested_desc(nested: &v2::NestedMember) -> String {
     match nested.count {
-        Some(count) => format!("{}[{count}]", nested.interface_ref),
+        Some(count) => format!("[{}; {count}]", nested.interface_ref),
         None => nested.interface_ref.clone(),
     }
 }
