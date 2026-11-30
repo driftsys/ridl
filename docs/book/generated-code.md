@@ -195,7 +195,7 @@ does not use `ridl-rt-timed`, so the next snippet is an illustration, not
 compiled: it shows how a component `Climate` would bind the timed face of the
 interface that it provides:
 
-```rust,noplayground
+```rust,ignore
 use ridl_rt_timed::{Timed, TimedComponent};
 
 let (mut publisher, port, timer) =
@@ -242,7 +242,7 @@ interface takes its consumer port from the source and wraps it with
 `ridl_rt_timed::ConsumeExt`, which reports when the staleness bound of a signal
 passes. The next snippet is an illustration, not compiled:
 
-```rust,noplayground
+```rust,ignore
 use ridl_rt_timed::ConsumeExt;
 
 let port = Panel::consumer_port::<api::Cabin, _>(&source)
