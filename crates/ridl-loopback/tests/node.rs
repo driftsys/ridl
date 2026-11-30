@@ -1,4 +1,4 @@
-use ridl_loopback::{AttachError, Node, NodeError};
+use ridl_loopback::{AttachError, ClockSource, Node, NodeError};
 use ridl_rt::contract::{CatalogHash, CatalogRef, InstanceNo, InterfaceNo, Ordinal};
 use ridl_rt::port::*;
 
@@ -724,4 +724,26 @@ mod source {
         ));
         assert!(n.source(id(3)).producer::<Gamma>().is_ok());
     }
+}
+
+struct Fixed(i64);
+impl Clock for Fixed {
+    fn now(&self) -> ridl_rt::sample::Timestamp {
+        ridl_rt::sample::Timestamp(self.0)
+    }
+}
+
+#[test]
+fn a_node_with_a_clock_source_gives_each_store_one() {
+    let n = Node::from_descriptor_with_clock(BYTES, "Local", || {
+        ClockSource::Supplied(Box::new(Fixed(4_000)))
+    })
+    .unwrap();
+    for name in ["alpha", "mapped"] {
+        let attachment = n.attach(id(1), &catalog(&n, name)).unwrap();
+        assert_eq!(attachment.now(), ridl_rt::sample::Timestamp(4_000));
+    }
+    let manual = node();
+    let attachment = manual.attach(id(1), &catalog(&manual, "alpha")).unwrap();
+    assert_eq!(attachment.now(), ridl_rt::sample::Timestamp(0));
 }

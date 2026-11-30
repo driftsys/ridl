@@ -167,6 +167,7 @@ use ridl_rt::port::{
 use ridl_rt::sample::{Duration, Timestamp};
 use ridl_rt::trace::TraceContext;
 
+mod clock;
 mod handle;
 mod store;
 
@@ -175,6 +176,7 @@ mod node;
 #[cfg(feature = "node")]
 pub use node::{AttachError, Attachment, Node, NodeError, NodeSource};
 
+pub use clock::{ClockSource, TAI_MINUS_UTC};
 pub use handle::{
     CallerHandle, HandlerHandle, ReaderHandle, SinkHandle, SourceHandle, WriterHandle,
 };
@@ -287,6 +289,22 @@ impl Loopback<FlatBuffers> {
     pub fn new(catalog: CatalogRef) -> Self {
         Loopback::<FlatBuffers>::with_encoding(catalog)
     }
+
+    /// A runtime attached to `catalog`, with an empty store, that reads its
+    /// time from `clock`, whose ports carry FlatBuffers.
+    ///
+    /// [`Loopback::new`] is this with [`ClockSource::Manual`]. The runtime
+    /// never returns a time earlier than the last one it returned, whatever
+    /// the source does.
+    ///
+    /// # Panics
+    ///
+    /// [`advance`](Loopback::advance) panics on a runtime whose source is not
+    /// the manual clock.
+    #[must_use]
+    pub fn with_clock(catalog: CatalogRef, clock: ClockSource) -> Self {
+        Loopback::over(Arc::new(Mutex::new(Store::new(clock))), catalog)
+    }
 }
 
 impl<E: Encoding> Loopback<E> {
@@ -298,7 +316,10 @@ impl<E: Encoding> Loopback<E> {
     /// catalog is carried, not checked: see the crate documentation.
     #[must_use]
     pub fn with_encoding(catalog: CatalogRef) -> Self {
-        Loopback::over(Arc::new(Mutex::new(Store::new())), catalog)
+        Loopback::over(
+            Arc::new(Mutex::new(Store::new(ClockSource::Manual))),
+            catalog,
+        )
     }
 
     /// An aggregate of six new role handles on `shared`: what
@@ -395,15 +416,18 @@ impl<E: Encoding> Loopback<E> {
 
     /// Advances the clock by `by`.
     ///
-    /// The clock is a counter this method moves and nothing else moves. It
-    /// never reads wall-clock time, so a round trip over this runtime produces
-    /// the same timestamps on every run and on every machine. It saturates
-    /// rather than overflowing.
+    /// On the manual clock, which [`Loopback::new`] starts, the clock is a
+    /// counter this method moves and nothing else moves. It never reads
+    /// wall-clock time, so a round trip over this runtime produces the same
+    /// timestamps on every run and on every machine. It saturates rather than
+    /// overflowing.
     ///
     /// # Panics
     ///
-    /// When `by` is negative. A clock that ran backwards would stamp an
-    /// envelope before one already stamped.
+    /// When `by` is negative: a clock that ran backwards would stamp an
+    /// envelope before one already stamped. Also when the runtime was built
+    /// with [`Loopback::with_clock`] and a source other than
+    /// [`ClockSource::Manual`]: the message names the source.
     pub fn advance(&mut self, by: Duration) {
         lock(&self.shared).advance(by);
     }

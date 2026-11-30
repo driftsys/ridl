@@ -731,14 +731,14 @@ store and one lock each is a few lines.
 
 None turned out to be large, so none is deferred.
 
-## The clock is hand-driven
+## The clock has a source
 
-**`Clock::now` reads a counter that only `Loopback::advance(Duration)` moves.**
-It never reads wall-clock time, so a round trip over this runtime produces the
-same timestamps on every run and on every machine, and a test can place a
-publication at an exact time. Two runtimes constructed at different real times
-start at the same logical time, which
-`two_runtimes_start_at_the_same_logical_time` in
+**`Clock::now` reads the runtime's clock source, which `Loopback::new` sets to a
+counter that only `Loopback::advance(Duration)` moves.** That manual clock never
+reads wall-clock time, so a round trip over this runtime produces the same
+timestamps on every run and on every machine, and a test can place a publication
+at an exact time. Two runtimes constructed at different real times start at the
+same logical time, which `two_runtimes_start_at_the_same_logical_time` in
 `crates/ridl-loopback/tests/ports.rs` pins.
 
 `advance` panics on a negative duration and saturates rather than overflowing: a
@@ -747,10 +747,24 @@ the panic a debug build gives on overflow would be a panic inside a port call. A
 panic is the failure mode because `advance` is the aggregate's own method and
 not a port method, so no port contract has a way to report it.
 
-A wall-clock variant is rejected for this story rather than forever: it would
-make every envelope timestamp in every test a value the test cannot state, and
-nothing needs real time until something measures a real bound. A runtime that
-does needs a second clock source, which is a later option and not this story.
+`Loopback::with_clock(catalog, ClockSource)` and
+`Node::from_descriptor_with_clock` choose another source:
+
+- `ClockSource::Manual` is the default above.
+- `ClockSource::System` reads the system clock, which reports UTC, and adds
+  `TAI_MINUS_UTC` (37 seconds, the leap-second count since 2017) to read TAI.
+  The constant must be updated if a leap second is added. Time passes by itself,
+  so a freshness bound or a lifetime expires in real time.
+- `ClockSource::Supplied` holds any `ridl_rt::port::Clock`, for example one read
+  from a gPTP hardware clock.
+
+The store keeps the last time it returned and returns the larger of that and the
+source's reading, so a source that steps back, as a corrected system clock can,
+does not stamp an envelope before one already stamped. On a source other than
+the manual clock, `advance` panics with a message that names the source. A test
+that needs a time it can state uses the manual clock; a program that needs time
+to pass uses another source. The stamp of `raise` and the time of a read are
+both this clock's `now`.
 
 ## Sequence numbers are per sender handle
 

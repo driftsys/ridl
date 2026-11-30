@@ -8,7 +8,7 @@ use ridl_descriptor::deployment;
 use ridl_rt::attach::PortSource;
 use ridl_rt::contract::{CatalogHash, CatalogRef, InstanceNo, Interface};
 
-use crate::Loopback;
+use crate::{ClockSource, Loopback};
 mod attachment;
 pub use attachment::Attachment;
 
@@ -155,6 +155,18 @@ impl Node {
     /// Verifies the descriptor before selecting the machine and its catalogs.
     /// The bytes remain alive because catalog names borrow them.
     pub fn from_descriptor(bytes: &'static [u8], machine: &str) -> Result<Self, NodeError> {
+        Self::from_descriptor_with_clock(bytes, machine, || ClockSource::Manual)
+    }
+
+    /// As [`from_descriptor`](Node::from_descriptor), with each store reading
+    /// its time from the source `clock` returns. `clock` is called once per
+    /// store, so a source that is not shared by the stores (a counter, for
+    /// example) is a new one each time.
+    pub fn from_descriptor_with_clock(
+        bytes: &'static [u8],
+        machine: &str,
+        clock: impl Fn() -> ClockSource,
+    ) -> Result<Self, NodeError> {
         let view = deployment::verify(bytes).map_err(NodeError::InvalidDescriptor)?;
         if !view
             .machines()
@@ -207,10 +219,13 @@ impl Node {
                     let key = (embedded_name, hash);
                     granted.insert(key);
                     stores.entry(key).or_insert_with(|| {
-                        let store = Loopback::new(CatalogRef {
-                            name: embedded_name,
-                            hash,
-                        });
+                        let store = Loopback::with_clock(
+                            CatalogRef {
+                                name: embedded_name,
+                                hash,
+                            },
+                            clock(),
+                        );
                         record_timings(&store, embedded_bytes);
                         store
                     });
