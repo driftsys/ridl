@@ -58,12 +58,13 @@ requires the interfaces named by its `requires` lines; the table holds no other
 interface. An `InterfaceUse` carries the number, the name and the members of the
 interface, and the `Role` of the component: `Provided` or `Required`. A
 component cannot require an interface that it provides (RSDL-308), so the
-generator refuses a system that holds one. A runtime client reads the table to
-learn what to attach for the component. The bytes of a catalog descriptor are
-the bytes that `--emit catalog` writes for it, held once for the crate as a
-constant of the module that is hidden from the documentation, and the build
-lowers the catalogs for the table even when `catalog` is not among the emits. A
-component that provides and requires no interface has no marker type.
+generator refuses a system that holds one, for each component that gets a marker
+type. A runtime client reads the table to learn what to attach for the
+component. The bytes of a catalog descriptor are the bytes that `--emit catalog`
+writes for it, held once for the crate as a constant of the module that is
+hidden from the documentation, and the build lowers the catalogs for the table
+even when `catalog` is not among the emits. A component that provides and
+requires no interface has no marker type.
 
 The cabin program imports the package module as `api`, the face of the interface
 `Cabin` as `cabin`, and the face's `prelude`:

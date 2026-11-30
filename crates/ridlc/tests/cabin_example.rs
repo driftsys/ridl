@@ -623,7 +623,7 @@ fn cabin_package_with_an_inline_service() -> tempfile::TempDir {
 /// A component that both provides and requires one interface is not reachable
 /// from a source: rsdl refuses a component that requires an interface its own
 /// service lists, and the emitter refuses such a component in a system built by
-/// hand.
+/// hand when the component gets a marker type.
 #[test]
 fn the_markers_of_an_inline_service_carry_the_impls_of_their_roles() {
     let package = cabin_package_with_an_inline_service();

@@ -16,7 +16,8 @@ keywords = ["ridl", "runtime", "timing", "reactive"]
 # documentation lists each item). `tokio` adds the timer that runs on the tokio
 # runtime (`Timer::run`, `TimedPairExt::spawn` and `TaskTimer`), the
 # `futures_sink::Sink` adapters (`SignalSink`, `OccurrenceSink` and
-# `SinkError`) and the `Stream` implementation of the consumer.
+# `SinkError`) and the `Stream` implementation of the consumer. The feature also
+# makes the wrapper read tokio's `Instant` as its clock.
 [features]
 default = ["std"]
 std = ["ridl-rt/std"]

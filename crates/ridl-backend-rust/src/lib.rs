@@ -307,8 +307,8 @@ pub(crate) type BuiltInterface<'m> = (
 /// The descriptors of every interface of the model of `ctx`, in model order.
 /// An interface whose descriptors the emitter refuses carries that error: it
 /// is the one that gets no generated type. `ctx.encodings` must hold the
-/// encodings of the build, and the caller decides what an empty list means,
-/// because the list is not read here.
+/// encodings of the build. This function does not test the list for emptiness,
+/// so the caller decides what an empty list means.
 ///
 /// A malformed catalog hash refuses the whole model; inside the per-interface
 /// walk it would only skip each interface. The pipeline returns that error and

@@ -2606,8 +2606,8 @@ fn write_typescript_instances(
 /// The `instances` module for the lowered `system`, with the components that
 /// got no attach table, or `None` with an error diagnostic pushed when the
 /// build cannot have one: a package whose first segment is `instances` already
-/// uses the module name, two instances can map to one constant, and two
-/// components can map to one marker type.
+/// uses the module name, or `generate_instances_module_with` refuses the system
+/// (its documentation lists the causes).
 fn instances_module_source(
     system: &ridl_ir::v2::System,
     package_names: &[String],
