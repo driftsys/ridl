@@ -1,7 +1,7 @@
 # `ridl-loopback` — the in-process reference runtime
 
 `ridl-loopback` is the first runtime in this workspace. It implements the
-fourteen port traits of `ridl-rt`'s `port` module over one in-memory store, so a
+fifteen port traits of `ridl-rt`'s `port` module over one in-memory store, so a
 generated interaction face can be built over a runtime rather than over a test
 double.
 [ADR-0020](../decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
@@ -126,14 +126,14 @@ Every handle implements `Attached`, which every port trait but `Clock` and
 `Wakeable` carries as a supertrait, and `Encoded`. The table lists what each
 handle adds to them.
 
-| Handle          | Port roles beside `Attached` and `Encoded`                                                | Threading     |
-| --------------- | ----------------------------------------------------------------------------------------- | ------------- |
-| `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `Wakeable` | `Send + Sync` |
-| `WriterHandle`  | `SignalWriter`, `Wakeable`                                                                | `Send`        |
-| `SourceHandle`  | `EventSource`, `Wakeable`                                                                 | `Send`        |
-| `SinkHandle`    | `EventSink`, `Wakeable`                                                                   | `Send`        |
-| `CallerHandle`  | `Clock`, `Caller`, `StreamCaller`, `Wakeable`                                             | `Send`        |
-| `HandlerHandle` | `Handler`, `StreamHandler`, `Wakeable`                                                    | `Send`        |
+| Handle          | Port roles beside `Attached` and `Encoded`                                                              | Threading     |
+| --------------- | ------------------------------------------------------------------------------------------------------- | ------------- |
+| `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `Wakeable` | `Send + Sync` |
+| `WriterHandle`  | `SignalWriter`, `Wakeable`                                                                              | `Send`        |
+| `SourceHandle`  | `EventSource`, `Wakeable`                                                                               | `Send`        |
+| `SinkHandle`    | `EventSink`, `Wakeable`                                                                                 | `Send`        |
+| `CallerHandle`  | `Clock`, `Caller`, `StreamCaller`, `Wakeable`                                                           | `Send`        |
+| `HandlerHandle` | `Handler`, `StreamHandler`, `Wakeable`                                                                  | `Send`        |
 
 The caller handle carries `Clock` as well as the reader handle, because a
 generated async `Client` over an interface with a call is bound on `Caller`,
@@ -156,7 +156,7 @@ the assertion ADR-0021 decision 12 asks a runtime crate to carry.
 asserting them.
 
 **`Loopback` is the aggregate.** It holds one of each handle, implements all
-fourteen port traits by delegating to the one that has each, and is what
+fifteen port traits by delegating to the one that has each, and is what
 `Loopback::new(catalog)` returns. It exists because a generated `Client` is
 commonly bound over `SignalReader + EventSource + Caller` at once and no single
 role handle satisfies a multi-trait bound (ADR-0021 decision 12, second
@@ -691,12 +691,12 @@ call out of the waiting queue before it drops the entry for that reason.
 and `a_dropped_callers_claimed_call_is_withdrawn_when_its_handler_is_dropped`
 pin the rule.
 
-## The two signal extensions are implemented
+## The three signal extensions are implemented
 
-**`ScannableSignals` and `CoherentSignals` are both implemented on the reader
-handle.** `ridl_rt::port` permits a runtime to omit either, and the test double
-this crate replaces omitted both. Implementing them is what makes this a
-reference runtime rather than a second double: they are the two mechanisms a
+**`ScannableSignals`, `CoherentSignals` and `SignalWake` are all implemented on
+the reader handle.** `ridl_rt::port` permits a runtime to omit either, and the
+test double this crate replaces omitted both. Implementing them is what makes
+this a reference runtime rather than a second double: they are the mechanisms a
 consumer of a store-shaped runtime actually uses, and under one store and one
 lock each is a few lines.
 
@@ -719,7 +719,14 @@ lock each is a few lines.
   `ReadError::Short` with the size of the whole set, not of the first value, and
   `ReadError::TooFewSamples` when `samples` is shorter than `ords`.
 
-Neither turned out to be large, so neither is deferred.
+- **`wake_on_publish`** stores a waker per interface. The next commit that sets,
+  invalidates, or touches a signal that has a publication on that interface
+  takes every stored waker out of the store and wakes it after the lock is
+  released, so each waker is woken once. A waker for which `Waker::will_wake` is
+  true of a stored one is not stored again, and `cancel_publish_wake` removes a
+  waker that was stored and not yet woken.
+
+None turned out to be large, so none is deferred.
 
 ## The clock is hand-driven
 

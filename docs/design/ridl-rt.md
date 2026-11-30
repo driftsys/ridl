@@ -796,6 +796,15 @@ pub trait CoherentSignals: SignalReader {
                      out: &mut [u8], samples: &mut [RawSample]) -> Result<usize, ReadError>;
 }
 
+/// Extension: a wake when a signal of an interface is published. A waker is
+/// woken once, after the next commit that sets, invalidates or touches a
+/// signal of the interface; a waker that `will_wake` of a stored one is not
+/// stored again, and `cancel_publish_wake` removes one that has not been woken.
+pub trait SignalWake: SignalReader {
+    fn wake_on_publish(&self, iface: InterfaceNo, waker: &core::task::Waker);
+    fn cancel_publish_wake(&self, iface: InterfaceNo, waker: &core::task::Waker);
+}
+
 /// Extension: a port that can wake a task. A runtime that serves a generated
 /// async client implements it.
 pub trait Wakeable {
@@ -831,26 +840,26 @@ pub enum ClaimForget { NotForgotten, AfterEnd, Forgotten }
 ```
 
 `StreamCaller` and `StreamHandler` are extensions, as `Wakeable`,
-`ScannableSignals` and `CoherentSignals` are: no other port names them as a
-bound, so a runtime without streams stays a complete runtime. A stream is keyed
-by its call — the `Correlation` on the calling side, the `ClaimId` on the
-providing side — and a `StreamNo`. The unit is the chunk: a port never splits or
-merges one, so a pull copies one chunk, `ReadError::Short` does not consume it,
-and a push takes the whole chunk or nothing, answering `chunk.len()`, or 0 when
-the stream's window is full and a non-empty chunk was not taken. An empty chunk
-is a chunk and is always taken, whatever the window: its push answers 0 and the
-receiver pulls `Pull::Chunk(0)`, so 0 is backpressure only for a non-empty
-chunk, and the window bounds the non-empty chunks. `end_claim` on `REPLY_STREAM`
-is the claim's settlement, `Ok(&[])`, and `settle(claim, Err(e))` ends the reply
-stream with `e` after the chunks already pushed. A side stops a stream on
-purpose with `abort` or `abort_claim`; a producer interrupts with
-`CallError::Transport(Transport::Interrupted)`, and a caller's `forget` stops
-with it every stream of the call that its producer has not ended, and keeps
-every stream that was ended. The errors have two layers, as `Caller::reply`'s
-do: `ReadError`, and `PushError::Contract` and `PushError::Detached`, are the
-port call itself; `Pull::Failed` and `PushError::Failed` are the other side's
-verdict on the stream. Both traits are implemented for `&mut P`, and
-`ridl-loopback` implements both.
+`ScannableSignals`, `CoherentSignals` and `SignalWake` are: no other port names
+them as a bound, so a runtime without streams stays a complete runtime. A stream
+is keyed by its call — the `Correlation` on the calling side, the `ClaimId` on
+the providing side — and a `StreamNo`. The unit is the chunk: a port never
+splits or merges one, so a pull copies one chunk, `ReadError::Short` does not
+consume it, and a push takes the whole chunk or nothing, answering
+`chunk.len()`, or 0 when the stream's window is full and a non-empty chunk was
+not taken. An empty chunk is a chunk and is always taken, whatever the window:
+its push answers 0 and the receiver pulls `Pull::Chunk(0)`, so 0 is backpressure
+only for a non-empty chunk, and the window bounds the non-empty chunks.
+`end_claim` on `REPLY_STREAM` is the claim's settlement, `Ok(&[])`, and
+`settle(claim, Err(e))` ends the reply stream with `e` after the chunks already
+pushed. A side stops a stream on purpose with `abort` or `abort_claim`; a
+producer interrupts with `CallError::Transport(Transport::Interrupted)`, and a
+caller's `forget` stops with it every stream of the call that its producer has
+not ended, and keeps every stream that was ended. The errors have two layers, as
+`Caller::reply`'s do: `ReadError`, and `PushError::Contract` and
+`PushError::Detached`, are the port call itself; `Pull::Failed` and
+`PushError::Failed` are the other side's verdict on the stream. Both traits are
+implemented for `&mut P`, and `ridl-loopback` implements both.
 
 **A provider can observe a caller's forget without moving a stream.**
 `StreamHandler::claim_forget` consumes no chunk and delivers nothing to the

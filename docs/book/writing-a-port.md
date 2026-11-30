@@ -46,6 +46,7 @@ a `&mut self` method, and checks this itself.
 | `FixedReader`      | reads a provisioned `fixed` value                                | the application, directly; the face has no method over it               |
 | `ScannableSignals` | walks the signals that changed since a mark (extension)          | a consumer that scans a store; no generated face calls it               |
 | `CoherentSignals`  | reads several signals from one publication (extension)           | a consumer that needs one coherent set; no generated face calls it      |
+| `SignalWake`       | wakes a waiting task when a signal is published (extension)      | the consumer of `ridl-rt-timed`; no generated face calls it             |
 | `Wakeable`         | wakes a waiting task when a port may have changed (extension)    | a `Client` with events or calls, and `serve`                            |
 | `StreamCaller`     | pushes, pulls, ends and aborts the streams of a call (extension) | a `Client` with a supported reply or parameter stream                   |
 | `StreamHandler`    | the same on the provider's side, keyed by the claim (extension)  | `serve`, for a supported reply or parameter stream                      |
@@ -113,12 +114,15 @@ It fails with `ReadError`. How a value is provisioned into the runtime is the
 runtime's own API, not a port.
 
 **Extensions.** A runtime may omit `ScannableSignals`, `CoherentSignals`,
-`StreamCaller` and `StreamHandler`, because they describe mechanisms that some
-runtimes have. `ScannableSignals` reports a generation counter for each
-interface and writes the signals that changed since a `Watermark`; neither
-method returns an error. `CoherentSignals::read_coherent` answers several
-ordinals of one interface from one publication and fails with `ReadError`. A
-runtime whose transport delivers each field separately cannot present it.
+`SignalWake`, `StreamCaller` and `StreamHandler`, because they describe
+mechanisms that some runtimes have. `ScannableSignals` reports a generation
+counter for each interface and writes the signals that changed since a
+`Watermark`; neither method returns an error. `CoherentSignals::read_coherent`
+answers several ordinals of one interface from one publication and fails with
+`ReadError`. A runtime whose transport delivers each field separately cannot
+present it. `SignalWake::wake_on_publish` stores a waker that the next commit
+touching a signal of an interface wakes once, and `cancel_publish_wake` removes
+it again; the consumer of `ridl-rt-timed` requires the trait.
 `Wakeable::wake_on` stores a waker for an `Interest` — a call's outcome, a free
 call slot, an event, a claim, or a stream of a call or of a claim — and wakes it
 when that interest may have changed. A runtime that serves a generated async
