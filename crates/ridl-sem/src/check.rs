@@ -557,8 +557,10 @@ pub struct UnitNumbering {
     /// a shape key or another instance key (RIDL-418). Each is numbered once,
     /// as the one key it is.
     pub collisions: Vec<LockKey>,
-    /// Whether some package of the unit declares a nested member. Only then
-    /// does a retired entry go on the package of an outer key.
+    /// Whether the lowered packages of the unit hold an instance key: an
+    /// instance of a nested member that lowered. A nested member that fails
+    /// to lower adds none. Only then does a retired entry go on the package
+    /// of an outer key.
     pub nests: bool,
 }
 
