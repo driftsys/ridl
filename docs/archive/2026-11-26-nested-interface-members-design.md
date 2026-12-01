@@ -2,7 +2,7 @@
 
 Status: design for driftsys/ridl#1084, written 2026-11-26 for release 0.24.0. It
 narrows and updates the pre-ADR note
-[2026-09-21-nested-interface-design.md](2026-09-21-nested-interface-design.md),
+[2026-09-21-nested-interface-design.md](../wip/2026-09-21-nested-interface-design.md),
 which holds the motivation (§1 to §3) and the rejected alternative. Where the
 two differ, this document wins.
 

@@ -37,7 +37,7 @@ descriptors are later records.
 The pre-ADR note
 [2026-09-21-nested-interface-design.md](../wip/2026-09-21-nested-interface-design.md)
 holds the motivation and the rejected alternatives. The design
-[2026-11-26-nested-interface-members-design.md](../wip/2026-11-26-nested-interface-members-design.md)
+[2026-11-26-nested-interface-members-design.md](../archive/2026-11-26-nested-interface-members-design.md)
 narrows it, and this record states what the two decided.
 
 ## Decisions

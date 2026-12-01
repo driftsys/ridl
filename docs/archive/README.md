@@ -1149,3 +1149,22 @@ provenance. Nothing here is normative — the current references live in
   [the generated code chapter](../book/generated-code.md), the crate
   documentation of `ridl-rt-timed` and
   [the architecture technote](../technotes/walking-skeleton-architecture.md).
+- **2026-11-26-nested-interface-members-design.md** and
+  **2026-11-28-nested-interface-members-plan.md** — the design/plan pair for the
+  language surface of nested interface members (driftsys/ridl#1084): the named
+  form (`slot0 : Widget`) and the indexed form (`slots : [Widget; 5]`), the
+  interface number of each instance, the lock keys, the lowering to the IR, the
+  `ridl diff` verdicts, and the refusal of every code generator with RIDL-167.
+  Archived on 2026-12-01, after the implementation tests passed on the
+  development branch (pull request driftsys/ridl#1483). This is not a merge or
+  release claim. The design is archived verbatim apart from relative links; the
+  plan is archived verbatim apart from its spec path. The plan's tasks and code
+  listings are not a description of the as-built code. Not in this change: the
+  Rust face over the per-instance numbers (driftsys/ridl#1512) and the bounded
+  form, which the pre-ADR note
+  [`2026-09-21-nested-interface-design.md`](../wip/2026-09-21-nested-interface-design.md)
+  still holds in `docs/wip/`. The durable records are
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md), §11, §14 and
+  §16.4 of
+  [the ridl language reference](../specification/ridl-language-reference.md) and
+  [the nested members chapter](../book/nested-members.md).

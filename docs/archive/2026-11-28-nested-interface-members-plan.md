@@ -22,7 +22,7 @@ build stops at its entry point when a unit holds a nested member.
 **Tech Stack:** Rust workspace (rowan parser, salsa checker, prost/protox IR,
 insta snapshots), mdBook.
 
-**Spec:** `docs/wip/2026-11-26-nested-interface-members-design.md`
+**Spec:** `docs/archive/2026-11-26-nested-interface-members-design.md`
 (authoritative, owner-approved 2026-11-28), which narrows
 `docs/wip/2026-09-21-nested-interface-design.md` (motivation, note §4 rules,
 note §6 codes). Where the two differ, the 2026-11-26 design wins. Executors read
