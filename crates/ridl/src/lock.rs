@@ -12,17 +12,20 @@
 //! and the release recipe or the merge queue runs this on `main` (lock
 //! design §4). `--rename OLD=NEW` and `--retire NAME` rewrite entries in
 //! place and never allocate: one entry for an interface or an instance (an
-//! outer interface edit also moves its instance keys, below), and every entry
+//! outer interface rename also moves its instance keys, below), and every entry
 //! under the component for a component. They are the fix RIDL-409 and
 //! RSDL-314 name, so they run with either present. A key of a nested member
 //! instance (`Screen.slot0`, `Screen.slots.2`) is numbered like an interface.
-//! An edit of an outer interface key carries the live instance keys
+//! A rename of an outer interface key carries the live instance keys
 //! `outer.member` and `outer.member.index` with it, in the key kind of the
-//! new key. A rename carries such a key only when the source declares its new
-//! key as an instance of the new outer key. A retire has no declaration of
-//! the outer key to read, so it carries none. Any other live key of that
-//! spelling refuses the edit with exit 2 until it is retired with its own
-//! `--retire`. A key with no entry of its own, such as
+//! new key, when the source declares each new key as an instance of the new
+//! outer key. A retire has no declaration of the outer key to read, so it
+//! carries none and retires the outer key alone. Any other live key of that
+//! spelling that is not a declared shape key refuses the edit with exit 2
+//! until it is retired with its own `--retire`: in an earlier command for a
+//! rename, because every `--rename` is applied before any `--retire`, and in
+//! an earlier command or an earlier flag for a retire. A key with no entry of
+//! its own, such as
 //! `Screen.slots`, is a prefix: `--rename` moves every index under it, and
 //! `--retire` retires every index under it whose declaration is gone.
 //! A key with a `/` is an instance (`component/instance`); a key without one
@@ -691,9 +694,10 @@ fn edit(
             }
             Edit::RetireInterface(key) => {
                 let unit = &mut units[0];
-                // A key with an entry retires with the keys under it; a key
-                // with none is a prefix of keys that retire one by one, each
-                // one only when its declaration is gone.
+                // A key with an entry retires alone, and only when no live
+                // instance key is under it; a key with none is a prefix of
+                // keys that retire one by one, each one only when its
+                // declaration is gone.
                 let entry = unit.lock.live(key).is_some();
                 let mut targets = Vec::new();
                 if entry {

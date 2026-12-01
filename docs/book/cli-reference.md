@@ -2279,8 +2279,8 @@ Arguments:
   [PATH]  A unit directory, a workspace root, or a file. A directory named `merge` is spelled `./merge`, since the bare word is the subcommand [default: .]
 
 Options:
-      --rename <OLD=NEW>  Rewrite the live entry OLD to hold the key NEW, keeping its number (repeatable). NEW must be a declaration without an entry, or an instance (`component/instance`) without one. The live instance keys under OLD move with it when the source declares each new key as an instance of NEW; any other live key under OLD with the spelling of an instance key makes the command exit 2 until it is retired on its own. An OLD with no entry renames every index key under it. A component name renames every entry of `instances.lock` under it
-      --retire <NAME>     Mark the live entry NAME retired, keeping its line and its number (repeatable). NAME must no longer be declared, and a live key under it with the spelling of an instance key makes the command exit 2 until it is retired on its own; a NAME with no entry retires each index key under it that is no longer declared. An instance is `component/instance`, and a component name retires every instance of it
+      --rename <OLD=NEW>  Rewrite the live entry OLD to hold the key NEW, keeping its number (repeatable). NEW must be a declaration without an entry, or an instance (`component/instance`) without one. The live instance keys under OLD move with it when the source declares each new key as an instance of NEW; any other live key under OLD with the spelling of an instance key, other than a declared interface or inline shape key, makes the command exit 2 until it is retired on its own in an earlier command. An OLD with no entry renames every index key under it. A component name renames every entry of `instances.lock` under it
+      --retire <NAME>     Mark the live entry NAME retired, keeping its line and its number (repeatable). NAME must no longer be declared, and a live key under it with the spelling of an instance key, other than a declared interface or inline shape key, makes the command exit 2 until it is retired on its own; a NAME with no entry retires each index key under it that is no longer declared. An instance is `component/instance`, and a component name retires every instance of it
   -h, --help              Print help
 ```
 
@@ -2355,8 +2355,10 @@ are instances of `Screen`. Such a key may also be the entry of another removed
 declaration, such as `Screen.legacy` of a lowercase `interface legacy` in a
 removed package `Screen`. So a key under the interface key that the edit cannot
 carry makes `ridl lock` exit 2 and write nothing, and the error names each such
-key. Retire each one first with its own `--retire`, in an earlier command or in
-an earlier flag of the same command, such as
+key. Retire each one first with its own `--retire`. Before a `--rename`, that is
+an earlier command, because `ridl lock` applies every `--rename` of a command
+before any `--retire`. Before a `--retire`, it may also be an earlier flag of
+the same command, such as
 `--retire Screen.slot0 --retire Screen.slots --retire Screen`. A key under the
 interface key whose segment does not start with a lowercase letter, or that a
 package of the unit declares as an interface, is not an instance key and is left

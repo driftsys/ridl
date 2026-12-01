@@ -1184,6 +1184,47 @@ fn an_outer_edit_leaves_a_key_with_an_uppercase_segment_alone() {
     assert_eq!(stdout, "retired Screen 2\n");
 }
 
+/// A refused outer `--rename` is cleared in two commands: the orphaned key is
+/// retired first, then the rename runs. In one command the `--retire` does
+/// not clear it, because every `--rename` is applied before any `--retire`.
+#[test]
+fn a_refused_outer_rename_runs_after_the_orphan_is_retired() {
+    let dir = TempDir::new("instance-outer-rename-two-step");
+    let source = SCREEN_WITH_SLOTS.replace("Screen", "Display");
+    let root = package_workspace(&dir, &source);
+    let text = format!(
+        "{HEADER}next 7\nScreen 1\nScreen.legacy 2\nScreen.slot0 3\nScreen.slots.0 4\n\
+         Screen.slots.1 5\nWidget 6\n"
+    );
+    dir.write("interfaces.lock", &text);
+
+    let (code, stdout, stderr) = lock(
+        &root,
+        &["--retire", "Screen.legacy", "--rename", "Screen=Display"],
+    );
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains("--rename Screen=Display: the live key `Screen.legacy` is under `Screen`"),
+        "stderr:\n{stderr}"
+    );
+    assert_eq!(read_lock(&root), text, "byte-identical");
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen.legacy"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "retired Screen.legacy 2\n");
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "Screen=Display"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed Screen Display 1\nrenamed Screen.slot0 Display.slot0 3\n\
+         renamed Screen.slots.0 Display.slots.0 4\nrenamed Screen.slots.1 Display.slots.1 5\n"
+    );
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
 /// A `service:` key edit carries the instance keys of the inline shape's
 /// nested members, `service:<name>.<member>`, as an interface key edit does.
 #[test]
@@ -1249,6 +1290,37 @@ service Doors : DoorShape
         stdout,
         "renamed service:veh.hvac.Doors DoorShape 2\n\
          renamed service:veh.hvac.Doors.left DoorShape.left 3\n"
+    );
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
+/// A declared interface that becomes an inline shape moves its instance keys
+/// from the interface key kind to the `service:` key kind.
+#[test]
+fn renaming_an_interface_to_an_inline_shape_carries_its_instance_keys() {
+    let dir = TempDir::new("instance-interface-to-service");
+    let root = package_workspace(
+        &dir,
+        "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+service Doors {
+  left : Widget
+}
+",
+    );
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 4\nWidget 1\nDoorShape 2\nDoorShape.left 3\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "DoorShape=service:veh.hvac.Doors"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed DoorShape service:veh.hvac.Doors 2\n\
+         renamed DoorShape.left service:veh.hvac.Doors.left 3\n"
     );
     let (code, stderr) = check(&root);
     assert_eq!(code, 0, "the rename is recorded: {stderr}");
