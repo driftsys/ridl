@@ -1,0 +1,9 @@
+// The package that holds the interface a nested member key collides with
+// (ridl §11, §14.1). RIDL-418 is reported by the package that declares the
+// member, in `main/nested.ridl`.
+
+package diag.ridl.NestedHost
+
+/// An interface whose lock key `NestedHost.slot0` is also the key of the
+/// nested member `slot0` of `NestedHost` in the package `diag.ridl`.
+interface slot0 {}

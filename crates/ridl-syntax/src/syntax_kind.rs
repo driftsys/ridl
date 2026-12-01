@@ -153,6 +153,7 @@ pub enum SyntaxKind {
     CommandDef,
     QueryDef,
     FixedDef,
+    NestedMemberDef,
     Param,
     ParamList,
     ReturnType,

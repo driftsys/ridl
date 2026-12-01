@@ -13,6 +13,7 @@
 - [Debugging a machine](debugging.md)
 - [The catalog descriptor](catalog-descriptor.md)
 - [Evolving an interface](evolving-an-interface.md)
+- [Nested interface members](nested-members.md)
 - [Documenting your API](documenting.md)
 - [Writing a codegen plugin](codegen-plugins.md)
 - [CLI reference](cli-reference.md)

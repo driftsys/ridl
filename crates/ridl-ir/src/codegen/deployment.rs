@@ -394,7 +394,8 @@ fn member_kind<'a>(
             | v2::decl::Kind::EnumDef(_)
             | v2::decl::Kind::EnumSetDef(_)
             | v2::decl::Kind::UnionDef(_)
-            | v2::decl::Kind::ReservedSlot(_),
+            | v2::decl::Kind::ReservedSlot(_)
+            | v2::decl::Kind::NestedMember(_),
         )
         | None => (v1::Kind::Unspecified, None),
     }

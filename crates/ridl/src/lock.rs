@@ -10,11 +10,24 @@
 //! resolves to the root and only when it allocates. It is the only form that
 //! allocates: a branch never allocates,
 //! and the release recipe or the merge queue runs this on `main` (lock
-//! design §4). `--rename OLD=NEW` and
-//! `--retire NAME` rewrite entries in place and never allocate: one entry for
-//! an interface or an instance, and every entry under the component for a
-//! component. They are the fix RIDL-409 and RSDL-314 name, so they run with
-//! either present.
+//! design §4). `--rename OLD=NEW` and `--retire NAME` rewrite entries in
+//! place and never allocate: one entry for an interface or an instance (an
+//! outer interface rename also moves its instance keys, below), and every entry
+//! under the component for a component. They are the fix RIDL-409 and
+//! RSDL-314 name, so they run with either present. A key of a nested member
+//! instance (`Screen.slot0`, `Screen.slots.2`) is numbered like an interface.
+//! A rename of an outer interface key carries the live instance keys
+//! `outer.member` and `outer.member.index` with it, in the key kind of the
+//! new key, when the source declares each new key as an instance of the new
+//! outer key. A retire has no declaration of the outer key to read, so it
+//! carries none and retires the outer key alone. Any other live key of that
+//! spelling that is not a declared shape key refuses the edit with exit 2
+//! until it is retired with its own `--retire`: in an earlier command for a
+//! rename, because every `--rename` is applied before any `--retire`, and in
+//! an earlier command or an earlier flag for a retire. A key with no entry of
+//! its own, such as
+//! `Screen.slots`, is a prefix: `--rename` moves every index under it, and
+//! `--retire` retires every index under it whose declaration is gone.
 //! A key with a `/` is an instance (`component/instance`); a key without one
 //! is a component when `instances.lock` has an entry under it, else an
 //! interface. An interface edit needs `PATH` to resolve to exactly one unit;
@@ -309,7 +322,8 @@ fn locked_units(
 
 /// Plain `ridl lock`: allocates every provisional shape of every package of
 /// each unit, in the order of the numbers the checker showed as provisional —
-/// byte order of the catalog name from `next` — so the number written is the
+/// order of the key's name from `next` (byte order, an index segment compared
+/// as a number) — so the number written is the
 /// number the unit was checked with. Collects writes and messages for
 /// `run_lock`. A unit with nothing to allocate is not written, so a file that
 /// already holds every declaration stays byte for byte as it is.
@@ -325,10 +339,15 @@ fn allocate(
             .packages
             .iter()
             .flat_map(|package| {
-                package
+                let shapes = package
                     .shapes()
                     .filter(|shape| shape.interface.provisional)
-                    .map(|shape| (shape.interface.number, shape_key(package, &shape)))
+                    .map(|shape| (shape.interface.number, shape_key(package, &shape)));
+                let instances = package
+                    .instances()
+                    .filter(|slot| slot.instance.provisional)
+                    .map(|slot| (slot.instance.number, instance_key(package, &slot)));
+                shapes.chain(instances)
             })
             .collect();
         if provisional.is_empty() {
@@ -612,37 +631,125 @@ fn edit(
             }
             Edit::RenameInterface(old, new) => {
                 let unit = &mut units[0];
+                // The keys under `old` move with it: the instance keys of a
+                // renamed outer interface, or every index of a renamed
+                // nested member. A key under `old` that is a declared shape
+                // key stays where it is. An outer rename carries only the
+                // keys whose new key is an instance the source declares in
+                // `new`; any other key under `old` refuses the edit.
+                let entry = unit.lock.live(old).is_some();
+                let carried = keys_under(unit, old, entry);
+                if entry {
+                    let undeclared: Vec<&LockKey> = carried
+                        .iter()
+                        .filter(|key| {
+                            !is_instance_of(&unit.packages, new, &moved_key(key, old, new))
+                        })
+                        .collect();
+                    if !undeclared.is_empty() {
+                        return Err(usage_error(&format!(
+                            "--rename {old}={new}: {} under `{old}`, but unit `{}` declares no \
+                             nested member of `{new}` with that member name and index; retire \
+                             each such key first with its own `--retire`",
+                            key_list(&undeclared),
+                            unit.name
+                        )));
+                    }
+                }
+                let prefix_form = !entry && !carried.is_empty();
                 // The new key must be a declaration without an entry — the
                 // shape the checker numbered provisionally. A declaration
                 // with an entry, or a name nothing declares, is not a rename
-                // target.
-                if !is_provisional(&unit.packages, new) {
+                // target. A prefix rename has no entry of its own to move,
+                // so only its carried keys are checked below.
+                if !prefix_form && !is_provisional(&unit.packages, new) {
                     return Err(usage_error(&format!(
                         "--rename {old}={new}: `{new}` is not a declaration without an entry in \
                          unit `{}`",
                         unit.name
                     )));
                 }
-                let number = unit
-                    .lock
-                    .rename(old, new.clone())
-                    .map_err(|err| usage_error(&format!("--rename {old}={new}: {err}")))?;
-                lines.push(format!("renamed {old} {new} {number}"));
+                let mut moves = Vec::new();
+                if !prefix_form {
+                    moves.push((old.clone(), new.clone()));
+                }
+                for key in carried {
+                    let target = moved_key(&key, old, new);
+                    if !is_provisional(&unit.packages, &target) {
+                        return Err(usage_error(&format!(
+                            "--rename {old}={new}: `{target}`, the new key of `{key}`, is not a \
+                             declaration without an entry in unit `{}`",
+                            unit.name
+                        )));
+                    }
+                    moves.push((key, target));
+                }
+                for (before, after) in moves {
+                    let number = unit
+                        .lock
+                        .rename(&before, after.clone())
+                        .map_err(|err| usage_error(&format!("--rename {old}={new}: {err}")))?;
+                    lines.push(format!("renamed {before} {after} {number}"));
+                }
             }
             Edit::RetireInterface(key) => {
                 let unit = &mut units[0];
-                if is_declared(&unit.packages, key) {
-                    return Err(usage_error(&format!(
-                        "--retire {key}: `{key}` is still declared in unit `{}`; remove the \
-                         declaration first, or keep the entry live",
-                        unit.name
-                    )));
+                // A key with an entry retires alone, and only when no live
+                // instance key is under it; a key with none is a prefix of
+                // keys that retire one by one, each one only when its
+                // declaration is gone.
+                let entry = unit.lock.live(key).is_some();
+                let mut targets = Vec::new();
+                if entry {
+                    if is_declared(&unit.packages, key) {
+                        return Err(usage_error(&format!(
+                            "--retire {key}: `{key}` is still declared in unit `{}`; remove the \
+                             declaration first, or keep the entry live",
+                            unit.name
+                        )));
+                    }
+                    // The source no longer declares `key`, so no declaration
+                    // shows which keys under it are its instances: every key
+                    // under it refuses the edit until it is retired on its own.
+                    let under = keys_under(unit, key, true);
+                    if !under.is_empty() {
+                        return Err(usage_error(&format!(
+                            "--retire {key}: {} under `{key}`, and unit `{}` no longer declares \
+                             `{key}`, so `ridl lock` cannot check that they are its instances; \
+                             retire each such key first with its own `--retire`",
+                            key_list(&under.iter().collect::<Vec<_>>()),
+                            unit.name
+                        )));
+                    }
+                    targets.push(key.clone());
+                } else {
+                    let under = keys_under(unit, key, false);
+                    if under.is_empty() {
+                        // No entry and nothing under it: the lock refuses.
+                        targets.push(key.clone());
+                    } else {
+                        targets.extend(
+                            under
+                                .into_iter()
+                                .filter(|key| !is_declared(&unit.packages, key)),
+                        );
+                        if targets.is_empty() {
+                            return Err(usage_error(&format!(
+                                "--retire {key}: every entry under `{key}` is still declared in \
+                                 unit `{}`; remove the declarations first, or keep the entries \
+                                 live",
+                                unit.name
+                            )));
+                        }
+                    }
                 }
-                let number = unit
-                    .lock
-                    .retire(key)
-                    .map_err(|err| usage_error(&format!("--retire {key}: {err}")))?;
-                lines.push(format!("retired {key} {number}"));
+                for target in targets {
+                    let number = unit
+                        .lock
+                        .retire(&target)
+                        .map_err(|err| usage_error(&format!("--retire {key}: {err}")))?;
+                    lines.push(format!("retired {target} {number}"));
+                }
             }
         }
     }
@@ -778,9 +885,19 @@ pub(crate) fn shape_key(package: &v2::Package, shape: &v2::InterfaceShape<'_>) -
     }
 }
 
-/// Whether a package of the unit declares the shape `key` names, with or
-/// without an entry.
-fn is_declared(packages: &[v2::Package], key: &LockKey) -> bool {
+/// The lock key of one instance of a nested member: the key of its shape, the
+/// member name and the index of the indexed form (ADR-0037).
+pub(crate) fn instance_key(package: &v2::Package, slot: &v2::InstanceSlot<'_>) -> LockKey {
+    let name = package.instance_name(slot);
+    if slot.shape.is_inline() {
+        LockKey::Service(name)
+    } else {
+        LockKey::Interface(name)
+    }
+}
+
+/// Whether a package of the unit declares the shape `key` names.
+fn is_declared_shape(packages: &[v2::Package], key: &LockKey) -> bool {
     packages.iter().any(|package| {
         package
             .shapes()
@@ -788,14 +905,107 @@ fn is_declared(packages: &[v2::Package], key: &LockKey) -> bool {
     })
 }
 
-/// Whether a package of the unit declares the shape `key` names and it has no
-/// entry — the checker gave it a provisional number.
+/// Whether a package of the unit declares the shape or the nested instance
+/// `key` names, with or without an entry.
+fn is_declared(packages: &[v2::Package], key: &LockKey) -> bool {
+    is_declared_shape(packages, key)
+        || packages.iter().any(|package| {
+            package
+                .instances()
+                .any(|slot| instance_key(package, &slot) == *key)
+        })
+}
+
+/// Whether a package of the unit declares the shape or the nested instance
+/// `key` names and it has no entry — the checker gave it a provisional number.
 fn is_provisional(packages: &[v2::Package], key: &LockKey) -> bool {
     packages.iter().any(|package| {
         package
             .shapes()
             .any(|shape| shape.interface.provisional && shape_key(package, &shape) == *key)
+            || package
+                .instances()
+                .any(|slot| slot.instance.provisional && instance_key(package, &slot) == *key)
     })
+}
+
+/// Whether a package of the unit declares `key` as an instance of a nested
+/// member of the shape `outer` names.
+fn is_instance_of(packages: &[v2::Package], outer: &LockKey, key: &LockKey) -> bool {
+    packages.iter().any(|package| {
+        package.instances().any(|slot| {
+            shape_key(package, &slot.shape) == *outer && instance_key(package, &slot) == *key
+        })
+    })
+}
+
+/// `keys` for an error message: "the live key `A` is" for one key, "the live
+/// keys `A`, `B` are" for more.
+fn key_list(keys: &[&LockKey]) -> String {
+    let names = keys
+        .iter()
+        .map(|key| format!("`{key}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if keys.len() == 1 {
+        format!("the live key {names} is")
+    } else {
+        format!("the live keys {names} are")
+    }
+}
+
+/// The live keys of the unit's lock that are instance keys under `prefix`, of
+/// the same kind, in file order. With `outer` true, `prefix` is the key of an
+/// outer interface and an instance key is `prefix.member` or
+/// `prefix.member.index`, where `member` starts with a lowercase letter (a
+/// nested member name does, so an interface key such as `Screen.Legacy` is not
+/// an instance key); with `outer` false, `prefix` is `outer.member` and an
+/// instance key is `prefix.index`. A key that is a declared shape key is left
+/// out: an interface of a package named like the prefix is no instance of it.
+fn keys_under(unit: &LockedUnit, prefix: &LockKey, outer: bool) -> Vec<LockKey> {
+    unit.lock
+        .entries
+        .iter()
+        .filter(|entry| !entry.retired)
+        .map(|entry| &entry.key)
+        .filter(|key| match (key, prefix) {
+            (LockKey::Interface(name), LockKey::Interface(head))
+            | (LockKey::Service(name), LockKey::Service(head)) => name
+                .strip_prefix(head.as_str())
+                .and_then(|rest| rest.strip_prefix('.'))
+                .is_some_and(|rest| {
+                    if outer {
+                        let mut segments = rest.split('.');
+                        let member = segments.next().unwrap_or("");
+                        let index = segments.next();
+                        // A nested member name starts with a lowercase letter.
+                        member.starts_with(|first: char| first.is_ascii_lowercase())
+                            && index.is_none_or(interface_lock::is_index)
+                            && segments.next().is_none()
+                    } else {
+                        interface_lock::is_index(rest)
+                    }
+                }),
+            _ => false,
+        })
+        .filter(|key| !is_declared_shape(&unit.packages, key))
+        .cloned()
+        .collect()
+}
+
+/// `key`, a key under `old` of the kind of `old` ([`keys_under`]), with its
+/// leading `old` replaced by `new`, in the kind of `new`: an inline shape
+/// renamed to a declared interface moves its instance keys from `service:`
+/// keys to interface keys, and the reverse.
+fn moved_key(key: &LockKey, old: &LockKey, new: &LockKey) -> LockKey {
+    let name_of = |key: &LockKey| match key {
+        LockKey::Interface(name) | LockKey::Service(name) => name.clone(),
+    };
+    let rest = &name_of(key)[name_of(old).len()..];
+    match new {
+        LockKey::Interface(to) => LockKey::Interface(format!("{to}{rest}")),
+        LockKey::Service(to) => LockKey::Service(format!("{to}{rest}")),
+    }
 }
 
 /// The unit directory relative to `entry`, for the output prefix over a

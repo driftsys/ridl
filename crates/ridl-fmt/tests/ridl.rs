@@ -49,3 +49,42 @@ fn the_reference_ridl_appendix_formats_idempotently_and_preserves_content() {
         }
     }
 }
+
+fn formatted(input: &str) -> String {
+    match format(input, Profile::Ridl, &FormatOptions::default()) {
+        FormatOutcome::Formatted(text) => text,
+        other => panic!("expected formatted output, got {other:?}"),
+    }
+}
+
+#[test]
+fn nested_members_format_to_the_canonical_line() {
+    let input = "package p\ninterface S {\n  slot0   :Widget\n  slots:[ Widget ;5 ]\n}\n";
+    let want = "package p\n\ninterface S {\n  slot0 : Widget\n  slots : [Widget; 5]\n}\n";
+    assert_eq!(formatted(input), want);
+    assert_eq!(formatted(want), want);
+}
+
+#[test]
+fn nested_members_in_an_inline_service_and_with_a_doc_comment_are_kept() {
+    let want = "package p\n\nservice Doors {\n  /// The left door.\n  left : Widget\n  right : Widget\n}\n";
+    assert_eq!(formatted(want), want);
+}
+
+#[test]
+fn nested_members_keep_the_annotations_the_checker_refuses() {
+    let want = "package p\n\ninterface S {\n  a : Widget @10ms\n  b : Widget [ deprecated ]\n}\n";
+    assert_eq!(formatted(want), want);
+}
+
+#[test]
+fn a_broken_nested_member_returns_parse_errors() {
+    assert!(matches!(
+        format(
+            "package p\ninterface S {\n  slots : [Widget;\n}\n",
+            Profile::Ridl,
+            &FormatOptions::default()
+        ),
+        FormatOutcome::ParseErrors(_)
+    ));
+}

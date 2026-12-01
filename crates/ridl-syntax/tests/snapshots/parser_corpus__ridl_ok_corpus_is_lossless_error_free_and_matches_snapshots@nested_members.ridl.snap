@@ -1,0 +1,119 @@
+---
+source: crates/ridl-syntax/tests/parser_corpus.rs
+expression: dump(&parsed)
+input_file: crates/ridl-syntax/test_data/parser/ok/nested_members.ridl
+---
+SourceFile@0..232
+  PackageDecl@0..22
+    PackageKw@0..7 "package"
+    Whitespace@7..8 " "
+    QualifiedName@8..22
+      Ident@8..14 "nested"
+      Dot@14..15 "."
+      Ident@15..22 "members"
+  Whitespace@22..24 "\n\n"
+  InterfaceDef@24..63
+    InterfaceKw@24..33 "interface"
+    Whitespace@33..34 " "
+    Name@34..40
+      Ident@34..40 "Widget"
+    Whitespace@40..41 " "
+    LBrace@41..42 "{"
+    Whitespace@42..45 "\n  "
+    SignalDef@45..61
+      SignalKw@45..51 "signal"
+      Whitespace@51..52 " "
+      Name@52..56
+        Ident@52..56 "data"
+      Whitespace@56..57 " "
+      Colon@57..58 ":"
+      Whitespace@58..59 " "
+      PathType@59..61
+        QualifiedName@59..61
+          Ident@59..61 "u8"
+    Whitespace@61..62 "\n"
+    RBrace@62..63 "}"
+  Whitespace@63..65 "\n\n"
+  InterfaceDef@65..179
+    InterfaceKw@65..74 "interface"
+    Whitespace@74..75 " "
+    Name@75..81
+      Ident@75..81 "Screen"
+    Whitespace@81..82 " "
+    LBrace@82..83 "{"
+    Whitespace@83..86 "\n  "
+    NestedMemberDef@86..100
+      Name@86..91
+        Ident@86..91 "slot0"
+      Whitespace@91..92 " "
+      Colon@92..93 ":"
+      Whitespace@93..94 " "
+      PathType@94..100
+        QualifiedName@94..100
+          Ident@94..100 "Widget"
+    Whitespace@100..103 "\n  "
+    DocComment@103..134 "/// The five indexed  ..."
+    Whitespace@134..137 "\n  "
+    NestedMemberDef@137..156
+      Name@137..142
+        Ident@137..142 "slots"
+      Whitespace@142..143 " "
+      Colon@143..144 ":"
+      Whitespace@144..145 " "
+      ArrayType@145..156
+        LBracket@145..146 "["
+        PathType@146..152
+          QualifiedName@146..152
+            Ident@146..152 "Widget"
+        Semicolon@152..153 ";"
+        Whitespace@153..154 " "
+        Bound@154..155
+          Literal@154..155
+            IntNumber@154..155 "5"
+        RBracket@155..156 "]"
+    Whitespace@156..159 "\n  "
+    SignalDef@159..177
+      SignalKw@159..165 "signal"
+      Whitespace@165..166 " "
+      Name@166..172
+        Ident@166..172 "active"
+      Whitespace@172..173 " "
+      Colon@173..174 ":"
+      Whitespace@174..175 " "
+      PathType@175..177
+        QualifiedName@175..177
+          Ident@175..177 "u8"
+    Whitespace@177..178 "\n"
+    RBrace@178..179 "}"
+  Whitespace@179..181 "\n\n"
+  ServiceDef@181..231
+    ServiceKw@181..188 "service"
+    Whitespace@188..189 " "
+    DottedName@189..194
+      Ident@189..194 "Doors"
+    Whitespace@194..195 " "
+    LBrace@195..196 "{"
+    Whitespace@196..199 "\n  "
+    NestedMemberDef@199..212
+      Name@199..203
+        Ident@199..203 "left"
+      Whitespace@203..204 " "
+      Colon@204..205 ":"
+      Whitespace@205..206 " "
+      PathType@206..212
+        QualifiedName@206..212
+          Ident@206..212 "Widget"
+    Whitespace@212..215 "\n  "
+    NestedMemberDef@215..229
+      Name@215..220
+        Ident@215..220 "right"
+      Whitespace@220..221 " "
+      Colon@221..222 ":"
+      Whitespace@222..223 " "
+      PathType@223..229
+        QualifiedName@223..229
+          Ident@223..229 "Widget"
+    Whitespace@229..230 "\n"
+    RBrace@230..231 "}"
+  Whitespace@231..232 "\n"
+errors: none

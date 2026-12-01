@@ -73,6 +73,15 @@ RIDL-154 error
 RIDL-155 error
 RIDL-156 info lint=podbuf-padding-order default=info
 RIDL-157 error
+RIDL-159 error
+RIDL-160 error
+RIDL-161 error
+RIDL-162 error
+RIDL-163 error
+RIDL-164 error
+RIDL-165 error
+RIDL-166 error
+RIDL-167 error
 RIDL-201 error
 RIDL-202 error
 RIDL-301 error
@@ -99,6 +108,7 @@ RIDL-413 error
 RIDL-414 info lint=low-cohesion-interface default=info
 RIDL-416 warning lint=lock-in-subdirectory default=warn
 RIDL-417 warning lint=unsupported-source-file default=warn
+RIDL-418 error
 RSDL-305 error
 RSDL-306 error
 RSDL-307 error

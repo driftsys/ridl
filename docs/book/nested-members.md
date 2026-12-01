@@ -1,0 +1,159 @@
+# Nested interface members
+
+A screen that holds five widgets is five instances of one interface, and each
+instance has its own channels, its own sequence counter and its own `commit`. A
+nested member declares them once: a member of an interface body that names
+another interface, instead of a signal, an event, a command or a query. This
+chapter shows how to write one, what the lock records for it, how a consumer
+addresses an instance, how to evolve one, and what the toolchain does not do
+with one yet.
+
+**Nested members are not generated yet.** The parser, the checker, `ridl lock`,
+`ridl baseline`, `ridl diff` and the IR read a nested member, and every code
+generator, `ridl build --emit catalog` and the rsdl lowering refuse a unit or a
+system that holds one with RIDL-167 and write nothing. The IR dumps
+(`--emit ir-json`, `ir-text`, `ir-binary`) of a unit are not refused; those of a
+system whose service lists an interface that nests are, because the rsdl
+lowering refuses the system before any emit. The work to generate a nested
+member is tracked in [driftsys/ridl#1512][i1512]. Until it lands, a nested
+member is a declaration that the toolchain checks and compares, not one that a
+program links.
+
+## Declaring a nested member
+
+A nested member is written as a struct field is, with a name, a colon and a
+type. The type is the name of an interface, or `[Interface; N]` for `N`
+instances of it, with `N` an integer literal from 1 to 255.
+
+```ridl
+package book.nested
+
+/// A fill level, in percent.
+type Percent: integer [0..100]
+
+/// One widget of a screen.
+interface Widget {
+  /// How full the widget is.
+  signal data: Percent @[50ms..200ms]
+}
+
+/// A screen that holds widgets.
+interface Screen {
+  /// The widget in the first slot: the named form, one instance.
+  slot0 : Widget
+  /// Three more widgets, numbered from 0: the indexed form.
+  slots : [Widget; 3]
+  /// The slot that has focus.
+  signal activeSlot: Percent @[100ms..1s]
+}
+```
+
+A body mixes nested members and interactions freely. A nested member carries no
+`@` timing and no attribute block, because those belong to the interactions of
+the nested interface (RIDL-161). A service's inline shape takes nested members
+as an interface body does. The reference states the whole rule set in
+[section 14.1](reference/ridl.md#141-rules), and [ADR-0037][adr-0037] records
+the decisions behind it.
+
+Three rules shape what a nested member can name.
+
+- **One level.** The nested interface has no nested member of its own
+  (RIDL-159).
+- **One unit.** The nested interface belongs to the same unit as the interface
+  that nests it (RIDL-166), so that `ridl diff` sees every change that reaches
+  the wire.
+- **Not internal.** A public interface does not nest an `internal` one
+  (RIDL-162).
+
+## What the lock records
+
+Each instance is an interface of the unit, so each gets its own number in
+`interfaces.lock`, under the instance key that
+[section 11](reference/ridl.md#11-interaction-identity-and-evolution) of the
+reference defines. After `ridl lock` the file for the fence above reads:
+
+```text
+# interfaces.lock — written by ridl lock; do not edit by hand.
+next 7
+Screen 1
+Screen.slot0 2
+Screen.slots.0 3
+Screen.slots.1 4
+Screen.slots.2 5
+Widget 6
+```
+
+The numbers are not computed from the index. A count raised later allocates the
+next free number, so the locked numbers of one member are neither contiguous nor
+ordered by index, and a reader looks them up in the table.
+
+## Addressing an instance
+
+An instance is addressed by the interface number of its entry, and the port key
+of a member of the nested interface is that number and the member's ordinal in
+`Widget`. The outer interface carries no channel for the member itself: the
+member takes an ordinal in `Screen`, which keeps the slot, and nothing else. The
+members of `Widget` are not in the scope of `Screen`, so `Screen.data` does not
+exist. An insertion in `Widget` renumbers nothing in `Screen`, because the two
+ordinal spaces are separate.
+
+A service may list `Widget` as well, so the same interface is both a nested
+member of `Screen` and offered on its own. A nested instance does not satisfy an
+rsdl `requires Widget`, and it does not count as a listing of `Widget` for the
+one-owner rule of the closure.
+
+## Evolving a nested member
+
+The rules of [Evolving an interface](evolving-an-interface.md) hold, and the
+instances add four verdicts. `ridl diff` reports each as one row against the
+member, not one row per instance. An instance is a row at its own path, such as
+`Screen/slots.2`, when its number changes, and when the change drops its number
+without a retired entry; the
+[section 11](reference/ridl.md#11-interaction-identity-and-evolution) of the
+language reference lists the cases.
+
+- **Raise the count.** Changing `[Widget; 3]` to `[Widget; 4]` and running
+  `ridl lock .` allocates one entry. `ridl diff` reports `nested_count_raised`,
+  which is compatible.
+- **Lower the count.** Lowering `[Widget; 3]` to `[Widget; 2]` leaves a live
+  entry with no declaration, which `ridl check`, `ridl diff` and `ridl baseline`
+  all report as RIDL-409. Record the removed index with
+  `ridl lock . --retire Screen.slots.2`, and `ridl diff` reports
+  `nested_count_lowered`, which is compatible. The prefix form
+  `--retire Screen.slots` retires the indexes of the member that the source no
+  longer declares.
+- **Rename the member.** Change the name in the source, then run
+  `ridl lock . --rename Screen.slots=Screen.panels`. The prefix form renames
+  every index and keeps each number, and `ridl diff` reports
+  `nested_member_renamed`, which is compatible on the wire and visible in
+  source.
+- **Remove the member.** Replace the line with `reserved slot0` in its own
+  position, and retire its key with `ridl lock . --retire Screen.slot0`.
+  `ridl diff` reports `interaction_retired`, which is compatible. Without the
+  tombstone the removal is `interaction_removed`, which is breaking, and without
+  the retirement the lock entry stays live, which is RIDL-409.
+
+Renaming or retiring the outer interface acts on the instance keys under it as
+well: a rename moves each one that the new outer interface declares as an
+instance, and any other key under it with the spelling of an instance key, every
+such key under a retired outer interface included, must first be retired with
+its own `--retire`, unless a package of the unit declares it as an interface.
+[`ridl lock`](cli-reference.md#ridl-lock) states the rule.
+
+Two changes are always breaking. A member that names another interface is
+`nested_target_changed`, because the instances then route to a different
+interface. A switch between the named and the indexed form is a removal and an
+addition, never a rename, because the lock keys differ.
+
+One change is compatible on the wire and still stops a build. Adding the first
+nested member to an interface that another interface nests makes the nesting
+interface two levels deep, which RIDL-159 refuses. `ridl diff` reports it as
+`nested_depth_introduced`, under the heading "compatible on the wire, visible in
+source", when it compares two IR snapshots. A comparison with a source tree that
+holds the member does not reach that row: the checker raises RIDL-159 on the
+source side, and `ridl diff` exits 2 with that error before it compares.
+
+`ridl diff --explain <category>` prints the rule for each category named above.
+
+[adr-0037]: https://github.com/driftsys/ridl/blob/main/docs/decisions/ADR-0037-nested-interface-members.md
+[i1512]: https://github.com/driftsys/ridl/issues/1512

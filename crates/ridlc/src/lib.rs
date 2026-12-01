@@ -1317,6 +1317,7 @@ fn run_build_inner<E: From<std::io::Error>>(
         workspace,
         std,
         checked,
+        resolutions,
         system,
         mut diagnostics,
         mut sources,
@@ -1679,6 +1680,27 @@ fn run_build_inner<E: From<std::io::Error>>(
         // names `ridl.std`'s types by package path, so it is given the
         // standard package whenever the in-tree code emits are.
         let generates_code = !code_emits.is_empty() || !resolved_plugins.is_empty();
+        // Nested interface members are not generated yet (ADR-0037 decision
+        // 7): a build that writes code, the catalog or a deployment for a
+        // unit that holds one is refused before any backend, plugin or file
+        // sees it. A nested member reaches the codegen model as an interaction
+        // with no kind, so no generator could name it. The IR dumps stay
+        // allowed, because `ridl baseline` and `ridl diff` read the member.
+        if generates_code && design_lints::has_nested_member(&packages) {
+            let sites = design_lints::SiteIndex::new(
+                &db,
+                workspace.packages(&db),
+                &resolutions,
+                &mut sources,
+            );
+            diagnostics.extend(design_lints::nested_refusals(&packages, &sites));
+            return Ok(CliRun {
+                diagnostics,
+                sources,
+                lints,
+                usage_error: false,
+            });
+        }
         let std_ir =
             (references_std && generates_code).then(|| check_package(&db, workspace, std, std).ir);
 

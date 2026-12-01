@@ -1,0 +1,17 @@
+package nested.members
+
+interface Widget {
+  signal data : u8
+}
+
+interface Screen {
+  slot0 : Widget
+  /// The five indexed instances.
+  slots : [Widget; 5]
+  signal active : u8
+}
+
+service Doors {
+  left : Widget
+  right : Widget
+}

@@ -1427,6 +1427,9 @@ fn emit_identity_tables(
                 Some(v2::decl::Kind::ReservedSlot(reserved)) => {
                     out.push_str(&format!("  reserved {};\n", reserved.ordinal));
                 }
+                // A nested member is no interaction: it has no wire identity.
+                // The build refuses a unit that holds one.
+                Some(v2::decl::Kind::NestedMember(_)) => {}
                 _ => {
                     check_field_number(shape.name, &decl.name, decl.ordinal)?;
                     let member = format!("{prefix}_{}", screaming_snake_case(&decl.name));

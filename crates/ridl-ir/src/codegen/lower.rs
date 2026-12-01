@@ -1370,6 +1370,10 @@ impl<'a> Lowering<'a> {
                     v2::Family::Dispatch as i32,
                 )
             }
+            // A nested member (ADR-0037) is no interaction. It keeps its
+            // slot, because the slots follow the IR positionally, and lowers
+            // to an interaction of no kind. The build refuses a unit that
+            // holds one before any output is written.
             _ => (
                 v1::Kind::Unspecified,
                 None,

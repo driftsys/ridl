@@ -423,7 +423,8 @@ pub(crate) fn leaf_of_decl<'a>(decl: &'a Decl, declaring: &'a Package) -> Option
         | decl::Kind::CommandDef(_)
         | decl::Kind::QueryDef(_)
         | decl::Kind::FixedDef(_)
-        | decl::Kind::ReservedSlot(_) => None,
+        | decl::Kind::ReservedSlot(_)
+        | decl::Kind::NestedMember(_) => None,
     }
 }
 

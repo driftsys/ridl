@@ -435,7 +435,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-sem/src/check.rs",
-        lines: 12,
+        lines: 16,
         why: "the lowering that PRODUCES `Package.interfaces` (a service's \
               inline shape is produced by `lower_service_inline` into its \
               `Service.shapes` slot); the numbering fold of `check_package`, \
@@ -444,8 +444,17 @@ const ALLOWED: &[Allowed] = &[
               `Service.shapes` beside it; `interface_member_names`, which \
               walks `SourceFile::interfaces()` to find one interface a \
               resolved symbol already points at — an inline shape has no \
-              symbol, so the RIDL-144 walk cannot need `shapes()`; plus nine \
-              test assertions over the named store",
+              symbol, so the RIDL-144 walk cannot need `shapes()`; plus \
+              thirteen test assertions over the named store (four of them \
+              find a declared interface of a nested-member fixture by name)",
+    },
+    Allowed {
+        path: "crates/ridl-sem/src/check/nested.rs",
+        lines: 1,
+        why: "`nested_targets` finds the body of an interface that a resolved \
+              symbol already points at — the target of a nested member is a \
+              declared interface by construction, and an inline shape has no \
+              symbol, so the RIDL-159 and cycle walks cannot need `shapes()`",
     },
     Allowed {
         path: "crates/ridl-sem/src/rsdl/lower.rs",

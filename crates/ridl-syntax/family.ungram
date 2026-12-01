@@ -206,6 +206,7 @@ InterfaceMember =
 | CommandDef
 | QueryDef
 | FixedDef
+| NestedMemberDef
 | ReservedEntry
 
 SignalDef =
@@ -222,6 +223,14 @@ QueryDef =
 
 FixedDef =
   'fixed' Name ':' payload:FieldType Timing? AttrBlock?
+
+// A nested member (ridl reference §14.1, ADR-0037): `name : Interface` or
+// `name : [Interface; N]`. The parser reads any field type, a timing and an
+// attribute block, so that the checker names the member in RIDL-161, RIDL-164
+// and RIDL-165. `NestedMemberDef::target` and `count` are hand-written in
+// src/ast.rs.
+NestedMemberDef =
+  Name ':' member_type:FieldType Timing? AttrBlock?
 
 ParamList =
   '(' (params:Param ','?)* ')'

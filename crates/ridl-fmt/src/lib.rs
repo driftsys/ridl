@@ -622,6 +622,7 @@ fn format_element(node: &SyntaxNode, indent: usize, options: &FormatOptions) -> 
         | SyntaxKind::FixedDef
         | SyntaxKind::CommandDef
         | SyntaxKind::QueryDef => render_layout(&format_interaction(node), indent, options),
+        SyntaxKind::NestedMemberDef => render_layout(&format_nested_member(node), indent, options),
         SyntaxKind::SystemDef => format_block_def(node, indent, "system", options),
         SyntaxKind::ComponentDef => format_block_def(node, indent, "component", options),
         SyntaxKind::DistributionDef => format_block_def(node, indent, "distribution", options),
@@ -988,6 +989,24 @@ fn format_interaction(node: &SyntaxNode) -> Layout {
         }
         parts.push(format_attr_block(&attrs));
         parts.extend(annotation_comments(node, SyntaxKind::AttrBlock, true));
+    }
+    Layout::Concat(parts)
+}
+
+/// A nested interface member: `name : Type`, with the timing and the
+/// attribute block that the parser accepted retained, so a source that the
+/// checker refuses (RIDL-161) still formats without loss.
+fn format_nested_member(node: &SyntaxNode) -> Layout {
+    let mut parts = vec![
+        Layout::Text(format!("{} : ", child_tight(node, SyntaxKind::Name))),
+        field_type(node),
+    ];
+    if let Some(timing) = child_node(node, SyntaxKind::Timing) {
+        parts.push(Layout::Text(format!(" {}", tight_text(&timing))));
+    }
+    if let Some(attrs) = child_node(node, SyntaxKind::AttrBlock) {
+        parts.push(Layout::Text(" ".into()));
+        parts.push(format_attr_block(&attrs));
     }
     Layout::Concat(parts)
 }

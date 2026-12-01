@@ -1543,7 +1543,12 @@ fn emit_identity_tables(
         let mut values = Namespace::values(&enum_name);
         out.push_str(&format!("\nenum {enum_name} : uint {{\n"));
         for decl in &shape.interface.interactions {
-            if matches!(decl.kind, Some(v2::decl::Kind::ReservedSlot(_))) {
+            // A nested member is no interaction. The build refuses a unit that
+            // holds one.
+            if matches!(
+                decl.kind,
+                Some(v2::decl::Kind::ReservedSlot(_) | v2::decl::Kind::NestedMember(_))
+            ) {
                 continue;
             }
             let member = screaming_snake_case(&decl.name);
