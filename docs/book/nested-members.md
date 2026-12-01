@@ -130,6 +130,12 @@ a row at that instance's path, such as `Screen/slots.2`.
   tombstone the removal is `interaction_removed`, which is breaking, and without
   the retirement the lock entry stays live, which is RIDL-409.
 
+Renaming or retiring the outer interface acts on the instance keys under it as
+well: a rename moves each one that the new outer interface declares as an
+instance, and any other key under it, every key under a retired outer interface
+included, must first be retired with its own `--retire`.
+[`ridl lock`](cli-reference.md#ridl-lock) states the rule.
+
 Two changes are always breaking. A member that names another interface is
 `nested_target_changed`, because the instances then route to a different
 interface. A switch between the named and the indexed form is a removal and an

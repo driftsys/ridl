@@ -145,11 +145,16 @@ narrows it, and this record states what the two decided.
    behavior: `--rename cluster.Screen.slots=cluster.Screen.panels` renames every
    index key under the prefix, and `--retire cluster.Screen.slots` retires each
    index key under it that the source no longer declares. The `--rename` of an
-   outer interface carries its live instance keys with it, and retiring the
-   outer interface retires them with it. The design left the question of a new
-   flag open; extending the existing syntax answers it. The
-   [CLI reference](../book/cli-reference.md#ridl-lock) states the behavior of
-   the two flags.
+   outer interface carries a live key under it only when the source declares the
+   key's new key as an instance of the new outer interface. The `--retire` of an
+   outer interface carries no key under it, because the source no longer
+   declares the outer interface and so cannot show which keys are its instances.
+   A live key that an outer edit cannot carry, an orphaned key of a removed
+   lowercase interface `Screen.legacy` included, makes `ridl lock` exit 2 and
+   write nothing; the author retires that key with its own `--retire` first. The
+   design left the question of a new flag open; extending the existing syntax
+   answers it. The [CLI reference](../book/cli-reference.md#ridl-lock) states
+   the behavior of the two flags.
 
 7. **Every generator, the catalog emit and the rsdl lowering refuse a nested
    member with RIDL-167.** The message says that nested interface members are

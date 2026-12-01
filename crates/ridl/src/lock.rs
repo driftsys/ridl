@@ -18,7 +18,11 @@
 //! instance (`Screen.slot0`, `Screen.slots.2`) is numbered like an interface.
 //! An edit of an outer interface key carries the live instance keys
 //! `outer.member` and `outer.member.index` with it, in the key kind of the
-//! new key. A key with no entry of its own, such as
+//! new key. A rename carries such a key only when the source declares its new
+//! key as an instance of the new outer key. A retire has no declaration of
+//! the outer key to read, so it carries none. Any other live key of that
+//! spelling refuses the edit with exit 2 until it is retired with its own
+//! `--retire`. A key with no entry of its own, such as
 //! `Screen.slots`, is a prefix: `--rename` moves every index under it, and
 //! `--retire` retires every index under it whose declaration is gone.
 //! A key with a `/` is an instance (`component/instance`); a key without one
@@ -627,9 +631,28 @@ fn edit(
                 // The keys under `old` move with it: the instance keys of a
                 // renamed outer interface, or every index of a renamed
                 // nested member. A key under `old` that is a declared shape
-                // key stays where it is.
+                // key stays where it is. An outer rename carries only the
+                // keys whose new key is an instance the source declares in
+                // `new`; any other key under `old` refuses the edit.
                 let entry = unit.lock.live(old).is_some();
                 let carried = keys_under(unit, old, entry);
+                if entry {
+                    let undeclared: Vec<&LockKey> = carried
+                        .iter()
+                        .filter(|key| {
+                            !is_instance_of(&unit.packages, new, &moved_key(key, old, new))
+                        })
+                        .collect();
+                    if !undeclared.is_empty() {
+                        return Err(usage_error(&format!(
+                            "--rename {old}={new}: {} under `{old}`, but unit `{}` declares no \
+                             nested member of `{new}` with that member name and index; retire \
+                             each such key first with its own `--retire`",
+                            key_list(&undeclared),
+                            unit.name
+                        )));
+                    }
+                }
                 let prefix_form = !entry && !carried.is_empty();
                 // The new key must be a declaration without an entry — the
                 // shape the checker numbered provisionally. A declaration
@@ -681,8 +704,20 @@ fn edit(
                             unit.name
                         )));
                     }
+                    // The source no longer declares `key`, so no declaration
+                    // shows which keys under it are its instances: every key
+                    // under it refuses the edit until it is retired on its own.
+                    let under = keys_under(unit, key, true);
+                    if !under.is_empty() {
+                        return Err(usage_error(&format!(
+                            "--retire {key}: {} under `{key}`, and unit `{}` no longer declares \
+                             `{key}`, so `ridl lock` cannot check that they are its instances; \
+                             retire each such key first with its own `--retire`",
+                            key_list(&under.iter().collect::<Vec<_>>()),
+                            unit.name
+                        )));
+                    }
                     targets.push(key.clone());
-                    targets.extend(keys_under(unit, key, true));
                 } else {
                     let under = keys_under(unit, key, false);
                     if under.is_empty() {
@@ -888,6 +923,31 @@ fn is_provisional(packages: &[v2::Package], key: &LockKey) -> bool {
                 .instances()
                 .any(|slot| slot.instance.provisional && instance_key(package, &slot) == *key)
     })
+}
+
+/// Whether a package of the unit declares `key` as an instance of a nested
+/// member of the shape `outer` names.
+fn is_instance_of(packages: &[v2::Package], outer: &LockKey, key: &LockKey) -> bool {
+    packages.iter().any(|package| {
+        package.instances().any(|slot| {
+            shape_key(package, &slot.shape) == *outer && instance_key(package, &slot) == *key
+        })
+    })
+}
+
+/// `keys` for an error message: "the live key `A` is" for one key, "the live
+/// keys `A`, `B` are" for more.
+fn key_list(keys: &[&LockKey]) -> String {
+    let names = keys
+        .iter()
+        .map(|key| format!("`{key}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if keys.len() == 1 {
+        format!("the live key {names} is")
+    } else {
+        format!("the live keys {names} are")
+    }
 }
 
 /// The live keys of the unit's lock that are instance keys under `prefix`, of

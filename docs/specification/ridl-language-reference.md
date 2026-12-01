@@ -1356,7 +1356,7 @@ the ordinal space of the nested interface, and its sequence counter and its
   which is **RIDL-409** until `ridl lock <path> --retire` retires each index.
 - **Prefixes.** `ridl lock --rename Old=New` and `--retire Old` accept a prefix
   of a key as well as a whole one, with no new flag, and an edit of an outer
-  interface carries its live instance keys with it; the
+  interface acts on the live instance keys under it; the
   [CLI reference](../book/cli-reference.md#ridl-lock) states the behavior of the
   two flags.
 - **Publication.** The instance numbers are interface numbers for RIDL-411 and
