@@ -261,7 +261,7 @@ narrows it, and this record states what the two decided.
 
 ## Consequences
 
-- **The lock format is extended.** A toolchain older than 0.24.0 reads an
+- **The lock format is extended.** A toolchain at 0.24.0 or older reads an
   indexed key as malformed and reports RIDL-410, and reads a named-form key as
   an entry with no declaration and reports RIDL-409. A lock with no instance key
   is byte-identical, and so are the IR, the catalog and the diff of a contract

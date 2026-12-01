@@ -1174,8 +1174,8 @@ to be cut when all three had landed:
   (driftsys/ridl#1098), and LIM4 gardened the lane the same day
   (driftsys/ridl#1106). LIM3 shipped in 0.15.0.
 - **E2.14, nested interface members** (driftsys/ridl#1084). The language surface
-  is built and is scheduled for 0.24.0, as the maintainer decided on 2026-11-25;
-  the Rust face (driftsys/ridl#1512) and the bounded form are not built.
+  is built and ships in the first release after 0.24.0, which shipped without
+  it; the Rust face (driftsys/ridl#1512) and the bounded form are not built.
 - **E6.20, a partition under `machine`** (driftsys/ridl#1085). Not built, and no
   release is assigned to it.
 
