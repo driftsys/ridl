@@ -1135,8 +1135,9 @@ fn diff_interface(
 // ==========================================================================
 
 /// What the member rows of one matched interface read besides the interface
-/// bodies: the instance pairing of the whole comparison, the two packages and
-/// the two shapes whose bodies are walked.
+/// bodies: the number matching of the whole comparison (the shape pairs, the
+/// retired numbers and the instance pairing), the two packages and the two
+/// shapes whose bodies are walked.
 struct NestedScope<'a, 'm> {
     matching: &'m Matching<'a>,
     old: &'a v2::Package,

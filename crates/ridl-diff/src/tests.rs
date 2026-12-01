@@ -7569,6 +7569,14 @@ fn named_to_indexed_switch_is_a_removal_and_an_addition() {
         ]
     );
     assert_eq!(report.verdict, Verdict::Breaking);
+    assert_eq!(
+        report.changes[0].before.as_deref(),
+        Some("nested slot: app.Widget")
+    );
+    assert_eq!(
+        report.changes[1].after.as_deref(),
+        Some("nested slot: [app.Widget; 1]")
+    );
 }
 
 #[test]
@@ -8018,6 +8026,57 @@ fn a_retired_outer_interface_with_an_unretired_instance_is_breaking() {
         rows(&report),
         vec![(Category::InterfaceRetired, Verdict::Compatible)]
     );
+}
+
+/// A retired outer interface reports the lost instances of its own members
+/// only: an instance of another interface of the package that is still
+/// present is not reported under the retired interface's path.
+#[test]
+fn a_retired_outer_interface_reports_only_its_own_instances() {
+    let panel = || {
+        frozen(
+            "Panel",
+            3,
+            vec![nested_member("slot", 1, None, &[(9, false)])],
+        )
+    };
+    let old = app_package(vec![
+        frozen(
+            "Screen",
+            2,
+            vec![nested_member("slot", 1, None, &[(7, false)])],
+        ),
+        panel(),
+        frozen("Widget", 1, door_opened("DoorState")),
+    ]);
+    let mut new = app_package(vec![panel(), frozen("Widget", 1, door_opened("DoorState"))]);
+    retire(&mut new, &[2, 7]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::InterfaceRetired, Verdict::Compatible)],
+        "{:?}",
+        report.changes
+    );
+    assert_eq!(report.changes[0].path, "app/Screen");
+}
+
+/// A provisional instance number is no identity: a retired entry with the
+/// same number does not sanction its removal, and the instance is reported
+/// removed.
+#[test]
+fn a_provisional_instance_is_not_retired_by_an_equal_retired_number() {
+    let old = screen_package(vec![nested_member("slot0", 1, None, &[(7, true)])]);
+    let mut new = screen_package(vec![reserved("slot0", 1)]);
+    retire(&mut new, &[7]);
+    let report = diff_packages(&old, &new);
+    assert_eq!(
+        rows(&report),
+        vec![(Category::DeclRemoved, Verdict::Breaking)],
+        "{:?}",
+        report.changes
+    );
+    assert_eq!(report.changes[0].path, "app/Screen/slot0");
 }
 
 /// An indexed member removed under a tombstone with live numbers reports each
