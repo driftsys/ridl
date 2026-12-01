@@ -140,9 +140,12 @@ between keys as today. The ADR still states that instance numbers are neither
 contiguous nor ordered by index once locked, so the later Rust face reads them
 from a table and never computes them.
 
-**Retiring the outer interface** retires its instance keys with it, as its
-`--rename` carries them. A prefix `--retire cluster.Screen.slots` retires every
-index key under it.
+**Retiring the outer interface** retires the outer key alone. The source no
+longer declares the interface, so `ridl lock` cannot tell which keys under it
+are its instances: a live key under it with the spelling of an instance key,
+other than a declared interface key, refuses the retire with exit 2 until it is
+retired with its own `--retire`. A prefix `--retire cluster.Screen.slots`
+retires every index key under it.
 
 **Collision rule (new).** A key such as `cluster.Screen.slot0` can also be the
 catalog name of an interface `slot0` in a source package `….cluster.Screen`:
@@ -163,7 +166,8 @@ Renaming a member is one `--rename` per key;
 `ridl lock --rename
 cluster.Screen.slots=cluster.Screen.panels` renames every
 index key under the prefix in one command. The outer interface's own `--rename`
-carries its instance keys with it.
+carries each instance key whose new key the source declares as an instance of
+the new outer interface; its `--retire` carries none.
 
 ### 5.4 IR
 

@@ -106,8 +106,11 @@ one-owner rule of the closure.
 
 The rules of [Evolving an interface](evolving-an-interface.md) hold, and the
 instances add four verdicts. `ridl diff` reports each as one row against the
-member, not one row per instance; only a change to the number of one instance is
-a row at that instance's path, such as `Screen/slots.2`.
+member, not one row per instance. An instance is a row at its own path, such as
+`Screen/slots.2`, when its number changes, and when the change drops its number
+without a retired entry; the
+[section 11](reference/ridl.md#11-interaction-identity-and-evolution) of the
+language reference lists the cases.
 
 - **Raise the count.** Changing `[Widget; 3]` to `[Widget; 4]` and running
   `ridl lock .` allocates one entry. `ridl diff` reports `nested_count_raised`,
@@ -132,8 +135,9 @@ a row at that instance's path, such as `Screen/slots.2`.
 
 Renaming or retiring the outer interface acts on the instance keys under it as
 well: a rename moves each one that the new outer interface declares as an
-instance, and any other key under it, every key under a retired outer interface
-included, must first be retired with its own `--retire`.
+instance, and any other key under it with the spelling of an instance key, every
+such key under a retired outer interface included, must first be retired with
+its own `--retire`, unless a package of the unit declares it as an interface.
 [`ridl lock`](cli-reference.md#ridl-lock) states the rule.
 
 Two changes are always breaking. A member that names another interface is

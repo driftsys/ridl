@@ -185,9 +185,13 @@ narrows it, and this record states what the two decided.
 9. **`ridl diff` reports a change of a member as one row, with the count.** A
    change of the member itself (its count, its name, its target, its removal) is
    one row at the member's path. The number of each instance is compared as an
-   interface number is, so a frozen or changed instance number, and an instance
-   number neither kept nor retired, is a row at the instance's path, `slots.2`
-   for an index. The verdicts follow the retirement doctrine of ADR-0015
+   interface number is, so a frozen or changed instance number is a row at the
+   instance's path, `slots.2` for an index. An instance number that the change
+   drops and the lock does not retire (an index of a lowered count, an instance
+   of a member removed under a `reserved` tombstone, an instance of a retired
+   outer interface) is a breaking `decl_removed` row at the instance's path, and
+   a lowered count or a tombstoned indexed member then has no row at the
+   member's path. The verdicts follow the retirement doctrine of ADR-0015
    decision 19: the diff judges wire identity, and a retired interface or
    interaction is compatible.
    - Count raised: compatible.
@@ -214,8 +218,9 @@ narrows it, and this record states what the two decided.
     - The key spells an index as a path segment (`slots.2`), not as `slots[2]`.
       It matches the address of a channel.
     - `ridl diff` presents a change of an indexed member as one row with a
-      count, and not as one row per index. Only a change to the number of one
-      instance is a row at that instance's path (decision 9).
+      count, and not as one row per index. An instance whose number changes, or
+      whose number the change drops without a retired entry, is a row at that
+      instance's path (decision 9).
     - Guidance may use a screen-level command that takes an index parameter, or
       one command per instance, which is what the nested form produces. Both are
       legal and the language states no preference.

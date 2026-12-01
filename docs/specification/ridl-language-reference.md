@@ -1371,10 +1371,13 @@ the ordinal space of the nested interface, and its sequence counter and its
 `ridl diff` reports a change of a nested member (its count, its name, its
 target, its removal) as one row at the member's path, with its count. The number
 of each instance is compared as an interface number is, so a frozen or changed
-instance number, and an instance number neither kept nor retired, is a row at
-the instance's path (`slots.2` for an index). `ridl-diff` judges wire identity
-as for every other member, and `ridl diff --explain` prints the rule of each
-category:
+instance number is a row at the instance's path (`slots.2` for an index). An
+instance number that the change drops and the lock does not retire (an index of
+a lowered count, an instance of a member removed under a `reserved` tombstone,
+an instance of a retired outer interface) is a breaking `decl_removed` row at
+the instance's path, and a lowered count or a tombstoned indexed member then has
+no row at the member's path. `ridl-diff` judges wire identity as for every other
+member, and `ridl diff --explain` prints the rule of each category:
 
 | Change                                                                 | Verdict                                                                      |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
