@@ -336,9 +336,13 @@ struct Parser<'a> {
     /// will sit under — which is what the height bound is measured against.
     depth: usize,
     /// Whether the next array bound is the count of a nested interface
-    /// member, which is one integer literal and never a range. Set for the
-    /// member's own `[Interface; N]` only, and cleared when an array starts,
-    /// so a bound inside the member type is not a count.
+    /// member, which is one integer literal and never a range. Set only for
+    /// a member type whose bracket holds a single path followed by `;` (the
+    /// form of `[Interface; N]`; the parser cannot tell an interface name
+    /// from a type name), and cleared when an array starts, so a bound
+    /// inside the member type is not a count. A member type of another form,
+    /// such as `[integer; 1..4]` or `[K: V; 1..4]`, reaches the checker,
+    /// which reports it as RIDL-164.
     count_only: bool,
     /// Whether the expression being parsed has already drawn FORM-102. A
     /// later part of the same expression that does not fit either goes flat
@@ -1439,14 +1443,15 @@ impl<'a> Parser<'a> {
     /// `NestedMemberDef = Name ':' FieldType Timing? AttrBlock?` — a nested
     /// interface member (ridl reference §14.1). The parser reads any field
     /// type and both annotations so that the checker can name the member in
-    /// RIDL-161, RIDL-164 and RIDL-165. A range as the count is a syntax
-    /// error, because the count is one integer literal.
+    /// RIDL-161, RIDL-164 and RIDL-165. When the bracket of the member type
+    /// holds a single path followed by `;`, a count that is not one integer
+    /// literal, such as a range, is a syntax error.
     fn nested_member(&mut self) {
         self.start(SyntaxKind::NestedMemberDef);
         self.name();
         self.expect(SyntaxKind::Colon);
         self.eat_trivia();
-        let indexed = self.at(SyntaxKind::LBracket);
+        let indexed = self.at_count_bracket();
         let outer = std::mem::replace(&mut self.count_only, indexed);
         self.field_type();
         self.count_only = outer;
@@ -2721,6 +2726,32 @@ impl<'a> Parser<'a> {
         )
     }
 
+    /// Whether the tokens ahead are `[`, a single path that starts with an
+    /// identifier (not a primitive keyword), and `;`: the form of the
+    /// `[Interface; N]` of a nested member.
+    fn at_count_bracket(&self) -> bool {
+        if self.nth(0) != Some(SyntaxKind::LBracket) || self.nth(1) != Some(SyntaxKind::Ident) {
+            return false;
+        }
+        let mut n = 2;
+        while self.nth(n) == Some(SyntaxKind::Dot)
+            && matches!(
+                self.nth(n + 1),
+                Some(
+                    SyntaxKind::Ident
+                        | SyntaxKind::BooleanKw
+                        | SyntaxKind::IntegerKw
+                        | SyntaxKind::FloatKw
+                        | SyntaxKind::StringKw
+                        | SyntaxKind::BytesKw
+                )
+            )
+        {
+            n += 2;
+        }
+        self.nth(n) == Some(SyntaxKind::Semicolon)
+    }
+
     /// `PathType = QualifiedName` — a type reference in type position. No
     /// node is built when the reference is missing.
     fn path_type(&mut self) {
@@ -2793,15 +2824,34 @@ mod tests {
         );
     }
 
-    /// Only the count of the member's own `[Interface; N]` is a count: a
-    /// length bound of a string and the bound of an element array are not,
-    /// and the checker reports their member type (RIDL-164).
+    /// Only the count of a member type whose bracket holds a single path
+    /// and `;` is a count: a length bound of a string, the bound of an
+    /// element array, and the bound of an array of a primitive, of a map or
+    /// of an array are not, and the checker reports their member type
+    /// (RIDL-164).
     #[test]
     fn a_bound_that_is_not_the_count_of_a_nested_member_is_not_refused() {
         let messages = ridl_messages(
-            "package p\ninterface S {\n  a : string[1..10]\n  b : [[Widget; 1..2]; 3]\n}\n",
+            "package p\ninterface S {\n  a : string[1..10]\n  b : [[Widget; 1..2]; 3]\n  \
+             c : [integer; 1..4]\n  d : [Speed: Widget; 1..4]\n  e : [[Widget; 2]; 1..4]\n}\n",
         );
         assert!(messages.is_empty(), "{messages:?}");
+    }
+
+    /// The parser cannot tell an interface name from a type name, so the
+    /// count rule applies to any single path in the bracket, qualified or
+    /// not.
+    #[test]
+    fn a_range_after_any_single_path_is_a_count() {
+        for ty in ["[Speed; 1..4]", "[app.Widget; 1..4]"] {
+            let messages =
+                ridl_messages(&format!("package p\ninterface S {{\n  slots : {ty}\n}}\n"));
+            assert_eq!(
+                messages,
+                vec!["a nested member count is one integer literal, not a range"],
+                "type {ty}"
+            );
+        }
     }
 
     /// Recovery from a stray token in an interface body stops at the next

@@ -1714,8 +1714,12 @@ service Display : Screen
 - **Names and types.** The member name starts with an ASCII lowercase letter
   (RIDL-163). The type is an interface name or `[Interface; N]` (RIDL-164), and
   `N` is an integer literal from 1 to 255 (RIDL-165); the bounded form
-  `[Interface; 0..N]` is a syntax error until a later release defines it. A
-  timing or an attribute block on the line is RIDL-161.
+  `[Interface; 0..N]` is a syntax error until a later release defines it. The
+  parser cannot tell an interface name from a type name, so it applies the count
+  rule whenever the bracket holds a single name followed by `;`: `[Speed; 1..4]`
+  is the same syntax error, while `[integer; 1..4]`, `[K: V; 1..4]` and
+  `[[Widget; 2]; 1..4]` reach the checker as RIDL-164. A timing or an attribute
+  block on the line is RIDL-161.
 - **One unit.** The nested interface is an interface of the same unit
   (RIDL-166); a reference across a unit would let a remote change alter the wire
   with no `ridl diff` row.
@@ -2590,8 +2594,9 @@ nested_def    = doc_comment? id ":" ( type_ref | "[" type_ref ";" int_lit "]" )
                  field type in the type position, so that the checker can name the
                  member: a type other than an interface name or `[Interface; N]` is
                  RIDL-164. The interface is of the same unit (RIDL-166). The count is an
-                 integer literal, from 1 to 255 (RIDL-165); a range `0..N` is a syntax
-                 error. *)
+                 integer literal, from 1 to 255 (RIDL-165). When the bracket holds a
+                 single name followed by `;`, a range `0..N` as the count is a syntax
+                 error; another array or map form reaches RIDL-164 (§14.1). *)
 
 signal_def    = doc_comment? "signal"  camelCase_id ":" type_ref init_value? timing?
                 attr_block? ;

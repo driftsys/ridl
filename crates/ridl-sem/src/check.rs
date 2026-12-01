@@ -17294,6 +17294,27 @@ interface VehicleStatus {
         );
     }
 
+    /// A member type that is an array of a primitive, of a map or of an
+    /// array is RIDL-164 whatever its bound. The parser draws no count error
+    /// for these forms (its own tests show that).
+    #[test]
+    fn ridl_164_array_with_a_range_bound_of_another_element() {
+        for ty in [
+            "[[Widget; 1..2]; 3]",
+            "[integer; 1..4]",
+            "[Speed: Widget; 1..4]",
+            "[[Widget; 2]; 1..4]",
+        ] {
+            let checked = check_nested(&format!("interface S {{\n  s : {ty}\n}}\n"));
+            assert_eq!(
+                codes(&checked),
+                vec!["RIDL-164"],
+                "type {ty}: {:?}",
+                checked.diagnostics
+            );
+        }
+    }
+
     #[test]
     fn ridl_164_type_alias_primitive_and_other_type_forms() {
         for ty in [

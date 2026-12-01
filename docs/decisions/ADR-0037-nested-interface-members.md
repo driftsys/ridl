@@ -78,7 +78,10 @@ narrows it, and this record states what the two decided.
    - **RIDL-165** — the count `N` is an integer literal from 1 to 255, so a
      count of 0 or above 255 draws this code. The bounded form
      `[Interface; 0..5]`, which a later record defines, is a syntax error until
-     then, because the grammar takes one integer literal as the count.
+     then, because the grammar takes one integer literal as the count. The
+     parser cannot tell an interface name from a type name, so it applies this
+     rule to any bracket that holds a single name followed by `;`; another array
+     or map form with a range bound reaches RIDL-164.
 
    The member shares the body's namespace with the interactions, so the
    duplicate-name rule of the body (RIDL-402) applies unchanged. The members of
