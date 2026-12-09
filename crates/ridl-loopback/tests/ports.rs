@@ -4339,3 +4339,127 @@ fn a_streamed_query_reply_with_a_queued_chunk_does_not_expire_it() {
     assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::Chunk(1)));
     assert_eq!(buf[0], 7);
 }
+
+#[test]
+fn an_expiry_found_by_reply_wakes_the_claim_forget_registration_and_the_outcome_waiter() {
+    use ridl_rt::port::ClaimForget;
+    let mut rt = runtime();
+    let observer = rt.handler();
+    let mut caller = rt.caller();
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    let claim = rt.next_claim(&mut [0; 8]).unwrap().unwrap().id;
+    let (forget, forget_waker) = counting();
+    let (outcome, outcome_waker) = counting();
+    observer.wake_on_claim_forget(claim, &forget_waker);
+    caller.wake_on(Interest::Outcome(c), &outcome_waker);
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert_eq!(
+        caller.reply(c, &mut [0; 8]),
+        Ok(Some(Err(CallError::Transport(Transport::Timeout))))
+    );
+    assert_eq!(wakes(&forget), 1);
+    assert_eq!(wakes(&outcome), 1);
+    assert_eq!(observer.claim_forget(claim), ClaimForget::Forgotten);
+}
+
+#[test]
+fn an_expiry_found_by_a_reply_stream_pull_wakes_the_claim_forget_registration_and_the_outcome_waiter(
+) {
+    use ridl_rt::port::ClaimForget;
+    let mut rt = runtime();
+    let observer = rt.handler();
+    let mut caller = rt.caller();
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    let claim = rt.next_claim(&mut [0; 8]).unwrap().unwrap().id;
+    let (forget, forget_waker) = counting();
+    let (outcome, outcome_waker) = counting();
+    observer.wake_on_claim_forget(claim, &forget_waker);
+    caller.wake_on(Interest::Outcome(c), &outcome_waker);
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert_eq!(
+        caller.pull(c, REPLY_STREAM, &mut [0; 8]),
+        Ok(Pull::Failed(CallError::Transport(Transport::Timeout)))
+    );
+    assert_eq!(wakes(&forget), 1);
+    assert_eq!(wakes(&outcome), 1);
+    assert_eq!(observer.claim_forget(claim), ClaimForget::Forgotten);
+}
+
+#[test]
+fn an_expiry_wakes_the_callers_parameter_stream_waiter() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    let (count, waker) = counting();
+    caller.wake_on(Interest::Stream(c, StreamNo(1)), &waker);
+    assert_eq!(wakes(&count), 0);
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert!(matches!(caller.ack(c), Some(Err(_))));
+    assert_eq!(wakes(&count), 1);
+}
+
+#[test]
+fn an_expiry_wakes_the_handlers_reply_stream_waiter() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    let (count, waker) = counting();
+    handler.wake_on(Interest::ClaimStream(claim, REPLY_STREAM), &waker);
+    assert_eq!(wakes(&count), 0);
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert!(matches!(caller.reply(c, &mut buf), Ok(Some(Err(_)))));
+    assert_eq!(wakes(&count), 1);
+}
+
+#[test]
+fn ack_does_not_expire_a_query() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert_eq!(caller.ack(c), None);
+    assert_eq!(
+        caller.reply(c, &mut [0; 8]),
+        Ok(Some(Err(CallError::Transport(Transport::Timeout))))
+    );
+}
+
+#[test]
+fn reply_does_not_expire_a_command() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert_eq!(caller.reply(c, &mut [0; 8]), Ok(None));
+    assert_eq!(
+        caller.ack(c),
+        Some(Err(CallError::Transport(Transport::Undelivered)))
+    );
+}
+
+#[test]
+fn a_second_expire_at_can_shorten_the_first() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, Timestamp(200));
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert_eq!(
+        caller.ack(c),
+        Some(Err(CallError::Transport(Transport::Undelivered)))
+    );
+}
