@@ -526,7 +526,8 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
 
 /// The state machine of note F-4, as the emitter writes it for a command and
 /// for a query: the phases, the register-then-read order of every poll, the
-/// two deadline outcomes of note F-3, and the `forget` on drop.
+/// two deadline paths (a call unsent at its deadline, and a sent call whose
+/// deadline the future hands to the port), and the `forget` on drop.
 #[test]
 fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
     let d = dense(&module(&face(), "cabin"));
@@ -583,7 +584,7 @@ fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
         ),
         "the waiting phase registers Interest::Outcome before it reads the acknowledgment",
     );
-    // Note F-3's deadline outcomes: unsent is `Send(Busy)`; sent is whatever
+    // The deadline outcomes: unsent is `Send(Busy)`; sent is whatever
     // the port returns, after the future handed the deadline to the port with
     // `expire_at`. The future never produces an expired variant itself; the
     // blocking client does, at its own timeout.
@@ -627,7 +628,7 @@ fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
         "a query's future resolves to the decoded reply under ClientError",
     );
     assert!(
-        average.contains("expire_at"),
+        average.contains("this.port.expire_at(correlation.0,deadline);"),
         "a sent query hands its deadline to the port",
     );
     assert!(

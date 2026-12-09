@@ -1572,8 +1572,9 @@ fn a_call_still_unsent_at_its_deadline_is_not_sent_when_a_slot_frees_later() {
     );
 }
 
-/// Note F-3: a sent command whose clock passes `max` resolves to
-/// `Undelivered` and forgets, once.
+/// A sent command whose clock passes `max` resolves to `Undelivered` and
+/// forgets, once. The loopback answers the outcome, from the deadline the
+/// future handed it with `expire_at`.
 #[test]
 fn a_sent_command_resolves_to_undelivered_at_its_deadline_and_forgets() {
     let mut rt = loopback();
@@ -1716,8 +1717,9 @@ fn a_call_sent_after_busy_hands_over_the_deadline_of_the_method_call() {
     );
 }
 
-/// Note F-3: a sent query whose clock passes `max` resolves to `Timeout` and
-/// forgets, once.
+/// A sent query whose clock passes `max` resolves to `Timeout` and forgets,
+/// once. The loopback answers the outcome, from the deadline the future
+/// handed it with `expire_at`.
 #[test]
 fn a_sent_query_resolves_to_timeout_at_its_deadline_and_forgets() {
     let mut rt = loopback();

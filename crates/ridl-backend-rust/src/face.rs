@@ -592,8 +592,9 @@ fn client_bounds(
         bounds.push(quote! { ::ridl_rt::port::StreamCaller });
     }
     if has_calls {
-        // A call's future measures the member's bound on the port's clock
-        // (the async face design, note F-2).
+        // A call's future computes the member's bound from the port's clock
+        // and checks it while the call is unsent (the async face design,
+        // note F-2).
         bounds.push(quote! { ::ridl_rt::port::Clock });
     }
     if has_calls || !events.is_empty() {
