@@ -368,8 +368,12 @@ const EXPIRY_DEADLINE: i64 = 100;
 
 /// A call that no handler serves is not settled by [`Caller::expire_at`]
 /// before its deadline has passed: with the clock at exactly the deadline,
-/// `ack` still answers "not known". Every port satisfies this, so it runs for
-/// every factory.
+/// `ack` still answers "not known". The test sends the call to a member with
+/// no `max`, because the suite attaches to a catalog with no descriptor, so a
+/// runtime that takes a call's bound from the member, or from `expire_at`, has
+/// no reason to expire it before the deadline. A runtime that applies a bound
+/// of its own to such a call must make that bound longer than the deadline the
+/// test gives. The test runs for every factory.
 pub fn a_sent_command_is_not_expired_at_its_deadline<F: Factory>() {
     let mut rt = runtime::<F>();
     let c = rt.command(IFACE, ORD, &[1], None).expect("send");

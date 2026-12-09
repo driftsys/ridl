@@ -202,6 +202,7 @@ where
     };
     let mut rt = runtime::<F>();
     let c = rt.query(IFACE, ORD, &[1], None).expect("query sent");
+    // The same deadline distance as the expiry tests of `calls`.
     let deadline = Timestamp(rt.now().0 + 100);
     rt.expire_at(c, deadline);
     F::advance(&mut rt, Duration(100 + allowance.0 + 1));

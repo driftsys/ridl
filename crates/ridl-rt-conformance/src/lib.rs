@@ -5,7 +5,8 @@
 //! port. The functions are generic over a [`Factory`], the one thing a runtime
 //! crate writes to run them: how to build a runtime, how to get a second
 //! handle of three port roles on it, the size of its call table
-//! ([`Factory::SLOTS`]), and two hooks the port traits do not offer. The
+//! ([`Factory::SLOTS`]), two required hooks the port traits do not offer, and
+//! one optional item with a default ([`Factory::expiry_allowance`]). The
 //! functions of the `identity` module are generic over
 //! [`identity::IdentityFactory`] instead. A
 //! runtime runs the whole suite from its own test suite with the [`suite!`]
@@ -59,6 +60,10 @@
 //!   it before it takes a claim. `ridl-loopback` deviates from that on
 //!   purpose and presents every call to such a handler, because the generated
 //!   `dispatch` never calls `serve`, so the suite has no test of the case.
+//! - **An outcome settled between the deadline and the allowance.** A handler
+//!   that settles a call after its deadline and before the runtime's
+//!   [`Factory::expiry_allowance`] is not tested, because that needs a runtime
+//!   whose allowance is greater than zero.
 //! - **Two event sinks on one event channel.** An event channel has one
 //!   provider (ridl §5). A runtime may refuse the second sink or, as
 //!   `ridl-loopback` does, not police the misuse.

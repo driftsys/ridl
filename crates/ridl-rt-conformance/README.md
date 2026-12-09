@@ -18,9 +18,11 @@ tests pins this crate with `=` in its `dev-dependencies`, for example
 
 Implement `Factory` once for the runtime. It states how to build a runtime, how
 to get a second event source, caller and handler on it, the size of its call
-table (`Factory::SLOTS`), and two hooks the port traits do not offer: advance
-the runtime's clock, and make the next settlement fail. Then call `suite!`,
-which writes one `#[test]` per function:
+table (`Factory::SLOTS`), and two required hooks the port traits do not offer:
+advance the runtime's clock, and make the next settlement fail. A third item,
+`Factory::expiry_allowance`, is optional: its default `None` skips the tests of
+a call settled after its deadline, and a runtime states `Some(d)` to run them.
+Then call `suite!`, which writes one `#[test]` per function:
 
 ```rust,ignore
 use ridl_rt::contract::CatalogRef;
