@@ -481,11 +481,13 @@ argument for it in the command case.
      neither reads the clock nor produces either variant for a sent call. The
      future has no timer, so a wake at the deadline comes from the blocking
      client's `block_on`, a frame loop's own cadence, or a runtime that expires
-     the call and wakes its waiter. Notes F-2 and F-3. _Amended on 2026-12-09,
-     driftsys/ridl#1514: before this amendment the future checked the deadline
-     of a sent call itself, forgot the call and resolved to the expired variant,
-     so a poll after the bound and before the port's outcome arrived ended a
-     call whose outcome the provider had produced in time._
+     the call and wakes its waiter. Note F-2 for the computation of the
+     deadline. _Amended on 2026-12-09, driftsys/ridl#1514: this amendment
+     replaces what notes F-2 and F-3 said about a sent call. Before it, the
+     future checked the deadline of a sent call itself, forgot the call and
+     resolved to the expired variant, so a poll after the bound and before the
+     port's outcome arrived ended a call whose outcome the provider had produced
+     in time._
    - **`<iface>::blocking::Client<P>`**, under the emitted crate's `std` cargo
      feature, which enables `ridl-rt/std`: the same methods returning
      `Result<T, ClientError>`, each `ridl_rt::task::block_on` over the async

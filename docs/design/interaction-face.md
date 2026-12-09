@@ -370,9 +370,9 @@ registers its phase's interest — `Interest::Slot` in `Unsent`,
 `Interest::Outcome(c)` in `Waiting` — then reads the port once, then returns
 (F-5).
 
-**The deadline of a call has two owners, one for each phase (F-2, F-3).** The
-future owns the deadline of the unsent phase: while the port answers
-`SendError::Busy`, a poll that finds `now > deadline` resolves to
+**The deadline of a call has two owners, one for each phase.** The future owns
+the deadline of the unsent phase: while the port answers `SendError::Busy`, a
+poll that finds `now > deadline` resolves to
 `Err(ClientError::Send(SendError::Busy))`, and nothing was sent. Once the call
 is sent, the future calls `Caller::expire_at(correlation, deadline)` once, with
 the same deadline, so the deadline still counts from the instant the method ran
@@ -393,7 +393,10 @@ exactly `max` is still within its bound, as `Freshness::of` counts an age equal
 to `max` as fresh. Leaving `Waiting` inside `poll` forgets the call there, so
 `Drop` forgets only a future that is still waiting, and a future that took its
 outcome forgets nothing on drop. A resolved call future panics when it is polled
-again.
+again. For a sent call this rule replaces what notes F-2 and F-3 of the async
+face design said: that the future compares the clock with the deadline on every
+poll, and that it forgets a sent call and resolves to the expired variant when
+the deadline passes (driftsys/ridl#1514).
 
 A `require` clause is evaluated before anything is sent, so a failure costs no
 round trip and is `ClientError::Send(SendError::Contract(PreconditionFailed))`:
@@ -924,7 +927,7 @@ lost. On a runtime that expires the call and wakes the `Outcome` waiter when the
 deadline passes, the woken poll reads the expired outcome and the call ends at
 `max`. `ridl-loopback` expires a call only when a read finds it past its
 deadline, and `advance` wakes nobody, so over it an unserved call returns only
-at the client's timeout (F-11's reason, and "The limit, stated" in
+at the client's timeout (see "The limit, stated" in
 [the loopback design](ridl-loopback.md)). The face is not what would change
 that: it is the runtime's clock and wake. When `block_on` returns `None`, the
 client asks the future whether the call was sent — a private `sent()` on each
@@ -950,7 +953,7 @@ because, on a runtime that expires a call at its deadline and wakes the waiter,
 a member with a `max` is bounded by the port, and a member with no `max` waits.
 Over `ridl-loopback` with the manual clock `Loopback::new` starts with, which
 moves only under `advance`, a blocking call whose provider never serves returns
-only at a timeout the caller set, so a test over the loopback sets one (F-11).
+only at a timeout the caller set, so a test over the loopback sets one.
 
 **The feature.** The manifest `ridl build` emits declares
 `std = ["ridl-rt/std"]`, on by default, and the `blocking` module is under the

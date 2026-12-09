@@ -1081,8 +1081,12 @@ to a node"; this section states how the crate carries them.
 writes for the suite is the aggregate, the `SourceHandle`, `CallerHandle` and
 `HandlerHandle` that `Loopback::source`, `Loopback::caller` and
 `Loopback::handler` hand out, `Loopback::SLOTS` as the size of the call table
-the suite fills, and `Loopback::advance` and `Loopback::fail_next_settle` as the
-suite's clock hook and fault hook.
+the suite fills, `Loopback::advance` and `Loopback::fail_next_settle` as the
+suite's clock hook and fault hook, and `Some(Duration(0))` as its
+`expiry_allowance`, because this runtime settles a call at the first read after
+its deadline, so the suite's tests of a call settled after its deadline run over
+it. The factory of the `node` run, over `node::Attachment`, leaves
+`expiry_allowance` at its default, `None`, so those tests return at once there.
 
 The suite states only what the port contract states. Its handlers call `serve`
 before they take a claim, so the deviation from `Handler::serve` recorded under

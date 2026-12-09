@@ -399,14 +399,16 @@ with no `unsafe` and no second verification pass.
    the offered claim) is a claim a dropped handler held and did not settle: the
    runtime returns it to the waiting calls, in its place by send order, so
    another handler that serves the member can take it and a call does not wait
-   on a handler that is gone; the call's deadline still bounds the caller's wait
-   (decided on driftsys/ridl#546, landed by driftsys/ridl#551). On a claim,
-   `envelope.seq` is unique per caller, not per channel. The ridl reference
-   finalization pass (story E14.2) receives the corrected sentence: on a call,
-   the sequence number is scoped per (caller instance, channel), and duplicate
-   suppression keys on the caller's identity plus the sequence number. Before a
-   signal's first publication, its envelope reads `seq` 0, stamped when the
-   channel is created — the convention E14.2 confirms rather than changes.
+   on a handler that is gone; the port still expires the call from the deadline
+   the caller gave to `Caller::expire_at` (decided on driftsys/ridl#546, landed
+   by driftsys/ridl#551; the deadline is handed to the port since
+   driftsys/ridl#1514). On a claim, `envelope.seq` is unique per caller, not per
+   channel. The ridl reference finalization pass (story E14.2) receives the
+   corrected sentence: on a call, the sequence number is scoped per (caller
+   instance, channel), and duplicate suppression keys on the caller's identity
+   plus the sequence number. Before a signal's first publication, its envelope
+   reads `seq` 0, stamped when the channel is created — the convention E14.2
+   confirms rather than changes.
 
    **Note (2026-09-26, driftsys/ridl#544).** The ridl reference no longer waits
    on E14.2 for this sentence: ridl §3.1 and §6.1 now match

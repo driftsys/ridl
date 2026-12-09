@@ -1156,7 +1156,7 @@ This table records, for each kind of rule, the generated item that checks it:
 | pattern          | checked by `new`, `TryFrom` and `verify`, under a feature | checked by `make<Name>`                    |
 | collection bound | checked by `encode` and `verify`                          | not checked                                |
 | timing           | not checked                                               | not checked                                |
-| response bound   | `max` checked by the future of a `Client` call            | not checked                                |
+| response bound   | `max` handed to the port by the future of a `Client` call | not checked                                |
 | errors           | not checked                                               | not checked                                |
 | `require`        | checked by the call methods of `Client` and by `serve`    | not checked                                |
 | `ensure`         | checked by `serve`                                        | not checked                                |
@@ -1185,9 +1185,10 @@ In the Rust column:
   `regex::Regex` per clause uses the
   [pattern engine text](#pattern-engine-texts). The checker uses the same text.
   The first clause that refuses the value returns `Rule::Pattern`.
-- A call's future, in the async and in the blocking `Client`, resolves to a
-  failure when the response bound's `max` passes (see [Failures](#failures)).
-  Its `min` is not checked.
+- A call's future, in the async and in the blocking `Client`, bounds the wait
+  for a free slot by the response bound's `max` and hands the deadline of a sent
+  call to the port, which reports the expired outcome (see
+  [Failures](#failures)). Its `min` is not checked.
 - A query that declares an error type gets no face, so no generated item carries
   the errors rule.
 - A `Client` call method evaluates the `require` clauses before it sends.
