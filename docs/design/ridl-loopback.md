@@ -456,13 +456,17 @@ The claim of an expired call is withdrawn as the claim of a forgotten call is,
 except that the call stays readable until its caller forgets it, so a handler
 that held the claim answers `SettleError::UnknownClaim` to a late `settle`, a
 call that still waited is not presented to a handler, and the slot is reclaimed
-by the caller's `forget`. Once a chunk of the reply stream is queued or taken,
-the deadline has no effect on the call: neither `reply` nor `pull` expires it,
-so the stream and the provider's claim go on
+by the caller's `forget`. Once a chunk of the reply stream is queued, or the
+caller has taken a chunk, the end or a failure of that stream, the deadline has
+no effect on the call: neither `reply` nor `pull` expires it, so the stream and
+the provider's claim go on
 (`a_streamed_query_reply_after_its_first_chunk_does_not_expire_it`). A query
 whose provider pushes no chunk never queues one, so its deadline is checked by
-every `reply` that finds no outcome. `Loopback`, `CallerHandle` and
-`node::Attachment` all take the method, and the first and the third forward it.
+every `reply` that finds no outcome, until the caller takes an end or a failure
+of the reply stream
+(`a_caller_that_took_the_failure_of_the_reply_stream_is_not_expired_later`).
+`Loopback`, `CallerHandle` and `node::Attachment` all take the method, and the
+first and the third forward it.
 
 **The limit, stated.** This runtime has no timer. With the manual clock, its
 clock moves only under `Loopback::advance`, and the expiry above happens only

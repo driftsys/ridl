@@ -70,10 +70,11 @@ impl Factory for LoopbackFactory {
 
 /// The conformance tests of a call settled after its deadline return at once
 /// when the factory names no allowance, so a factory that drops it would
-/// pass them without running them.
+/// pass them without running them. The allowance is zero, because the
+/// loopback expires a call at the first read after its deadline.
 #[test]
 fn the_loopback_factory_names_an_expiry_allowance() {
-    assert!(LoopbackFactory::expiry_allowance().is_some());
+    assert_eq!(LoopbackFactory::expiry_allowance(), Some(Duration(0)));
 }
 
 ridl_rt_conformance::suite!(LoopbackFactory; scannable, coherent, signal_wake, raise_at, wakeable, trace, streams, claim_forget);
