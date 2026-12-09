@@ -333,7 +333,66 @@ implement it, and the change is named in the pull request.
   method: a sent call no longer ends at its bound. This is the one regression
   the change can cause. The release notes name it, and the rustdoc of
   `expire_at` tells an implementer of a wrapper to forward it.
+- Behaviour, a port that settles an expired call only when something reads it or
+  when other activity runs its sweep: a sent call needs a poll after the instant
+  at which the port expires it, where today it needs a poll after the bound. A
+  poll between the two no longer ends the call. Such a port needs a wake at its
+  own expiry instant, or its callers need a timeout of their own.
 - The release that carries this is a minor release with a behaviour note.
+
+## Regression checks
+
+| Risk                                                              | Check                                                                                                                                                                                                                                      | When           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| The timeout path over the loopback changes                        | The six tests listed below pass with their assertions unedited. The task reviewer reads the diff of those test files.                                                                                                                      | each task      |
+| Those tests do not cover the timeout path                         | Mutation: remove the loopback's expiry, and the six tests fail. Restore the deadline check of the face, and the new face tests fail.                                                                                                       | task review    |
+| A test double stops timing out                                    | The sweep of 2026-12-09, below.                                                                                                                                                                                                            | done           |
+| A wrapper does not forward `expire_at`                            | `crates/ridl-rt/tests/port_forwarding.rs` gets a `Stub` override that records its arguments, a call through `&mut P`, and an assertion on the record. The conformance tests run through `Loopback`, `CallerHandle` and `node::Attachment`. | build          |
+| A port outside this repository leaves a sent call with no outcome | Before the release, one known consumer points at the branch, regenerates its faces and runs its suite, with a test that polls after the bound and then delivers the outcome.                                                               | before release |
+| A frozen surface breaks                                           | `just freeze-check` passes with no baseline move.                                                                                                                                                                                          | build          |
+| The generated crate breaks on another target or edition           | `just demo` and `just compat-check`.                                                                                                                                                                                                       | CI             |
+
+A port outside this repository that nobody here knows of has no check. The
+release note is its only cover.
+
+### The sweep of 2026-12-09
+
+Every `impl Caller` in the worktree was read. None exists outside `crates/`.
+
+- **Two doubles forward to a loopback `CallerHandle` and are the port of a
+  generated client:** `RecordingPorts`
+  (`crates/ridl-backend-rust/tests/support/doubles.rs`) and `PlainPorts`
+  (`crates/ridl-backend-rust/tests/stream_face.rs`). Both must forward
+  `expire_at`. Without the forward in `RecordingPorts`, four of the six tests
+  below stop resolving.
+- **No other double is the port of a generated client.** `Watched`, `WsClient`,
+  `Fixed`, `Faulty`, `CountingPorts` and the two `Stub` types are driven through
+  the trait methods. No test waits over one of them for an expired outcome that
+  the face produces.
+- **Six tests over the loopback rely on the deadline of a sent call** and must
+  pass with their assertions unedited, all in `crates/ridl-backend-rust/tests/`:
+  1. `interaction_face.rs`:
+     `a_sent_command_resolves_to_undelivered_at_its_deadline_and_forgets`
+  2. `interaction_face.rs`:
+     `a_sent_query_resolves_to_timeout_at_its_deadline_and_forgets`
+  3. `interaction_face.rs`:
+     `the_members_max_ends_a_blocking_call_before_the_clients_timeout_when_the_runtime_wakes_it`.
+     Its comment says that the loopback measures no bound; the comment is
+     rewritten, the assertions are not.
+  4. `stream_face.rs`:
+     `a_call_whose_bound_passes_before_the_first_element_resolves_timeout_and_forgets`
+  5. `query_uploads.rs`: `the_reply_bound_starts_at_the_end_of_the_upload`
+  6. `query_uploads.rs`:
+     `a_pipe_reply_bound_also_starts_at_the_end_of_the_upload`
+- **Two tests assert that a settled outcome wins over a passed deadline**
+  (`a_settled_command_delivers_its_acknowledgment_after_its_deadline_passed`,
+  `a_settled_query_delivers_its_reply_after_its_deadline_passed`). They must
+  pass unedited: the loopback checks the deadline only when it finds no outcome.
+- **One test is edited on purpose.** `face_generation.rs` asserts that the
+  emitted source of a command future contains `Transport::Undelivered` and that
+  of a query future contains `Transport::Timeout`. The futures stop emitting
+  those paths, apart from the blocking client. The assertions change to state
+  the new rule, and the pull request names the change.
 
 ## Calls made in this note, for the owner to check
 
