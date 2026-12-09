@@ -3933,3 +3933,229 @@ fn claim_forget_registration_refreshes_displaces_and_wakes_unknown() {
         "reclaimed unknown claim wakes immediately"
     );
 }
+
+// ---------------------------------------------------------------------------
+// The deadline of a sent call, given through `Caller::expire_at`
+// (driftsys/ridl#1514). The loopback answers the expired outcome from a read
+// that finds no outcome and whose clock is past the deadline.
+// ---------------------------------------------------------------------------
+
+/// A deadline `100` after the loopback's start.
+const DEADLINE: Timestamp = Timestamp(100);
+
+#[test]
+fn an_unserved_command_is_not_expired_at_its_deadline() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(100));
+    assert_eq!(caller.ack(c), None);
+}
+
+#[test]
+fn an_unserved_command_expires_after_its_deadline() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    let expired = Some(Err(CallError::Transport(Transport::Undelivered)));
+    assert_eq!(caller.ack(c), expired);
+    assert_eq!(caller.ack(c), expired, "a later read returns the same");
+}
+
+#[test]
+fn an_unserved_query_expires_after_its_deadline() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert_eq!(
+        caller.reply(c, &mut buf),
+        Ok(Some(Err(CallError::Transport(Transport::Timeout))))
+    );
+}
+
+#[test]
+fn a_streamed_query_expires_before_its_first_chunk() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert_eq!(
+        caller.pull(c, REPLY_STREAM, &mut buf),
+        Ok(Pull::Failed(CallError::Transport(Transport::Timeout)))
+    );
+}
+
+#[test]
+fn a_streamed_query_does_not_expire_after_its_first_chunk() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    caller.expire_at(c, DEADLINE);
+    assert_eq!(handler.push_claim(claim, REPLY_STREAM, &[7]), Ok(1));
+    assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::Chunk(1)));
+    rt.advance(Duration(101));
+    assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::Pending));
+}
+
+#[test]
+fn a_settled_outcome_wins_over_a_passed_deadline() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    caller.expire_at(c, DEADLINE);
+    handler.settle(claim, Ok(&[])).expect("settle");
+    rt.advance(Duration(101));
+    assert_eq!(caller.ack(c), Some(Ok(())));
+}
+
+#[test]
+fn a_call_with_no_deadline_never_expires() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    rt.advance(Duration(1_000_000));
+    assert_eq!(caller.ack(c), None);
+}
+
+#[test]
+fn a_saturated_deadline_never_expires() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, Timestamp(i64::MAX));
+    rt.advance(Duration(i64::MAX / 2));
+    assert_eq!(caller.ack(c), None);
+}
+
+#[test]
+fn a_second_expire_at_replaces_the_first() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, DEADLINE);
+    caller.expire_at(c, Timestamp(200));
+    rt.advance(Duration(101));
+    assert_eq!(caller.ack(c), None);
+    rt.advance(Duration(100));
+    assert_eq!(
+        caller.ack(c),
+        Some(Err(CallError::Transport(Transport::Undelivered)))
+    );
+}
+
+#[test]
+fn expire_at_for_an_unknown_forgotten_or_settled_call_does_nothing() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let forgotten = caller.command(IFACE, ORD, &[1], None).expect("send");
+    caller.forget(forgotten);
+    let settled = caller.command(IFACE, ORD, &[2], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    handler.settle(claim, Ok(&[])).expect("settle");
+    let unknown = ridl_rt::port::Correlation(u64::MAX);
+
+    rt.advance(Duration(101));
+    caller.expire_at(unknown, DEADLINE);
+    caller.expire_at(forgotten, DEADLINE);
+    caller.expire_at(settled, DEADLINE);
+    assert_eq!(caller.ack(unknown), None);
+    assert_eq!(caller.ack(forgotten), None);
+    assert_eq!(caller.ack(settled), Some(Ok(())));
+}
+
+#[test]
+fn a_handler_that_held_an_expired_call_cannot_settle_it() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    let expired = Some(Err(CallError::Transport(Transport::Undelivered)));
+    assert_eq!(caller.ack(c), expired);
+    assert_eq!(
+        handler.settle(claim, Ok(&[])),
+        Err(SettleError::UnknownClaim)
+    );
+    assert_eq!(caller.ack(c), expired);
+}
+
+#[test]
+fn an_expired_waiting_call_is_not_presented() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert!(matches!(caller.ack(c), Some(Err(_))));
+    assert_eq!(handler.next_claim(&mut buf), Ok(None));
+}
+
+#[test]
+fn an_expired_call_keeps_its_slot_until_it_is_forgotten() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let calls = fill(&mut caller);
+    for c in &calls {
+        caller.expire_at(*c, DEADLINE);
+    }
+    rt.advance(Duration(101));
+    for c in &calls {
+        assert!(matches!(caller.ack(*c), Some(Err(_))));
+    }
+    assert_eq!(
+        caller.command(IFACE, ORD, &[99], None),
+        Err(SendError::Busy)
+    );
+    for c in &calls {
+        caller.forget(*c);
+    }
+    assert_eq!(sends_until_busy(&mut caller), Loopback::SLOTS);
+}
+
+#[test]
+fn expire_at_reaches_the_store_through_loopback() {
+    let mut rt = runtime();
+    let c = rt.command(IFACE, ORD, &[1], None).expect("send");
+    rt.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    let expired = Some(Err(CallError::Transport(Transport::Undelivered)));
+    assert_eq!(rt.ack(c), expired);
+    assert_eq!(rt.ack(c), expired);
+}

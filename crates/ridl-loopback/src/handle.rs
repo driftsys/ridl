@@ -70,7 +70,7 @@ use ridl_rt::port::{
     Encoded, EventRaiseAt, EventSink, EventSource, FixedReader, Handler, Interest, Pull, PushError,
     RaiseError, RawOccurrence, RawSample, ReadError, ScannableSignals, SendError, ServeError,
     SettleError, SignalReader, SignalWake, SignalWriter, StreamCaller, StreamHandler,
-    SubscribeError, Wakeable, Watermark, WriteError,
+    SubscribeError, Wakeable, Watermark, WriteError, REPLY_STREAM,
 };
 use ridl_rt::sample::Timestamp;
 use ridl_rt::trace::TraceContext;
@@ -599,6 +599,9 @@ impl<E: Encoding> Wakeable for CallerHandle<E> {
 impl<E: Encoding> StreamCaller for CallerHandle<E> {
     fn pull(&mut self, c: Correlation, s: StreamNo, out: &mut [u8]) -> Result<Pull, ReadError> {
         locked(&self.shared, |store, wake| {
+            if s == REPLY_STREAM {
+                store.expire_before_reply(c, wake);
+            }
             let slot = store
                 .caller_slot(c)
                 .ok_or(ReadError::Contract(Contract::UnknownInteraction))?;
@@ -654,7 +657,7 @@ impl<E: Encoding> Caller for CallerHandle<E> {
     }
 
     fn ack(&mut self, c: Correlation) -> Option<Result<(), CallError>> {
-        lock(&self.shared).ack(c)
+        locked(&self.shared, |store, wake| store.ack(c, wake))
     }
 
     fn reply(
@@ -662,11 +665,15 @@ impl<E: Encoding> Caller for CallerHandle<E> {
         c: Correlation,
         out: &mut [u8],
     ) -> Result<Option<Result<usize, CallError>>, ReadError> {
-        lock(&self.shared).reply(c, out)
+        locked(&self.shared, |store, wake| store.reply(c, out, wake))
     }
 
     fn forget(&mut self, c: Correlation) {
         locked(&self.shared, |store, wake| store.forget(c, wake));
+    }
+
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        lock(&self.shared).expire_at(c, deadline);
     }
 }
 

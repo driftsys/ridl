@@ -687,6 +687,10 @@ impl<E: Encoding> Caller for Loopback<E> {
     fn forget(&mut self, c: Correlation) {
         self.handles.caller.forget(c);
     }
+
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        self.handles.caller.expire_at(c, deadline);
+    }
 }
 
 impl<E: Encoding> Handler for Loopback<E> {

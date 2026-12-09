@@ -201,6 +201,10 @@ impl Caller for Attachment {
     fn forget(&mut self, c: Correlation) {
         self.ports.forget(c);
     }
+
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        self.ports.expire_at(c, deadline);
+    }
 }
 
 impl Handler for Attachment {
