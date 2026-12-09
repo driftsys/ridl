@@ -102,6 +102,11 @@ pub struct RecordingPorts {
     /// that wakes the waiting call from another thread the way a runtime
     /// that measures a call's bound would, which `ridl-loopback` does not.
     outcome_waker: Arc<Mutex<Option<Waker>>>,
+    /// Every `expire_at` the face made, in order, shared with the test.
+    expirations: Rc<RefCell<Vec<(Correlation, Timestamp)>>>,
+    /// While `true`, `expire_at` is recorded and not forwarded to the
+    /// loopback, so the port never produces an expired outcome by itself.
+    hold_expiry: Rc<Cell<bool>>,
 }
 
 impl RecordingPorts {
@@ -113,7 +118,21 @@ impl RecordingPorts {
             log: Log::default(),
             faults: Rc::default(),
             outcome_waker: Arc::default(),
+            expirations: Rc::default(),
+            hold_expiry: Rc::default(),
         }
+    }
+
+    /// A handle on the `(correlation, deadline)` of every `expire_at` the face
+    /// made, taken before the ports move into a `Client`.
+    pub fn expirations(&self) -> Rc<RefCell<Vec<(Correlation, Timestamp)>>> {
+        Rc::clone(&self.expirations)
+    }
+
+    /// A handle on the switch that makes `expire_at` record and not forward,
+    /// taken before the ports move into a `Client`.
+    pub fn hold_expiry(&self) -> Rc<Cell<bool>> {
+        Rc::clone(&self.hold_expiry)
     }
 
     /// A handle on the `Outcome` waker slot, taken before the ports move
@@ -240,6 +259,13 @@ impl Caller for RecordingPorts {
     fn forget(&mut self, c: Correlation) {
         self.record(Op::Forget(c));
         self.caller.forget(c);
+    }
+
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        self.expirations.borrow_mut().push((c, deadline));
+        if !self.hold_expiry.get() {
+            self.caller.expire_at(c, deadline);
+        }
     }
 }
 

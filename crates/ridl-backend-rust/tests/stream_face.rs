@@ -809,6 +809,37 @@ fn a_call_whose_bound_passes_before_the_first_element_resolves_timeout_and_forge
     );
 }
 
+/// driftsys/ridl#1514: a streamed query polled after its bound keeps waiting
+/// for the first element, and resolves to the stream when the port has one.
+#[test]
+fn a_streamed_query_polled_after_its_bound_waits_for_the_first_element() {
+    let mut rt = loopback();
+    let mut provider = Provider::new(&rt);
+    let ports = RecordingPorts::new(&rt);
+    let log = ports.log();
+    let expirations = ports.expirations();
+    ports.hold_expiry().set(true);
+    let mut client = generated::log::Client::new(ports);
+
+    let mut call = client.history(Level::new_unchecked(3));
+    let c = the_one_send(&log);
+    assert_eq!(expirations.borrow().len(), 1);
+    assert_eq!(expirations.borrow()[0].0, c);
+    rt.advance(Duration(HISTORY_MAX.0 + 1));
+    assert!(
+        poll_once(&mut call).is_pending(),
+        "the port has no outcome yet, so the call still waits"
+    );
+    assert!(doubles::forgets(&log).is_empty(), "and is not forgotten");
+
+    assert_eq!(provider.push(&reading(1, false)), Ok(element_len()));
+    let mut stream = resolved(poll_once(&mut call), "the first element");
+    assert_eq!(
+        next_once(&mut stream),
+        Poll::Ready(Some(Ok(reading(1, false))))
+    );
+}
+
 // ---------------------------------------------------------------------------
 // The interface without a stream builds over a port without the extension.
 // ---------------------------------------------------------------------------
@@ -870,6 +901,10 @@ impl Caller for PlainPorts {
 
     fn forget(&mut self, c: Correlation) {
         self.0.forget(c);
+    }
+
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        self.0.expire_at(c, deadline);
     }
 }
 

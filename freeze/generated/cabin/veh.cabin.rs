@@ -3148,7 +3148,7 @@ pub mod cabin {
         ///
         /// Sends command `setLevel` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. When the call was sent, this method hands the deadline to the port with `Caller::expire_at`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -3167,7 +3167,16 @@ pub mod cabin {
                     self.port.now().0.saturating_add(max.0),
                 ));
             let phase = match send_set_level(&mut self.port, &__arg) {
-                Ok(correlation) => SetLevelPhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            &mut self.port,
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    SetLevelPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => SetLevelPhase::Unsent(__arg),
                 Err(error) => SetLevelPhase::Failed(error),
             };
@@ -3181,7 +3190,7 @@ pub mod cabin {
         ///
         /// Sends query `average` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. When the call was sent, this method hands the deadline to the port with `Caller::expire_at`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -3201,7 +3210,16 @@ pub mod cabin {
                     self.port.now().0.saturating_add(max.0),
                 ));
             let phase = match send_average(&mut self.port, &__arg) {
-                Ok(correlation) => AveragePhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            &mut self.port,
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    AveragePhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => AveragePhase::Unsent(__arg),
                 Err(error) => AveragePhase::Failed(error),
             };
@@ -3328,7 +3346,7 @@ pub mod cabin {
         ///An occurrence of event `warning`.
         Warning(::ridl_rt::sample::Occurrence<super::Warning>),
     }
-    ///The future of command `setLevel`, returned by `Client::set_level`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of command `setLevel`, returned by `Client::set_level`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct SetLevelCall<
         'a,
@@ -3406,6 +3424,9 @@ pub mod cabin {
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_set_level(&mut *this.port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = SetLevelPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -3433,17 +3454,8 @@ pub mod cabin {
                                 outcome.map_err(::ridl_rt::error::ClientError::Call)
                             }
                             None => {
-                                if !this.expired() {
-                                    this.phase = SetLevelPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Undelivered,
-                                        ),
-                                    ),
-                                )
+                                this.phase = SetLevelPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -3463,7 +3475,7 @@ pub mod cabin {
             }
         }
     }
-    ///The future of query `average`, returned by `Client::average`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of query `average`, returned by `Client::average`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct AverageCall<
         'a,
@@ -3542,6 +3554,9 @@ pub mod cabin {
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_average(&mut *this.port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = AveragePhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -3570,17 +3585,8 @@ pub mod cabin {
                             }
                             Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
                             Ok(None) => {
-                                if !this.expired() {
-                                    this.phase = AveragePhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Timeout,
-                                        ),
-                                    ),
-                                )
+                                this.phase = AveragePhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -4562,7 +4568,7 @@ pub mod cabin {
             }
             /// Sets the cabin level, below 100.
             ///
-            ///Sends command `setLevel` and waits for its outcome, as `block_on` over `Client::set_level`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Undelivered`; either way nothing is left waiting at the port.
+            ///Sends command `setLevel` and waits for its outcome, as `block_on` over `Client::set_level`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Undelivered`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
@@ -4601,7 +4607,7 @@ pub mod cabin {
             }
             /// The average level over the window, in milliseconds.
             ///
-            ///Sends query `average` and waits for its outcome, as `block_on` over `Client::average`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Timeout`; either way nothing is left waiting at the port.
+            ///Sends query `average` and waits for its outcome, as `block_on` over `Client::average`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Timeout`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
