@@ -593,8 +593,8 @@ fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
         "a call still unsent at its deadline resolves to Send(Busy)",
     );
     assert!(
-        set_level.contains("expire_at"),
-        "a sent command hands its deadline to the port",
+        set_level.contains("this.port.expire_at(correlation.0,deadline);"),
+        "a command sent on a retry hands its deadline to the port",
     );
     assert!(
         !set_level.contains("::ridl_rt::error::Transport::Undelivered")

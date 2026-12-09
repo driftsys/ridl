@@ -2564,10 +2564,12 @@ fn blocking_round_trip_command_and_query_are_served_from_another_thread() {
 }
 
 /// Note F-11, the unsent phase: with every slot taken, the blocking call
-/// gives up at the client's timeout with `Send(Busy)`, the answer the future
-/// gives at its own deadline; nothing was sent, so nothing is forgotten. The
-/// member is `Valve::open`, whose default `max` of 1 s is longer than the
-/// client's timeout, so the client's timeout is the bound that is reached.
+/// gives up at the client's timeout with `Send(Busy)`. That is the answer the
+/// future gives when its own deadline passes while the call is still unsent,
+/// the one phase in which the future checks a deadline; nothing was sent, so
+/// nothing is forgotten. The member is `Valve::open`, whose default `max` of
+/// 1 s is longer than the client's timeout, so the client's timeout is the
+/// bound that is reached.
 /// `set_timeout` is the setter here, `with_timeout` in the other tests.
 #[test]
 fn a_blocking_call_still_unsent_at_its_timeout_returns_send_busy() {
