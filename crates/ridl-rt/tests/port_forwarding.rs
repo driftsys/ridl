@@ -62,6 +62,8 @@ struct Stub {
     raised: Option<TraceContext>,
     commanded: Option<TraceContext>,
     queried: Option<TraceContext>,
+    /// The correlation and deadline of every `expire_at`, in the order received.
+    expired: Vec<(Correlation, Timestamp)>,
     /// The stream number of every stream call, in the order received.
     streams: Vec<StreamNo>,
     forget_waker: std::cell::RefCell<Option<std::task::Waker>>,
@@ -158,6 +160,9 @@ impl Caller for Stub {
         Err(ReadError::Short { needed: 8 })
     }
     fn forget(&mut self, _: Correlation) {}
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        self.expired.push((c, deadline));
+    }
 }
 
 impl Handler for Stub {
@@ -384,11 +389,13 @@ fn caller_is_reached_through_a_borrow() {
             Err(ReadError::Short { needed: 8 })
         );
         port.forget(Correlation(1));
+        port.expire_at(Correlation(7), Timestamp(1_234));
     }
     let mut stub = Stub::default();
     over(&mut stub);
     assert_eq!(stub.commanded, Some(TRACE));
     assert_eq!(stub.queried, Some(TRACE));
+    assert_eq!(stub.expired, [(Correlation(7), Timestamp(1_234))]);
 }
 
 #[test]
