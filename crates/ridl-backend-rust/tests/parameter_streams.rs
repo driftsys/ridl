@@ -534,6 +534,33 @@ fn empty_byte_and_text_writes_make_no_port_call() {
 
 const CATALOG: ridl_rt::contract::CatalogRef = *<generated::Log as Interface>::CATALOG;
 
+/// driftsys/ridl#1514: a sent upload command polled after its bound keeps
+/// waiting for the port's outcome, and resolves to the acknowledgment when the
+/// port has one.
+#[test]
+fn a_sent_upload_command_polled_after_its_bound_waits_for_the_ports_outcome() {
+    let mut rt = docs();
+    let (_s, mut p) = state();
+    let mut serve = generated::docs::serve(rt.handler(), &mut p);
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let expirations = ports.expirations();
+    ports.hold_expiry().set(true);
+    let mut client = generated::docs::Client::new(ports);
+    let (mut call, _sink) = client.put(info());
+    pending(&mut call);
+    let c = correlation(&ops);
+    assert_eq!(expirations.borrow().len(), 1);
+    assert_eq!(expirations.borrow()[0].0, c);
+    rt.advance(ridl_rt::sample::Duration(1_000_001));
+    pending(&mut call);
+    assert!(
+        !ops.borrow().iter().any(|op| matches!(op, Op::Forget(_))),
+        "the call is not forgotten"
+    );
+    pending(&mut serve);
+    assert_eq!(poll(&mut call), Poll::Ready(Ok(())));
+}
 #[test]
 fn an_unsent_upload_does_not_retry_after_its_bound() {
     let mut rt = docs();

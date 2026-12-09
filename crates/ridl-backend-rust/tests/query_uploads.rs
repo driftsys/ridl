@@ -13,7 +13,7 @@ use ridl_rt::{
     face::{Bind, Consumer, Interrupted, Source},
     payload::{Payload, Ref},
     port::{Caller, Correlation, SendError, StreamCaller},
-    sample::Duration,
+    sample::{Duration, Timestamp},
 };
 use std::{
     cell::RefCell,
@@ -219,6 +219,47 @@ fn the_reply_bound_starts_at_the_end_of_the_upload() {
         Poll::Ready(Err(ClientError::Call(CallError::Transport(
             Transport::Timeout
         ))))
+    );
+}
+/// driftsys/ridl#1514: a sent upload query polled after its reply bound keeps
+/// waiting for the port's reply.
+#[test]
+fn an_upload_query_polled_after_its_reply_bound_waits_for_the_ports_reply() {
+    let (mut rt, _, mut provider) = setup();
+    let mut serve = generated::log::serve(rt.handler(), &mut provider);
+    let ports = RecordingPorts::new(&rt);
+    ports.hold_expiry().set(true);
+    let mut client = generated::log::Client::new(ports);
+    let (mut call, mut sink) = client.summarize(generated::LogSummarizeParams {});
+    pending(&mut call);
+    assert_eq!(with_cx(|cx| sink.poll_end(cx)), Poll::Ready(Ok(())));
+    rt.advance(Duration(100_001));
+    pending(&mut call);
+    for _ in 0..4 {
+        pending(&mut serve);
+    }
+    assert_eq!(
+        poll(&mut call),
+        Poll::Ready(Ok(generated::Summary { count: 0, total: 0 }))
+    );
+}
+/// driftsys/ridl#1514: the sink hands the reply deadline to the port when the
+/// upload ends, and not before.
+#[test]
+fn an_upload_query_hands_its_deadline_over_when_the_upload_ends() {
+    let (rt, _, _) = setup();
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let expirations = ports.expirations();
+    let mut client = generated::log::Client::new(ports);
+    let (mut call, mut sink) = client.summarize(generated::LogSummarizeParams {});
+    pending(&mut call);
+    assert!(expirations.borrow().is_empty(), "nothing before the end");
+    assert_eq!(with_cx(|cx| sink.poll_end(cx)), Poll::Ready(Ok(())));
+    let t1 = ridl_rt::port::Clock::now(&rt.caller()).0;
+    assert_eq!(
+        *expirations.borrow(),
+        vec![(correlation(&ops), Timestamp(t1 + 100_000))]
     );
 }
 #[test]
