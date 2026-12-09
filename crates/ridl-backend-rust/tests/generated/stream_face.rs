@@ -4071,7 +4071,7 @@ pub mod log {
         }
         /// Uploads readings.
         ///
-        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with Caller::expire_at when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
+        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with `Caller::expire_at` when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
         ///
         /// # Rules
         ///
@@ -4637,7 +4637,8 @@ pub mod log {
             }
             if let Some(arg) = this.pending.take() {
                 this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                match send_upload(&mut *this.port.borrow_mut(), &arg) {
+                let sent = send_upload(&mut *this.port.borrow_mut(), &arg);
+                match sent {
                     Ok(c) => {
                         this.state.correlation.set(Some(c.0));
                         if let Some(deadline) = this.deadline {
@@ -4996,7 +4997,7 @@ pub mod log {
             }
         }
     }
-    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. Dropping an uncompleted future cancels the call.
+    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. For a query with a reply stream, a call that expired before its first element (the port's `Pull::Failed` with `Transport::Timeout`) resolves the future to `Err`, and any other failure resolves it to `Ok` with a stream that yields the error. Dropping an uncompleted future cancels the call.
     #[must_use]
     pub struct SummarizeCall<
         'a,
@@ -5422,7 +5423,7 @@ pub mod log {
             }
         }
     }
-    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. Dropping an uncompleted future cancels the call.
+    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. For a query with a reply stream, a call that expired before its first element (the port's `Pull::Failed` with `Transport::Timeout`) resolves the future to `Err`, and any other failure resolves it to `Ok` with a stream that yields the error. Dropping an uncompleted future cancels the call.
     #[must_use]
     pub struct CheckedCall<
         'a,
@@ -6230,7 +6231,7 @@ pub mod log {
             }
         }
     }
-    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. Dropping an uncompleted future cancels the call.
+    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. For a query with a reply stream, a call that expired before its first element (the port's `Pull::Failed` with `Transport::Timeout`) resolves the future to `Err`, and any other failure resolves it to `Ok` with a stream that yields the error. Dropping an uncompleted future cancels the call.
     #[must_use]
     pub struct PipeCall<
         'a,
@@ -12169,7 +12170,7 @@ pub mod docs {
     {
         /// Stores bytes.
         ///
-        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with Caller::expire_at when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
+        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with `Caller::expire_at` when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
         ///
         /// # Rules
         ///
@@ -12218,7 +12219,7 @@ pub mod docs {
         }
         /// Stores text.
         ///
-        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with Caller::expire_at when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
+        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with `Caller::expire_at` when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
         ///
         /// # Rules
         ///
@@ -12512,7 +12513,8 @@ pub mod docs {
             }
             if let Some(arg) = this.pending.take() {
                 this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                match send_put(&mut *this.port.borrow_mut(), &arg) {
+                let sent = send_put(&mut *this.port.borrow_mut(), &arg);
+                match sent {
                     Ok(c) => {
                         this.state.correlation.set(Some(c.0));
                         if let Some(deadline) = this.deadline {
@@ -12820,7 +12822,8 @@ pub mod docs {
             }
             if let Some(arg) = this.pending.take() {
                 this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                match send_note(&mut *this.port.borrow_mut(), &arg) {
+                let sent = send_note(&mut *this.port.borrow_mut(), &arg);
+                match sent {
                     Ok(c) => {
                         this.state.correlation.set(Some(c.0));
                         if let Some(deadline) = this.deadline {
@@ -15423,7 +15426,7 @@ pub mod raw_queries {
             },
         )
     }
-    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. Dropping an uncompleted future cancels the call.
+    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. For a query with a reply stream, a call that expired before its first element (the port's `Pull::Failed` with `Transport::Timeout`) resolves the future to `Err`, and any other failure resolves it to `Ok` with a stream that yields the error. Dropping an uncompleted future cancels the call.
     #[must_use]
     pub struct SumCall<
         'a,
@@ -15749,7 +15752,7 @@ pub mod raw_queries {
         Stopped,
         Done,
     }
-    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. Dropping an uncompleted future cancels the call.
+    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. For a query with a reply stream, a call that expired before its first element (the port's `Pull::Failed` with `Transport::Timeout`) resolves the future to `Err`, and any other failure resolves it to `Ok` with a stream that yields the error. Dropping an uncompleted future cancels the call.
     #[must_use]
     pub struct PipeCall<
         'a,

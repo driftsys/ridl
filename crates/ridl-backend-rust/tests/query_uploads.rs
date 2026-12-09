@@ -228,6 +228,7 @@ fn an_upload_query_polled_after_its_reply_bound_waits_for_the_ports_reply() {
     let (mut rt, _, mut provider) = setup();
     let mut serve = generated::log::serve(rt.handler(), &mut provider);
     let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
     ports.hold_expiry().set(true);
     let mut client = generated::log::Client::new(ports);
     let (mut call, mut sink) = client.summarize(generated::LogSummarizeParams {});
@@ -235,12 +236,48 @@ fn an_upload_query_polled_after_its_reply_bound_waits_for_the_ports_reply() {
     assert_eq!(with_cx(|cx| sink.poll_end(cx)), Poll::Ready(Ok(())));
     rt.advance(Duration(100_001));
     pending(&mut call);
+    assert!(
+        doubles::forgets(&ops).is_empty(),
+        "the call is not forgotten"
+    );
     for _ in 0..4 {
         pending(&mut serve);
     }
     assert_eq!(
         poll(&mut call),
         Poll::Ready(Ok(generated::Summary { count: 0, total: 0 }))
+    );
+}
+/// driftsys/ridl#1514: a pipe polled after its reply bound, with no element
+/// yet, waits for the port and resolves to the stream when an element arrives.
+#[test]
+fn a_pipe_polled_after_its_reply_bound_waits_for_the_ports_first_element() {
+    let (mut rt, _, mut provider) = setup();
+    let mut serve = generated::log::serve(rt.handler(), &mut provider);
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    ports.hold_expiry().set(true);
+    let mut client = generated::log::Client::new(ports);
+    let (mut call, mut sink) = client.pipe(generated::LogPipeParams {});
+    pending(&mut call);
+    sink.send(&reading(42)).unwrap();
+    assert_eq!(with_cx(|cx| sink.poll_end(cx)), Poll::Ready(Ok(())));
+    rt.advance(Duration(1_000_001));
+    pending(&mut call);
+    assert!(
+        doubles::forgets(&ops).is_empty(),
+        "the call is not forgotten"
+    );
+    for _ in 0..6 {
+        pending(&mut serve);
+    }
+    let mut stream = match poll(&mut call) {
+        Poll::Ready(Ok(stream)) => stream,
+        _ => panic!("the first element must resolve the reply future"),
+    };
+    assert_eq!(
+        with_cx(|cx| stream.poll_next(cx)),
+        Poll::Ready(Some(Ok(reading(42))))
     );
 }
 /// driftsys/ridl#1514: the sink hands the reply deadline to the port when the

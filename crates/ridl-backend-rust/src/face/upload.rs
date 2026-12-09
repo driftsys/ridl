@@ -36,7 +36,7 @@ pub(super) fn method(call: &Call) -> TokenStream {
         if call.query_upload() {
             "Sends the query and returns its reply future and upload sink. SendError::Busy waits for a free slot and sends on a later poll. This wait has no deadline until the sink's poll_end succeeds, when the reply deadline starts. Both values share this client; dropping an unfinished value cancels its call."
         } else {
-            "Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with Caller::expire_at when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end."
+            "Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with `Caller::expire_at` when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end."
         },
     );
     quote! {
@@ -175,7 +175,8 @@ pub(super) fn items(call: &Call, encoding: &TokenStream) -> TokenStream {
                 }
                 if let Some(arg)=this.pending.take() {
                     this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot,cx.waker());
-                    match #send(&mut *this.port.borrow_mut(),&arg) {
+                    let sent=#send(&mut *this.port.borrow_mut(),&arg);
+                    match sent {
                         Ok(c)=>{this.state.correlation.set(Some(c.0));if let Some(deadline)=this.deadline{this.port.borrow_mut().expire_at(c.0,deadline);}},
                         Err(::ridl_rt::port::SendError::Busy)=>this.pending=Some(arg),
                         Err(e)=>{this.state.call_error.set(Some(::ridl_rt::error::ClientError::Send(e)));this.state.error.set(this.state.call_error.get());},

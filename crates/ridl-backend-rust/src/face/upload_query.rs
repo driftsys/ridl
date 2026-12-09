@@ -86,7 +86,7 @@ pub(super) fn call_items(call: &Call, encoding: &TokenStream) -> TokenStream {
     };
     let stream_items = call.duplex().then(|| shared_stream(call, encoding));
     quote! {
-        #[doc="The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. Dropping an uncompleted future cancels the call."]
+        #[doc="The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. For a query with a reply stream, a call that expired before its first element (the port's `Pull::Failed` with `Transport::Timeout`) resolves the future to `Err`, and any other failure resolves it to `Ok` with a stream that yields the error. Dropping an uncompleted future cancels the call."]
         #[must_use]
         pub struct #future<'a,P:#bounds> where #element_bound {
             port:&'a ::core::cell::RefCell<P>,state:&'a UploadState,pending:Option<#args>,done:bool,#buffer_field
