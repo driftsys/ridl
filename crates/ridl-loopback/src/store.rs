@@ -1047,7 +1047,7 @@ impl Store {
     /// stream has no chunk queued and the caller has taken no chunk, end or
     /// failure of that stream. Once one of those is true the deadline has no
     /// effect on the call, for `reply` as for `pull` on the reply stream. A
-    /// query whose reply is not streamed never queues a chunk, so for it this
+    /// query whose provider pushes no chunk never queues one, so for it this
     /// is the deadline check of `expire_if_due`.
     pub(crate) fn expire_before_reply(&mut self, c: Correlation, wake: &mut Vec<Waker>) {
         let started = self

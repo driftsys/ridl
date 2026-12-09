@@ -4115,6 +4115,46 @@ fn a_handler_that_held_an_expired_call_cannot_settle_it() {
 }
 
 #[test]
+fn a_call_returned_by_a_dropped_handler_still_expires_from_its_deadline() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting");
+    caller.expire_at(c, DEADLINE);
+    drop(handler);
+    assert_eq!(caller.ack(c), None, "the deadline has not passed");
+    rt.advance(Duration(101));
+    assert_eq!(
+        caller.ack(c),
+        Some(Err(CallError::Transport(Transport::Undelivered)))
+    );
+}
+
+#[test]
+fn a_caller_that_took_the_failure_of_the_reply_stream_is_not_expired_later() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    caller.expire_at(c, DEADLINE);
+    let refusal = CallError::Contract(Contract::PreconditionFailed);
+    caller
+        .abort(c, REPLY_STREAM, refusal)
+        .expect("the caller refuses");
+    assert_eq!(
+        caller.pull(c, REPLY_STREAM, &mut buf),
+        Ok(Pull::Failed(refusal))
+    );
+    rt.advance(Duration(101));
+    assert_eq!(caller.reply(c, &mut buf), Ok(None));
+}
+
+#[test]
 fn an_expired_waiting_call_is_not_presented() {
     let mut rt = runtime();
     let mut caller = rt.caller();
