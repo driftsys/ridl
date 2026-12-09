@@ -22,7 +22,8 @@ table (`Factory::SLOTS`), and two required hooks the port traits do not offer:
 advance the runtime's clock, and make the next settlement fail. A third item,
 `Factory::expiry_allowance`, is optional: its default `None` skips the tests of
 a call settled after its deadline, and a runtime states `Some(d)` to run them.
-Then call `suite!`, which writes one `#[test]` per function:
+The tests that a call is not expired at its deadline run for every factory. Then
+call `suite!`, which writes one `#[test]` per function:
 
 ```rust,ignore
 use ridl_rt::contract::CatalogRef;

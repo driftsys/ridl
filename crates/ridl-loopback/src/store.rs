@@ -1141,14 +1141,15 @@ impl Store {
     ///   or that handler's drop, reclaims the slot (driftsys/ridl#569).
     ///
     /// `forget` and the handler side — `serve` and `next_claim` — run under
-    /// the store's one lock, so a call is either claimed first, and held
-    /// until settled, or withdrawn first, and never presented. A read after the call's
-    /// deadline also ends a claim, as [`Store::expire_if_due`] says. Either way
-    /// the correlation answers `None` from `ack` and `reply` afterwards. A
-    /// waiter on the outcome of a call still in flight is woken: no outcome
-    /// will be readable for it, so it would otherwise never be. A withdrawal
-    /// wakes every caller's `Slot` waiter, as any reclaim does, and no
-    /// handler's `Claim` waiter, because it adds no call to claim.
+    /// the store's one lock. A call is therefore claimed first and held until
+    /// settled, or withdrawn first and never presented. A read after the
+    /// call's deadline also ends a claim, as [`Store::expire_if_due`] says.
+    /// Either way the correlation answers `None` from `ack` and `reply`
+    /// afterwards. A waiter on the outcome of a call still in flight is woken,
+    /// because no outcome will be readable for it and it would otherwise
+    /// never be woken. A withdrawal wakes every caller's `Slot` waiter, as any
+    /// reclaim does. It wakes no handler's `Claim` waiter, because it adds no
+    /// call to claim.
     pub(crate) fn forget(&mut self, c: Correlation, wake: &mut Vec<Waker>) {
         if self.forgotten_pending(c) {
             return;

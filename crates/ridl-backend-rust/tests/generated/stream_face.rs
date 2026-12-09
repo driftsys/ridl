@@ -9572,7 +9572,7 @@ pub mod log {
             /// bounded by, and returns the client. A timeout shorter than a
             /// member's `max` is accepted, and ends the call first; a longer
             /// one ends an unserved call at `max` only on a runtime that
-            /// wakes the call when its bound passes.
+            /// expires the call at its deadline and wakes it.
             fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
                 self.timeout = Some(timeout);
                 self
@@ -10428,7 +10428,7 @@ pub mod plain {
             /// bounded by, and returns the client. A timeout shorter than a
             /// member's `max` is accepted, and ends the call first; a longer
             /// one ends an unserved call at `max` only on a runtime that
-            /// wakes the call when its bound passes.
+            /// expires the call at its deadline and wakes it.
             fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
                 self.timeout = Some(timeout);
                 self

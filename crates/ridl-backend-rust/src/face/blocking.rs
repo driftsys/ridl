@@ -20,10 +20,11 @@
 //! A runtime that expires the call and wakes the waiter ends the call at
 //! `max`; `ridl-loopback` expires a call only when it is read, and wakes
 //! nobody when its clock is advanced, so over it a call whose provider never
-//! serves returns only at the client's timeout (the async face design, F-3
-//! "A limit, stated" and F-11). At the client's own timeout the client still
-//! answers `Undelivered` or `Timeout` for a sent call, because its timeout,
-//! and not the port, ended the wait. The emitted rustdoc says the same.
+//! serves returns only at the client's timeout (the async face design, F-11,
+//! and the paragraph "The limit, stated" of `docs/design/ridl-loopback.md`).
+//! At the client's own timeout the client still answers `Undelivered` or
+//! `Timeout` for a sent call, because its timeout, and not the port, ended
+//! the wait. The emitted rustdoc says the same.
 //!
 //! The module is emitted for an event, a command or a query with a plain
 //! reply; a signal-only interface gets no `blocking` module. An upload command
@@ -378,7 +379,7 @@ fn client(
             /// bounded by, and returns the client. A timeout shorter than a
             /// member's `max` is accepted, and ends the call first; a longer
             /// one ends an unserved call at `max` only on a runtime that
-            /// wakes the call when its bound passes.
+            /// expires the call at its deadline and wakes it.
             fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
                 self.timeout = Some(timeout);
                 self

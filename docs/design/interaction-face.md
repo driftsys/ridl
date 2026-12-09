@@ -924,23 +924,23 @@ lost. On a runtime that expires the call and wakes the `Outcome` waiter when the
 deadline passes, the woken poll reads the expired outcome and the call ends at
 `max`. `ridl-loopback` expires a call only when a read finds it past its
 deadline, and `advance` wakes nobody, so over it an unserved call returns only
-at the client's timeout (F-3 "A limit, stated", F-11's reason). The face is not
-what would change that: it is the runtime's clock and wake. When `block_on`
-returns `None`, the client asks the future whether the call was sent — a private
-`sent()` on each call future, itself under `std` — and answers as the future
-would for the phase the call is in: unsent is
-`Err(ClientError::Send(SendError::Busy))`, sent is `Transport::Undelivered` for
-a command and `Transport::Timeout` for a query. Here the client chose the limit
-and measures it with its own wall clock, so this client, and not the port,
-produces the expired variant; the blocking client's code does not take part in
-the rule that the port owns the outcome of a sent call. Dropping the future then
-forgets a sent call. `next_event` returns `Ok(None)` at the timeout, and `serve`
-returns `Ok(())` at it, so a loop that also does other work can call either
-repeatedly; with no timeout, a call returns only with its outcome, `next_event`
-only with an occurrence or a read failure, and `serve` only with a failure.
-`blocking::serve` holds `h` by value, as `serve` does, and drops it when it
-returns; a loop passes `&mut handler`, under the forwarding impls of ADR-0021
-decision 11, so the handle outlives each pass.
+at the client's timeout (F-11's reason, and "The limit, stated" in
+[the loopback design](ridl-loopback.md)). The face is not what would change
+that: it is the runtime's clock and wake. When `block_on` returns `None`, the
+client asks the future whether the call was sent — a private `sent()` on each
+call future, itself under `std` — and answers as the future would for the phase
+the call is in: unsent is `Err(ClientError::Send(SendError::Busy))`, sent is
+`Transport::Undelivered` for a command and `Transport::Timeout` for a query.
+Here the client chose the limit and measures it with its own wall clock, so this
+client, and not the port, produces the expired variant; the blocking client's
+code does not take part in the rule that the port owns the outcome of a sent
+call. Dropping the future then forgets a sent call. `next_event` returns
+`Ok(None)` at the timeout, and `serve` returns `Ok(())` at it, so a loop that
+also does other work can call either repeatedly; with no timeout, a call returns
+only with its outcome, `next_event` only with an occurrence or a read failure,
+and `serve` only with a failure. `blocking::serve` holds `h` by value, as
+`serve` does, and drops it when it returns; a loop passes `&mut handler`, under
+the forwarding impls of ADR-0021 decision 11, so the handle outlives each pass.
 
 **Why per client and not per call.** A timeout parameter on every call would
 make the two clients' signatures differ in more than the future, and an absolute
