@@ -253,9 +253,11 @@ impl Loopback<FlatBuffers> {
     /// the loopback to read one. So the slot count is its only bound (note
     /// F-9 of the async face design).
     ///
-    /// The generated async client's future forgets its call
-    /// when it leaves the waiting phase: in the poll that takes the outcome,
-    /// at the call's deadline, and on drop while the call is still waiting.
+    /// The generated async client's future forgets its call when it leaves
+    /// the waiting phase: in the poll that takes the outcome, which is the
+    /// expired outcome when the port reports it, and on drop while the call is
+    /// still waiting. The future does not end a sent call at its deadline: it
+    /// hands the deadline to the port with `Caller::expire_at`.
     /// So a program that calls through the generated face holds one slot per
     /// call in flight. A program that sends through the `Caller` port
     /// directly must forget each correlation itself once it has read the
