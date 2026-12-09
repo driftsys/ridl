@@ -98,7 +98,8 @@
 //! waiting — so a program over the generated face holds one slot per call in
 //! flight and forgets nothing by hand. The future does not end a sent call at
 //! its deadline: it hands the deadline to the port with
-//! [`port::Caller::expire_at`], and the port decides when the call is lost. A program that sends through [`port::Caller`] directly must call
+//! [`port::Caller::expire_at`], and the port decides when the call is lost.
+//! A program that sends through [`port::Caller`] directly must call
 //! [`port::Caller::forget`] on a correlation once it has read the outcome;
 //! otherwise a runtime that bounds how many calls it holds at once refuses
 //! every call with [`port::SendError::Busy`] once that bound is reached.
