@@ -119,7 +119,8 @@ struct StreamState {
     /// `true` once the producer ended the stream.
     ended: bool,
     /// The outcome the stream stopped with and the side that stopped it: an
-    /// abort, a settlement with an error of the reply stream, or a forget.
+    /// abort, a settlement with an error of the reply stream, a forget, or
+    /// an expiry.
     stopped: Option<(CallError, Side)>,
     /// The provider's `Interest::ClaimStream` waker.
     claim_waker: Option<Waker>,
@@ -293,7 +294,7 @@ struct CallEntry {
     /// `ReadError::ShortClaim` or through `Ok(Some)`, and reused by every
     /// later presentation of the same call, so a provider that received
     /// `ShortClaim` reads or settles the call under the id it was given.
-    /// `None` until then.
+    /// `None` until then, and again once the call expires.
     claim: Option<u64>,
     /// The handler that settled the claim. A settled claim's streams go on
     /// until the call is forgotten — a command is settled at its
@@ -1095,9 +1096,14 @@ impl Store {
         if let Some(at) = self.pending.iter().position(|waiting| *waiting == c) {
             self.pending.remove(at);
         }
-        if let Settled::Recorded(waker) = self.table.settle(c, Err(error)) {
-            wake.extend(waker);
-            wake.extend(self.table.take_streams(slot));
+        match self.table.settle(c, Err(error)) {
+            Settled::Recorded(waker) => {
+                wake.extend(waker);
+                wake.extend(self.table.take_streams(slot));
+            }
+            Settled::Reclaimed | Settled::Unknown => {
+                unreachable!("an expired call is held by the caller and has no outcome")
+            }
         }
     }
 
@@ -1121,7 +1127,9 @@ impl Store {
     /// - **Waiting, claimed by no handler**: it is withdrawn. It leaves the
     ///   waiting calls, so no handler is ever presented it, and its slot is
     ///   reclaimed now. A call to a member no handler serves is never
-    ///   settled, so without this its slot would be lost for the life of the
+    ///   settled by a handler, and a read after the deadline it was given
+    ///   expires it, but a call given no deadline is never settled, so without
+    ///   this its slot would be lost for the life of the
     ///   runtime. This is this runtime's behaviour, not a port contract: a
     ///   transport that has already sent a request cannot recall it (decision
     ///   1 of the pass-1 dispositions on driftsys/ridl#553).
@@ -1134,7 +1142,8 @@ impl Store {
     ///
     /// `forget` and the handler side — `serve` and `next_claim` — run under
     /// the store's one lock, so a call is either claimed first, and held
-    /// until settled, or withdrawn first, and never presented. Either way
+    /// until settled, or withdrawn first, and never presented. A read after the call's
+    /// deadline also ends a claim, as [`Store::expire_if_due`] says. Either way
     /// the correlation answers `None` from `ack` and `reply` afterwards. A
     /// waiter on the outcome of a call still in flight is woken: no outcome
     /// will be readable for it, so it would otherwise never be. A withdrawal

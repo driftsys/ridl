@@ -4159,3 +4159,139 @@ fn expire_at_reaches_the_store_through_loopback() {
     assert_eq!(rt.ack(c), expired);
     assert_eq!(rt.ack(c), expired);
 }
+
+#[test]
+fn a_settled_query_reply_wins_over_a_passed_deadline() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    caller.expire_at(c, DEADLINE);
+    handler.settle(claim, Ok(&[5, 6])).expect("settle");
+    rt.advance(Duration(101));
+    assert_eq!(caller.reply(c, &mut buf), Ok(Some(Ok(2))));
+    assert_eq!(&buf[..2], &[5, 6]);
+}
+
+#[test]
+fn an_ended_reply_stream_wins_over_a_passed_deadline() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    caller.expire_at(c, DEADLINE);
+    handler.end_claim(claim, REPLY_STREAM).expect("end");
+    rt.advance(Duration(101));
+    assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::End));
+}
+
+#[test]
+fn a_settled_upload_command_keeps_its_parameter_stream_after_a_passed_deadline() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    let param = StreamNo(1);
+    caller.expire_at(c, DEADLINE);
+    assert_eq!(caller.push(c, param, &[7]), Ok(1));
+    handler.settle(claim, Ok(&[])).expect("settle");
+    rt.advance(Duration(101));
+    assert_eq!(caller.ack(c), Some(Ok(())));
+    assert_eq!(caller.push(c, param, &[8]), Ok(1));
+    assert_eq!(
+        handler.pull_claim(claim, param, &mut buf),
+        Ok(Pull::Chunk(1))
+    );
+    assert_eq!(buf[0], 7);
+    assert_eq!(
+        handler.pull_claim(claim, param, &mut buf),
+        Ok(Pull::Chunk(1))
+    );
+    assert_eq!(buf[0], 8);
+}
+
+#[test]
+fn an_expired_upload_call_stops_its_parameter_stream_and_wakes_the_handler() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    let param = StreamNo(1);
+    let (count, waker) = counting();
+    handler.wake_on(Interest::ClaimStream(claim, param), &waker);
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert!(matches!(caller.ack(c), Some(Err(_))));
+    assert_eq!(wakes(&count), 1);
+    assert_eq!(
+        caller.push(c, param, &[1]),
+        Err(PushError::Failed(CallError::Transport(
+            Transport::Interrupted
+        )))
+    );
+}
+
+#[test]
+fn a_reply_chunk_pushed_before_the_deadline_is_delivered_after_it() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    caller.expire_at(c, DEADLINE);
+    assert_eq!(handler.push_claim(claim, REPLY_STREAM, &[7]), Ok(1));
+    rt.advance(Duration(101));
+    assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::Chunk(1)));
+    assert_eq!(buf[0], 7);
+    assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::Pending));
+}
+
+#[test]
+fn an_expiry_wakes_the_claim_forget_registration_and_the_outcome_waiter() {
+    use ridl_rt::port::ClaimForget;
+    let mut rt = runtime();
+    let observer = rt.handler();
+    let mut caller = rt.caller();
+    let c = caller.command(IFACE, ORD, &[1], None).expect("send");
+    let claim = rt.next_claim(&mut [0; 8]).unwrap().unwrap().id;
+    let (forget, forget_waker) = counting();
+    let (outcome, outcome_waker) = counting();
+    observer.wake_on_claim_forget(claim, &forget_waker);
+    caller.wake_on(Interest::Outcome(c), &outcome_waker);
+    caller.expire_at(c, DEADLINE);
+    rt.advance(Duration(101));
+    assert_eq!(wakes(&forget), 0, "no read has found the deadline yet");
+    assert!(matches!(caller.ack(c), Some(Err(_))));
+    assert_eq!(wakes(&forget), 1);
+    assert_eq!(wakes(&outcome), 1);
+    assert_eq!(observer.claim_forget(claim), ClaimForget::Forgotten);
+}
