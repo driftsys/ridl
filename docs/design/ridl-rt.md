@@ -785,6 +785,7 @@ pub trait Caller: Attached {
     fn ack(&mut self, c: Correlation) -> Option<Result<(), CallError>>;
     fn reply(&mut self, c: Correlation, out: &mut [u8]) -> Result<Option<Result<usize, CallError>>, ReadError>;
     fn forget(&mut self, c: Correlation);
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {}  // provided: ignores it
 }
 pub struct Correlation(pub u64);
 
@@ -880,8 +881,11 @@ caller's `forget` stops with it every stream of the call that its producer has
 not ended, and keeps every stream that was ended. The errors have two layers, as
 `Caller::reply`'s do: `ReadError`, and `PushError::Contract` and
 `PushError::Detached`, are the port call itself; `Pull::Failed` and
-`PushError::Failed` are the other side's verdict on the stream. Both traits are
-implemented for `&mut P`, and `ridl-loopback` implements both.
+`PushError::Failed` are the other side's verdict on the stream. Before the first
+chunk of the reply stream, a call that expired answers
+`Pull::Failed(CallError::Transport(Transport::Timeout))`; after the first chunk
+the deadline has no effect on the stream. Both traits are implemented for
+`&mut P`, and `ridl-loopback` implements both.
 
 **A provider can observe a caller's forget without moving a stream.**
 `StreamHandler::claim_forget` consumes no chunk and delivers nothing to the
@@ -1039,25 +1043,49 @@ Semantics each implementation presents:
   read the command's argument bytes,
   `Err(CallError::Transport(Transport::Busy))` when the providing runtime
   refused the command at admission, and
-  `Err(CallError::Transport(Transport::Undelivered))` no acknowledgment within
-  the bound. It returns `None` for a query's correlation; a query's outcome
+  `Err(CallError::Transport(Transport::Undelivered))` when the port decided that
+  the call is lost, which is never before the deadline given through
+  `expire_at`. It returns `None` for a query's correlation; a query's outcome
   comes from `reply`.
 - **`Caller::reply`**'s outer `ReadError` reports the port call itself (`Short`,
   `Detached`, never `Contract`); the inner `CallError` is the outcome from the
-  peer or the transport.
+  peer or the transport, and it is `Transport::Timeout` when the port decided
+  that the call is lost, which is never before the deadline given through
+  `expire_at`.
+- **`Caller::expire_at`** tells the port the instant, on the port's clock
+  (`Clock::now`), after which the outcome of a sent call is the expired one if
+  no other outcome is known: `Transport::Undelivered` for a command and
+  `Transport::Timeout` for a query. The call is expired when the clock reads
+  more than `deadline`, so a call at exactly its deadline is not expired. **The
+  port owns the expired outcome.** Once a call is sent, the generated call
+  future resolves only to what `ack` or `reply` returns, and the port reports
+  the expired outcome when it decides that the call is lost: never before the
+  deadline, and possibly later, as a port over a real transport does because an
+  outcome that the provider produced inside the bound still needs time to reach
+  the caller. A second call for the same correlation replaces the deadline; a
+  call for a correlation that is unknown, forgotten or settled does nothing. The
+  method has a body that ignores the deadline, so a port that measures its own
+  bound, and every `impl Caller` written before the method existed, still
+  compiles; the forwarding impl for `&mut P` forwards it, and a wrapper that
+  forwards `Caller` has to as well. A port that neither implements it nor
+  settles an expired call by itself reports no expired outcome, and a sent call
+  over it ends only with the outcome of its provider, with `forget`, or with a
+  timeout that the caller applies. The generated futures call it once for a
+  member that declares a `max`
+  ([the interaction-face record](interaction-face.md#the-consumer-face)).
 - **`Handler`** presents each delivered call once through `next_claim`: a
   retransmission of an already-presented call is not presented again and
   receives the cached acknowledgment, and two callers are never merged even
   under the same `seq`. Two calls are presented again: a claim a dropped handler
   held and did not settle, which the runtime returns to the waiting calls so
-  that another handler serving the member can take it, the call's deadline still
-  bounding the caller's wait (ADR-0021 decision 5, amended 2026-09-26); and a
-  claim offered through `ReadError::ShortClaim`, which stays the next call under
-  the same id until it is read or settled (decision 5, amended 2026-09-28).
-  Every claim is settled by the handler holding it, or returned by that
-  handler's drop — a command settles `Ok(&[])` after its arguments and `require`
-  pass and before application code runs; a query settles with the reply bytes or
-  the `CallError` outcome. A provider settles
+  that another handler serving the member can take it, the deadline that the
+  caller gave the port still expiring the call (ADR-0021 decision 5, amended
+  2026-09-26); and a claim offered through `ReadError::ShortClaim`, which stays
+  the next call under the same id until it is read or settled (decision 5,
+  amended 2026-09-28). Every claim is settled by the handler holding it, or
+  returned by that handler's drop — a command settles `Ok(&[])` after its
+  arguments and `require` pass and before application code runs; a query settles
+  with the reply bytes or the `CallError` outcome. A provider settles
   `CallError::Transport(Transport::Corrupt)` when the argument bytes fail the
   structure check. A claim whose argument bytes do not fit the buffer passed to
   `next_claim` is reported as `ReadError::ShortClaim { claim, needed, trace }`

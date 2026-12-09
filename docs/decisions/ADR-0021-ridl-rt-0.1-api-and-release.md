@@ -260,6 +260,22 @@ than the runtime's clock or earlier than the previous stamp of the same event.
 time (driftsys/ridl#1500). The design record is
 [the `ridl-rt` design record](../design/ridl-rt.md).
 
+**Amendment (2026-12-09) — decision 11** adds the provided method
+`Caller::expire_at(c, deadline)`, with a body that does nothing. It gives the
+port the instant, on the port's clock, after which the outcome of a sent call is
+the expired one. The port owns that outcome: a call whose outcome the port
+returns is never replaced by an expired one that the caller computed. It is an
+addition, so an existing `impl Caller` compiles, and the forwarding impl for
+`&mut P` forwards it. A type that forwards `Caller` and does not forward the
+method drops the deadline, and over a port that depends on the deadline the call
+then has no expired outcome. `Factory::expiry_allowance` of
+`ridl-rt-conformance` is an item with a default. The generated call futures that
+use the method are in decision 6 of
+[ADR-0023](ADR-0023-interaction-face-generation.md), and the contract is in
+[the `ridl-rt` design record](../design/ridl-rt.md). The one behaviour change
+for a runtime outside this repository is stated there. Tracked as
+driftsys/ridl#1514.
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -857,6 +873,11 @@ with no `unsafe` and no second verification pass.
     lint for an added blanket impl and reported no change for this impl. The
     change is made before 0.10.0 freezes the runtime crates, and no crate in
     this workspace implements `Encoded` for a reference.
+
+    **Amendment (2026-12-09, driftsys/ridl#1514) — `Caller::expire_at`.** The
+    forwarding impl for `&mut P` forwards `expire_at`, the provided method that
+    hands a sent call's deadline to the port. A wrapper that forwards `Caller`
+    by hand has to do the same; the default body ignores the deadline.
 
 12. **Amendment (2026-09-20) — a runtime presents one handle per port role, it
     may also offer an aggregate handle per face, and `ridl-rt` adds no `Send` or

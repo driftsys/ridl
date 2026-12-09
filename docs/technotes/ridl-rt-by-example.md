@@ -548,11 +548,14 @@ match Pin::new(&mut call).poll(cx) {
 ```
 
 The future resolves in one of three ways. It resolves on the outcome the
-provider settled. It resolves at the member's `max`, measured on the port's
-clock from the moment the method ran, to
+provider settled. It resolves to the expired outcome that the port reports for a
+call it decided is lost,
 `ClientError::Call(CallError::Transport(Transport::Undelivered))` for a command
-or `..Transport::Timeout` for a query — the port's own expired outcome. Or, if
-no slot was free to send the call within that same bound, it resolves to
+or `..Transport::Timeout` for a query. The future hands the port the call's
+deadline, the member's `max` measured on the port's clock from the moment the
+method ran, and the port decides when the call is lost: a call whose outcome the
+port delivers is not replaced by the expired one. Or, if no slot was free to
+send the call within that same bound, it resolves to
 `ClientError::Send(SendError::Busy)`, and nothing was sent. A `require` clause
 that fails is evaluated before sending and is
 `ClientError::Send(SendError::Contract(Contract::PreconditionFailed))`; nothing
@@ -635,14 +638,16 @@ is per client, `None` by default; `with_timeout` sets it when constructing the
 client, and `set_timeout` changes it afterward — both are
 `ridl_rt::face::Timeout`'s, which the prelude re-exports under the crate's `std`
 feature. At the timeout, a call that was never sent because no slot was free is
-`ClientError::Send(SendError::Busy)`, and a call that was sent answers as the
-future would at its own deadline: `Transport::Undelivered` for a command,
-`Transport::Timeout` for a query. A timeout shorter than a member's `max` is
-accepted and ends the call first. A longer one, or none, leaves `max` to the
-future, which reads the port's clock only when the port wakes it: a runtime that
-measures the bound and wakes the call when it passes ends the call at `max`, and
-`ridl-loopback`, which measures no bound, does not — over it an unserved call
-returns only at the client's timeout.
+`ClientError::Send(SendError::Busy)`, and a call that was sent answers
+`Transport::Undelivered` for a command and `Transport::Timeout` for a query: the
+client chose that limit and measures it, so the client, and not the port,
+reports the expired variant. A timeout shorter than a member's `max` is accepted
+and ends the call first. A longer one, or none, leaves `max` to the port, which
+decides when a sent call is lost and whose wake brings the next poll: a runtime
+that expires the call and wakes it when the deadline passes ends the call at
+`max`, and `ridl-loopback`, which expires a call only when a read finds it past
+its deadline and wakes nobody when its clock advances, does not — over it an
+unserved call returns only at the client's timeout.
 
 ## Step 6 — the provider side, and `serve`
 
@@ -843,14 +848,16 @@ its `Attached` supertrait constructs it. `Horn` generates no `Provider` and no
 
 `Cabin` declares an event, a command and a query, and each of those now returns
 a future, which is why its `Client` carries two bounds `Horn`'s does not.
-`Clock` is there because a command's or a query's future computes its own
-deadline — the member's `max`, measured from the port's `Clock::now()` at the
-moment the method runs — rather than the port timing out on its own. `Wakeable`
-is there because a future that is `Pending` must be able to register interest
-and be woken later; it is required whenever an interface declares an event, a
-command or a query, and `Horn`'s signal-only `Client` needs neither. A
-signal-only interface also generates no `blocking` module, because a signal read
-never waits and there is nothing for `block_on` to wrap.
+`Clock` is there because a command's or a query's future computes the deadline
+of its call — the member's `max`, measured from the port's `Clock::now()` at the
+moment the method runs — to bound the wait for a free slot and to hand to the
+port with `Caller::expire_at`; the port, not the future, reports the expired
+outcome of a sent call. `Wakeable` is there because a future that is `Pending`
+must be able to register interest and be woken later; it is required whenever an
+interface declares an event, a command or a query, and `Horn`'s signal-only
+`Client` needs neither. A signal-only interface also generates no `blocking`
+module, because a signal read never waits and there is nothing for `block_on` to
+wrap.
 
 This is why the face is generic over a port rather than taking a single runtime
 type: an application links exactly the port capabilities its interfaces use, and
@@ -874,7 +881,8 @@ before the next step.
 Three of `port.rs`'s traits have had no step of their own, which is itself
 informative. A fourth, `Clock`, appeared only where step 5 and step 7 needed it:
 `fn now(&self) -> Timestamp`, called by a command's or a query's future to
-compute its own deadline, and by nothing else in the generated face.
+compute the deadline of its call and to check the wait for a free slot against
+it, and by nothing else in the generated face.
 
 **`FixedReader`** — the consumer side of `fixed`, the provisioned constants of
 ridl §8. The emitter writes a `fixed` member's descriptor but no method for it,

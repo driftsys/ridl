@@ -420,37 +420,57 @@ answer:
 **A handler dropped while it holds an unsettled claim returns the claim to the
 waiting calls**, in its place by send order, so another handler that serves the
 member can take it, and every handler that serves the member is woken. The
-loopback enforces no deadline on the returned call: what bounds the caller's
-wait is the deadline the generated async client's future measures (ADR-0023
-decision 6). This and the offered claim ("An offered claim", below) are the two
-ways a call is presented again, and a call is presented once more for each
-holder dropped. A returned claim keeps the id it was first presented under,
-because the id lives on the call's entry (driftsys/ridl#569). A dropped
-handler's offered claim is not returned, because it never left the waiting
-calls, and no handler is woken for it. A claim whose call the caller forgot is
-not returned: it is withdrawn, its slot is reclaimed, and no handler is woken
-for it (see "`Caller::forget` releases the caller's interest" below). A taken
-claim on which the handler already moved a stream — it pulled a chunk, an end or
-a failure, or pushed, ended or aborted a stream — is not returned either,
-because another handler would read partial streams; a pull that answered
-`Pending` and a registration move nothing. Every unfinished stream of the call
-stops with `Transport::Interrupted`, and the call settles `Err` with the same
-error, which wakes its `Outcome` and `Stream` waiters
+returned call keeps the deadline its caller gave the port, so a read after that
+deadline expires it ("A call expires when it is read after its deadline",
+below). This and the offered claim ("An offered claim", below) are the two ways
+a call is presented again, and a call is presented once more for each holder
+dropped. A returned claim keeps the id it was first presented under, because the
+id lives on the call's entry (driftsys/ridl#569). A dropped handler's offered
+claim is not returned, because it never left the waiting calls, and no handler
+is woken for it. A claim whose call the caller forgot is not returned: it is
+withdrawn, its slot is reclaimed, and no handler is woken for it (see
+"`Caller::forget` releases the caller's interest" below). A taken claim on which
+the handler already moved a stream — it pulled a chunk, an end or a failure, or
+pushed, ended or aborted a stream — is not returned either, because another
+handler would read partial streams; a pull that answered `Pending` and a
+registration move nothing. Every unfinished stream of the call stops with
+`Transport::Interrupted`, and the call settles `Err` with the same error, which
+wakes its `Outcome` and `Stream` waiters
 (`a_dropped_handler_interrupts_a_taken_call_whose_streams_moved`). The same
 `Drop` removes the handler's state from the store, its stored `Claim` waker with
 it, so no later send reaches a waker of a handler that is gone.
 
-**The limit, stated.** This runtime measures no bound: with the manual clock,
-its clock moves only under `Loopback::advance`, and nothing here settles a call
-as `Undelivered` or `Timeout` when its `max` passes, so nothing wakes a task
-when a call's deadline passes. A call over this runtime is polled again when a
-key wakes it — its settlement, its `forget`, or a reclaimed slot while it waits
-for one — or when the executor polls it for its own reasons: a blocking client's
-park timeout, or a frame loop's cadence. Under a general executor with no
-timeout, a call whose provider never settles it waits for as long as that is
-true. That is this runtime's limit, not a defect of the face, whose future has
-no timer of its own (ADR-0023 decision 6, "The bound"); whether this runtime
-ever measures a bound is not decided.
+**A call expires when it is read after its deadline.** `Caller::expire_at`
+stores the deadline of a call that the caller holds and that has no outcome; it
+replaces an earlier deadline and does nothing for a correlation that is unknown,
+forgotten or settled. `ack` and `reply`, and `pull` on the reply stream while no
+chunk is queued and the caller has taken no chunk, end or failure of that
+stream, check the deadline when they find no outcome. When the runtime's clock
+reads more than the deadline, they settle the call with its expired outcome,
+`Transport::Undelivered` for a command and `Transport::Timeout` for a query, and
+return it; a read at exactly the deadline expires nothing. The settlement goes
+through the table as a provider's settlement does, so a later read returns the
+same outcome, and a settled call is never replaced: a read that finds an outcome
+returns it whatever the clock says. The claim of an expired call is withdrawn as
+the claim of a forgotten call is, except that the call stays readable until its
+caller forgets it, so a handler that held the claim answers
+`SettleError::UnknownClaim` to a late `settle`, a call that still waited is not
+presented to a handler, and the slot is reclaimed by the caller's `forget`. Once
+a chunk of the reply stream is queued or taken, the deadline has no effect on
+the stream. `Loopback`, `CallerHandle` and `node::Attachment` all take the
+method, and the first and the third forward it.
+
+**The limit, stated.** This runtime has no timer. With the manual clock, its
+clock moves only under `Loopback::advance`, and the expiry above happens only
+inside a read, so nothing wakes a task when a call's deadline passes. A call
+over this runtime is polled again when a key wakes it — its settlement, its
+`forget`, or a reclaimed slot while it waits for one — or when the executor
+polls it for its own reasons: a blocking client's park timeout, or a frame
+loop's cadence. Under a general executor with no timeout, a call whose provider
+never settles it waits for as long as that is true. That is this runtime's
+limit, not a defect of the face, whose future has no timer either (ADR-0023
+decision 6, "The bound"); whether this runtime ever wakes a call at its deadline
+is not decided.
 
 The contract cases are in the `ridl-rt-conformance` suite this runtime runs, in
 its `wakeable` module and in the two slot cases of its `calls` module;
@@ -943,14 +963,15 @@ Three more that are the runtime's own shape rather than the descriptor's:
 - **A settled outcome is kept until the caller releases it.** A call holds its
   slot of the call table until it is forgotten or its caller handle is dropped.
   The generated async client's future forgets its call when it leaves the
-  waiting phase: in the poll that takes the outcome, at the call's deadline, and
-  on drop while the call is still waiting. So a program that calls through the
-  generated face holds one slot per call in flight, and a call future that is
-  neither polled to its outcome nor dropped is the one way such a program keeps
-  a slot. Before the async client nothing the Rust backend emitted called
-  `Caller::forget`, and a program over one `Loopback` found every send
-  `SendError::Busy` from its seventeenth call on. This runtime holds the outcome
-  because nothing else can know the caller has read it.
+  waiting phase: in the poll that takes the outcome, which is the expired
+  outcome when the port reports it, and on drop while the call is still waiting.
+  So a program that calls through the generated face holds one slot per call in
+  flight, and a call future that is neither polled to its outcome nor dropped is
+  the one way such a program keeps a slot. Before the async client nothing the
+  Rust backend emitted called `Caller::forget`, and a program over one
+  `Loopback` found every send `SendError::Busy` from its seventeenth call on.
+  This runtime holds the outcome because nothing else can know the caller has
+  read it.
 
   A program that sends through the raw `Caller` port, as some tests do, is the
   one caller that must forget a correlation itself once it has read the outcome,

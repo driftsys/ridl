@@ -163,6 +163,17 @@ encoding. `ridl-loopback` is the port side of it:
 `Loopback<E: Encoding = FlatBuffers>` and all six role handles implement
 `Encoded`. Decisions 6 and 7 carry the amendment in place; driftsys/ridl#801.
 
+**Amendment (2026-12-09), from driftsys/ridl#1514 — decision 6: the port owns
+the outcome of a sent call.** A call future keeps the deadline of the unsent
+phase, which ends in `SendError::Busy`. The deadline of a sent call goes to the
+port through `Caller::expire_at`
+([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) decision 11), and the
+future resolves a sent call only to the outcome the port returns, the expired
+outcome included. This is a breaking change in behaviour with no change in any
+signature: a port that neither settles an expired call nor implements
+`expire_at` no longer ends a sent call at its bound. The as-built record is
+[the interaction-face design record](../design/interaction-face.md).
+
 **Amendment (2026-10-13), from driftsys/ridl#713 — decisions 2 and 6: the
 request of a call is always a named type.** The face's request is the single
 declared named parameter, or the induced argument struct for every other
@@ -458,16 +469,23 @@ argument for it in the command case.
      the borrow; a second concurrent call is a second `Client` over a second
      caller handle. Notes F-4 and F-10.
    - **The bound.** With `Member::call_deadline()` `Some(max)`, the deadline is
-     `now + max` read from the port's `Clock` when the method is called, and the
-     future checks it on every poll; with `None` the future waits without a
-     bound. A send answered `SendError::Busy` waits under `Interest::Slot` and
-     retries on every poll; when the deadline passes unsent, the future resolves
-     to `ClientError::Send(SendError::Busy)`; when it passes after the send, the
-     future forgets the call and resolves to `Transport::Undelivered` for a
-     command and `Transport::Timeout` for a query, the variants the port itself
-     uses for a bound it measured. The future has no timer, so a wake at the
-     deadline comes from the blocking client's `block_on`, a frame loop's own
-     cadence, or a runtime that measures bounds. Notes F-2 and F-3.
+     `now + max` read from the port's `Clock` when the method is called; with
+     `None` the future waits without a bound. A send answered `SendError::Busy`
+     waits under `Interest::Slot` and retries on every poll, and the future
+     checks the deadline on those polls only: when it passes unsent, the future
+     resolves to `ClientError::Send(SendError::Busy)`. Once the call is sent,
+     the future hands the deadline to the port with `Caller::expire_at` and
+     resolves only to what the port returns; the port owns the expired outcome,
+     `Transport::Undelivered` for a command and `Transport::Timeout` for a
+     query, and reports it when it decides that the call is lost. The future
+     neither reads the clock nor produces either variant for a sent call. The
+     future has no timer, so a wake at the deadline comes from the blocking
+     client's `block_on`, a frame loop's own cadence, or a runtime that expires
+     the call and wakes its waiter. Notes F-2 and F-3. _Amended on 2026-12-09,
+     driftsys/ridl#1514: before this amendment the future checked the deadline
+     of a sent call itself, forgot the call and resolved to the expired variant,
+     so a poll after the bound and before the port's outcome arrived ended a
+     call whose outcome the provider had produced in time._
    - **`<iface>::blocking::Client<P>`**, under the emitted crate's `std` cargo
      feature, which enables `ridl-rt/std`: the same methods returning
      `Result<T, ClientError>`, each `ridl_rt::task::block_on` over the async
