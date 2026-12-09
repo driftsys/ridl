@@ -759,3 +759,30 @@ fn a_node_with_a_clock_source_gives_each_store_one() {
     let attachment = manual.attach(id(1), &catalog(&manual, "alpha")).unwrap();
     assert_eq!(attachment.now(), ridl_rt::sample::Timestamp(0));
 }
+
+#[test]
+fn expire_at_reaches_the_store_through_an_attachment() {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::Arc;
+    struct Moving(Arc<AtomicI64>);
+    impl ridl_rt::port::Clock for Moving {
+        fn now(&self) -> ridl_rt::sample::Timestamp {
+            ridl_rt::sample::Timestamp(self.0.load(Ordering::SeqCst))
+        }
+    }
+    let time = Arc::new(AtomicI64::new(0));
+    let shared = Arc::clone(&time);
+    let n = Node::from_descriptor_with_clock(BYTES, "Local", move || {
+        ClockSource::Supplied(Box::new(Moving(Arc::clone(&shared))))
+    })
+    .unwrap();
+    let mut a = n.attach(id(1), &catalog(&n, "alpha")).unwrap();
+    let c = a.command(IFACE, ORD, &[1], None).unwrap();
+    a.expire_at(c, ridl_rt::sample::Timestamp(100));
+    time.store(101, Ordering::SeqCst);
+    let expired = Some(Err(ridl_rt::error::CallError::Transport(
+        ridl_rt::error::Transport::Undelivered,
+    )));
+    assert_eq!(a.ack(c), expired);
+    assert_eq!(a.ack(c), expired);
+}

@@ -534,6 +534,68 @@ fn empty_byte_and_text_writes_make_no_port_call() {
 
 const CATALOG: ridl_rt::contract::CatalogRef = *<generated::Log as Interface>::CATALOG;
 
+/// driftsys/ridl#1514: a sent upload command polled after its bound keeps
+/// waiting for the port's outcome, and resolves to the acknowledgment when the
+/// port has one.
+#[test]
+fn a_sent_upload_command_polled_after_its_bound_waits_for_the_ports_outcome() {
+    let mut rt = docs();
+    let (_s, mut p) = state();
+    let mut serve = generated::docs::serve(rt.handler(), &mut p);
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let expirations = ports.expirations();
+    ports.hold_expiry().set(true);
+    let mut client = generated::docs::Client::new(ports);
+    let (mut call, _sink) = client.put(info());
+    pending(&mut call);
+    let c = correlation(&ops);
+    assert_eq!(expirations.borrow().len(), 1);
+    assert_eq!(expirations.borrow()[0].0, c);
+    rt.advance(ridl_rt::sample::Duration(1_000_001));
+    pending(&mut call);
+    assert!(
+        !ops.borrow().iter().any(|op| matches!(op, Op::Forget(_))),
+        "the call is not forgotten"
+    );
+    pending(&mut serve);
+    assert_eq!(poll(&mut call), Poll::Ready(Ok(())));
+}
+/// driftsys/ridl#1514: an upload command that waited for a slot hands over the
+/// deadline measured from the instant its method ran, not from the retried
+/// send.
+#[test]
+fn an_upload_command_sent_after_busy_hands_over_the_deadline_of_the_method_call() {
+    let mut rt = docs();
+    rt.advance(ridl_rt::sample::Duration(1_000));
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let expirations = ports.expirations();
+    let faults = ports.faults();
+    faults.send.set(Some(ridl_rt::port::SendError::Busy));
+    let mut client = generated::docs::Client::new(ports);
+    let start = ridl_rt::port::Clock::now(&rt.caller()).0;
+    let (mut call, _sink) = client.put(info());
+    assert!(expirations.borrow().is_empty(), "nothing is sent yet");
+    rt.advance(ridl_rt::sample::Duration(500));
+    pending(&mut call);
+    let c = ops
+        .borrow()
+        .iter()
+        .filter_map(|op| {
+            if let Op::Command(Ok(c)) = op {
+                Some(*c)
+            } else {
+                None
+            }
+        })
+        .next()
+        .expect("the retried send");
+    assert_eq!(
+        *expirations.borrow(),
+        vec![(c, ridl_rt::sample::Timestamp(start + 1_000_000))]
+    );
+}
 #[test]
 fn an_unsent_upload_does_not_retry_after_its_bound() {
     let mut rt = docs();

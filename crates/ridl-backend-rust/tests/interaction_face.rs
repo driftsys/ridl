@@ -52,7 +52,7 @@ use ridl_loopback::Loopback;
 use ridl_rt::contract::{CatalogHash, CatalogRef, InterfaceNo, Ordinal};
 use ridl_rt::error::{CallError, ClientError, Contract, ProviderError, Transport};
 use ridl_rt::port::{Caller, Correlation, Interest, ReadError, SendError, ServeError, SettleError};
-use ridl_rt::sample::{Duration, Provenance};
+use ridl_rt::sample::{Duration, Provenance, Timestamp};
 
 use support::doubles::{self, FailingHandler, Op, QueuedClaims, RecordingPorts};
 
@@ -1572,8 +1572,9 @@ fn a_call_still_unsent_at_its_deadline_is_not_sent_when_a_slot_frees_later() {
     );
 }
 
-/// Note F-3: a sent command whose clock passes `max` resolves to
-/// `Undelivered` and forgets, once.
+/// A sent command whose clock passes `max` resolves to `Undelivered` and
+/// forgets, once. The loopback answers the outcome, from the deadline the
+/// future handed it with `expire_at`.
 #[test]
 fn a_sent_command_resolves_to_undelivered_at_its_deadline_and_forgets() {
     let mut rt = loopback();
@@ -1598,8 +1599,127 @@ fn a_sent_command_resolves_to_undelivered_at_its_deadline_and_forgets() {
     assert_eq!(doubles::forgets(&log), vec![c], "and not again on drop");
 }
 
-/// Note F-3: a sent query whose clock passes `max` resolves to `Timeout` and
-/// forgets, once.
+/// driftsys/ridl#1514: a sent command polled after its bound, before the port
+/// has an outcome, keeps waiting, and resolves to the outcome the port
+/// delivers afterwards.
+#[test]
+fn a_sent_command_polled_after_its_bound_waits_for_the_ports_outcome() {
+    let mut rt = loopback();
+    let mut provider = TestProvider::new(0);
+    let mut serve = generated::cabin::serve(rt.handler(), &mut provider);
+    let ports = RecordingPorts::new(&rt);
+    let log = ports.log();
+    ports.hold_expiry().set(true);
+    let mut client = generated::cabin::Client::new(ports);
+
+    let mut call = client.set_level(generated::Level::new_unchecked(42));
+    let c = the_one_send(&log);
+    rt.advance(SET_LEVEL_MAX);
+    rt.advance(Duration(1));
+    assert!(
+        poll_once(&mut call).is_pending(),
+        "the port has no outcome yet, so the call still waits"
+    );
+    assert!(doubles::forgets(&log).is_empty(), "and is not forgotten");
+
+    assert!(
+        poll_once(&mut serve).is_pending(),
+        "serve settles the claim"
+    );
+    assert_eq!(poll_once(&mut call), Poll::Ready(Ok(())));
+    assert_eq!(doubles::forgets(&log), vec![c]);
+}
+
+/// driftsys/ridl#1514: the same for a query, which resolves to the reply the
+/// port delivers after the bound.
+#[test]
+fn a_sent_query_polled_after_its_bound_waits_for_the_ports_outcome() {
+    let mut rt = loopback();
+    let mut provider = TestProvider::new(7);
+    let mut serve = generated::cabin::serve(rt.handler(), &mut provider);
+    let ports = RecordingPorts::new(&rt);
+    let log = ports.log();
+    ports.hold_expiry().set(true);
+    let mut client = generated::cabin::Client::new(ports);
+
+    let mut call = client.average(generated::Window::new_unchecked(10));
+    let c = the_one_send(&log);
+    rt.advance(AVERAGE_MAX);
+    rt.advance(Duration(1));
+    assert!(
+        poll_once(&mut call).is_pending(),
+        "the port has no outcome yet, so the call still waits"
+    );
+    assert!(doubles::forgets(&log).is_empty(), "and is not forgotten");
+
+    assert!(
+        poll_once(&mut serve).is_pending(),
+        "serve settles the claim"
+    );
+    assert_eq!(
+        poll_once(&mut call),
+        Poll::Ready(Ok(generated::Average::new_unchecked(7)))
+    );
+    assert_eq!(doubles::forgets(&log), vec![c]);
+}
+
+/// driftsys/ridl#1514: a sent call hands the port the deadline that its method
+/// call computed, once, after the send.
+#[test]
+fn a_sent_call_hands_its_deadline_to_the_port() {
+    let mut rt = loopback();
+    rt.advance(Duration(1_000));
+    let ports = RecordingPorts::new(&rt);
+    let log = ports.log();
+    let expirations = ports.expirations();
+    let mut client = generated::cabin::Client::new(ports);
+
+    let mut call = client.set_level(generated::Level::new_unchecked(42));
+    let c = the_one_send(&log);
+    assert_eq!(
+        *expirations.borrow(),
+        vec![(c, Timestamp(1_000 + SET_LEVEL_MAX.0))]
+    );
+    assert!(poll_once(&mut call).is_pending());
+    assert_eq!(
+        expirations.borrow().len(),
+        1,
+        "and polling does not repeat it"
+    );
+}
+
+/// driftsys/ridl#1514: a call that waited for a slot hands over the deadline
+/// measured from the instant its method ran, not from the retried send.
+#[test]
+fn a_call_sent_after_busy_hands_over_the_deadline_of_the_method_call() {
+    let mut rt = loopback();
+    rt.advance(Duration(1_000));
+    let mut filler = rt.caller();
+    let held = fill_the_call_table(&mut filler);
+    let ports = RecordingPorts::new(&rt);
+    let expirations = ports.expirations();
+    let mut client = generated::cabin::Client::new(ports);
+
+    let mut call = client.set_level(generated::Level::new_unchecked(42));
+    assert!(poll_once(&mut call).is_pending());
+    assert!(
+        expirations.borrow().is_empty(),
+        "nothing was sent, so nothing expires"
+    );
+    rt.advance(Duration(10));
+    filler.forget(held[0]);
+    assert!(poll_once(&mut call).is_pending());
+    assert_eq!(expirations.borrow().len(), 1);
+    assert_eq!(
+        expirations.borrow()[0].1,
+        Timestamp(1_000 + SET_LEVEL_MAX.0),
+        "the deadline counts from the method call"
+    );
+}
+
+/// A sent query whose clock passes `max` resolves to `Timeout` and forgets,
+/// once. The loopback answers the outcome, from the deadline the future
+/// handed it with `expire_at`.
 #[test]
 fn a_sent_query_resolves_to_timeout_at_its_deadline_and_forgets() {
     let mut rt = loopback();
@@ -2446,10 +2566,12 @@ fn blocking_round_trip_command_and_query_are_served_from_another_thread() {
 }
 
 /// Note F-11, the unsent phase: with every slot taken, the blocking call
-/// gives up at the client's timeout with `Send(Busy)`, the answer the future
-/// gives at its own deadline; nothing was sent, so nothing is forgotten. The
-/// member is `Valve::open`, whose default `max` of 1 s is longer than the
-/// client's timeout, so the client's timeout is the bound that is reached.
+/// gives up at the client's timeout with `Send(Busy)`. That is the answer the
+/// future gives when its own deadline passes while the call is still unsent,
+/// the one phase in which the future checks a deadline; nothing was sent, so
+/// nothing is forgotten. The member is `Valve::open`, whose default `max` of
+/// 1 s is longer than the client's timeout, so the client's timeout is the
+/// bound that is reached.
 /// `set_timeout` is the setter here, `with_timeout` in the other tests.
 #[test]
 fn a_blocking_call_still_unsent_at_its_timeout_returns_send_busy() {
@@ -2499,11 +2621,13 @@ fn a_blocking_query_still_unsent_at_its_timeout_returns_send_busy() {
 
 /// Note F-11, the other direction: the member's `max` ends the call before
 /// the client's timeout, on a runtime that wakes the waiter when the bound
-/// passes. `ridl-loopback` measures no bound and `advance` wakes nobody, so
-/// this test does what such a runtime does, from another thread: it advances
-/// the clock past `setLevel`'s `max` and wakes the call's `Outcome` waiter.
-/// The woken poll finds the bound passed and resolves to `Undelivered`,
-/// well before the 10 s client timeout, and forgets the call once.
+/// passes. `ridl-loopback` expires a sent call only when it is read, and
+/// `advance` wakes nobody, so this test does what such a runtime does, from
+/// another thread: it advances the clock past `setLevel`'s `max` and wakes the
+/// call's `Outcome` waiter. The woken poll reads the call, the loopback
+/// expires it as `Undelivered` at the deadline the future handed over, and the
+/// future resolves to that outcome, well before the 10 s client timeout, and
+/// forgets the call once.
 #[test]
 fn the_members_max_ends_a_blocking_call_before_the_clients_timeout_when_the_runtime_wakes_it() {
     let mut rt = loopback();

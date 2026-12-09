@@ -1168,3 +1168,20 @@ provenance. Nothing here is normative — the current references live in
   §16.4 of
   [the ridl language reference](../specification/ridl-language-reference.md) and
   [the nested members chapter](../book/nested-members.md).
+- **2026-12-09-port-owns-sent-call-outcome-design.md** and
+  **2026-12-09-port-owns-sent-call-outcome-plan.md** — the design/plan pair for
+  the change that makes the port own the outcome of a sent call
+  (driftsys/ridl#1514): `Caller::expire_at`, the generated call futures that
+  keep a deadline only for the unsent phase, the loopback that expires a call
+  when it is read after its deadline, and the conformance test. Archived on
+  2026-12-09, after the implementation tests passed on the development branch.
+  This is not a merge or release claim. The pair is archived verbatim. The
+  plan's tasks and code listings are not a description of the as-built code. The
+  durable records are the 2026-12-09 amendments of
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) and
+  [ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) (the latter
+  holds the alternatives considered),
+  [the interaction face record](../design/interaction-face.md),
+  [the `ridl-rt` record](../design/ridl-rt.md),
+  [the `ridl-loopback` record](../design/ridl-loopback.md) and
+  [the writing a port chapter](../book/writing-a-port.md).

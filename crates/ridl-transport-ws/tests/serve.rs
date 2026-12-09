@@ -791,6 +791,9 @@ impl Caller for Watched {
         self.log.lock().unwrap().push("forget");
         self.inner.forget(c);
     }
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        self.inner.expire_at(c, deadline);
+    }
 }
 
 #[test]

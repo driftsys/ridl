@@ -163,6 +163,17 @@ encoding. `ridl-loopback` is the port side of it:
 `Loopback<E: Encoding = FlatBuffers>` and all six role handles implement
 `Encoded`. Decisions 6 and 7 carry the amendment in place; driftsys/ridl#801.
 
+**Amendment (2026-12-09), from driftsys/ridl#1514 — decision 6: the port owns
+the outcome of a sent call.** A call future keeps the deadline of the unsent
+phase, which ends in `SendError::Busy`. The deadline of a sent call goes to the
+port through `Caller::expire_at`
+([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) decision 11), and the
+future resolves a sent call only to the outcome the port returns, the expired
+outcome included. This is a breaking change in behaviour with no change in any
+signature: a port that neither settles an expired call nor implements
+`expire_at` no longer ends a sent call at its bound. The as-built record is
+[the interaction-face design record](../design/interaction-face.md).
+
 **Amendment (2026-10-13), from driftsys/ridl#713 — decisions 2 and 6: the
 request of a call is always a named type.** The face's request is the single
 declared named parameter, or the induced argument struct for every other
@@ -458,16 +469,25 @@ argument for it in the command case.
      the borrow; a second concurrent call is a second `Client` over a second
      caller handle. Notes F-4 and F-10.
    - **The bound.** With `Member::call_deadline()` `Some(max)`, the deadline is
-     `now + max` read from the port's `Clock` when the method is called, and the
-     future checks it on every poll; with `None` the future waits without a
-     bound. A send answered `SendError::Busy` waits under `Interest::Slot` and
-     retries on every poll; when the deadline passes unsent, the future resolves
-     to `ClientError::Send(SendError::Busy)`; when it passes after the send, the
-     future forgets the call and resolves to `Transport::Undelivered` for a
-     command and `Transport::Timeout` for a query, the variants the port itself
-     uses for a bound it measured. The future has no timer, so a wake at the
-     deadline comes from the blocking client's `block_on`, a frame loop's own
-     cadence, or a runtime that measures bounds. Notes F-2 and F-3.
+     `now + max` read from the port's `Clock` when the method is called; with
+     `None` the future waits without a bound. A send answered `SendError::Busy`
+     waits under `Interest::Slot` and retries on every poll, and the future
+     checks the deadline on those polls only: when it passes unsent, the future
+     resolves to `ClientError::Send(SendError::Busy)`. Once the call is sent,
+     the future hands the deadline to the port with `Caller::expire_at` and
+     resolves only to what the port returns; the port owns the expired outcome,
+     `Transport::Undelivered` for a command and `Transport::Timeout` for a
+     query, and reports it when it decides that the call is lost. The future
+     neither reads the clock nor produces either variant for a sent call. The
+     future has no timer, so a wake at the deadline comes from the blocking
+     client's `block_on`, a frame loop's own cadence, or a runtime that expires
+     the call and wakes its waiter. Note F-2 for the computation of the
+     deadline. _Amended on 2026-12-09, driftsys/ridl#1514: this amendment
+     replaces what notes F-2 and F-3 said about a sent call. Before it, the
+     future checked the deadline of a sent call itself, forgot the call and
+     resolved to the expired variant, so a poll after the bound and before the
+     port's outcome arrived ended a call whose outcome the provider had produced
+     in time._
    - **`<iface>::blocking::Client<P>`**, under the emitted crate's `std` cargo
      feature, which enables `ridl-rt/std`: the same methods returning
      `Result<T, ClientError>`, each `ridl_rt::task::block_on` over the async
@@ -774,24 +794,27 @@ argument for it in the command case.
 
 ## Alternatives considered
 
-| Alternative                                                                             | Why not                                                                                                                                                                                                                                                                                                 |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Silently drop a clause the translator cannot express                                    | Generates a provider that accepts arguments its own contract forbids — a worse failure than refusing to generate. See decision 1.                                                                                                                                                                       |
-| Wait for E5.1's expression-tree translator before generating any clause body            | Blocks the whole MVP on an unscheduled story; the design's settlement rows for `PreconditionFailed`/`ContractBroken` would stay unreachable in the interim.                                                                                                                                             |
-| Fold the face's items into `generate` itself                                            | Breaks `corpus_entries_compile_to_reviewed_snapshots` (the translator refuses clauses the corpus already carries) and `veh_cluster_generated_rust_compiles_with_rustc` (which compiles `generate`'s output with no `--extern`). See decision 2.                                                         |
-| Take the `--extern ridl_rt` flag in the pipeline proof now, ahead of Epic 10 Task 3     | Pre-empts an in-flight lane's own task and removes the detector that task's proof exists to provide.                                                                                                                                                                                                    |
-| A `Provider` method takes its argument by value, as the M1 design's example showed      | Does not compile today, because `dispatch` reads the argument again after the provider returns and the generated payload types are neither `Copy` nor `Clone`; once the derive set lands it compiles only at the cost of a copy or a clone per query call. See decision 3 and its 2026-09-20 amendment. |
-| Map a client-side `require` failure into `CallError`, reusing the settlement vocabulary | Invents a conversion no port performs; `SendError` is what `Caller` itself already returns and already carries `Contract`. See decision 4.                                                                                                                                                              |
-| A stateless face, every generated method taking the port as an argument                 | Removes the borrow, but adds a parameter to every generated method and leaves nowhere for the once-at-construction catalog check of ADR-0021 decision 3. See decision 5.                                                                                                                                |
-| Keep `Client<'a, P>`, and ask every runtime to hand out short-lived ports               | Moves the cost into every runtime rather than removing it, and still admits no owned handle and no wrapper. See decision 5.                                                                                                                                                                             |
-| `Correlation<K>` in `ridl-rt`, typed by a marker `K`                                    | Types the port, which contradicts the rule that a port carries identity and bytes and never a payload type, and makes every runtime carry a type parameter it never reads. See decision 4's amendment.                                                                                                  |
-| Keep the poll face public beside the async client (2026-09-26)                          | Two public ways to make one call, and every application still able to write the wait loop the clients exist to remove. See decision 6.                                                                                                                                                                  |
-| `async fn` for a client call (2026-09-26)                                               | Sends on the first poll, not when called; is opaque, so a `no_std` frame loop cannot store it without allocation; and makes the future's size a compiler artifact. See decision 6 and note F-4.                                                                                                         |
-| `impl Future` in return position (2026-09-26)                                           | Cannot be named, so cannot be stored in a frame loop's state, and the blocking client cannot ask it whether the call was sent after `block_on` gives up. See decision 6 and note F-10.                                                                                                                  |
-| A `deadline` parameter on every blocking call (2026-09-26)                              | Makes the two clients' signatures differ in more than the future; an absolute instant is computed from a duration by every caller anyway. See decision 6 and note F-11.                                                                                                                                 |
-| `serve` resolving to `Ok(())` when the runtime detaches (2026-09-26)                    | Hides the failure `dispatch` already hid, which is driftsys/ridl#485 item 2. See decision 6 and note F-7.                                                                                                                                                                                               |
-| A fallible `Bind::new`, returning `Result<Self, CatalogMismatch>` (2026-10-04)          | A breaking `ridl-rt` change and a 0.x minor release, a change at every call site, and the end of `blocking::Client::new(port).with_timeout(t)` as one expression, for a defect the program fixes by regenerating, not by recovering at run time. See decision 8.                                        |
-| No check, or a `debug_assert!` only (2026-10-04)                                        | Leaves a release build reading and writing another interface's slots with no error, which is the defect ADR-0021 decision 3 exists to prevent. See decision 8.                                                                                                                                          |
+| Alternative                                                                                            | Why not                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Silently drop a clause the translator cannot express                                                   | Generates a provider that accepts arguments its own contract forbids — a worse failure than refusing to generate. See decision 1.                                                                                                                                                                       |
+| Wait for E5.1's expression-tree translator before generating any clause body                           | Blocks the whole MVP on an unscheduled story; the design's settlement rows for `PreconditionFailed`/`ContractBroken` would stay unreachable in the interim.                                                                                                                                             |
+| Fold the face's items into `generate` itself                                                           | Breaks `corpus_entries_compile_to_reviewed_snapshots` (the translator refuses clauses the corpus already carries) and `veh_cluster_generated_rust_compiles_with_rustc` (which compiles `generate`'s output with no `--extern`). See decision 2.                                                         |
+| Take the `--extern ridl_rt` flag in the pipeline proof now, ahead of Epic 10 Task 3                    | Pre-empts an in-flight lane's own task and removes the detector that task's proof exists to provide.                                                                                                                                                                                                    |
+| A `Provider` method takes its argument by value, as the M1 design's example showed                     | Does not compile today, because `dispatch` reads the argument again after the provider returns and the generated payload types are neither `Copy` nor `Clone`; once the derive set lands it compiles only at the cost of a copy or a clone per query call. See decision 3 and its 2026-09-20 amendment. |
+| Map a client-side `require` failure into `CallError`, reusing the settlement vocabulary                | Invents a conversion no port performs; `SendError` is what `Caller` itself already returns and already carries `Contract`. See decision 4.                                                                                                                                                              |
+| A stateless face, every generated method taking the port as an argument                                | Removes the borrow, but adds a parameter to every generated method and leaves nowhere for the once-at-construction catalog check of ADR-0021 decision 3. See decision 5.                                                                                                                                |
+| Keep `Client<'a, P>`, and ask every runtime to hand out short-lived ports                              | Moves the cost into every runtime rather than removing it, and still admits no owned handle and no wrapper. See decision 5.                                                                                                                                                                             |
+| `Correlation<K>` in `ridl-rt`, typed by a marker `K`                                                   | Types the port, which contradicts the rule that a port carries identity and bytes and never a payload type, and makes every runtime carry a type parameter it never reads. See decision 4's amendment.                                                                                                  |
+| Keep the poll face public beside the async client (2026-09-26)                                         | Two public ways to make one call, and every application still able to write the wait loop the clients exist to remove. See decision 6.                                                                                                                                                                  |
+| `async fn` for a client call (2026-09-26)                                                              | Sends on the first poll, not when called; is opaque, so a `no_std` frame loop cannot store it without allocation; and makes the future's size a compiler artifact. See decision 6 and note F-4.                                                                                                         |
+| `impl Future` in return position (2026-09-26)                                                          | Cannot be named, so cannot be stored in a frame loop's state, and the blocking client cannot ask it whether the call was sent after `block_on` gives up. See decision 6 and note F-10.                                                                                                                  |
+| A `deadline` parameter on every blocking call (2026-09-26)                                             | Makes the two clients' signatures differ in more than the future; an absolute instant is computed from a duration by every caller anyway. See decision 6 and note F-11.                                                                                                                                 |
+| `serve` resolving to `Ok(())` when the runtime detaches (2026-09-26)                                   | Hides the failure `dispatch` already hid, which is driftsys/ridl#485 item 2. See decision 6 and note F-7.                                                                                                                                                                                               |
+| A fallible `Bind::new`, returning `Result<Self, CatalogMismatch>` (2026-10-04)                         | A breaking `ridl-rt` change and a 0.x minor release, a change at every call site, and the end of `blocking::Client::new(port).with_timeout(t)` as one expression, for a defect the program fixes by regenerating, not by recovering at run time. See decision 8.                                        |
+| No check, or a `debug_assert!` only (2026-10-04)                                                       | Leaves a release build reading and writing another interface's slots with no error, which is the defect ADR-0021 decision 3 exists to prevent. See decision 8.                                                                                                                                          |
+| The loopback reads the bound of a sent call from a table of members, with no trait change (2026-12-09) | Every loopback test of the timeout path has to register its members first, and `Loopback` gets a second source of timing beside the descriptor of a `Node`.                                                                                                                                             |
+| A `Caller` method that tells the face whether the port settles expired calls (2026-12-09)              | The face keeps two modes, and the fault stays for every port that does not opt in.                                                                                                                                                                                                                      |
+| `Caller::expire_at` with no default body (2026-12-09)                                                  | `Caller` is in the frozen `runtime-crates` surface (ADR-0029), so a required method breaks every implementer. A provided method does not.                                                                                                                                                               |
 
 ## Consequences
 

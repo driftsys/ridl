@@ -393,7 +393,10 @@ other entry below is Accepted.
   amendment, on decision 11, adds the port trait `EventRaiseAt`, whose
   `raise_at` takes the raise time of an occurrence, and the variant
   `RaiseError::InvalidStamp` it returns for a stamp later than the runtime's
-  clock or earlier than the previous stamp of the same event.
+  clock or earlier than the previous stamp of the same event. Its 2026-12-09
+  amendment, on decision 11, adds the provided method `Caller::expire_at`, which
+  gives the port the deadline of a sent call; the port owns the expired outcome
+  (driftsys/ridl#1514).
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact
@@ -456,8 +459,11 @@ other entry below is Accepted.
   decisions 6 and 7, has the face read its encoding from its port: `Client<P>`,
   `blocking::Client<P>`, `Publisher<W>`, `serve` and `Serve` bound their port
   parameter on `port::Encoded`, every impl and function carries the generated
-  `where` clause over `P::Encoding`, and the face names no encoding. The
-  as-built face this record's decisions produced is
+  `where` clause over `P::Encoding`, and the face names no encoding. A
+  2026-12-09 amendment, on decision 6, has a sent call resolve only to the
+  outcome its port returns: the face keeps the deadline of the unsent phase and
+  hands the deadline of a sent call to the port with `Caller::expire_at`
+  (driftsys/ridl#1514). The as-built face this record's decisions produced is
   [the interaction-face design record](../design/interaction-face.md).
 
 - **ADR-0024 — The lint registry and levels.** Nineteen decisions: seven agreed

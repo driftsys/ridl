@@ -320,6 +320,16 @@ pub trait EventRaiseAt: EventSink {
 /// - A runtime or transport that does not carry the trace context delivers
 ///   `None`.
 /// - A sender's `None` is delivered as `None`.
+///
+/// # The outcome of a sent call
+///
+/// Once a call is sent, its outcome is what the port returns from
+/// [`ack`](Caller::ack) or [`reply`](Caller::reply). The port reports the
+/// expired outcome, [`Transport::Undelivered`](crate::error::Transport::Undelivered)
+/// for a command and [`Transport::Timeout`](crate::error::Transport::Timeout)
+/// for a query, when the port decides that the call is lost. It never does so
+/// before the deadline given through [`expire_at`](Caller::expire_at), and it
+/// may do so later than that deadline.
 pub trait Caller: Attached {
     /// Sends a command and returns the correlation of its outcome.
     fn command(
@@ -343,8 +353,9 @@ pub trait Caller: Attached {
     /// not read the command's argument bytes,
     /// `Err(CallError::Transport(Transport::Busy))` when the providing runtime
     /// refused the command at admission, and
-    /// `Err(CallError::Transport(Transport::Undelivered))` when no
-    /// acknowledgment came within the bound. `None` while unknown, and always
+    /// `Err(CallError::Transport(Transport::Undelivered))` when the port
+    /// decided that the call is lost, which is never before the deadline given
+    /// through [`expire_at`](Caller::expire_at). `None` while unknown, and always
     /// `None` for a query's correlation.
     ///
     /// `None` has two causes this method does not separate: the acknowledgment
@@ -364,7 +375,9 @@ pub trait Caller: Attached {
     /// `reply` never returns `ReadError::Contract`. The inner [`CallError`] is
     /// the outcome from the peer or the transport, such as a contract error
     /// the provider settled, or [`Transport::Down`](crate::error::Transport::Down) when the connection to the
-    /// peer is lost.
+    /// peer is lost, or [`Transport::Timeout`](crate::error::Transport::Timeout)
+    /// when the port decided that the call is lost, which is never before the
+    /// deadline given through [`expire_at`](Caller::expire_at).
     fn reply(
         &mut self,
         c: Correlation,
@@ -372,6 +385,24 @@ pub trait Caller: Attached {
     ) -> Result<Option<Result<usize, CallError>>, ReadError>;
     /// Releases a correlation whose outcome the caller no longer needs.
     fn forget(&mut self, c: Correlation);
+    /// Tells the port the instant after which the outcome of call `c` is the
+    /// expired one if no other outcome is known.
+    ///
+    /// `deadline` is an instant on this port's clock ([`Clock::now`]). The
+    /// call is expired when the port's clock reads more than `deadline`
+    /// (`now > deadline`), so a call at exactly its deadline is not expired.
+    /// The expired outcome is [`Transport::Undelivered`](crate::error::Transport::Undelivered)
+    /// for a command and [`Transport::Timeout`](crate::error::Transport::Timeout)
+    /// for a query.
+    ///
+    /// A second call for the same correlation replaces the first deadline. A
+    /// call for a correlation that is unknown, forgotten or settled does
+    /// nothing. A port that measures its own bound may ignore this method,
+    /// and the default body does so. A type that forwards `Caller` must
+    /// forward this method, because the default body would drop the deadline.
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        let _ = (c, deadline);
+    }
 }
 
 /// Identifies one sent call to its caller.
@@ -397,8 +428,9 @@ pub const REPLY_STREAM: StreamNo = StreamNo(0);
 /// that id (decision 5, amended 2026-09-28). Calls from two callers are never
 /// merged, even when they carry the same `seq`. A call lost in transport is never presented. The
 /// caller of a lost command sees [`Transport::Undelivered`](crate::error::Transport::Undelivered) from [`Caller::ack`];
-/// the caller of a lost query sees [`Transport::Timeout`](crate::error::Transport::Timeout) from [`Caller::reply`]
-/// once the response bound passes.
+/// the caller of a lost query sees [`Transport::Timeout`](crate::error::Transport::Timeout) from [`Caller::reply`].
+/// The port reports either outcome when it decides that the call is lost,
+/// never before the deadline given through [`Caller::expire_at`].
 ///
 /// Every claim is settled. For a command, the generated dispatch settles
 /// `Ok(&[])` after the arguments and `require` pass, before application code
@@ -557,6 +589,9 @@ pub trait StreamCaller: Caller {
     /// none of whose stream parameters was named, the claim is no longer
     /// known, and a stream operation on it answers
     /// `Contract::UnknownInteraction`.
+    ///
+    /// Before the first chunk of the reply stream, a call that expired
+    /// answers `Pull::Failed(CallError::Transport(Transport::Timeout))`.
     fn pull(&mut self, c: Correlation, s: StreamNo, out: &mut [u8]) -> Result<Pull, ReadError>;
     /// Offers one chunk to stream `s` of call `c`. Answers `chunk.len()` when
     /// the chunk was taken, and 0 when the window is full and a non-empty
@@ -1350,6 +1385,9 @@ impl<P: Caller + ?Sized> Caller for &mut P {
     }
     fn forget(&mut self, c: Correlation) {
         (**self).forget(c);
+    }
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        (**self).expire_at(c, deadline);
     }
 }
 

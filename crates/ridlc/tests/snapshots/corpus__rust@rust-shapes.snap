@@ -1,6 +1,5 @@
 ---
 source: crates/ridlc/tests/corpus.rs
-assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/rust-shapes/ridl.toml
 ---
@@ -8783,7 +8782,7 @@ pub mod station {
         ///
         /// Sends command `set` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -8803,7 +8802,16 @@ pub mod station {
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
             let phase = match send_set(self.port.get_mut(), &__arg) {
-                Ok(correlation) => SetPhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            self.port.get_mut(),
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    SetPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => SetPhase::Unsent(__arg),
                 Err(error) => SetPhase::Failed(error),
             };
@@ -8817,7 +8825,7 @@ pub mod station {
         ///
         /// Sends command `reset` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -8836,7 +8844,16 @@ pub mod station {
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
             let phase = match send_reset(self.port.get_mut(), &__arg) {
-                Ok(correlation) => ResetPhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            self.port.get_mut(),
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    ResetPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => ResetPhase::Unsent(__arg),
                 Err(error) => ResetPhase::Failed(error),
             };
@@ -8848,7 +8865,7 @@ pub mod station {
         }
         /// Receives bytes.
         ///
-        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
+        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with `Caller::expire_at` when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
         ///
         /// # Rules
         ///
@@ -8869,8 +8886,14 @@ pub mod station {
                     self.port.borrow().now().0.saturating_add(max.0),
                 ));
             let mut pending = None;
-            match send_load(&mut *self.port.borrow_mut(), &__arg) {
-                Ok(c) => self.upload.correlation.set(Some(c.0)),
+            let sent = send_load(&mut *self.port.borrow_mut(), &__arg);
+            match sent {
+                Ok(c) => {
+                    self.upload.correlation.set(Some(c.0));
+                    if let Some(deadline) = deadline {
+                        self.port.borrow_mut().expire_at(c.0, deadline);
+                    }
+                }
                 Err(::ridl_rt::port::SendError::Busy) => pending = Some(__arg),
                 Err(e) => {
                     self.upload.error.set(Some(::ridl_rt::error::ClientError::Send(e)));
@@ -8893,7 +8916,7 @@ pub mod station {
         }
         /// Receives inner elements.
         ///
-        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
+        ///Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with `Caller::expire_at` when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end.
         ///
         /// # Rules
         ///
@@ -8914,8 +8937,14 @@ pub mod station {
                     self.port.borrow().now().0.saturating_add(max.0),
                 ));
             let mut pending = None;
-            match send_feed(&mut *self.port.borrow_mut(), &__arg) {
-                Ok(c) => self.upload.correlation.set(Some(c.0)),
+            let sent = send_feed(&mut *self.port.borrow_mut(), &__arg);
+            match sent {
+                Ok(c) => {
+                    self.upload.correlation.set(Some(c.0));
+                    if let Some(deadline) = deadline {
+                        self.port.borrow_mut().expire_at(c.0, deadline);
+                    }
+                }
                 Err(::ridl_rt::port::SendError::Busy) => pending = Some(__arg),
                 Err(e) => {
                     self.upload.error.set(Some(::ridl_rt::error::ClientError::Send(e)));
@@ -8944,7 +8973,7 @@ pub mod station {
         ///
         /// Sends query `read` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -8963,7 +8992,16 @@ pub mod station {
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
             let phase = match send_read(self.port.get_mut(), &__arg) {
-                Ok(correlation) => ReadPhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            self.port.get_mut(),
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    ReadPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => ReadPhase::Unsent(__arg),
                 Err(error) => ReadPhase::Failed(error),
             };
@@ -8977,7 +9015,7 @@ pub mod station {
         ///
         /// Sends query `outcome` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -8993,7 +9031,16 @@ pub mod station {
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
             let phase = match send_outcome(self.port.get_mut(), &__arg) {
-                Ok(correlation) => OutcomePhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            self.port.get_mut(),
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    OutcomePhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => OutcomePhase::Unsent(__arg),
                 Err(error) => OutcomePhase::Failed(error),
             };
@@ -9007,7 +9054,7 @@ pub mod station {
         ///
         /// Sends query `checked` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -9023,7 +9070,16 @@ pub mod station {
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
             let phase = match send_checked(self.port.get_mut(), &__arg) {
-                Ok(correlation) => CheckedPhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            self.port.get_mut(),
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    CheckedPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => CheckedPhase::Unsent(__arg),
                 Err(error) => CheckedPhase::Failed(error),
             };
@@ -9037,7 +9093,7 @@ pub mod station {
         ///
         /// Sends query `bounds` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -9050,7 +9106,16 @@ pub mod station {
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
             let phase = match send_bounds(self.port.get_mut(), &__arg) {
-                Ok(correlation) => BoundsPhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            self.port.get_mut(),
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    BoundsPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => BoundsPhase::Unsent(__arg),
                 Err(error) => BoundsPhase::Failed(error),
             };
@@ -9062,7 +9127,7 @@ pub mod station {
         }
         /// Sends query `old` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -9076,7 +9141,16 @@ pub mod station {
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
             let phase = match send_old(self.port.get_mut(), &__arg) {
-                Ok(correlation) => OldPhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            self.port.get_mut(),
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    OldPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => OldPhase::Unsent(__arg),
                 Err(error) => OldPhase::Failed(error),
             };
@@ -9088,9 +9162,9 @@ pub mod station {
         }
         /// Streams bytes.
         ///
-        /// Sends query `dump` and returns its future, which resolves to the reply stream, `DumpStream`, once the first element or the end of the stream arrived, and to `Transport::Timeout` when the bound passes before either. The call is sent when this method runs, not when the future is first polled. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
+        /// Sends query `dump` and returns its future, which resolves to the reply stream, `DumpStream`, once the first element or the end of the stream arrived. The call is sent when this method runs, not when the future is first polled. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -9103,7 +9177,16 @@ pub mod station {
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
             let phase = match send_dump(self.port.get_mut(), &__arg) {
-                Ok(correlation) => DumpPhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            self.port.get_mut(),
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    DumpPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => DumpPhase::Unsent(__arg),
                 Err(error) => DumpPhase::Failed(error),
             };
@@ -9138,8 +9221,11 @@ pub mod station {
                 );
             self.upload.reply_stream.set(true);
             let mut pending = None;
-            match send_blend(&mut *self.port.borrow_mut(), &__arg) {
-                Ok(c) => self.upload.correlation.set(Some(c.0)),
+            let sent = send_blend(&mut *self.port.borrow_mut(), &__arg);
+            match sent {
+                Ok(c) => {
+                    self.upload.correlation.set(Some(c.0));
+                }
                 Err(::ridl_rt::port::SendError::Busy) => pending = Some(__arg),
                 Err(e) => {
                     self.upload.error.set(Some(::ridl_rt::error::ClientError::Send(e)));
@@ -9381,7 +9467,6 @@ pub mod station {
         call_waker: ::core::cell::Cell<Option<::core::task::Waker>>,
         sink_waker: ::core::cell::Cell<Option<::core::task::Waker>>,
         reply_bound: ::core::cell::Cell<Option<::ridl_rt::sample::Duration>>,
-        reply_deadline: ::core::cell::Cell<Option<::ridl_rt::sample::Timestamp>>,
         reply_stream: ::core::cell::Cell<bool>,
         correlation: ::core::cell::Cell<Option<::ridl_rt::port::Correlation>>,
         ack: ::core::cell::Cell<bool>,
@@ -9396,7 +9481,6 @@ pub mod station {
                 call_waker: ::core::cell::Cell::new(None),
                 sink_waker: ::core::cell::Cell::new(None),
                 reply_bound: ::core::cell::Cell::new(None),
-                reply_deadline: ::core::cell::Cell::new(None),
                 reply_stream: ::core::cell::Cell::new(false),
                 call_error: ::core::cell::Cell::new(None),
                 correlation: ::core::cell::Cell::new(None),
@@ -9436,7 +9520,7 @@ pub mod station {
             },
         )
     }
-    ///The future of command `set`, returned by `Client::set`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of command `set`, returned by `Client::set`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct SetCall<
         'a,
@@ -9538,6 +9622,9 @@ pub mod station {
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_set(&mut *this.port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = SetPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -9562,17 +9649,8 @@ pub mod station {
                                 outcome.map_err(::ridl_rt::error::ClientError::Call)
                             }
                             None => {
-                                if !this.expired() {
-                                    this.phase = SetPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Undelivered,
-                                        ),
-                                    ),
-                                )
+                                this.phase = SetPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -9592,7 +9670,7 @@ pub mod station {
             }
         }
     }
-    ///The future of command `reset`, returned by `Client::reset`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of command `reset`, returned by `Client::reset`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct ResetCall<
         'a,
@@ -9694,6 +9772,9 @@ pub mod station {
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_reset(&mut *this.port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = ResetPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -9721,17 +9802,8 @@ pub mod station {
                                 outcome.map_err(::ridl_rt::error::ClientError::Call)
                             }
                             None => {
-                                if !this.expired() {
-                                    this.phase = ResetPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Undelivered,
-                                        ),
-                                    ),
-                                )
+                                this.phase = ResetPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -9821,8 +9893,14 @@ pub mod station {
             }
             if let Some(arg) = this.pending.take() {
                 this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                match send_load(&mut *this.port.borrow_mut(), &arg) {
-                    Ok(c) => this.state.correlation.set(Some(c.0)),
+                let sent = send_load(&mut *this.port.borrow_mut(), &arg);
+                match sent {
+                    Ok(c) => {
+                        this.state.correlation.set(Some(c.0));
+                        if let Some(deadline) = this.deadline {
+                            this.port.borrow_mut().expire_at(c.0, deadline);
+                        }
+                    }
                     Err(::ridl_rt::port::SendError::Busy) => this.pending = Some(arg),
                     Err(e) => {
                         this.state
@@ -9840,24 +9918,16 @@ pub mod station {
                 result = poll_load_ack(&mut *this.port.borrow_mut(), LoadCorrelation(c))
                     .map(|v| v.map_err(::ridl_rt::error::ClientError::Call));
             }
-            if result.is_none()
+            if result.is_none() && this.pending.is_some()
                 && this
                     .deadline
                     .is_some_and(|deadline| this.port.borrow().now() > deadline)
             {
                 result = Some(
                     Err(
-                        if this.pending.is_some() {
-                            ::ridl_rt::error::ClientError::Send(
-                                ::ridl_rt::port::SendError::Busy,
-                            )
-                        } else {
-                            ::ridl_rt::error::ClientError::Call(
-                                ::ridl_rt::error::CallError::Transport(
-                                    ::ridl_rt::error::Transport::Undelivered,
-                                ),
-                            )
-                        },
+                        ::ridl_rt::error::ClientError::Send(
+                            ::ridl_rt::port::SendError::Busy,
+                        ),
                     ),
                 );
             }
@@ -10032,15 +10102,10 @@ pub mod station {
             if result.is_ok() {
                 self.state.ended.set(true);
                 if let Some(bound) = self.state.reply_bound.get() {
-                    self.state
-                        .reply_deadline
-                        .set(
-                            Some(
-                                ::ridl_rt::sample::Timestamp(
-                                    self.port.borrow().now().0.saturating_add(bound.0),
-                                ),
-                            ),
-                        );
+                    let deadline = ::ridl_rt::sample::Timestamp(
+                        self.port.borrow().now().0.saturating_add(bound.0),
+                    );
+                    self.port.borrow_mut().expire_at(c, deadline);
                 }
                 if self.state.ack.get() && !self.state.reply_stream.get() {
                     self.state.forget(self.port);
@@ -10167,8 +10232,14 @@ pub mod station {
             }
             if let Some(arg) = this.pending.take() {
                 this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                match send_feed(&mut *this.port.borrow_mut(), &arg) {
-                    Ok(c) => this.state.correlation.set(Some(c.0)),
+                let sent = send_feed(&mut *this.port.borrow_mut(), &arg);
+                match sent {
+                    Ok(c) => {
+                        this.state.correlation.set(Some(c.0));
+                        if let Some(deadline) = this.deadline {
+                            this.port.borrow_mut().expire_at(c.0, deadline);
+                        }
+                    }
                     Err(::ridl_rt::port::SendError::Busy) => this.pending = Some(arg),
                     Err(e) => {
                         this.state
@@ -10186,24 +10257,16 @@ pub mod station {
                 result = poll_feed_ack(&mut *this.port.borrow_mut(), FeedCorrelation(c))
                     .map(|v| v.map_err(::ridl_rt::error::ClientError::Call));
             }
-            if result.is_none()
+            if result.is_none() && this.pending.is_some()
                 && this
                     .deadline
                     .is_some_and(|deadline| this.port.borrow().now() > deadline)
             {
                 result = Some(
                     Err(
-                        if this.pending.is_some() {
-                            ::ridl_rt::error::ClientError::Send(
-                                ::ridl_rt::port::SendError::Busy,
-                            )
-                        } else {
-                            ::ridl_rt::error::ClientError::Call(
-                                ::ridl_rt::error::CallError::Transport(
-                                    ::ridl_rt::error::Transport::Undelivered,
-                                ),
-                            )
-                        },
+                        ::ridl_rt::error::ClientError::Send(
+                            ::ridl_rt::port::SendError::Busy,
+                        ),
                     ),
                 );
             }
@@ -10474,15 +10537,10 @@ pub mod station {
             if result.is_ok() {
                 self.state.ended.set(true);
                 if let Some(bound) = self.state.reply_bound.get() {
-                    self.state
-                        .reply_deadline
-                        .set(
-                            Some(
-                                ::ridl_rt::sample::Timestamp(
-                                    self.port.borrow().now().0.saturating_add(bound.0),
-                                ),
-                            ),
-                        );
+                    let deadline = ::ridl_rt::sample::Timestamp(
+                        self.port.borrow().now().0.saturating_add(bound.0),
+                    );
+                    self.port.borrow_mut().expire_at(c, deadline);
                 }
                 if self.state.ack.get() && !self.state.reply_stream.get() {
                     self.state.forget(self.port);
@@ -10542,7 +10600,7 @@ pub mod station {
             }
         }
     }
-    ///The future of query `read`, returned by `Client::read`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of query `read`, returned by `Client::read`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct ReadCall<
         'a,
@@ -10647,6 +10705,9 @@ pub mod station {
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_read(&mut *this.port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = ReadPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -10675,17 +10736,8 @@ pub mod station {
                             }
                             Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
                             Ok(None) => {
-                                if !this.expired() {
-                                    this.phase = ReadPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Timeout,
-                                        ),
-                                    ),
-                                )
+                                this.phase = ReadPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -10705,7 +10757,7 @@ pub mod station {
             }
         }
     }
-    ///The future of query `outcome`, returned by `Client::outcome`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of query `outcome`, returned by `Client::outcome`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct OutcomeCall<
         'a,
@@ -10810,6 +10862,9 @@ pub mod station {
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_outcome(&mut *this.port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = OutcomePhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -10838,17 +10893,8 @@ pub mod station {
                             }
                             Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
                             Ok(None) => {
-                                if !this.expired() {
-                                    this.phase = OutcomePhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Timeout,
-                                        ),
-                                    ),
-                                )
+                                this.phase = OutcomePhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -10868,7 +10914,7 @@ pub mod station {
             }
         }
     }
-    ///The future of query `checked`, returned by `Client::checked`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of query `checked`, returned by `Client::checked`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct CheckedCall<
         'a,
@@ -10973,6 +11019,9 @@ pub mod station {
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_checked(&mut *this.port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = CheckedPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -11001,17 +11050,8 @@ pub mod station {
                             }
                             Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
                             Ok(None) => {
-                                if !this.expired() {
-                                    this.phase = CheckedPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Timeout,
-                                        ),
-                                    ),
-                                )
+                                this.phase = CheckedPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -11031,7 +11071,7 @@ pub mod station {
             }
         }
     }
-    ///The future of query `bounds`, returned by `Client::bounds`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of query `bounds`, returned by `Client::bounds`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct BoundsCall<
         'a,
@@ -11136,6 +11176,9 @@ pub mod station {
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_bounds(&mut *this.port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = BoundsPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -11164,17 +11207,8 @@ pub mod station {
                             }
                             Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
                             Ok(None) => {
-                                if !this.expired() {
-                                    this.phase = BoundsPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Timeout,
-                                        ),
-                                    ),
-                                )
+                                this.phase = BoundsPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -11194,7 +11228,7 @@ pub mod station {
             }
         }
     }
-    ///The future of query `old`, returned by `Client::old`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of query `old`, returned by `Client::old`. It resolves to the decoded reply, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct OldCall<
         'a,
@@ -11299,6 +11333,9 @@ pub mod station {
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_old(&mut *this.port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = OldPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -11327,17 +11364,8 @@ pub mod station {
                             }
                             Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
                             Ok(None) => {
-                                if !this.expired() {
-                                    this.phase = OldPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Timeout,
-                                        ),
-                                    ),
-                                )
+                                this.phase = OldPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -11365,7 +11393,7 @@ pub mod station {
         Stopped,
         Done,
     }
-    ///The future of query `dump`, resolving to `DumpStream` when its first chunk or end arrives. It yields a send error if admission fails, or Timeout if the bound passes before the stream starts. The first chunk is retained inline. Dropping a waiting future forgets the call and interrupts the stream. A chunk above LIMIT is refused as Corrupt, and the stream yields that error once; text chunks are checked for UTF-8 before the application sees them. Polling a completed future panics.
+    ///The future of query `dump`, resolving to `DumpStream` when its first chunk or end arrives. It yields a send error if admission fails. Once the call was sent, it resolves only to what the port returns: the future hands the deadline to the port with `Caller::expire_at`, and the port decides when the call is lost. The first chunk is retained inline. Dropping a waiting future forgets the call and interrupts the stream. A chunk above LIMIT is refused as Corrupt, and the stream yields that error once; text chunks are checked for UTF-8 before the application sees them. Polling a completed future panics.
     #[must_use = "the query was sent, or waits for a slot; its stream is taken only when the future is polled"]
     pub struct DumpCall<
         'a,
@@ -11476,10 +11504,14 @@ pub mod station {
                                 ),
                             );
                         }
+                        let deadline = this.deadline;
                         let port = this.port();
                         port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_dump(port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = deadline {
+                                    port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = DumpPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -11494,7 +11526,6 @@ pub mod station {
                         }
                     }
                     DumpPhase::Waiting(correlation) => {
-                        let expired = this.expired();
                         let port = this.port();
                         port.wake_on(
                             ::ridl_rt::port::Interest::Stream(
@@ -11514,20 +11545,8 @@ pub mod station {
                                 StreamState::First(len)
                             }
                             Ok(::ridl_rt::port::Pull::Pending) => {
-                                if !expired {
-                                    this.phase = DumpPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                port.forget(correlation.0);
-                                return ::core::task::Poll::Ready(
-                                    Err(
-                                        ::ridl_rt::error::ClientError::Call(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Timeout,
-                                            ),
-                                        ),
-                                    ),
-                                );
+                                this.phase = DumpPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                             Ok(::ridl_rt::port::Pull::End) => {
                                 port.forget(correlation.0);
@@ -11769,7 +11788,7 @@ pub mod station {
             }
         }
     }
-    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end. Dropping an uncompleted future cancels the call.
+    ///The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. For a query with a reply stream, a call that expired before its first element (the port's `Pull::Failed` with `Transport::Timeout`) resolves the future to `Err`, and any other failure resolves it to `Ok` with a stream that yields the error. Dropping an uncompleted future cancels the call.
     #[must_use]
     pub struct BlendCall<
         'a,
@@ -11915,6 +11934,13 @@ pub mod station {
                     );
                 match result {
                     Ok(::ridl_rt::port::Pull::Pending) => {}
+                    Ok(
+                        ::ridl_rt::port::Pull::Failed(
+                            e @ ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Timeout,
+                            ),
+                        ),
+                    ) => return this.fail(::ridl_rt::error::ClientError::Call(e)),
                     Ok(pull) => {
                         let state = match pull {
                             ::ridl_rt::port::Pull::Chunk(n) => StreamState::First(n),
@@ -11946,21 +11972,6 @@ pub mod station {
                     }
                     Err(e) => return this.fail(::ridl_rt::error::ClientError::Read(e)),
                 }
-            }
-            if this
-                .state
-                .reply_deadline
-                .get()
-                .is_some_and(|deadline| this.port.borrow().now() > deadline)
-            {
-                return this
-                    .fail(
-                        ::ridl_rt::error::ClientError::Call(
-                            ::ridl_rt::error::CallError::Transport(
-                                ::ridl_rt::error::Transport::Timeout,
-                            ),
-                        ),
-                    );
             }
             this.state.call_waker.set(Some(cx.waker().clone()));
             ::core::task::Poll::Pending
@@ -12189,7 +12200,7 @@ pub mod station {
             self.shared.forget(self.port);
         }
     }
-    ///The query's parameter sink. It shares the call's port and starts the reply deadline after a successful end. Dropping a sink that has not ended cancels the whole call, even while the reply stream is alive. An unresolved call returns the sink's recorded error, or Transport::Interrupted when no error is recorded. Dropping an ended sink does not forget the call: the reply side forgets it when the reply finishes or the reply value is dropped.
+    ///The query's parameter sink. It shares the call's port and hands the reply deadline to the port after a successful end; the port decides when the call is lost. Dropping a sink that has not ended cancels the whole call, even while the reply stream is alive. An unresolved call returns the sink's recorded error, or Transport::Interrupted when no error is recorded. Dropping an ended sink does not forget the call: the reply side forgets it when the reply finishes or the reply value is dropped.
     pub struct BlendSink<
         'a,
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::StreamCaller
@@ -12419,15 +12430,10 @@ pub mod station {
             if result.is_ok() {
                 self.state.ended.set(true);
                 if let Some(bound) = self.state.reply_bound.get() {
-                    self.state
-                        .reply_deadline
-                        .set(
-                            Some(
-                                ::ridl_rt::sample::Timestamp(
-                                    self.port.borrow().now().0.saturating_add(bound.0),
-                                ),
-                            ),
-                        );
+                    let deadline = ::ridl_rt::sample::Timestamp(
+                        self.port.borrow().now().0.saturating_add(bound.0),
+                    );
+                    self.port.borrow_mut().expire_at(c, deadline);
                 }
                 if self.state.ack.get() && !self.state.reply_stream.get() {
                     self.state.forget(self.port);
@@ -16664,7 +16670,7 @@ pub mod station {
         ) -> ::core::option::Option<::std::time::Instant> {
             timeout.and_then(|timeout| ::std::time::Instant::now().checked_add(timeout))
         }
-        ///The blocking consumer face of interface `Station`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The member's `max` is measured by the future on the port's clock, and read only when the port wakes the call: a runtime that measures the bound and wakes the waiter when it passes ends the call at `max`; one that does not, `ridl-loopback` among them, leaves an unserved call waiting until this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or at `max` on a runtime that wakes at it. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, `next_event` is `ridl_rt::face::Events`'s and `subscribe_<event>` is the parent module's `Subscribe`'s, all in scope through the parent module's `prelude`.
+        ///The blocking consumer face of interface `Station`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The port measures the bound of a sent call and ends the call with the expired outcome when it decides that the call is lost; a runtime that also wakes the waiter then ends a blocking call with no client timeout. `ridl-loopback` expires a call only when it is read and wakes nobody when its clock is advanced, so over it a call that no provider serves returns only at this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or with the expired outcome of a port that decides the call is lost and wakes the waiter. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, `next_event` is `ridl_rt::face::Events`'s and `subscribe_<event>` is the parent module's `Subscribe`'s, all in scope through the parent module's `prelude`.
         pub struct Client<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
@@ -16763,7 +16769,7 @@ pub mod station {
             }
             /// A command with two parameters, which induces its parameter struct.
             ///
-            ///Sends command `set` and waits for its outcome, as `block_on` over `Client::set`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Undelivered`; either way nothing is left waiting at the port.
+            ///Sends command `set` and waits for its outcome, as `block_on` over `Client::set`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Undelivered`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
@@ -16803,7 +16809,7 @@ pub mod station {
             }
             /// A command with a clause the face translates.
             ///
-            ///Sends command `reset` and waits for its outcome, as `block_on` over `Client::reset`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Undelivered`; either way nothing is left waiting at the port.
+            ///Sends command `reset` and waits for its outcome, as `block_on` over `Client::reset`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Undelivered`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
@@ -16842,7 +16848,7 @@ pub mod station {
             }
             /// A query.
             ///
-            ///Sends query `read` and waits for its outcome, as `block_on` over `Client::read`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Timeout`; either way nothing is left waiting at the port.
+            ///Sends query `read` and waits for its outcome, as `block_on` over `Client::read`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Timeout`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
@@ -16884,7 +16890,7 @@ pub mod station {
             }
             /// A query that returns a union.
             ///
-            ///Sends query `outcome` and waits for its outcome, as `block_on` over `Client::outcome`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Timeout`; either way nothing is left waiting at the port.
+            ///Sends query `outcome` and waits for its outcome, as `block_on` over `Client::outcome`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Timeout`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
@@ -16920,7 +16926,7 @@ pub mod station {
             }
             /// A query that returns a result union.
             ///
-            ///Sends query `checked` and waits for its outcome, as `block_on` over `Client::checked`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Timeout`; either way nothing is left waiting at the port.
+            ///Sends query `checked` and waits for its outcome, as `block_on` over `Client::checked`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Timeout`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
@@ -16956,7 +16962,7 @@ pub mod station {
             }
             /// A tuple return.
             ///
-            ///Sends query `bounds` and waits for its outcome, as `block_on` over `Client::bounds`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Timeout`; either way nothing is left waiting at the port.
+            ///Sends query `bounds` and waits for its outcome, as `block_on` over `Client::bounds`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Timeout`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
@@ -16990,7 +16996,7 @@ pub mod station {
                     }
                 }
             }
-            ///Sends query `old` and waits for its outcome, as `block_on` over `Client::old`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Timeout`; either way nothing is left waiting at the port.
+            ///Sends query `old` and waits for its outcome, as `block_on` over `Client::old`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Timeout`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
@@ -17155,7 +17161,7 @@ pub mod station {
             /// bounded by, and returns the client. A timeout shorter than a
             /// member's `max` is accepted, and ends the call first; a longer
             /// one ends an unserved call at `max` only on a runtime that
-            /// wakes the call when its bound passes.
+            /// expires the call at its deadline and wakes it.
             fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
                 self.timeout = Some(timeout);
                 self

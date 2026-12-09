@@ -260,6 +260,22 @@ than the runtime's clock or earlier than the previous stamp of the same event.
 time (driftsys/ridl#1500). The design record is
 [the `ridl-rt` design record](../design/ridl-rt.md).
 
+**Amendment (2026-12-09) — decision 11** adds the provided method
+`Caller::expire_at(c, deadline)`, with a body that does nothing. It gives the
+port the instant, on the port's clock, after which the outcome of a sent call is
+the expired one. The port owns that outcome: a call whose outcome the port
+returns is never replaced by an expired one that the caller computed. It is an
+addition, so an existing `impl Caller` compiles, and the forwarding impl for
+`&mut P` forwards it. A type that forwards `Caller` and does not forward the
+method drops the deadline, and over a port that depends on the deadline the call
+then has no expired outcome. `Factory::expiry_allowance` of
+`ridl-rt-conformance` is an item with a default. The generated call futures that
+use the method are in decision 6 of
+[ADR-0023](ADR-0023-interaction-face-generation.md), and the contract is in
+[the `ridl-rt` design record](../design/ridl-rt.md). The one behaviour change
+for a runtime outside this repository is stated there. Tracked as
+driftsys/ridl#1514.
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -383,14 +399,17 @@ with no `unsafe` and no second verification pass.
    the offered claim) is a claim a dropped handler held and did not settle: the
    runtime returns it to the waiting calls, in its place by send order, so
    another handler that serves the member can take it and a call does not wait
-   on a handler that is gone; the call's deadline still bounds the caller's wait
-   (decided on driftsys/ridl#546, landed by driftsys/ridl#551). On a claim,
-   `envelope.seq` is unique per caller, not per channel. The ridl reference
-   finalization pass (story E14.2) receives the corrected sentence: on a call,
-   the sequence number is scoped per (caller instance, channel), and duplicate
-   suppression keys on the caller's identity plus the sequence number. Before a
-   signal's first publication, its envelope reads `seq` 0, stamped when the
-   channel is created — the convention E14.2 confirms rather than changes.
+   on a handler that is gone; the call keeps its deadline (decided on
+   driftsys/ridl#546, landed by driftsys/ridl#551). Since the 2026-12-09
+   amendment to decision 11 above, a runtime that implements `Caller::expire_at`
+   expires the call from the deadline the caller gave it (driftsys/ridl#1514),
+   and `ridl-loopback` does. On a claim, `envelope.seq` is unique per caller,
+   not per channel. The ridl reference finalization pass (story E14.2) receives
+   the corrected sentence: on a call, the sequence number is scoped per (caller
+   instance, channel), and duplicate suppression keys on the caller's identity
+   plus the sequence number. Before a signal's first publication, its envelope
+   reads `seq` 0, stamped when the channel is created — the convention E14.2
+   confirms rather than changes.
 
    **Note (2026-09-26, driftsys/ridl#544).** The ridl reference no longer waits
    on E14.2 for this sentence: ridl §3.1 and §6.1 now match
@@ -857,6 +876,11 @@ with no `unsafe` and no second verification pass.
     lint for an added blanket impl and reported no change for this impl. The
     change is made before 0.10.0 freezes the runtime crates, and no crate in
     this workspace implements `Encoded` for a reference.
+
+    **Amendment (2026-12-09, driftsys/ridl#1514) — `Caller::expire_at`.** The
+    forwarding impl for `&mut P` forwards `expire_at`, the provided method that
+    hands a sent call's deadline to the port. A wrapper that forwards `Caller`
+    by hand has to do the same; the default body ignores the deadline.
 
 12. **Amendment (2026-09-20) — a runtime presents one handle per port role, it
     may also offer an aggregate handle per face, and `ridl-rt` adds no `Send` or

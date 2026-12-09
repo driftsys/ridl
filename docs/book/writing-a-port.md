@@ -104,13 +104,22 @@ occurrence is not staged and has no `commit`. A subscription fails with
 **Calls.** `Caller` sends a command or a query and returns a `Correlation`, the
 identifier of that call to its caller. `ack` reads a command's acknowledgment
 and `reply` a query's reply, once each is known, and `forget` releases a
-correlation whose outcome the caller no longer needs. `Handler::serve` starts
-presenting the calls to the listed members, `next_claim` presents each delivered
-call once as a `Claim`, and `settle` gives the claim its outcome: the reply
-bytes, or the `CallError` the caller sees. A send fails with `SendError`, a
-`serve` with `ServeError`, `next_claim` and `reply` with `ReadError`, and a
-settlement with `SettleError`. The outcome of a call is a `CallError` from
-`ridl_rt::error`, not a port error.
+correlation whose outcome the caller no longer needs. `expire_at` tells the port
+the instant, on its clock, after which the outcome of a sent call is the expired
+one, `Transport::Undelivered` for a command and `Transport::Timeout` for a
+query. The port owns that outcome: it reports it when it decides that the call
+is lost, never before the instant and possibly later, and a generated call
+future resolves a sent call only to what the port returns. The method has a
+default body that ignores the instant, which suits a port that measures its own
+bound; a type that forwards `Caller` has to forward it too, because the default
+drops the deadline. A port that neither implements it nor settles an expired
+call by itself reports no expired outcome. `Handler::serve` starts presenting
+the calls to the listed members, `next_claim` presents each delivered call once
+as a `Claim`, and `settle` gives the claim its outcome: the reply bytes, or the
+`CallError` the caller sees. A send fails with `SendError`, a `serve` with
+`ServeError`, `next_claim` and `reply` with `ReadError`, and a settlement with
+`SettleError`. The outcome of a call is a `CallError` from `ridl_rt::error`, not
+a port error.
 
 **Fixed.** `FixedReader::read_fixed` copies a provisioned value into a buffer.
 It fails with `ReadError`. How a value is provisioned into the runtime is the
@@ -177,6 +186,14 @@ implements `Attached`, `Clock`, `SignalReader`, `SignalWriter`, `EventSource`,
 fill the call table, so a runtime with no bound cannot run them. `runtime`
 builds a runtime attached to a catalog, with a clock that moves only when
 `advance` moves it. `fail_next_settle` makes the next settlement fail once.
+`expiry_allowance` is optional and returns `None` by default: it is the time
+after a call's deadline by which the runtime has settled a sent call that got no
+outcome, zero for a runtime that expires a call exactly after its deadline. With
+`Some(d)` the suite also runs the tests of a call settled after its deadline;
+with `None` it skips them. The tests that a sent call is not expired at its
+deadline run for every factory, and they send to a member that declares no
+`max`, so a runtime that applies a bound of its own to such a call has to make
+that bound longer than the deadline the test gives.
 
 Then call `suite!`, which writes one `#[test]` per test. The flags after the
 semicolon add the tests of the extensions the runtime implements: `scannable`,

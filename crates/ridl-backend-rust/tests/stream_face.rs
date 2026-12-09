@@ -809,6 +809,76 @@ fn a_call_whose_bound_passes_before_the_first_element_resolves_timeout_and_forge
     );
 }
 
+/// driftsys/ridl#1514: a streamed query polled after its bound keeps waiting
+/// for the first element, and resolves to the stream when the port has one.
+#[test]
+fn a_streamed_query_polled_after_its_bound_waits_for_the_first_element() {
+    let mut rt = loopback();
+    let mut provider = Provider::new(&rt);
+    let start = rt.caller().now().0;
+    let ports = RecordingPorts::new(&rt);
+    let log = ports.log();
+    let expirations = ports.expirations();
+    ports.hold_expiry().set(true);
+    let mut client = generated::log::Client::new(ports);
+
+    let mut call = client.history(Level::new_unchecked(3));
+    let c = the_one_send(&log);
+    assert_eq!(
+        *expirations.borrow(),
+        vec![(c, Timestamp(start + HISTORY_MAX.0))]
+    );
+    rt.advance(Duration(HISTORY_MAX.0 + 1));
+    assert!(
+        poll_once(&mut call).is_pending(),
+        "the port has no outcome yet, so the call still waits"
+    );
+    assert!(doubles::forgets(&log).is_empty(), "and is not forgotten");
+
+    assert_eq!(provider.push(&reading(1, false)), Ok(element_len()));
+    let mut stream = resolved(poll_once(&mut call), "the first element");
+    assert_eq!(
+        next_once(&mut stream),
+        Poll::Ready(Some(Ok(reading(1, false))))
+    );
+}
+
+/// driftsys/ridl#1514: a streamed query that waited for a slot hands over the
+/// deadline measured from the instant its method ran, not from the retried
+/// send.
+#[test]
+fn a_streamed_query_sent_after_busy_hands_over_the_deadline_of_the_method_call() {
+    let mut rt = loopback();
+    rt.advance(Duration(1_000));
+    let mut filler = rt.caller();
+    let held: Vec<Correlation> = (0..Loopback::SLOTS)
+        .map(|_| {
+            filler
+                .command(LOG, Ordinal(99), &[], None)
+                .expect("a free slot")
+        })
+        .collect();
+    let ports = RecordingPorts::new(&rt);
+    let expirations = ports.expirations();
+    let mut client = generated::log::Client::new(ports);
+
+    let mut call = client.history(Level::new_unchecked(3));
+    assert!(poll_once(&mut call).is_pending());
+    assert!(
+        expirations.borrow().is_empty(),
+        "nothing was sent, so nothing expires"
+    );
+    rt.advance(Duration(10));
+    filler.forget(held[0]);
+    assert!(poll_once(&mut call).is_pending());
+    assert_eq!(expirations.borrow().len(), 1);
+    assert_eq!(
+        expirations.borrow()[0].1,
+        Timestamp(1_000 + HISTORY_MAX.0),
+        "the deadline counts from the method call"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // The interface without a stream builds over a port without the extension.
 // ---------------------------------------------------------------------------
@@ -870,6 +940,10 @@ impl Caller for PlainPorts {
 
     fn forget(&mut self, c: Correlation) {
         self.0.forget(c);
+    }
+
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        self.0.expire_at(c, deadline);
     }
 }
 

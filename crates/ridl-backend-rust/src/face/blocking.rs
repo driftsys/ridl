@@ -13,13 +13,18 @@
 //! including one with an upload; an event-only interface gets the client alone.
 //!
 //! What the timeout does and does not bound: the member's `max` is measured
-//! by the future on the port's clock, and the future reads that clock only
-//! when it is polled, which under `block_on` is when the port wakes it. A
-//! runtime that measures the bound and wakes the waiter when it passes ends
-//! the call at `max`; `ridl-loopback` measures no bound and wakes nobody
-//! when its clock is advanced, so over it a call whose provider never serves
-//! returns only at the client's timeout (the async face design, F-3 "A
-//! limit, stated" and F-11). The emitted rustdoc says the same.
+//! by the future on the port's clock for a call that is not yet sent, and the
+//! future reads that clock only when it is polled, which under `block_on` is
+//! when the port wakes it. For a sent call the future hands the deadline to
+//! the port with `Caller::expire_at`, and the expired outcome is the port's.
+//! A runtime that expires the call and wakes the waiter ends the call at
+//! `max`; `ridl-loopback` expires a call only when it is read, and wakes
+//! nobody when its clock is advanced, so over it a call whose provider never
+//! serves returns only at the client's timeout (the async face design, F-11,
+//! and the paragraph "The limit, stated" of `docs/design/ridl-loopback.md`).
+//! At the client's own timeout the client still answers `Undelivered` or
+//! `Timeout` for a sent call, because its timeout, and not the port, ended
+//! the wait. The emitted rustdoc says the same.
 //!
 //! The module is emitted for an event, a command or a query with a plain
 //! reply; a signal-only interface gets no `blocking` module. An upload command
@@ -315,13 +320,15 @@ fn client(
          `Client` with a timeout, over the same ports. Every call is \
          `ridl_rt::task::block_on` over the async call's future, so a call \
          parks the calling thread until its outcome or this client's timeout. \
-         The member's `max` is measured by the future on the port's clock, and \
-         read only when the port wakes the call: a runtime that measures the \
-         bound and wakes the waiter when it passes ends the call at `max`; one \
-         that does not, `ridl-loopback` among them, leaves an unserved call \
-         waiting until this client's timeout. The timeout is `None` until \
-         `with_timeout` or `set_timeout` sets it, and with none a call returns \
-         only with its outcome, or at `max` on a runtime that wakes at it. Its \
+         The port measures the bound of a sent call and ends the call with the \
+         expired outcome when it decides that the call is lost; a runtime that \
+         also wakes the waiter then ends a blocking call with no client \
+         timeout. `ridl-loopback` expires a call only when it is read and \
+         wakes nobody when its clock is advanced, so over it a call that no \
+         provider serves returns only at this client's timeout. The timeout is \
+         `None` until `with_timeout` or `set_timeout` sets it, and with none a \
+         call returns only with its outcome, or with the expired outcome of a \
+         port that decides the call is lost and wakes the waiter. Its \
          member methods are inherent; `new` is `ridl_rt::face::Bind`'s, \
          `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s{events_traits}, \
          all in scope through the parent module's `prelude`."
@@ -372,7 +379,7 @@ fn client(
             /// bounded by, and returns the client. A timeout shorter than a
             /// member's `max` is accepted, and ends the call first; a longer
             /// one ends an unserved call at `max` only on a runtime that
-            /// wakes the call when its bound passes.
+            /// expires the call at its deadline and wakes it.
             fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
                 self.timeout = Some(timeout);
                 self
@@ -391,10 +398,10 @@ fn client(
 
 /// One blocking call: the async call's future, waited on until it resolves
 /// or the client's timeout passes. At the timeout the future is asked
-/// whether the call was sent, and the answer is the one the future gives at
-/// its own deadline (note F-11): unsent is `SendError::Busy`, sent is the
-/// port's expired outcome for the call's kind. Dropping the future then
-/// forgets a sent call.
+/// whether the call was sent, and the client itself answers (note F-11):
+/// unsent is `SendError::Busy`, sent is the expired outcome for the call's
+/// kind, because its timeout ended the wait and the port did not. Dropping
+/// the future then forgets a sent call.
 ///
 /// The parameter keeps the ridl name, as `Client`'s does, and the locals are
 /// `__deadline` and `__call`, which no ridl identifier can be. The deadline
@@ -414,8 +421,10 @@ fn call_method(call: &Call, kind: &str, output: TokenStream, expired: &str) -> T
         "Sends {kind} `{}` and waits for its outcome, as `block_on` over \
          `Client::{method}`. At this client's timeout a call that was never \
          sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, \
-         and one that was sent is the port's expired outcome, \
-         `Transport::{expired}`; either way nothing is left waiting at the port.",
+         and one that was sent is `Transport::{expired}`, which this client \
+         answers because its timeout ended the wait; the port may expire the \
+         call earlier, at the member's bound. Either way nothing is left \
+         waiting at the port.",
         member.declared,
     );
     let doc = call_doc(call, &doc);

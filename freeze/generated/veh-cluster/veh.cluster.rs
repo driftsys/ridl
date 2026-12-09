@@ -13727,9 +13727,9 @@ pub mod fault_log {
     {
         /// The stored faults matching `filter`, oldest first.
         ///
-        /// Sends query `faults` and returns its future, which resolves to the reply stream, `FaultsStream`, once the first element or the end of the stream arrived, and to `Transport::Timeout` when the bound passes before either. The call is sent when this method runs, not when the future is first polled. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
+        /// Sends query `faults` and returns its future, which resolves to the reply stream, `FaultsStream`, once the first element or the end of the stream arrived. The call is sent when this method runs, not when the future is first polled. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -13746,7 +13746,16 @@ pub mod fault_log {
                     self.port.now().0.saturating_add(max.0),
                 ));
             let phase = match send_faults(&mut self.port, &__arg) {
-                Ok(correlation) => FaultsPhase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            &mut self.port,
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    FaultsPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => FaultsPhase::Unsent(__arg),
                 Err(error) => FaultsPhase::Failed(error),
             };
@@ -13809,7 +13818,7 @@ pub mod fault_log {
         Stopped,
         Done,
     }
-    ///The future of query `faults`, returned by `Client::faults`. It resolves to `FaultsStream`, the reply stream, once its first element or its end arrived; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; to `Transport::Timeout` when the call was sent and its bound passed before the first element or the end; and to the outcome the provider settled when it failed the call before any element. A first chunk that is no legal element resolves it to the stream, which yields the refusal, `Transport::Corrupt`, as its one error. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits calls `Caller::forget` on the call, which interrupts the stream; a future that resolved to an error has already done so, and one that resolved to the stream handed the call to it. Polling it again after it resolved panics.
+    ///The future of query `faults`, returned by `Client::faults`. It resolves to `FaultsStream`, the reply stream, once its first element or its end arrived; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the outcome the provider settled when it failed the call before any element. Once the call was sent, the future resolves only to what the port returns: it hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. A first chunk that is no legal element resolves it to the stream, which yields the refusal, `Transport::Corrupt`, as its one error. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits calls `Caller::forget` on the call, which interrupts the stream; a future that resolved to an error has already done so, and one that resolved to the stream handed the call to it. Polling it again after it resolved panics.
     #[must_use = "the query was sent, or waits for a slot; its stream is taken only when the future is polled"]
     pub struct FaultsCall<
         'a,
@@ -13888,10 +13897,14 @@ pub mod fault_log {
                                 ),
                             );
                         }
+                        let deadline = this.deadline;
                         let port = this.port();
                         port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
                         match send_faults(port, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = deadline {
+                                    port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = FaultsPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -13906,7 +13919,6 @@ pub mod fault_log {
                         }
                     }
                     FaultsPhase::Waiting(correlation) => {
-                        let expired = this.expired();
                         let port = this.port();
                         port.wake_on(
                             ::ridl_rt::port::Interest::Stream(
@@ -13928,20 +13940,8 @@ pub mod fault_log {
                                 StreamState::First(len)
                             }
                             Ok(::ridl_rt::port::Pull::Pending) => {
-                                if !expired {
-                                    this.phase = FaultsPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                port.forget(correlation.0);
-                                return ::core::task::Poll::Ready(
-                                    Err(
-                                        ::ridl_rt::error::ClientError::Call(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Timeout,
-                                            ),
-                                        ),
-                                    ),
-                                );
+                                this.phase = FaultsPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                             Ok(::ridl_rt::port::Pull::End) => {
                                 port.forget(correlation.0);
@@ -15458,7 +15458,7 @@ pub mod wheels {
         ) -> ::core::option::Option<::std::time::Instant> {
             timeout.and_then(|timeout| ::std::time::Instant::now().checked_add(timeout))
         }
-        ///The blocking consumer face of service `Wheels`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The member's `max` is measured by the future on the port's clock, and read only when the port wakes the call: a runtime that measures the bound and wakes the waiter when it passes ends the call at `max`; one that does not, `ridl-loopback` among them, leaves an unserved call waiting until this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or at `max` on a runtime that wakes at it. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, `next_event` is `ridl_rt::face::Events`'s and `subscribe_<event>` is the parent module's `Subscribe`'s, all in scope through the parent module's `prelude`.
+        ///The blocking consumer face of service `Wheels`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The port measures the bound of a sent call and ends the call with the expired outcome when it decides that the call is lost; a runtime that also wakes the waiter then ends a blocking call with no client timeout. `ridl-loopback` expires a call only when it is read and wakes nobody when its clock is advanced, so over it a call that no provider serves returns only at this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or with the expired outcome of a port that decides the call is lost and wakes the waiter. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, `next_event` is `ridl_rt::face::Events`'s and `subscribe_<event>` is the parent module's `Subscribe`'s, all in scope through the parent module's `prelude`.
         pub struct Client<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
                 + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
@@ -15545,7 +15545,7 @@ pub mod wheels {
             /// bounded by, and returns the client. A timeout shorter than a
             /// member's `max` is accepted, and ends the call first; a longer
             /// one ends an unserved call at `max` only on a runtime that
-            /// wakes the call when its bound passes.
+            /// expires the call at its deadline and wakes it.
             fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
                 self.timeout = Some(timeout);
                 self

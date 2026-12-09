@@ -297,23 +297,25 @@ Its consumer side is:
   **`NextEvent<'a, P>`** when the interface declares an event.
 - **For a query whose reply is a stream of named elements, `<Name>Call<'a, P>`
   resolves to `<Name>Stream<'a, P>`.** The method sends the call; the future
-  resolves `Ok(stream)` on the first element or the end, `Err(Timeout)` when the
-  bound passes first, and `Err(e)` when the provider failed the call before any
-  element. The stream holds the first chunk, so the first `poll_next` returns
-  it. `poll_next` is the pull API and needs only `core`; `async fn next` awaits
-  it with `core::future::poll_fn` and is emitted outside `cfg(feature = "std")`.
-  Both register the waker under `Interest::Stream`, and the stream allocates
-  nothing: the buffer for one element is inline. An element that fails its check
-  refuses the stream with `Contract::InvalidValue`, and a chunk that is no
-  well-formed element, or longer than any legal one, refuses it with
-  `Transport::Corrupt`. A refusal aborts the stream, which the provider reads
-  from its next push, and the call is kept until the stream is dropped; a chunk
-  the consumer refuses before any element resolves the call `Ok(stream)`, and
-  the stream yields the error on its first poll. After the end or an error every
-  later `poll_next` is `Ready(None)`. Dropping the stream forgets the call once,
-  which interrupts a stream that has not ended. There is no `blocking` method
-  for a stream. `tests/stream_face.rs` tests these paths over `ridl-loopback`.
-  The veh-cluster corpus carries the form in `FaultLog`, and
+  resolves `Ok(stream)` on the first element or the end, and `Err(e)` when the
+  port reports a failure of the call before any element: the provider's failure,
+  or `Err(Timeout)` when the port decides that the call expired (the port owns
+  that outcome, as the paragraph on the call future below states). The stream
+  holds the first chunk, so the first `poll_next` returns it. `poll_next` is the
+  pull API and needs only `core`; `async fn next` awaits it with
+  `core::future::poll_fn` and is emitted outside `cfg(feature = "std")`. Both
+  register the waker under `Interest::Stream`, and the stream allocates nothing:
+  the buffer for one element is inline. An element that fails its check refuses
+  the stream with `Contract::InvalidValue`, and a chunk that is no well-formed
+  element, or longer than any legal one, refuses it with `Transport::Corrupt`. A
+  refusal aborts the stream, which the provider reads from its next push, and
+  the call is kept until the stream is dropped; a chunk the consumer refuses
+  before any element resolves the call `Ok(stream)`, and the stream yields the
+  error on its first poll. After the end or an error every later `poll_next` is
+  `Ready(None)`. Dropping the stream forgets the call once, which interrupts a
+  stream that has not ended. There is no `blocking` method for a stream.
+  `tests/stream_face.rs` tests these paths over `ridl-loopback`. The veh-cluster
+  corpus carries the form in `FaultLog`, and
   `crates/ridlc/tests/veh_cluster_stream.rs` reads 64 of its elements, about 67
   KB in FlatBuffers, which is more than one call of the interface may carry.
 - **`blocking::Client<P>`**, under the emitted crate's `std` feature — the
@@ -366,15 +368,35 @@ which the first poll reports, and `Done` — and the deadline,
 when the method runs (F-2); a member with no `max` has no deadline. Every poll
 registers its phase's interest — `Interest::Slot` in `Unsent`,
 `Interest::Outcome(c)` in `Waiting` — then reads the port once, then returns
-(F-5). At the deadline, an unsent call resolves to
-`Err(ClientError::Send(SendError::Busy))`; a sent call calls `Caller::forget`
-and resolves to `Transport::Undelivered` for a command and `Transport::Timeout`
-for a query (F-3). A call at exactly `max` is still within its bound: the
-deadline has passed when `now > deadline`, as `Freshness::of` counts an age
-equal to `max` as fresh. Leaving `Waiting` inside `poll` forgets the call there,
-so `Drop` forgets only a future that is still waiting, and a future that took
-its outcome forgets nothing on drop. A resolved call future panics when it is
-polled again.
+(F-5).
+
+**The deadline of a call has two owners, one for each phase.** The future owns
+the deadline of the unsent phase: while the port answers `SendError::Busy`, a
+poll that finds `now > deadline` resolves to
+`Err(ClientError::Send(SendError::Busy))`, and nothing was sent. Once the call
+is sent, the future calls `Caller::expire_at(correlation, deadline)` once, with
+the same deadline, so the deadline still counts from the instant the method ran
+even when the send waited for a slot, and the future resolves only to what the
+port returns. A poll in `Waiting` registers its interest, reads the port once
+and returns `Pending` when the port has no outcome: it does not read the clock,
+does not forget the call, and does not produce `Undelivered` or `Timeout`. A
+member with no `max` has no deadline, and the future does not call `expire_at`.
+The port owns the expired outcome, `Transport::Undelivered` for a command and
+`Transport::Timeout` for a query, and reports it when it decides that the call
+is lost, which is never before the deadline and can be later, so an outcome that
+the provider produced inside the bound and that is still on its way to the
+caller is not replaced by the expired one. The contract of `expire_at` is stated
+in [the `ridl-rt` design record](ridl-rt.md#the-ports), and a port that neither
+implements it nor settles an expired call itself leaves a sent call without an
+expired outcome. The deadline has passed when `now > deadline`, so a call at
+exactly `max` is still within its bound, as `Freshness::of` counts an age equal
+to `max` as fresh. Leaving `Waiting` inside `poll` forgets the call there, so
+`Drop` forgets only a future that is still waiting, and a future that took its
+outcome forgets nothing on drop. A resolved call future panics when it is polled
+again. For a sent call this rule replaces what notes F-2 and F-3 of the async
+face design said: that the future compares the clock with the deadline on every
+poll, and that it forgets a sent call and resolves to the expired variant when
+the deadline passes (driftsys/ridl#1514).
 
 A `require` clause is evaluated before anything is sent, so a failure costs no
 round trip and is `ClientError::Send(SendError::Contract(PreconditionFailed))`:
@@ -586,11 +608,22 @@ length for a nonempty buffer.
 A plain upload query retains ordinary arguments for `Query::ensure`, calls
 `q_reply` after notifying its consumer of end, and settles the reply then. The
 upload query's reply bound starts when `poll_end` successfully sends the end,
-including for a duplex query; before that the call cannot time out. A duplex
-provider is fed and drained within the same `serve` poll and shared budget, so
-its reply can start before its input ends. If its source ends or fails first,
-query settlement releases the upload and the unfinished consumer is notified
-with `Interrupted`; there is no separate half-close protocol.
+including for a duplex query: the sink then hands the port the deadline with
+`Caller::expire_at`, and before that the port holds no deadline, so the call
+cannot expire. A duplex provider is fed and drained within the same `serve` poll
+and shared budget, so its reply can start before its input ends. If its source
+ends or fails first, query settlement releases the upload and the unfinished
+consumer is notified with `Interrupted`; there is no separate half-close
+protocol.
+
+A call future of a stream form follows the same rule as a plain call: after the
+send it resolves only to what the port returns, and the expired outcome is the
+port's. For a streamed query the future resolves to `Err` when the port fails
+the reply stream before the first element, and to `Err(Timeout)` when the call
+expired. A pipe's call future differs by one case: before the first element of
+its reply stream, a call that expired, `Pull::Failed` with `Transport::Timeout`,
+resolves the future to `Err`, and any other failure resolves it to `Ok(stream)`,
+whose first read yields the error.
 
 Dropping an unfinished `PipeSink` immediately interrupts and forgets the whole
 call. Its reply stream yields elements it already received, then `Interrupted`
@@ -885,19 +918,26 @@ module adds the thread's wait and the timeout (F-10, F-11); a signal read and a
 be represented is a wait with no bound, as the call future's own deadline
 saturates rather than panics. The timeout is per client, `None` by default, and
 a timeout shorter than a member's `max` is accepted and ends the call first.
-**What `max` bounds under `block_on`, stated.** The member's `max` is measured
-by the future on the port's clock, and the future reads that clock only when it
-is polled, which under `block_on` is when the port wakes it. On a runtime that
-measures the bound and wakes the `Outcome` waiter when it passes, the woken poll
-finds the bound passed and the call ends at `max`; `ridl-loopback` measures no
-bound and `advance` wakes nobody, so over it an unserved call returns only at
-the client's timeout (F-3 "A limit, stated", F-11's reason). The face is not
-what would change that: it is the runtime's clock and wake. When `block_on`
-returns `None`, the client asks the future whether the call was sent — a private
-`sent()` on each call future, itself under `std` — and answers as the future
-would at its own deadline: unsent is `Err(ClientError::Send(SendError::Busy))`,
-sent is `Transport::Undelivered` for a command and `Transport::Timeout` for a
-query; dropping the future then forgets a sent call. `next_event` returns
+**What `max` bounds under `block_on`, stated.** For a call that is not yet sent,
+the future measures `max` on the port's clock and reads that clock only when it
+is polled, which under `block_on` is when the port wakes it. For a sent call the
+expired outcome is the port's: the future handed it the deadline with
+`Caller::expire_at`, and the port reports the outcome when a read finds the call
+lost. On a runtime that expires the call and wakes the `Outcome` waiter when the
+deadline passes, the woken poll reads the expired outcome and the call ends at
+`max`. `ridl-loopback` expires a call only when a read finds it past its
+deadline, and `advance` wakes nobody, so over it an unserved call returns only
+at the client's timeout (see "The limit, stated" in
+[the loopback design](ridl-loopback.md)). The face is not what would change
+that: it is the runtime's clock and wake. When `block_on` returns `None`, the
+client asks the future whether the call was sent — a private `sent()` on each
+call future, itself under `std` — and answers as the future would for the phase
+the call is in: unsent is `Err(ClientError::Send(SendError::Busy))`, sent is
+`Transport::Undelivered` for a command and `Transport::Timeout` for a query.
+Here the client chose the limit and measures it with its own wall clock, so this
+client, and not the port, produces the expired variant; the blocking client's
+code does not take part in the rule that the port owns the outcome of a sent
+call. Dropping the future then forgets a sent call. `next_event` returns
 `Ok(None)` at the timeout, and `serve` returns `Ok(())` at it, so a loop that
 also does other work can call either repeatedly; with no timeout, a call returns
 only with its outcome, `next_event` only with an occurrence or a read failure,
@@ -909,11 +949,11 @@ the forwarding impls of ADR-0021 decision 11, so the handle outlives each pass.
 make the two clients' signatures differ in more than the future, and an absolute
 `Instant` is computed from a duration by every caller anyway; a caller that
 wants one call bounded differently sets the timeout before it. `None` by default
-because, on a runtime that measures the bound and wakes at it, a member with a
-`max` is bounded by the future, and a member with no `max` waits. Over
-`ridl-loopback` with the manual clock `Loopback::new` starts with, which moves
-only under `advance`, a blocking call whose provider never serves returns only
-at a timeout the caller set, so a test over the loopback sets one (F-11).
+because, on a runtime that expires a call at its deadline and wakes the waiter,
+a member with a `max` is bounded by the port, and a member with no `max` waits.
+Over `ridl-loopback` with the manual clock `Loopback::new` starts with, which
+moves only under `advance`, a blocking call whose provider never serves returns
+only at a timeout the caller set, so a test over the loopback sets one.
 
 **The feature.** The manifest `ridl build` emits declares
 `std = ["ridl-rt/std"]`, on by default, and the `blocking` module is under the
@@ -1022,8 +1062,9 @@ ports were instead a disposable double at `tests/support/loopback.rs`; it was
 deleted and its tests moved into `crates/ridl-loopback/tests/ports.rs`. The
 runtime is in-process, with no I/O and, in these tests, the manual clock the
 test advances by hand, by design and not as a placeholder; its limit is that it
-measures no bound of its own, so a call over it whose provider never serves is
-bounded by the future's deadline or the blocking client's timeout and by nothing
+has no timer: it expires a sent call only when a read finds the call past the
+deadline it was given, so a call over it whose provider never serves is bounded
+by a poll after the deadline or the blocking client's timeout and by nothing
 else.
 
 ## The fixture and the round trip
@@ -1097,30 +1138,33 @@ outcome forgot in that poll and forgets nothing on drop; a future dropped while
 waiting for a slot forgets nothing; a call with every slot taken is `Pending`,
 is woken by a reclaim, sends on the next poll, and resolves; an unsent call at
 its deadline is `Send(Busy)` and is not sent when a slot frees later; a sent
-command and a sent query at their deadline are `Undelivered` and `Timeout` and
-forget once; a settled call delivers its outcome after its deadline passed; a
-send failure other than `Busy` on the retry resolves either kind of call;
-`next_event` waits for a raise and resolves with a read failure; `serve`
-registers the served set, resolves to `ProviderError::Claim` after settling the
-claims before the failure, is ready with a refusal, is woken by a send, and
-panics when polled again after either; the blocking client over `Valve` answers
-`Send(Busy)`, `Undelivered` or `Timeout` at its own timeout, by phase and by
-kind, forgetting a sent call once; a client timeout shorter than `max` is
-accepted; `blocking::next_event` returns `Ok(None)` at the timeout and the
-occurrence when one is raised from another thread; and `blocking::serve` returns
-`Ok(())` at its timeout and a refusal at once; and
-`signal_event_command_query_round_trip_over_a_proto3_loopback` runs a signal, an
-event, a command and a query over `Loopback::<Proto3>::with_encoding`, with the
-same face and no type annotation naming the encoding, which is what shows the
-face generic over its port's encoding. Four test files exercise the layers
-before the round trip: `tests/descriptor_generation.rs`,
-`tests/face_generation.rs`, `tests/dispatch_generation.rs` (source-text
-assertions on the generated code) and `tests/face_compile.rs` (the emitted face
-compiled with a bare `rustc`, the `blocking` module included, over shapes the
-fixture does not hold); the byte-equality guard is
-`tests/interaction_face_regeneration.rs`. `examples/cabin/consumer` runs the
-four round trips through the async client and the command and the query through
-the blocking client, under `just demo` and
+call hands the port its deadline once, measured from the method call and also
+when the send waited for a slot; a sent command and a sent query polled after
+their bound, over a port that has no outcome yet, stay `Pending` and resolve to
+the outcome the port delivers later; over the loopback a sent command and a sent
+query read after their deadline are `Undelivered` and `Timeout` and forget once;
+a settled call delivers its outcome after its deadline passed; a send failure
+other than `Busy` on the retry resolves either kind of call; `next_event` waits
+for a raise and resolves with a read failure; `serve` registers the served set,
+resolves to `ProviderError::Claim` after settling the claims before the failure,
+is ready with a refusal, is woken by a send, and panics when polled again after
+either; the blocking client over `Valve` answers `Send(Busy)`, `Undelivered` or
+`Timeout` at its own timeout, by phase and by kind, forgetting a sent call once;
+a client timeout shorter than `max` is accepted; `blocking::next_event` returns
+`Ok(None)` at the timeout and the occurrence when one is raised from another
+thread; and `blocking::serve` returns `Ok(())` at its timeout and a refusal at
+once; and `signal_event_command_query_round_trip_over_a_proto3_loopback` runs a
+signal, an event, a command and a query over
+`Loopback::<Proto3>::with_encoding`, with the same face and no type annotation
+naming the encoding, which is what shows the face generic over its port's
+encoding. Four test files exercise the layers before the round trip:
+`tests/descriptor_generation.rs`, `tests/face_generation.rs`,
+`tests/dispatch_generation.rs` (source-text assertions on the generated code)
+and `tests/face_compile.rs` (the emitted face compiled with a bare `rustc`, the
+`blocking` module included, over shapes the fixture does not hold); the
+byte-equality guard is `tests/interaction_face_regeneration.rs`.
+`examples/cabin/consumer` runs the four round trips through the async client and
+the command and the query through the blocking client, under `just demo` and
 `crates/ridlc/tests/cabin_example.rs`. The test gaps the reviews of the async
 and blocking clients left are on driftsys/ridl#571.
 

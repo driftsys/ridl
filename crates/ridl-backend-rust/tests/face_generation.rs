@@ -526,7 +526,8 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
 
 /// The state machine of note F-4, as the emitter writes it for a command and
 /// for a query: the phases, the register-then-read order of every poll, the
-/// two deadline outcomes of note F-3, and the `forget` on drop.
+/// two deadline paths (a call unsent at its deadline, and a sent call whose
+/// deadline the future hands to the port), and the `forget` on drop.
 #[test]
 fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
     let d = dense(&module(&face(), "cabin"));
@@ -583,20 +584,27 @@ fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
         ),
         "the waiting phase registers Interest::Outcome before it reads the acknowledgment",
     );
-    // Note F-3's two deadline outcomes: unsent is `Send(Busy)`; sent is the
-    // port's own expired variant for the kind, after a `forget`.
+    // The deadline outcomes: unsent is `Send(Busy)`; sent is whatever
+    // the port returns, after the future handed the deadline to the port with
+    // `expire_at`. The future never produces an expired variant itself; the
+    // blocking client does, at its own timeout.
     assert!(
         set_level
             .contains("::ridl_rt::error::ClientError::Send(::ridl_rt::port::SendError::Busy,)"),
         "a call still unsent at its deadline resolves to Send(Busy)",
     );
     assert!(
-        set_level.contains("::ridl_rt::error::Transport::Undelivered"),
-        "a sent command resolves to Undelivered at its deadline",
+        set_level.contains("this.port.expire_at(correlation.0,deadline);"),
+        "a command sent on a retry hands its deadline to the port",
     );
     assert!(
-        !set_level.contains("::ridl_rt::error::Transport::Timeout"),
-        "a command never resolves to Timeout",
+        !set_level.contains("::ridl_rt::error::Transport::Undelivered")
+            && !set_level.contains("::ridl_rt::error::Transport::Timeout"),
+        "a sent command's future never produces an expired outcome itself",
+    );
+    assert!(
+        d[at(&d, "pubmodblocking{")..].contains("::ridl_rt::error::Transport::Undelivered"),
+        "the blocking command still answers Undelivered at its own timeout",
     );
     assert!(
         set_level.contains(&format!(
@@ -620,12 +628,17 @@ fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
         "a query's future resolves to the decoded reply under ClientError",
     );
     assert!(
-        average.contains("::ridl_rt::error::Transport::Timeout"),
-        "a sent query resolves to Timeout at its deadline",
+        average.contains("this.port.expire_at(correlation.0,deadline);"),
+        "a sent query hands its deadline to the port",
     );
     assert!(
-        !average.contains("::ridl_rt::error::Transport::Undelivered"),
-        "a query never resolves to Undelivered",
+        !average.contains("::ridl_rt::error::Transport::Timeout")
+            && !average.contains("::ridl_rt::error::Transport::Undelivered"),
+        "a sent query's future never produces an expired outcome itself",
+    );
+    assert!(
+        d[at(&d, "pubmodblocking{")..].contains("::ridl_rt::error::Transport::Timeout"),
+        "the blocking query still answers Timeout at its own timeout",
     );
     assert!(
         average.contains("Err(error)=>Err(::ridl_rt::error::ClientError::Read(error)),"),

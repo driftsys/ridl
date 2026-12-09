@@ -479,3 +479,12 @@ release claim. [ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
 [the nested members chapter](../book/nested-members.md) are their durable
 records. The 2026-09-21 nested interface design note stays here; see its entry
 above.
+
+The sent-call outcome design and plan
+(`2026-12-09-port-owns-sent-call-outcome-{design,plan}.md`) were archived on
+2026-12-09, after the implementation tests passed on the development branch
+(driftsys/ridl#1514); this is not a merge or release claim. The 2026-12-09
+amendments of [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md)
+and [ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) and
+[the interaction face record](../design/interaction-face.md) are their durable
+records.

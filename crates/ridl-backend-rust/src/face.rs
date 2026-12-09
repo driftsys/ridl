@@ -17,7 +17,7 @@
 //!   named future;
 //! - one future type per command and per query, `<Name>Call`, which sends
 //!   when the method is called, waits for a slot while the port is busy,
-//!   resolves on the outcome or at the member's bound, and forgets its call
+//!   resolves on the outcome the port returns, and forgets its call
 //!   when it leaves the waiting phase, on drop included; and `NextEvent`,
 //!   the event future;
 //! - for a query whose only stream is a reply of named elements, bytes or
@@ -592,8 +592,9 @@ fn client_bounds(
         bounds.push(quote! { ::ridl_rt::port::StreamCaller });
     }
     if has_calls {
-        // A call's future measures the member's bound on the port's clock
-        // (the async face design, note F-2).
+        // A call's future computes the member's bound from the port's clock
+        // and checks it while the call is unsent (the async face design,
+        // note F-2).
         bounds.push(quote! { ::ridl_rt::port::Clock });
     }
     if has_calls || !events.is_empty() {
@@ -1137,8 +1138,12 @@ const CALL_METHOD_DOC_TAIL: &str = "A `require` clause that fails, or a send \
     `ClientError::Send` and sends nothing. `SendError::Busy` is a future that \
     waits for a free slot and sends on a later poll.\n\nThe call's bound is \
     the member's `max`, measured from the port's clock when this method runs; \
-    a member with no `max` waits without a bound. The future holds this \
-    client's port until it is dropped.";
+    a member with no `max` waits without a bound. The deadline is \
+    handed to the port with `Caller::expire_at` when the call is sent, by \
+    this method or by the poll that sends it after `SendError::Busy`, and \
+    the port decides when the call is lost and which expired outcome it \
+    returns; the future resolves only to what the port returns. The future \
+    holds this client's port until it is dropped.";
 
 /// [`call_method`] for a query whose reply is a stream: the same send, and a
 /// future that resolves to the stream value rather than to a reply. The
@@ -1149,8 +1154,7 @@ fn stream_call_method(call: &Call, shared: bool) -> TokenStream {
     let doc = format!(
         "Sends query `{}` and returns its future, which resolves to the \
          reply stream, `{stream}`, once the first element or the end of the \
-         stream arrived, and to `Transport::Timeout` when the bound passes \
-         before either. The call is sent when this method runs, not when the \
+         stream arrived. The call is sent when this method runs, not when the \
          future is first polled. {}",
         call.member.declared, CALL_METHOD_DOC_TAIL,
     );
@@ -1196,7 +1200,12 @@ fn call_method_with(call: &Call, doc: &str, stream: bool, shared: bool) -> Token
                     #now.0.saturating_add(max.0),
                 ));
             let phase = match #send(#loan, &__arg) {
-                Ok(correlation) => #phase::Waiting(correlation),
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(#loan, correlation.0, deadline);
+                    }
+                    #phase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => #phase::Unsent(__arg),
                 Err(error) => #phase::Failed(error),
             };

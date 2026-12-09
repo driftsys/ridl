@@ -43,9 +43,11 @@ use ridl_rt::contract::{default_ceiling, Kind};
 use ridl_rt::error::{CallError, Contract, Transport};
 use ridl_rt::payload::{Rule, Violation};
 use ridl_rt::port::{
-    Caller, ClaimId, Correlation, Handler, Interest, Pull, PushError, ReadError, SettleError,
-    StreamCaller, StreamHandler, StreamNo, Wakeable, REPLY_STREAM,
+    Caller, ClaimId, Clock, Correlation, Handler, Interest, Pull, PushError, ReadError,
+    SettleError, StreamCaller, StreamHandler, StreamNo, Wakeable, REPLY_STREAM,
 };
+
+use ridl_rt::sample::{Duration, Timestamp};
 
 use crate::{runtime, Factory, IFACE, ORD};
 
@@ -182,6 +184,33 @@ where
         rt.pull(c, REPLY_STREAM, &mut out),
         Ok(Pull::Pending),
         "nothing was pushed after the claim"
+    );
+}
+
+/// A query that no handler served, whose deadline was given to
+/// [`Caller::expire_at`], fails its reply stream before the first chunk once
+/// the clock is past the deadline by [`Factory::expiry_allowance`]: `pull`
+/// answers `Pull::Failed` with `Transport::Timeout`. Returns at once when the
+/// factory states no allowance.
+pub fn a_streamed_query_is_settled_before_its_first_chunk_after_its_deadline<F>()
+where
+    F: Factory,
+    F::Runtime: StreamCaller + StreamHandler + Wakeable,
+{
+    let Some(allowance) = F::expiry_allowance() else {
+        return;
+    };
+    let mut rt = runtime::<F>();
+    let c = rt.query(IFACE, ORD, &[1], None).expect("query sent");
+    // The same deadline distance as the expiry tests of `calls`.
+    let deadline = Timestamp(rt.now().0 + 100);
+    rt.expire_at(c, deadline);
+    F::advance(&mut rt, Duration(100 + allowance.0 + 1));
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.pull(c, REPLY_STREAM, &mut out),
+        Ok(Pull::Failed(CallError::Transport(Transport::Timeout))),
+        "a streamed query past its deadline times out before its first chunk"
     );
 }
 
