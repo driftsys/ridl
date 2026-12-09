@@ -258,8 +258,10 @@ Two tests in `calls.rs`, for a command and for a query, and the streamed case in
 
 1. **Not before the deadline.** Send, call `expire_at` with a deadline, and
    advance the clock to exactly the deadline with no handler serving. The read
-   method answers "not known". Every port can satisfy this, so it runs for every
-   factory.
+   method answers "not known". The test member declares no `max`, so a runtime
+   that takes a call's bound from the member or from `expire_at` passes. A
+   runtime that applies a bound of its own to such a call must make that bound
+   longer than the deadline of the test. The test runs for every factory.
 2. **Settled after the deadline.** Advance past the deadline by an allowance.
    The read method answers the expired outcome for the kind. The allowance comes
    from a new `Factory` item with a default: `None` skips this test, `Some(d)`
