@@ -319,13 +319,15 @@ fn client(
          `Client` with a timeout, over the same ports. Every call is \
          `ridl_rt::task::block_on` over the async call's future, so a call \
          parks the calling thread until its outcome or this client's timeout. \
-         The member's `max` is measured by the future on the port's clock, and \
-         read only when the port wakes the call: a runtime that measures the \
-         bound and wakes the waiter when it passes ends the call at `max`; one \
-         that does not, `ridl-loopback` among them, leaves an unserved call \
-         waiting until this client's timeout. The timeout is `None` until \
-         `with_timeout` or `set_timeout` sets it, and with none a call returns \
-         only with its outcome, or at `max` on a runtime that wakes at it. Its \
+         The port measures the bound of a sent call and ends the call with the \
+         expired outcome when it decides that the call is lost; a runtime that \
+         also wakes the waiter then ends a blocking call with no client \
+         timeout. `ridl-loopback` expires a call only when it is read and \
+         wakes nobody when its clock is advanced, so over it a call that no \
+         provider serves returns only at this client's timeout. The timeout is \
+         `None` until `with_timeout` or `set_timeout` sets it, and with none a \
+         call returns only with its outcome, or with the expired outcome of a \
+         port that decides the call is lost and wakes the waiter. Its \
          member methods are inherent; `new` is `ridl_rt::face::Bind`'s, \
          `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s{events_traits}, \
          all in scope through the parent module's `prelude`."
@@ -395,11 +397,10 @@ fn client(
 
 /// One blocking call: the async call's future, waited on until it resolves
 /// or the client's timeout passes. At the timeout the future is asked
-/// whether the call was sent, and the answer is the one the future gives at
-/// its own deadline (note F-11): unsent is `SendError::Busy`, sent is the
-/// expired outcome for the call's kind, which the client answers itself
-/// because its timeout ended the wait and the port did not. Dropping the
-/// future then forgets a sent call.
+/// whether the call was sent, and the client itself answers (note F-11):
+/// unsent is `SendError::Busy`, sent is the expired outcome for the call's
+/// kind, because its timeout ended the wait and the port did not. Dropping
+/// the future then forgets a sent call.
 ///
 /// The parameter keeps the ridl name, as `Client`'s does, and the locals are
 /// `__deadline` and `__call`, which no ridl identifier can be. The deadline

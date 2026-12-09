@@ -67,8 +67,9 @@ pub(super) fn futures(
     items
 }
 
-/// One call's future: the state machine of note F-4, with the deadline rule
-/// of notes F-2 and F-3.
+/// One call's future: the state machine of note F-4. The deadline of the
+/// unsent phase is the future's own (note F-2); the deadline of a sent call is
+/// handed to the port, which owns its expired outcome (driftsys/ridl#1514).
 ///
 /// The phases are `Unsent` with the argument, kept for the retry while the
 /// port answers `Busy`; `Waiting` with the correlation; `Failed` with a send

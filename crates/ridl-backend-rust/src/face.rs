@@ -1137,8 +1137,9 @@ const CALL_METHOD_DOC_TAIL: &str = "A `require` clause that fails, or a send \
     `ClientError::Send` and sends nothing. `SendError::Busy` is a future that \
     waits for a free slot and sends on a later poll.\n\nThe call's bound is \
     the member's `max`, measured from the port's clock when this method runs; \
-    a member with no `max` waits without a bound. When the call was sent, \
-    this method hands the deadline to the port with `Caller::expire_at`, and \
+    a member with no `max` waits without a bound. The deadline is \
+    handed to the port with `Caller::expire_at` when the call is sent, by \
+    this method or by the poll that sends it after `SendError::Busy`, and \
     the port decides when the call is lost and which expired outcome it \
     returns; the future resolves only to what the port returns. The future \
     holds this client's port until it is dropped.";
