@@ -9,7 +9,8 @@
 use ridl_rt::contract::InterfaceNo;
 use ridl_rt::error::{CallError, Contract, Transport};
 use ridl_rt::payload::{Rule, Violation};
-use ridl_rt::port::{Caller, ClaimId, Handler, ReadError, SendError, SettleError};
+use ridl_rt::port::{Caller, ClaimId, Clock, Handler, ReadError, SendError, SettleError};
+use ridl_rt::sample::{Duration, Timestamp};
 use ridl_rt::trace::TraceContext;
 
 use crate::{fill, runtime, Factory, IFACE, ORD, TRACE_A, TRACE_B, TRACE_ZERO};
@@ -357,6 +358,82 @@ pub fn forget_releases_a_settled_correlation<F: Factory>() {
         rt.ack(correlation),
         None,
         "the outcome is no longer retrievable"
+    );
+}
+
+/// The distance from now, in microseconds, of the deadline the expiry tests
+/// give to [`Caller::expire_at`]. The deadline is read from the runtime's
+/// clock, which the suite does not assume starts at 0.
+const EXPIRY_DEADLINE: i64 = 100;
+
+/// A call that no handler serves is not settled by [`Caller::expire_at`]
+/// before its deadline has passed: with the clock at exactly the deadline,
+/// `ack` still answers "not known". Every port satisfies this, so it runs for
+/// every factory.
+pub fn a_sent_command_is_not_expired_at_its_deadline<F: Factory>() {
+    let mut rt = runtime::<F>();
+    let c = rt.command(IFACE, ORD, &[1], None).expect("send");
+    let deadline = Timestamp(rt.now().0 + EXPIRY_DEADLINE);
+    rt.expire_at(c, deadline);
+    F::advance(&mut rt, Duration(EXPIRY_DEADLINE));
+    assert_eq!(rt.now(), deadline, "the clock is at the deadline");
+    assert_eq!(rt.ack(c), None, "a call is not expired at its deadline");
+}
+
+/// The same as [`a_sent_command_is_not_expired_at_its_deadline`], for the
+/// `reply` of a query.
+pub fn a_sent_query_is_not_expired_at_its_deadline<F: Factory>() {
+    let mut rt = runtime::<F>();
+    let c = rt.query(IFACE, ORD, &[1], None).expect("send");
+    let deadline = Timestamp(rt.now().0 + EXPIRY_DEADLINE);
+    rt.expire_at(c, deadline);
+    F::advance(&mut rt, Duration(EXPIRY_DEADLINE));
+    assert_eq!(rt.now(), deadline, "the clock is at the deadline");
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.reply(c, &mut out),
+        Ok(None),
+        "a call is not expired at its deadline"
+    );
+}
+
+/// A command that no handler served, whose deadline was given to
+/// [`Caller::expire_at`], is settled once the clock is past the deadline by
+/// [`Factory::expiry_allowance`]: `ack` answers `Transport::Undelivered`, the
+/// outcome of a command the provider never received. Returns at once when
+/// the factory states no allowance.
+pub fn a_sent_command_is_settled_after_its_deadline<F: Factory>() {
+    let Some(allowance) = F::expiry_allowance() else {
+        return;
+    };
+    let mut rt = runtime::<F>();
+    let c = rt.command(IFACE, ORD, &[1], None).expect("send");
+    let deadline = Timestamp(rt.now().0 + EXPIRY_DEADLINE);
+    rt.expire_at(c, deadline);
+    F::advance(&mut rt, Duration(EXPIRY_DEADLINE + allowance.0 + 1));
+    assert_eq!(
+        rt.ack(c),
+        Some(Err(CallError::Transport(Transport::Undelivered))),
+        "a command past its deadline is undelivered"
+    );
+}
+
+/// The same as [`a_sent_command_is_settled_after_its_deadline`], for a query:
+/// `reply` answers `Transport::Timeout`.
+pub fn a_sent_query_is_settled_after_its_deadline<F: Factory>() {
+    let Some(allowance) = F::expiry_allowance() else {
+        return;
+    };
+    let mut rt = runtime::<F>();
+    let c = rt.query(IFACE, ORD, &[1], None).expect("send");
+    let deadline = Timestamp(rt.now().0 + EXPIRY_DEADLINE);
+    rt.expire_at(c, deadline);
+    F::advance(&mut rt, Duration(EXPIRY_DEADLINE + allowance.0 + 1));
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.reply(c, &mut out),
+        Ok(Some(Err(CallError::Transport(Transport::Timeout)))),
+        "a query past its deadline times out"
     );
 }
 

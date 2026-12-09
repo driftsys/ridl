@@ -62,6 +62,10 @@ impl Factory for LoopbackFactory {
     fn fail_next_settle(runtime: &mut Loopback) {
         runtime.fail_next_settle();
     }
+
+    fn expiry_allowance() -> Option<Duration> {
+        Some(Duration(0))
+    }
 }
 
 ridl_rt_conformance::suite!(LoopbackFactory; scannable, coherent, signal_wake, raise_at, wakeable, trace, streams, claim_forget);

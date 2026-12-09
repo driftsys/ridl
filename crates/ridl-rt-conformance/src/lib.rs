@@ -232,6 +232,20 @@ pub trait Factory {
     /// still fails with `UnknownClaim`, and does not spend the fault. The
     /// fault is injected once: the settlement after the failed one succeeds.
     fn fail_next_settle(runtime: &mut Self::Runtime);
+
+    /// The time after a call's deadline by which the runtime has settled a
+    /// sent call that got no outcome, once the deadline was given to
+    /// [`Caller::expire_at`]. It is zero for a runtime that expires a call
+    /// exactly after its deadline, and `None` when the runtime does not settle
+    /// such a call by a time it can state. The default is `None`.
+    ///
+    /// With `Some(d)` the "settled after the deadline" tests advance the
+    /// clock to `d + 1` past the deadline and expect the expired outcome. With
+    /// `None` those tests return at once. The "not expired at the deadline"
+    /// tests run for every factory.
+    fn expiry_allowance() -> Option<Duration> {
+        None
+    }
 }
 
 /// Writes one `#[test]` for each test of the suite, over the [`Factory`]
@@ -315,6 +329,10 @@ macro_rules! suite {
             calls::arguments_longer_than_the_call_limit_are_refused_and_not_sent,
             calls::a_reply_longer_than_the_call_limit_is_refused_and_not_recorded,
             calls::forget_releases_a_settled_correlation,
+            calls::a_sent_command_is_not_expired_at_its_deadline,
+            calls::a_sent_query_is_not_expired_at_its_deadline,
+            calls::a_sent_command_is_settled_after_its_deadline,
+            calls::a_sent_query_is_settled_after_its_deadline,
             calls::forget_before_the_claim_is_presented_withdraws_or_leaves_the_call,
             calls::a_send_with_every_slot_taken_is_busy_for_every_caller,
             calls::a_reclaimed_slots_old_correlation_answers_none,
@@ -404,6 +422,7 @@ macro_rules! suite {
         $crate::suite!(@tests $factory;
             streams::a_reply_stream_is_pulled_in_order_then_ends,
             streams::a_pull_before_the_first_chunk_is_pending,
+            streams::a_streamed_query_is_settled_before_its_first_chunk_after_its_deadline,
             streams::a_zero_length_chunk_is_a_chunk,
             streams::a_short_buffer_reports_needed_and_does_not_consume,
             streams::end_claim_on_the_reply_stream_settles_the_claim,
