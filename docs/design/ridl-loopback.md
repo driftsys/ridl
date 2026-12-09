@@ -460,7 +460,7 @@ by the caller's `forget`. Once a chunk of the reply stream is queued or taken,
 the deadline has no effect on the call: neither `reply` nor `pull` expires it,
 so the stream and the provider's claim go on
 (`a_streamed_query_reply_after_its_first_chunk_does_not_expire_it`). A query
-whose reply is not streamed never queues a chunk, so its deadline is checked by
+whose provider pushes no chunk never queues one, so its deadline is checked by
 every `reply` that finds no outcome. `Loopback`, `CallerHandle` and
 `node::Attachment` all take the method, and the first and the third forward it.
 
