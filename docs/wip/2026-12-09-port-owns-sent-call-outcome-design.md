@@ -1,6 +1,6 @@
 # The port owns the outcome of a sent call
 
-Status: draft, awaiting approval. Tracks driftsys/ridl#1514.
+Status: approved by the owner on 2026-12-09. Tracks driftsys/ridl#1514.
 
 Amends, when implemented:
 [ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 6,
@@ -338,7 +338,11 @@ implement it, and the change is named in the pull request.
   at which the port expires it, where today it needs a poll after the bound. A
   poll between the two no longer ends the call. Such a port needs a wake at its
   own expiry instant, or its callers need a timeout of their own.
-- The release that carries this is a minor release with a behaviour note.
+- The change is declared breaking. No build breaks, but a caller can see a
+  different outcome at a different instant with no compile error. The commit
+  that changes the emitted futures carries the breaking marker (`fix!` and a
+  `BREAKING CHANGE:` footer), the changelog entry is written by hand, and the
+  change ships in the next minor release, not in a patch release.
 
 ## Regression checks
 
