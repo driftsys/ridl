@@ -443,22 +443,26 @@ it, so no later send reaches a waker of a handler that is gone.
 **A call expires when it is read after its deadline.** `Caller::expire_at`
 stores the deadline of a call that the caller holds and that has no outcome; it
 replaces an earlier deadline and does nothing for a correlation that is unknown,
-forgotten or settled. `ack` and `reply`, and `pull` on the reply stream while no
-chunk is queued and the caller has taken no chunk, end or failure of that
-stream, check the deadline when they find no outcome. When the runtime's clock
-reads more than the deadline, they settle the call with its expired outcome,
-`Transport::Undelivered` for a command and `Transport::Timeout` for a query, and
-return it; a read at exactly the deadline expires nothing. The settlement goes
-through the table as a provider's settlement does, so a later read returns the
-same outcome, and a settled call is never replaced: a read that finds an outcome
-returns it whatever the clock says. The claim of an expired call is withdrawn as
-the claim of a forgotten call is, except that the call stays readable until its
-caller forgets it, so a handler that held the claim answers
-`SettleError::UnknownClaim` to a late `settle`, a call that still waited is not
-presented to a handler, and the slot is reclaimed by the caller's `forget`. Once
-a chunk of the reply stream is queued or taken, the deadline has no effect on
-the stream. `Loopback`, `CallerHandle` and `node::Attachment` all take the
-method, and the first and the third forward it.
+forgotten or settled. `ack` for a command, and `reply` and `pull` on the reply
+stream for a query while no chunk of that stream is queued and the caller has
+taken no chunk, end or failure of it, check the deadline when they find no
+outcome. When the runtime's clock reads more than the deadline, they settle the
+call with its expired outcome, `Transport::Undelivered` for a command and
+`Transport::Timeout` for a query, and return it; a read at exactly the deadline
+expires nothing. The settlement goes through the table as a provider's
+settlement does, so a later read returns the same outcome, and a settled call is
+never replaced: a read that finds an outcome returns it whatever the clock says.
+The claim of an expired call is withdrawn as the claim of a forgotten call is,
+except that the call stays readable until its caller forgets it, so a handler
+that held the claim answers `SettleError::UnknownClaim` to a late `settle`, a
+call that still waited is not presented to a handler, and the slot is reclaimed
+by the caller's `forget`. Once a chunk of the reply stream is queued or taken,
+the deadline has no effect on the call: neither `reply` nor `pull` expires it,
+so the stream and the provider's claim go on
+(`a_streamed_query_reply_after_its_first_chunk_does_not_expire_it`). A query
+whose reply is not streamed never queues a chunk, so its deadline is checked by
+every `reply` that finds no outcome. `Loopback`, `CallerHandle` and
+`node::Attachment` all take the method, and the first and the third forward it.
 
 **The limit, stated.** This runtime has no timer. With the manual clock, its
 clock moves only under `Loopback::advance`, and the expiry above happens only

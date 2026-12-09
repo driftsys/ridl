@@ -4295,3 +4295,47 @@ fn an_expiry_wakes_the_claim_forget_registration_and_the_outcome_waiter() {
     assert_eq!(wakes(&outcome), 1);
     assert_eq!(observer.claim_forget(claim), ClaimForget::Forgotten);
 }
+
+#[test]
+fn a_streamed_query_reply_after_its_first_chunk_does_not_expire_it() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    caller.expire_at(c, DEADLINE);
+    assert_eq!(handler.push_claim(claim, REPLY_STREAM, &[7]), Ok(1));
+    assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::Chunk(1)));
+    rt.advance(Duration(101));
+    assert_eq!(caller.reply(c, &mut buf), Ok(None));
+    assert_eq!(handler.push_claim(claim, REPLY_STREAM, &[8]), Ok(1));
+    assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::Chunk(1)));
+    assert_eq!(buf[0], 8);
+    handler.end_claim(claim, REPLY_STREAM).expect("end");
+    assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::End));
+}
+
+#[test]
+fn a_streamed_query_reply_with_a_queued_chunk_does_not_expire_it() {
+    let mut rt = runtime();
+    let mut caller = rt.caller();
+    let mut handler = rt.handler();
+    let mut buf = [0u8; 8];
+    let c = caller.query(IFACE, ORD, &[1], None).expect("send");
+    let claim = handler
+        .next_claim(&mut buf)
+        .expect("next_claim")
+        .expect("waiting")
+        .id;
+    caller.expire_at(c, DEADLINE);
+    assert_eq!(handler.push_claim(claim, REPLY_STREAM, &[7]), Ok(1));
+    rt.advance(Duration(101));
+    assert_eq!(caller.reply(c, &mut buf), Ok(None));
+    assert_eq!(caller.pull(c, REPLY_STREAM, &mut buf), Ok(Pull::Chunk(1)));
+    assert_eq!(buf[0], 7);
+}

@@ -1008,7 +1008,7 @@ impl Store {
         out: &mut [u8],
         wake: &mut Vec<Waker>,
     ) -> Result<Option<Result<usize, CallError>>, ReadError> {
-        self.expire_if_due(c, CallKind::Query, wake);
+        self.expire_before_reply(c, wake);
         if self.forgotten_pending(c) {
             return Ok(None);
         }
@@ -1043,9 +1043,12 @@ impl Store {
         }
     }
 
-    /// Before the caller reads the first chunk, end or failure of a reply
-    /// stream, expires the call as [`Store::expire_if_due`] does. After that
-    /// the deadline has no effect on the stream.
+    /// Expires a query as [`Store::expire_if_due`] does while its reply
+    /// stream has no chunk queued and the caller has taken no chunk, end or
+    /// failure of that stream. Once one of those is true the deadline has no
+    /// effect on the call, for `reply` as for `pull` on the reply stream. A
+    /// query whose reply is not streamed never queues a chunk, so for it this
+    /// is the deadline check of `expire_if_due`.
     pub(crate) fn expire_before_reply(&mut self, c: Correlation, wake: &mut Vec<Waker>) {
         let started = self
             .caller_slot(c)
