@@ -1,8 +1,8 @@
 //! Integration tests for the refusal of nested interface members (ADR-0037
 //! decision 7): the build entry point refuses every emit that does not
 //! generate nested members yet, and every codegen plugin, before anything is
-//! written, and the rsdl lowering refuses a service that lists an interface
-//! that nests (RIDL-167). A nested member that names an interface of another
+//! written (RIDL-167). The rsdl lowering accepts a service that lists an
+//! interface that nests. A nested member that names an interface of another
 //! unit is RIDL-166. The Rust emit generates a nested member, and refuses a
 //! stream member or an upload of the nested interface, and a nested
 //! interface the Rust emitter skips (RIDL-168).
@@ -396,38 +396,74 @@ fn a_plugin_is_never_invoked_for_a_nested_unit() {
     assert!(holds_nothing(&out), "the build wrote a file");
 }
 
+/// The rsdl lowering accepts a system whose service lists an interface that
+/// nests: `ridl check` of it passes.
 #[test]
-fn check_refuses_a_system_whose_service_nests() {
+fn check_accepts_a_system_whose_service_nests() {
     let (code, _, stderr) = ridl(&["check".as_ref(), fixture("system").as_os_str()]);
-    assert_eq!(code, 1, "stderr:\n{stderr}");
-    assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
-    assert!(
-        stderr.contains("system.rsdl:5"),
-        "the offers line, stderr:\n{stderr}"
-    );
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-167"), "stderr:\n{stderr}");
 }
 
+/// A system whose service lists an interface that nests is built with an IR
+/// dump and with the Rust emit, and the attach table of the component that
+/// offers the service lists each instance of the nested member. The
+/// deployment descriptor emit is still refused with RIDL-167 and writes
+/// nothing.
 #[test]
-fn build_refuses_a_system_whose_service_nests_even_for_an_ir_dump() {
+fn build_writes_a_system_whose_service_nests() {
     let out = TempDir::new("system");
-    let (code, _, stderr) = build(&fixture("system"), &out.path().join("out"), "ir-json");
+    let (code, _, stderr) = build(&fixture("system"), &out.path().join("ir"), "ir-json");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let rust = out.path().join("rust");
+    let (code, _, stderr) = build(&fixture("system"), &rust, "rust");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let instances =
+        std::fs::read_to_string(rust.join("__ridl_instances.rs")).expect("the instances module");
+    // The formatter puts a comma after the last argument of a turbofish it breaks.
+    let flat = instances
+        .split_whitespace()
+        .collect::<String>()
+        .replace(",>", ">");
+    assert_eq!(
+        flat.matches("InterfaceUse::instance::<crate::app::Screen>")
+            .count(),
+        2,
+        "{instances}"
+    );
+    assert_eq!(
+        flat.matches("InterfaceUse::of::<crate::app::Screen>")
+            .count(),
+        1,
+        "{instances}"
+    );
+    let refused = out.path().join("deployment");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        fixture("system").as_os_str(),
+        "--out-dir".as_ref(),
+        refused.as_os_str(),
+        "--emit".as_ref(),
+        "deployment".as_ref(),
+        "--deployment".as_ref(),
+        "Bench".as_ref(),
+    ]);
     assert_eq!(code, 1, "stderr:\n{stderr}");
     assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
-    assert!(
-        holds_nothing(&out.path().join("out")),
-        "the build wrote a file"
-    );
+    assert!(holds_nothing(&refused), "the build wrote a file");
 }
 
+/// `ridl diff` lowers a system whose service lists an interface that nests:
+/// the system compared with itself is identical.
 #[test]
-fn diff_refuses_a_system_whose_service_nests() {
-    let (code, _, stderr) = ridl(&[
+fn diff_compares_a_system_whose_service_nests() {
+    let (code, stdout, stderr) = ridl(&[
         "diff".as_ref(),
-        fixture("plain").as_os_str(),
+        fixture("system").as_os_str(),
         fixture("system").as_os_str(),
     ]);
-    assert_ne!(code, 0, "stderr:\n{stderr}");
-    assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(stdout.contains("identical"), "stdout:\n{stdout}");
 }
 
 #[test]

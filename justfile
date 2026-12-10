@@ -339,7 +339,9 @@ wasm-check:
 #
 # The crate emitted for the veh-cluster corpus is built with cargo, not with
 # rustc as the cabin crate is, with every cargo feature on and with default
-# features off. The recipe reads the edition from the emitted veh-cluster
+# features off. The crate emitted for the nested-face corpus, whose
+# interfaces nest interface members, is built the same way and held to the
+# same edition and rust-version, in a cell with its own CARGO_HOME. The recipe reads the edition from the emitted veh-cluster
 # manifest and fails when it is not 2021 (the cabin cell compiles with rustc
 # and does not read its manifest), and when it does not declare the same
 # rust-version as ridl-rt: `ridl build` writes both, so a user on the minimum
@@ -369,13 +371,14 @@ wasm-check:
 # crate, in three feature sets: the defaults, none, and all. Its tests do not
 # run at the minimum, and `just test` runs them in the workspace.
 #
-# The lockfiles of ridl-descriptor, of ridl-transport-ws and of the veh-cluster
-# crate are resolved with the pin's cargo and CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback,
+# The lockfiles of ridl-descriptor, of ridl-transport-ws, of the veh-cluster
+# crate and of the nested-face crate are resolved with the pin's cargo and CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback,
 # so that a dependency release with a higher minimum is not selected, and the
 # recipe fails unless cargo reports that it resolved for the crate's minimum; the
 # sources are fetched with the cargo of the crate's minimum, and the build is
 # offline and locked. The ridl-descriptor and ridl-transport-ws cells share
-# one empty CARGO_HOME and the veh-cluster cell has another, under
+# one empty CARGO_HOME, and the veh-cluster and the nested-face cells have one
+# each, under
 # target/compat-check, so that a warm cache (the CI cache of ~/.cargo) cannot
 # hide a missing fetch.
 #
@@ -829,6 +832,32 @@ compat-check: toolchain-check
     echo "compat-check: $minimum, edition 2021 (the emitted veh-cluster crate, no default features)"
     CARGO_HOME="$corpus_home" cargo "+$minimum" build --no-default-features --offline --locked --manifest-path "$corpus/generated/Cargo.toml"
 
+    # The crate `ridl build` emits for the nested-face corpus, held to the
+    # same terms as the veh-cluster crate above, in a cell with its own
+    # CARGO_HOME.
+    nested_home="$PWD/target/compat-check/cargo-home-nested"
+    nested="$PWD/target/compat-check/nested-face"
+    mkdir -p "$nested"
+    "$ridl_bin" build crates/ridlc/tests/corpus/nested-face --emit rust --out-dir "$nested/generated"
+    if ! grep -qxF 'edition = "2021"' "$nested/generated/Cargo.toml"; then
+        echo "compat-check: the emitted nested-face manifest must set edition = \"2021\"" >&2
+        echo "compat-check: (ADR-0029 decision 5); the manifest ridl build wrote does not." >&2
+        exit 1
+    fi
+    if ! grep -qxF "rust-version = \"$minimum\"" "$nested/generated/Cargo.toml"; then
+        echo "compat-check: the emitted nested-face manifest must set rust-version = \"$minimum\"," >&2
+        echo "compat-check: the same as $manifest (ADR-0029 decision 5); the manifest ridl build wrote does not." >&2
+        exit 1
+    fi
+    append_tables "$nested/generated/Cargo.toml" "ridl-rt=$pkg"
+    resolve_for "$nested_home" "$nested/generated/Cargo.toml" "$minimum" nested-face
+    CARGO_HOME="$nested_home" \
+        cargo "+$minimum" fetch --locked --manifest-path "$nested/generated/Cargo.toml"
+    echo "compat-check: $minimum, edition 2021 (the emitted nested-face crate, all features)"
+    CARGO_HOME="$nested_home" cargo "+$minimum" build --all-features --offline --locked --manifest-path "$nested/generated/Cargo.toml"
+    echo "compat-check: $minimum, edition 2021 (the emitted nested-face crate, no default features)"
+    CARGO_HOME="$nested_home" cargo "+$minimum" build --no-default-features --offline --locked --manifest-path "$nested/generated/Cargo.toml"
+
     # This run is at the pin, so its rust-version becomes the pin rather than
     # the minimum.
     for dir in "$pkg" "$pkg_conformance"; do
@@ -864,8 +893,8 @@ compat-check: toolchain-check
     CARGO_HOME="$descriptor_home" cargo "+$minimum" build --offline --locked --no-default-features --features dedup --manifest-path "$pkg_descriptor/Cargo.toml"
 
 # The generation both `demo` and `cabin-ws-demo` start with: the CLI, then the
-# three generated crates of the examples/cabin workspace, which does not resolve
-# without all three.
+# four generated crates of the examples/cabin workspace, which does not resolve
+# without all four.
 [private]
 _cabin-generate:
     #!/usr/bin/env bash
@@ -875,7 +904,8 @@ _cabin-generate:
     # Cleared first: `--out-dir` writes over what it writes and leaves
     # everything else, so a file the emitter stops writing would survive here
     # and keep this green while a fresh clone failed.
-    rm -rf examples/cabin/generated examples/cabin/generated-corpus examples/cabin/generated-shapes
+    rm -rf examples/cabin/generated examples/cabin/generated-corpus examples/cabin/generated-shapes \
+        examples/cabin/generated-nested
     "$target/debug/ridl" build examples/cabin --emit rust --emit catalog \
         --out-dir examples/cabin/generated
     # For the `no_std` check and the clippy run in `demo`: cabin's schema has no
@@ -888,6 +918,12 @@ _cabin-generate:
     # above has together.
     "$target/debug/ridl" build crates/ridlc/tests/corpus/rust-shapes --emit rust \
         --out-dir examples/cabin/generated-shapes
+    # For the same runs as `generated-shapes`: one package whose interfaces
+    # and inline service nest interface members, and a system whose
+    # components provide and require them, so that the faces, the views and
+    # the attach tables of nested instances are linted.
+    "$target/debug/ridl" build crates/ridlc/tests/corpus/nested-face --emit rust \
+        --out-dir examples/cabin/generated-nested
 
 # Generate the cabin example's crate and run the program that links it.
 #
@@ -903,7 +939,8 @@ _cabin-generate:
 # two temperatures through a face bound over a timed port.
 #
 # `examples/cabin` is its own cargo workspace, outside this repository's. Its
-# `generated/`, `generated-corpus/` and `generated-shapes/` members are written
+# `generated/`, `generated-corpus/`, `generated-shapes/` and `generated-nested/`
+# members are written
 # here and are not in git, so nothing in the repository's own workspace depends on a build output.
 # `--locked` holds the committed `examples/cabin/Cargo.lock`; a dependency
 # change that the lock does not carry fails rather than silently resolving.
@@ -950,6 +987,14 @@ _cabin-generate:
 # 32-bit and the 64-bit target like the other two. A shape that only it holds
 # and that draws a lint is a defect in the emitter.
 #
+# A fourth crate, `lint_nested`, is emitted from
+# `crates/ridlc/tests/corpus/nested-face`, a package whose interfaces and inline
+# service nest interface members, with the three encodings, and a system whose
+# components provide and require them. Nothing links it. It is linted with its
+# default features and with them off for `thumbv7em-none-eabihf`, as edition
+# 2021 and 2024, and it is formatted, documented and checked for the 32-bit and
+# the 64-bit target like the other three.
+#
 # The binary is reached through `CARGO_TARGET_DIR` where it is set, the way
 # `compat-check` reads it, rather than through a hardcoded `./target`: a
 # contributor who exports that variable would otherwise get a missing-file
@@ -976,6 +1021,8 @@ _cabin-generate:
 # drawing a clippy diagnostic, with default features or without them, or
 # cargo finishing no build there; the `lint_shapes` crate drawing a clippy
 # diagnostic in any of its four configurations, or cargo finishing no build
+# there; the `lint_nested` crate drawing a clippy diagnostic in either of its
+# two configurations, as edition 2021 or 2024, or cargo finishing no build
 # there; the emitter refusing the face of `Station` in the shapes fixture;
 # any generated crate drawing a clippy
 # warning as edition 2024, or `lint_shapes` drawing a clippy diagnostic as
@@ -1024,7 +1071,7 @@ demo: _cabin-generate
     # The rustdoc of every generated crate, with a broken or private intra-doc
     # link denied: the backend renders a doc link as a rustdoc path, and only
     # rustdoc can say whether that path resolves.
-    for crate in veh_cabin ridl_generated lint_shapes; do
+    for crate in veh_cabin ridl_generated lint_shapes lint_nested; do
         RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links -D rustdoc::private_intra_doc_links -D rustdoc::redundant_explicit_links" \
             cargo doc --locked --no-deps --manifest-path examples/cabin/Cargo.toml -p "$crate"
     done
@@ -1048,7 +1095,7 @@ demo: _cabin-generate
     # podbuf layout assertions (`size_of`, `offset_of!`) are `const` items, so
     # checking evaluates them for each target without a linker.
     for target in i686-unknown-linux-gnu aarch64-unknown-linux-gnu; do
-        for crate in veh_cabin ridl_generated lint_shapes; do
+        for crate in veh_cabin ridl_generated lint_shapes lint_nested; do
             cargo check --manifest-path examples/cabin/Cargo.toml -p "$crate" --locked \
                 --target "$target"
         done
@@ -1091,7 +1138,7 @@ demo: _cabin-generate
         echo "demo: the emitter refused the face of Station in the shapes fixture" >&2
         exit 1
     fi
-    for crate in ridl_generated lint_shapes; do
+    for crate in ridl_generated lint_shapes lint_nested; do
         corpus_lint "$crate"
         corpus_lint "$crate" --no-default-features --target thumbv7em-none-eabihf
     done
@@ -1100,22 +1147,23 @@ demo: _cabin-generate
     # Every generated crate is linted as edition 2024 too, which a user
     # reaches by copying the emitted source into an edition 2024 crate: the
     # emitted manifests say 2021, and the trap restores them on any exit.
-    trap 'for c in generated generated-corpus generated-shapes; do if [ -f "examples/cabin/$c/Cargo.toml.bak" ]; then mv "examples/cabin/$c/Cargo.toml.bak" "examples/cabin/$c/Cargo.toml"; fi; done' EXIT
-    for c in generated generated-corpus generated-shapes; do
+    trap 'for c in generated generated-corpus generated-shapes generated-nested; do if [ -f "examples/cabin/$c/Cargo.toml.bak" ]; then mv "examples/cabin/$c/Cargo.toml.bak" "examples/cabin/$c/Cargo.toml"; fi; done' EXIT
+    for c in generated generated-corpus generated-shapes generated-nested; do
         sed -i.bak 's/^edition = "2021"$/edition = "2024"/' "examples/cabin/$c/Cargo.toml"
         if ! grep -q '^edition = "2024"$' "examples/cabin/$c/Cargo.toml"; then
             echo "demo: examples/cabin/$c/Cargo.toml has no edition = \"2021\" line to rewrite" >&2
             exit 1
         fi
     done
-    cargo clippy --manifest-path examples/cabin/Cargo.toml -p veh_cabin -p ridl_generated -p lint_shapes --locked --no-deps -- -D warnings
-    # The four configurations of `lint_shapes` under edition 2024: the default
-    # features were linted by the run above. A failure exits, and the EXIT trap
-    # restores the manifests.
+    cargo clippy --manifest-path examples/cabin/Cargo.toml -p veh_cabin -p ridl_generated -p lint_shapes -p lint_nested --locked --no-deps -- -D warnings
+    # The four configurations of `lint_shapes` and the second of `lint_nested`
+    # under edition 2024: the default features were linted by the run above. A
+    # failure exits, and the EXIT trap restores the manifests.
     corpus_lint lint_shapes --no-default-features --target thumbv7em-none-eabihf
     corpus_lint lint_shapes --no-default-features --features validate-pattern
     corpus_lint lint_shapes --features wasm-exports --target wasm32-unknown-unknown
-    for c in generated generated-corpus generated-shapes; do
+    corpus_lint lint_nested --no-default-features --target thumbv7em-none-eabihf
+    for c in generated generated-corpus generated-shapes generated-nested; do
         mv "examples/cabin/$c/Cargo.toml.bak" "examples/cabin/$c/Cargo.toml"
     done
     trap - EXIT
@@ -1124,6 +1172,7 @@ demo: _cabin-generate
     cargo fmt --manifest-path examples/cabin/generated/Cargo.toml --check
     cargo fmt --manifest-path examples/cabin/generated-corpus/Cargo.toml --check
     cargo fmt --manifest-path examples/cabin/generated-shapes/Cargo.toml --check
+    cargo fmt --manifest-path examples/cabin/generated-nested/Cargo.toml --check
     cargo clippy --manifest-path examples/cabin/Cargo.toml -p consumer --locked --all-targets --no-deps -- -D warnings
     cargo clippy --manifest-path examples/cabin/Cargo.toml -p timed --locked --all-targets --no-deps -- -D warnings
     # The output is checked, not just the status, and each line carries the

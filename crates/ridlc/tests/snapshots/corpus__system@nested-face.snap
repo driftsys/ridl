@@ -1,0 +1,178 @@
+---
+source: crates/ridlc/tests/corpus.rs
+expression: system
+input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
+---
+{
+  "name": "Rig",
+  "package": "lint.nested",
+  "labels": [],
+  "attributes": [],
+  "members": [
+    {
+      "component": "lint.nested.Display",
+      "attributes": [],
+      "doc": "",
+      "links": [],
+      "see": [],
+      "since": []
+    },
+    {
+      "component": "lint.nested.Viewer",
+      "attributes": [],
+      "doc": "",
+      "links": [],
+      "see": [],
+      "since": []
+    }
+  ],
+  "components": [
+    {
+      "name": "Display",
+      "package": "lint.nested",
+      "implicit": false,
+      "external": false,
+      "instances": [
+        "Unit"
+      ],
+      "offers": [
+        {
+          "service": "lint.nested.Showing",
+          "attributes": [],
+          "doc": "",
+          "links": [],
+          "see": [],
+          "since": []
+        },
+        {
+          "service": "lint.nested.Doors",
+          "attributes": [],
+          "doc": "",
+          "links": [],
+          "see": [],
+          "since": []
+        }
+      ],
+      "requires": [],
+      "labels": [],
+      "attributes": [],
+      "doc": "The display that provides the screen, the panel and the doors.",
+      "links": [],
+      "see": [],
+      "since": [],
+      "numbers": [
+        {
+          "instance": "Unit",
+          "number": 1,
+          "provisional": true
+        }
+      ]
+    },
+    {
+      "name": "Viewer",
+      "package": "lint.nested",
+      "implicit": false,
+      "external": false,
+      "instances": [
+        "Unit"
+      ],
+      "offers": [],
+      "requires": [
+        {
+          "interface": {
+            "catalog": "lint.nested",
+            "name": "Screen",
+            "inline": false
+          },
+          "service": "lint.nested.Showing",
+          "producer": "lint.nested.Display",
+          "attributes": [],
+          "doc": "",
+          "links": [],
+          "see": [],
+          "since": []
+        }
+      ],
+      "labels": [],
+      "attributes": [],
+      "doc": "The viewer that reads the screen.",
+      "links": [],
+      "see": [],
+      "since": [],
+      "numbers": [
+        {
+          "instance": "Unit",
+          "number": 2,
+          "provisional": true
+        }
+      ]
+    }
+  ],
+  "producers": [
+    {
+      "service": "lint.nested.Doors",
+      "component": "lint.nested.Display",
+      "instances": [
+        "Unit"
+      ],
+      "notYetRealizable": false
+    },
+    {
+      "service": "lint.nested.Showing",
+      "component": "lint.nested.Display",
+      "instances": [
+        "Unit"
+      ],
+      "notYetRealizable": false
+    }
+  ],
+  "grants": [
+    {
+      "component": "lint.nested.Display",
+      "external": false,
+      "regions": []
+    },
+    {
+      "component": "lint.nested.Viewer",
+      "external": false,
+      "regions": [
+        "lint.nested"
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "catalog": "lint.nested",
+      "interfaces": [
+        {
+          "name": "Panel",
+          "inline": false,
+          "number": 1,
+          "provisional": true,
+          "service": "lint.nested.Showing"
+        },
+        {
+          "name": "Screen",
+          "inline": false,
+          "number": 3,
+          "provisional": true,
+          "service": "lint.nested.Showing"
+        },
+        {
+          "name": "lint.nested.Doors",
+          "inline": true,
+          "number": 11,
+          "provisional": true,
+          "service": "lint.nested.Doors"
+        }
+      ],
+      "hash": "36jzFMKJ+9VezCI2cznUvRh0ygNIgRZY1wsV8/lGNPs="
+    }
+  ],
+  "distributions": [],
+  "deployments": [],
+  "doc": "The rig of the corpus.",
+  "links": [],
+  "see": [],
+  "since": []
+}

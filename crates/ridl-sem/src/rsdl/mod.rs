@@ -1897,50 +1897,23 @@ service FaultAccess {
          service Direct : Widget\n",
     )];
 
-    /// A service that lists an interface holding a nested member is refused
-    /// at the `offers` line of the closure component that offers it, in the
-    /// listed and in the inline form (RIDL-167). A service no closure
-    /// component offers is not in the closure and is not refused.
+    /// A service that lists an interface holding a nested member is accepted
+    /// by the rsdl lowering, in the listed and in the inline form: the
+    /// system draws no diagnostic.
     #[test]
-    fn a_closure_service_that_nests_a_member_is_refused() {
-        let cases: &[(&str, &[&str])] = &[
-            (
-                "component P { offers veh.ui.Display }\nsystem S { P }",
-                &["RIDL-167"],
-            ),
-            (
-                "component P { offers veh.ui.Dock }\nsystem S { P }",
-                &["RIDL-167"],
-            ),
-            ("component P { offers veh.ui.Direct }\nsystem S { P }", &[]),
-            (
-                "component P { offers veh.ui.Direct }\ncomponent Q { offers veh.ui.Display }\nsystem S { P }",
-                &[],
-            ),
+    fn a_closure_service_that_nests_a_member_is_accepted() {
+        let cases = [
+            "component P { offers veh.ui.Display }\nsystem S { P }",
+            "component P { offers veh.ui.Dock }\nsystem S { P }",
+            "component P { offers veh.ui.Direct }\nsystem S { P }",
+            "component P { offers veh.ui.Direct }\ncomponent Q { offers veh.ui.Display }\nsystem S { P }",
         ];
-        for (decls, expected) in cases {
+        for decls in cases {
             let text = format!("package veh.topology\n{decls}\n");
             let topology: &[(&str, &str)] = &[("veh/topology/x.rsdl", text.as_str())];
             let system = check(&[("veh.ui", UI), ("veh.topology", topology)]);
-            assert_eq!(codes(&system), *expected, "`{decls}`");
+            assert_eq!(codes(&system), [] as [&str; 0], "`{decls}`");
         }
-        let topology: &[(&str, &str)] = &[(
-            "veh/topology/x.rsdl",
-            "package veh.topology\ncomponent P { offers veh.ui.Display }\nsystem S { P }\n",
-        )];
-        let system = check(&[("veh.ui", UI), ("veh.topology", topology)]);
-        let [refused] = system.diagnostics.as_slice() else {
-            panic!("one diagnostic, got {:?}", system.diagnostics);
-        };
-        assert!(
-            refused.message.contains("veh.ui.Screen"),
-            "{}",
-            refused.message
-        );
-        let text = "package veh.topology\ncomponent P { offers veh.ui.Display }\nsystem S { P }\n";
-        let site = &text
-            [usize::from(refused.primary.range.start())..usize::from(refused.primary.range.end())];
-        assert_eq!(site, "veh.ui.Display", "the offers line");
     }
 
     /// A nested instance is not a listed interface: `requires Widget` is not
@@ -1953,7 +1926,7 @@ service FaultAccess {
              component U { requires veh.ui.Widget }\nsystem S { P, U }\n",
         )];
         let system = check(&[("veh.ui", UI), ("veh.topology", topology)]);
-        assert_eq!(codes(&system), ["RIDL-167", "RSDL-403"]);
+        assert_eq!(codes(&system), ["RSDL-403"]);
     }
 
     /// A nested instance does not count as a listing for RSDL-408: `Widget`
@@ -1967,7 +1940,7 @@ service FaultAccess {
              component Q { offers veh.ui.Direct }\nsystem S { P, Q }\n",
         )];
         let system = check(&[("veh.ui", UI), ("veh.topology", topology)]);
-        assert_eq!(codes(&system), ["RIDL-167"]);
+        assert_eq!(codes(&system), [] as [&str; 0]);
     }
 
     /// rsdl reference Appendix A, `bench.rsdl`, with the same package.

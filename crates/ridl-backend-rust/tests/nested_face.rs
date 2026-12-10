@@ -875,3 +875,245 @@ fn one_serve_answers_the_outer_calls_and_the_instance_calls() {
         "the instance's command reached it"
     );
 }
+
+// ---------------------------------------------------------------------------
+// A port that admits only the numbers of an attach table
+// ---------------------------------------------------------------------------
+
+use ridl_rt::attach::{InterfaceUse, Role};
+
+/// A port that admits only the interface numbers of an attach table, as a
+/// runtime may: `Handler::serve` refuses a number the table does not list with
+/// `ServeError::NotOwner`, and `Caller::command` and `Caller::query` refuse it
+/// with `SendError::Contract(Contract::UnknownInteraction)`. Every other call
+/// is forwarded to `inner`.
+struct Admitted<P> {
+    inner: P,
+    listed: &'static [InterfaceUse],
+}
+
+impl<P> Admitted<P> {
+    fn admits(&self, iface: InterfaceNo) -> bool {
+        self.listed.iter().any(|row| row.number == iface)
+    }
+}
+
+impl<P: ridl_rt::port::Attached> ridl_rt::port::Attached for Admitted<P> {
+    fn catalog(&self) -> &CatalogRef {
+        self.inner.catalog()
+    }
+}
+
+impl<P: ridl_rt::port::Encoded> ridl_rt::port::Encoded for Admitted<P> {
+    type Encoding = P::Encoding;
+}
+
+impl<P: ridl_rt::port::Clock> ridl_rt::port::Clock for Admitted<P> {
+    fn now(&self) -> ridl_rt::sample::Timestamp {
+        self.inner.now()
+    }
+}
+
+impl<P: ridl_rt::port::Wakeable> ridl_rt::port::Wakeable for Admitted<P> {
+    fn wake_on(&self, what: Interest, waker: &std::task::Waker) {
+        self.inner.wake_on(what, waker);
+    }
+}
+
+impl<P: ridl_rt::port::SignalReader> ridl_rt::port::SignalReader for Admitted<P> {
+    fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: ridl_rt::port::Check) {
+        self.inner.check_with(iface, ord, check);
+    }
+
+    fn read(
+        &self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        out: &mut [u8],
+    ) -> Result<ridl_rt::port::RawSample, ReadError> {
+        self.inner.read(iface, ord, out)
+    }
+}
+
+impl<P: ridl_rt::port::EventSource> ridl_rt::port::EventSource for Admitted<P> {
+    fn subscribe(
+        &mut self,
+        iface: InterfaceNo,
+        ords: &[Ordinal],
+    ) -> Result<(), ridl_rt::port::SubscribeError> {
+        self.inner.subscribe(iface, ords)
+    }
+
+    fn unsubscribe(&mut self, iface: InterfaceNo, ords: &[Ordinal]) {
+        self.inner.unsubscribe(iface, ords);
+    }
+
+    fn next(&mut self, out: &mut [u8]) -> Result<Option<ridl_rt::port::RawOccurrence>, ReadError> {
+        self.inner.next(out)
+    }
+}
+
+impl<P: ridl_rt::port::Caller> ridl_rt::port::Caller for Admitted<P> {
+    fn command(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        args: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+    ) -> Result<ridl_rt::port::Correlation, ridl_rt::port::SendError> {
+        if !self.admits(iface) {
+            return Err(ridl_rt::port::SendError::Contract(
+                Contract::UnknownInteraction,
+            ));
+        }
+        self.inner.command(iface, ord, args, trace)
+    }
+
+    fn query(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        args: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+    ) -> Result<ridl_rt::port::Correlation, ridl_rt::port::SendError> {
+        if !self.admits(iface) {
+            return Err(ridl_rt::port::SendError::Contract(
+                Contract::UnknownInteraction,
+            ));
+        }
+        self.inner.query(iface, ord, args, trace)
+    }
+
+    fn ack(
+        &mut self,
+        c: ridl_rt::port::Correlation,
+    ) -> Option<Result<(), ridl_rt::error::CallError>> {
+        self.inner.ack(c)
+    }
+
+    fn reply(
+        &mut self,
+        c: ridl_rt::port::Correlation,
+        out: &mut [u8],
+    ) -> Result<Option<Result<usize, ridl_rt::error::CallError>>, ReadError> {
+        self.inner.reply(c, out)
+    }
+
+    fn forget(&mut self, c: ridl_rt::port::Correlation) {
+        self.inner.forget(c);
+    }
+
+    fn expire_at(&mut self, c: ridl_rt::port::Correlation, deadline: ridl_rt::sample::Timestamp) {
+        self.inner.expire_at(c, deadline);
+    }
+}
+
+impl<P: Handler> Handler for Admitted<P> {
+    fn serve(
+        &mut self,
+        iface: InterfaceNo,
+        ords: &[Ordinal],
+    ) -> Result<(), ridl_rt::port::ServeError> {
+        if !self.admits(iface) {
+            return Err(ridl_rt::port::ServeError::NotOwner);
+        }
+        self.inner.serve(iface, ords)
+    }
+
+    fn next_claim(&mut self, out: &mut [u8]) -> Result<Option<ridl_rt::port::Claim>, ReadError> {
+        self.inner.next_claim(out)
+    }
+
+    fn settle(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        outcome: Result<&[u8], ridl_rt::error::CallError>,
+    ) -> Result<(), ridl_rt::port::SettleError> {
+        self.inner.settle(claim, outcome)
+    }
+}
+
+/// The attach table of a component that provides and requires `Screen`, as
+/// the `instances` module writes it: the rows of `Screen` and of its six
+/// instances in (number, name) order. The fixture's lock-free numbers put
+/// `Screen` (3) before every instance (4 to 9).
+const TABLE: &[InterfaceUse] = &[
+    InterfaceUse::of::<generated::Screen>(Role::Both),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[0],
+        Role::Both,
+    ),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[1],
+        Role::Both,
+    ),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[2],
+        Role::Both,
+    ),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[3],
+        Role::Both,
+    ),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[4],
+        Role::Both,
+    ),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[5],
+        Role::Both,
+    ),
+];
+
+/// The table is in number order and lists `Screen` and each instance once.
+#[test]
+fn the_table_lists_the_outer_interface_and_each_instance_in_number_order() {
+    let numbers: Vec<InterfaceNo> = TABLE.iter().map(|row| row.number).collect();
+    let mut expected = vec![SCREEN];
+    expected.extend((0..6).map(instance));
+    assert_eq!(numbers, expected);
+    assert!(numbers.windows(2).all(|pair| pair[0] < pair[1]));
+}
+
+#[test]
+fn a_port_that_admits_the_attach_table_serves_an_instance() {
+    let rt = loopback();
+    let mut provider = ScreenImpl::new();
+    {
+        let handler = Admitted {
+            inner: rt.handler(),
+            listed: TABLE,
+        };
+        let mut serve = generated::screen::serve(handler, &mut provider);
+        let screen = generated::screen::Client::new(Admitted {
+            inner: RecordingPorts::new(&rt),
+            listed: TABLE,
+        });
+        let mut two = screen.slots(2).expect("index 2");
+        let mut sent = two.set_level(level(30));
+        serve_settled(&mut serve);
+        assert!(matches!(poll_once(&mut sent), Poll::Ready(Ok(()))));
+    }
+    assert_eq!(provider.slots[2].levels, [30]);
+}
+
+#[test]
+fn a_port_that_admits_the_attach_table_refuses_an_unlisted_number() {
+    let rt = loopback();
+    let mut handler = Admitted {
+        inner: rt.handler(),
+        listed: TABLE,
+    };
+    let set_level = <generated::WidgetSetLevel as Interaction>::MEMBER.ordinal;
+    assert_eq!(
+        handler.serve(InterfaceNo(999), &[set_level]),
+        Err(ridl_rt::port::ServeError::NotOwner)
+    );
+    // `Widget`'s own number is not a row of the table either: a component
+    // that uses `Screen` does not use `Widget`.
+    assert_eq!(
+        handler.serve(<generated::Widget as Interface>::NUMBER, &[set_level]),
+        Err(ridl_rt::port::ServeError::NotOwner)
+    );
+    assert_eq!(handler.serve(slot(2), &[set_level]), Ok(()));
+}

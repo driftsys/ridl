@@ -59,11 +59,12 @@
 //!
 //! The generated package is the second half of that rule, and this workspace
 //! cannot see it: `ridl build` writes it into `examples/cabin/generated/`,
-//! a second crate into `examples/cabin/generated-corpus/` and a third into
-//! `examples/cabin/generated-shapes/`, none of which is in git, and `examples/cabin` is its own cargo workspace
+//! a second crate into `examples/cabin/generated-corpus/`, a third into
+//! `examples/cabin/generated-shapes/` and a fourth into
+//! `examples/cabin/generated-nested/`, none of which is in git, and `examples/cabin` is its own cargo workspace
 //! (`AGENTS.md`). [`the_generated_crate_reaches_no_planus_crate`] and
 //! [`the_generated_crate_reaches_no_prost_crate`] read that workspace's
-//! resolved graph, so they can run only after the three crates are generated.
+//! resolved graph, so they can run only after the four crates are generated.
 //! They are `#[ignore]`d for a plain `cargo test`, and `just demo` runs them
 //! right after `ridl build` writes them, so `just build` and CI run them on
 //! every change.
@@ -421,16 +422,17 @@ const PLANUS_EXEMPT_MEMBER: &str = "server";
 
 /// No planus crate is in the dependency closure of any workspace member of
 /// `examples/cabin` except [`PLANUS_EXEMPT_MEMBER`]: the generated crates
-/// (`veh_cabin`, the veh-cluster corpus crate and `lint_shapes`) and their
+/// (`veh_cabin`, the veh-cluster corpus crate, `lint_shapes` and `lint_nested`) and their
 /// consumer. Every member is checked by default, so a new
 /// member is covered without a change here.
 ///
-/// `examples/cabin/generated/`, `examples/cabin/generated-corpus/` and
-/// `examples/cabin/generated-shapes/` are written by `just demo` and are not in
+/// `examples/cabin/generated/`, `examples/cabin/generated-corpus/`,
+/// `examples/cabin/generated-shapes/` and `examples/cabin/generated-nested/`
+/// are written by `just demo` and are not in
 /// git, so `cargo metadata` cannot
 /// resolve the workspace before that, and this
 /// test is ignored for a plain `cargo test`. `just demo` runs it with
-/// `--ignored` right after `ridl build` writes the three crates.
+/// `--ignored` right after `ridl build` writes the four crates.
 ///
 /// The graph is resolved with `--all-features`, so a planus crate behind a
 /// feature of the generated crate or of the consumer that nothing turns on
