@@ -712,7 +712,9 @@ fn the_named_member_publishes_and_is_checked_under_its_own_number() {
 /// that no provider serves returns `Transport::Undelivered` at that timeout,
 /// through an indexed and through the named view. `ridl-loopback` wakes nobody when a
 /// call's bound passes, so a view with no timeout would wait forever; the
-/// calls run on a second thread, and the test gives up after 10 s.
+/// calls run on a second thread, and the test gives up after 10 s. The two
+/// calls together wait at least twice the timeout and well under one second,
+/// so a view that waits a timeout of its own fails too.
 #[test]
 fn a_blocking_view_returns_at_the_clients_timeout() {
     use ridl_rt::error::{CallError, ClientError, Transport};
@@ -722,13 +724,18 @@ fn a_blocking_view_returns_at_the_clients_timeout() {
     let (sent, answered) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let client = generated::screen::blocking::Client::new(rt).with_timeout(SHORT);
+        let started = std::time::Instant::now();
         let indexed = client.slots(1).expect("index 1").set_level(level(5));
         let named = client.slot0().set_level(level(6));
-        let _ = sent.send((indexed, named));
+        let _ = sent.send((indexed, named, started.elapsed()));
     });
-    let (indexed, named) = answered
+    let (indexed, named, waited) = answered
         .recv_timeout(std::time::Duration::from_secs(10))
         .expect("each view returned at the client's timeout");
+    assert!(
+        waited >= 2 * SHORT && waited < std::time::Duration::from_secs(1),
+        "the two calls waited the client's timeout each, not another bound: {waited:?}"
+    );
     let undelivered = Err(ClientError::Call(CallError::Transport(
         Transport::Undelivered,
     )));

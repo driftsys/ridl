@@ -2068,12 +2068,21 @@ fn each_nested_index_maps_to_its_own_instance_when_the_numbers_do_not_rise_with_
     // The event read reports the occurrence of row `ROWS[index]` as
     // `Event::Slots(index, _)`.
     assert!(
-        screen.contains("for(index,row)in[1,0].into_iter().enumerate()"),
+        screen.contains(
+            "for(index,row)in[1,0].into_iter().enumerate(){ifoccurrence.iface==\
+             <super::Screenas::ridl_rt::contract::Interface>::NESTED[row].number"
+        ),
         "{screen}"
     );
     // The serve dispatch hands the claim of row `ROWS[index]` to
     // `Provider::slots(index)`.
-    assert!(screen.contains("[1,0].iter().position(|&row|"), "{screen}");
+    assert!(
+        screen.contains(
+            "[1,0].iter().position(|&row|{<super::Screenas::ridl_rt::contract::Interface>\
+             ::NESTED[row].number==claim.iface})"
+        ),
+        "{screen}"
+    );
     assert!(!screen.contains("[0,1]"), "{screen}");
 }
 
@@ -2110,4 +2119,74 @@ fn a_publisher_views_doc_names_the_outer_commit_only_when_there_is_one() {
         "{panel_publisher}"
     );
     assert!(!dense(&panel).contains("::ridl_rt::face::PublishforPublisher<W>"));
+}
+
+/// The generated face of `source`, a package that compiles with no error.
+fn face_of(name: &str, source: &str) -> String {
+    let output = ridlc::compile(&format!("{name}.ridl"), source);
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|d| !matches!(d.severity, ridl_core::diag::Severity::Error)),
+        "{:?}",
+        output.diagnostics
+    );
+    generate_face_with(&output.package, &[WireEncoding::FlatBuffers])
+        .expect("generate_face_with")
+        .rust_source
+}
+
+/// A nested member whose interface has a command alone gives an outer
+/// interface with no member of its own a `blocking` module, with a blocking
+/// `serve` that serves the instance's calls.
+#[test]
+fn a_command_only_nested_member_gives_the_outer_interface_a_blocking_serve() {
+    let src = face_of(
+        "nested_command_blocking",
+        "package face.nested.cmd
+
+type Level : integer [0..100]
+
+interface Widget {
+  command setLevel(level: Level) @[..50ms]
+}
+
+interface Screen {
+  slot : Widget
+}
+",
+    );
+    let screen = module(&src, "screen");
+    assert!(screen.contains("pub mod blocking"), "{screen}");
+    let blocking = &screen[at(&screen, "pub mod blocking")..];
+    assert!(blocking.contains("pub fn serve<"), "{blocking}");
+    assert!(blocking.contains("pub fn slot("), "{blocking}");
+}
+
+/// A nested member whose interface has a signal alone adds no `blocking`
+/// module and no `Event` enum to an outer interface whose own members are
+/// signals.
+#[test]
+fn a_signal_only_nested_member_adds_no_blocking_module_and_no_event_enum() {
+    let src = face_of(
+        "nested_signal_no_blocking",
+        "package face.nested.sig
+
+type Level : integer [0..100]
+
+interface Widget {
+  signal level : Level @10ms
+}
+
+interface Screen {
+  signal brightness : Level @10ms
+  slots : [Widget; 2]
+}
+",
+    );
+    let screen = module(&src, "screen");
+    assert!(screen.contains("pub fn slots("), "{screen}");
+    assert!(!screen.contains("pub mod blocking"), "{screen}");
+    assert!(!screen.contains("pub enum Event"), "{screen}");
 }

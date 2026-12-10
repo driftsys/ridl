@@ -2480,6 +2480,81 @@ interface Screen {
     );
 }
 
+/// A named nested member, `slot : Widget`, whose interface has a call.
+const NAMED_SLOT: &str = r#"
+package face.nested.named
+
+/// A level.
+type Level : integer [0..100]
+
+/// A widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+
+/// A screen with no call of its own.
+interface Screen {
+  /// The widget.
+  slot : Widget
+}
+"#;
+
+/// Applies `edit` to the instances of every nested member of `model`.
+fn edit_instances(
+    model: &mut ridl_ir::codegen::v1::Model,
+    mut edit: impl FnMut(&mut Vec<ridl_ir::codegen::v1::NestedInstanceSlot>),
+) {
+    for interface in &mut model.interfaces {
+        for slot in &mut interface.slots {
+            if let Some(ridl_ir::codegen::v1::interaction_slot::Occupant::Nested(nested)) =
+                slot.occupant.as_mut()
+            {
+                edit(&mut nested.instances);
+            }
+        }
+    }
+}
+
+/// A named member has one instance: a model that lists none for it is
+/// refused with an error that names the member, and the backend does not
+/// panic.
+#[test]
+fn a_named_nested_member_without_its_instance_is_refused_by_the_contract() {
+    contract_over(NAMED_SLOT, |_| {}).expect("the model as lowered is generated");
+    let messages = contract_over(NAMED_SLOT, |model| {
+        edit_instances(model, |instances| instances.clear());
+    })
+    .expect_err("the model is refused");
+    assert!(
+        messages.iter().any(|message| message.contains(
+            "nested member `Screen.slot` lists 0 instance(s) in the model, and its count is 1"
+        )),
+        "{messages:?}"
+    );
+}
+
+/// A named member has one instance: a model that lists two for it is
+/// refused.
+#[test]
+fn a_named_nested_member_with_a_second_instance_is_refused_by_the_contract() {
+    let messages = contract_over(NAMED_SLOT, |model| {
+        edit_instances(model, |instances| {
+            let mut extra = instances[0].clone();
+            extra.number += 100;
+            extra.catalog_name = "Screen.slot.1".to_string();
+            instances.push(extra);
+        });
+    })
+    .expect_err("the model is refused");
+    assert!(
+        messages.iter().any(|message| message.contains(
+            "nested member `Screen.slot` lists 2 instance(s) in the model, and its count is 1"
+        )),
+        "{messages:?}"
+    );
+}
+
 /// An outer interface that the pipeline skips for a reason of its own and
 /// that nests an interface the pipeline skips: `generate_pipeline` and the
 /// backend contract, which reaches the pipeline with the model alone, give

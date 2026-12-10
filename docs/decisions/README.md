@@ -795,13 +795,13 @@ other entry below is Accepted.
   number of one instance, or the loss of an unretired instance number, at that
   instance's path. Every generator, the catalog emit and the rsdl lowering
   refuse a nested member with RIDL-167, and IR emits are not refused. Amends
-  ADR-0015 decisions 16 and 17. Amended 2026-12-10 by ADR-0038: decisions 4 and
-  7 and its Consequences; the IR dumps, `rust`, `catalog` and `codegen-model`
-  accept a nested member, the rsdl lowering accepts a system that holds one,
-  RIDL-167 is raised only for the emits that do not generate it yet, RIDL-168
-  refuses a stream member or an upload of a nested interface in a `rust` build,
-  and the Rust face does not give an instance its own `commit` yet
-  (driftsys/ridl#1518).
+  ADR-0015 decisions 16 and 17. Amended 2026-12-10 by ADR-0038: the Scope, the
+  Context, decisions 4 and 7, two alternatives and three bullets of the
+  Consequences; the IR dumps, `rust`, `catalog` and `codegen-model` accept a
+  nested member, the rsdl lowering accepts a system that holds one, RIDL-167 is
+  raised only for the emits that do not generate it yet, RIDL-168 refuses a
+  stream member or an upload of a nested interface in a `rust` build, and the
+  Rust face does not give an instance its own `commit` yet (driftsys/ridl#1518).
 
 - **[ADR-0038 — The Rust face and the catalog of nested interface members](ADR-0038-nested-members-rust-face.md).**
   _Accepted 2026-12-10._ `ridl build` of a unit or a system that holds a nested
@@ -819,8 +819,9 @@ other entry below is Accepted.
   variants of the outer `Event`; the outer `Provider` composes one nested
   provider for each nested member whose interface has a command or a query.
   `Interface::NESTED` and the attach table list each instance. Records the
-  approved break of `ridl-descriptor`'s Rust API. Amends ADR-0037 decisions 4
-  and 7 and adds amendment 24 to ADR-0021.
+  approved break of `ridl-descriptor`'s Rust API. Amends the Scope, the Context,
+  decisions 4 and 7, two alternatives and the Consequences of ADR-0037, and adds
+  amendment 24 to ADR-0021.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

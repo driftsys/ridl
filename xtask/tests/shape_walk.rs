@@ -618,10 +618,11 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_compile.rs",
-        lines: 2,
-        why: "two tests edit the lowered model's own `Model.interfaces` field, \
-              which the lowering filled from a `shapes()` walk, to clear the \
-              instances of every nested member or to add one more instance",
+        lines: 3,
+        why: "two tests and one helper edit the lowered model's own \
+              `Model.interfaces` field, which the lowering filled from a \
+              `shapes()` walk, to clear the instances of every nested member \
+              or to add one more instance",
     },
     Allowed {
         path: "crates/ridl-descriptor/src/lower.rs",

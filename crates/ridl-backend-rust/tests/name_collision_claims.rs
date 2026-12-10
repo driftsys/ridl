@@ -1238,3 +1238,57 @@ interface Screen {
         ],
     );
 }
+
+/// An upload query `read` and a nested member `readReply` whose interface has
+/// a call: the query's reply provider method and the nested member's provider
+/// accessor are both `read_reply` on `Provider`.
+#[test]
+fn an_upload_query_reply_method_and_a_nested_provider_accessor_are_refused() {
+    let message = refusal(
+        "nested_provider_method",
+        "package probe.nested5
+
+type Level : integer [0..100]
+
+interface Widget {
+  command set(level: Level) @[..50ms]
+}
+
+interface Screen {
+  query read(samples: <Level>): Level @[..50ms]
+  readReply : Widget
+}
+",
+    );
+    names_all(
+        &message,
+        &["`read_reply`", "Provider", "nested member `readReply`"],
+    );
+}
+
+/// An event-only nested interface: a signal `foo_bar` of the outer
+/// interface and the nested member `fooBar` share the method `foo_bar` of
+/// `Publisher`, the signal's setter and the nested member's publisher view.
+#[test]
+fn a_signal_and_an_event_only_nested_member_with_one_publisher_method_are_refused() {
+    let message = backend_refusal(
+        "nested_publisher_event",
+        "package probe.nested6
+
+type Level : integer [0..100]
+
+interface Widget {
+  event moved : Level @[100ms..1s]
+}
+
+interface Screen {
+  signal foo_bar : Level @10ms
+  fooBar : Widget
+}
+",
+    );
+    names_all(
+        &message,
+        &["`foo_bar`", "Publisher", "nested member `fooBar`"],
+    );
+}
