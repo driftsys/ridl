@@ -91,10 +91,12 @@ pub(super) fn blocking(
         return None;
     }
     // The deadline helper serves the waiting methods of this module's own
-    // client and `serve`; an accessor forwards its timeout to the view and
-    // waits on nothing, so a module with accessors alone has no helper.
+    // client and `serve`, which serves the calls of the nested members too;
+    // an accessor forwards its timeout to the view and waits on nothing, so a
+    // module with accessors alone has no helper.
+    let nested_calls = nested.iter().any(|member| member.call);
     let mut items = Vec::new();
-    if !events.is_empty() || nested_events(nested) || has_calls {
+    if !events.is_empty() || nested_events(nested) || has_calls || nested_calls {
         items.push(deadline_after());
     }
     let has_client = !signals.is_empty()
@@ -109,11 +111,17 @@ pub(super) fn blocking(
             iface, subject, &encoding, signals, events, commands, queries, streams, nested,
         ));
     }
-    if has_calls {
+    if has_calls || nested_calls {
+        let mut encoding = encoding_bounds(&ident("H"), iface, payloads);
+        encoding.extend(nested_bounds(
+            nested.iter().filter(|member| member.call),
+            &quote! { H::Encoding },
+            2,
+        ));
         items.push(serve(
             iface,
             subject,
-            &encoding_bounds(&ident("H"), iface, payloads),
+            &encoding,
             !streams.is_empty()
                 || commands
                     .iter()

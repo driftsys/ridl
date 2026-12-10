@@ -15,7 +15,10 @@ use quote::{format_ident, quote};
 use ridl_ir::codegen::{ComponentInterfaces, UsedInterface, component_interfaces, v1};
 use ridl_ir::v2;
 
-use crate::{Ctx, GenerateError, Generated, WireEncoding, descriptors, ident, render, type_path};
+use crate::{
+    Ctx, GenerateError, Generated, SkippedInterface, WireEncoding, descriptors, ident, render,
+    skipped_interfaces, type_path,
+};
 
 /// A module of the tree: the constants and marker types it holds and the
 /// modules below it.
@@ -377,6 +380,9 @@ struct TypedPaths<'a> {
     /// gives a descriptor, by the name the shape has in the package: the
     /// declared name of an interface, the global name of an inline service.
     cache: BTreeMap<String, BTreeMap<String, TokenStream>>,
+    /// The shapes of `packages` the pipeline skips, computed on the first
+    /// lookup.
+    skipped: Option<Vec<SkippedInterface>>,
 }
 
 impl<'a> TypedPaths<'a> {
@@ -385,6 +391,7 @@ impl<'a> TypedPaths<'a> {
             packages,
             encodings,
             cache: BTreeMap::new(),
+            skipped: None,
         }
     }
 
@@ -399,18 +406,22 @@ impl<'a> TypedPaths<'a> {
             .find(|(package, shape)| {
                 shape.is_inline() == key.inline && package.catalog_name(shape) == key.name
             })?;
+        let skipped = self
+            .skipped
+            .get_or_insert_with(|| skipped_interfaces(packages, encodings));
         let typed = self
             .cache
             .entry(package.name.clone())
-            .or_insert_with(|| typed_interfaces(package, packages, encodings));
+            .or_insert_with(|| typed_interfaces(package, packages, encodings, skipped));
         typed.get(shape.name).cloned()
     }
 }
 
 /// The path of each interface shape of `package` that the pipeline emits a
 /// descriptor for, by the name the shape has in the package (see
-/// [`TypedPaths`]). The descriptors are built as
-/// `generate_pipeline` builds them, so an interface it skips is absent.
+/// [`TypedPaths`]). `skipped` is [`skipped_interfaces`] over the packages of
+/// the crate, so an interface the pipeline skips is absent, and so is an
+/// interface that nests a skipped one, which the pipeline refuses.
 ///
 /// The skip decision depends only on the encodings: the descriptor builder
 /// reads the model and the encoding list of the context, and the `wasm` and
@@ -419,6 +430,7 @@ fn typed_interfaces(
     package: &v2::Package,
     packages: &[&v2::Package],
     encodings: &[WireEncoding],
+    skipped: &[SkippedInterface],
 ) -> BTreeMap<String, TokenStream> {
     let mut typed = BTreeMap::new();
     if encodings.is_empty() {
@@ -439,7 +451,10 @@ fn typed_interfaces(
             Some(v1::interface::Identity::Service(global)) => global.dotted.as_str(),
             _ => name,
         };
-        if descriptors::one_interface_items(&ctx, interface).is_ok() {
+        if !skipped
+            .iter()
+            .any(|skip| skip.package == package.name && skip.name == name)
+        {
             typed.insert(
                 key.to_string(),
                 type_path(&format!("{}.{name}", package.name)),
@@ -1027,6 +1042,29 @@ type Level : integer [0..100]
             attached(&system, &cabin_catalogs()).unwrap().unattachable
         );
         assert!(unattachable_components(&system, &packages, &[]).is_empty());
+    }
+
+    #[test]
+    fn an_interface_that_nests_a_skipped_interface_is_not_attachable() {
+        // `Dash` has no reason of its own to be skipped, but it nests `Pump`,
+        // which the pipeline skips, so the pipeline refuses `Dash` and the
+        // table must not name it.
+        let source = format!(
+            "{ATTACH_SOURCE}interface Dash {{\n  signal level: Level @10ms\n  pumps : [Pump; 2]\n}}\n"
+        );
+        let package = ridlc::compile("veh.cabin.ridl", &source).package;
+        let packages = [&package];
+        let mut system = attach_system(vec![
+            component("veh.cabin", "Panel", &[], vec![requires("Dash", false)]),
+            component("veh.cabin", "Gauge", &[], vec![requires("Cabin", false)]),
+        ]);
+        system.regions[0]
+            .interfaces
+            .push(entry("Dash", 6, false, "veh.cabin.Dashing"));
+        let listed = unattachable_components(&system, &packages, FLATBUFFERS);
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].component, "veh.cabin.Panel");
+        assert_eq!(listed[0].interface, "Dash");
     }
 
     #[test]

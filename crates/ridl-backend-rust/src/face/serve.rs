@@ -3,7 +3,8 @@
 //! module, `face.rs`.
 
 use super::{
-    Call, catalog_panics_doc, encode_failure_arms, encoding_bounds, ident, interface_number, ty,
+    Call, Nested, catalog_panics_doc, encode_failure_arms, encoding_bounds, ident,
+    interface_number, nested_bounds, ty,
 };
 use proc_macro2::{Ident, Literal, TokenStream};
 use quote::quote;
@@ -20,6 +21,13 @@ const SERVE_BUDGET: usize = 32;
 /// `SERVE_BUDGET` of them (driftsys/ridl#568), and wakes its own waker when it
 /// stopped at that bound; the handler port's failure is the value the future
 /// resolves to, and the future never resolves to `Ok`.
+///
+/// For each instance of a member of `nested` whose interface has a command or
+/// a query, the served set also holds the instance's number with the nested
+/// interface's call ordinals, and each poll registers `Interest::Claim` for
+/// that number too; the interface's own number is served and waited on only
+/// when it has a call of its own.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn serve(
     iface: &Ident,
     iface_name: &str,
@@ -28,7 +36,10 @@ pub(super) fn serve(
     commands: &[Call],
     queries: &[Call],
     streams: &[Call],
+    nested: &[Nested],
 ) -> TokenStream {
+    let own = !commands.is_empty() || !queries.is_empty() || !streams.is_empty();
+    let callable: Vec<&Nested> = nested.iter().filter(|member| member.call).collect();
     let ordinals = commands
         .iter()
         .chain(queries)
@@ -54,7 +65,69 @@ pub(super) fn serve(
     // The handler port states the encoding of the claim bytes this future
     // reads and of the reply bytes it writes.
     let port = ident("H");
-    let encoding = encoding_bounds(&port, iface, payloads);
+    let mut encoding = encoding_bounds(&port, iface, payloads);
+    encoding.extend(nested_bounds(
+        callable.iter().copied(),
+        &quote! { H::Encoding },
+        1,
+    ));
+    // The served set and the claim interests: the interface's own number
+    // alone when no nested member has a call, and otherwise its own number
+    // when it has a call of its own, then each instance's number.
+    let (register, wake) = if callable.is_empty() {
+        (
+            quote! {
+                match h.serve(#number, &[#(#ordinals),*]) {
+                    Ok(()) => ServeState::Serving,
+                    Err(error) => ServeState::Refused(error),
+                }
+            },
+            quote! {
+                this.handler.wake_on(
+                    ::ridl_rt::port::Interest::Claim(#number),
+                    cx.waker(),
+                );
+            },
+        )
+    } else {
+        let instances = quote! { <super::#iface as ::ridl_rt::contract::Interface>::NESTED };
+        let mut served: Vec<TokenStream> = Vec::new();
+        let mut waits: Vec<TokenStream> = Vec::new();
+        if own {
+            served.push(quote! { h.serve(#number, &[#(#ordinals),*]) });
+            waits.push(quote! {
+                this.handler.wake_on(::ridl_rt::port::Interest::Claim(#number), cx.waker());
+            });
+        }
+        for member in &callable {
+            let ordinals = member.call_ordinals.iter().map(|ordinal| {
+                let value = Literal::u32_suffixed(*ordinal);
+                quote! { ::ridl_rt::contract::Ordinal(#value) }
+            });
+            let ordinals = quote! { &[#(#ordinals),*] };
+            for row in &member.rows {
+                let row = Literal::usize_unsuffixed(*row);
+                served.push(quote! { h.serve(#instances[#row].number, #ordinals) });
+                waits.push(quote! {
+                    this.handler.wake_on(
+                        ::ridl_rt::port::Interest::Claim(#instances[#row].number),
+                        cx.waker(),
+                    );
+                });
+            }
+        }
+        let first = served.remove(0);
+        let rest = served.iter().map(|call| quote! { .and_then(|()| #call) });
+        (
+            quote! {
+                match #first #(#rest)* {
+                    Ok(()) => ServeState::Serving,
+                    Err(error) => ServeState::Refused(error),
+                }
+            },
+            quote! { #(#waits)* },
+        )
+    };
     // The future's claim-buffer field projects through `Sizes`, so the struct
     // itself carries that one predicate; the payload predicates sit on the
     // impls, which are what encodes and decodes. The element buffers of the
@@ -222,6 +295,32 @@ pub(super) fn serve(
             "the comparison is made once, before `Handler::serve` is called",
         ),
     );
+    let serve_doc = if callable.is_empty() {
+        serve_doc
+    } else {
+        let names: Vec<String> = callable
+            .iter()
+            .map(|member| format!("`{}`", member.declared))
+            .collect();
+        let own = if own {
+            ""
+        } else {
+            " The interface has no call of its own, so its own number is not \
+             served."
+        };
+        format!(
+            "{serve_doc}\n\n# Nested members\n\n`Handler::serve` is also called \
+             under the number of each instance of nested member {}, with the \
+             nested interface's command and query ordinals, and each poll \
+             registers its interest in the claims of each of those numbers. A \
+             claim under an instance's number is served by the provider that \
+             the member's accessor on `Provider` returns for that instance, as \
+             the nested interface's own `serve` would serve it. A refusal of \
+             any of those calls is a future that is ready with \
+             `ProviderError::Serve`.{own}",
+            names.join(", ")
+        )
+    };
     let serve_doc = if streams
         .iter()
         .any(|call| !call.upload() && call.raw_stream())
@@ -345,10 +444,7 @@ pub(super) fn serve(
             #encoding
         {
             check_catalog(::ridl_rt::port::Attached::catalog(&h));
-            let state = match h.serve(#number, &[#(#ordinals),*]) {
-                Ok(()) => ServeState::Serving,
-                Err(error) => ServeState::Refused(error),
-            };
+            let state = #register;
             Serve {
                 handler: h,
                 provider: p,
@@ -411,10 +507,7 @@ pub(super) fn serve(
                         ::core::task::Poll::Ready(Err(::ridl_rt::error::ProviderError::Serve(error)))
                     }
                     ServeState::Serving => {
-                        this.handler.wake_on(
-                            ::ridl_rt::port::Interest::Claim(#number),
-                            cx.waker(),
-                        );
+                        #wake
                         let mut budget = SERVE_BUDGET;
                         #again_init
                         #(#drive)*

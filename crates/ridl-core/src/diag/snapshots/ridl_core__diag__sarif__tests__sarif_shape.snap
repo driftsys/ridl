@@ -1010,6 +1010,15 @@ expression: log
               }
             },
             {
+              "id": "RIDL-168",
+              "shortDescription": {
+                "text": "nested member that `--emit rust` cannot generate"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
               "id": "RIDL-201",
               "shortDescription": {
                 "text": "stream `<T>` on a `signal` or `event` payload"
@@ -2060,7 +2069,7 @@ expression: log
         },
         {
           "ruleId": "MANI-101",
-          "ruleIndex": 204,
+          "ruleIndex": 205,
           "level": "error",
           "message": {
             "text": "could not fetch `demo`"

@@ -3504,7 +3504,7 @@ pub mod screen {
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
             + ::ridl_rt::port::EventSink,
     > {
-        port: W,
+        port: ::core::cell::RefCell<W>,
         iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
@@ -3552,7 +3552,9 @@ pub mod screen {
                 }
                 Err(_) => unreachable!("encoding `Level` failed"),
             };
-            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
+            self.port
+                .get_mut()
+                .set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
         }
         /// The screen dimmed to a level.
         ///
@@ -3592,12 +3594,50 @@ pub mod screen {
                 Err(_) => unreachable!("encoding `Level` failed"),
             };
             self.port
+                .get_mut()
                 .raise(
                     self.iface,
                     ::ridl_rt::contract::Ordinal(2u32),
                     bytes,
                     ::core::option::Option::None,
                 )
+        }
+        ///The number of instances of nested member `slots`.
+        pub const SLOTS: ::core::primitive::usize = 5;
+        /// The five indexed widgets.
+        ///
+        ///Returns a view of instance `index` of nested member `slots`, or `None` when `index` is `Self::SLOTS` or more. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time.
+        pub fn slots(
+            &self,
+            index: ::core::primitive::usize,
+        ) -> ::core::option::Option<
+            super::widget::Publisher<::ridl_rt::port::Borrowed<'_, W>>,
+        > {
+            const ROWS: [::core::primitive::usize; 5] = [1, 2, 3, 4, 5];
+            if index >= Self::SLOTS {
+                return ::core::option::Option::None;
+            }
+            let number = <super::Screen as ::ridl_rt::contract::Interface>::NESTED[ROWS[index]]
+                .number;
+            ::core::option::Option::Some(
+                super::widget::Publisher::__ridl_view(
+                    ::ridl_rt::port::Borrowed::new(&self.port),
+                    number,
+                ),
+            )
+        }
+        /// The named widget.
+        ///
+        ///Returns a view of nested member `slot0`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time.
+        pub fn slot0(
+            &self,
+        ) -> super::widget::Publisher<::ridl_rt::port::Borrowed<'_, W>> {
+            let number = <super::Screen as ::ridl_rt::contract::Interface>::NESTED[0]
+                .number;
+            super::widget::Publisher::__ridl_view(
+                ::ridl_rt::port::Borrowed::new(&self.port),
+                number,
+            )
         }
     }
     impl<
@@ -3609,7 +3649,10 @@ pub mod screen {
             port: W,
             iface: ::ridl_rt::contract::InterfaceNo,
         ) -> Self {
-            Publisher { port, iface }
+            Publisher {
+                port: ::core::cell::RefCell::new(port),
+                iface,
+            }
         }
     }
     impl<
@@ -3630,7 +3673,7 @@ pub mod screen {
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
             Publisher {
-                port,
+                port: ::core::cell::RefCell::new(port),
                 iface: <super::Screen as ::ridl_rt::contract::Interface>::NUMBER,
             }
         }
@@ -3663,7 +3706,7 @@ pub mod screen {
     {
         /// Publishes every staged signal change.
         fn commit(&mut self) {
-            self.port.commit()
+            self.port.get_mut().commit()
         }
     }
     impl<
@@ -3677,7 +3720,335 @@ pub mod screen {
         fn invalidate_brightness(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
+            self.port
+                .get_mut()
+                .invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
+        }
+    }
+    /// What an application implements to serve interface `Screen`'s calls.
+    ///
+    /// The calls of an instance of a nested member are served by the provider the member's accessor returns, which implements the nested interface's own `Provider`.
+    pub trait Provider {
+        ///The provider of the instances of nested member `slots`.
+        type Slots: super::widget::Provider;
+        /// The five indexed widgets.
+        ///
+        ///Returns the provider of instance `index` of nested member `slots`, which serves the commands and queries of that instance. `serve` calls it only with an `index` below 5, the member's count.
+        fn slots(&mut self, index: ::core::primitive::usize) -> &mut Self::Slots;
+        ///The provider of the instances of nested member `slot0`.
+        type Slot0: super::widget::Provider;
+        /// The named widget.
+        ///
+        ///Returns the provider of nested member `slot0`, which serves the commands and queries of that instance.
+        fn slot0(&mut self) -> &mut Self::Slot0;
+    }
+    pub(crate) fn dispatch<H, P>(
+        h: &mut H,
+        p: &mut P,
+        buf: &mut [u8],
+        budget: &mut usize,
+    ) -> ::core::result::Result<usize, ::ridl_rt::port::ReadError>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler,
+        P: Provider,
+        super::Screen: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        if buf.len()
+            < <super::Screen as ::ridl_rt::contract::Sizes<H::Encoding>>::MAX_BUFFER_SIZE
+        {
+            return Ok(0);
+        }
+        let mut settled = 0usize;
+        while *budget > 0 {
+            let settlement = match h.next_claim(buf) {
+                Ok(None) => break,
+                Err(::ridl_rt::port::ReadError::ShortClaim { claim, .. }) => {
+                    let settlement = h
+                        .settle(
+                            claim,
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            ),
+                        );
+                    if settlement.is_err() {
+                        return Ok(settled);
+                    }
+                    settlement
+                }
+                Err(error) => return Err(error),
+                Ok(Some(claim)) => {
+                    if let ::core::option::Option::Some(index) = [1, 2, 3, 4, 5]
+                        .iter()
+                        .position(|&row| {
+                            <super::Screen as ::ridl_rt::contract::Interface>::NESTED[row]
+                                .number == claim.iface
+                        })
+                    {
+                        <super::Widget as super::widget::__ridl_face::__RidlFace<
+                            H::Encoding,
+                        >>::dispatch_claim(
+                            h,
+                            <P as Provider>::slots(p, index),
+                            &claim,
+                            buf,
+                        )
+                    } else if claim.iface
+                        == <super::Screen as ::ridl_rt::contract::Interface>::NESTED[0]
+                            .number
+                    {
+                        <super::Widget as super::widget::__ridl_face::__RidlFace<
+                            H::Encoding,
+                        >>::dispatch_claim(h, <P as Provider>::slot0(p), &claim, buf)
+                    } else {
+                        h.settle(
+                            claim.id,
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::UnknownInteraction,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            };
+            *budget -= 1;
+            if settlement.is_ok() {
+                settled += 1;
+            }
+        }
+        Ok(settled)
+    }
+    const SERVE_BUDGET: usize = 32;
+    /// Serves interface `Screen`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending` without waking it. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `h` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before `Handler::serve` is called. A program that must not panic makes the same comparison first, `h.catalog() == <Screen as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Screen` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+    ///
+    /// # Nested members
+    ///
+    /// `Handler::serve` is also called under the number of each instance of nested member `slots`, `slot0`, with the nested interface's command and query ordinals, and each poll registers its interest in the claims of each of those numbers. A claim under an instance's number is served by the provider that the member's accessor on `Provider` returns for that instance, as the nested interface's own `serve` would serve it. A refusal of any of those calls is a future that is ready with `ProviderError::Serve`. The interface has no call of its own, so its own number is not served.
+    #[track_caller]
+    pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+        super::Screen: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        check_catalog(::ridl_rt::port::Attached::catalog(&h));
+        let state = match h
+            .serve(
+                <super::Screen as ::ridl_rt::contract::Interface>::NESTED[1].number,
+                &[::ridl_rt::contract::Ordinal(3u32), ::ridl_rt::contract::Ordinal(4u32)],
+            )
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Screen as ::ridl_rt::contract::Interface>::NESTED[2]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Screen as ::ridl_rt::contract::Interface>::NESTED[3]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Screen as ::ridl_rt::contract::Interface>::NESTED[4]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Screen as ::ridl_rt::contract::Interface>::NESTED[5]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Screen as ::ridl_rt::contract::Interface>::NESTED[0]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                        ],
+                    )
+            })
+        {
+            Ok(()) => ServeState::Serving,
+            Err(error) => ServeState::Refused(error),
+        };
+        Serve {
+            handler: h,
+            provider: p,
+            buf: <super::Screen as ::ridl_rt::contract::Sizes<
+                H::Encoding,
+            >>::CLAIM_BUFFER,
+            state,
+        }
+    }
+    ///The future `serve` returns over interface `Screen`. It holds the handler, the provider, and the claim buffer of `<Screen as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the encoding the handler port carries. It never resolves to `Ok`, and polling it again after it resolved panics.
+    #[must_use = "claims are served only while the future is polled"]
+    pub struct Serve<
+        'a,
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+    >
+    where
+        super::Screen: ::ridl_rt::contract::Sizes<H::Encoding>,
+    {
+        handler: H,
+        provider: &'a mut P,
+        buf: <super::Screen as ::ridl_rt::contract::Sizes<H::Encoding>>::ClaimBuffer,
+        state: ServeState,
+    }
+    #[derive(Clone, Copy)]
+    enum ServeState {
+        Refused(::ridl_rt::port::ServeError),
+        Serving,
+        Done,
+    }
+    /// `Unpin` whatever `H` is: nothing in the future is pinned, and a
+    /// frame loop that stores it in its own state polls it through
+    /// `Pin::new`.
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+    > ::core::marker::Unpin for Serve<'_, H, P>
+    where
+        super::Screen: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {}
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable,
+        P: Provider,
+    > ::core::future::Future for Serve<'_, H, P>
+    where
+        super::Screen: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        type Output = ::core::result::Result<
+            ::core::convert::Infallible,
+            ::ridl_rt::error::ProviderError,
+        >;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            cx: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            let this = self.get_mut();
+            match this.state {
+                ServeState::Done => panic!("`Serve` polled after completion"),
+                ServeState::Refused(error) => {
+                    this.state = ServeState::Done;
+                    ::core::task::Poll::Ready(
+                        Err(::ridl_rt::error::ProviderError::Serve(error)),
+                    )
+                }
+                ServeState::Serving => {
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Screen as ::ridl_rt::contract::Interface>::NESTED[1]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Screen as ::ridl_rt::contract::Interface>::NESTED[2]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Screen as ::ridl_rt::contract::Interface>::NESTED[3]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Screen as ::ridl_rt::contract::Interface>::NESTED[4]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Screen as ::ridl_rt::contract::Interface>::NESTED[5]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Screen as ::ridl_rt::contract::Interface>::NESTED[0]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    let mut budget = SERVE_BUDGET;
+                    match dispatch(
+                        &mut this.handler,
+                        &mut *this.provider,
+                        ::core::convert::AsMut::as_mut(&mut this.buf),
+                        &mut budget,
+                    ) {
+                        Ok(_) => {
+                            if budget == 0 {
+                                cx.waker().wake_by_ref();
+                            }
+                            ::core::task::Poll::Pending
+                        }
+                        Err(error) => {
+                            this.state = ServeState::Done;
+                            ::core::task::Poll::Ready(
+                                Err(::ridl_rt::error::ProviderError::Claim(error)),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
     pub(crate) mod __ridl_face {
@@ -3978,6 +4349,35 @@ pub mod screen {
                 &mut self,
             ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError> {
                 super::Subscribe::subscribe_dimmed(&mut self.inner)
+            }
+        }
+        /// Serves interface `Screen`'s commands and queries with `p`, over the handler port `h`, on the calling thread, until the handler port fails or `timeout` passes: it is `block_on` over `serve`. A failure is returned as `serve`'s future resolves to it; the timeout is `Ok(())`, so a loop that also does other work can call this repeatedly. With `None` it returns only on a failure. `h` is dropped when this returns.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `h` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, by `super::serve`. A program that must not panic makes the same comparison first, `h.catalog() == <Screen as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Screen` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        pub fn serve<H, P>(
+            h: H,
+            p: &mut P,
+            timeout: ::core::option::Option<::std::time::Duration>,
+        ) -> ::core::result::Result<(), ::ridl_rt::error::ProviderError>
+        where
+            H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable,
+            P: super::Provider,
+            super::super::Screen: ::ridl_rt::contract::Sizes<H::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                H::Encoding,
+            >,
+        {
+            let __deadline = __deadline_after(timeout);
+            let mut __serve = super::serve(h, p);
+            match ::ridl_rt::task::block_on(&mut __serve, __deadline) {
+                Some(Ok(never)) => match never {}
+                Some(Err(error)) => Err(error),
+                None => Ok(()),
             }
         }
     }

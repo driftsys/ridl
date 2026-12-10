@@ -1253,10 +1253,14 @@ rather than written as prose.
    halves, so an interface whose face cannot be built cannot have its
    descriptors built either. The decision as first written assumed the
    descriptors survive a skip; they cannot, and the note says what a consumer
-   actually gets. No payload type is affected, and no other interface, except an
-   interface that nests the skipped one: its descriptors and its face name the
-   nested interface's items, so it is skipped too, with a note that names the
-   nested interface.
+   actually gets. No payload type is affected, and no other interface. An
+   interface that nests the skipped one, in any package of the build, is refused
+   rather than skipped: its descriptors and its face would name the nested
+   interface's items, which no output holds. `ridl build` refuses it with
+   RIDL-168, which names the nested member, the nested interface and the reason;
+   the pipeline called directly returns an error with the same three facts. One
+   function of the backend, `skipped_interfaces`, decides which interfaces are
+   skipped, and both that refusal and the instances module read it.
 
    The note's owner line is chosen by the refusal that was raised, not by
    re-reading the interface. An interface can have a call-shape gap on one

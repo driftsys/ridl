@@ -695,6 +695,18 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
                      `crates/ridl/tests/nested_refusal.rs`",
         },
     ),
+    (
+        "RIDL-168",
+        Elsewhere {
+            fixture: "crates/ridl/tests/nested_refusal.rs",
+            reason: "the refusal runs at the build entry point, for the Rust emit, and the \
+                     corpus runner assembles its own passes, so the showcase compile never \
+                     reaches it. Provoked by \
+                     `ridl_168_refuses_each_stream_member_of_a_nested_interface` and \
+                     `ridl_168_refuses_a_nested_interface_the_rust_emitter_skips` in \
+                     `crates/ridl/tests/nested_refusal.rs`",
+        },
+    ),
     ("RIDL-161", Showcase),
     ("RIDL-162", Showcase),
     ("RIDL-163", Showcase),

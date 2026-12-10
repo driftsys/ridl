@@ -434,3 +434,376 @@ fn each_instance_has_its_signal_checks() {
         assert_eq!(three.provenance, Provenance::Live);
     }
 }
+
+// ---------------------------------------------------------------------------
+// The provider side
+// ---------------------------------------------------------------------------
+
+/// The provider of one `Widget` instance: it records the levels its
+/// `set_level` is given, and answers `read` with a `Pair` whose `a` is its own
+/// index and whose `b` is the level it was asked at.
+struct WidgetImpl {
+    index: i64,
+    levels: Vec<i64>,
+}
+
+impl WidgetImpl {
+    fn new(index: i64) -> Self {
+        WidgetImpl {
+            index,
+            levels: Vec::new(),
+        }
+    }
+}
+
+impl generated::widget::Provider for WidgetImpl {
+    fn set_level(&mut self, level: &Level) {
+        self.levels.push(level.get());
+    }
+
+    fn read(&mut self, at: &Level) -> Pair {
+        Pair {
+            a: level(self.index),
+            b: *at,
+            c: level(0),
+        }
+    }
+}
+
+/// The index `slot0`'s provider answers `read` with.
+const SLOT0_INDEX: i64 = 50;
+
+/// The provider of `Screen`: five `WidgetImpl`s for `slots`, indexed 0 to 4,
+/// and one for `slot0`.
+struct ScreenImpl {
+    slots: Vec<WidgetImpl>,
+    slot0: WidgetImpl,
+}
+
+impl ScreenImpl {
+    fn new() -> Self {
+        ScreenImpl {
+            slots: (0..5).map(WidgetImpl::new).collect(),
+            slot0: WidgetImpl::new(SLOT0_INDEX),
+        }
+    }
+}
+
+impl generated::screen::Provider for ScreenImpl {
+    type Slots = WidgetImpl;
+
+    fn slots(&mut self, index: usize) -> &mut WidgetImpl {
+        &mut self.slots[index]
+    }
+
+    type Slot0 = WidgetImpl;
+
+    fn slot0(&mut self) -> &mut WidgetImpl {
+        &mut self.slot0
+    }
+}
+
+/// Polls `serve` until it settled every waiting claim: a few polls, each of
+/// which takes what the handler has.
+fn serve_settled<F: Future + Unpin>(serve: &mut F) {
+    for _ in 0..4 {
+        assert!(
+            poll_once(serve).is_pending(),
+            "serve resolves only on a failure"
+        );
+    }
+}
+
+#[test]
+fn a_command_and_a_query_reach_the_instance_they_name() {
+    let rt = loopback();
+    let mut provider = ScreenImpl::new();
+    {
+        let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+        let screen = generated::screen::Client::new(RecordingPorts::new(&rt));
+        let mut two = screen.slots(2).expect("index 2");
+        let mut zero = screen.slots(0).expect("index 0");
+        let mut named = screen.slot0();
+        let mut sent_two = two.set_level(level(30));
+        let mut sent_zero = zero.set_level(level(10));
+        let mut sent_named = named.set_level(level(5));
+        serve_settled(&mut serve);
+        assert!(matches!(poll_once(&mut sent_two), Poll::Ready(Ok(()))));
+        assert!(matches!(poll_once(&mut sent_zero), Poll::Ready(Ok(()))));
+        assert!(matches!(poll_once(&mut sent_named), Poll::Ready(Ok(()))));
+        drop((sent_two, sent_zero, sent_named));
+        let mut read = two.read(level(1));
+        serve_settled(&mut serve);
+        match poll_once(&mut read) {
+            Poll::Ready(Ok(reply)) => assert_eq!(
+                reply,
+                Pair {
+                    a: level(2),
+                    b: level(1),
+                    c: level(0),
+                }
+            ),
+            other => panic!("expected the reply of instance 2, got {other:?}"),
+        }
+    }
+    assert_eq!(provider.slots[2].levels, [30]);
+    assert_eq!(provider.slots[0].levels, [10]);
+    assert_eq!(provider.slot0.levels, [5]);
+    for index in [1, 3, 4] {
+        assert!(
+            provider.slots[index].levels.is_empty(),
+            "instance {index} was not called"
+        );
+    }
+}
+
+#[test]
+fn two_views_call_at_the_same_time() {
+    let rt = loopback();
+    let mut provider = ScreenImpl::new();
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let screen = generated::screen::Client::new(RecordingPorts::new(&rt));
+    let mut two = screen.slots(2).expect("index 2");
+    let mut zero = screen.slots(0).expect("index 0");
+    let mut named = screen.slot0();
+    let mut read_two = two.read(level(1));
+    let mut read_zero = zero.read(level(1));
+    let mut read_named = named.read(level(7));
+    assert!(poll_once(&mut read_two).is_pending());
+    assert!(poll_once(&mut read_zero).is_pending());
+    serve_settled(&mut serve);
+    let reply = |poll: Poll<Result<Pair, ridl_rt::error::ClientError>>| match poll {
+        Poll::Ready(Ok(reply)) => (reply.a.get(), reply.b.get()),
+        other => panic!("expected a reply, got {other:?}"),
+    };
+    assert_eq!(reply(poll_once(&mut read_zero)), (0, 1));
+    assert_eq!(reply(poll_once(&mut read_two)), (2, 1));
+    assert_eq!(reply(poll_once(&mut read_named)), (SLOT0_INDEX, 7));
+}
+
+#[test]
+fn a_signal_and_an_event_of_an_instance_reach_only_that_instance() {
+    use generated::widget::Subscribe as _;
+    let rt = loopback();
+    let ports = support::doubles::RecordingPublisher::new(&rt);
+    let published = ports.log();
+    let mut publisher = generated::screen::Publisher::new(ports);
+    let mut screen = generated::screen::Client::new(RecordingPorts::new(&rt));
+    screen
+        .slots(2)
+        .expect("index 2")
+        .subscribe_moved()
+        .expect("subscribe");
+    screen
+        .slots(0)
+        .expect("index 0")
+        .subscribe_moved()
+        .expect("subscribe");
+    publisher
+        .slots(2)
+        .expect("index 2")
+        .level(level(30))
+        .expect("set");
+    publisher
+        .slots(0)
+        .expect("index 0")
+        .level(level(10))
+        .expect("set");
+    publisher.commit();
+    publisher
+        .slots(2)
+        .expect("index 2")
+        .moved(pair(12))
+        .expect("raise");
+    assert_eq!(
+        published.borrow().as_slice(),
+        [
+            Op::Set(
+                slot(2),
+                <generated::WidgetLevel as Interaction>::MEMBER.ordinal
+            ),
+            Op::Set(
+                slot(0),
+                <generated::WidgetLevel as Interaction>::MEMBER.ordinal
+            ),
+            Op::Raise(
+                slot(2),
+                <generated::WidgetMoved as Interaction>::MEMBER.ordinal
+            ),
+        ],
+        "each view writes and raises under its instance's number"
+    );
+    let two = screen.slots(2).expect("index 2").level().expect("read");
+    let zero = screen.slots(0).expect("index 0").level().expect("read");
+    assert_eq!((two.value.get(), zero.value.get()), (30, 10));
+    let mut next = screen.next_event();
+    match poll_once(&mut next) {
+        Poll::Ready(Ok(generated::screen::Event::Slots(
+            2,
+            generated::widget::Event::Moved(occurrence),
+        ))) => assert_eq!(occurrence.payload.expect("a valid payload"), pair(12)),
+        other => panic!("expected Slots(2, Moved), got {other:?}"),
+    }
+    assert!(
+        poll_once(&mut next).is_pending(),
+        "nothing was raised under instance 0"
+    );
+}
+
+/// A handler port over the loopback's that logs each `Handler::serve` with
+/// its members and each `Interest::Claim` registered with it.
+struct LoggingHandler {
+    inner: ridl_loopback::HandlerHandle,
+    log: std::rc::Rc<std::cell::RefCell<Vec<Served>>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Served {
+    Serve(InterfaceNo, Vec<Ordinal>),
+    WaitClaim(InterfaceNo),
+}
+
+impl ridl_rt::port::Attached for LoggingHandler {
+    fn catalog(&self) -> &CatalogRef {
+        self.inner.catalog()
+    }
+}
+
+impl ridl_rt::port::Encoded for LoggingHandler {
+    type Encoding = FlatBuffers;
+}
+
+impl Handler for LoggingHandler {
+    fn serve(
+        &mut self,
+        iface: InterfaceNo,
+        ords: &[Ordinal],
+    ) -> Result<(), ridl_rt::port::ServeError> {
+        self.log
+            .borrow_mut()
+            .push(Served::Serve(iface, ords.to_vec()));
+        self.inner.serve(iface, ords)
+    }
+
+    fn next_claim(&mut self, out: &mut [u8]) -> Result<Option<ridl_rt::port::Claim>, ReadError> {
+        self.inner.next_claim(out)
+    }
+
+    fn settle(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        outcome: Result<&[u8], ridl_rt::error::CallError>,
+    ) -> Result<(), ridl_rt::port::SettleError> {
+        self.inner.settle(claim, outcome)
+    }
+}
+
+impl ridl_rt::port::Wakeable for LoggingHandler {
+    fn wake_on(&self, what: Interest, waker: &std::task::Waker) {
+        if let Interest::Claim(number) = what {
+            self.log.borrow_mut().push(Served::WaitClaim(number));
+        }
+        self.inner.wake_on(what, waker);
+    }
+}
+
+#[test]
+fn serve_waits_on_every_instance_number() {
+    let rt = loopback();
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let handler = LoggingHandler {
+        inner: rt.handler(),
+        log: std::rc::Rc::clone(&log),
+    };
+    let mut provider = ScreenImpl::new();
+    let mut serve = generated::screen::serve(handler, &mut provider);
+    let calls = vec![
+        <generated::WidgetSetLevel as Interaction>::MEMBER.ordinal,
+        <generated::WidgetRead as Interaction>::MEMBER.ordinal,
+    ];
+    let instances: Vec<InterfaceNo> = (0..6).map(instance).collect();
+    let mut served: Vec<InterfaceNo> = Vec::new();
+    for entry in log.borrow_mut().drain(..) {
+        match entry {
+            Served::Serve(number, ords) => {
+                assert_eq!(ords, calls, "{number:?} is served with Widget's calls");
+                served.push(number);
+            }
+            Served::WaitClaim(number) => panic!("a wait before the first poll: {number:?}"),
+        }
+    }
+    served.sort();
+    assert_eq!(
+        served, instances,
+        "one `Handler::serve` per instance number, and none for Screen, which has no call"
+    );
+    assert!(poll_once(&mut serve).is_pending());
+    let mut waits: Vec<InterfaceNo> = log
+        .borrow()
+        .iter()
+        .map(|entry| match entry {
+            Served::WaitClaim(number) => *number,
+            Served::Serve(number, _) => panic!("a serve during a poll: {number:?}"),
+        })
+        .collect();
+    waits.sort();
+    assert_eq!(waits, instances, "one claim wait per instance number");
+}
+
+/// A refusal of the served set by the handler, at any number, is the
+/// future's first outcome.
+#[test]
+fn a_refused_instance_serve_is_the_futures_outcome() {
+    let rt = loopback();
+    let handler = support::doubles::FailingHandler::refusing(
+        rt.handler(),
+        ridl_rt::port::ServeError::NotOwner,
+    );
+    let mut provider = ScreenImpl::new();
+    let mut serve = generated::screen::serve(handler, &mut provider);
+    assert!(matches!(
+        poll_once(&mut serve),
+        Poll::Ready(Err(ridl_rt::error::ProviderError::Serve(
+            ridl_rt::port::ServeError::NotOwner
+        )))
+    ));
+}
+
+/// A claim under a number that is neither `Screen`'s nor an instance's is
+/// settled `UnknownInteraction`; so is one under `Widget`'s own number, which
+/// is not an instance of `Screen`. No instance's provider is called.
+#[test]
+fn a_claim_for_no_known_number_is_unknown() {
+    let mut rt = loopback();
+    let set_level = <generated::WidgetSetLevel as Interaction>::MEMBER.ordinal;
+    let widget = <generated::Widget as Interface>::NUMBER;
+    let mut handler = rt.handler();
+    handler
+        .serve(InterfaceNo(999), &[set_level])
+        .expect("serve");
+    handler.serve(widget, &[set_level]).expect("serve");
+    let mut provider = ScreenImpl::new();
+    {
+        let mut serve = generated::screen::serve(handler, &mut provider);
+        let mut buf = [0u8; 64];
+        let encoded = Ref::<Level, FlatBuffers>::encode(&level(9), &mut buf).expect("encode");
+        let bytes = encoded.bytes().to_vec();
+        let unknown =
+            ridl_rt::port::Caller::command(&mut rt, InterfaceNo(999), set_level, &bytes, None)
+                .expect("send");
+        let own =
+            ridl_rt::port::Caller::command(&mut rt, widget, set_level, &bytes, None).expect("send");
+        serve_settled(&mut serve);
+        for (number, correlation) in [(InterfaceNo(999), unknown), (widget, own)] {
+            assert_eq!(
+                ridl_rt::port::Caller::ack(&mut rt, correlation),
+                Some(Err(ridl_rt::error::CallError::Contract(
+                    Contract::UnknownInteraction
+                ))),
+                "{number:?}"
+            );
+        }
+    }
+    assert!(provider.slots.iter().all(|widget| widget.levels.is_empty()));
+    assert!(provider.slot0.levels.is_empty());
+}

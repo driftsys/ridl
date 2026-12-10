@@ -1916,13 +1916,18 @@ interface Screen {
     );
 }
 
-/// An outer interface that nests an interface the pipeline skips: the outer
-/// interface is skipped as well, with a note that names the nested
-/// interface, so the output never names an item it does not hold, and it
-/// compiles.
+/// An outer interface that nests an interface the pipeline skips refuses the
+/// package, with an error that names the nested member and the nested
+/// interface, both through `generate_pipeline` and through the backend
+/// contract, which reaches the pipeline with the model alone: the outer
+/// descriptors and face would name the skipped interface's items, which the
+/// output does not hold. Without the nesting member the package is generated,
+/// the interface is skipped with its note, and the output compiles.
 #[test]
-fn an_outer_interface_that_nests_a_skipped_interface_is_skipped() {
-    let source = r#"
+fn an_outer_interface_that_nests_a_skipped_interface_is_refused() {
+    use ridl_ir::codegen::Backend as _;
+
+    let skipped = r#"
 package face.nested.skipped
 
 /// A rate.
@@ -1934,48 +1939,71 @@ interface Bounds {
   command set(rate: Rate) @[..1s] [require rate == 0.1]
 }
 
-/// A screen that nests the skipped interface.
-interface Screen {
-  /// The screen's rate.
-  signal rate : Rate @10ms
-  /// The bounds.
-  bounds : Bounds
-}
-
 /// A screen with nothing skipped.
 interface Other {
   /// The other rate.
   signal rate : Rate @10ms
 }
 "#;
-    let output = ridlc::compile("nested_skipped.ridl", source);
-    let errors: Vec<_> = output
+    let nesting = format!(
+        "{skipped}
+/// A screen that nests the skipped interface.
+interface Screen {{
+  /// The screen's rate.
+  signal rate : Rate @10ms
+  /// The bounds.
+  bounds : Bounds
+}}
+"
+    );
+    let compile = |source: &str| {
+        let output = ridlc::compile("nested_skipped.ridl", source);
+        let errors: Vec<_> = output
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.severity, ridl_core::diag::Severity::Error))
+            .collect();
+        assert!(errors.is_empty(), "{errors:?}");
+        output.package
+    };
+    let package = compile(&nesting);
+    let error = match generate_pipeline(&package, &[WireEncoding::FlatBuffers], false, &[]) {
+        Ok(generated) => panic!("the package must be refused:\n{}", generated.rust_source),
+        Err(error) => error.message,
+    };
+    assert!(
+        error
+            .contains("nested member `Screen.bounds` names interface `face.nested.skipped.Bounds`"),
+        "the error names the member and the nested interface: {error}"
+    );
+    assert!(error.contains("rate == 0.1"), "and the reason: {error}");
+    let request = ridl_ir::codegen::v1::CodegenRequest {
+        model: Some(ridl_ir::codegen::lower(&package, &[])),
+        options: vec![ridl_ir::codegen::v1::BackendOption {
+            key: "encodings".to_string(),
+            value: "flatbuffers".to_string(),
+        }],
+        artifact_base: "nested_skipped".to_string(),
+        ..Default::default()
+    };
+    let response = ridl_backend_rust::Backend.generate(&request);
+    assert!(response.files.is_empty(), "the backend writes no file");
+    let messages: Vec<String> = response
         .diagnostics
-        .iter()
-        .filter(|diagnostic| matches!(diagnostic.severity, ridl_core::diag::Severity::Error))
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
         .collect();
-    assert!(errors.is_empty(), "{errors:?}");
-    let generated = generate_pipeline(&output.package, &[WireEncoding::FlatBuffers], false, &[])
-        .expect("the pipeline skips the interfaces rather than refusing the package")
+    assert!(
+        messages.iter().any(|message| message.contains(
+            "nested member `Screen.bounds` names interface `face.nested.skipped.Bounds`"
+        )),
+        "the backend contract refuses the package: {messages:?}"
+    );
+
+    let generated = generate_pipeline(&compile(skipped), &[WireEncoding::FlatBuffers], false, &[])
+        .expect("the pipeline skips the interface rather than refusing the package")
         .rust_source;
     assert!(generated.contains("const __RIDL_NO_FACE_Bounds: () = ();"));
-    assert!(
-        generated.contains("const __RIDL_NO_FACE_Screen: () = ();"),
-        "the outer interface must be skipped too:\n{generated}"
-    );
-    let note = generated
-        .split("const __RIDL_NO_FACE_Screen")
-        .next()
-        .expect("the note precedes its constant")
-        .rsplit_once("Interface `Screen`")
-        .expect("the note has an interface headline")
-        .1;
-    assert!(
-        note.contains("nests interface `Bounds`"),
-        "the note names the skipped nested interface: {note}"
-    );
-    assert!(!generated.contains("pub mod screen {"), "{generated}");
-    assert!(!generated.contains("pub struct Screen;"), "{generated}");
     assert!(generated.contains("pub mod other {"), "{generated}");
 
     let dir = tempfile::tempdir().expect("a temp dir is created");
@@ -2006,47 +2034,141 @@ interface Other {
     );
 }
 
+/// A nested member whose interface has a stream member or an upload refuses
+/// the package for a direct caller, with an error that names the member and
+/// the nested interface (`ridl build` refuses it with RIDL-168).
+#[test]
+fn a_nested_interface_with_a_stream_member_is_refused() {
+    let source = r#"
+package face.nested.streamed
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget with a streamed reply.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// Feeds levels.
+  query feed(n: Level): <Level> @[..1s]
+}
+
+/// A screen.
+interface Screen {
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#;
+    let output = ridlc::compile("nested_streamed.ridl", source);
+    for generated in [
+        generate_pipeline(&output.package, &[WireEncoding::FlatBuffers], false, &[]),
+        generate_face_with(&output.package, &[WireEncoding::FlatBuffers]),
+    ] {
+        let error = match generated {
+            Ok(generated) => panic!("the package must be refused:\n{}", generated.rust_source),
+            Err(error) => error.message,
+        };
+        assert!(
+            error.contains(
+                "nested member `Screen.slots` names interface `face.nested.streamed.Widget`"
+            ),
+            "{error}"
+        );
+        assert!(error.contains("driftsys/ridl#1516"), "{error}");
+    }
+}
+
+/// An outer interface with calls of its own and nested members whose
+/// interfaces have calls, an indexed one with a query alone and a named one
+/// with a command and an event: `serve` and `dispatch` route the outer's own
+/// number and each instance's, and the provider, the publisher views and the
+/// blocking `serve` lint clean.
+#[test]
+fn an_outer_with_own_and_nested_calls_lints_clean() {
+    face_lints_clean(
+        "nested_own_and_nested_calls",
+        r#"
+package face.nested.mixed
+
+/// A level.
+type Level : integer [0..100]
+
+/// A reader.
+interface Reader {
+  /// Reads a level.
+  query read(at: Level): Level @[..200ms]
+}
+
+/// A widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+  /// The widget moved.
+  event moved : Level @[100ms..1s]
+}
+
+/// A screen.
+interface Screen {
+  /// Sets the brightness.
+  command setBrightness(level: Level) @[..50ms]
+  /// Reads the brightness.
+  query brightness(at: Level): Level @[..200ms]
+  /// The readers.
+  readers : [Reader; 3]
+  /// The widget.
+  widget : Widget
+}
+"#,
+    );
+}
+
+/// An outer interface with no signal and no event of its own, whose nested
+/// interface has a signal and an event: the publisher hands out views only,
+/// and the outer has no call, so it gets no provider.
+#[test]
+fn a_publisher_of_views_only_lints_clean() {
+    face_lints_clean(
+        "nested_views_only",
+        r#"
+package face.nested.views
+
+/// A level.
+type Level : integer [0..100]
+
+/// A widget.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// The widget moved.
+  event moved : Level @[100ms..1s]
+}
+
+/// A screen.
+interface Screen {
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#,
+    );
+}
+
 /// A nested member whose interface is declared in another package of the
 /// build: the outer face names the nested module and descriptor through
 /// their `crate::` paths, and the two packages, placed in the module tree
 /// `ridlc` writes, lint clean as a public library.
 #[test]
 fn a_nested_member_of_another_package_compiles() {
-    // One unit, `face`, whose directory tree holds the two source packages:
-    // a nested member names an interface of its own unit only (RIDL-166).
-    let unit = tempfile::tempdir().expect("a temp dir is created");
-    std::fs::write(
-        unit.path().join("ridl.toml"),
-        "[package]\nname = \"face\"\nversion = \"1.0.0\"\n",
-    )
-    .expect("the manifest is written");
-    for (directory, file) in [
-        ("parts", "nested_parts.ridl"),
-        ("holder", "nested_holder.ridl"),
-    ] {
-        let target = unit.path().join(directory);
-        std::fs::create_dir(&target).expect("the package directory is created");
-        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let fixture = |file: &str| {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures")
             .join(file);
-        std::fs::copy(&fixture, target.join(file))
-            .unwrap_or_else(|error| panic!("copy {}: {error}", fixture.display()));
-    }
-    let packages = podbuf::compile_workspace(unit.path()).unwrap_or_else(|error| panic!("{error}"));
-    let find = |name: &str| {
-        packages
-            .iter()
-            .find(|package| package.name == name)
-            .unwrap_or_else(|| panic!("the {name} package"))
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
     };
-    let (parts, holder) = (find("face.parts"), find("face.holder"));
-    let emit = |package, others: &[&ridl_ir::v2::Package]| {
-        generate_pipeline(package, &[WireEncoding::FlatBuffers], false, others)
-            .unwrap_or_else(|error| panic!("generate: {}", error.message))
-            .rust_source
-    };
-    let parts_source = emit(parts, &[holder]);
-    let holder_source = emit(holder, &[parts]);
+    let (parts_source, holder_source) = nested_unit(
+        &fixture("nested_parts.ridl"),
+        &fixture("nested_holder.ridl"),
+    );
     assert!(
         holder_source.contains("crate::face::parts::widget::Client"),
         "the accessor names the nested module of the other package:\n{holder_source}"
@@ -2084,6 +2206,145 @@ fn a_nested_member_of_another_package_compiles() {
     assert!(
         compiled.status.success(),
         "the two packages must lint clean, clippy said:\n{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+}
+
+/// Generates the two packages of one unit, `face`, whose directory tree holds
+/// `face.parts` (from `parts`) and `face.holder` (from `holder`): a nested
+/// member names an interface of its own unit only (RIDL-166). Returns the
+/// Rust source of each package, generated with FlatBuffers and with the other
+/// package handed in.
+fn nested_unit(parts: &str, holder: &str) -> (String, String) {
+    let source =
+        |generated: Result<ridl_backend_rust::Generated, ridl_backend_rust::GenerateError>| {
+            generated
+                .unwrap_or_else(|error| panic!("generate: {}", error.message))
+                .rust_source
+        };
+    let (parts, holder) = nested_unit_results(parts, holder);
+    (source(parts), source(holder))
+}
+
+/// [`nested_unit`]'s two `generate_pipeline` results, as they are.
+fn nested_unit_results(
+    parts: &str,
+    holder: &str,
+) -> (
+    Result<ridl_backend_rust::Generated, ridl_backend_rust::GenerateError>,
+    Result<ridl_backend_rust::Generated, ridl_backend_rust::GenerateError>,
+) {
+    let unit = tempfile::tempdir().expect("a temp dir is created");
+    std::fs::write(
+        unit.path().join("ridl.toml"),
+        "[package]\nname = \"face\"\nversion = \"1.0.0\"\n",
+    )
+    .expect("the manifest is written");
+    for (directory, file, text) in [
+        ("parts", "nested_parts.ridl", parts),
+        ("holder", "nested_holder.ridl", holder),
+    ] {
+        let target = unit.path().join(directory);
+        std::fs::create_dir(&target).expect("the package directory is created");
+        std::fs::write(target.join(file), text).expect("the source is written");
+    }
+    let packages = podbuf::compile_workspace(unit.path()).unwrap_or_else(|error| panic!("{error}"));
+    let find = |name: &str| {
+        packages
+            .iter()
+            .find(|package| package.name == name)
+            .unwrap_or_else(|| panic!("the {name} package"))
+    };
+    let (parts, holder) = (find("face.parts"), find("face.holder"));
+    let emit = |package, others: &[&ridl_ir::v2::Package]| {
+        generate_pipeline(package, &[WireEncoding::FlatBuffers], false, others)
+    };
+    (emit(parts, &[holder]), emit(holder, &[parts]))
+}
+
+/// An outer interface whose nested target, in another package of the same
+/// unit, is skipped by the emitter refuses its own package, with an error
+/// that names the nested member and the nested interface, so no output that
+/// names the skipped interface's items is returned. The package that declares
+/// the skipped interface is still generated, with its note, and compiles.
+#[test]
+fn an_outer_interface_that_nests_a_skipped_interface_of_another_package_is_refused() {
+    let parts = r#"
+package face.parts
+
+/// A level.
+type Level : integer [0..100]
+
+/// A rate.
+type Rate : float
+
+/// One widget the pipeline skips: its clause has no exact binary64 value.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// Sets the widget's rate.
+  command setRate(rate: Rate) @[..50ms] [require rate == 0.1]
+}
+"#;
+    let holder = r#"
+package face.holder
+
+import face.parts.Widget
+import face.parts.Level
+
+/// A screen with two indexed widgets of another package.
+interface Screen {
+  /// The screen's brightness.
+  signal brightness : Level @10ms
+  /// The two widgets.
+  slots : [Widget; 2]
+}
+"#;
+    let (parts_generated, holder_generated) = nested_unit_results(parts, holder);
+    let error = match holder_generated {
+        Ok(generated) => panic!(
+            "the outer package must be refused:\n{}",
+            generated.rust_source
+        ),
+        Err(error) => error.message,
+    };
+    assert!(
+        error.contains("nested member `Screen.slots` names interface `face.parts.Widget`"),
+        "the error names the member and the nested interface: {error}"
+    );
+    assert!(
+        error.contains("rate == 0.1"),
+        "the error gives the reason: {error}"
+    );
+    let parts_source = parts_generated
+        .unwrap_or_else(|error| panic!("generate: {}", error.message))
+        .rust_source;
+    assert!(parts_source.contains("const __RIDL_NO_FACE_Widget: () = ();"));
+    let crate_source = format!("pub mod face {{\npub mod parts {{\n{parts_source}\n}}\n}}\n");
+    let dir = tempfile::tempdir().expect("a temp dir is created");
+    let source_path = dir.path().join("nested_cross_skipped.rs");
+    std::fs::write(&source_path, &crate_source).expect("the generated source is written");
+    let ridl_rt = rustc::ridl_rt_rlib(dir.path());
+    let compiled = std::process::Command::new("rustc")
+        .args([
+            "--edition",
+            "2024",
+            "--crate-type",
+            "lib",
+            "--emit=metadata",
+        ])
+        .arg("--cfg")
+        .arg(r#"feature="std""#)
+        .arg("-o")
+        .arg(dir.path().join("libnested_cross_skipped.rmeta"))
+        .arg("--extern")
+        .arg(format!("ridl_rt={}", ridl_rt.display()))
+        .arg(&source_path)
+        .output()
+        .expect("rustc must be runnable");
+    assert!(
+        compiled.status.success(),
+        "the package of the skipped interface must compile, rustc said:\n{}",
         String::from_utf8_lossy(&compiled.stderr)
     );
 }

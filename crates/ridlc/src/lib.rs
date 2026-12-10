@@ -839,9 +839,11 @@ impl Emit {
 
     /// Whether a build that writes this emit for a unit that holds a nested
     /// interface member (ADR-0037) is allowed: the IR dumps and the codegen
-    /// model carry the member, and the catalog descriptor lists each of its
-    /// instances as a row; every other emit does not generate it yet,
-    /// and the build refuses it with RIDL-167.
+    /// model carry the member, the catalog descriptor lists each of its
+    /// instances as a row, and the Rust emit generates a view of each
+    /// instance (a stream member or an upload of the nested interface, and a
+    /// nested interface the Rust emitter skips, draw RIDL-168); every other
+    /// emit does not generate it yet, and the build refuses it with RIDL-167.
     ///
     /// The same wildcard-free `match` and the same two lints as
     /// [`Emit::ir_dump_suffix`], so a new emit must be classified here.
@@ -851,11 +853,13 @@ impl Emit {
     )]
     pub const fn accepts_nested_members(self) -> bool {
         match self {
-            Emit::IrJson | Emit::IrText | Emit::IrBinary | Emit::CodegenModel | Emit::Catalog => {
-                true
-            }
-            Emit::Rust
-            | Emit::TypeScript
+            Emit::IrJson
+            | Emit::IrText
+            | Emit::IrBinary
+            | Emit::CodegenModel
+            | Emit::Catalog
+            | Emit::Rust => true,
+            Emit::TypeScript
             | Emit::Proto
             | Emit::Flatbuffers
             | Emit::Podbuf
@@ -1757,6 +1761,42 @@ fn run_build_inner<E: From<std::io::Error>>(
         // `references_std` holds, the set `embed_catalog_hashes` hashes each
         // region over.
         let others = catalog_scope(&packages, std_ir.as_ref());
+
+        // RIDL-168: the Rust face of a nested member reaches the nested
+        // interface's face, which carries no stream member and no upload yet
+        // (driftsys/ridl#1516), and which is absent when the Rust emitter
+        // skips the interface. Raised here, after RIDL-167 found nothing to
+        // refuse, over the whole scope, because the nested interface may be
+        // declared by another package of the unit, which the backend's
+        // request for one package does not show.
+        if emits.contains(&Emit::Rust) && design_lints::has_nested_member(&packages) {
+            let encodings: Vec<ridl_backend_rust::WireEncoding> = backends
+                .get("rust")
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .filter_map(|name| ridl_backend_rust::WireEncoding::parse(name))
+                .collect();
+            let skipped = ridl_backend_rust::skipped_interfaces(&others, &encodings);
+            let sites = design_lints::SiteIndex::new(
+                &db,
+                workspace.packages(&db),
+                &resolutions,
+                &mut sources,
+            );
+            let mut refusals = design_lints::nested_stream_refusals(&packages, &sites);
+            refusals.extend(design_lints::nested_skip_refusals(
+                &packages, &skipped, &sites,
+            ));
+            if !refusals.is_empty() {
+                diagnostics.extend(refusals);
+                return Ok(CliRun {
+                    diagnostics,
+                    sources,
+                    lints,
+                    usage_error: false,
+                });
+            }
+        }
 
         // The lowered system, with the catalog hashes its regions carry. The
         // region hashes must equal the hashes a `--emit catalog` build

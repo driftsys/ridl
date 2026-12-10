@@ -222,9 +222,16 @@ pub fn generate_with(
 /// all live there and serve both — so an interface whose face cannot be built
 /// cannot have its descriptors built either. The rest of the package's
 /// descriptors are unaffected; only the skipped interface's are absent, and
-/// the note says so. The one exception is an interface that nests a skipped
-/// interface: its descriptors and its face name the nested interface's
-/// items, so it is skipped too, with a note that names the nested interface.
+/// the note says so.
+///
+/// **What is refused and not skipped.** An interface that nests an
+/// interface the pipeline skips, in this package or in one of `others`:
+/// its descriptors and its face name the nested interface's items, which no
+/// output holds, so the package is refused with an error that names the
+/// nested member and the nested interface ([`skipped_interfaces`] decides
+/// the skips). An interface whose nested member names an interface with a
+/// stream member or an upload is refused too (driftsys/ridl#1516).
+/// `ridl build` refuses both with RIDL-168 before the backend runs.
 pub fn generate_pipeline(
     package: &v2::Package,
     encodings: &[WireEncoding],
@@ -232,7 +239,184 @@ pub fn generate_pipeline(
     others: &[&v2::Package],
 ) -> Result<Generated, GenerateError> {
     let model = ridl_ir::codegen::lower(package, others);
+    if emits_face(encodings)
+        && model
+            .interfaces
+            .iter()
+            .any(|i| !descriptors::nested_slots(i).is_empty())
+    {
+        // The nested interfaces may be declared by another package of the
+        // unit, whose skips only the whole scope shows.
+        let mut scope: Vec<&v2::Package> = vec![package];
+        scope.extend(
+            others
+                .iter()
+                .copied()
+                .filter(|other| other.name != package.name),
+        );
+        let skipped = skipped_interfaces(&scope, encodings);
+        for interface in &model.interfaces {
+            refuse_skipped_target(&model, interface, |package, name| {
+                skipped
+                    .iter()
+                    .find(|skip| {
+                        skip.nests.is_none() && skip.package == package && skip.name == name
+                    })
+                    .map(|skip| skip.reason.as_str())
+            })?;
+        }
+    }
     generate_pipeline_over(&model, encodings, transcode)
+}
+
+/// One interface shape whose descriptors and face the Rust pipeline does not
+/// emit ([`generate_pipeline`]'s design rule 2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SkippedInterface {
+    /// The package that declares the shape.
+    pub package: String,
+    /// The shape's declared name: an interface's name, or the name of the
+    /// service whose inline shape it is.
+    pub name: String,
+    /// Why the shape is skipped, as the note the pipeline leaves says it.
+    pub reason: String,
+    /// For a shape skipped because one of its nested members names a skipped
+    /// interface: that member's name and the nested interface's `pkg.Name`.
+    /// `None` for a shape skipped for a reason of its own.
+    pub nests: Option<(String, String)>,
+}
+
+/// The interface shapes of `packages` that the Rust pipeline skips with the
+/// encodings `encodings`, each package lowered with `packages` as its scope,
+/// as `ridl build --emit rust` lowers it.
+///
+/// A shape is skipped when the descriptor emitter refuses it (design rule
+/// 2), and an interface whose nested member names a skipped interface of any
+/// package of `packages` is listed as well, after the shapes skipped for a
+/// reason of their own: its descriptors and its face name the nested
+/// interface's items. A nested interface nests nothing (one level only), so
+/// one pass finds every such interface. The pipeline refuses such an
+/// interface rather than skipping it, and `ridl build` refuses the member
+/// with RIDL-168; the attach tables leave it out, as they leave out every
+/// shape listed here. An empty `encodings` emits no descriptor, so nothing
+/// is skipped, and a package whose catalog hash is malformed, which the
+/// pipeline refuses as a whole, lists none of its shapes.
+pub fn skipped_interfaces(
+    packages: &[&v2::Package],
+    encodings: &[WireEncoding],
+) -> Vec<SkippedInterface> {
+    let mut skipped = Vec::new();
+    if !emits_face(encodings) {
+        return skipped;
+    }
+    // Each nested member of a shape that is not skipped: the outer package
+    // and name, the member, and the nested interface's package and name.
+    let mut nestings: Vec<(String, String, String, String, String)> = Vec::new();
+    for package in packages {
+        if package.shapes().next().is_none() {
+            continue;
+        }
+        let model = ridl_ir::codegen::lower(package, packages);
+        let mut ctx = Ctx::over(&model);
+        ctx.encodings = encodings.to_vec();
+        if descriptors::catalog_hash(&ctx).is_err() {
+            continue;
+        }
+        for interface in &model.interfaces {
+            let Ok(shape) = descriptors::shape_name(&model, interface) else {
+                continue;
+            };
+            let name = shape.declared().to_string();
+            match descriptors::one_interface_items(&ctx, interface) {
+                Err(err) => skipped.push(SkippedInterface {
+                    package: package.name.clone(),
+                    name,
+                    reason: err.message,
+                    nests: None,
+                }),
+                Ok(_) => {
+                    for slot in descriptors::nested_slots(interface) {
+                        let Some(target) = slot.target.as_ref() else {
+                            continue;
+                        };
+                        nestings.push((
+                            package.name.clone(),
+                            name.clone(),
+                            declared(slot.name.as_ref()).to_string(),
+                            target.package.clone(),
+                            target
+                                .name
+                                .as_ref()
+                                .map_or(String::new(), |name| name.declared.clone()),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    let own = skipped.len();
+    for (package, name, member, target_package, target) in nestings {
+        let Some(reason) = skipped[..own]
+            .iter()
+            .find(|skip| skip.package == target_package && skip.name == target)
+            .map(|skip| skip.reason.clone())
+        else {
+            continue;
+        };
+        if skipped[own..]
+            .iter()
+            .any(|skip| skip.package == package && skip.name == name)
+        {
+            continue;
+        }
+        let nested = format!("{target_package}.{target}");
+        skipped.push(SkippedInterface {
+            reason: format!(
+                "its nested member `{member}` names interface `{nested}`, which the \
+                 emitter skips: {reason}"
+            ),
+            package,
+            name,
+            nests: Some((member, nested)),
+        });
+    }
+    skipped
+}
+
+/// Refuses `interface` when one of its nested members names an interface
+/// that `skipped` reports as skipped, by its package and its declared name,
+/// with the reason it returns: the outer descriptors and face would name the
+/// nested interface's items, which the output does not hold.
+fn refuse_skipped_target<'s>(
+    model: &v1::Model,
+    interface: &v1::Interface,
+    skipped: impl Fn(&str, &str) -> Option<&'s str>,
+) -> Result<(), GenerateError> {
+    for slot in descriptors::nested_slots(interface) {
+        let Some(target) = slot.target.as_ref() else {
+            continue;
+        };
+        let name = target
+            .name
+            .as_ref()
+            .map_or("", |name| name.declared.as_str());
+        if let Some(reason) = skipped(&target.package, name) {
+            let outer = descriptors::shape_name(model, interface)?;
+            return Err(GenerateError {
+                message: format!(
+                    "nested member `{}.{}` names interface `{}`, which the emitter \
+                     skips, so the descriptors and the face of `{}` would name items no \
+                     output holds: {reason}",
+                    outer.declared(),
+                    declared(slot.name.as_ref()),
+                    target.reference,
+                    outer.declared(),
+                ),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// [`generate_pipeline`] over a model the caller already has.
@@ -263,7 +447,7 @@ pub(crate) fn generate_pipeline_over(
     // interfaces are emitted and which are skipped: a skipped one claims
     // nothing (the `docs/technotes/rust-backend-name-collisions.md`,
     // decision 13).
-    let mut built: Vec<_> = model
+    let built: Vec<_> = model
         .interfaces
         .iter()
         .enumerate()
@@ -272,43 +456,35 @@ pub(crate) fn generate_pipeline_over(
             (index, interface, produced)
         })
         .collect();
-    // An interface that nests a skipped interface of this package is skipped
-    // too: its descriptor, its sizes and its face name the nested
-    // interface's items, which the output does not hold. A nested interface
-    // nests nothing (one level only), so one pass finds every such
-    // interface.
-    let skipped: Vec<String> = built
+    // An interface that nests a skipped interface of this package refuses
+    // the package: its descriptor, its sizes and its face name the nested
+    // interface's items, which the output does not hold. The model shows the
+    // skips of this package only; `generate_pipeline` and `ridl build`
+    // (RIDL-168) refuse a skipped nested interface of another package. An
+    // interface whose nested interface has a stream member or an upload is
+    // refused too, before any doc link is rendered.
+    let skipped: Vec<(String, String)> = built
         .iter()
-        .filter(|(_, _, produced)| produced.is_err())
-        .map(|(_, interface, _)| {
-            descriptors::shape_name(model, interface).map(|shape| shape.declared().to_string())
+        .filter_map(|(_, interface, produced)| {
+            let err = produced.as_ref().err()?;
+            Some(
+                descriptors::shape_name(model, interface)
+                    .map(|shape| (shape.declared().to_string(), err.message.clone())),
+            )
         })
         .collect::<Result<_, _>>()?;
-    for (_, interface, produced) in &mut built {
+    for (_, interface, produced) in &built {
         if produced.is_err() {
             continue;
         }
-        let nested_skipped = descriptors::nested_slots(interface)
-            .into_iter()
-            .filter_map(|slot| slot.target.as_ref())
-            .find(|target| {
-                target.package == ctx.package_name()
-                    && target
-                        .name
-                        .as_ref()
-                        .is_some_and(|name| skipped.contains(&name.declared))
-            });
-        if let Some(target) = nested_skipped {
-            let name = target
-                .name
-                .as_ref()
-                .map_or("", |name| name.declared.as_str());
-            *produced = Err(GenerateError {
-                message: format!(
-                    "it nests interface `{name}`, which the emitter refused, so its \
-                     descriptor and its face would name items the output does not hold"
-                ),
-            });
+        refuse_skipped_target(model, interface, |package, name| {
+            (package == ctx.package_name())
+                .then(|| skipped.iter().find(|(skip, _)| skip == name))
+                .flatten()
+                .map(|(_, reason)| reason.as_str())
+        })?;
+        if !face::is_internal(interface) {
+            face::nested_refusal(model, interface)?;
         }
     }
     // The face is built once every skipped interface is known, so that a doc

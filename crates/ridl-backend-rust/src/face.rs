@@ -99,6 +99,16 @@
 //!   whose interface has an event, and the outer event read routes each
 //!   occurrence by its interface number and waits on every instance's
 //!   number. The outer `Bind::new` registers each instance's signal checks.
+//!   The same accessors on `Publisher`, for a nested member whose interface
+//!   has a signal or an event, return the nested module's publisher over a
+//!   `Borrowed` of the outer publisher's port. For a nested member whose
+//!   interface has a call, `Provider` has an associated type bound on the
+//!   nested module's `Provider` and an accessor that returns it for one
+//!   instance; `serve` registers and waits on each instance's number with
+//!   the nested interface's call ordinals, and `dispatch` routes a claim by
+//!   its interface number to the instance's provider through the nested
+//!   module's `__RidlFace::dispatch_claim`. A nested member whose interface
+//!   has a stream member or an upload is refused ([`nested_refusal`]);
 //!
 //! An item whose interface declares nothing for it is not emitted: a
 //! signal-only interface gets a `Client` and a `Publisher` and no `Provider`,
@@ -293,6 +303,9 @@ struct Nested<'a> {
     signal: bool,
     event: bool,
     call: bool,
+    /// The ordinals of the nested interface's commands and queries, which
+    /// `serve` registers under each instance's number.
+    call_ordinals: Vec<u32>,
 }
 
 impl Nested<'_> {
@@ -413,9 +426,51 @@ fn nested_members<'a>(
             signal,
             event,
             call,
+            call_ordinals: target
+                .members
+                .iter()
+                .filter(|member| {
+                    !member.streamed
+                        && (member.kind == v1::Kind::Command as i32
+                            || member.kind == v1::Kind::Query as i32)
+                })
+                .map(|member| member.ordinal)
+                .collect(),
         });
     }
     members
+}
+
+/// Refuses `interface` when one of its nested members names an interface with
+/// a stream member or an upload: a view of an instance is the nested
+/// interface's face over a borrowed port, which carries no stream, and the
+/// outer `serve` routes an instance's claim through the nested interface's
+/// per-claim step, which such an interface does not have
+/// (driftsys/ridl#1516). `ridl build` refuses the same member with RIDL-168
+/// before the backend runs; this refusal is for a direct caller.
+pub(crate) fn nested_refusal(
+    model: &v1::Model,
+    interface: &v1::Interface,
+) -> Result<(), GenerateError> {
+    for slot in nested_slots(interface) {
+        let Some(target) = slot.target.as_ref() else {
+            continue;
+        };
+        if target.members.iter().any(|member| member.streamed) {
+            let outer = shape_name(model, interface)?;
+            return Err(GenerateError {
+                message: format!(
+                    "nested member `{}.{}` names interface `{}`, which has a stream \
+                     member or an upload, and the face of a nested interface with one \
+                     is not generated yet (driftsys/ridl#1516)",
+                    outer.declared(),
+                    declared(slot.name.as_ref()),
+                    target.reference,
+                ),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Whether one of `nested` has an event, so the outer `Event` enum has a
@@ -428,7 +483,11 @@ fn nested_events(nested: &[Nested]) -> bool {
 /// `<Nested>: <module>::__ridl_face::__RidlFace<enc>`,
 /// each followed by a comma: what a generic item that calls a routine of a
 /// nested face module states, at module depth `depth`.
-fn nested_bounds(nested: &[Nested], encoding: &TokenStream, depth: usize) -> TokenStream {
+fn nested_bounds<'a, 'b: 'a>(
+    nested: impl IntoIterator<Item = &'a Nested<'b>>,
+    encoding: &TokenStream,
+    depth: usize,
+) -> TokenStream {
     let mut seen: Vec<String> = Vec::new();
     let mut bounds = TokenStream::new();
     for member in nested {
@@ -488,6 +547,7 @@ pub(crate) fn one_interface(
     if is_internal(interface) {
         return Ok(None);
     }
+    nested_refusal(ctx.model, interface)?;
     let shape = shape_name(ctx.model, interface)?;
     let iface = ident(shape.declared());
     let subject = shape.subject();
@@ -672,15 +732,26 @@ pub(crate) fn one_interface(
     body.extend(plumbing(
         &iface, &payloads, &events, &commands, &queries, &streams, &nested,
     ));
-    if !signals.is_empty() || !events.is_empty() {
+    if !signals.is_empty()
+        || !events.is_empty()
+        || nested.iter().any(|member| member.signal || member.event)
+    {
         if !signals.is_empty() {
             body.push(invalidate_trait(&subject, &signals));
         }
-        body.push(publisher(&iface, &subject, &payloads, &signals, &events));
+        body.push(publisher(
+            &iface, &subject, &payloads, &signals, &events, &nested,
+        ));
     }
-    if !commands.is_empty() || !queries.is_empty() || !streams.is_empty() {
-        body.push(provider(&subject, &commands, &queries, &streams));
-        body.push(dispatch(&iface, &payloads, &commands, &queries, &streams));
+    if !commands.is_empty()
+        || !queries.is_empty()
+        || !streams.is_empty()
+        || nested.iter().any(|member| member.call)
+    {
+        body.push(provider(&subject, &commands, &queries, &streams, &nested));
+        body.push(dispatch(
+            &iface, &payloads, &commands, &queries, &streams, &nested,
+        ));
         body.push(serve(
             &iface,
             shape.declared(),
@@ -689,6 +760,7 @@ pub(crate) fn one_interface(
             &commands,
             &queries,
             &streams,
+            &nested,
         ));
     }
 
@@ -957,7 +1029,7 @@ fn client(
     }
 
     for member in nested {
-        methods.push(accessor(iface, member));
+        methods.push(accessor(iface, member, ViewOf::Client));
     }
 
     // The member methods above are inherent; the fixed methods `new` and
@@ -1159,26 +1231,59 @@ fn client(
     }
 }
 
-/// The accessor of one nested member on `Client`: a view of one instance,
-/// which is the nested interface's own `Client` over this client's port,
-/// borrowed, and under the instance's interface number. An indexed member
-/// also gets the associated constant of its count, which the accessor checks
-/// an index against before it reads the rows.
-fn accessor(iface: &Ident, member: &Nested) -> TokenStream {
+/// The face a nested member's accessor is emitted on, and the view it
+/// returns: the nested module's type of the same name.
+#[derive(Clone, Copy)]
+enum ViewOf {
+    Client,
+    Publisher,
+}
+
+/// The accessor of one nested member on `Client` or on `Publisher`: a view of
+/// one instance, which is the nested interface's own face of the same kind
+/// over this face's port, borrowed, and under the instance's interface
+/// number. An indexed member also gets the associated constant of its count,
+/// which the accessor checks an index against before it reads the rows.
+fn accessor(iface: &Ident, member: &Nested, of: ViewOf) -> TokenStream {
     let method = &member.method;
     let module = member.module_path(1);
     let rows = member.rows_literal();
     let nested = quote! { <super::#iface as ::ridl_rt::contract::Interface>::NESTED };
-    let view = quote! { #module::Client<::ridl_rt::port::Borrowed<'_, P>> };
-    let events = if member.event {
-        format!(
+    let (face, port, what) = match of {
+        ViewOf::Client => (
+            ident("Client"),
+            ident("P"),
+            "client over this client's port, which it borrows for the length of \
+             each port call, and it reads, subscribes and calls under the \
+             instance's interface number"
+                .to_string(),
+        ),
+        ViewOf::Publisher => {
+            let verbs = match (member.signal, member.event) {
+                (true, true) => "stages signals and raises events",
+                (true, false) => "stages signals",
+                _ => "raises events",
+            };
+            (
+                ident("Publisher"),
+                ident("W"),
+                format!(
+                    "publisher over this publisher's port, which it borrows for \
+                     the length of each port call, and it {verbs} under the \
+                     instance's interface number"
+                ),
+            )
+        }
+    };
+    let view = quote! { #module::#face<::ridl_rt::port::Borrowed<'_, #port>> };
+    let events = match of {
+        ViewOf::Client if member.event => format!(
             " A view takes no event: an event of the instance, once the view \
              subscribed it, arrives on this client's `next_event` as \
              `Event::{}`.",
             member.camel
-        )
-    } else {
-        String::new()
+        ),
+        _ => String::new(),
     };
     match member.count {
         Some(count) => {
@@ -1191,10 +1296,8 @@ fn accessor(iface: &Ident, member: &Nested) -> TokenStream {
             let sentence = format!(
                 "Returns a view of instance `index` of nested member `{}`, or \
                  `None` when `index` is `Self::{count_const}` or more. The view \
-                 is the nested interface's client over this client's port, \
-                 which it borrows for the length of each port call, and it \
-                 reads, subscribes and calls under the instance's interface \
-                 number. Several views may be open at the same time.{events}",
+                 is the nested interface's {what}. Several views may be open at \
+                 the same time.{events}",
                 member.declared
             );
             let doc = member.doc.render(Some(&sentence), &[]);
@@ -1212,7 +1315,7 @@ fn accessor(iface: &Ident, member: &Nested) -> TokenStream {
                         return ::core::option::Option::None;
                     }
                     let number = #nested[ROWS[index]].number;
-                    ::core::option::Option::Some(#module::Client::__ridl_view(
+                    ::core::option::Option::Some(#module::#face::__ridl_view(
                         ::ridl_rt::port::Borrowed::new(&self.port),
                         number,
                     ))
@@ -1223,10 +1326,8 @@ fn accessor(iface: &Ident, member: &Nested) -> TokenStream {
             let row = Literal::usize_unsuffixed(member.rows.first().copied().unwrap_or_default());
             let sentence = format!(
                 "Returns a view of nested member `{}`. The view is the nested \
-                 interface's client over this client's port, which it borrows \
-                 for the length of each port call, and it reads, subscribes \
-                 and calls under the instance's interface number. Several views \
-                 may be open at the same time.{events}",
+                 interface's {what}. Several views may be open at the same \
+                 time.{events}",
                 member.declared
             );
             let doc = member.doc.render(Some(&sentence), &[]);
@@ -1234,7 +1335,7 @@ fn accessor(iface: &Ident, member: &Nested) -> TokenStream {
                 #doc
                 pub fn #method(&self) -> #view {
                     let number = #nested[#row].number;
-                    #module::Client::__ridl_view(
+                    #module::#face::__ridl_view(
                         ::ridl_rt::port::Borrowed::new(&self.port),
                         number,
                     )
@@ -1661,21 +1762,42 @@ fn event_enum(
 // The provider face.
 // ---------------------------------------------------------------------------
 
+/// The provider face of the interface's signals and events, `Publisher<W>`.
+///
+/// A nested member whose interface has a signal or an event gets an accessor
+/// that returns a view of one instance: the nested module's `Publisher` over
+/// a `ridl_rt::port::Borrowed` of this publisher's port, which this
+/// publisher then holds in a `RefCell`, under the instance's number. The
+/// port bounds are the union of the interface's own and those of each such
+/// nested interface.
 fn publisher(
     iface: &Ident,
     subject: &str,
     payloads: &[&str],
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
+    nested: &[Nested],
 ) -> TokenStream {
     let number = interface_number(iface);
     let port = ident("W");
     let encoding = encoding_bounds(&port, iface, payloads);
+    let views: Vec<&Nested> = nested
+        .iter()
+        .filter(|member| member.signal || member.event)
+        .collect();
+    // The port is held in a `RefCell` when a view of a nested member borrows
+    // it through `&self`.
+    let cell = !views.is_empty();
+    let loan = if cell {
+        quote! { self.port.get_mut() }
+    } else {
+        quote! { self.port }
+    };
     let mut bounds: Vec<TokenStream> = vec![quote! { ::ridl_rt::port::Encoded }];
-    if !signals.is_empty() {
+    if !signals.is_empty() || views.iter().any(|member| member.signal) {
         bounds.push(quote! { ::ridl_rt::port::SignalWriter });
     }
-    if !events.is_empty() {
+    if !events.is_empty() || views.iter().any(|member| member.event) {
         bounds.push(quote! { ::ridl_rt::port::EventSink });
     }
 
@@ -1711,7 +1833,7 @@ fn publisher(
             ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
                 #buffer
                 #encode
-                self.port.set(self.iface, #ordinal, bytes)
+                #loan.set(self.iface, #ordinal, bytes)
             }
         });
     }
@@ -1743,9 +1865,13 @@ fn publisher(
             ) -> ::core::result::Result<(), ::ridl_rt::port::RaiseError> {
                 #buffer
                 #encode
-                self.port.raise(self.iface, #ordinal, bytes, ::core::option::Option::None)
+                #loan.raise(self.iface, #ordinal, bytes, ::core::option::Option::None)
             }
         });
+    }
+
+    for member in &views {
+        methods.push(accessor(iface, member, ViewOf::Publisher));
     }
 
     // The member methods above are inherent; `new` and `commit` and the
@@ -1758,7 +1884,7 @@ fn publisher(
                 fn #invalidate(
                     &mut self,
                 ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-                    self.port.invalidate(self.iface, #ordinal)
+                    #loan.invalidate(self.iface, #ordinal)
                 }
             }
         });
@@ -1769,7 +1895,7 @@ fn publisher(
             {
                 /// Publishes every staged signal change.
                 fn commit(&mut self) {
-                    self.port.commit()
+                    #loan.commit()
                 }
             }
 
@@ -1797,10 +1923,25 @@ fn publisher(
         "The provider face of {subject}'s signals and events. \
          Its member methods are inherent; {traits}"
     );
+    let port_type = if cell {
+        quote! { ::core::cell::RefCell<W> }
+    } else {
+        quote! { W }
+    };
+    let init = if cell {
+        quote! { port: ::core::cell::RefCell::new(port), }
+    } else {
+        quote! { port, }
+    };
+    // A publisher whose interface has no signal and no event of its own only
+    // hands out views, and no method reads its number: the field is kept, so
+    // every face has one shape, and allowed as dead code.
+    let unread = (signals.is_empty() && events.is_empty()).then(|| quote! { #[allow(dead_code)] });
     quote! {
         #[doc = #doc]
         pub struct Publisher<W: #(#bounds)+*> {
-            port: W,
+            port: #port_type,
+            #unread
             iface: ::ridl_rt::contract::InterfaceNo,
         }
 
@@ -1816,7 +1957,7 @@ fn publisher(
         impl<W: #(#bounds)+*> Publisher<W> {
             #[allow(dead_code)]
             pub(crate) fn __ridl_view(port: W, iface: ::ridl_rt::contract::InterfaceNo) -> Self {
-                Publisher { port, iface }
+                Publisher { #init iface }
             }
         }
 
@@ -1830,7 +1971,7 @@ fn publisher(
             #[track_caller]
             fn new(port: W) -> Self {
                 check_catalog(::ridl_rt::port::Attached::catalog(&port));
-                Publisher { port, iface: #number }
+                Publisher { #init iface: #number }
             }
         }
 
@@ -1851,7 +1992,18 @@ fn publisher(
     }
 }
 
-fn provider(subject: &str, commands: &[Call], queries: &[Call], streams: &[Call]) -> TokenStream {
+/// The `Provider` trait: one method per command and query of the interface,
+/// and, for each nested member whose interface has a command or a query, an
+/// associated type bound on the nested module's `Provider` and an accessor
+/// that returns the provider of one instance, which `dispatch` serves the
+/// instance's claims with.
+fn provider(
+    subject: &str,
+    commands: &[Call],
+    queries: &[Call],
+    streams: &[Call],
+    nested: &[Nested],
+) -> TokenStream {
     let command_methods = commands.iter().map(|call| {
         let member = &call.member;
         let method = &member.method;
@@ -1948,10 +2100,62 @@ fn provider(subject: &str, commands: &[Call], queries: &[Call], streams: &[Call]
             fn #method(&mut self, #arg: &#path) -> Self::#source;
         }
     });
+    let nested_methods = nested.iter().filter(|member| member.call).map(|member| {
+        let method = &member.method;
+        let source = ident(member.camel);
+        let module = member.module_path(1);
+        let type_doc = format!(
+            "The provider of the instances of nested member `{}`.",
+            member.declared
+        );
+        let (sentence, signature) = match member.count {
+            Some(count) => (
+                format!(
+                    "Returns the provider of instance `index` of nested member \
+                     `{}`, which serves the commands and queries of that \
+                     instance. `serve` calls it only with an `index` below {count}, \
+                     the member's count.",
+                    member.declared
+                ),
+                quote! {
+                    fn #method(&mut self, index: ::core::primitive::usize) -> &mut Self::#source;
+                },
+            ),
+            None => (
+                format!(
+                    "Returns the provider of nested member `{}`, which serves the \
+                     commands and queries of that instance.",
+                    member.declared
+                ),
+                quote! {
+                    fn #method(&mut self) -> &mut Self::#source;
+                },
+            ),
+        };
+        let doc = member.doc.render(Some(&sentence), &[]);
+        quote! {
+            #[doc = #type_doc]
+            type #source: #module::Provider;
+            #doc
+            #signature
+        }
+    });
+    let nested_doc = if nested.iter().any(|member| member.call) {
+        "\n\nThe calls of an instance of a nested member are served by the \
+         provider the member's accessor returns, which implements the nested \
+         interface's own `Provider`."
+    } else {
+        ""
+    };
+    let arguments = if commands.is_empty() && queries.is_empty() && streams.is_empty() {
+        ""
+    } else {
+        "\n\nAn argument is taken by reference because `serve` reads it again \
+         when it evaluates a query's `ensure` clauses."
+    };
     let doc = format!(
         "What an application implements to serve {subject}'s \
-         calls.\n\nAn argument is taken by reference because `serve` reads \
-         it again when it evaluates a query's `ensure` clauses."
+         calls.{arguments}{nested_doc}"
     );
     quote! {
         #[doc = #doc]
@@ -1959,6 +2163,7 @@ fn provider(subject: &str, commands: &[Call], queries: &[Call], streams: &[Call]
             #(#command_methods)*
             #(#query_methods)*
             #(#stream_methods)*
+            #(#nested_methods)*
         }
     }
 }
