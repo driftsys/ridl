@@ -233,6 +233,25 @@ fn a_build_through_the_plugin_writes_what_a_build_through_the_emit_writes() {
         )
         .expect("the build runs");
 
+        // A unit with a nested interface member is accepted by the
+        // `codegen-model` emit and refused for every codegen plugin with
+        // RIDL-167, before the plugin runs; the two builds differ on purpose.
+        if label == "nested-face" {
+            assert!(!emit_run.has_error(), "{label}: the emit is refused");
+            assert!(
+                plugin_run
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code.as_str() == "RIDL-167"),
+                "{label}: the plugin build is not refused with RIDL-167"
+            );
+            assert!(
+                files_under(through_the_host.path()).is_empty(),
+                "{label}: the refused plugin build wrote a file"
+            );
+            continue;
+        }
+
         assert_eq!(
             emit_run.has_error(),
             plugin_run.has_error(),
