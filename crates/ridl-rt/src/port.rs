@@ -1567,6 +1567,14 @@ impl<P: Wakeable + ?Sized> Wakeable for &mut P {
 /// conflict. A call made while another borrow of the cell is held panics, as
 /// [`RefCell::borrow_mut`](core::cell::RefCell::borrow_mut) does.
 ///
+/// It implements the port traits a view of an instance calls:
+/// [`Attached`], [`Encoded`], [`Clock`], [`Wakeable`], [`SignalReader`],
+/// [`SignalWriter`], [`EventSource`], [`EventSink`] and [`Caller`]. It does
+/// not implement [`Handler`], [`EventRaiseAt`], [`StreamCaller`],
+/// [`StreamHandler`], [`FixedReader`], [`ScannableSignals`],
+/// [`CoherentSignals`] or [`SignalWake`], which `&mut P` implements for a
+/// port that does.
+///
 /// Every method forwards to the port unchanged, with one exception:
 /// [`EventSource::next`] returns [`ReadError::Borrowed`] and takes nothing,
 /// because every occurrence of an instance's event arrives on the event
@@ -1575,8 +1583,9 @@ impl<P: Wakeable + ?Sized> Wakeable for &mut P {
 ///
 /// [`SignalWriter::commit`] is forwarded too, to the one port the views
 /// share, so the views of one face share its commit: a commit through one
-/// view, or through the face, publishes every value staged through the face
-/// and through each of its views.
+/// view, or through the face when the face has a `commit` of its own,
+/// publishes every value staged through the face and through each of its
+/// views.
 ///
 /// The view keeps a copy of the port's [`CatalogRef`], read when it is built,
 /// because [`Attached::catalog`] returns a reference that cannot outlive a

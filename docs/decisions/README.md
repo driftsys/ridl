@@ -819,8 +819,8 @@ other entry below is Accepted.
   variants of the outer `Event`; the outer `Provider` composes one nested
   provider for each nested member whose interface has a command or a query.
   `Interface::NESTED` and the attach table list each instance. Records the
-  approved break of `ridl-descriptor`'s Rust API. Amends ADR-0037 decision 7 and
-  adds amendment 24 to ADR-0021.
+  approved break of `ridl-descriptor`'s Rust API. Amends ADR-0037 decisions 4
+  and 7 and adds amendment 24 to ADR-0021.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

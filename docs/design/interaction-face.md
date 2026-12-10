@@ -874,12 +874,16 @@ value `serve` resolves to.
 ## The blocking module
 
 Under `#[cfg(feature = "std")]`, an event, a command or a query with a plain
-reply adds `pub mod blocking`. Upload commands and upload queries with plain
-replies add blocking `serve`, with no blocking client method. The module has a
-`Client` when the interface also has a signal, an event or a plain call. A
-signal-only interface gets no blocking module; neither does one with only
-streamed replies, including duplex queries. The following illustration shows the
-module for an interface with plain calls, a signal and an event:
+reply adds `pub mod blocking`, and so does a nested member whose interface has
+an event or a call. Upload commands and upload queries with plain replies add
+blocking `serve`, with no blocking client method; a nested member whose
+interface has a call also adds blocking `serve`. The module has a `Client` when
+the interface also has a signal, an event or a plain call, or a nested member
+whose interface has a signal, an event or a call. A signal-only interface whose
+nested members' interfaces have signals only gets no blocking module; neither
+does one with only streamed replies, including duplex queries. The following
+illustration shows the module for an interface with plain calls, a signal and an
+event:
 
 ```rust,ignore
 pub struct Client<P: /* the async Client's bounds, Encoded first */> {

@@ -12,7 +12,10 @@
 //!   interface's own interactions need and no others (RA-19): `SignalReader`
 //!   when it declares a signal, `EventSource` when it declares an event,
 //!   `Caller` when it declares a command or a query, plus `Clock` for a call's
-//!   deadline and `Wakeable` for a call's or an event's wait. A signal read
+//!   deadline and `Wakeable` for a call's or an event's wait. The interface of
+//!   a nested member adds the ports its own signals, events and calls need,
+//!   because a view of an instance is that interface's client over the same
+//!   port. A signal read
 //!   returns its sample; a command, a query and `next_event` each return a
 //!   named future;
 //! - one future type per command and per query, `<Name>Call`, which sends
@@ -48,7 +51,9 @@
 //!   derived method are written through the trait's path, so a member of
 //!   that name cannot capture them;
 //! - `Provider`, the trait the application implements, with one method per
-//!   command and query; for a query whose reply is a stream of named
+//!   command and query, emitted when the interface declares a command, a
+//!   query or a stream member, or has a nested member whose interface has a
+//!   command or a query; for a query whose reply is a stream of named
 //!   elements, an associated type named after the member, bound on
 //!   `ridl_rt::face::Source` of the element, which the method returns;
 //!   bytes and text use `ridl_rt::face::ByteSource` instead;
@@ -57,17 +62,19 @@
 //!   face, and `serve` where the interface emits one, call it once, before
 //!   they store or use the port; the blocking face reaches it through the
 //!   async face;
-//! - `serve`, which registers the interface's calls with the handler and
+//! - `serve`, emitted with `Provider`, which registers the interface's calls
+//!   and the calls of each instance of a nested member with the handler and
 //!   returns the future that settles every claim, and resolves only when the
 //!   handler port fails. For a query whose reply is a stream it keeps the
 //!   source the provider returned and drives it over the `StreamHandler`
 //!   port, which joins the handler's bounds only when the interface declares
 //!   such a member;
 //! - `blocking`, under the emitted crate's `std` feature, when the interface
-//!   declares an event, a command or a query: a `Client` that is the async
+//!   declares an event, a command or a query, or has a nested member whose
+//!   interface has an event or a call: a `Client` that is the async
 //!   one with a timeout per client, each waiting method `block_on` over the
 //!   async method's future, and, when the interface declares a command or a
-//!   query, a `serve` that is `block_on` over `serve` and returns `Ok(())`
+//!   query or has a nested member whose interface has a call, a `serve` that is `block_on` over `serve` and returns `Ok(())`
 //!   at its timeout;
 //! - the internal poll face those futures are built over, `pub(crate)`: one
 //!   `Copy` correlation newtype per command and per query,
@@ -110,9 +117,12 @@
 //!   module's `__RidlFace::dispatch_claim`. A nested member whose interface
 //!   has a stream member or an upload is refused ([`nested_refusal`]);
 //!
-//! An item whose interface declares nothing for it is not emitted: a
-//! signal-only interface gets a `Client` and a `Publisher` and no `Provider`,
-//! `dispatch` or `serve`, because no call can reach it.
+//! An item for which neither the interface nor the interface of one of its
+//! nested members declares anything is not emitted: a signal-only interface
+//! whose nested members' interfaces have no call gets a `Client` and a
+//! `Publisher` and no `Provider`, `dispatch` or `serve`, because no call can
+//! reach it. The outer `Event` enum is emitted when the interface declares an
+//! event or has a nested member whose interface has an event.
 //!
 //! **The face names no encoding.** It takes the encoding of the bytes it
 //! writes and checks from its port type: every port parameter is bound on
@@ -1252,11 +1262,13 @@ fn client(
 }
 
 /// The face a nested member's accessor is emitted on, and the view it
-/// returns: the nested module's type of the same name.
+/// returns: the nested module's type of the same name. `commit` is whether
+/// the outer `Publisher` implements `ridl_rt::face::Publish`, which it does
+/// only when the outer interface has a signal of its own.
 #[derive(Clone, Copy)]
 enum ViewOf {
     Client,
-    Publisher,
+    Publisher { commit: bool },
 }
 
 /// The accessor of one nested member on `Client` or on `Publisher`: a view of
@@ -1278,7 +1290,7 @@ fn accessor(iface: &Ident, member: &Nested, of: ViewOf) -> TokenStream {
              instance's interface number"
                 .to_string(),
         ),
-        ViewOf::Publisher => {
+        ViewOf::Publisher { .. } => {
             let verbs = match (member.signal, member.event) {
                 (true, true) => "stages signals and raises events",
                 (true, false) => "stages signals",
@@ -1303,10 +1315,16 @@ fn accessor(iface: &Ident, member: &Nested, of: ViewOf) -> TokenStream {
              `Event::{}`.",
             member.camel
         ),
-        ViewOf::Publisher if member.signal => " The views of one face share its \
-             commit: a commit through a view or through this publisher publishes \
-             every value staged through this publisher and through each of its \
-             views."
+        ViewOf::Publisher { commit: true } if member.signal => " The views of one \
+             face share its commit: a commit through a view or through this \
+             publisher publishes every value staged through this publisher and \
+             through each of its views."
+            .to_string(),
+        ViewOf::Publisher { commit: false } if member.signal => " The views of one \
+             face share its commit: this publisher has no `commit` of its own, \
+             because its interface has no signal of its own, and a commit \
+             through a view publishes every value staged through each view of \
+             this publisher."
             .to_string(),
         _ => String::new(),
     };
@@ -1896,7 +1914,13 @@ fn publisher(
     }
 
     for member in &views {
-        methods.push(accessor(iface, member, ViewOf::Publisher));
+        methods.push(accessor(
+            iface,
+            member,
+            ViewOf::Publisher {
+                commit: !signals.is_empty(),
+            },
+        ));
     }
 
     // The member methods above are inherent; `new` and `commit` and the

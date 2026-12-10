@@ -1360,9 +1360,12 @@ with no `unsafe` and no second verification pass.
       the number, name and members of `instance`.
     - **`port::Borrowed<'a, P>`** — a port over `&'a RefCell<P>` that implements
       `Attached`, `Encoded`, `Clock`, `Wakeable`, `SignalReader`,
-      `SignalWriter`, `EventSource`, `EventSink` and `Caller`. A forwarded call
-      borrows the cell for its own length only, so several views over one cell
-      make calls in turn. It keeps a copy of the port's `CatalogRef`, which
+      `SignalWriter`, `EventSource`, `EventSink` and `Caller`, and no other port
+      trait: not `Handler`, `EventRaiseAt`, `StreamCaller`, `StreamHandler`,
+      `FixedReader`, `ScannableSignals`, `CoherentSignals` or `SignalWake`,
+      which the `&mut P` implementations still forward. A forwarded call borrows
+      the cell for its own length only, so several views over one cell make
+      calls in turn. It keeps a copy of the port's `CatalogRef`, which
       `Attached::catalog` returns without a borrow. It forwards
       `Caller::expire_at` and `SignalWriter::commit`, so the views of one face
       share its commit (driftsys/ridl#1518).

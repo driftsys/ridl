@@ -317,7 +317,9 @@ pub(super) fn serve(
              the member's accessor on `Provider` returns for that instance, as \
              the nested interface's own `serve` would serve it. A refusal of \
              any of those calls is a future that is ready with \
-             `ProviderError::Serve`.{own}",
+             `ProviderError::Serve`: the calls stop at the first refusal, and \
+             the numbers served before it stay registered with the handler, \
+             because `Handler` has no call that withdraws a number.{own}",
             names.join(", ")
         )
     };

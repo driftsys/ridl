@@ -955,20 +955,22 @@ command-only interface gets a `Client`, a `Provider`, a `serve` and a `blocking`
 module and no `Publisher`, and an interface carrying only `fixed` declarations
 gets no face module at all, and neither does an `internal` interface
 ([the design record](https://github.com/driftsys/ridl/blob/main/docs/design/interaction-face.md)
-gives the rule). Beside the per-package files it writes a `lib.rs` crate root
-and a `Cargo.toml` naming `ridl-rt` with the encoding's feature, and with
-`ridl-rt/std` behind the crate's own `std` and `ridl-rt/debug` behind its
-`debug`, which enables nothing else. When the workspace declares a `system`, it
-also writes `__ridl_instances.rs`, which the crate root declares as the
-`instances` module: one constant for the number of each instance, from
-`instances.lock`, and a marker type with an attach table for each component
-whose interfaces all have a generated Rust type (a component without one draws
-`component-not-attachable`, RSDL-808). The tables embed the catalog descriptors,
-which the build lowers for them whether or not `catalog` is among the emits,
-when `[backend.rust]` names an encoding. A package whose first segment is
-`instances` then makes the build fail with exit 1, because the module name is
-taken. [Using the generated Rust code](generated-code.md) shows how a program
-uses the crate, and lists its Cargo features.
+gives the rule). A nested member counts with the interactions of its interface,
+so an outer interface gets each of these parts that its own interactions or the
+interactions of a nested member's interface call for. Beside the per-package
+files it writes a `lib.rs` crate root and a `Cargo.toml` naming `ridl-rt` with
+the encoding's feature, and with `ridl-rt/std` behind the crate's own `std` and
+`ridl-rt/debug` behind its `debug`, which enables nothing else. When the
+workspace declares a `system`, it also writes `__ridl_instances.rs`, which the
+crate root declares as the `instances` module: one constant for the number of
+each instance, from `instances.lock`, and a marker type with an attach table for
+each component whose interfaces all have a generated Rust type (a component
+without one draws `component-not-attachable`, RSDL-808). The tables embed the
+catalog descriptors, which the build lowers for them whether or not `catalog` is
+among the emits, when `[backend.rust]` names an encoding. A package whose first
+segment is `instances` then makes the build fail with exit 1, because the module
+name is taken. [Using the generated Rust code](generated-code.md) shows how a
+program uses the crate, and lists its Cargo features.
 
 **Generated files are marked.** The `.rs`, `.ts`, `.proto` and `.fbs` files, and
 the `lib.rs` and `Cargo.toml` of the crate root, begin with a line comment that

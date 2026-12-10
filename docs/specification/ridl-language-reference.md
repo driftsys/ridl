@@ -1672,8 +1672,7 @@ interface, in the `name : Type` line a struct field uses, so that a fixed set of
 instances of one interface is declared once and each instance has its own
 channels, its own sequence counter and its own `commit`
 ([ADR-0037](../decisions/ADR-0037-nested-interface-members.md) decisions 1 to
-3). The Rust face does not give an instance its own `commit` yet: the views of
-one face share its commit (driftsys/ridl#1518). For example:
+3). For example:
 
 ```ridl,ignore
 interface Widget {

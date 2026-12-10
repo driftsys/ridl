@@ -13,8 +13,9 @@ Scope: what `ridl build` generates for a unit or a system that holds a nested
 interface member ([ADR-0037](ADR-0037-nested-interface-members.md)): the emits
 that accept the member, the codegen model, the catalog descriptor, the Rust
 interaction face, the additions to `ridl-rt`, the attach table and the rsdl
-lowering. It amends ADR-0037 decision 7 and its Consequences, and adds amendment
-24 to [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md).
+lowering. It amends the Scope, the Context, decisions 4 and 7, two alternatives
+and the Consequences of ADR-0037, and adds amendment 24 to
+[ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md).
 
 ## Context
 
@@ -142,12 +143,16 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    implementation serves a top-level `Widget` and a nested one. The generated
    `serve` registers the outer number when the outer interface has a call of its
    own, and each instance number of a member whose interface has a call, with
-   their ordinals; `dispatch` routes a claim by `claim.iface` to the outer
-   methods or to the nested dispatch on the provider the accessor returns, and
-   answers `UnknownInteraction` for any other number. Each face module has a
-   crate-private trait through which the outer face reaches an instance's check
-   registration, event decoding and claim dispatch, so a generic outer item
-   names one predicate per nested interface and never the nested payload types.
+   their ordinals. It calls `Handler::serve` for those numbers in turn and stops
+   at the first refusal, which the future resolves to as `ProviderError::Serve`;
+   a number served before the refusal stays registered with the handler, because
+   `Handler` has no call that withdraws a number. `dispatch` routes a claim by
+   `claim.iface` to the outer methods or to the nested dispatch on the provider
+   the accessor returns, and answers `UnknownInteraction` for any other number.
+   Each face module has a crate-private trait through which the outer face
+   reaches an instance's check registration, event decoding and claim dispatch,
+   so a generic outer item names one predicate per nested interface and never
+   the nested payload types.
 
 9. **The descriptors list the instances, and so does the attach table.**
    `ridl_rt::contract::Interface` gains
@@ -199,10 +204,11 @@ Number in the face (picked: uniform).
 - A field only in faces that can be nested: two code shapes for the same module,
   and a `Widget` used both at top level and nested needs both.
 
-The design (section 2) also placed instance rows after their outer row. The
-owner ruled on 2026-12-10 to keep the (number, name) order of every row, so that
-the catalog's row order rule does not change; `nested_in` names the outer
-interface of a row instead.
+An earlier draft of the design (section 5.3) placed instance rows after their
+outer row. The owner ruled on 2026-12-10 to keep the (number, name) order of
+every row, so that the catalog's row order rule does not change; `nested_in`
+names the outer interface of a row instead. The archived design records that
+ruling (section 2, "Catalog rows keep number order").
 
 ## Consequences
 
@@ -211,9 +217,9 @@ interface of a row instead.
   field must add `nested_in`. The owner approved the break on 2026-12-10 under
   "Approve a break" in [freeze/README.md](../../freeze/README.md): the
   `runtime-crates` row of `freeze/surfaces.toml` is removed, the surface stays
-  required, and the row is restored with a new baseline before the next release.
-  The catalog wire format stays additive: a file written before the field
-  existed verifies and reads as before.
+  required, and the row is restored with a new baseline before the next release
+  (driftsys/ridl#1519). The catalog wire format stays additive: a file written
+  before the field existed verifies and reads as before.
 - **`ridl-rt` gains items only.** `NestedInstance`, `Interface::NESTED`,
   `InterfaceUse::instance`, `port::Borrowed` and `ReadError::Borrowed` (ADR-0021
   amendment 24). `ReadError` is `#[non_exhaustive]`, so the variant is additive.
@@ -227,21 +233,27 @@ interface of a row instead.
 
 ## Documents amended
 
-| Document                                                                                 | Change                                                                                                           |
-| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [ADR-0037](ADR-0037-nested-interface-members.md) Status, decisions 4 and 7               | dated amendment paragraphs: the refusal by emit, RIDL-168, the catalog rows, the Rust face and the shared commit |
-| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                  | amendment 24: the `ridl-rt` additions                                                                            |
-| ADR index, family overview §2 and §5                                                     | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47              |
-| ridl reference §14.1, §16.4                                                              | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                               |
-| [the book chapter](../book/nested-members.md)                                            | "What is generated"                                                                                              |
-| [interaction face](../design/interaction-face.md), "Nested members"                      | the accessors, the views, the events, the provider and the sizes                                                 |
-| [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md) | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`                 |
+| Document                                                                                                               | Change                                                                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [ADR-0037](ADR-0037-nested-interface-members.md) Status, Scope, Context, decisions 4 and 7, Alternatives, Consequences | dated amendment paragraphs: the refusal by emit, RIDL-168, the catalog rows, the Rust face, the shared commit and the `ridl-rt` additions |
+| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                                                | amendment 24: the `ridl-rt` additions                                                                                                     |
+| ADR index, family overview §2 and §5                                                                                   | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47                                       |
+| ridl reference §14.1, §16.4                                                                                            | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                                                        |
+| [the book chapter](../book/nested-members.md)                                                                          | "What is generated"                                                                                                                       |
+| [interaction face](../design/interaction-face.md), "Nested members"                                                    | the accessors, the views, the events, the provider and the sizes                                                                          |
+| [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md)                               | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`                                          |
+| [`ridl-loopback`](../design/ridl-loopback.md)                                                                          | the timing registration of each instance in `NESTED`                                                                                      |
+| [the catalog descriptor chapter](../book/catalog-descriptor.md)                                                        | the instance rows                                                                                                                         |
+| [the CLI reference](../book/cli-reference.md)                                                                          | RIDL-168 for an interface that nests a skipped interface; the face parts that a nested member's interface calls for                       |
+| [generated code](../book/generated-code.md), "The face"                                                                | the face items that a nested member's interface calls for                                                                                 |
+| [`ridl-rt` by example](../technotes/ridl-rt-by-example.md)                                                             | the interface number held by the client, and `NESTED`                                                                                     |
 
 ## References
 
 - driftsys/ridl#1512 — the issue.
 - driftsys/ridl#1516 — streams and uploads of a nested interface.
 - driftsys/ridl#1518 — per-instance commit.
+- driftsys/ridl#1519 — the restore of the `runtime-crates` freeze row.
 - [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) decision 10 — what counts
   as a breaking change of `ridl-rt`.
 - [ADR-0023](ADR-0023-interaction-face-generation.md) — the interaction face.

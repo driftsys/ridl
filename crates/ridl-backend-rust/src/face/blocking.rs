@@ -27,10 +27,14 @@
 //! the wait. The emitted rustdoc says the same.
 //!
 //! The module is emitted for an event, a command or a query with a plain
-//! reply; a signal-only interface gets no `blocking` module. An upload command
+//! reply, and for a nested member whose interface has an event or a call; a
+//! signal-only interface whose nested members' interfaces have signals only
+//! gets no `blocking` module. An upload command
 //! or an upload query with a plain reply adds blocking `serve` but no blocking
-//! client method. When the module is emitted,
-//! a signal, event or plain call adds its `Client`. A query with a streamed
+//! client method; a nested member whose interface has a call also adds
+//! blocking `serve`. When the module is emitted, a signal, an event, a plain
+//! call or a nested member whose interface has a signal, an event or a call
+//! adds its `Client`. A query with a streamed
 //! reply, including a duplex query, adds neither blocking form, so an interface
 //! whose only waiting members are such queries gets no `blocking` module.
 //! When the module is emitted for an interface that also has such a query,
