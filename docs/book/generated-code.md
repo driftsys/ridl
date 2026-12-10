@@ -312,7 +312,8 @@ stops the build before it writes any artifact, as for every other lint. The
 
 ## The face
 
-Each interface module holds the parts its own interactions need:
+Each interface module holds the parts its own interactions and its nested
+members need:
 
 | Item                | Present when the interface carries                | Used by                                           |
 | ------------------- | ------------------------------------------------- | ------------------------------------------------- |
@@ -322,6 +323,14 @@ Each interface module holds the parts its own interactions need:
 | `serve`             | a command or a query                              | the provider: settles the calls waiting on a port |
 | `Event` (enum)      | an event                                          | the consumer: one variant per event               |
 | `blocking` (module) | an event, a command or a query with a plain reply | a thread that waits: the available blocking calls |
+
+A nested member counts with the interactions of its interface: an outer
+interface whose nested member's interface carries a signal, an event or a call
+gets the items of this table that those interactions give, beside the items of
+its own interactions. So an interface whose only member is a nested member of a
+signal-only interface gets a `Client` and a `Publisher`, and no `blocking`
+module. [Nested interface members](nested-members.md#what-is-generated) shows
+what each item gains for an instance.
 
 An interface that carries only `fixed` declarations gets no face module, and
 neither does an `internal` interface, whose descriptors are crate-visible (the

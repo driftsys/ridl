@@ -149,6 +149,81 @@ pub(crate) fn interactions(interface: &v1::Interface) -> Vec<(u32, &v1::Interact
         .collect()
 }
 
+/// The nested interface members of one interface, in slot order.
+pub(crate) fn nested_slots(interface: &v1::Interface) -> Vec<&v1::NestedSlot> {
+    interface
+        .slots
+        .iter()
+        .filter_map(|slot| match slot.occupant.as_ref() {
+            Some(v1::interaction_slot::Occupant::Nested(nested)) => Some(nested.as_ref()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// One instance of a nested member: the member, the instance's index in the
+/// member (`0` for the named form) and the instance itself.
+pub(crate) struct NestedRow<'a> {
+    pub slot: &'a v1::NestedSlot,
+    pub index: usize,
+    pub instance: &'a v1::NestedInstanceSlot,
+}
+
+/// Every instance of every nested member of one interface, in the order of
+/// the rows of `Interface::NESTED`: by interface number, then by catalog row
+/// name, which is the order of the catalog descriptor's rows. The instances
+/// of one member need not be next to each other in it.
+pub(crate) fn nested_rows(interface: &v1::Interface) -> Vec<NestedRow<'_>> {
+    let mut rows: Vec<NestedRow> = nested_slots(interface)
+        .into_iter()
+        .flat_map(|slot| {
+            slot.instances
+                .iter()
+                .enumerate()
+                .map(move |(index, instance)| NestedRow {
+                    slot,
+                    index,
+                    instance,
+                })
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        (a.instance.number, &a.instance.catalog_name)
+            .cmp(&(b.instance.number, &b.instance.catalog_name))
+    });
+    rows
+}
+
+/// The rows in `Interface::NESTED` of the instances of `slot`, in index
+/// order.
+pub(crate) fn nested_member_rows(interface: &v1::Interface, slot: &v1::NestedSlot) -> Vec<usize> {
+    let rows = nested_rows(interface);
+    let mut member: Vec<(usize, usize)> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| std::ptr::eq(row.slot, slot))
+        .map(|(position, row)| (row.index, position))
+        .collect();
+    member.sort_unstable();
+    member.into_iter().map(|(_, position)| position).collect()
+}
+
+/// The path of the descriptor type of a nested member's interface, as an item
+/// at package scope names it: the bare name for an interface of the same
+/// package, and the `crate::`-anchored path for another package.
+pub(crate) fn nested_type_path(ctx: &Ctx, target: &v1::NestedTarget) -> TokenStream {
+    let name = target
+        .name
+        .as_ref()
+        .map_or("", |name| name.declared.as_str());
+    if target.package == ctx.package_name() {
+        let id = ident(name);
+        quote! { #id }
+    } else {
+        type_path(&format!("{}.{name}", target.package))
+    }
+}
+
 /// The descriptor items of one interface, for the pipeline's per-interface
 /// walk (interaction-face design rule 2). [`interface_items`] is the whole-package walk;
 /// this is one shape of it, so a caller that means to skip a refusing
@@ -234,6 +309,48 @@ fn one_interface_public(
         )?);
     }
 
+    // The instances of the nested members, in the order of the catalog's
+    // rows, and the size tables of the interfaces they nest: the outer
+    // interface's claim and event buffers receive the instances' calls and
+    // events too.
+    let nested_instances: Vec<TokenStream> = nested_rows(interface)
+        .iter()
+        .map(|row| {
+            let number = Literal::u32_unsuffixed(row.instance.number);
+            let name = row.instance.catalog_name.as_str();
+            let target = row
+                .slot
+                .target
+                .as_ref()
+                .map(|target| nested_type_path(ctx, target))
+                .unwrap_or_default();
+            quote! {
+                ::ridl_rt::contract::NestedInstance::new(
+                    ::ridl_rt::contract::InterfaceNo(#number),
+                    #name,
+                    <#target as ::ridl_rt::contract::Interface>::MEMBERS,
+                )
+            }
+        })
+        .collect();
+    let mut seen: Vec<&str> = Vec::new();
+    for target in nested_slots(interface)
+        .into_iter()
+        .filter_map(|slot| slot.target.as_ref())
+    {
+        if !seen.contains(&target.reference.as_str()) {
+            seen.push(&target.reference);
+            sizes.nested.push(nested_type_path(ctx, target));
+        }
+    }
+    let nested_const = (!nested_instances.is_empty()).then(|| {
+        quote! {
+            const NESTED: &'static [::ridl_rt::contract::NestedInstance] = &[
+                #(#nested_instances),*
+            ];
+        }
+    });
+
     let catalog_hash = catalog_hash(ctx)?;
     let number = Literal::u32_unsuffixed(interface.number);
     let provisional = interface.provisional;
@@ -287,6 +404,7 @@ fn one_interface_public(
             const MEMBERS: &'static [::ridl_rt::contract::Member] = &[
                 #(#member_rows),*
             ];
+            #nested_const
         }
     });
 
@@ -307,6 +425,9 @@ struct TablePayloads {
     calls: Vec<String>,
     /// The event payloads, which the event buffer holds.
     events: Vec<String>,
+    /// The descriptor types of the interfaces the interface nests, each
+    /// once: their own claim and event buffer sizes join the maxima.
+    nested: Vec<TokenStream>,
 }
 
 /// The path of `encoding`'s marker type, as every site of the output names it.
@@ -358,6 +479,9 @@ fn sizes_table(
             .calls
             .iter()
             .map(|name| max_size_path(encoding, name))
+            .chain(sizes.nested.iter().map(|target| {
+                quote! { <#target as ::ridl_rt::contract::Sizes<#marker>>::MAX_BUFFER_SIZE }
+            }))
             .collect::<Vec<_>>(),
     );
     let event_buffer = max_size_const(
@@ -365,6 +489,11 @@ fn sizes_table(
             .events
             .iter()
             .map(|name| max_size_path(encoding, name))
+            .chain(sizes.nested.iter().map(|target| {
+                quote! {
+                    <#target as ::ridl_rt::contract::Sizes<#marker>>::EVENT_SOURCE_BUFFER_SIZE
+                }
+            }))
             .collect::<Vec<_>>(),
     );
     let table = quote! {

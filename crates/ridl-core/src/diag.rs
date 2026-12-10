@@ -983,17 +983,28 @@ diag_codes! {
         RIDL_166 = "RIDL-166", Error,
             "nested member names an interface of another unit";
 
-        /// A unit or a system that holds a nested member, at the build entry
-        /// point (ridl §14.1, §16.4). Every code generator, `--emit catalog`
-        /// and the rsdl lowering refuse it and write nothing; the IR emits of
-        /// a unit, `ridl baseline` and `ridl diff` read it, while a system
-        /// whose service lists an interface that nests is refused for every
-        /// emit (driftsys/ridl#1512). Error;
-        /// as an error code it has no name and no level. Emitted by `ridlc`
-        /// before any generator runs, and by the rsdl closure check, on the
-        /// nested member or on the `offers` line.
+        /// A unit or a system that holds a nested member, in a build that
+        /// asks for an emit that does not generate nested members yet, or
+        /// that runs a codegen plugin (ridl §14.1, §16.4). The build writes
+        /// nothing, even for an emit beside it that does generate them, and
+        /// the message names the first refused emit or the plugin. The IR
+        /// emits, `--emit codegen-model`, `--emit catalog` and `--emit rust`
+        /// of a unit or a system, `ridl baseline` and `ridl diff` read the
+        /// member (a `rust` build can still draw RIDL-168)
+        /// (driftsys/ridl#1512). Error; as an error code it has no name and
+        /// no level. Emitted by `ridlc` before any generator runs, on the
+        /// nested member.
         RIDL_167 = "RIDL-167", Error,
             "nested interface members are not generated yet";
+
+        /// A stream member or an upload of an interface that a nested member
+        /// names, or a nested member whose interface the Rust emitter skips,
+        /// in a build that emits `rust` (ridl §14.1). The build writes
+        /// nothing. Error; as an error code it has no name and no level.
+        /// Emitted by `ridlc` before any generator runs, on the stream
+        /// member or on the nested member (driftsys/ridl#1516).
+        RIDL_168 = "RIDL-168", Error,
+            "nested member that `--emit rust` cannot generate";
 
         /// Stream `<T>` on a `signal` or `event` payload (ridl §12.3, §16.2).
         /// Emitted by the checker.

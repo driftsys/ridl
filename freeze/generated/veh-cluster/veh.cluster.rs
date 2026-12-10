@@ -12607,6 +12607,7 @@ pub mod wheel_history {
     ///The consumer face of interface `WheelHistory`, generic over exactly the ports the interface's interactions need. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, in scope through `prelude`.
     pub struct Client<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P>
     where
@@ -12634,11 +12635,7 @@ pub mod wheel_history {
             );
             let raw = self
                 .port
-                .read(
-                    <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(1u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -12697,11 +12694,7 @@ pub mod wheel_history {
             );
             let raw = self
                 .port
-                .read(
-                    <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(3u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(3u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -12760,11 +12753,7 @@ pub mod wheel_history {
             );
             let raw = self
                 .port
-                .read(
-                    <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(5u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(5u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -12805,6 +12794,15 @@ pub mod wheel_history {
             })
         }
     }
+    impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
+        }
+    }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
     > ::ridl_rt::face::Bind for Client<P>
@@ -12823,25 +12821,16 @@ pub mod wheel_history {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            ::ridl_rt::port::SignalReader::check_with(
+            <super::WheelHistory as __ridl_face::__RidlFace<
+                P::Encoding,
+            >>::register_checks(
                 &port,
                 <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(1u32),
-                ::ridl_rt::payload::check::<super::FanLevel, P::Encoding>,
             );
-            ::ridl_rt::port::SignalReader::check_with(
-                &port,
-                <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(3u32),
-                ::ridl_rt::payload::check::<crate::veh::common::Temperature, P::Encoding>,
-            );
-            ::ridl_rt::port::SignalReader::check_with(
-                &port,
-                <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(5u32),
-                ::ridl_rt::payload::check::<crate::veh::common::Ratio, P::Encoding>,
-            );
-            Client { port }
+            Client {
+                port,
+                iface: <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -12882,6 +12871,7 @@ pub mod wheel_history {
     ///The provider face of interface `WheelHistory`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this module's `Invalidate`'s, all in scope through `prelude`.
     pub struct Publisher<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> {
         port: W,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W>
     where
@@ -12925,12 +12915,7 @@ pub mod wheel_history {
                 }
                 Err(_) => unreachable!("encoding `FanLevel` failed"),
             };
-            self.port
-                .set(
-                    <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
         }
         ///Stages a new value for signal `wheelTemp`. It is published by `commit`.
         ///
@@ -12967,12 +12952,7 @@ pub mod wheel_history {
                 }
                 Err(_) => unreachable!("encoding `veh.common.Temperature` failed"),
             };
-            self.port
-                .set(
-                    <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(3u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(3u32), bytes)
         }
         ///Stages a new value for signal `wheelSlipRate`. It is published by `commit`.
         ///
@@ -13009,12 +12989,16 @@ pub mod wheel_history {
                 }
                 Err(_) => unreachable!("encoding `veh.common.Ratio` failed"),
             };
-            self.port
-                .set(
-                    <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(5u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(5u32), bytes)
+        }
+    }
+    impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Publisher { port, iface }
         }
     }
     impl<
@@ -13035,7 +13019,10 @@ pub mod wheel_history {
         #[track_caller]
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Publisher { port }
+            Publisher {
+                port,
+                iface: <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -13083,29 +13070,57 @@ pub mod wheel_history {
         fn invalidate_wheel_ticks(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
         fn invalidate_wheel_temp(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(3u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(3u32))
         }
         fn invalidate_wheel_slip_rate(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(5u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(5u32))
+        }
+    }
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        }
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E>
+    for super::WheelHistory
+    where
+        super::WheelHistory: ::ridl_rt::contract::Sizes<E>,
+        super::FanLevel: ::ridl_rt::payload::Payload<E>,
+        crate::veh::common::Temperature: ::ridl_rt::payload::Payload<E>,
+        crate::veh::common::Ratio: ::ridl_rt::payload::Payload<E>,
+    {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) {
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::FanLevel, E>,
+            );
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(3u32),
+                ::ridl_rt::payload::check::<crate::veh::common::Temperature, E>,
+            );
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(5u32),
+                ::ridl_rt::payload::check::<crate::veh::common::Ratio, E>,
+            );
         }
     }
     ///The traits a consumer of interface `WheelHistory`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `commit`, `invalidate_<signal>` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
@@ -13266,6 +13281,7 @@ pub mod wheel_summary {
     ///The consumer face of interface `WheelSummary`, generic over exactly the ports the interface's interactions need. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, in scope through `prelude`.
     pub struct Client<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P>
     where
@@ -13291,11 +13307,7 @@ pub mod wheel_summary {
             );
             let raw = self
                 .port
-                .read(
-                    <super::WheelSummary as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(1u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -13336,6 +13348,15 @@ pub mod wheel_summary {
             })
         }
     }
+    impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
+        }
+    }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
     > ::ridl_rt::face::Bind for Client<P>
@@ -13352,13 +13373,16 @@ pub mod wheel_summary {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            ::ridl_rt::port::SignalReader::check_with(
+            <super::WheelSummary as __ridl_face::__RidlFace<
+                P::Encoding,
+            >>::register_checks(
                 &port,
                 <super::WheelSummary as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(1u32),
-                ::ridl_rt::payload::check::<super::FanLevel, P::Encoding>,
             );
-            Client { port }
+            Client {
+                port,
+                iface: <super::WheelSummary as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -13387,6 +13411,7 @@ pub mod wheel_summary {
     ///The provider face of interface `WheelSummary`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this module's `Invalidate`'s, all in scope through `prelude`.
     pub struct Publisher<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> {
         port: W,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W>
     where
@@ -13428,12 +13453,16 @@ pub mod wheel_summary {
                 }
                 Err(_) => unreachable!("encoding `FanLevel` failed"),
             };
-            self.port
-                .set(
-                    <super::WheelSummary as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
+        }
+    }
+    impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Publisher { port, iface }
         }
     }
     impl<
@@ -13452,7 +13481,10 @@ pub mod wheel_summary {
         #[track_caller]
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Publisher { port }
+            Publisher {
+                port,
+                iface: <super::WheelSummary as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -13492,11 +13524,33 @@ pub mod wheel_summary {
         fn invalidate_wheel_health(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::WheelSummary as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
+        }
+    }
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        }
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E>
+    for super::WheelSummary
+    where
+        super::WheelSummary: ::ridl_rt::contract::Sizes<E>,
+        super::FanLevel: ::ridl_rt::payload::Payload<E>,
+    {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) {
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::FanLevel, E>,
+            );
         }
     }
     ///The traits a consumer of interface `WheelSummary`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `commit`, `invalidate_<signal>` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
@@ -13714,6 +13768,7 @@ pub mod fault_log {
             + ::ridl_rt::port::Wakeable,
     > {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
@@ -13745,7 +13800,7 @@ pub mod fault_log {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.now().0.saturating_add(max.0),
                 ));
-            let phase = match send_faults(&mut self.port, &__arg) {
+            let phase = match send_faults(&mut self.port, self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -13761,9 +13816,23 @@ pub mod fault_log {
             };
             FaultsCall {
                 port: Some(&mut self.port),
+                iface: self.iface,
                 phase,
                 deadline,
             }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
         }
     }
     impl<
@@ -13785,7 +13854,10 @@ pub mod fault_log {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Client { port }
+            Client {
+                port,
+                iface: <super::FaultLog as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -13827,6 +13899,7 @@ pub mod fault_log {
             + ::ridl_rt::port::Wakeable,
     > {
         port: ::core::option::Option<&'a mut P>,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: FaultsPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -13898,9 +13971,10 @@ pub mod fault_log {
                             );
                         }
                         let deadline = this.deadline;
+                        let iface = this.iface;
                         let port = this.port();
                         port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_faults(port, &__arg) {
+                        match send_faults(port, iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = deadline {
                                     port.expire_at(correlation.0, deadline);
@@ -14179,6 +14253,7 @@ pub mod fault_log {
     }
     pub(crate) fn send_faults<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         filter: &super::DiagFilter,
     ) -> ::core::result::Result<FaultsCorrelation, ::ridl_rt::port::SendError>
     where
@@ -14221,7 +14296,7 @@ pub mod fault_log {
         };
         __port
             .query(
-                <super::FaultLog as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(1u32),
                 bytes,
                 ::core::option::Option::None,
@@ -14757,6 +14832,15 @@ pub mod fault_log {
             }
         }
     }
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::FaultLog
+    where
+        super::FaultLog: ::ridl_rt::contract::Sizes<E>,
+        super::DiagFilter: ::ridl_rt::payload::Payload<E>,
+        super::FaultResult: ::ridl_rt::payload::Payload<E>,
+    {}
     ///The traits a consumer of interface `FaultLog`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -14990,6 +15074,7 @@ pub mod wheels {
             + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
     > {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
@@ -15019,11 +15104,7 @@ pub mod wheels {
             );
             let raw = self
                 .port
-                .read(
-                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(1u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -15067,6 +15148,18 @@ pub mod wheels {
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
             + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+    > Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
     > ::ridl_rt::face::Bind for Client<P>
     where
         super::Wheels: ::ridl_rt::contract::Sizes<P::Encoding>,
@@ -15082,13 +15175,16 @@ pub mod wheels {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            ::ridl_rt::port::SignalReader::check_with(
+            <super::Wheels as __ridl_face::__RidlFace<
+                P::Encoding,
+            >>::register_checks(
                 &port,
                 <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(1u32),
-                ::ridl_rt::payload::check::<super::FanLevel, P::Encoding>,
             );
-            Client { port }
+            Client {
+                port,
+                iface: <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -15125,7 +15221,10 @@ pub mod wheels {
         ///
         /// The interface number is checked before the ordinal, for the reason `serve` checks it: a port is attached to a whole catalog, ordinals restart at 1 in each interface, and an occurrence of a sibling interface at the same ordinal would otherwise be decoded as this interface's payload. Such an occurrence is reported as `Contract::UnknownInteraction`; `EventSource::next` has already consumed it, so this face cannot hand it back to the interface it belongs to. Subscribe on a port this interface owns.
         fn next_event(&mut self) -> NextEvent<'_, P> {
-            NextEvent { port: &mut self.port }
+            NextEvent {
+                port: &mut self.port,
+                iface: self.iface,
+            }
         }
     }
     impl<
@@ -15145,11 +15244,7 @@ pub mod wheels {
         fn subscribe_slipped(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError> {
-            self.port
-                .subscribe(
-                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
-                    &[::ridl_rt::contract::Ordinal(4u32)],
-                )
+            self.port.subscribe(self.iface, &[::ridl_rt::contract::Ordinal(4u32)])
         }
     }
     ///One occurrence of an event of service `Wheels`.
@@ -15166,6 +15261,7 @@ pub mod wheels {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
@@ -15182,14 +15278,8 @@ pub mod wheels {
             cx: &mut ::core::task::Context<'_>,
         ) -> ::core::task::Poll<Self::Output> {
             let this = self.get_mut();
-            this.port
-                .wake_on(
-                    ::ridl_rt::port::Interest::Event(
-                        <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
-                    ),
-                    cx.waker(),
-                );
-            match poll_next_event(&mut *this.port) {
+            this.port.wake_on(::ridl_rt::port::Interest::Event(this.iface), cx.waker());
+            match poll_next_event(&mut *this.port, this.iface) {
                 Ok(Some(event)) => ::core::task::Poll::Ready(Ok(event)),
                 Ok(None) => ::core::task::Poll::Pending,
                 Err(error) => ::core::task::Poll::Ready(Err(error)),
@@ -15200,6 +15290,7 @@ pub mod wheels {
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource,
     >(
         port: &mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     ) -> ::core::result::Result<
         ::core::option::Option<Event>,
         ::ridl_rt::port::ReadError,
@@ -15218,44 +15309,17 @@ pub mod wheels {
         let Some(occurrence) = port.next(buf)? else {
             return Ok(None);
         };
-        if occurrence.iface != <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER
-        {
+        if occurrence.iface != iface {
             return Err(
                 ::ridl_rt::port::ReadError::Contract(
                     ::ridl_rt::error::Contract::UnknownInteraction,
                 ),
             );
         }
-        match occurrence.ord {
-            ::ridl_rt::contract::Ordinal(4u32) => {
-                Ok(
-                    Some(
-                        Event::Slipped(::ridl_rt::sample::Occurrence {
-                            payload: match ::ridl_rt::payload::Ref::<
-                                super::FilterState,
-                                P::Encoding,
-                            >::verify(&buf[..occurrence.len]) {
-                                Ok(checked) => Ok(checked.decode()),
-                                Err(
-                                    ::ridl_rt::payload::VerifyError::Contract(violation),
-                                ) => {
-                                    Err(::ridl_rt::sample::Detection::InvalidValue(violation))
-                                }
-                                Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
-                            },
-                            envelope: occurrence.envelope,
-                        }),
-                    ),
-                )
-            }
-            _ => {
-                Err(
-                    ::ridl_rt::port::ReadError::Contract(
-                        ::ridl_rt::error::Contract::UnknownInteraction,
-                    ),
-                )
-            }
-        }
+        <super::Wheels as __ridl_face::__RidlFace<
+            P::Encoding,
+        >>::decode_event(&occurrence, &buf[..occurrence.len])
+            .map(Some)
     }
     ///Stages the invalid state of one signal of service `Wheels`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
@@ -15270,6 +15334,7 @@ pub mod wheels {
             + ::ridl_rt::port::EventSink,
     > {
         port: W,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
@@ -15315,12 +15380,7 @@ pub mod wheels {
                 }
                 Err(_) => unreachable!("encoding `FanLevel` failed"),
             };
-            self.port
-                .set(
-                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
         }
         ///Raises one occurrence of event `slipped`.
         ///
@@ -15359,11 +15419,23 @@ pub mod wheels {
             };
             self.port
                 .raise(
-                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+                    self.iface,
                     ::ridl_rt::contract::Ordinal(4u32),
                     bytes,
                     ::core::option::Option::None,
                 )
+        }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > Publisher<W> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Publisher { port, iface }
         }
     }
     impl<
@@ -15384,7 +15456,10 @@ pub mod wheels {
         #[track_caller]
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Publisher { port }
+            Publisher {
+                port,
+                iface: <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -15433,11 +15508,70 @@ pub mod wheels {
         fn invalidate_ticks(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
+        }
+    }
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+            fn decode_event(
+                occurrence: &::ridl_rt::port::RawOccurrence,
+                bytes: &[u8],
+            ) -> ::core::result::Result<super::Event, ::ridl_rt::port::ReadError>;
+        }
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Wheels
+    where
+        super::Wheels: ::ridl_rt::contract::Sizes<E>,
+        super::FanLevel: ::ridl_rt::payload::Payload<E>,
+        super::FilterState: ::ridl_rt::payload::Payload<E>,
+    {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) {
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::FanLevel, E>,
+            );
+        }
+        fn decode_event(
+            occurrence: &::ridl_rt::port::RawOccurrence,
+            bytes: &[u8],
+        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError> {
+            match occurrence.ord {
+                ::ridl_rt::contract::Ordinal(4u32) => {
+                    Ok(
+                        Event::Slipped(::ridl_rt::sample::Occurrence {
+                            payload: match ::ridl_rt::payload::Ref::<
+                                super::FilterState,
+                                E,
+                            >::verify(bytes) {
+                                Ok(checked) => Ok(checked.decode()),
+                                Err(
+                                    ::ridl_rt::payload::VerifyError::Contract(violation),
+                                ) => {
+                                    Err(::ridl_rt::sample::Detection::InvalidValue(violation))
+                                }
+                                Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
+                            },
+                            envelope: occurrence.envelope,
+                        }),
+                    )
+                }
+                _ => {
+                    Err(
+                        ::ridl_rt::port::ReadError::Contract(
+                            ::ridl_rt::error::Contract::UnknownInteraction,
+                        ),
+                    )
+                }
+            }
         }
     }
     ///The traits a consumer of service `Wheels`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `subscribe_<event>`, `commit`, `invalidate_<signal>`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
@@ -15487,6 +15621,18 @@ pub mod wheels {
                 ::ridl_rt::port::ReadError,
             > {
                 self.inner.ticks()
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable,
+        > Client<P> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(
+                inner: super::Client<P>,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) -> Self {
+                Client { inner, timeout }
             }
         }
         impl<

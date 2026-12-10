@@ -21,6 +21,9 @@ use crate::{
 /// included. A member's `streams` is an array of `no`, `form`, `element` and
 /// `max_sizes` objects, with an absent `element` as `null`; it is `[]` for a
 /// member with no stream and for a file written before the field existed.
+/// An instance row of a nested member has a `nested_in` object of `outer`,
+/// `member` and, for the indexed form, `index`; another row has no
+/// `nested_in` key, and the named form has no `index` key, as in `flatc`.
 /// The serialized object prints its keys in alphabetical order.
 /// A payload's `type_name` is printed as it is stored.
 pub fn to_json(catalog: CatalogRef<'_>) -> planus::Result<Value> {
@@ -69,13 +72,23 @@ pub fn to_json(catalog: CatalogRef<'_>) -> planus::Result<Value> {
                 "streams": streams,
             }));
         }
-        interfaces.push(json!({
+        let mut row = json!({
             "name": interface.name()?,
             "number": interface.number()?,
             "provisional": interface.provisional()?,
             "members": members,
             "reserved_ordinals": interface.reserved_ordinals()?.iter().collect::<Vec<u32>>(),
-        }));
+        });
+        // Present only for an instance row, and `index` only for the
+        // indexed form, as `flatc` prints the table.
+        if let Some(of) = interface.nested_in()? {
+            let mut nested_in = json!({ "outer": of.outer()?, "member": of.member()? });
+            if let Some(index) = of.index()? {
+                nested_in["index"] = json!(index);
+            }
+            row["nested_in"] = nested_in;
+        }
+        interfaces.push(row);
     }
     let mut retired = Vec::new();
     for entry in catalog.retired()? {
@@ -172,7 +185,7 @@ fn cause_name(cause: UnboundedCause) -> &'static str {
 mod tests {
     use super::*;
     use crate::{
-        Catalog, EarlierCatalog, Interface, MaxSize, Member, Payload, RetiredInterface,
+        Catalog, EarlierCatalog, Interface, MaxSize, Member, NestedOf, Payload, RetiredInterface,
         SCHEMA_VERSION, StreamPayload, Timing, verify,
     };
 
@@ -214,6 +227,7 @@ mod tests {
                     streams: None,
                 }],
                 reserved_ordinals: vec![],
+                nested_in: None,
             }],
             retired: vec![],
             compatible: None,
@@ -280,6 +294,7 @@ mod tests {
                     streams: None,
                 }],
                 reserved_ordinals: vec![1, 2],
+                nested_in: None,
             }],
             retired: vec![RetiredInterface {
                 name: "Old".to_owned(),
@@ -318,6 +333,66 @@ mod tests {
     }
 
     #[test]
+    fn the_view_writes_the_back_reference_of_an_instance_row() {
+        let row = |name: &str, number: u32, nested_in: Option<NestedOf>| Interface {
+            name: name.to_owned(),
+            number,
+            provisional: false,
+            members: vec![],
+            reserved_ordinals: vec![],
+            nested_in: nested_in.map(Box::new),
+        };
+        let catalog = Catalog {
+            version: SCHEMA_VERSION,
+            name: "p".to_owned(),
+            hash: vec![],
+            toolchain: "0.0.0".to_owned(),
+            interfaces: vec![
+                row("Screen", 3, None),
+                row(
+                    "Screen.slot0",
+                    5,
+                    Some(NestedOf {
+                        outer: 3,
+                        member: "slot0".to_owned(),
+                        index: None,
+                    }),
+                ),
+                row(
+                    "Screen.slots.1",
+                    8,
+                    Some(NestedOf {
+                        outer: 3,
+                        member: "slots".to_owned(),
+                        index: Some(1),
+                    }),
+                ),
+            ],
+            retired: vec![],
+            compatible: None,
+        };
+        let bytes = crate::finish(&catalog);
+        let json = to_json(verify(&bytes).unwrap()).unwrap();
+        let row_json = |name: &str, number: u32| {
+            serde_json::json!({
+                "name": name,
+                "number": number,
+                "provisional": false,
+                "members": [],
+                "reserved_ordinals": []
+            })
+        };
+        let mut slot0 = row_json("Screen.slot0", 5);
+        slot0["nested_in"] = serde_json::json!({ "outer": 3, "member": "slot0" });
+        let mut slots1 = row_json("Screen.slots.1", 8);
+        slots1["nested_in"] = serde_json::json!({ "outer": 3, "member": "slots", "index": 1 });
+        assert_eq!(
+            json["interfaces"],
+            serde_json::json!([row_json("Screen", 3), slot0, slots1])
+        );
+    }
+
+    #[test]
     fn the_view_writes_the_limit_or_null() {
         let member = |name: &str, ordinal: u32, limit: Option<u32>| Member {
             name: name.to_owned(),
@@ -339,6 +414,7 @@ mod tests {
                 provisional: false,
                 members: vec![member("set", 1, Some(64)), member("reset", 2, None)],
                 reserved_ordinals: vec![],
+                nested_in: None,
             }],
             retired: vec![],
             compatible: None,
@@ -391,6 +467,7 @@ mod tests {
                     ]),
                 }],
                 reserved_ordinals: vec![],
+                nested_in: None,
             }],
             retired: vec![],
             compatible: None,

@@ -1,0 +1,532 @@
+---
+source: crates/ridlc/tests/corpus.rs
+expression: compiled.ir_json
+input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
+---
+// ===== package lint.nested =====
+{
+  "name": "lint.nested",
+  "decls": [
+    {
+      "name": "Level",
+      "visibility": "VISIBILITY_PUBLIC",
+      "isError": false,
+      "doc": "A level.",
+      "labels": [],
+      "ordinal": 0,
+      "links": [],
+      "see": [],
+      "since": [],
+      "typeDef": {
+        "backing": {
+          "primitive": "PRIMITIVE_TYPE_INTEGER"
+        },
+        "constraint": {
+          "min": "0",
+          "max": "100"
+        },
+        "init": {
+          "derivable": true,
+          "value": "0"
+        },
+        "intWidth": "INT_WIDTH_U8"
+      }
+    },
+    {
+      "name": "Pair",
+      "visibility": "VISIBILITY_PUBLIC",
+      "isError": false,
+      "doc": "Three levels, larger than any `Screen` payload.",
+      "labels": [],
+      "ordinal": 0,
+      "links": [],
+      "see": [],
+      "since": [],
+      "structDef": {
+        "members": [
+          {
+            "field": {
+              "name": "a",
+              "ordinal": 1,
+              "type": {
+                "optional": false,
+                "named": "Level"
+              },
+              "init": {
+                "derivable": true,
+                "value": "0"
+              },
+              "doc": "The first level.",
+              "labels": [],
+              "links": [],
+              "see": [],
+              "since": []
+            }
+          },
+          {
+            "field": {
+              "name": "b",
+              "ordinal": 2,
+              "type": {
+                "optional": false,
+                "named": "Level"
+              },
+              "init": {
+                "derivable": true,
+                "value": "0"
+              },
+              "doc": "The second level.",
+              "labels": [],
+              "links": [],
+              "see": [],
+              "since": []
+            }
+          },
+          {
+            "field": {
+              "name": "c",
+              "ordinal": 3,
+              "type": {
+                "optional": false,
+                "named": "Level"
+              },
+              "init": {
+                "derivable": true,
+                "value": "0"
+              },
+              "doc": "The third level.",
+              "labels": [],
+              "links": [],
+              "see": [],
+              "since": []
+            }
+          }
+        ],
+        "fixedLayout": true
+      }
+    }
+  ],
+  "interfaces": [
+    {
+      "name": "Widget",
+      "visibility": "VISIBILITY_PUBLIC",
+      "doc": "One widget of a screen.",
+      "labels": [],
+      "interactions": [
+        {
+          "name": "level",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "The widget's level.",
+          "labels": [],
+          "ordinal": 1,
+          "links": [],
+          "see": [],
+          "since": [],
+          "signalDef": {
+            "payload": "Level",
+            "init": {
+              "derivable": true,
+              "value": "0"
+            },
+            "timing": {
+              "mode": "TIMING_MODE_STRICT_PERIODIC",
+              "minUs": "10000",
+              "maxUs": "10000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH"
+          }
+        },
+        {
+          "name": "moved",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "The widget moved.",
+          "labels": [],
+          "ordinal": 2,
+          "links": [],
+          "see": [],
+          "since": [],
+          "eventDef": {
+            "payload": "Pair",
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "minUs": "100000",
+              "maxUs": "1000000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH"
+          }
+        },
+        {
+          "name": "setLevel",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "Sets the widget's level.",
+          "labels": [],
+          "ordinal": 3,
+          "links": [],
+          "see": [],
+          "since": [],
+          "commandDef": {
+            "params": [
+              {
+                "name": "level",
+                "type": {
+                  "optional": false,
+                  "named": "Level"
+                },
+                "doc": "",
+                "links": [],
+                "see": [],
+                "since": []
+              }
+            ],
+            "contracts": [],
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "maxUs": "50000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH",
+            "shape": "SHAPE_NONE"
+          }
+        },
+        {
+          "name": "read",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "Reads three levels at `at`.",
+          "labels": [],
+          "ordinal": 4,
+          "links": [],
+          "see": [],
+          "since": [],
+          "queryDef": {
+            "params": [
+              {
+                "name": "at",
+                "type": {
+                  "optional": false,
+                  "named": "Level"
+                },
+                "doc": "",
+                "links": [],
+                "see": [],
+                "since": []
+              }
+            ],
+            "returnType": {
+              "value": {
+                "optional": false,
+                "named": "Pair"
+              }
+            },
+            "contracts": [],
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "maxUs": "200000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH"
+          }
+        }
+      ],
+      "number": 10,
+      "provisional": true,
+      "links": [],
+      "see": [],
+      "since": []
+    },
+    {
+      "name": "Screen",
+      "visibility": "VISIBILITY_PUBLIC",
+      "doc": "A screen with five indexed widgets and one named widget.",
+      "labels": [],
+      "interactions": [
+        {
+          "name": "brightness",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "The screen's brightness.",
+          "labels": [],
+          "ordinal": 1,
+          "links": [],
+          "see": [],
+          "since": [],
+          "signalDef": {
+            "payload": "Level",
+            "init": {
+              "derivable": true,
+              "value": "0"
+            },
+            "timing": {
+              "mode": "TIMING_MODE_STRICT_PERIODIC",
+              "minUs": "10000",
+              "maxUs": "10000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH"
+          }
+        },
+        {
+          "name": "dimmed",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "The screen dimmed to a level.",
+          "labels": [],
+          "ordinal": 2,
+          "links": [],
+          "see": [],
+          "since": [],
+          "eventDef": {
+            "payload": "Level",
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "minUs": "100000",
+              "maxUs": "1000000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH"
+          }
+        },
+        {
+          "name": "slots",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "The five indexed widgets.",
+          "labels": [],
+          "ordinal": 3,
+          "links": [],
+          "see": [],
+          "since": [],
+          "nestedMember": {
+            "interfaceRef": "Widget",
+            "count": 5,
+            "instances": [
+              {
+                "number": 5,
+                "provisional": true
+              },
+              {
+                "number": 6,
+                "provisional": true
+              },
+              {
+                "number": 7,
+                "provisional": true
+              },
+              {
+                "number": 8,
+                "provisional": true
+              },
+              {
+                "number": 9,
+                "provisional": true
+              }
+            ]
+          }
+        },
+        {
+          "name": "slot0",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "The named widget.",
+          "labels": [],
+          "ordinal": 4,
+          "links": [],
+          "see": [],
+          "since": [],
+          "nestedMember": {
+            "interfaceRef": "Widget",
+            "instances": [
+              {
+                "number": 4,
+                "provisional": true
+              }
+            ]
+          }
+        }
+      ],
+      "number": 3,
+      "provisional": true,
+      "links": [],
+      "see": [],
+      "since": []
+    },
+    {
+      "name": "Panel",
+      "visibility": "VISIBILITY_PUBLIC",
+      "doc": "A panel with calls of its own next to one named widget.",
+      "labels": [],
+      "interactions": [
+        {
+          "name": "dim",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "Dims the panel to a level.",
+          "labels": [],
+          "ordinal": 1,
+          "links": [],
+          "see": [],
+          "since": [],
+          "commandDef": {
+            "params": [
+              {
+                "name": "level",
+                "type": {
+                  "optional": false,
+                  "named": "Level"
+                },
+                "doc": "",
+                "links": [],
+                "see": [],
+                "since": []
+              }
+            ],
+            "contracts": [],
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "maxUs": "50000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH",
+            "shape": "SHAPE_NONE"
+          }
+        },
+        {
+          "name": "glow",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "Reads the panel's level at `at`.",
+          "labels": [],
+          "ordinal": 2,
+          "links": [],
+          "see": [],
+          "since": [],
+          "queryDef": {
+            "params": [
+              {
+                "name": "at",
+                "type": {
+                  "optional": false,
+                  "named": "Level"
+                },
+                "doc": "",
+                "links": [],
+                "see": [],
+                "since": []
+              }
+            ],
+            "returnType": {
+              "value": {
+                "optional": false,
+                "named": "Level"
+              }
+            },
+            "contracts": [],
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "maxUs": "200000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH"
+          }
+        },
+        {
+          "name": "widget",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "The panel's widget.",
+          "labels": [],
+          "ordinal": 3,
+          "links": [],
+          "see": [],
+          "since": [],
+          "nestedMember": {
+            "interfaceRef": "Widget",
+            "instances": [
+              {
+                "number": 2,
+                "provisional": true
+              }
+            ]
+          }
+        }
+      ],
+      "number": 1,
+      "provisional": true,
+      "links": [],
+      "see": [],
+      "since": []
+    }
+  ],
+  "services": [
+    {
+      "name": "lint.nested.Showing",
+      "visibility": "VISIBILITY_PUBLIC",
+      "doc": "The screen and the panel of a display.",
+      "labels": [],
+      "links": [],
+      "see": [],
+      "since": [],
+      "shapes": [
+        {
+          "interfaceRef": "Screen"
+        },
+        {
+          "interfaceRef": "Panel"
+        }
+      ]
+    },
+    {
+      "name": "lint.nested.Doors",
+      "visibility": "VISIBILITY_PUBLIC",
+      "doc": "The doors, with one widget for the left door.",
+      "labels": [],
+      "links": [],
+      "see": [],
+      "since": [],
+      "shapes": [
+        {
+          "inline": {
+            "name": "",
+            "visibility": "VISIBILITY_UNSPECIFIED",
+            "doc": "",
+            "labels": [],
+            "interactions": [
+              {
+                "name": "left",
+                "visibility": "VISIBILITY_UNSPECIFIED",
+                "isError": false,
+                "doc": "The left door's widget.",
+                "labels": [],
+                "ordinal": 1,
+                "links": [],
+                "see": [],
+                "since": [],
+                "nestedMember": {
+                  "interfaceRef": "Widget",
+                  "instances": [
+                    {
+                      "number": 12,
+                      "provisional": true
+                    }
+                  ]
+                }
+              }
+            ],
+            "number": 11,
+            "provisional": true,
+            "links": [],
+            "see": [],
+            "since": []
+          }
+        }
+      ]
+    }
+  ],
+  "retired": [],
+  "unit": "lint.nested"
+}

@@ -251,7 +251,7 @@ fn the_client_reads_a_signal_through_the_signal_reader_port() {
         "signal accessor returns a Sample of the declared payload",
     );
     assert!(
-        d.contains("self.port.read(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(1u32),buf,)"),
+        d.contains("self.port.read(self.iface,::ridl_rt::contract::Ordinal(1u32),buf)"),
         "the accessor calls SignalReader::read"
     );
     assert!(
@@ -326,7 +326,7 @@ fn the_client_subscribes_and_polls_events_through_the_event_source_port() {
         "the async client implements Subscribe",
     );
     assert!(
-        d.contains("self.port.subscribe(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,&[::ridl_rt::contract::Ordinal(2u32)],)"),
+        d.contains("self.port.subscribe(self.iface,&[::ridl_rt::contract::Ordinal(2u32)])"),
         "subscribe calls EventSource::subscribe"
     );
     // `next_event` returns a named future; the read itself is the internal
@@ -360,7 +360,7 @@ fn the_client_subscribes_and_polls_events_through_the_event_source_port() {
         at(
             &future,
             "this.port.wake_on(::ridl_rt::port::Interest::Event("
-        ) < at(&future, "poll_next_event(&mut*this.port)"),
+        ) < at(&future, "poll_next_event(&mut*this.port,this.iface)"),
         "the event future registers its interest before it reads the port",
     );
     assert!(d.contains("pubenumEvent{"), "an occurrence enum");
@@ -369,8 +369,8 @@ fn the_client_subscribes_and_polls_events_through_the_event_source_port() {
         "one variant per event, carrying the declared payload",
     );
     assert!(
-        d.contains("::ridl_rt::contract::Ordinal(2u32)=>{Ok(Some(Event::Warning("),
-        "the poll routes the event's ordinal to its variant",
+        d.contains("::ridl_rt::contract::Ordinal(2u32)=>{Ok(Event::Warning("),
+        "the event decoding routes the event's ordinal to its variant",
     );
     // The interface number is checked first: ordinals restart at 1 in each
     // interface, and a port is attached to a whole catalog, so an occurrence
@@ -378,7 +378,7 @@ fn the_client_subscribes_and_polls_events_through_the_event_source_port() {
     // payload.
     assert!(
         d.contains(
-            "ifoccurrence.iface!=<super::Cabinas::ridl_rt::contract::Interface>::NUMBER{\
+            "ifoccurrence.iface!=iface{\
              returnErr(::ridl_rt::port::ReadError::Contract(\
              ::ridl_rt::error::Contract::UnknownInteraction,),);}"
         ),
@@ -411,7 +411,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
         "the deadline is measured from the port's clock when the method is called",
     );
     assert!(
-        set_level.contains("matchsend_set_level(&mutself.port,&__arg){"),
+        set_level.contains("matchsend_set_level(&mutself.port,self.iface,&__arg){"),
         "the method sends through the internal send",
     );
     assert!(
@@ -425,7 +425,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
     assert!(
         d.contains(
             "pub(crate)fnsend_set_level<P:::ridl_rt::port::Encoded+::ridl_rt::port::Caller>\
-             (__port:&mutP,level:&super::Level"
+             (__port:&mutP,__iface:::ridl_rt::contract::InterfaceNo,level:&super::Level"
         ),
         "the command's send is internal and takes the argument by reference",
     );
@@ -437,7 +437,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
         "the internal send returns the command's own correlation newtype",
     );
     assert!(
-        d.contains("__port.command(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(3u32),bytes,::core::option::Option::None,)"),
+        d.contains("__port.command(__iface,::ridl_rt::contract::Ordinal(3u32),bytes,::core::option::Option::None,)"),
         "the command calls Caller::command"
     );
     // Scoped to the internal send's body: `dispatch` evaluates the same
@@ -460,7 +460,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
     assert!(
         d.contains(
             "pub(crate)fnsend_average<P:::ridl_rt::port::Encoded+::ridl_rt::port::Caller>\
-             (__port:&mutP,window:&super::Window"
+             (__port:&mutP,__iface:::ridl_rt::contract::InterfaceNo,window:&super::Window"
         ),
         "the query's send is internal and takes the argument by reference",
     );
@@ -472,7 +472,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
         "the internal send returns the query's own correlation newtype",
     );
     assert!(
-        d.contains("__port.query(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(4u32),bytes,::core::option::Option::None,)"),
+        d.contains("__port.query(__iface,::ridl_rt::contract::Ordinal(4u32),bytes,::core::option::Option::None,)"),
         "the query calls Caller::query"
     );
     assert!(
@@ -537,10 +537,10 @@ fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
 
     assert!(
         d.contains(&format!(
-            "pubstructSetLevelCall<'a,P:{bounds},>{{port:&'amutP,phase:SetLevelPhase,\
+            "pubstructSetLevelCall<'a,P:{bounds},>{{port:&'amutP,iface:::ridl_rt::contract::InterfaceNo,phase:SetLevelPhase,\
              deadline:::core::option::Option<::ridl_rt::sample::Timestamp>,}}"
         )),
-        "the command future holds the port, its phase and its deadline, and nothing else",
+        "the command future holds the port, the interface number, its phase and its deadline, and nothing else",
     );
     // The variants one by one, because each carries a doc comment that the
     // whitespace-stripped source keeps between them.
@@ -571,7 +571,10 @@ fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
         at(
             &set_level,
             "this.port.wake_on(::ridl_rt::port::Interest::Slot,cx.waker());"
-        ) < at(&set_level, "send_set_level(&mut*this.port,&__arg)"),
+        ) < at(
+            &set_level,
+            "send_set_level(&mut*this.port,this.iface,&__arg)"
+        ),
         "the unsent phase registers Interest::Slot before it retries the send",
     );
     assert!(
@@ -761,7 +764,7 @@ fn bind_new_and_serve_check_the_ports_catalog() {
     );
     let check = "check_catalog(::ridl_rt::port::Attached::catalog(&port));";
 
-    let client = between(&d, "::ridl_rt::face::BindforClient<P>where", "Client{port}");
+    let client = between(&d, "::ridl_rt::face::BindforClient<P>where", "Client{port,");
     assert!(
         client.contains(check),
         "the client's new checks the port before it stores it"
@@ -769,7 +772,7 @@ fn bind_new_and_serve_check_the_ports_catalog() {
     let publisher = between(
         &d,
         "::ridl_rt::face::BindforPublisher<W>where",
-        "Publisher{port}",
+        "Publisher{port,",
     );
     assert!(
         publisher.contains(check),
@@ -887,7 +890,7 @@ fn the_publisher_writes_signals_and_raises_events() {
         "one publish method per signal",
     );
     assert!(
-        d.contains("self.port.set(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(1u32),bytes,)"),
+        d.contains("self.port.set(self.iface,::ridl_rt::contract::Ordinal(1u32),bytes)"),
         "publishing calls SignalWriter::set"
     );
     // `invalidate_<signal>` is a method of the module's `Invalidate` trait,
@@ -908,7 +911,7 @@ fn the_publisher_writes_signals_and_raises_events() {
         "the publisher implements Invalidate",
     );
     assert!(
-        d.contains("self.port.invalidate(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(1u32),)"),
+        d.contains("self.port.invalidate(self.iface,::ridl_rt::contract::Ordinal(1u32))"),
         "invalidate calls SignalWriter::invalidate"
     );
     assert!(
@@ -916,7 +919,7 @@ fn the_publisher_writes_signals_and_raises_events() {
         "one raise method per event",
     );
     assert!(
-        d.contains("self.port.raise(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(2u32),bytes,::core::option::Option::None,)"),
+        d.contains("self.port.raise(self.iface,::ridl_rt::contract::Ordinal(2u32),bytes,::core::option::Option::None,)"),
         "raising calls EventSink::raise"
     );
     assert!(
@@ -1866,4 +1869,324 @@ fn every_face_names_its_interface() {
         1,
         "{cabin}"
     );
+}
+
+/// Every face module declares `__RidlFace` and implements it for its
+/// interface, also when the module has none of the trait's routines: `Log`
+/// has stream members and uploads and no signal or event, so its trait is
+/// empty, and a face of another interface can still name
+/// `Log: log::__ridl_face::__RidlFace<P::Encoding>`.
+#[test]
+fn a_face_module_with_no_routine_still_declares_its_private_trait() {
+    let d = dense(&module(&stream_face(), "log"));
+    assert!(
+        d.contains(
+            "pub(crate)mod__ridl_face{pubtrait__RidlFace<E:::ridl_rt::encoding::Encoding>{}"
+        ),
+        "the trait is declared with no routine",
+    );
+    assert!(
+        d.contains(
+            "impl<E:::ridl_rt::encoding::Encoding>__ridl_face::__RidlFace<E>forsuper::Logwhere"
+        ),
+        "the trait is implemented for the interface's descriptor type",
+    );
+}
+
+/// [`dense`], with the trailing comma prettyplease writes before a closing
+/// `>` of a wrapped generic list removed, so a path reads the same whether
+/// or not its line was wrapped.
+fn squash(source: &str) -> String {
+    dense(source).replace(",>", ">")
+}
+
+/// The generated source of the nested-member fixture, in both encodings.
+fn nested_face_source() -> String {
+    let package = ir::compile_fixture("nested_face.ridl");
+    generate_face_with(&package, &[WireEncoding::FlatBuffers, WireEncoding::Proto3])
+        .expect("generate_face_with")
+        .rust_source
+}
+
+/// The (number, name) of each `NestedInstance::new` in `Screen`'s `NESTED`,
+/// in the order the source lists them.
+fn nested_instances(source: &str) -> Vec<(u32, String)> {
+    let nested = between(&dense(source), "constNESTED:", "];");
+    nested
+        .split("::ridl_rt::contract::NestedInstance::new(")
+        .skip(1)
+        .map(|entry| {
+            let number = between(entry, "InterfaceNo(", ")")["InterfaceNo(".len()..]
+                .parse()
+                .expect("a number");
+            let name = between(entry, "\"", "\",")[1..].to_string();
+            (number, name)
+        })
+        .collect()
+}
+
+#[test]
+fn a_nested_member_gets_an_accessor_on_the_client() {
+    let src = nested_face_source();
+    let screen = module(&src, "screen");
+    assert!(screen.contains("pub const SLOTS: ::core::primitive::usize = 5"));
+    assert!(dense(&screen).contains("pubfnslots(&self,index:::core::primitive::usize,)"));
+    assert!(screen.contains("pub fn slot0(&self)"));
+    // A view is the nested client over a borrowed port.
+    assert!(dense(&screen).contains(
+        "::core::option::Option<super::widget::Client<::ridl_rt::port::Borrowed<'_,P>>,>"
+    ));
+    // The index is checked against the count before the rows are read.
+    let slots = dense(&between(&screen, "pub fn slots(", "pub fn slot0("));
+    assert!(at(&slots, "ifindex>=Self::SLOTS") < at(&slots, "ROWS[index]"));
+    // The blocking client hands out the nested blocking client.
+    assert!(dense(&screen).contains(
+        "::core::option::Option<super::super::widget::blocking::Client<::ridl_rt::port::Borrowed<'_,P>>,>"
+    ));
+    // The outer event enum holds one variant per nested member.
+    assert!(dense(&screen).contains("Slots(::core::primitive::usize,super::widget::Event)"));
+    assert!(dense(&screen).contains("Slot0(super::widget::Event)"));
+    // `Widget` has a signal, so `Bind::new` registers each instance's checks.
+    assert_eq!(
+        squash(&screen)
+            .matches("<super::Widgetassuper::widget::__ridl_face::__RidlFace<P::Encoding>>::register_checks(")
+            .count(),
+        6
+    );
+}
+
+#[test]
+fn the_screen_descriptor_lists_its_instances() {
+    let listed = nested_instances(&nested_face_source());
+    let mut sorted = listed.clone();
+    sorted.sort();
+    assert_eq!(listed, sorted);
+    let names: std::collections::BTreeSet<_> = listed.iter().map(|(_, n)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        std::collections::BTreeSet::from([
+            "Screen.slots.0",
+            "Screen.slots.1",
+            "Screen.slots.2",
+            "Screen.slots.3",
+            "Screen.slots.4",
+            "Screen.slot0",
+        ])
+    );
+}
+
+#[test]
+fn outer_buffers_hold_the_largest_nested_payload() {
+    let src = squash(&nested_face_source());
+    for marker in ["FlatBuffers", "Proto3"] {
+        let table = between(
+            &src,
+            &format!("impl::ridl_rt::contract::Sizes<::ridl_rt::encoding::{marker}>forScreen"),
+            "constCLAIM_BUFFER",
+        );
+        let max = between(
+            &table,
+            "constMAX_BUFFER_SIZE",
+            "constEVENT_SOURCE_BUFFER_SIZE",
+        );
+        assert!(
+            max.contains(&format!(
+                "<Widgetas::ridl_rt::contract::Sizes<::ridl_rt::encoding::{marker}>>::MAX_BUFFER_SIZE"
+            )),
+            "{marker} MAX_BUFFER_SIZE: {max}"
+        );
+        let event = between(&table, "constEVENT_SOURCE_BUFFER_SIZE", "typeClaimBuffer");
+        assert!(
+            event.contains(&format!(
+                "<Widgetas::ridl_rt::contract::Sizes<::ridl_rt::encoding::{marker}>>::EVENT_SOURCE_BUFFER_SIZE"
+            )),
+            "{marker} EVENT_SOURCE_BUFFER_SIZE: {event}"
+        );
+    }
+}
+
+/// The face of `Screen`, which nests `slots : [Widget; 2]`, where the lock
+/// gave index 0 the number 7 and index 1 the number 2. `NESTED` lists the
+/// instances in number order, so index 1 is row 0 and index 0 is row 1.
+fn reversed_instances_source() -> String {
+    let source = "package face.reversed\n\n\
+                  type Level : integer [0..100]\n\n\
+                  interface Widget {\n  signal level : Level @10ms\n  \
+                  event moved : Level @[100ms..1s]\n  \
+                  command setLevel(level: Level) @[..50ms]\n}\n\n\
+                  interface Screen {\n  slots : [Widget; 2]\n}\n";
+    let output = ridlc::compile("reversed.ridl", source);
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|d| !matches!(d.severity, ridl_core::diag::Severity::Error)),
+        "{:?}",
+        output.diagnostics
+    );
+    let mut package = output.package;
+    let screen = package
+        .interfaces
+        .iter_mut()
+        .find(|interface| interface.name == "Screen")
+        .expect("Screen");
+    let Some(ridl_ir::v2::decl::Kind::NestedMember(slots)) = &mut screen.interactions[0].kind
+    else {
+        panic!("the first member of Screen is the nested member");
+    };
+    slots.instances[0].number = 7;
+    slots.instances[1].number = 2;
+    generate_face_with(&package, &[WireEncoding::FlatBuffers])
+        .expect("generate_face_with")
+        .rust_source
+}
+
+/// An instance's row in `NESTED` is its place in number order, not its index:
+/// the accessor, the event read and the serve dispatch each map index `i` to
+/// the row of instance `i`, so index 0 reaches number 7 and index 1 reaches
+/// number 2.
+#[test]
+fn each_nested_index_maps_to_its_own_instance_when_the_numbers_do_not_rise_with_the_index() {
+    let src = reversed_instances_source();
+    let screen = dense(&module(&src, "screen"));
+    let file = dense(&src);
+    // Row 0 is index 1 (number 2), row 1 is index 0 (number 7).
+    let nested = between(&file, "constNESTED:", "];");
+    assert!(
+        at(&nested, "InterfaceNo(2)") < at(&nested, "InterfaceNo(7)"),
+        "{nested}"
+    );
+    assert!(
+        at(&nested, "\"Screen.slots.1\"") < at(&nested, "\"Screen.slots.0\""),
+        "{nested}"
+    );
+    // `slots(index)` reads `NESTED[ROWS[index]]`.
+    assert!(
+        screen.contains("constROWS:[::core::primitive::usize;2]=[1,0];"),
+        "{screen}"
+    );
+    // The event read reports the occurrence of row `ROWS[index]` as
+    // `Event::Slots(index, _)`.
+    assert!(
+        screen.contains(
+            "for(index,row)in[1,0].into_iter().enumerate(){ifoccurrence.iface==\
+             <super::Screenas::ridl_rt::contract::Interface>::NESTED[row].number"
+        ),
+        "{screen}"
+    );
+    // The serve dispatch hands the claim of row `ROWS[index]` to
+    // `Provider::slots(index)`.
+    assert!(
+        screen.contains(
+            "[1,0].iter().position(|&row|{<super::Screenas::ridl_rt::contract::Interface>\
+             ::NESTED[row].number==claim.iface})"
+        ),
+        "{screen}"
+    );
+    assert!(!screen.contains("[0,1]"), "{screen}");
+}
+
+/// The rustdoc of a publisher view names a commit through the outer publisher
+/// only when the outer `Publisher` has one: `Screen` has a signal of its own,
+/// so its `Publisher` implements `Publish`; `Panel` has none, so its views
+/// are the only way to commit.
+#[test]
+fn a_publisher_views_doc_names_the_outer_commit_only_when_there_is_one() {
+    let src = nested_face_source();
+    let screen = module(&src, "screen");
+    let screen_publisher = between(
+        &screen,
+        "Returns a view of nested member `slot0`. The view is the nested interface's publisher",
+        "pub fn slot0(",
+    );
+    assert!(
+        screen_publisher.contains("a commit through a view or through this publisher"),
+        "{screen_publisher}"
+    );
+    assert!(dense(&screen).contains("::ridl_rt::face::PublishforPublisher<W>"));
+    let panel = module(&src, "panel");
+    let panel_publisher = between(
+        &panel,
+        "Returns a view of nested member `widget`. The view is the nested interface's publisher",
+        "pub fn widget(",
+    );
+    assert!(
+        panel_publisher.contains("this publisher has no `commit` of its own"),
+        "{panel_publisher}"
+    );
+    assert!(
+        !panel_publisher.contains("through this publisher publishes"),
+        "{panel_publisher}"
+    );
+    assert!(!dense(&panel).contains("::ridl_rt::face::PublishforPublisher<W>"));
+}
+
+/// The generated face of `source`, a package that compiles with no error.
+fn face_of(name: &str, source: &str) -> String {
+    let output = ridlc::compile(&format!("{name}.ridl"), source);
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|d| !matches!(d.severity, ridl_core::diag::Severity::Error)),
+        "{:?}",
+        output.diagnostics
+    );
+    generate_face_with(&output.package, &[WireEncoding::FlatBuffers])
+        .expect("generate_face_with")
+        .rust_source
+}
+
+/// A nested member whose interface has a command alone gives an outer
+/// interface with no member of its own a `blocking` module, with a blocking
+/// `serve` that serves the instance's calls.
+#[test]
+fn a_command_only_nested_member_gives_the_outer_interface_a_blocking_serve() {
+    let src = face_of(
+        "nested_command_blocking",
+        "package face.nested.cmd
+
+type Level : integer [0..100]
+
+interface Widget {
+  command setLevel(level: Level) @[..50ms]
+}
+
+interface Screen {
+  slot : Widget
+}
+",
+    );
+    let screen = module(&src, "screen");
+    assert!(screen.contains("pub mod blocking"), "{screen}");
+    let blocking = &screen[at(&screen, "pub mod blocking")..];
+    assert!(blocking.contains("pub fn serve<"), "{blocking}");
+    assert!(blocking.contains("pub fn slot("), "{blocking}");
+}
+
+/// A nested member whose interface has a signal alone adds no `blocking`
+/// module and no `Event` enum to an outer interface whose own members are
+/// signals.
+#[test]
+fn a_signal_only_nested_member_adds_no_blocking_module_and_no_event_enum() {
+    let src = face_of(
+        "nested_signal_no_blocking",
+        "package face.nested.sig
+
+type Level : integer [0..100]
+
+interface Widget {
+  signal level : Level @10ms
+}
+
+interface Screen {
+  signal brightness : Level @10ms
+  slots : [Widget; 2]
+}
+",
+    );
+    let screen = module(&src, "screen");
+    assert!(screen.contains("pub fn slots("), "{screen}");
+    assert!(!screen.contains("pub mod blocking"), "{screen}");
+    assert!(!screen.contains("pub enum Event"), "{screen}");
 }

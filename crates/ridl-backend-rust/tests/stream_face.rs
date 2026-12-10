@@ -554,7 +554,7 @@ impl Wake for CountWakes {
 /// logged before it.
 fn the_one_send(log: &doubles::Log) -> Correlation {
     match doubles::take(log).as_slice() {
-        [Op::Query(Ok(c))] => *c,
+        [Op::Query(_, Ok(c))] => *c,
         ops => panic!("the method sends once when it is called, not {ops:?}"),
     }
 }
@@ -566,7 +566,7 @@ fn the_send_so_far(log: &doubles::Log) -> Correlation {
     let sends: Vec<Correlation> = ops
         .iter()
         .filter_map(|op| match op {
-            Op::Query(Ok(c)) => Some(*c),
+            Op::Query(_, Ok(c)) => Some(*c),
             _ => None,
         })
         .collect();
@@ -1557,7 +1557,7 @@ fn an_element_outside_its_range_stops_the_stream_before_it_is_sent() {
     // The reply stream is read through the bare port, so a chunk that
     // crossed would be seen as a chunk, before any check of the consumer's.
     let mut caller = rt.caller();
-    let correlation = generated::log::send_history(&mut caller, &Level::new_unchecked(3))
+    let correlation = generated::log::send_history(&mut caller, LOG, &Level::new_unchecked(3))
         .expect("the query is sent")
         .0;
     for _ in 0..4 {
@@ -1992,7 +1992,8 @@ fn a_call_with_no_free_slot_waits_then_expires_unsent_as_busy() {
     // Every slot of the call table is held by a call nobody serves.
     let mut crowd = rt.caller();
     for _ in 0..Loopback::SLOTS {
-        generated::log::send_history(&mut crowd, &Level::new_unchecked(3)).expect("a slot is free");
+        generated::log::send_history(&mut crowd, LOG, &Level::new_unchecked(3))
+            .expect("a slot is free");
     }
     let mut client = generated::log::Client::new(rt.caller());
 
@@ -2640,9 +2641,10 @@ fn a_text_source_with_invalid_bytes_is_refused_before_they_are_pushed() {
     };
     let mut serve = generated::docs::serve(rt.handler(), &mut documents);
     let mut caller = rt.caller();
-    let correlation = generated::docs::send_text(&mut caller, &generated::Id::new_unchecked(1))
-        .unwrap()
-        .0;
+    let correlation =
+        generated::docs::send_text(&mut caller, DOCS, &generated::Id::new_unchecked(1))
+            .unwrap()
+            .0;
     let mut got = Vec::new();
     let mut refused = false;
     let mut buf = [0; TEXT_LIMIT];
@@ -2703,9 +2705,10 @@ fn a_byte_source_that_is_pending_sends_its_partial_chunk() {
     };
     let mut serve = generated::docs::serve(rt.handler(), &mut documents);
     let mut caller = rt.caller();
-    let correlation = generated::docs::send_fetch(&mut caller, &generated::Id::new_unchecked(1))
-        .unwrap()
-        .0;
+    let correlation =
+        generated::docs::send_fetch(&mut caller, DOCS, &generated::Id::new_unchecked(1))
+            .unwrap()
+            .0;
     for _ in 0..3 {
         assert!(poll_once(&mut serve).is_pending());
     }
@@ -2776,9 +2779,10 @@ fn a_text_source_interruption_with_an_incomplete_suffix_stays_interrupted() {
     let mut documents = InterruptingDocuments;
     let mut serve = generated::docs::serve(rt.handler(), &mut documents);
     let mut caller = rt.caller();
-    let correlation = generated::docs::send_text(&mut caller, &generated::Id::new_unchecked(1))
-        .unwrap()
-        .0;
+    let correlation =
+        generated::docs::send_text(&mut caller, DOCS, &generated::Id::new_unchecked(1))
+            .unwrap()
+            .0;
     for _ in 0..3 {
         assert!(poll_once(&mut serve).is_pending());
     }
@@ -3436,9 +3440,13 @@ fn forgetting_pending_byte_and_text_replies_drops_without_another_source_poll() 
         for round in 1..=Loopback::SLOTS + 1 {
             let id = generated::Id::new_unchecked(1);
             let correlation = if text {
-                generated::docs::send_text(&mut caller, &id).unwrap().0
+                generated::docs::send_text(&mut caller, DOCS, &id)
+                    .unwrap()
+                    .0
             } else {
-                generated::docs::send_fetch(&mut caller, &id).unwrap().0
+                generated::docs::send_fetch(&mut caller, DOCS, &id)
+                    .unwrap()
+                    .0
             };
             assert!(poll_once(&mut serve).is_pending());
             assert_eq!(counters.started.get(), round);
@@ -3480,4 +3488,31 @@ fn a_forget_before_the_first_source_poll_admits_the_next_call_in_the_same_poll()
     assert!(poll_once(&mut serve).is_pending());
     let mut stream = resolved(poll_once(&mut next), "the next call succeeds");
     assert!(matches!(next_once(&mut stream), Poll::Ready(Some(Ok(_)))));
+}
+
+/// A streamed query the port answered `SendError::Busy` is sent again by its
+/// future's next poll, under the number of the view that made the call.
+#[test]
+fn a_busy_streamed_query_is_sent_again_under_the_views_number() {
+    const VIEW: InterfaceNo = InterfaceNo(42);
+    assert_ne!(VIEW, LOG);
+    let rt = loopback();
+    let ports = RecordingPorts::new(&rt);
+    let log = ports.log();
+    let faults = ports.faults();
+    let mut client = generated::log::Client::__ridl_view(ports, VIEW);
+
+    faults.send.set(Some(SendError::Busy));
+    let mut call = client.history(Level::new_unchecked(3));
+    let _ = poll_once(&mut call);
+    drop(call);
+
+    let sends: Vec<Op> = doubles::take(&log)
+        .into_iter()
+        .filter(|op| matches!(op, Op::Query(..)))
+        .collect();
+    match sends.as_slice() {
+        [Op::Query(VIEW, Err(SendError::Busy)), Op::Query(VIEW, _)] => {}
+        sends => panic!("two sends under the view's number, not {sends:?}"),
+    }
 }

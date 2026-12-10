@@ -47,13 +47,13 @@ pub(super) fn method(call: &Call) -> TokenStream {
             #timing
             #streamed
             let mut pending = None;
-            let sent = #send(&mut *self.port.borrow_mut(), &__arg);
+            let sent = #send(&mut *self.port.borrow_mut(), self.iface, &__arg);
             match sent {
                 Ok(c) => {self.upload.correlation.set(Some(c.0)); #hand_over},
                 Err(::ridl_rt::port::SendError::Busy) => pending=Some(__arg),
                 Err(e) => {self.upload.error.set(Some(::ridl_rt::error::ClientError::Send(e))); self.upload.call_error.set(self.upload.error.get());},
             }
-            (#future {port: &self.port, state: &self.upload, pending, #deadline_field #reply_fields done:false},
+            (#future {port: &self.port, state: &self.upload, iface: self.iface, pending, #deadline_field #reply_fields done:false},
              #sink {port: &self.port, state: &self.upload, #storage})
         }
     }
@@ -156,7 +156,7 @@ pub(super) fn items(call: &Call, encoding: &TokenStream) -> TokenStream {
         #[doc="The delivery acknowledgment of a command with a parameter stream. Dropping it before acknowledgment forgets the call. Completion leaves an open sink usable."]
         #[must_use]
         pub struct #future<'a,P:#bounds> {
-            port:&'a ::core::cell::RefCell<P>, state:&'a UploadState,
+            port:&'a ::core::cell::RefCell<P>, state:&'a UploadState, iface: ::ridl_rt::contract::InterfaceNo,
             pending:Option<#path>, deadline:Option<::ridl_rt::sample::Timestamp>, done:bool,
         }
         impl<P:#bounds> ::core::marker::Unpin for #future<'_,P> {}
@@ -175,7 +175,7 @@ pub(super) fn items(call: &Call, encoding: &TokenStream) -> TokenStream {
                 }
                 if let Some(arg)=this.pending.take() {
                     this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot,cx.waker());
-                    let sent=#send(&mut *this.port.borrow_mut(),&arg);
+                    let sent=#send(&mut *this.port.borrow_mut(),this.iface,&arg);
                     match sent {
                         Ok(c)=>{this.state.correlation.set(Some(c.0));if let Some(deadline)=this.deadline{this.port.borrow_mut().expire_at(c.0,deadline);}},
                         Err(::ridl_rt::port::SendError::Busy)=>this.pending=Some(arg),

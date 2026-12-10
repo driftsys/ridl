@@ -1,0 +1,15 @@
+package app
+
+type Level: integer [0..100]
+
+interface Widget {
+  signal level: Level @[100ms..1s]
+  query feed(n: Level): <Level> @[..1s]
+  command put(data: <bytes>) @[..1s]
+}
+
+interface Screen {
+  signal brightness: Level @[100ms..1s]
+  slots : [Widget; 2]
+  other : Widget
+}

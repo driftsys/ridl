@@ -8,6 +8,9 @@
 #[path = "support/rustc.rs"]
 mod rustc;
 
+#[path = "support/podbuf.rs"]
+mod podbuf;
+
 use ridl_backend_rust::{WireEncoding, generate_face_with, generate_pipeline};
 
 /// Emits the face of `source` and checks it as a library crate
@@ -71,6 +74,21 @@ fn compile_face_allowing(
     encodings: &[WireEncoding],
     allowed: &[&str],
 ) -> (String, std::process::Output) {
+    compile_face_with_driver("rustc", name, source, consumer, std, encodings, allowed)
+}
+
+/// [`compile_face_allowing`], with the compiler `driver`: `rustc`, or
+/// `clippy-driver`, which takes the same arguments and adds clippy's default
+/// lints, so `-D warnings` also fails on a clippy warning.
+fn compile_face_with_driver(
+    driver: &str,
+    name: &str,
+    source: &str,
+    consumer: &str,
+    std: bool,
+    encodings: &[WireEncoding],
+    allowed: &[&str],
+) -> (String, std::process::Output) {
     let output = ridlc::compile(&format!("{name}.ridl"), source);
     // Errors only: a call with no response bound draws RIDL-112, a warning,
     // and such a call is one of the shapes proven here. A code in `allowed`
@@ -98,7 +116,7 @@ fn compile_face_allowing(
     } else {
         rustc::ridl_rt_rlib_without_std(dir.path())
     };
-    let mut command = std::process::Command::new("rustc");
+    let mut command = std::process::Command::new(driver);
     command.args([
         "--edition",
         "2024",
@@ -1769,4 +1787,815 @@ interface Transform {
 }
 "#,
     );
+}
+
+// ---------------------------------------------------------------------------
+// Nested interface members
+// ---------------------------------------------------------------------------
+
+/// Emits the face of `source` as the root of a library crate, so every face
+/// module is public, and checks it with `clippy-driver` and `-D warnings`,
+/// with the `std` cfg on and off. A generated crate is linted the same way by
+/// `just demo`; a lint the emitter draws fails here.
+fn face_lints_clean(name: &str, source: &str) {
+    for std in [true, false] {
+        let (face, compiled) = compile_face_with_driver(
+            "clippy-driver",
+            name,
+            source,
+            "",
+            std,
+            &[WireEncoding::FlatBuffers],
+            &[],
+        );
+        assert!(
+            compiled.status.success(),
+            "the emitted face must lint clean with the std cfg {}, clippy said:\n{}\nsource:\n{face}",
+            if std { "on" } else { "off" },
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+    }
+}
+
+/// The nested-member fixture as a public library: the public `Client` impls
+/// of the outer face name no private trait in their bounds (`private_bounds`).
+#[test]
+fn a_nested_member_face_is_a_public_library_that_lints_clean() {
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/nested_face.ridl"),
+    )
+    .expect("the fixture is read");
+    face_lints_clean("nested_public", &source);
+}
+
+/// An outer interface with no event of its own and a nested member with an
+/// event: the event read takes the outer number and routes no occurrence of
+/// its own under it.
+#[test]
+fn a_nested_event_with_no_outer_event_lints_clean() {
+    face_lints_clean(
+        "nested_events_only",
+        r#"
+package face.nested.raised
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget.
+interface Widget {
+  /// The widget moved.
+  event moved : Level @[100ms..1s]
+}
+
+/// A screen.
+interface Screen {
+  /// The screen's brightness.
+  signal brightness : Level @10ms
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#,
+    );
+}
+
+/// A nested interface with a command alone, under an outer interface with no
+/// waiting member of its own: the outer blocking module holds the accessor
+/// and no deadline helper it would not call.
+#[test]
+fn a_command_only_nested_member_lints_clean() {
+    face_lints_clean(
+        "nested_command_only",
+        r#"
+package face.nested.calls
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+
+/// A screen.
+interface Screen {
+  /// The widget.
+  slot : Widget
+}
+"#,
+    );
+}
+
+/// An indexed nested member whose interface has a signal alone, under an
+/// outer interface with an event: the blocking accessor returns the async
+/// view as it is.
+#[test]
+fn a_signal_only_indexed_member_lints_clean() {
+    face_lints_clean(
+        "nested_signal_only",
+        r#"
+package face.nested.reads
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+}
+
+/// A screen.
+interface Screen {
+  /// The screen dimmed.
+  event dimmed : Level @[100ms..1s]
+  /// The widgets.
+  slots : [Widget; 5]
+}
+"#,
+    );
+}
+
+/// An outer interface that nests an interface the pipeline skips refuses the
+/// package, with an error that names the nested member and the nested
+/// interface, both through `generate_pipeline` and through the backend
+/// contract, which reaches the pipeline with the model alone: the outer
+/// descriptors and face would name the skipped interface's items, which the
+/// output does not hold. Without the nesting member the package is generated,
+/// the interface is skipped with its note, and the output compiles.
+#[test]
+fn an_outer_interface_that_nests_a_skipped_interface_is_refused() {
+    use ridl_ir::codegen::Backend as _;
+
+    let skipped = r#"
+package face.nested.skipped
+
+/// A rate.
+type Rate : float
+
+/// An interface the pipeline skips: its clause has no exact binary64 value.
+interface Bounds {
+  /// Sets the rate.
+  command set(rate: Rate) @[..1s] [require rate == 0.1]
+}
+
+/// A screen with nothing skipped.
+interface Other {
+  /// The other rate.
+  signal rate : Rate @10ms
+}
+"#;
+    let nesting = format!(
+        "{skipped}
+/// A screen that nests the skipped interface.
+interface Screen {{
+  /// The screen's rate.
+  signal rate : Rate @10ms
+  /// The bounds.
+  bounds : Bounds
+}}
+"
+    );
+    let compile = |source: &str| {
+        let output = ridlc::compile("nested_skipped.ridl", source);
+        let errors: Vec<_> = output
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.severity, ridl_core::diag::Severity::Error))
+            .collect();
+        assert!(errors.is_empty(), "{errors:?}");
+        output.package
+    };
+    let package = compile(&nesting);
+    let error = match generate_pipeline(&package, &[WireEncoding::FlatBuffers], false, &[]) {
+        Ok(generated) => panic!("the package must be refused:\n{}", generated.rust_source),
+        Err(error) => error.message,
+    };
+    assert!(
+        error
+            .contains("nested member `Screen.bounds` names interface `face.nested.skipped.Bounds`"),
+        "the error names the member and the nested interface: {error}"
+    );
+    assert!(error.contains("rate == 0.1"), "and the reason: {error}");
+    let request = ridl_ir::codegen::v1::CodegenRequest {
+        model: Some(ridl_ir::codegen::lower(&package, &[])),
+        options: vec![ridl_ir::codegen::v1::BackendOption {
+            key: "encodings".to_string(),
+            value: "flatbuffers".to_string(),
+        }],
+        artifact_base: "nested_skipped".to_string(),
+        ..Default::default()
+    };
+    let response = ridl_backend_rust::Backend.generate(&request);
+    assert!(response.files.is_empty(), "the backend writes no file");
+    let messages: Vec<String> = response
+        .diagnostics
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
+        .collect();
+    assert!(
+        messages.iter().any(|message| message.contains(
+            "nested member `Screen.bounds` names interface `face.nested.skipped.Bounds`"
+        )),
+        "the backend contract refuses the package: {messages:?}"
+    );
+
+    let generated = generate_pipeline(&compile(skipped), &[WireEncoding::FlatBuffers], false, &[])
+        .expect("the pipeline skips the interface rather than refusing the package")
+        .rust_source;
+    assert!(generated.contains("const __RIDL_NO_FACE_Bounds: () = ();"));
+    assert!(generated.contains("pub mod other {"), "{generated}");
+
+    let dir = tempfile::tempdir().expect("a temp dir is created");
+    let source_path = dir.path().join("nested_skipped.rs");
+    std::fs::write(&source_path, &generated).expect("the generated source is written");
+    let ridl_rt = rustc::ridl_rt_rlib(dir.path());
+    let compiled = std::process::Command::new("rustc")
+        .args([
+            "--edition",
+            "2024",
+            "--crate-type",
+            "lib",
+            "--emit=metadata",
+        ])
+        .arg("--cfg")
+        .arg(r#"feature="std""#)
+        .arg("-o")
+        .arg(dir.path().join("libnested_skipped.rmeta"))
+        .arg("--extern")
+        .arg(format!("ridl_rt={}", ridl_rt.display()))
+        .arg(&source_path)
+        .output()
+        .expect("rustc must be installed and runnable for this test to be meaningful");
+    assert!(
+        compiled.status.success(),
+        "the pipeline output must compile, rustc said:\n{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+}
+
+/// A nested member whose interface has a stream member or an upload refuses
+/// the package for a direct caller, with an error that names the member and
+/// the nested interface (`ridl build` refuses it with RIDL-168).
+#[test]
+fn a_nested_interface_with_a_stream_member_is_refused() {
+    let source = r#"
+package face.nested.streamed
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget with a streamed reply.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// Feeds levels.
+  query feed(n: Level): <Level> @[..1s]
+}
+
+/// A screen.
+interface Screen {
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#;
+    let output = ridlc::compile("nested_streamed.ridl", source);
+    for generated in [
+        generate_pipeline(&output.package, &[WireEncoding::FlatBuffers], false, &[]),
+        generate_face_with(&output.package, &[WireEncoding::FlatBuffers]),
+    ] {
+        let error = match generated {
+            Ok(generated) => panic!("the package must be refused:\n{}", generated.rust_source),
+            Err(error) => error.message,
+        };
+        assert!(
+            error.contains(
+                "nested member `Screen.slots` names interface `face.nested.streamed.Widget`"
+            ),
+            "{error}"
+        );
+        assert!(error.contains("driftsys/ridl#1516"), "{error}");
+    }
+}
+
+/// An outer interface with calls of its own and nested members whose
+/// interfaces have calls, an indexed one with a query alone and a named one
+/// with a command and an event: `serve` and `dispatch` route the outer's own
+/// number and each instance's, and the provider, the publisher views and the
+/// blocking `serve` lint clean.
+#[test]
+fn an_outer_with_own_and_nested_calls_lints_clean() {
+    face_lints_clean(
+        "nested_own_and_nested_calls",
+        r#"
+package face.nested.mixed
+
+/// A level.
+type Level : integer [0..100]
+
+/// A reader.
+interface Reader {
+  /// Reads a level.
+  query read(at: Level): Level @[..200ms]
+}
+
+/// A widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+  /// The widget moved.
+  event moved : Level @[100ms..1s]
+}
+
+/// A screen.
+interface Screen {
+  /// Sets the brightness.
+  command setBrightness(level: Level) @[..50ms]
+  /// Reads the brightness.
+  query brightness(at: Level): Level @[..200ms]
+  /// The readers.
+  readers : [Reader; 3]
+  /// The widget.
+  widget : Widget
+}
+"#,
+    );
+}
+
+/// An outer interface with no signal and no event of its own, whose nested
+/// interface has a signal and an event: the publisher hands out views only,
+/// and the outer has no call, so it gets no provider.
+#[test]
+fn a_publisher_of_views_only_lints_clean() {
+    face_lints_clean(
+        "nested_views_only",
+        r#"
+package face.nested.views
+
+/// A level.
+type Level : integer [0..100]
+
+/// A widget.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// The widget moved.
+  event moved : Level @[100ms..1s]
+}
+
+/// A screen.
+interface Screen {
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#,
+    );
+}
+
+/// A nested member whose interface is declared in another package of the
+/// build: the outer face names the nested module and descriptor through
+/// their `crate::` paths, and the two packages, placed in the module tree
+/// `ridlc` writes, lint clean as a public library.
+#[test]
+fn a_nested_member_of_another_package_compiles() {
+    let fixture = |file: &str| {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(file);
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    };
+    let (parts_source, holder_source) = nested_unit(
+        &fixture("nested_parts.ridl"),
+        &fixture("nested_holder.ridl"),
+    );
+    assert!(
+        holder_source.contains("crate::face::parts::widget::Client"),
+        "the accessor names the nested module of the other package:\n{holder_source}"
+    );
+    assert!(
+        holder_source.contains("pub const SLOTS"),
+        "the outer client has the accessor:\n{holder_source}"
+    );
+    let crate_source = format!(
+        "pub mod face {{\npub mod parts {{\n{parts_source}\n}}\npub mod holder {{\n{holder_source}\n}}\n}}\n"
+    );
+    let dir = tempfile::tempdir().expect("a temp dir is created");
+    let source_path = dir.path().join("nested_cross.rs");
+    std::fs::write(&source_path, &crate_source).expect("the generated source is written");
+    let ridl_rt = rustc::ridl_rt_rlib(dir.path());
+    let compiled = std::process::Command::new("clippy-driver")
+        .args([
+            "--edition",
+            "2024",
+            "--crate-type",
+            "lib",
+            "--emit=metadata",
+            "-D",
+            "warnings",
+        ])
+        .arg("--cfg")
+        .arg(r#"feature="std""#)
+        .arg("-o")
+        .arg(dir.path().join("libnested_cross.rmeta"))
+        .arg("--extern")
+        .arg(format!("ridl_rt={}", ridl_rt.display()))
+        .arg(&source_path)
+        .output()
+        .expect("clippy-driver must be installed and runnable for this test to be meaningful");
+    assert!(
+        compiled.status.success(),
+        "the two packages must lint clean, clippy said:\n{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+}
+
+/// Generates the two packages of one unit, `face`, whose directory tree holds
+/// `face.parts` (from `parts`) and `face.holder` (from `holder`): a nested
+/// member names an interface of its own unit only (RIDL-166). Returns the
+/// Rust source of each package, generated with FlatBuffers and with the other
+/// package handed in.
+fn nested_unit(parts: &str, holder: &str) -> (String, String) {
+    let source =
+        |generated: Result<ridl_backend_rust::Generated, ridl_backend_rust::GenerateError>| {
+            generated
+                .unwrap_or_else(|error| panic!("generate: {}", error.message))
+                .rust_source
+        };
+    let (parts, holder) = nested_unit_results(parts, holder);
+    (source(parts), source(holder))
+}
+
+/// [`nested_unit`]'s two `generate_pipeline` results, as they are.
+fn nested_unit_results(
+    parts: &str,
+    holder: &str,
+) -> (
+    Result<ridl_backend_rust::Generated, ridl_backend_rust::GenerateError>,
+    Result<ridl_backend_rust::Generated, ridl_backend_rust::GenerateError>,
+) {
+    let unit = tempfile::tempdir().expect("a temp dir is created");
+    std::fs::write(
+        unit.path().join("ridl.toml"),
+        "[package]\nname = \"face\"\nversion = \"1.0.0\"\n",
+    )
+    .expect("the manifest is written");
+    for (directory, file, text) in [
+        ("parts", "nested_parts.ridl", parts),
+        ("holder", "nested_holder.ridl", holder),
+    ] {
+        let target = unit.path().join(directory);
+        std::fs::create_dir(&target).expect("the package directory is created");
+        std::fs::write(target.join(file), text).expect("the source is written");
+    }
+    let packages = podbuf::compile_workspace(unit.path()).unwrap_or_else(|error| panic!("{error}"));
+    let find = |name: &str| {
+        packages
+            .iter()
+            .find(|package| package.name == name)
+            .unwrap_or_else(|| panic!("the {name} package"))
+    };
+    let (parts, holder) = (find("face.parts"), find("face.holder"));
+    let emit = |package, others: &[&ridl_ir::v2::Package]| {
+        generate_pipeline(package, &[WireEncoding::FlatBuffers], false, others)
+    };
+    (emit(parts, &[holder]), emit(holder, &[parts]))
+}
+
+/// An outer interface whose nested target, in another package of the same
+/// unit, is skipped by the emitter refuses its own package, with an error
+/// that names the nested member and the nested interface, so no output that
+/// names the skipped interface's items is returned. The package that declares
+/// the skipped interface is still generated, with its note, and compiles.
+#[test]
+fn an_outer_interface_that_nests_a_skipped_interface_of_another_package_is_refused() {
+    let parts = r#"
+package face.parts
+
+/// A level.
+type Level : integer [0..100]
+
+/// A rate.
+type Rate : float
+
+/// One widget the pipeline skips: its clause has no exact binary64 value.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// Sets the widget's rate.
+  command setRate(rate: Rate) @[..50ms] [require rate == 0.1]
+}
+"#;
+    let holder = r#"
+package face.holder
+
+import face.parts.Widget
+import face.parts.Level
+
+/// A screen with two indexed widgets of another package.
+interface Screen {
+  /// The screen's brightness.
+  signal brightness : Level @10ms
+  /// The two widgets.
+  slots : [Widget; 2]
+}
+"#;
+    let (parts_generated, holder_generated) = nested_unit_results(parts, holder);
+    let error = match holder_generated {
+        Ok(generated) => panic!(
+            "the outer package must be refused:\n{}",
+            generated.rust_source
+        ),
+        Err(error) => error.message,
+    };
+    assert!(
+        error.contains("nested member `Screen.slots` names interface `face.parts.Widget`"),
+        "the error names the member and the nested interface: {error}"
+    );
+    assert!(
+        error.contains("rate == 0.1"),
+        "the error gives the reason: {error}"
+    );
+    let parts_source = parts_generated
+        .unwrap_or_else(|error| panic!("generate: {}", error.message))
+        .rust_source;
+    assert!(parts_source.contains("const __RIDL_NO_FACE_Widget: () = ();"));
+    let crate_source = format!("pub mod face {{\npub mod parts {{\n{parts_source}\n}}\n}}\n");
+    let dir = tempfile::tempdir().expect("a temp dir is created");
+    let source_path = dir.path().join("nested_cross_skipped.rs");
+    std::fs::write(&source_path, &crate_source).expect("the generated source is written");
+    let ridl_rt = rustc::ridl_rt_rlib(dir.path());
+    let compiled = std::process::Command::new("rustc")
+        .args([
+            "--edition",
+            "2024",
+            "--crate-type",
+            "lib",
+            "--emit=metadata",
+        ])
+        .arg("--cfg")
+        .arg(r#"feature="std""#)
+        .arg("-o")
+        .arg(dir.path().join("libnested_cross_skipped.rmeta"))
+        .arg("--extern")
+        .arg(format!("ridl_rt={}", ridl_rt.display()))
+        .arg(&source_path)
+        .output()
+        .expect("rustc must be runnable");
+    assert!(
+        compiled.status.success(),
+        "the package of the skipped interface must compile, rustc said:\n{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+}
+
+/// The backend contract over a model built from `source`, after `edit` ran
+/// on it: the generated file's text, or the diagnostics when no file is
+/// written. A panic of the backend fails the test with its own message.
+fn contract_over(
+    source: &str,
+    edit: impl FnOnce(&mut ridl_ir::codegen::v1::Model),
+) -> Result<String, Vec<String>> {
+    use ridl_ir::codegen::Backend as _;
+
+    let output = ridlc::compile("contract_over.ridl", source);
+    let mut model = ridl_ir::codegen::lower(&output.package, &[]);
+    edit(&mut model);
+    let request = ridl_ir::codegen::v1::CodegenRequest {
+        model: Some(model),
+        options: vec![ridl_ir::codegen::v1::BackendOption {
+            key: "encodings".to_string(),
+            value: "flatbuffers".to_string(),
+        }],
+        artifact_base: "contract_over".to_string(),
+        ..Default::default()
+    };
+    let response = std::panic::catch_unwind(|| ridl_backend_rust::Backend.generate(&request));
+    let response = match response {
+        Ok(response) => response,
+        Err(_) => panic!("the backend panicked instead of answering"),
+    };
+    let text = response.files.iter().find_map(|file| match &file.content {
+        Some(ridl_ir::codegen::v1::generated_file::Content::Text(text)) => Some(text.clone()),
+        _ => None,
+    });
+    text.ok_or_else(|| {
+        response
+            .diagnostics
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect()
+    })
+}
+
+/// A model handed to the backend contract whose nested member lists fewer
+/// instances than its count (none, here, for a member whose interface has a
+/// call, inside an outer interface with no call of its own) is refused with
+/// an error that names the member; the backend does not panic.
+#[test]
+fn a_nested_member_without_its_instances_is_refused_by_the_contract() {
+    let source = r#"
+package face.nested.empty
+
+/// A level.
+type Level : integer [0..100]
+
+/// A widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+
+/// A screen with no call of its own.
+interface Screen {
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#;
+    contract_over(source, |_| {}).expect("the model as lowered is generated");
+    let messages = contract_over(source, |model| {
+        for interface in &mut model.interfaces {
+            for slot in &mut interface.slots {
+                if let Some(ridl_ir::codegen::v1::interaction_slot::Occupant::Nested(nested)) =
+                    slot.occupant.as_mut()
+                {
+                    nested.instances.clear();
+                }
+            }
+        }
+    })
+    .expect_err("the model is refused");
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.contains("nested member `Screen.slots`")
+                && message.contains("instance")),
+        "{messages:?}"
+    );
+}
+
+/// A model whose nested member lists more instances than its count (three
+/// for `[Widget; 2]`) is refused as one with too few is: an extra instance
+/// has no index an accessor, `serve` or `dispatch` could address it by.
+#[test]
+fn a_nested_member_with_an_extra_instance_is_refused_by_the_contract() {
+    let source = r#"
+package face.nested.extra
+
+/// A level.
+type Level : integer [0..100]
+
+/// A widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+
+/// A screen with no call of its own.
+interface Screen {
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#;
+    let messages = contract_over(source, |model| {
+        for interface in &mut model.interfaces {
+            for slot in &mut interface.slots {
+                if let Some(ridl_ir::codegen::v1::interaction_slot::Occupant::Nested(nested)) =
+                    slot.occupant.as_mut()
+                {
+                    let mut extra = nested.instances[1].clone();
+                    extra.number += 100;
+                    extra.catalog_name = "Screen.slots.2".to_string();
+                    nested.instances.push(extra);
+                }
+            }
+        }
+    })
+    .expect_err("the model is refused");
+    assert!(
+        messages.iter().any(|message| message.contains(
+            "nested member `Screen.slots` lists 3 instance(s) in the model, and its count is 2"
+        )),
+        "{messages:?}"
+    );
+}
+
+/// A named nested member, `slot : Widget`, whose interface has a call.
+const NAMED_SLOT: &str = r#"
+package face.nested.named
+
+/// A level.
+type Level : integer [0..100]
+
+/// A widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+
+/// A screen with no call of its own.
+interface Screen {
+  /// The widget.
+  slot : Widget
+}
+"#;
+
+/// Applies `edit` to the instances of every nested member of `model`.
+fn edit_instances(
+    model: &mut ridl_ir::codegen::v1::Model,
+    mut edit: impl FnMut(&mut Vec<ridl_ir::codegen::v1::NestedInstanceSlot>),
+) {
+    for interface in &mut model.interfaces {
+        for slot in &mut interface.slots {
+            if let Some(ridl_ir::codegen::v1::interaction_slot::Occupant::Nested(nested)) =
+                slot.occupant.as_mut()
+            {
+                edit(&mut nested.instances);
+            }
+        }
+    }
+}
+
+/// A named member has one instance: a model that lists none for it is
+/// refused with an error that names the member, and the backend does not
+/// panic.
+#[test]
+fn a_named_nested_member_without_its_instance_is_refused_by_the_contract() {
+    contract_over(NAMED_SLOT, |_| {}).expect("the model as lowered is generated");
+    let messages = contract_over(NAMED_SLOT, |model| {
+        edit_instances(model, |instances| instances.clear());
+    })
+    .expect_err("the model is refused");
+    assert!(
+        messages.iter().any(|message| message.contains(
+            "nested member `Screen.slot` lists 0 instance(s) in the model, and its count is 1"
+        )),
+        "{messages:?}"
+    );
+}
+
+/// A named member has one instance: a model that lists two for it is
+/// refused.
+#[test]
+fn a_named_nested_member_with_a_second_instance_is_refused_by_the_contract() {
+    let messages = contract_over(NAMED_SLOT, |model| {
+        edit_instances(model, |instances| {
+            let mut extra = instances[0].clone();
+            extra.number += 100;
+            extra.catalog_name = "Screen.slot.1".to_string();
+            instances.push(extra);
+        });
+    })
+    .expect_err("the model is refused");
+    assert!(
+        messages.iter().any(|message| message.contains(
+            "nested member `Screen.slot` lists 2 instance(s) in the model, and its count is 1"
+        )),
+        "{messages:?}"
+    );
+}
+
+/// An outer interface that the pipeline skips for a reason of its own and
+/// that nests an interface the pipeline skips: `generate_pipeline` and the
+/// backend contract, which reaches the pipeline with the model alone, give
+/// the same output, in which both interfaces are skipped with their notes.
+#[test]
+fn a_skipped_outer_that_nests_a_skipped_interface_is_skipped_by_both_entry_points() {
+    let source = r#"
+package face.nested.both
+
+/// A rate.
+type Rate : float
+
+/// Skipped: its clause has no exact binary64 value.
+interface Bounds {
+  /// Sets the rate.
+  command set(rate: Rate) @[..1s] [require rate == 0.1]
+}
+
+/// Skipped for its own clause, and it nests `Bounds`.
+interface Screen {
+  /// Sets the screen's rate.
+  command go(rate: Rate) @[..1s] [require rate == 0.3]
+  /// The bounds.
+  bounds : Bounds
+}
+"#;
+    let output = ridlc::compile("nested_both.ridl", source);
+    let pipeline = generate_pipeline(&output.package, &[WireEncoding::FlatBuffers], false, &[])
+        .map(|generated| generated.rust_source)
+        .map_err(|error| vec![error.message]);
+    let contract = contract_over(source, |_| {});
+    let pipeline = pipeline.expect("generate_pipeline skips both interfaces");
+    let contract = contract.expect("the contract skips both interfaces");
+    assert!(
+        contract.ends_with(&pipeline),
+        "the two entry points agree:\n{pipeline}\n---\n{contract}"
+    );
+    for name in ["Bounds", "Screen"] {
+        assert!(
+            pipeline.contains(&format!("const __RIDL_NO_FACE_{name}: () = ();")),
+            "{name} is skipped with its note:\n{pipeline}"
+        );
+    }
 }

@@ -149,11 +149,16 @@ the order given. It returns `Result<Vec<u8>, LowerError>`.
   `retired`; and `compatible`.
 - **The numbers are the IR's.** Each `Interface` carries its `name`, `number`
   and `provisional`, copied from the IR's `Interface.number` and
-  `Interface.provisional`, which `ridl-sem` folds from `interfaces.lock`. The
-  descriptor computes no numbering of its own (`number.rs`). A provisional
+  `Interface.provisional`, which `ridl-sem` folds from `interfaces.lock`; an
+  instance row copies `NestedInstance.number` and `NestedInstance.provisional`.
+  The descriptor computes no numbering of its own (`number.rs`). A provisional
   number is written and flagged: it is data, and an engine decides what to do
-  with it. A number of 0 is `LowerError::ZeroNumber`, an internal error, which
-  `ridlc` returns as an I/O error so that the build stops with exit code 2.
+  with it. A number of 0, on an interface or on an instance, is
+  `LowerError::ZeroNumber`, an internal error, which `ridlc` returns as an I/O
+  error so that the build stops with exit code 2.
+- **The rows are in (number, name) order**, instance rows included, so the
+  instance rows of one nested member are not always next to each other or to
+  their outer row.
 - **A fixed member with no payload** is `LowerError::MissingFixedPayload`, an
   internal error that `ridlc` returns as an I/O error, so the build stops with
   exit code 2.
@@ -166,6 +171,22 @@ the order given. It returns `Result<Vec<u8>, LowerError>`.
   can therefore declare the same short name.
 - **An inline service shape** is an interface under the service's global name,
   with no unit-relative prefix.
+- **An instance of a nested member**
+  ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 3) is
+  an interface row of its own. Its `name` is the instance's lock key path
+  (`cluster.Screen.slots.2`, or `service:app.Doors.left` for an inline shape),
+  its `members` and `reserved_ordinals` are those of the nested interface, sized
+  in the context of the package that declares it, and its `nested_in` is a
+  `NestedOf` table: `outer`, the outer interface's number; `member`, the member
+  name; and `index`, absent for the named form. `nested_in` is appended last to
+  `Interface` and not `required`, so it is absent on every other row and in a
+  file written before the field existed, `SCHEMA_VERSION` stays 1, and `verify`
+  walks it when it is present. The outer row lists no member for the nested
+  member's ordinal, which carries no channel. A nested member whose interface
+  does not resolve is `LowerError::MissingNestedTarget`, an internal error that
+  `ridlc` returns as an I/O error, so the build stops with exit code 2.
+  `ridl describe` prints the field as `nested_in`, with no `index` for the named
+  form.
 - **The retired list** is the unit's: the `Package.retired` entries of every
   source package of the unit, copied as name and number and spelled as the lock
   spells them (`cluster.Old`, `Old`, `service:veh.X`), so an engine can refuse a
@@ -213,7 +234,9 @@ the order given. It returns `Result<Vec<u8>, LowerError>`.
   with `occurrence`, a command one with `request`, a fixed one with `value`. A
   query has a `request`, and a `response` when the IR carries a return type.
 - **Reserved ordinals.** Each interface lists the ordinals its `reserved`
-  tombstones hold, in `reserved_ordinals`, so the ordinal space is complete.
+  tombstones hold, in `reserved_ordinals`, so the ordinal space is complete
+  except for the ordinal of a nested member, which is held in the outer
+  interface and listed neither as a member nor as reserved.
 
 **`type_name`** is the canonical name of a payload that is one named type, and
 otherwise a spelling in the typl syntax over the IR's canonical values (which
@@ -235,13 +258,17 @@ unit, with the interface shapes of every source package of the unit under their
 catalog names in (number, catalog name) order with their numbers, and every
 declaration they reach in any unit of the build under its full canonical name,
 with doc strings, `labels` and `deprecated` blanked, and no services and no
-retired entries. A change to any source package of a unit that an interface of
-the unit reaches changes the unit's hash, and so every port bound to an
-interface of the unit fails its catalog check until it is rebuilt. ADR-0014
-decision 15 is the full rule, with the determinism rule for the binary and the
-reason the canonical JSON is not the input. There is one identity: the schema
-hash driftsys/ridl#275 asked for is this hash, so it does not depend on which
-wire schema a build emits.
+retired entries. The outer interface's nested member carries the number of each
+instance, so the instance rows are covered by it and add nothing to the input: a
+change of an instance number changes the hash, a contract without nested members
+keeps its hash, and the hash written in a descriptor that has instance rows is
+the one `catalog_hash` computes. A change to any source package of a unit that
+an interface of the unit reaches changes the unit's hash, and so every port
+bound to an interface of the unit fails its catalog check until it is rebuilt.
+ADR-0014 decision 15 is the full rule, with the determinism rule for the binary
+and the reason the canonical JSON is not the input. There is one identity: the
+schema hash driftsys/ridl#275 asked for is this hash, so it does not depend on
+which wire schema a build emits.
 
 **The compatible catalogs.** The hash identifies one catalog exactly. Beside it,
 the descriptor and the codegen model list the earlier hashes the toolchain

@@ -197,6 +197,32 @@ fn a_build_through_the_plugin_writes_what_a_build_through_the_emit_writes() {
         )
         .expect("the build runs");
 
+        // A unit with a nested interface member is accepted by the `rust`
+        // emit and refused for every codegen plugin with RIDL-167, before
+        // the plugin runs; the two builds differ on purpose.
+        if label == "nested-face" {
+            assert!(!emit_run.has_error(), "{label}: the emit must build");
+            assert!(
+                !sources_under(in_process.path()).is_empty(),
+                "{label}: the emit must write the crate"
+            );
+            assert!(
+                plugin_run
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code.as_str() == "RIDL-167"),
+                "{label}: the plugin build must be refused with RIDL-167"
+            );
+            assert!(
+                std::fs::read_dir(through_the_host.path())
+                    .expect("the output directory is readable")
+                    .next()
+                    .is_none(),
+                "{label}: the refused plugin build must write nothing"
+            );
+            continue;
+        }
+
         assert_eq!(
             emit_run.has_error(),
             plugin_run.has_error(),

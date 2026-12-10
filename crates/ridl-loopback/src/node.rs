@@ -891,6 +891,32 @@ mod tests {
         }
     }
 
+    /// A row that is an instance of a nested member gets the timings of its
+    /// members under its own number: the instance row 7 of the outer
+    /// interface 1 has a `[..100 ms]` signal at ordinal 1, and the outer
+    /// row's signal at ordinal 1 is untimed.
+    #[test]
+    fn an_instance_row_gets_its_timings_under_its_own_number() {
+        let mut timed = catalog(
+            "timed",
+            9,
+            vec![(1, vec![untimed(1)]), (7, vec![range(1, "100000")])],
+        );
+        timed.interfaces[1].nested_in = Some(Box::new(ridl_descriptor::NestedOf {
+            outer: 1,
+            member: "slots".into(),
+            index: Some(0),
+        }));
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        assert_eq!(aged_reads(&mut node, &c, 7, &[1], 150_000), [stale(50_000)]);
+        assert_eq!(
+            aged_reads(&mut node, &c, 1, &[1], 150_000),
+            [Freshness::Unbounded]
+        );
+    }
+
     #[test]
     fn an_offered_catalog_gets_timings_too() {
         let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);

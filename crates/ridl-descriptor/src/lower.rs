@@ -10,15 +10,16 @@ use std::fmt;
 use ridl_ir::codegen::request_shape;
 use ridl_ir::projection::size::{self, Ctx, PayloadShape, SizeState, size_state};
 use ridl_ir::v2::{
-    Constraint, Decl, FieldType, Package, Param, PrimitiveType, ReturnType, StreamType, decl,
-    field_type, return_type, stream_type, unit_retired,
+    Constraint, Decl, FieldType, InstanceSlot, Package, Param, PrimitiveType, ReturnType,
+    StreamType, decl, field_type, return_type, stream_type, unit_retired,
 };
 
 use crate::hash::catalog_hash;
-use crate::number::{ZeroNumber, first_zero, unit_shapes};
+use crate::number::{ZeroNumber, first_zero, unit_rows};
 use crate::{
-    Catalog, EarlierCatalog, Encoding, Interface, Kind, MaxSize, Member, Payload, RetiredInterface,
-    SCHEMA_VERSION, SizeStateTag, StreamForm, StreamPayload, Timing, TimingMode, UnboundedCause,
+    Catalog, EarlierCatalog, Encoding, Interface, Kind, MaxSize, Member, NestedOf, Payload,
+    RetiredInterface, SCHEMA_VERSION, SizeStateTag, StreamForm, StreamPayload, Timing, TimingMode,
+    UnboundedCause,
 };
 
 /// Every encoding the size table has a column for, in `Encoding` order.
@@ -32,8 +33,9 @@ const COLUMNS: [size::Encoding; 3] = [
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LowerError {
-    /// An interface shape whose IR number is 0 (`ridl-sem` numbers every
-    /// shape of a checked package, so this is an internal error).
+    /// An interface shape, or an instance of a nested member, whose IR number
+    /// is 0 (`ridl-sem` numbers every shape and every instance of a checked
+    /// package, so this is an internal error).
     ZeroNumber(String),
     /// A fixed member of a checked package has no payload; `ridl-sem` gives
     /// every fixed member one, so this is an internal error.
@@ -44,6 +46,10 @@ pub enum LowerError {
         interface: String,
         declaration: String,
     },
+    /// A nested member whose interface is not declared in the package the
+    /// reference names; `ridl-sem` resolves every nested member of a checked
+    /// package, so this is an internal error.
+    MissingNestedTarget { interface: String, member: String },
 }
 
 impl fmt::Display for LowerError {
@@ -60,6 +66,10 @@ impl fmt::Display for LowerError {
             } => write!(
                 f,
                 "internal error: declaration `{declaration}` of interface `{interface}` has no kind"
+            ),
+            Self::MissingNestedTarget { interface, member } => write!(
+                f,
+                "internal error: nested member `{member}` of interface `{interface}` names no interface"
             ),
         }
     }
@@ -79,7 +89,12 @@ impl From<ZeroNumber> for LowerError {
 /// unit's own packages are those with `unit_of(package) == unit`, and a
 /// package named twice is read once. The descriptor is named `unit`; its
 /// interfaces are every shape of the unit's packages under the shape's
-/// catalog name, in (number, name) order; its `retired` list is the unit's
+/// catalog name, and every instance of a nested member of those shapes under
+/// its row name ([`Package::instance_row_name`]), all in one (number, name)
+/// order. An instance row holds the members and the reserved ordinals of the
+/// nested interface, and its `nested_in` names the outer interface, the
+/// member and the index; the outer row lists no member at the nested
+/// member's ordinal. Its `retired` list is the unit's
 /// (`ridl_ir::v2::unit_retired`). Its `compatible` list is `compatible`,
 /// written in the order given: the catalog hashes of the earlier catalogs
 /// this one is compatible with. The list is not hashed, so it does not
@@ -89,43 +104,65 @@ pub fn lower(
     packages: &[&Package],
     compatible: &[[u8; 32]],
 ) -> Result<Vec<u8>, LowerError> {
-    let shapes = unit_shapes(unit, packages);
+    let rows = unit_rows(unit, packages);
     // Validates every number before any member is lowered.
-    first_zero(&shapes)?;
+    first_zero(&rows)?;
     let hash = catalog_hash(unit, packages);
 
-    // One sizing context per package. A shape is sized against its own
-    // package's context, so a bare type name resolves where the shape was
-    // written.
+    // The body of each row: the shape's interface and package, or for an
+    // instance the nested interface and the package that declares it.
+    let bodies = rows
+        .iter()
+        .map(|row| match &row.instance {
+            None => Ok((row.shape.interface, row.package)),
+            Some(slot) => nested_target(slot, row.package, packages).ok_or_else(|| {
+                LowerError::MissingNestedTarget {
+                    interface: row.package.catalog_name(&row.shape),
+                    member: slot.member.name.clone(),
+                }
+            }),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    // One sizing context per package. A body is sized against the context
+    // of the package that declares it, so a bare type name resolves where
+    // the body was written.
     let mut contexts: BTreeMap<&str, Ctx<'_>> = BTreeMap::new();
-    for (package, _, _) in &shapes {
+    for (_, package) in &bodies {
         contexts
             .entry(package.name.as_str())
             .or_insert_with(|| Ctx::new(package, packages));
     }
 
-    let interfaces = shapes
+    let interfaces = rows
         .into_iter()
-        .map(|(package, shape, name)| {
+        .zip(bodies)
+        .map(|(row, (body, package))| {
             let ctx = &contexts[package.name.as_str()];
-            let members = shape
-                .interface
+            let members = body
                 .interactions
                 .iter()
-                .filter_map(|decl| member_of(decl, &name, ctx).transpose())
+                .filter_map(|decl| member_of(decl, &row.name, ctx).transpose())
                 .collect::<Result<_, _>>()?;
+            let nested_in = row.instance.map(|slot| {
+                Box::new(NestedOf {
+                    outer: slot.shape.interface.number,
+                    member: slot.member.name.clone(),
+                    index: slot.index,
+                })
+            });
             Ok(Interface {
-                name,
-                number: shape.interface.number,
-                provisional: shape.interface.provisional,
+                name: row.name,
+                number: row.number,
+                provisional: row.provisional,
                 members,
-                reserved_ordinals: shape
-                    .interface
+                reserved_ordinals: body
                     .interactions
                     .iter()
                     .filter(|decl| matches!(decl.kind, Some(decl::Kind::ReservedSlot(_))))
                     .map(|decl| decl.ordinal)
                     .collect(),
+                nested_in,
             })
         })
         .collect::<Result<_, LowerError>>()?;
@@ -153,6 +190,32 @@ pub fn lower(
         ),
     };
     Ok(crate::finish(&catalog))
+}
+
+/// The nested interface of `slot` and the package that declares it: a
+/// qualified reference (`ui.Widget`) names an interface of the package its
+/// prefix names among `packages`, a bare one an interface of `home`, the
+/// package of the outer shape. `None` when no such interface is declared.
+fn nested_target<'a>(
+    slot: &InstanceSlot<'a>,
+    home: &'a Package,
+    packages: &[&'a Package],
+) -> Option<(&'a ridl_ir::v2::Interface, &'a Package)> {
+    let Some(decl::Kind::NestedMember(nested)) = slot.member.kind.as_ref() else {
+        return None;
+    };
+    let (package, name) = match nested.interface_ref.rsplit_once('.') {
+        Some((prefix, name)) => (
+            *packages.iter().find(|package| package.name == prefix)?,
+            name,
+        ),
+        None => (home, nested.interface_ref.as_str()),
+    };
+    package
+        .interfaces
+        .iter()
+        .find(|interface| interface.name == name)
+        .map(|interface| (interface, package))
 }
 
 /// Returns an error for a declaration with no kind; `ridl-sem` always sets
@@ -217,8 +280,9 @@ fn member_of(decl: &Decl, interface: &str, ctx: &Ctx<'_>) -> Result<Option<Membe
             )
         }
         // A reserved slot is listed under `reserved_ordinals`; a nested
-        // member is no interaction and the build refuses a unit that holds
-        // one; a type declaration never sits in an interface body.
+        // member is no interaction of its interface: each of its instances
+        // is a row of its own (see `lower`); a type declaration never sits
+        // in an interface body.
         decl::Kind::ReservedSlot(_)
         | decl::Kind::NestedMember(_)
         | decl::Kind::TypeDef(_)

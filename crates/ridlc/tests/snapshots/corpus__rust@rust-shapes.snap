@@ -8486,6 +8486,7 @@ pub mod station {
     > {
         port: ::core::cell::RefCell<P>,
         upload: UploadState,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
@@ -8536,11 +8537,7 @@ pub mod station {
             let raw = self
                 .port
                 .borrow()
-                .read(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(1u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -8602,11 +8599,7 @@ pub mod station {
             let raw = self
                 .port
                 .borrow()
-                .read(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(2u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(2u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -8668,11 +8661,7 @@ pub mod station {
             let raw = self
                 .port
                 .borrow()
-                .read(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(3u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(3u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -8734,11 +8723,7 @@ pub mod station {
             let raw = self
                 .port
                 .borrow()
-                .read(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(4u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(4u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -8801,7 +8786,7 @@ pub mod station {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
-            let phase = match send_set(self.port.get_mut(), &__arg) {
+            let phase = match send_set(self.port.get_mut(), self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -8817,6 +8802,7 @@ pub mod station {
             };
             SetCall {
                 port: self.port.get_mut(),
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -8843,7 +8829,7 @@ pub mod station {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
-            let phase = match send_reset(self.port.get_mut(), &__arg) {
+            let phase = match send_reset(self.port.get_mut(), self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -8859,6 +8845,7 @@ pub mod station {
             };
             ResetCall {
                 port: self.port.get_mut(),
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -8886,7 +8873,7 @@ pub mod station {
                     self.port.borrow().now().0.saturating_add(max.0),
                 ));
             let mut pending = None;
-            let sent = send_load(&mut *self.port.borrow_mut(), &__arg);
+            let sent = send_load(&mut *self.port.borrow_mut(), self.iface, &__arg);
             match sent {
                 Ok(c) => {
                     self.upload.correlation.set(Some(c.0));
@@ -8904,6 +8891,7 @@ pub mod station {
                 LoadCall {
                     port: &self.port,
                     state: &self.upload,
+                    iface: self.iface,
                     pending,
                     deadline,
                     done: false,
@@ -8937,7 +8925,7 @@ pub mod station {
                     self.port.borrow().now().0.saturating_add(max.0),
                 ));
             let mut pending = None;
-            let sent = send_feed(&mut *self.port.borrow_mut(), &__arg);
+            let sent = send_feed(&mut *self.port.borrow_mut(), self.iface, &__arg);
             match sent {
                 Ok(c) => {
                     self.upload.correlation.set(Some(c.0));
@@ -8955,6 +8943,7 @@ pub mod station {
                 FeedCall {
                     port: &self.port,
                     state: &self.upload,
+                    iface: self.iface,
                     pending,
                     deadline,
                     done: false,
@@ -8991,7 +8980,7 @@ pub mod station {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
-            let phase = match send_read(self.port.get_mut(), &__arg) {
+            let phase = match send_read(self.port.get_mut(), self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -9007,6 +8996,7 @@ pub mod station {
             };
             ReadCall {
                 port: self.port.get_mut(),
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -9030,7 +9020,7 @@ pub mod station {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
-            let phase = match send_outcome(self.port.get_mut(), &__arg) {
+            let phase = match send_outcome(self.port.get_mut(), self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -9046,6 +9036,7 @@ pub mod station {
             };
             OutcomeCall {
                 port: self.port.get_mut(),
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -9069,7 +9060,7 @@ pub mod station {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
-            let phase = match send_checked(self.port.get_mut(), &__arg) {
+            let phase = match send_checked(self.port.get_mut(), self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -9085,6 +9076,7 @@ pub mod station {
             };
             CheckedCall {
                 port: self.port.get_mut(),
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -9105,7 +9097,7 @@ pub mod station {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
-            let phase = match send_bounds(self.port.get_mut(), &__arg) {
+            let phase = match send_bounds(self.port.get_mut(), self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -9121,6 +9113,7 @@ pub mod station {
             };
             BoundsCall {
                 port: self.port.get_mut(),
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -9140,7 +9133,7 @@ pub mod station {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
-            let phase = match send_old(self.port.get_mut(), &__arg) {
+            let phase = match send_old(self.port.get_mut(), self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -9156,6 +9149,7 @@ pub mod station {
             };
             OldCall {
                 port: self.port.get_mut(),
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -9176,7 +9170,7 @@ pub mod station {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.get_mut().now().0.saturating_add(max.0),
                 ));
-            let phase = match send_dump(self.port.get_mut(), &__arg) {
+            let phase = match send_dump(self.port.get_mut(), self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -9192,6 +9186,7 @@ pub mod station {
             };
             DumpCall {
                 port: Some(self.port.get_mut()),
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -9221,7 +9216,7 @@ pub mod station {
                 );
             self.upload.reply_stream.set(true);
             let mut pending = None;
-            let sent = send_blend(&mut *self.port.borrow_mut(), &__arg);
+            let sent = send_blend(&mut *self.port.borrow_mut(), self.iface, &__arg);
             match sent {
                 Ok(c) => {
                     self.upload.correlation.set(Some(c.0));
@@ -9236,6 +9231,7 @@ pub mod station {
                 BlendCall {
                     port: &self.port,
                     state: &self.upload,
+                    iface: self.iface,
                     pending,
                     buffer: <super::Inner as ::ridl_rt::payload::Payload<
                         P::Encoding,
@@ -9251,6 +9247,24 @@ pub mod station {
                     held: None,
                 },
             )
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client {
+                port: ::core::cell::RefCell::new(port),
+                upload: UploadState::new(),
+                iface,
+            }
         }
     }
     impl<
@@ -9289,33 +9303,16 @@ pub mod station {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            ::ridl_rt::port::SignalReader::check_with(
+            <super::Station as __ridl_face::__RidlFace<
+                P::Encoding,
+            >>::register_checks(
                 &port,
                 <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(1u32),
-                ::ridl_rt::payload::check::<super::Count, P::Encoding>,
-            );
-            ::ridl_rt::port::SignalReader::check_with(
-                &port,
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(2u32),
-                ::ridl_rt::payload::check::<super::Heat, P::Encoding>,
-            );
-            ::ridl_rt::port::SignalReader::check_with(
-                &port,
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(3u32),
-                ::ridl_rt::payload::check::<super::Modes, P::Encoding>,
-            );
-            ::ridl_rt::port::SignalReader::check_with(
-                &port,
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(4u32),
-                ::ridl_rt::payload::check::<super::Inner, P::Encoding>,
             );
             Client {
                 port: ::core::cell::RefCell::new(port),
                 upload: UploadState::new(),
+                iface: <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
             }
         }
     }
@@ -9409,6 +9406,7 @@ pub mod station {
         fn next_event(&mut self) -> NextEvent<'_, P> {
             NextEvent {
                 port: self.port.get_mut(),
+                iface: self.iface,
             }
         }
     }
@@ -9451,10 +9449,7 @@ pub mod station {
         ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError> {
             self.port
                 .get_mut()
-                .subscribe(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    &[::ridl_rt::contract::Ordinal(5u32)],
-                )
+                .subscribe(self.iface, &[::ridl_rt::contract::Ordinal(5u32)])
         }
     }
     ///One occurrence of an event of interface `Station`.
@@ -9528,6 +9523,7 @@ pub mod station {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: SetPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -9620,7 +9616,7 @@ pub mod station {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_set(&mut *this.port, &__arg) {
+                        match send_set(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -9678,6 +9674,7 @@ pub mod station {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: ResetPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -9770,7 +9767,7 @@ pub mod station {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_reset(&mut *this.port, &__arg) {
+                        match send_reset(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -9832,6 +9829,7 @@ pub mod station {
     > {
         port: &'a ::core::cell::RefCell<P>,
         state: &'a UploadState,
+        iface: ::ridl_rt::contract::InterfaceNo,
         pending: Option<super::StationLoadParams>,
         deadline: Option<::ridl_rt::sample::Timestamp>,
         done: bool,
@@ -9893,7 +9891,7 @@ pub mod station {
             }
             if let Some(arg) = this.pending.take() {
                 this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                let sent = send_load(&mut *this.port.borrow_mut(), &arg);
+                let sent = send_load(&mut *this.port.borrow_mut(), this.iface, &arg);
                 match sent {
                     Ok(c) => {
                         this.state.correlation.set(Some(c.0));
@@ -10171,6 +10169,7 @@ pub mod station {
     > {
         port: &'a ::core::cell::RefCell<P>,
         state: &'a UploadState,
+        iface: ::ridl_rt::contract::InterfaceNo,
         pending: Option<super::StationFeedParams>,
         deadline: Option<::ridl_rt::sample::Timestamp>,
         done: bool,
@@ -10232,7 +10231,7 @@ pub mod station {
             }
             if let Some(arg) = this.pending.take() {
                 this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                let sent = send_feed(&mut *this.port.borrow_mut(), &arg);
+                let sent = send_feed(&mut *this.port.borrow_mut(), this.iface, &arg);
                 match sent {
                     Ok(c) => {
                         this.state.correlation.set(Some(c.0));
@@ -10608,6 +10607,7 @@ pub mod station {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: ReadPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -10703,7 +10703,7 @@ pub mod station {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_read(&mut *this.port, &__arg) {
+                        match send_read(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -10765,6 +10765,7 @@ pub mod station {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: OutcomePhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -10860,7 +10861,7 @@ pub mod station {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_outcome(&mut *this.port, &__arg) {
+                        match send_outcome(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -10922,6 +10923,7 @@ pub mod station {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: CheckedPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -11017,7 +11019,7 @@ pub mod station {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_checked(&mut *this.port, &__arg) {
+                        match send_checked(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -11079,6 +11081,7 @@ pub mod station {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: BoundsPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -11174,7 +11177,7 @@ pub mod station {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_bounds(&mut *this.port, &__arg) {
+                        match send_bounds(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -11236,6 +11239,7 @@ pub mod station {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: OldPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -11331,7 +11335,7 @@ pub mod station {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_old(&mut *this.port, &__arg) {
+                        match send_old(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -11402,6 +11406,7 @@ pub mod station {
             + ::ridl_rt::port::Wakeable,
     > {
         port: ::core::option::Option<&'a mut P>,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: DumpPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -11505,9 +11510,10 @@ pub mod station {
                             );
                         }
                         let deadline = this.deadline;
+                        let iface = this.iface;
                         let port = this.port();
                         port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_dump(port, &__arg) {
+                        match send_dump(port, iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = deadline {
                                     port.expire_at(correlation.0, deadline);
@@ -11800,6 +11806,7 @@ pub mod station {
     {
         port: &'a ::core::cell::RefCell<P>,
         state: &'a UploadState,
+        iface: ::ridl_rt::contract::InterfaceNo,
         pending: Option<super::StationBlendParams>,
         done: bool,
         buffer: <super::Inner as ::ridl_rt::payload::Payload<P::Encoding>>::Buffer,
@@ -11906,7 +11913,7 @@ pub mod station {
             }
             if let Some(arg) = this.pending.take() {
                 this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                let sent = send_blend(&mut *this.port.borrow_mut(), &arg);
+                let sent = send_blend(&mut *this.port.borrow_mut(), this.iface, &arg);
                 match sent {
                     Ok(c) => this.state.correlation.set(Some(c.0)),
                     Err(::ridl_rt::port::SendError::Busy) => this.pending = Some(arg),
@@ -12501,6 +12508,7 @@ pub mod station {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
@@ -12533,14 +12541,8 @@ pub mod station {
             cx: &mut ::core::task::Context<'_>,
         ) -> ::core::task::Poll<Self::Output> {
             let this = self.get_mut();
-            this.port
-                .wake_on(
-                    ::ridl_rt::port::Interest::Event(
-                        <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ),
-                    cx.waker(),
-                );
-            match poll_next_event(&mut *this.port) {
+            this.port.wake_on(::ridl_rt::port::Interest::Event(this.iface), cx.waker());
+            match poll_next_event(&mut *this.port, this.iface) {
                 Ok(Some(event)) => ::core::task::Poll::Ready(Ok(event)),
                 Ok(None) => ::core::task::Poll::Pending,
                 Err(error) => ::core::task::Poll::Ready(Err(error)),
@@ -12549,6 +12551,7 @@ pub mod station {
     }
     pub(crate) fn send_set<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::StationSetParams,
     ) -> ::core::result::Result<SetCorrelation, ::ridl_rt::port::SendError>
     where
@@ -12607,7 +12610,7 @@ pub mod station {
         };
         __port
             .command(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(6u32),
                 bytes,
                 ::core::option::Option::None,
@@ -12643,6 +12646,7 @@ pub mod station {
     }
     pub(crate) fn send_reset<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         count: &super::Count,
     ) -> ::core::result::Result<ResetCorrelation, ::ridl_rt::port::SendError>
     where
@@ -12701,7 +12705,7 @@ pub mod station {
         };
         __port
             .command(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(7u32),
                 bytes,
                 ::core::option::Option::None,
@@ -12737,6 +12741,7 @@ pub mod station {
     }
     pub(crate) fn send_load<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::StationLoadParams,
     ) -> ::core::result::Result<LoadCorrelation, ::ridl_rt::port::SendError>
     where
@@ -12795,7 +12800,7 @@ pub mod station {
         };
         __port
             .command(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(16u32),
                 bytes,
                 ::core::option::Option::None,
@@ -12831,6 +12836,7 @@ pub mod station {
     }
     pub(crate) fn send_feed<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::StationFeedParams,
     ) -> ::core::result::Result<FeedCorrelation, ::ridl_rt::port::SendError>
     where
@@ -12889,7 +12895,7 @@ pub mod station {
         };
         __port
             .command(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(17u32),
                 bytes,
                 ::core::option::Option::None,
@@ -12925,6 +12931,7 @@ pub mod station {
     }
     pub(crate) fn send_read<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         tag: &super::Tag,
     ) -> ::core::result::Result<ReadCorrelation, ::ridl_rt::port::SendError>
     where
@@ -12981,7 +12988,7 @@ pub mod station {
         };
         __port
             .query(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(9u32),
                 bytes,
                 ::core::option::Option::None,
@@ -13057,6 +13064,7 @@ pub mod station {
     }
     pub(crate) fn send_outcome<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::StationOutcomeParams,
     ) -> ::core::result::Result<OutcomeCorrelation, ::ridl_rt::port::SendError>
     where
@@ -13115,7 +13123,7 @@ pub mod station {
         };
         __port
             .query(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(10u32),
                 bytes,
                 ::core::option::Option::None,
@@ -13193,6 +13201,7 @@ pub mod station {
     }
     pub(crate) fn send_checked<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::StationCheckedParams,
     ) -> ::core::result::Result<CheckedCorrelation, ::ridl_rt::port::SendError>
     where
@@ -13251,7 +13260,7 @@ pub mod station {
         };
         __port
             .query(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(11u32),
                 bytes,
                 ::core::option::Option::None,
@@ -13329,6 +13338,7 @@ pub mod station {
     }
     pub(crate) fn send_bounds<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::StationBoundsParams,
     ) -> ::core::result::Result<BoundsCorrelation, ::ridl_rt::port::SendError>
     where
@@ -13387,7 +13397,7 @@ pub mod station {
         };
         __port
             .query(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(12u32),
                 bytes,
                 ::core::option::Option::None,
@@ -13468,6 +13478,7 @@ pub mod station {
     }
     pub(crate) fn send_old<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::StationOldParams,
     ) -> ::core::result::Result<OldCorrelation, ::ridl_rt::port::SendError>
     where
@@ -13526,7 +13537,7 @@ pub mod station {
         };
         __port
             .query(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(14u32),
                 bytes,
                 ::core::option::Option::None,
@@ -13602,6 +13613,7 @@ pub mod station {
     }
     pub(crate) fn send_dump<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::StationDumpParams,
     ) -> ::core::result::Result<DumpCorrelation, ::ridl_rt::port::SendError>
     where
@@ -13660,7 +13672,7 @@ pub mod station {
         };
         __port
             .query(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(15u32),
                 bytes,
                 ::core::option::Option::None,
@@ -13669,6 +13681,7 @@ pub mod station {
     }
     pub(crate) fn send_blend<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::StationBlendParams,
     ) -> ::core::result::Result<BlendCorrelation, ::ridl_rt::port::SendError>
     where
@@ -13727,7 +13740,7 @@ pub mod station {
         };
         __port
             .query(
-                <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(18u32),
                 bytes,
                 ::core::option::Option::None,
@@ -13738,6 +13751,7 @@ pub mod station {
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource,
     >(
         port: &mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     ) -> ::core::result::Result<
         ::core::option::Option<Event>,
         ::ridl_rt::port::ReadError,
@@ -13772,44 +13786,17 @@ pub mod station {
         let Some(occurrence) = port.next(buf)? else {
             return Ok(None);
         };
-        if occurrence.iface != <super::Station as ::ridl_rt::contract::Interface>::NUMBER
-        {
+        if occurrence.iface != iface {
             return Err(
                 ::ridl_rt::port::ReadError::Contract(
                     ::ridl_rt::error::Contract::UnknownInteraction,
                 ),
             );
         }
-        match occurrence.ord {
-            ::ridl_rt::contract::Ordinal(5u32) => {
-                Ok(
-                    Some(
-                        Event::Changed(::ridl_rt::sample::Occurrence {
-                            payload: match ::ridl_rt::payload::Ref::<
-                                super::Panel,
-                                P::Encoding,
-                            >::verify(&buf[..occurrence.len]) {
-                                Ok(checked) => Ok(checked.decode()),
-                                Err(
-                                    ::ridl_rt::payload::VerifyError::Contract(violation),
-                                ) => {
-                                    Err(::ridl_rt::sample::Detection::InvalidValue(violation))
-                                }
-                                Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
-                            },
-                            envelope: occurrence.envelope,
-                        }),
-                    ),
-                )
-            }
-            _ => {
-                Err(
-                    ::ridl_rt::port::ReadError::Contract(
-                        ::ridl_rt::error::Contract::UnknownInteraction,
-                    ),
-                )
-            }
-        }
+        <super::Station as __ridl_face::__RidlFace<
+            P::Encoding,
+        >>::decode_event(&occurrence, &buf[..occurrence.len])
+            .map(Some)
     }
     ///Stages the invalid state of one signal of interface `Station`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
@@ -13836,6 +13823,7 @@ pub mod station {
             + ::ridl_rt::port::EventSink,
     > {
         port: W,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
@@ -13899,12 +13887,7 @@ pub mod station {
                 }
                 Err(_) => unreachable!("encoding `Count` failed"),
             };
-            self.port
-                .set(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
         }
         /// A range with both bounds, and an init value.
         ///
@@ -13943,12 +13926,7 @@ pub mod station {
                 }
                 Err(_) => unreachable!("encoding `Heat` failed"),
             };
-            self.port
-                .set(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(2u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(2u32), bytes)
         }
         /// A lower bound only.
         ///
@@ -13987,12 +13965,7 @@ pub mod station {
                 }
                 Err(_) => unreachable!("encoding `Modes` failed"),
             };
-            self.port
-                .set(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(3u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(3u32), bytes)
         }
         /// An upper bound only.
         ///
@@ -14031,12 +14004,7 @@ pub mod station {
                 }
                 Err(_) => unreachable!("encoding `Inner` failed"),
             };
-            self.port
-                .set(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(4u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(4u32), bytes)
         }
         /// An event.
         ///
@@ -14077,11 +14045,23 @@ pub mod station {
             };
             self.port
                 .raise(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+                    self.iface,
                     ::ridl_rt::contract::Ordinal(5u32),
                     bytes,
                     ::core::option::Option::None,
                 )
+        }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > Publisher<W> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Publisher { port, iface }
         }
     }
     impl<
@@ -14118,7 +14098,10 @@ pub mod station {
         #[track_caller]
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Publisher { port }
+            Publisher {
+                port,
+                iface: <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -14231,38 +14214,22 @@ pub mod station {
         fn invalidate_tick(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
         fn invalidate_heat(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(2u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(2u32))
         }
         fn invalidate_modes(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(3u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(3u32))
         }
         fn invalidate_inner(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::Station as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(4u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(4u32))
         }
     }
     /// What an application implements to serve interface `Station`'s calls.
@@ -16652,6 +16619,103 @@ pub mod station {
             }
         }
     }
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+            fn decode_event(
+                occurrence: &::ridl_rt::port::RawOccurrence,
+                bytes: &[u8],
+            ) -> ::core::result::Result<super::Event, ::ridl_rt::port::ReadError>;
+        }
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Station
+    where
+        super::Station: ::ridl_rt::contract::Sizes<E>,
+        super::Count: ::ridl_rt::payload::Payload<E>,
+        super::Heat: ::ridl_rt::payload::Payload<E>,
+        super::Modes: ::ridl_rt::payload::Payload<E>,
+        super::Inner: ::ridl_rt::payload::Payload<E>,
+        super::Panel: ::ridl_rt::payload::Payload<E>,
+        super::StationSetParams: ::ridl_rt::payload::Payload<E>,
+        super::StationLoadParams: ::ridl_rt::payload::Payload<E>,
+        super::StationFeedParams: ::ridl_rt::payload::Payload<E>,
+        super::Tag: ::ridl_rt::payload::Payload<E>,
+        super::StationOutcomeParams: ::ridl_rt::payload::Payload<E>,
+        super::Outcome: ::ridl_rt::payload::Payload<E>,
+        super::StationCheckedParams: ::ridl_rt::payload::Payload<E>,
+        super::Checked: ::ridl_rt::payload::Payload<E>,
+        super::StationBoundsParams: ::ridl_rt::payload::Payload<E>,
+        super::StationBoundsReply: ::ridl_rt::payload::Payload<E>,
+        super::StationOldParams: ::ridl_rt::payload::Payload<E>,
+        super::StationDumpParams: ::ridl_rt::payload::Payload<E>,
+        super::StationBlendParams: ::ridl_rt::payload::Payload<E>,
+    {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) {
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::Count, E>,
+            );
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(2u32),
+                ::ridl_rt::payload::check::<super::Heat, E>,
+            );
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(3u32),
+                ::ridl_rt::payload::check::<super::Modes, E>,
+            );
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(4u32),
+                ::ridl_rt::payload::check::<super::Inner, E>,
+            );
+        }
+        fn decode_event(
+            occurrence: &::ridl_rt::port::RawOccurrence,
+            bytes: &[u8],
+        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError> {
+            match occurrence.ord {
+                ::ridl_rt::contract::Ordinal(5u32) => {
+                    Ok(
+                        Event::Changed(::ridl_rt::sample::Occurrence {
+                            payload: match ::ridl_rt::payload::Ref::<
+                                super::Panel,
+                                E,
+                            >::verify(bytes) {
+                                Ok(checked) => Ok(checked.decode()),
+                                Err(
+                                    ::ridl_rt::payload::VerifyError::Contract(violation),
+                                ) => {
+                                    Err(::ridl_rt::sample::Detection::InvalidValue(violation))
+                                }
+                                Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
+                            },
+                            envelope: occurrence.envelope,
+                        }),
+                    )
+                }
+                _ => {
+                    Err(
+                        ::ridl_rt::port::ReadError::Contract(
+                            ::ridl_rt::error::Contract::UnknownInteraction,
+                        ),
+                    )
+                }
+            }
+        }
+    }
     ///The traits a consumer of interface `Station`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `subscribe_<event>`, `commit`, `invalidate_<signal>`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -17031,6 +17095,20 @@ pub mod station {
                         )
                     }
                 }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > Client<P> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(
+                inner: super::Client<P>,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) -> Self {
+                Client { inner, timeout }
             }
         }
         impl<

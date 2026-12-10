@@ -22,6 +22,10 @@
 # for its clippy, format and doc runs over every shape the Rust backend emits.
 /examples/cabin/generated-shapes/
 
+# The crate `just demo` generates from `crates/ridlc/tests/corpus/nested-face`
+# for its clippy, format and doc runs over nested interface members.
+/examples/cabin/generated-nested/
+
 # The schema, the TypeScript and the wasm codec that `just cabin-ws-demo`
 # writes for the cabin web program: `ridl build --emit flatbuffers` and
 # `flatc` output, and veh_cabin.wasm.

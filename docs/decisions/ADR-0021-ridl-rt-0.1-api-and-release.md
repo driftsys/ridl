@@ -276,6 +276,13 @@ use the method are in decision 6 of
 for a runtime outside this repository is stated there. Tracked as
 driftsys/ridl#1514.
 
+**Amendment (2026-12-10) — decision 24: nested interface instances.**
+[ADR-0038](ADR-0038-nested-members-rust-face.md) generates a Rust face for a
+nested interface member. `contract` gains `NestedInstance` and the defaulted
+constant `Interface::NESTED`, `attach` gains `InterfaceUse::instance`, and
+`port` gains `Borrowed` and the variant `ReadError::Borrowed`. Every item is
+additive under decision 10. Tracked as driftsys/ridl#1512.
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -1335,6 +1342,44 @@ with no `unsafe` and no second verification pass.
     removed under [the approved-break procedure](../../freeze/README.md), with
     both surfaces still required for a release. Refs driftsys/ridl#526.
 
+24. **Amendment (2026-12-10) — the descriptors list nested instances, and a port
+    can be borrowed by several views.** Each instance of a nested member
+    ([ADR-0037](ADR-0037-nested-interface-members.md)) has its own interface
+    number, and [ADR-0038](ADR-0038-nested-members-rust-face.md) reaches it
+    through a view of the outer face. The additions:
+    - **`contract::NestedInstance`** — `number`, `name` (the instance's catalog
+      row name) and `members` (the nested interface's `MEMBERS`), with
+      `const fn new`. It is `#[non_exhaustive]`, so a field added later is not a
+      breaking change.
+    - **`Interface::NESTED: &'static [NestedInstance]`**, with the default
+      `&[]`, so an existing `impl Interface` compiles. The generated `impl` of
+      an outer interface lists its instances in the (number, name) order of the
+      catalog rows.
+    - **`attach::InterfaceUse::instance::<I>(instance, role)`**, a `const fn`
+      that builds the attach table row of one instance: the catalog of `I` and
+      the number, name and members of `instance`.
+    - **`port::Borrowed<'a, P>`** — a port over `&'a RefCell<P>` that implements
+      `Attached`, `Encoded`, `Clock`, `Wakeable`, `SignalReader`,
+      `SignalWriter`, `EventSource`, `EventSink` and `Caller`, and no other port
+      trait: not `Handler`, `EventRaiseAt`, `StreamCaller`, `StreamHandler`,
+      `FixedReader`, `ScannableSignals`, `CoherentSignals` or `SignalWake`,
+      which the `&mut P` implementations still forward. A forwarded call borrows
+      the cell for its own length only, so several views over one cell make
+      calls in turn. It keeps a copy of the port's `CatalogRef`, which
+      `Attached::catalog` returns without a borrow. It forwards
+      `Caller::expire_at` and `SignalWriter::commit`, so the views of one face
+      share its commit (driftsys/ridl#1518).
+    - **`ReadError::Borrowed`** — what `Borrowed`'s `EventSource::next` returns.
+      It takes nothing from the queue, because the face that owns the port takes
+      every occurrence and routes it by interface number. `ReadError` is
+      `#[non_exhaustive]` (decision 9), so the variant is additive.
+
+    No port trait changes, the port key stays (interface number, ordinal), and
+    no port type gains a `Clone` bound. `cargo semver-checks` reports no
+    required update for `ridl-rt`. The rustdoc of `Sizes::MAX_BUFFER_SIZE` and
+    `Sizes::EVENT_SOURCE_BUFFER_SIZE` says that an outer interface's sizes
+    include its nested interfaces'. Refs driftsys/ridl#1512.
+
 ## Alternatives considered
 
 | Question                    | Alternative                                                           | Why it was not chosen                                                                                                                                                                                                                      |
@@ -1511,6 +1556,8 @@ with no `unsafe` and no second verification pass.
 | [ridl-loopback.md](../design/ridl-loopback.md)                                                   | Commit calls the shared check; touch preserves detections and invalidate declares invalidity. (2026-11-04, decision 23)                                                                                                                                                                                                          |
 | [ridl-transport-ws.md](../design/ridl-transport-ws.md)                                           | D-13 covers a backend check reporting Detected. (2026-11-04, decision 23)                                                                                                                                                                                                                                                        |
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The signal sketch includes registration and the invalid-value rule. (2026-11-04, decision 23)                                                                                                                                                                                                                                    |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptors, the ports and the errors name `NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`, `Borrowed` and `ReadError::Borrowed`. (2026-12-10, decision 24)                                                                                                                                |
+| [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `Interface` sketch includes `NESTED`. (2026-12-10, decision 24)                                                                                                                                                                                                                                                              |
 
 ## References
 

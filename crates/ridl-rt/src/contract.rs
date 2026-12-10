@@ -194,6 +194,38 @@ pub trait Interface {
     /// The members, in ordinal order. A reserved ordinal has no row, so the
     /// index of a row is not its ordinal minus one.
     const MEMBERS: &'static [Member];
+    /// The instances of the interface's nested members, in the order of the
+    /// catalog rows; empty for an interface without one.
+    const NESTED: &'static [NestedInstance] = &[];
+}
+
+/// One instance of a nested interface member: the catalog row the instance
+/// has, beside the row of the interface that declares the member.
+///
+/// An instance has its own interface number, and its members are the members
+/// of the nested interface, so a port reaches a member of an instance by the
+/// instance number and the member's ordinal.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct NestedInstance {
+    /// The instance's interface number in the catalog.
+    pub number: InterfaceNo,
+    /// The name of the instance's catalog row.
+    pub name: &'static str,
+    /// The members of the nested interface, which is
+    /// [`Interface::MEMBERS`] of that interface.
+    pub members: &'static [Member],
+}
+
+impl NestedInstance {
+    /// Builds the descriptor of one instance.
+    pub const fn new(number: InterfaceNo, name: &'static str, members: &'static [Member]) -> Self {
+        Self {
+            number,
+            name,
+            members,
+        }
+    }
 }
 
 /// An interaction's descriptor: the part every kind has.
@@ -241,10 +273,15 @@ pub trait Sizes<E: Encoding>: Interface {
     /// reason, so the two sums give the same number for every interface.
     const RESERVATIONS: &'static [u64];
     /// The largest `MAX_SIZE` over the argument and reply payloads of the
-    /// interface's commands and queries; `0` when it has none.
+    /// interface's commands and queries, and over the `MAX_BUFFER_SIZE` of
+    /// each interface it nests ([`Interface::NESTED`]); `0` when there is
+    /// none. The outer interface's claim buffer receives the calls of its
+    /// instances too.
     const MAX_BUFFER_SIZE: usize;
-    /// The largest `MAX_SIZE` over the interface's event payloads; `0` when it
-    /// has none.
+    /// The largest `MAX_SIZE` over the interface's event payloads, and over
+    /// the `EVENT_SOURCE_BUFFER_SIZE` of each interface it nests; `0` when
+    /// there is none. The outer interface's event buffer receives the events
+    /// of its instances too.
     const EVENT_SOURCE_BUFFER_SIZE: usize;
     /// `[u8; Self::MAX_BUFFER_SIZE]`: the server's claim buffer, which
     /// receives a call before its member is known.
@@ -528,7 +565,7 @@ pub struct StreamInfo {
 
 #[cfg(test)]
 mod tests {
-    use super::{CatalogHash, CatalogRef, Kind};
+    use super::{CatalogHash, CatalogRef, Interface, InterfaceNo, Kind};
     use crate::contract::{Member, Ordinal, Timing, TimingMode};
     use crate::sample::Duration;
 
@@ -549,6 +586,27 @@ mod tests {
             payloads: &[],
             streams: &[],
         }
+    }
+
+    /// An interface that declares no nested member.
+    struct Plain;
+
+    static PLAIN_CATALOG: CatalogRef = CatalogRef {
+        name: "plain",
+        hash: CatalogHash([3; 32]),
+    };
+
+    impl Interface for Plain {
+        const CATALOG: &'static CatalogRef = &PLAIN_CATALOG;
+        const NUMBER: InterfaceNo = InterfaceNo(1);
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "Plain";
+        const MEMBERS: &'static [Member] = &[];
+    }
+
+    #[test]
+    fn an_interface_has_no_nested_instance_by_default() {
+        assert!(<Plain as Interface>::NESTED.is_empty());
     }
 
     #[test]

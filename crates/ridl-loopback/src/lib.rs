@@ -482,11 +482,14 @@ impl<E: Encoding> Loopback<E> {
         lock(&self.shared).set_limit((iface, ord), limit);
     }
 
-    /// Records the timing of every member of `I` that has one, so that a read
-    /// of a signal of `I` reports `Fresh` or `Stale` against the member's
-    /// staleness bound instead of `Unbounded`.
+    /// Records the timing of every member of `I` that has one, and of every
+    /// member of each instance in `I::NESTED` under the instance's number, so
+    /// that a read of a signal of `I` or of one of its instances reports
+    /// `Fresh` or `Stale` against the member's staleness bound instead of
+    /// `Unbounded`.
     ///
-    /// The call first removes every entry recorded under `I::NUMBER`, so
+    /// The call first removes every entry recorded under `I::NUMBER`, and
+    /// under each instance's number before it records that instance, so
     /// calling it again for the same interface number replaces the entries
     /// fully. A member with no timing keeps no entry. A signal reads
     /// `Unbounded` when its timing declares no `max`, and when nothing has
@@ -496,10 +499,13 @@ impl<E: Encoding> Loopback<E> {
     /// attached aggregate affects every aggregate on that store.
     pub fn register<I: ridl_rt::contract::Interface>(&self) {
         let mut store = lock(&self.shared);
-        store.clear_timings(I::NUMBER);
-        for member in I::MEMBERS {
-            if let Some(timing) = member.timing {
-                store.set_timing((I::NUMBER, member.ordinal), timing);
+        let instances = I::NESTED.iter().map(|n| (n.number, n.members));
+        for (number, members) in core::iter::once((I::NUMBER, I::MEMBERS)).chain(instances) {
+            store.clear_timings(number);
+            for member in members {
+                if let Some(timing) = member.timing {
+                    store.set_timing((number, member.ordinal), timing);
+                }
             }
         }
     }

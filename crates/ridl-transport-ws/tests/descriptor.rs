@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use ridl_descriptor::{
-    finish, Catalog, EarlierCatalog, Interface, Member, RetiredInterface, StreamForm,
+    finish, Catalog, EarlierCatalog, Interface, Member, NestedOf, RetiredInterface, StreamForm,
     StreamPayload, Timing, TimingMode, VerifyError, SCHEMA_VERSION,
 };
 use ridl_rt::contract::{CatalogHash, InterfaceNo, Kind, Ordinal};
@@ -50,6 +50,7 @@ fn catalog() -> Catalog {
                 member(5, ridl_descriptor::Kind::Fixed, None),
             ],
             reserved_ordinals: vec![6],
+            nested_in: None,
         }],
         retired: vec![RetiredInterface {
             name: "R".to_owned(),
@@ -334,4 +335,27 @@ fn the_table_reads_a_parameter_stream() {
         t.insert(InterfaceNo(1), Ordinal(4), Kind::Query, None);
         assert_eq!(t.parameter_streams(InterfaceNo(1), Ordinal(4)), 0);
     }
+}
+
+/// A row that is an instance of a nested member is read as an interface of
+/// its own: number 7, with the member list of `I` and a back reference to
+/// `I`, serves its command under its own number.
+#[test]
+fn an_instance_row_is_served_as_an_interface() {
+    let bytes = descriptor_with(|c| {
+        let mut instance = c.interfaces[0].clone();
+        instance.name = "I.slots.0".to_owned();
+        instance.number = 7;
+        instance.nested_in = Some(Box::new(NestedOf {
+            outer: 1,
+            member: "slots".to_owned(),
+            index: Some(0),
+        }));
+        c.interfaces.push(instance);
+    });
+    let t = MemberTable::from_descriptor(&bytes).unwrap();
+    assert_eq!(
+        t.member(InterfaceNo(7), Ordinal(3)),
+        Some((Kind::Command, Some(Duration::from_secs(1))))
+    );
 }

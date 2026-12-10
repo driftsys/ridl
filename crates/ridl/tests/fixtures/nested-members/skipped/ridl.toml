@@ -1,0 +1,10 @@
+[package]
+name = "app"
+version = "1.0.0"
+
+[backend.rust]
+encodings = ["flatbuffers"]
+
+[lints]
+missing-docs = "allow"
+unbounded-float = "allow"

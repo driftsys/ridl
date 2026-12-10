@@ -1108,6 +1108,11 @@ pub enum ReadError {
     Contract(Contract),
     /// The runtime behind the port is gone.
     Detached,
+    /// The port is a [`Borrowed`] view of a nested interface instance, which
+    /// takes no occurrence from the event queue: the face that owns the port
+    /// takes every occurrence and routes it by interface number. Nothing was
+    /// consumed.
+    Borrowed,
 }
 
 /// A [`SignalWriter::set`], [`SignalWriter::invalidate`] or
@@ -1547,5 +1552,170 @@ impl<P: Wakeable + ?Sized> Wakeable for &P {
 impl<P: Wakeable + ?Sized> Wakeable for &mut P {
     fn wake_on(&self, what: Interest, waker: &Waker) {
         (**self).wake_on(what, waker);
+    }
+}
+
+/// A view of a port held in a [`RefCell`](core::cell::RefCell), which several
+/// views share.
+///
+/// A generated `Client`, blocking `Client` or `Publisher` of an interface
+/// that hands out views of nested instances holds its port in a `RefCell`
+/// and gives each view of an instance a `Borrowed` over that cell; `serve`
+/// holds its handler directly and hands each instance's provider no port.
+/// Each method borrows the cell for the length of the one port call it
+/// forwards, so two views over one cell make calls in turn without a borrow
+/// conflict. A call made while another borrow of the cell is held panics, as
+/// [`RefCell::borrow_mut`](core::cell::RefCell::borrow_mut) does.
+///
+/// It implements the port traits a view of an instance calls:
+/// [`Attached`], [`Encoded`], [`Clock`], [`Wakeable`], [`SignalReader`],
+/// [`SignalWriter`], [`EventSource`], [`EventSink`] and [`Caller`]. It does
+/// not implement [`Handler`], [`EventRaiseAt`], [`StreamCaller`],
+/// [`StreamHandler`], [`FixedReader`], [`ScannableSignals`],
+/// [`CoherentSignals`] or [`SignalWake`], which `&mut P` implements for a
+/// port that does.
+///
+/// Every method forwards to the port unchanged, with one exception:
+/// [`EventSource::next`] returns [`ReadError::Borrowed`] and takes nothing,
+/// because every occurrence of an instance's event arrives on the event
+/// stream of the face that owns the port, which routes it by interface
+/// number. [`Caller::expire_at`] is forwarded.
+///
+/// [`SignalWriter::commit`] is forwarded too, to the one port the views
+/// share, so the views of one face share its commit: a commit through one
+/// view, or through the face when the face has a `commit` of its own,
+/// publishes every value staged through the face and through each of its
+/// views.
+///
+/// The view keeps a copy of the port's [`CatalogRef`], read when it is built,
+/// because [`Attached::catalog`] returns a reference that cannot outlive a
+/// borrow of the cell.
+pub struct Borrowed<'a, P> {
+    cell: &'a core::cell::RefCell<P>,
+    catalog: CatalogRef,
+}
+
+impl<'a, P: Attached> Borrowed<'a, P> {
+    /// A view of the port in `cell`.
+    ///
+    /// # Panics
+    ///
+    /// When `cell` is mutably borrowed, because the view reads the port's
+    /// catalog.
+    pub fn new(cell: &'a core::cell::RefCell<P>) -> Self {
+        let catalog = *cell.borrow().catalog();
+        Self { cell, catalog }
+    }
+}
+
+impl<P: Attached> Attached for Borrowed<'_, P> {
+    fn catalog(&self) -> &CatalogRef {
+        &self.catalog
+    }
+}
+
+impl<P: Encoded> Encoded for Borrowed<'_, P> {
+    type Encoding = P::Encoding;
+}
+
+impl<P: Clock> Clock for Borrowed<'_, P> {
+    fn now(&self) -> Timestamp {
+        self.cell.borrow().now()
+    }
+}
+
+impl<P: Wakeable> Wakeable for Borrowed<'_, P> {
+    fn wake_on(&self, what: Interest, waker: &Waker) {
+        self.cell.borrow().wake_on(what, waker);
+    }
+}
+
+impl<P: SignalReader> SignalReader for Borrowed<'_, P> {
+    fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check) {
+        self.cell.borrow().check_with(iface, ord, check);
+    }
+    fn read(
+        &self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        out: &mut [u8],
+    ) -> Result<RawSample, ReadError> {
+        self.cell.borrow().read(iface, ord, out)
+    }
+}
+
+impl<P: SignalWriter> SignalWriter for Borrowed<'_, P> {
+    fn set(&mut self, iface: InterfaceNo, ord: Ordinal, bytes: &[u8]) -> Result<(), WriteError> {
+        self.cell.borrow_mut().set(iface, ord, bytes)
+    }
+    fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.cell.borrow_mut().invalidate(iface, ord)
+    }
+    fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.cell.borrow_mut().touch(iface, ord)
+    }
+    fn commit(&mut self) {
+        self.cell.borrow_mut().commit();
+    }
+}
+
+impl<P: EventSource> EventSource for Borrowed<'_, P> {
+    fn subscribe(&mut self, iface: InterfaceNo, ords: &[Ordinal]) -> Result<(), SubscribeError> {
+        self.cell.borrow_mut().subscribe(iface, ords)
+    }
+    fn unsubscribe(&mut self, iface: InterfaceNo, ords: &[Ordinal]) {
+        self.cell.borrow_mut().unsubscribe(iface, ords);
+    }
+    fn next(&mut self, _out: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError> {
+        Err(ReadError::Borrowed)
+    }
+}
+
+impl<P: EventSink> EventSink for Borrowed<'_, P> {
+    fn raise(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+    ) -> Result<(), RaiseError> {
+        self.cell.borrow_mut().raise(iface, ord, bytes, trace)
+    }
+}
+
+impl<P: Caller> Caller for Borrowed<'_, P> {
+    fn command(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        args: &[u8],
+        trace: Option<TraceContext>,
+    ) -> Result<Correlation, SendError> {
+        self.cell.borrow_mut().command(iface, ord, args, trace)
+    }
+    fn query(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        args: &[u8],
+        trace: Option<TraceContext>,
+    ) -> Result<Correlation, SendError> {
+        self.cell.borrow_mut().query(iface, ord, args, trace)
+    }
+    fn ack(&mut self, c: Correlation) -> Option<Result<(), CallError>> {
+        self.cell.borrow_mut().ack(c)
+    }
+    fn reply(
+        &mut self,
+        c: Correlation,
+        out: &mut [u8],
+    ) -> Result<Option<Result<usize, CallError>>, ReadError> {
+        self.cell.borrow_mut().reply(c, out)
+    }
+    fn forget(&mut self, c: Correlation) {
+        self.cell.borrow_mut().forget(c);
+    }
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        self.cell.borrow_mut().expire_at(c, deadline);
     }
 }

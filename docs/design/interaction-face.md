@@ -66,10 +66,11 @@ face"). For each interface shape reached through `Package::shapes()`, the
 emitter writes:
 
 - a unit struct with an `Interface` impl carrying `CATALOG`, `NUMBER`,
-  `PROVISIONAL`, `NAME` and `MEMBERS`, and one `Sizes<E>` impl per encoding the
-  package carries, the interface's size table in that encoding, whose
-  `MAX_BUFFER_SIZE` and `EVENT_SOURCE_BUFFER_SIZE` items size the claim buffer
-  and the next-event buffer;
+  `PROVISIONAL`, `NAME` and `MEMBERS`, and `NESTED` for an interface that has a
+  nested member (see "Nested members" below), and one `Sizes<E>` impl per
+  encoding the package carries, the interface's size table in that encoding,
+  whose `MAX_BUFFER_SIZE` and `EVENT_SOURCE_BUFFER_SIZE` items size the claim
+  buffer and the next-event buffer;
 - a unit struct per interaction with an `Interaction` impl (`type Iface`,
   `const MEMBER`, `const ROW`) and the kind's trait — `Signal`, `Event`,
   `Command`, `Query` or `Fixed`.
@@ -851,18 +852,20 @@ of that second settlement; the upload query's reply path does not count.
 
 **The poll face the step and the futures are built over is `pub(crate)`**
 (F-12): the `Copy` correlation newtypes, `<Name>Correlation`;
-`send_<name>(port: &mut P, arg: &T) -> Result<<Name>Correlation, SendError>`;
-`poll_<name>_ack`, `poll_<name>_reply` and `poll_next_event`. They are
-module-level functions over a bare port rather than methods of `Client<P>`,
-because a future holds `&'a mut P` under the narrower bound F-10 fixes, and an
-inherent method of `Client<P>`, whose struct bounds also name `SignalReader` and
-`EventSource`, cannot be called on it. The newtypes stay because inside the face
-they still keep a query's correlation out of an acknowledgment — `Caller::ack`
-returns `None` for a query's correlation always, with no part of the type saying
-so — and cost nothing when private. They are the face's, not the port's:
-`Correlation` and `ClaimId` in `ridl-rt` stay untyped, because a port carries
-identity and bytes and never a payload type, while which interaction a
-correlation belongs to is a payload-shaped fact
+`send_<name>(port: &mut P, iface: InterfaceNo, arg: &T) -> Result<<Name>Correlation, SendError>`;
+`poll_<name>_ack`, `poll_<name>_reply` and `poll_next_event(port, iface)`. The
+send and the event read take the interface number the face holds, which `new`
+sets from the interface's `NUMBER`. They are module-level functions over a bare
+port rather than methods of `Client<P>`, because a future holds `&'a mut P`
+under the narrower bound F-10 fixes, and an inherent method of `Client<P>`,
+whose struct bounds also name `SignalReader` and `EventSource`, cannot be called
+on it. The newtypes stay because inside the face they still keep a query's
+correlation out of an acknowledgment — `Caller::ack` returns `None` for a
+query's correlation always, with no part of the type saying so — and cost
+nothing when private. They are the face's, not the port's: `Correlation` and
+`ClaimId` in `ridl-rt` stay untyped, because a port carries identity and bytes
+and never a payload type, while which interaction a correlation belongs to is a
+payload-shaped fact
 ([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decisions 3
 and 4). Making the face private closed both items of driftsys/ridl#485: no
 public method returns the three-deep reply shape, and a handler failure is the
@@ -871,12 +874,16 @@ value `serve` resolves to.
 ## The blocking module
 
 Under `#[cfg(feature = "std")]`, an event, a command or a query with a plain
-reply adds `pub mod blocking`. Upload commands and upload queries with plain
-replies add blocking `serve`, with no blocking client method. The module has a
-`Client` when the interface also has a signal, an event or a plain call. A
-signal-only interface gets no blocking module; neither does one with only
-streamed replies, including duplex queries. The following illustration shows the
-module for an interface with plain calls, a signal and an event:
+reply adds `pub mod blocking`, and so does a nested member whose interface has
+an event or a call. Upload commands and upload queries with plain replies add
+blocking `serve`, with no blocking client method; a nested member whose
+interface has a call also adds blocking `serve`. The module has a `Client` when
+the interface also has a signal, an event or a plain call, or a nested member
+whose interface has a signal, an event or a call. A signal-only interface whose
+nested members' interfaces have signals only gets no blocking module; neither
+does one with only streamed replies, including duplex queries. The following
+illustration shows the module for an interface with plain calls, a signal and an
+event:
 
 ```rust,ignore
 pub struct Client<P: /* the async Client's bounds, Encoded first */> {
@@ -1251,7 +1258,17 @@ rather than written as prose.
    halves, so an interface whose face cannot be built cannot have its
    descriptors built either. The decision as first written assumed the
    descriptors survive a skip; they cannot, and the note says what a consumer
-   actually gets. No other interface, and no payload type, is affected.
+   actually gets. No payload type is affected, and no other interface. An
+   interface that nests the skipped one, in any package of the build, is refused
+   rather than skipped: its descriptors and its face would name the nested
+   interface's items, which no output holds. `ridl build` refuses it with
+   RIDL-168, which names the nested member, the nested interface and the reason,
+   even when the outer interface has a reason of its own to be skipped. The
+   pipeline called directly returns an error with the same three facts when the
+   outer interface has no reason of its own to be skipped; when it has one, the
+   pipeline skips it for that reason, as it skips any other interface. One
+   function of the backend, `skipped_interfaces`, decides which interfaces are
+   skipped, and both that refusal and the instances module read it.
 
    The note's owner line is chosen by the refusal that was raised, not by
    re-reading the interface. An interface can have a call-shape gap on one
@@ -1422,6 +1439,82 @@ code, its rustdoc, every diagnostic and the frozen surface.
 pins the name transform so that this emitter does not invent names. The cost
 accepted is that such a value is refused when it is encoded rather than when it
 is built.
+
+## Nested members
+
+An interface that declares a nested member
+([ADR-0037](../decisions/ADR-0037-nested-interface-members.md)) lists every
+instance of the member in `Interface::NESTED`, and its face reaches each
+instance of a member whose interface has a signal, an event, a command or a
+query ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)). A member
+whose interface has `fixed` members only gets no accessor. The fixture is
+`crates/ridl-backend-rust/tests/fixtures/nested_face.ridl`, its face is checked
+in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
+`ridl-loopback`.
+
+- **The number is held by value.** Every `Client` and `Publisher` holds its
+  interface number in a private `iface` field that `new` sets from the type's
+  `NUMBER`; every read, subscription, send, re-send, event wait, write and raise
+  uses it. A view of an instance is the nested interface's face built with the
+  instance's number by a crate-private constructor.
+- **Accessors.** For `slots : [Widget; 5]` a face has
+  `pub const SLOTS: usize = 5` and `fn slots(&self, index: usize)`, which
+  returns `None` when `index` is `SLOTS` or more; for `slot0 : Widget` it has
+  `fn slot0(&self)` and no count constant. The `Client` has an accessor for each
+  member whose interface has a signal, an event or a call, and returns
+  `widget::Client<ridl_rt::port::Borrowed<'_, P>>`. The `Publisher` has one for
+  each member whose interface has a signal or an event, and returns
+  `widget::Publisher<Borrowed<'_, W>>`. The blocking module is emitted when the
+  outer interface has an event or a call that has no stream parameter and no
+  streamed reply, or a nested member's interface has one; its `Client` has the
+  async client's accessors and returns
+  `widget::blocking::Client<Borrowed<'_, P>>` with its own timeout when the
+  nested interface has an event or a call, and the async view otherwise. The
+  instance number is read from `Interface::NESTED`, never computed from the
+  index.
+- **A face with views holds its port in a `RefCell`**, as the upload client
+  does, and each view borrows the cell for one port call at a time, so several
+  views of one face are open at the same time. Such a `Client` or `Publisher` is
+  therefore not `Sync`. A view's `commit` commits the one port the views share,
+  so the views of one face share its commit (driftsys/ridl#1518). The outer
+  `Publisher` implements `Publish`, and so has `commit`, only when the outer
+  interface declares a signal of its own.
+- **Events.** The outer `Event` enum gains `Slots(usize, widget::Event)` and
+  `Slot0(widget::Event)` for a member whose interface has an event, and an
+  `Event` enum with such a variant derives `Debug`, `Clone` and `PartialEq`
+  only. The outer event poll routes an occurrence by its interface number, and
+  `next_event` waits on the outer number and on each instance number of such a
+  member. A view's `next_event` fails at once with `ReadError::Borrowed`; a view
+  subscribes an instance's event, and the occurrence arrives on the outer face.
+  `Subscribe` of the outer face covers its own events only.
+- **The provider.** `Provider`, `dispatch` and `serve` are emitted when the
+  outer interface has a command, a query or a stream member, or a nested
+  member's interface has a command or a query. The outer `Provider` gains, for
+  each nested member whose interface has a command or a query, an associated
+  type bounded by the nested `Provider` and an accessor
+  (`fn slots(&mut self, index: usize) -> &mut Self::Slots`,
+  `fn slot0(&mut self) -> &mut Self::Slot0`). `serve` registers the outer number
+  when the outer interface has a call of its own, and each instance number of a
+  member whose interface has a call; `dispatch` routes a claim by `claim.iface`
+  to the outer methods, to the nested dispatch on the provider the accessor
+  returns, or to `UnknownInteraction`.
+- **The private trait.** Each face module declares a crate-private
+  `__RidlFace<E>`, implemented for the interface's marker type, through which
+  the outer face registers an instance's signal checks, decodes its events and
+  dispatches its claims. A generic outer item names one predicate per nested
+  interface and never a nested payload type.
+- **Sizes.** The outer interface's `MAX_BUFFER_SIZE` is the largest of its own
+  call payloads and of each nested interface's `MAX_BUFFER_SIZE`, and its
+  `EVENT_SOURCE_BUFFER_SIZE` the largest of its own event payloads and of each
+  nested interface's `EVENT_SOURCE_BUFFER_SIZE`; a signal counts in neither.
+  `RESERVATIONS` stays parallel to `MEMBERS`.
+- **Refusals.** `ridl build` refuses with RIDL-168 a nested interface with a
+  stream member or an upload, and a nested member whose interface the emitter
+  skips. The backend called directly returns an error for the same two cases,
+  except for an outer interface that it skips for a reason of its own, which it
+  skips with its note (rule 2 of "The face is emitted by `ridl build`" above). A
+  nested member whose instances in the model are not as many as its count is
+  refused by the backend.
 
 ## What is provisional
 

@@ -15,6 +15,20 @@ its refusal by every generator. It amends
 output is generated from a nested member in the release that carries this
 record.
 
+**Amended 2026-12-10 (ADR-0038).** Not every generator refuses the member: the
+IR dumps, `codegen-model`, `catalog` and `rust` accept it, and the other emits
+and every codegen plugin refuse it (decision 7).
+
+**Amended 2026-12-10 by [ADR-0038](ADR-0038-nested-members-rust-face.md):** the
+Scope, the Context, decisions 4 and 7, two alternatives and three bullets of the
+Consequences. The IR dumps, `ridl build --emit rust`, `catalog` and
+`codegen-model` accept a nested member, the rsdl lowering accepts a system whose
+service lists an interface that nests, and RIDL-167 is raised only for the emits
+that do not generate the member yet. RIDL-168 refuses a stream member or an
+upload of a nested interface in a `rust` build. The Rust face does not give an
+instance its own `commit` yet (driftsys/ridl#1518). Each amended place carries a
+dated paragraph.
+
 ## Context
 
 A contract sometimes needs the same interface several times under one service: a
@@ -33,6 +47,11 @@ contract with nested members can be written, formatted, checked, locked, lowered
 to the IR, baselined and diffed, and every code generator refuses it with one
 diagnostic. The Rust face, the bounded form and the instance listing in the
 descriptors are later records.
+
+**Amended 2026-12-10 (ADR-0038).** That later record is ADR-0038: the Rust face
+and the instance listing in the descriptors are built, and only the emits that
+do not generate the member yet and the codegen plugins refuse it. The bounded
+form is still a later record.
 
 The pre-ADR note
 [2026-09-21-nested-interface-design.md](../wip/2026-09-21-nested-interface-design.md)
@@ -133,6 +152,14 @@ narrows it, and this record states what the two decided.
      new index. Lowering it leaves live entries with no declaration, which is
      RIDL-409, and the author resolves each one with `ridl lock --retire`.
 
+   **Amended 2026-12-10 (ADR-0038).** The rule stands for the language. The Rust
+   face does not give an instance its own `commit` yet: the views of one face
+   share its port and its commit (driftsys/ridl#1518). "Nothing in the runtime
+   changes" holds for the port key and the port traits, whose signatures do not
+   change, but `ridl-rt` gains items: `Interface::NESTED`, `NestedInstance`,
+   `InterfaceUse::instance`, `port::Borrowed` and `ReadError::Borrowed`
+   ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24).
+
 5. **The lock keys are one namespace, and the member name is lowercase.** A key
    such as `cluster.Screen.slot0` can also be the catalog name of an interface
    `slot0` in a source package `cluster.Screen`, because nothing refuses a
@@ -177,6 +204,19 @@ narrows it, and this record states what the two decided.
    `ridl diff` need them, so the IR shape of the member is fixed in this release
    even though no generator reads it. The codegen plugin request does not carry
    the member, because the build stops before a plugin runs.
+
+   **Amended 2026-12-10 (ADR-0038).** RIDL-167 is raised only for an emit that
+   does not generate a nested member yet: `typescript`, `proto`, `flatbuffers`,
+   `podbuf`, `codegen-request`, `deployment` and every codegen plugin. The
+   message names the first such emit and still links driftsys/ridl#1512. The IR
+   dumps, `codegen-model`, `catalog` and `rust` accept the member, and a build
+   that asks for an accepted and a refused emit at once writes nothing. A `rust`
+   build raises RIDL-168 for a stream member or an upload of a nested interface,
+   and for a nested member whose interface the Rust emitter skips. The rsdl
+   lowering no longer refuses: `ridl check`, `ridl diff` and `ridl build` accept
+   a system whose service lists an interface that nests, routes and regions stay
+   at the outer interface, and RSDL-403 and RSDL-408 are unchanged. An instance
+   is still not satisfied by `requires` and does not count as listed.
 
 8. **A nested member names an interface of its own unit.** A reference to an
    interface of another unit draws **RIDL-166**. `ridl diff` treats a remote
@@ -234,6 +274,12 @@ narrows it, and this record states what the two decided.
   every port trait in `ridl-rt` change, and it would be a breaking change of the
   runtime for a language feature. One interface number per instance gives the
   same wire identity with no runtime change.
+
+  **Amended 2026-12-10 (ADR-0038):** the port traits and the port key do not
+  change, but the Rust face of an instance adds items to `ridl-rt`
+  (`Interface::NESTED`, `NestedInstance`, `InterfaceUse::instance`,
+  `port::Borrowed` and `ReadError::Borrowed`), each of them additive
+  ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24).
 - **A keyed or named instance list in the service**
   (`service ui.Screen : Screen, slots : [Widget; 5]`). It changes rsdl, where
   `requires Widget` would need an instance path and RSDL-403 and RSDL-408 a new
@@ -252,6 +298,10 @@ narrows it, and this record states what the two decided.
   the catalog format before anything consumes it, and grouping the instances
   later would be a breaking catalog change. The catalog emit refuses instead
   (decision 7), and the catalog shape is designed with the Rust face.
+
+  **Amended 2026-12-10 (ADR-0038):** the catalog shape designed with the Rust
+  face is this one, one row per instance, with a back reference to the outer
+  interface so that a later grouping stays additive.
 - **Enforcing a naming convention instead of the lowercase rule and RIDL-418.**
   A rule on interface names or on source package segments is a breaking change
   of its own, and the collision it avoids is rare. The collision check and a
@@ -281,6 +331,14 @@ narrows it, and this record states what the two decided.
   `[Interface; 0..N]`, nesting deeper than one level, the listing of instances
   in the catalog and deployment descriptors, and a nested member that names an
   interface of another unit are later records. Each is additive.
+
+  **Amended 2026-12-10 (ADR-0038).** A contract with a nested member is built
+  for `rust`, `catalog` and `codegen-model`: the Rust face reaches each instance
+  of a nested member whose interface has a signal, an event, a command or a
+  query, and the descriptors and the catalog descriptor list every instance. The
+  bounded form, nesting deeper than one level, a target in another unit, the
+  deployment descriptor, streams and uploads of a nested interface
+  (driftsys/ridl#1516) and the other generators stay later records.
 - **The Rust face follows option C of driftsys/ridl#1512.** A component provides
   and requires the outer interface only, as rsdl wires it. The outer face holds
   one inner face per instance, and each inner face reads its interface number
@@ -292,8 +350,22 @@ narrows it, and this record states what the two decided.
   `ridl_rt_timed::Timed` and `TimedConsumer` compare a write with the interface
   number of their type, so they must also admit the instance numbers. The issue
   holds the comparison with the two rejected options.
+
+  **Amended 2026-12-10 (ADR-0038).** Built as described, with these specifics:
+  the outer face holds no inner face, and each accessor builds a view of an
+  instance when it is called; the constant is `Interface::NESTED`, a list of
+  `ridl_rt::contract::NestedInstance` (number, catalog row name, members); an
+  inner face is a view over `ridl_rt::port::Borrowed`, which borrows the outer
+  face's port for one port call at a time; the catalog lists one ordinary
+  interface row per instance, with a `nested_in` back reference, and not the
+  grouped form; the attach table lists one row per instance with the outer
+  interface's role. `ridl-rt-timed` does not cover instances yet.
 - **Shipped documents state the limit.** The book chapter on nested members says
   that nested members are not generated yet and links driftsys/ridl#1512.
+
+  **Amended 2026-12-10 (ADR-0038).** The book chapter says what is generated for
+  a nested member, and links driftsys/ridl#1516 for streams and uploads and
+  driftsys/ridl#1518 for per-instance commit.
 
 ## Documents amended
 

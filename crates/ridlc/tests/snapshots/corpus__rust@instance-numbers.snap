@@ -1,6 +1,5 @@
 ---
 source: crates/ridlc/tests/corpus.rs
-assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/instance-numbers/ridl.toml
 ---
@@ -228,6 +227,7 @@ pub mod cruise_service {
     ///The consumer face of service `CruiseService`, generic over exactly the ports the interface's interactions need. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, in scope through `prelude`.
     pub struct Client<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P>
     where
@@ -253,11 +253,7 @@ pub mod cruise_service {
             );
             let raw = self
                 .port
-                .read(
-                    <super::CruiseService as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(1u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -298,6 +294,15 @@ pub mod cruise_service {
             })
         }
     }
+    impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
+        }
+    }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
     > ::ridl_rt::face::Bind for Client<P>
@@ -314,13 +319,16 @@ pub mod cruise_service {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            ::ridl_rt::port::SignalReader::check_with(
+            <super::CruiseService as __ridl_face::__RidlFace<
+                P::Encoding,
+            >>::register_checks(
                 &port,
                 <super::CruiseService as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(1u32),
-                ::ridl_rt::payload::check::<super::Engaged, P::Encoding>,
             );
-            Client { port }
+            Client {
+                port,
+                iface: <super::CruiseService as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -349,6 +357,7 @@ pub mod cruise_service {
     ///The provider face of service `CruiseService`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this module's `Invalidate`'s, all in scope through `prelude`.
     pub struct Publisher<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> {
         port: W,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W>
     where
@@ -390,12 +399,16 @@ pub mod cruise_service {
                 }
                 Err(_) => unreachable!("encoding `Engaged` failed"),
             };
-            self.port
-                .set(
-                    <super::CruiseService as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
+        }
+    }
+    impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Publisher { port, iface }
         }
     }
     impl<
@@ -414,7 +427,10 @@ pub mod cruise_service {
         #[track_caller]
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Publisher { port }
+            Publisher {
+                port,
+                iface: <super::CruiseService as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -454,11 +470,33 @@ pub mod cruise_service {
         fn invalidate_engaged(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::CruiseService as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
+        }
+    }
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        }
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E>
+    for super::CruiseService
+    where
+        super::CruiseService: ::ridl_rt::contract::Sizes<E>,
+        super::Engaged: ::ridl_rt::payload::Payload<E>,
+    {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) {
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::Engaged, E>,
+            );
         }
     }
     ///The traits a consumer of service `CruiseService`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `commit`, `invalidate_<signal>` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
@@ -694,6 +732,7 @@ pub mod status {
     ///The consumer face of service `Status`, generic over exactly the ports the interface's interactions need. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, in scope through `prelude`.
     pub struct Client<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P>
     where
@@ -719,11 +758,7 @@ pub mod status {
             );
             let raw = self
                 .port
-                .read(
-                    <super::Status as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(1u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -764,6 +799,15 @@ pub mod status {
             })
         }
     }
+    impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
+        }
+    }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
     > ::ridl_rt::face::Bind for Client<P>
@@ -780,13 +824,16 @@ pub mod status {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            ::ridl_rt::port::SignalReader::check_with(
+            <super::Status as __ridl_face::__RidlFace<
+                P::Encoding,
+            >>::register_checks(
                 &port,
                 <super::Status as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(1u32),
-                ::ridl_rt::payload::check::<super::Moving, P::Encoding>,
             );
-            Client { port }
+            Client {
+                port,
+                iface: <super::Status as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -815,6 +862,7 @@ pub mod status {
     ///The provider face of service `Status`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this module's `Invalidate`'s, all in scope through `prelude`.
     pub struct Publisher<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> {
         port: W,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W>
     where
@@ -856,12 +904,16 @@ pub mod status {
                 }
                 Err(_) => unreachable!("encoding `Moving` failed"),
             };
-            self.port
-                .set(
-                    <super::Status as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
+        }
+    }
+    impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Publisher { port, iface }
         }
     }
     impl<
@@ -880,7 +932,10 @@ pub mod status {
         #[track_caller]
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Publisher { port }
+            Publisher {
+                port,
+                iface: <super::Status as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -920,11 +975,32 @@ pub mod status {
         fn invalidate_moving(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::Status as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
+        }
+    }
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        }
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Status
+    where
+        super::Status: ::ridl_rt::contract::Sizes<E>,
+        super::Moving: ::ridl_rt::payload::Payload<E>,
+    {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) {
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::Moving, E>,
+            );
         }
     }
     ///The traits a consumer of service `Status`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `commit`, `invalidate_<signal>` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.

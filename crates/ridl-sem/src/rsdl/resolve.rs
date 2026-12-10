@@ -89,28 +89,6 @@ pub(super) fn resolve(
             );
         }
     }
-    // A nested member is not lowered yet: a closure service that lists an
-    // interface holding one is refused at its offers line, whatever the
-    // request (ridl §14.1, RIDL-167).
-    for (name, service) in &closure.services {
-        let Some(&offerer) = service.offerers.first() else {
-            continue;
-        };
-        for interface in &service.listed_interfaces {
-            if lookup.nests_members(interface) {
-                reporter.error(
-                    DiagCode::RIDL_167,
-                    offers_site(system, lines, closure, offerer, name),
-                    format!(
-                        "`{name}` lists `{}`, which holds a nested interface member, and nested \
-                         members are not generated yet, so the system is not lowered \
-                         (driftsys/ridl#1512)",
-                        interface.text(),
-                    ),
-                );
-            }
-        }
-    }
     for (interface, owners) in &closure.interface_owners {
         let [first, others @ ..] = owners.as_slice() else {
             continue;

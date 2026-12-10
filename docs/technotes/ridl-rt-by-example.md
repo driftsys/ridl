@@ -243,7 +243,7 @@ This is `Client::temperature`, with the error handling summarised:
 ```rust
 pub fn temperature(&self) -> Result<Sample<Temperature>, ReadError> {
     let mut buf = [0u8; <Temperature as Payload<FlatBuffers>>::MAX_SIZE];
-    let raw = self.port.read(Cabin::NUMBER, Ordinal(1u32), &mut buf)?;
+    let raw = self.port.read(self.iface, Ordinal(1u32), &mut buf)?;
     let (value, provenance) = match raw.provenance {
         // No publication yet, or no good value held: no bytes to decode.
         Provenance::Init | Provenance::Invalid(_) if raw.len == 0 => {
@@ -265,8 +265,9 @@ The buffer is a stack array sized from a constant, so a read allocates nothing.
 it contains no `unsafe` code in any feature combination, and the generated face
 names only `core` paths and fixed-size arrays.
 
-The ordinal and the interface number are written into the call site as
-constants. There is no lookup at run time.
+The ordinal is written into the call site as a constant. The interface number is
+a field of the client, `iface`, which `Client::new` sets from `Cabin::NUMBER`.
+Neither is looked up in a table at run time.
 
 **A payload that fails its check is not an error.** The read succeeded; the
 bytes were bad. Turning that into `Err` would force every consumer to handle a
@@ -811,15 +812,18 @@ pub trait Interface {
     const PROVISIONAL: bool;
     const NAME: &'static str;
     const MEMBERS: &'static [Member];
+    const NESTED: &'static [NestedInstance] = &[];
 }
 ```
 
 `PROVISIONAL` is `true` when the interface number has not been frozen in a lock
-file. `MEMBERS` is in ordinal order, and a reserved ordinal has no row — so the
-index of a row is _not_ its ordinal minus one. Each `Member` carries its
-ordinal, its `Kind` (`Signal`, `Event`, `Command`, `Query`, `Fixed`), its name,
-its resolved `Timing`, and a `PayloadInfo` per payload: one for most kinds, two
-for a query — the request, then the reply.
+file. `NESTED` is empty for `Cabin`; for an interface that declares a nested
+member, it lists each instance's number, catalog row name and members. `MEMBERS`
+is in ordinal order, and a reserved ordinal has no row — so the index of a row
+is _not_ its ordinal minus one. Each `Member` carries its ordinal, its `Kind`
+(`Signal`, `Event`, `Command`, `Query`, `Fixed`), its name, its resolved
+`Timing`, and a `PayloadInfo` per payload: one for most kinds, two for a query —
+the request, then the reply.
 
 Per interaction there is `Interaction` (which interface, and which member row)
 plus the kind's own trait. `Signal` adds `init()`, the channel's init value that

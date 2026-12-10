@@ -185,6 +185,7 @@ pub mod trace;
 ///         ridl_rt::port::ReadError::TooFewSamples { .. } => {}
 ///         ridl_rt::port::ReadError::Contract(_) => {}
 ///         ridl_rt::port::ReadError::Detached => {}
+///         ridl_rt::port::ReadError::Borrowed => {}
 ///     }
 /// }
 /// ```
@@ -305,6 +306,7 @@ pub mod trace;
 ///         ridl_rt::port::ReadError::TooFewSamples { .. } => {}
 ///         ridl_rt::port::ReadError::Contract(_) => {}
 ///         ridl_rt::port::ReadError::Detached => {}
+///         ridl_rt::port::ReadError::Borrowed => {}
 ///         _ => {}
 ///     }
 /// }

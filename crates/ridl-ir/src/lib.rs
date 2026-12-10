@@ -925,6 +925,18 @@ pub mod v2 {
                 None => format!("{shape}.{}", slot.member.name),
             }
         }
+
+        /// The row name of an instance in the catalog descriptor: its lock
+        /// key text, [`Package::instance_name`], with the `service:` prefix
+        /// when the shape is the inline shape of a service
+        /// (`cluster.Screen.slots.2`, `service:app.Doors.left`).
+        pub fn instance_row_name(&self, slot: &InstanceSlot<'_>) -> String {
+            let name = self.instance_name(slot);
+            match slot.shape.service {
+                Some(_) => format!("service:{name}"),
+                None => name,
+            }
+        }
     }
 
     /// The unit of `package`: its `unit` field when set, else its `name`.

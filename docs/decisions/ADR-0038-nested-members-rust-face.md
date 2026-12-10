@@ -1,0 +1,261 @@
+# ADR-0038 — The Rust face and the catalog of nested interface members
+
+## Status
+
+_Accepted_ — 2026-12-10. Written from the design for driftsys/ridl#1512, stage
+1, and from the owner's decisions of 2026-12-01 (one catalog row per instance,
+the provider by composition) and 2026-12-10 (the ports admit what the attach
+table lists, several views at once, the member kinds of stage 1, a `fixed`
+member per instance, the approved `ridl-descriptor` Rust API break, and the
+(number, name) order of the catalog rows).
+
+Scope: what `ridl build` generates for a unit or a system that holds a nested
+interface member ([ADR-0037](ADR-0037-nested-interface-members.md)): the emits
+that accept the member, the codegen model, the catalog descriptor, the Rust
+interaction face, the additions to `ridl-rt`, the attach table and the rsdl
+lowering. It amends the Scope, the Context, decisions 4 and 7, two alternatives
+and the Consequences of ADR-0037, and adds amendment 24 to
+[ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md).
+
+## Context
+
+ADR-0037 shipped the language surface of a nested member: a contract that
+declares `slot0 : Widget` or `slots : [Widget; 5]` is checked, locked, lowered
+to the IR and diffed, each instance has its own interface number in
+`interfaces.lock`, and every generator refused the member with RIDL-167. Its
+Consequences chose option C of driftsys/ridl#1512 for the Rust face: a component
+provides and requires the outer interface only, as rsdl wires it, and each inner
+face reads its interface number from a field.
+
+The first consumer is a runtime client that attaches a component which provides
+an outer interface with nested members, and whose Rust code reaches an instance
+by a run-time index (`slots[i]`). So the first stage reaches from the source to
+an attached component: the codegen model, the catalog descriptor, the attach
+table, the rsdl lowering and the Rust face. The design for the stage is
+[the archived design](../archive/2026-12-01-nested-rust-face-design.md).
+
+## Decisions
+
+1. **The refusal is decided per emit.** RIDL-167 is raised at the build entry
+   point only when the unit or the system holds a nested member and the build
+   asks for an emit that does not generate one: `typescript`, `proto`,
+   `flatbuffers`, `podbuf`, `codegen-request`, `deployment` or a codegen plugin.
+   The message names the first such emit in request order, or the plugin, and
+   still links driftsys/ridl#1512. The IR dumps, `codegen-model`, `catalog` and
+   `rust` accept the member. A build that asks for an accepted and a refused
+   emit at once writes nothing. A build that emits `rust` raises the new
+   **RIDL-168** for a stream member or an upload of a nested interface, one
+   diagnostic at each such member that names the member, the nested interface
+   and driftsys/ridl#1516, and for a nested member whose interface the Rust
+   emitter skips, at the nested member with the reason of the skip. The build
+   then writes nothing. The refusal of a stream member or an upload is raised
+   for a `rust` build whatever the encodings of `[backend.rust]`. The refusal of
+   a skipped nested interface is raised only when `[backend.rust]` lists an
+   encoding, because without one the emitter writes the types only and skips no
+   interface; it is also raised when the outer interface has a reason of its own
+   to be skipped.
+
+2. **The codegen model carries the member as a third occupant of a slot.**
+   `InteractionSlot.nested = 12` is a `NestedSlot` message: the member's name
+   spellings, a `NestedTarget` (the canonical reference, the package and the
+   name of the nested interface, and its members as `NestedTargetMember` entries
+   with ordinal, kind and a `streamed` flag), the count (absent for the named
+   form) and the instances in index order as `NestedInstanceSlot` entries, each
+   with its number, its provisional flag, its lock key path (`slots.2`) and its
+   catalog row name. A nested slot takes no row of the outer interface's
+   members. The change is additive to the `codegen-protocol` surface.
+
+3. **The catalog has one ordinary interface row per instance.** An instance row
+   has the instance's catalog row name (`cluster.Screen.slots.2`, or
+   `service:app.Doors.left` for an inline shape, the spelling of its lock key),
+   its own `number` and `provisional`, and the `members` and `reserved_ordinals`
+   of the nested interface. `table Interface` gains the optional field
+   `nested_in: NestedOf`, appended last, with `outer` (the outer interface's
+   number), `member` (the member name) and `index` (absent for the named form);
+   it is absent on every other row. A reader that ignores the field sees plain
+   interfaces. Every row, instance rows included, is sorted by (number, name),
+   so the instance rows of one member are not always next to each other or to
+   their outer row. The outer row lists no member for the nested ordinal. The
+   catalog hash does not change: `reduced_unit` already keeps the outer
+   interface's nested member with every instance number, and the hash that
+   `ridl_ir::catalog_hash` computes equals the hash in the emitted descriptor. A
+   contract without nested members keeps its catalog bytes and its hash.
+
+4. **Every face holds its interface number by value.** `Client` and `Publisher`
+   hold a private `iface` field, which `new` sets from the type's `NUMBER`, and
+   every read, subscription, send, re-send while the port is busy, event wait,
+   signal write and event raise reads that field or a number passed from it. One
+   code shape serves a top-level face and a nested view. The change to a face
+   without nested members is in private items only.
+
+5. **A nested instance is reached through a view that borrows the outer face.**
+   An outer `Client` has an accessor for each nested member whose interface has
+   a signal, an event, a command or a query:
+   `fn slots(&self, index: usize) -> Option<widget::Client<Borrowed<'_, P>>>`,
+   `None` when `index` is the count or more, with an associated constant with
+   the count (`Client::<P>::SLOTS`), for the indexed form, and
+   `fn slot0(&self) -> widget::Client<Borrowed<'_, P>>`, with no constant, for
+   the named form. A nested interface with `fixed` members only has no accessor.
+   The outer `Publisher` has the same accessors, returning `widget::Publisher`
+   views, for each nested member whose interface has a signal or an event. The
+   blocking module, emitted when the outer interface or a nested member's
+   interface has an event or a call that has no stream parameter and no streamed
+   reply, has the async client's accessors; each returns the nested interface's
+   blocking client when that interface has an event or a call, and the async
+   view otherwise. An outer face that hands out views holds its port in a
+   `RefCell`, so it is not `Sync`. A view is the nested interface's own face
+   over `ridl_rt::port::Borrowed`, which borrows the cell for the length of one
+   port call, so several views of one face are open at the same time, and no
+   port type gains a `Clone` bound. `Borrowed`'s `EventSource::next` returns the
+   new `ReadError::Borrowed` and takes nothing, so a view never drops an
+   occurrence of another instance. The views of one face share its commit:
+   per-instance commit is not built (driftsys/ridl#1518). The outer `Publisher`
+   has `commit` only when the outer interface declares a signal of its own.
+
+6. **Events are routed by interface number.** The port's event stream is shared
+   by the outer interface and its instances. The outer `Event` enum gains one
+   variant per nested member whose interface has an event,
+   `Slots(usize,
+   widget::Event)` and `Slot0(widget::Event)`, and the outer
+   event poll routes an occurrence by its interface number. An `Event` enum with
+   such a variant derives `Debug`, `Clone` and `PartialEq` only. `next_event`
+   waits on the outer number and on the number of every instance of a member
+   whose interface has an event.
+
+7. **The outer buffers hold the nested payloads.** The outer interface's
+   `Sizes::MAX_BUFFER_SIZE` is the largest of its own call payloads and of each
+   nested interface's `MAX_BUFFER_SIZE`, and its
+   `Sizes::EVENT_SOURCE_BUFFER_SIZE` the largest of its own event payloads and
+   of each nested interface's `EVENT_SOURCE_BUFFER_SIZE`, because the outer
+   `serve` reads an instance's claim and the outer event poll reads an
+   instance's occurrence into the outer buffer. `RESERVATIONS` stays parallel to
+   `MEMBERS`.
+
+8. **The provider is a composition.** The outer `Provider` trait, `dispatch` and
+   `serve` are emitted when the outer interface has a command, a query or a
+   stream member, or a nested member's interface has a command or a query. The
+   trait gains, for each nested member whose interface has a command or a query,
+   an associated type bounded by the nested `Provider` and an accessor:
+   `type Slots: widget::Provider;` with
+   `fn slots(&mut self, index: usize) -> &mut Self::Slots;`, and
+   `type Slot0: widget::Provider;` with
+   `fn slot0(&mut self) -> &mut Self::Slot0;`. One `widget::Provider`
+   implementation serves a top-level `Widget` and a nested one. The generated
+   `serve` registers the outer number when the outer interface has a call of its
+   own, and each instance number of a member whose interface has a call, with
+   their ordinals. It calls `Handler::serve` for those numbers in turn and stops
+   at the first refusal, which the future resolves to as `ProviderError::Serve`;
+   a number served before the refusal stays registered with the handler, because
+   `Handler` has no call that withdraws a number. `dispatch` routes a claim by
+   `claim.iface` to the outer methods or to the nested dispatch on the provider
+   the accessor returns, and answers `UnknownInteraction` for any other number.
+   Each face module has a crate-private trait through which the outer face
+   reaches an instance's check registration, event decoding and claim dispatch,
+   so a generic outer item names one predicate per nested interface and never
+   the nested payload types.
+
+9. **The descriptors list the instances, and so does the attach table.**
+   `ridl_rt::contract::Interface` gains
+   `const NESTED: &'static
+   [NestedInstance] = &[]`, and the generated
+   `impl Interface` of an outer interface lists one `NestedInstance` (number,
+   catalog row name, members) per instance, in the order of the catalog rows.
+   The attach table of a system component lists, beside the row of each outer
+   interface it uses, one `InterfaceUse::instance` row per entry of `NESTED`
+   with the outer row's role, in (number, name) order with the outer row;
+   `Provides` and `Requires` stay one impl per outer interface. A runtime client
+   that admits on a port only the numbers of the component's attach table
+   therefore serves an instance. The rsdl lowering accepts a system whose
+   closure service lists an interface with nested members: routes and regions
+   stay at the outer interface, an instance is never wired alone, and RSDL-403
+   and RSDL-408 do not change. `ridl check` and `ridl diff` of such a system
+   succeed. `Loopback::register` records the timings of each entry of `NESTED`.
+
+10. **What stays refused, and where it is tracked.** A stream member or an
+    upload of a nested interface (RIDL-168, driftsys/ridl#1516); per-instance
+    commit (driftsys/ridl#1518); `--emit deployment` (RIDL-167), with routes and
+    regions per instance; TypeScript, proto, FlatBuffers, podbuf, the codegen
+    request and every codegen plugin (RIDL-167); `ridl-rt-timed` over an
+    instance; and the bounded form, nesting deeper than one level, and a target
+    in another unit, which the surface refuses. The Rust face emits no method
+    for a `fixed` member, nested or not; a `fixed` member of a nested interface
+    is listed once in each instance row, keyed by (instance number, ordinal).
+
+## Alternatives considered
+
+Catalog (picked: A).
+
+- **A. One row per instance, with a back reference.** No change in any reader.
+- B. A list of instances under the outer row. Compact, but every catalog reader
+  (the runtime client, the loopback, the WebSocket transport) must learn it.
+
+Provider (picked: A).
+
+- **A. Composition**: an accessor per member returning the nested provider.
+- B. An index parameter on copies of the nested interface's methods. Duplicated
+  generated code, and a `Widget` implementation cannot be reused.
+
+Number in the face (picked: uniform).
+
+- **Every face holds its number in a private field**, set from the type constant
+  by `new` and from the instance number for a nested view. The fields of
+  `Client` and `Publisher` are private, so the added field is not a public API
+  change. One code shape for every face.
+- A field only in faces that can be nested: two code shapes for the same module,
+  and a `Widget` used both at top level and nested needs both.
+
+An earlier draft of the design (section 5.3) placed instance rows after their
+outer row. The owner ruled on 2026-12-10 to keep the (number, name) order of
+every row, so that the catalog's row order rule does not change; `nested_in`
+names the outer interface of a row instead. The archived design records that
+ruling (section 2, "Catalog rows keep number order").
+
+## Consequences
+
+- **`ridl-descriptor`'s Rust API breaks.** The planus-owned struct
+  `ridl_descriptor::Interface` has public fields, so a value built field by
+  field must add `nested_in`. The owner approved the break on 2026-12-10 under
+  "Approve a break" in [freeze/README.md](../../freeze/README.md): the
+  `runtime-crates` row of `freeze/surfaces.toml` is removed, the surface stays
+  required, and the row is restored with a new baseline before the next release
+  (driftsys/ridl#1519). The catalog wire format stays additive: a file written
+  before the field existed verifies and reads as before.
+- **`ridl-rt` gains items only.** `NestedInstance`, `Interface::NESTED`,
+  `InterfaceUse::instance`, `port::Borrowed` and `ReadError::Borrowed` (ADR-0021
+  amendment 24). `ReadError` is `#[non_exhaustive]`, so the variant is additive.
+- **A face without nested members changes in private items only**, and its
+  catalog bytes and hash are unchanged.
+- **The nested corpus is a gate.** `just demo` generates
+  `crates/ridlc/tests/corpus/nested-face` into `examples/cabin/generated-nested`
+  and checks it with the gates of the other corpus crates, and
+  `just compat-check` generates its own copy under
+  `target/compat-check/nested-face` and builds it at the minimum Rust version.
+
+## Documents amended
+
+| Document                                                                                                               | Change                                                                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [ADR-0037](ADR-0037-nested-interface-members.md) Status, Scope, Context, decisions 4 and 7, Alternatives, Consequences | dated amendment paragraphs: the refusal by emit, RIDL-168, the catalog rows, the Rust face, the shared commit and the `ridl-rt` additions |
+| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                                                | amendment 24: the `ridl-rt` additions                                                                                                     |
+| ADR index, family overview §2 and §5                                                                                   | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47                                       |
+| ridl reference §14.1, §16.4                                                                                            | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                                                        |
+| [the book chapter](../book/nested-members.md)                                                                          | "What is generated"                                                                                                                       |
+| [interaction face](../design/interaction-face.md), "Nested members"                                                    | the accessors, the views, the events, the provider and the sizes                                                                          |
+| [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md)                               | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`                                          |
+| [`ridl-loopback`](../design/ridl-loopback.md)                                                                          | the timing registration of each instance in `NESTED`                                                                                      |
+| [the catalog descriptor chapter](../book/catalog-descriptor.md)                                                        | the instance rows                                                                                                                         |
+| [the CLI reference](../book/cli-reference.md)                                                                          | RIDL-168 for an interface that nests a skipped interface; the face parts that a nested member's interface calls for                       |
+| [generated code](../book/generated-code.md), "The face"                                                                | the face items that a nested member's interface calls for                                                                                 |
+| [`ridl-rt` by example](../technotes/ridl-rt-by-example.md)                                                             | the interface number held by the client, and `NESTED`                                                                                     |
+
+## References
+
+- driftsys/ridl#1512 — the issue.
+- driftsys/ridl#1516 — streams and uploads of a nested interface.
+- driftsys/ridl#1518 — per-instance commit.
+- driftsys/ridl#1519 — the restore of the `runtime-crates` freeze row.
+- [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) decision 10 — what counts
+  as a breaking change of `ridl-rt`.
+- [ADR-0023](ADR-0023-interaction-face-generation.md) — the interaction face.
+- [ADR-0029](ADR-0029-stability-policy.md) — the frozen surfaces.
+- [ADR-0037](ADR-0037-nested-interface-members.md) — the language surface.

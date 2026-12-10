@@ -46,9 +46,9 @@ use planus::ReadAsRoot;
 
 pub use generated::ridl::descriptor::{
     Catalog, CatalogRef, EarlierCatalog, EarlierCatalogRef, Encoding, Interface, InterfaceRef,
-    Kind, MaxSize, MaxSizeRef, Member, MemberRef, Payload, PayloadRef, RetiredInterface,
-    RetiredInterfaceRef, SizeState as SizeStateTag, StreamForm, StreamPayload, StreamPayloadRef,
-    Timing, TimingMode, TimingRef, UnboundedCause,
+    Kind, MaxSize, MaxSizeRef, Member, MemberRef, NestedOf, NestedOfRef, Payload, PayloadRef,
+    RetiredInterface, RetiredInterfaceRef, SizeState as SizeStateTag, StreamForm, StreamPayload,
+    StreamPayloadRef, Timing, TimingMode, TimingRef, UnboundedCause,
 };
 #[cfg(feature = "std")]
 pub use lower::lower;
@@ -168,6 +168,13 @@ fn walk(catalog: CatalogRef<'_>) -> planus::Result<()> {
         // A `u32` element reads without a check once the vector's bounds
         // are checked, which `reserved_ordinals()` does.
         interface.reserved_ordinals()?;
+        // Absent for a row that is not a nested instance, and in a file
+        // written before the field existed.
+        if let Some(nested_in) = interface.nested_in()? {
+            nested_in.outer()?;
+            nested_in.member()?;
+            nested_in.index()?;
+        }
         for member in interface.members()? {
             let member = member?;
             member.name()?;

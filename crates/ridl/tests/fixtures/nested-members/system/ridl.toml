@@ -4,3 +4,6 @@ version = "1.0.0"
 
 [lints]
 missing-docs = "allow"
+
+[backend.rust]
+encodings = ["flatbuffers"]

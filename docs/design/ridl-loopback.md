@@ -931,20 +931,21 @@ So there is no table of members, only the timings `register` records (or, on a
 - **no remaining time, and freshness only for a registered interface or a `Node`
   catalog.** `Loopback::register::<I>()` records the timing of every member of
   `I` that has one, replacing every entry recorded under the interface number of
-  `I`. A signal of such a member reads `Fresh` or `Stale` against its staleness
-  bound (`max`, or twice the period under a strict period). Every other sample
-  reads `Freshness::Unbounded`: a member of an interface that was not
-  registered, a member whose timing declares no `max`, a member whose `min_us`
-  or `max_us` in a descriptor is written with a minus sign, is not a number, is
-  not finite, or does not fit the clock type (only the rounding of a fractional
-  value, to the nearest microsecond with halves away from zero, matches
-  `ridl
-  build`; non-numeric, negative and oversize text leave the member
-  untimed here), and a signal nothing has published yet. Every claim reads
-  `remaining: None`, because it is measured against a member's timing
-  annotation. `Node::from_descriptor` records the timings of each catalog that
-  an instance on the selected machine offers or maps, so a `Node` store needs no
-  registration.
+  `I`, and does the same for each instance in `I::NESTED`, under the instance's
+  number with the members of the nested interface. A signal of such a member
+  reads `Fresh` or `Stale` against its staleness bound (`max`, or twice the
+  period under a strict period). Every other sample reads
+  `Freshness::Unbounded`: a member of an interface that was not registered, a
+  member whose timing declares no `max`, a member whose `min_us` or `max_us` in
+  a descriptor is written with a minus sign, is not a number, is not finite, or
+  does not fit the clock type (only the rounding of a fractional value, to the
+  nearest microsecond with halves away from zero, matches `ridl
+  build`;
+  non-numeric, negative and oversize text leave the member untimed here), and a
+  signal nothing has published yet. Every claim reads `remaining: None`, because
+  it is measured against a member's timing annotation. `Node::from_descriptor`
+  records the timings of each catalog that an instance on the selected machine
+  offers or maps, so a `Node` store needs no registration.
 - **no time to live without a recorded timing.** `EventSource::next` drops an
   occurrence whose age is greater than the `max` of its member, and keeps one
   whose age equals `max`. A member with no recorded timing, or a timing with no

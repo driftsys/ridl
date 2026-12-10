@@ -279,6 +279,46 @@ fn the_emitted_veh_cluster_crate_with_podbuf_compiles_without_a_warning() {
     compile_crate_root_denying_warnings(out.path());
 }
 
+/// The crate `ridl build` emits for `nested-face`, whose interfaces nest
+/// interface members and whose system has a component that provides them and
+/// one that requires them, compiles with every warning denied: the attach
+/// table of each component lists the row of each nested instance, which
+/// borrows an element of `Interface::NESTED` for `'static`.
+#[test]
+fn the_emitted_nested_face_crate_compiles_without_a_warning() {
+    let out = tempfile::tempdir().expect("temp dir");
+    let run = ridlc::run_build(
+        Path::new("tests/corpus/nested-face"),
+        out.path(),
+        &[Emit::Rust],
+        false.into(),
+    )
+    .expect("build runs");
+    assert!(
+        !run.has_error(),
+        "expected no error, got: {:?}",
+        run.diagnostics
+    );
+    let instances: String = std::fs::read_to_string(out.path().join("__ridl_instances.rs"))
+        .expect("the instances module")
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
+    for marker in [
+        "&<crate::lint::nested::Screenas::ridl_rt::contract::Interface>::NESTED[5],\
+         ::ridl_rt::attach::Role::Provided",
+        "&<crate::lint::nested::Screenas::ridl_rt::contract::Interface>::NESTED[5],\
+         ::ridl_rt::attach::Role::Required",
+        "&<crate::lint::nested::Doorsas::ridl_rt::contract::Interface>::NESTED[0],",
+    ] {
+        assert!(
+            instances.contains(marker),
+            "the instances module must contain `{marker}`, or this proof compiles nothing"
+        );
+    }
+    compile_crate_root_denying_warnings(out.path());
+}
+
 /// What `ridl build --emit rust` relies on for a field whose type another
 /// package declares: the build lowers each package with the other packages in
 /// scope, so the field's doc carries that type's `# Rules`. `veh.common`'s

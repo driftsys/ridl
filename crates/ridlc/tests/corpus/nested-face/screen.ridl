@@ -1,0 +1,63 @@
+// The nested-member corpus: an outer interface `Screen` with an indexed
+// member of five `Widget` instances and a named member of one, an interface
+// `Panel` with calls of its own next to a named `Widget` instance, and an
+// inline service `Doors` that nests a `Widget`. `just demo` generates its
+// Rust crate into `examples/cabin/generated-nested/` and lints it.
+
+package lint.nested
+
+/// A level.
+type Level : integer [0..100]
+
+/// Three levels, larger than any `Screen` payload.
+struct Pair {
+  /// The first level.
+  a : Level
+  /// The second level.
+  b : Level
+  /// The third level.
+  c : Level
+}
+
+/// One widget of a screen.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// The widget moved.
+  event moved : Pair @[100ms..1s]
+  /// Sets the widget's level.
+  command setLevel(level: Level) @[..50ms]
+  /// Reads three levels at `at`.
+  query read(at: Level): Pair @[..200ms]
+}
+
+/// A screen with five indexed widgets and one named widget.
+interface Screen {
+  /// The screen's brightness.
+  signal brightness : Level @10ms
+  /// The screen dimmed to a level.
+  event dimmed : Level @[100ms..1s]
+  /// The five indexed widgets.
+  slots : [Widget; 5]
+  /// The named widget.
+  slot0 : Widget
+}
+
+/// A panel with calls of its own next to one named widget.
+interface Panel {
+  /// Dims the panel to a level.
+  command dim(level: Level) @[..50ms]
+  /// Reads the panel's level at `at`.
+  query glow(at: Level): Level @[..200ms]
+  /// The panel's widget.
+  widget : Widget
+}
+
+/// The screen and the panel of a display.
+service Showing : Screen, Panel
+
+/// The doors, with one widget for the left door.
+service Doors {
+  /// The left door's widget.
+  left : Widget
+}

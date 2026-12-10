@@ -1,0 +1,7 @@
+package app.holder
+
+import app.parts.Widget
+
+interface Screen {
+  slots : [Widget; 2]
+}
