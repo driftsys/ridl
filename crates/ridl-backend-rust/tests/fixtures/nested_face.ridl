@@ -1,7 +1,8 @@
 // The nested-member fixture: an outer interface `Screen` with an indexed
 // member of five `Widget` instances and a named member of one. Its face is
 // generated into `tests/generated/nested_face.rs` and run over the loopback
-// by `tests/nested_face.rs`.
+// by `tests/nested_face.rs`. `Panel` has calls of its own next to a named
+// `Widget` instance.
 
 package face.nested
 
@@ -40,4 +41,14 @@ interface Screen {
   slots : [Widget; 5]
   /// The named widget.
   slot0 : Widget
+}
+
+/// A panel with calls of its own next to one named widget.
+interface Panel {
+  /// Dims the panel to a level.
+  command dim(level: Level) @[..50ms]
+  /// Reads the panel's level at `at`.
+  query glow(at: Level): Level @[..200ms]
+  /// The panel's widget.
+  widget : Widget
 }

@@ -448,11 +448,31 @@ fn nested_members<'a>(
 /// per-claim step, which such an interface does not have
 /// (driftsys/ridl#1516). `ridl build` refuses the same member with RIDL-168
 /// before the backend runs; this refusal is for a direct caller.
+///
+/// It also refuses a nested member whose instances in the model are not as
+/// many as its count (one for the named form): the accessors, `serve` and
+/// `dispatch` address an instance by its row, so a model handed to the
+/// backend contract with a missing or an extra instance has no face.
 pub(crate) fn nested_refusal(
     model: &v1::Model,
     interface: &v1::Interface,
 ) -> Result<(), GenerateError> {
     for slot in nested_slots(interface) {
+        let expected = slot.count.map_or(1, |count| count as usize);
+        if slot.instances.len() != expected {
+            let outer = shape_name(model, interface)?;
+            return Err(GenerateError {
+                message: format!(
+                    "nested member `{}.{}` lists {} instance(s) in the model, and its \
+                     count is {expected}, so the model was not lowered from a checked \
+                     package and the face of `{}` cannot address each instance",
+                    outer.declared(),
+                    declared(slot.name.as_ref()),
+                    slot.instances.len(),
+                    outer.declared(),
+                ),
+            });
+        }
         let Some(target) = slot.target.as_ref() else {
             continue;
         };
@@ -1283,6 +1303,11 @@ fn accessor(iface: &Ident, member: &Nested, of: ViewOf) -> TokenStream {
              `Event::{}`.",
             member.camel
         ),
+        ViewOf::Publisher if member.signal => " The views of one face share its \
+             commit: a commit through a view or through this publisher publishes \
+             every value staged through this publisher and through each of its \
+             views."
+            .to_string(),
         _ => String::new(),
     };
     match member.count {

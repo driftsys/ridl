@@ -2348,3 +2348,133 @@ interface Screen {
         String::from_utf8_lossy(&compiled.stderr)
     );
 }
+
+/// The backend contract over a model built from `source`, after `edit` ran
+/// on it: the generated file's text, or the diagnostics when no file is
+/// written. A panic of the backend fails the test with its own message.
+fn contract_over(
+    source: &str,
+    edit: impl FnOnce(&mut ridl_ir::codegen::v1::Model),
+) -> Result<String, Vec<String>> {
+    use ridl_ir::codegen::Backend as _;
+
+    let output = ridlc::compile("contract_over.ridl", source);
+    let mut model = ridl_ir::codegen::lower(&output.package, &[]);
+    edit(&mut model);
+    let request = ridl_ir::codegen::v1::CodegenRequest {
+        model: Some(model),
+        options: vec![ridl_ir::codegen::v1::BackendOption {
+            key: "encodings".to_string(),
+            value: "flatbuffers".to_string(),
+        }],
+        artifact_base: "contract_over".to_string(),
+        ..Default::default()
+    };
+    let response = std::panic::catch_unwind(|| ridl_backend_rust::Backend.generate(&request));
+    let response = match response {
+        Ok(response) => response,
+        Err(_) => panic!("the backend panicked instead of answering"),
+    };
+    let text = response.files.iter().find_map(|file| match &file.content {
+        Some(ridl_ir::codegen::v1::generated_file::Content::Text(text)) => Some(text.clone()),
+        _ => None,
+    });
+    text.ok_or_else(|| {
+        response
+            .diagnostics
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect()
+    })
+}
+
+/// A model handed to the backend contract whose nested member lists fewer
+/// instances than its count (none, here, for a member whose interface has a
+/// call, inside an outer interface with no call of its own) is refused with
+/// an error that names the member; the backend does not panic.
+#[test]
+fn a_nested_member_without_its_instances_is_refused_by_the_contract() {
+    let source = r#"
+package face.nested.empty
+
+/// A level.
+type Level : integer [0..100]
+
+/// A widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+
+/// A screen with no call of its own.
+interface Screen {
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#;
+    contract_over(source, |_| {}).expect("the model as lowered is generated");
+    let messages = contract_over(source, |model| {
+        for interface in &mut model.interfaces {
+            for slot in &mut interface.slots {
+                if let Some(ridl_ir::codegen::v1::interaction_slot::Occupant::Nested(nested)) =
+                    slot.occupant.as_mut()
+                {
+                    nested.instances.clear();
+                }
+            }
+        }
+    })
+    .expect_err("the model is refused");
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.contains("nested member `Screen.slots`")
+                && message.contains("instance")),
+        "{messages:?}"
+    );
+}
+
+/// An outer interface that the pipeline skips for a reason of its own and
+/// that nests an interface the pipeline skips: `generate_pipeline` and the
+/// backend contract, which reaches the pipeline with the model alone, give
+/// the same output, in which both interfaces are skipped with their notes.
+#[test]
+fn a_skipped_outer_that_nests_a_skipped_interface_is_skipped_by_both_entry_points() {
+    let source = r#"
+package face.nested.both
+
+/// A rate.
+type Rate : float
+
+/// Skipped: its clause has no exact binary64 value.
+interface Bounds {
+  /// Sets the rate.
+  command set(rate: Rate) @[..1s] [require rate == 0.1]
+}
+
+/// Skipped for its own clause, and it nests `Bounds`.
+interface Screen {
+  /// Sets the screen's rate.
+  command go(rate: Rate) @[..1s] [require rate == 0.3]
+  /// The bounds.
+  bounds : Bounds
+}
+"#;
+    let output = ridlc::compile("nested_both.ridl", source);
+    let pipeline = generate_pipeline(&output.package, &[WireEncoding::FlatBuffers], false, &[])
+        .map(|generated| generated.rust_source)
+        .map_err(|error| vec![error.message]);
+    let contract = contract_over(source, |_| {});
+    let pipeline = pipeline.expect("generate_pipeline skips both interfaces");
+    let contract = contract.expect("the contract skips both interfaces");
+    assert!(
+        contract.ends_with(&pipeline),
+        "the two entry points agree:\n{pipeline}\n---\n{contract}"
+    );
+    for name in ["Bounds", "Screen"] {
+        assert!(
+            pipeline.contains(&format!("const __RIDL_NO_FACE_{name}: () = ();")),
+            "{name} is skipped with its note:\n{pipeline}"
+        );
+    }
+}

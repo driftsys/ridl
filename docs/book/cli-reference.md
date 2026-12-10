@@ -1065,14 +1065,14 @@ the
 [forms and float bounds the translator accepts](generated-code.md#contract-clause-translation)
 — is skipped along with its descriptors, and gets a `__RIDL_NO_FACE_<NAME>`
 constant naming the interface (the service, for an inline service body) and the
-reason, and, when an issue tracks the limit, that issue. An interface that nests
-a skipped interface, in any package of the build, is not skipped with it: the
-build fails with RIDL-168, which names the nested member, the nested interface
-and the reason it is skipped, and writes nothing. A query whose reply is a
-stream of named elements, bytes or text is on the face, as are commands with one
-stream parameter and queries with one stream parameter and a plain or
-named-element streamed reply. These forms run over `ridl-loopback`. The
-WebSocket server's upload support is recorded in
+reason, and, when an issue tracks the limit, that issue. An interface that has
+no reason of its own to be skipped and nests a skipped interface, in any package
+of the build, is not skipped with it: the build fails with RIDL-168, which names
+the nested member, the nested interface and the reason it is skipped, and writes
+nothing. A query whose reply is a stream of named elements, bytes or text is on
+the face, as are commands with one stream parameter and queries with one stream
+parameter and a plain or named-element streamed reply. These forms run over
+`ridl-loopback`. The WebSocket server's upload support is recorded in
 [D-30](../design/ridl-transport-ws.md); the TypeScript transport methods and
 their limits are recorded in [D-23](../design/ridl-transport-ws-ts.md). Typed
 TypeScript stream methods are also emitted by the optional codec module; see

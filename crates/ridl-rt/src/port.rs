@@ -1558,8 +1558,10 @@ impl<P: Wakeable + ?Sized> Wakeable for &mut P {
 /// A view of a port held in a [`RefCell`](core::cell::RefCell), which several
 /// views share.
 ///
-/// A face of an interface that has nested members holds its port in a
-/// `RefCell` and gives each view of an instance a `Borrowed` over that cell.
+/// A generated `Client`, blocking `Client` or `Publisher` of an interface
+/// that hands out views of nested instances holds its port in a `RefCell`
+/// and gives each view of an instance a `Borrowed` over that cell; `serve`
+/// holds its handler directly and hands each instance's provider no port.
 /// Each method borrows the cell for the length of the one port call it
 /// forwards, so two views over one cell make calls in turn without a borrow
 /// conflict. A call made while another borrow of the cell is held panics, as
@@ -1570,6 +1572,11 @@ impl<P: Wakeable + ?Sized> Wakeable for &mut P {
 /// because every occurrence of an instance's event arrives on the event
 /// stream of the face that owns the port, which routes it by interface
 /// number. [`Caller::expire_at`] is forwarded.
+///
+/// [`SignalWriter::commit`] is forwarded too, to the one port the views
+/// share, so the views of one face share its commit: a commit through one
+/// view, or through the face, publishes every value staged through the face
+/// and through each of its views.
 ///
 /// The view keeps a copy of the port's [`CatalogRef`], read when it is built,
 /// because [`Attached::catalog`] returns a reference that cannot outlive a

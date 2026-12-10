@@ -224,13 +224,15 @@ pub fn generate_with(
 /// descriptors are unaffected; only the skipped interface's are absent, and
 /// the note says so.
 ///
-/// **What is refused and not skipped.** An interface that nests an
-/// interface the pipeline skips, in this package or in one of `others`:
-/// its descriptors and its face name the nested interface's items, which no
-/// output holds, so the package is refused with an error that names the
+/// **What is refused and not skipped.** An interface that is not skipped
+/// for a reason of its own and nests an interface the pipeline skips, in
+/// this package or in one of `others`: its descriptors and its face name the
+/// nested interface's items, which no output holds, so the package is
+/// refused with an error that names the
 /// nested member and the nested interface ([`skipped_interfaces`] decides
-/// the skips). An interface whose nested member names an interface with a
-/// stream member or an upload is refused too (driftsys/ridl#1516).
+/// the skips). An interface that is not skipped and whose nested member
+/// names an interface with a stream member or an upload is refused too
+/// (driftsys/ridl#1516).
 /// `ridl build` refuses both with RIDL-168 before the backend runs.
 pub fn generate_pipeline(
     package: &v2::Package,
@@ -256,6 +258,21 @@ pub fn generate_pipeline(
         );
         let skipped = skipped_interfaces(&scope, encodings);
         for interface in &model.interfaces {
+            // An interface skipped for a reason of its own is skipped, as
+            // `generate_pipeline_over` skips it: it emits nothing that names
+            // the nested interface. `skipped_interfaces` lists an outer that
+            // nests a skipped interface only when it is not skipped itself.
+            let Ok(shape) = descriptors::shape_name(&model, interface) else {
+                continue;
+            };
+            let refused = skipped.iter().any(|skip| {
+                skip.nests.is_some()
+                    && skip.package == package.name
+                    && skip.name == shape.declared()
+            });
+            if !refused {
+                continue;
+            }
             refuse_skipped_target(&model, interface, |package, name| {
                 skipped
                     .iter()
@@ -424,7 +441,12 @@ fn refuse_skipped_target<'s>(
 /// It is what the backend contract calls (`contract::Backend`): a plugin is
 /// handed a `CodegenRequest` carrying the model and no IR, so the entry point
 /// it reaches cannot be one that takes a `v2::Package`. `generate_pipeline`
-/// is this function after one `lower`, which is why the two cannot disagree.
+/// is this function after one `lower`, plus one refusal the model cannot
+/// show: an interface that nests an interface of another package that the
+/// pipeline skips. Over a package with no such nesting the two give the same
+/// output or the same refusal: both skip an interface that is skipped for a
+/// reason of its own, whatever it nests, and both refuse one that is not
+/// skipped itself and nests a skipped interface of its package.
 /// `encodings` and `transcode` mean what they mean for [`generate_pipeline`].
 pub(crate) fn generate_pipeline_over(
     model: &v1::Model,

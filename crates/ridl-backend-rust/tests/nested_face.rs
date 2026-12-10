@@ -807,3 +807,71 @@ fn a_claim_for_no_known_number_is_unknown() {
     assert!(provider.slots.iter().all(|widget| widget.levels.is_empty()));
     assert!(provider.slot0.levels.is_empty());
 }
+
+/// The provider of `Panel`: it records the levels its own `dim` is given,
+/// answers its own `glow` with the level it was asked at plus one, and holds
+/// one `WidgetImpl` for its named `widget`.
+struct PanelImpl {
+    dims: Vec<i64>,
+    widget: WidgetImpl,
+}
+
+impl generated::panel::Provider for PanelImpl {
+    fn dim(&mut self, level: &Level) {
+        self.dims.push(level.get());
+    }
+
+    fn glow(&mut self, at: &Level) -> Level {
+        level(at.get() + 1)
+    }
+
+    type Widget = WidgetImpl;
+
+    fn widget(&mut self) -> &mut WidgetImpl {
+        &mut self.widget
+    }
+}
+
+/// An outer interface with calls of its own next to an instance's calls:
+/// one `serve` answers both, the outer's own under its own number and the
+/// instance's under the instance's number, and neither reaches the other's
+/// provider.
+#[test]
+fn one_serve_answers_the_outer_calls_and_the_instance_calls() {
+    let rt = loopback();
+    let mut provider = PanelImpl {
+        dims: Vec::new(),
+        widget: WidgetImpl::new(SLOT0_INDEX),
+    };
+    {
+        let mut serve = generated::panel::serve(rt.handler(), &mut provider);
+        let mut panel = generated::panel::Client::new(RecordingPorts::new(&rt));
+        let mut dimmed = panel.dim(level(3));
+        serve_settled(&mut serve);
+        assert!(matches!(poll_once(&mut dimmed), Poll::Ready(Ok(()))));
+        drop(dimmed);
+        let mut glow = panel.glow(level(20));
+        serve_settled(&mut serve);
+        match poll_once(&mut glow) {
+            Poll::Ready(Ok(reply)) => assert_eq!(reply.get(), 21),
+            other => panic!("expected the reply of Panel's own query, got {other:?}"),
+        }
+        drop(glow);
+        let mut setter = panel.widget();
+        let mut reader = panel.widget();
+        let mut set = setter.set_level(level(4));
+        let mut read = reader.read(level(6));
+        serve_settled(&mut serve);
+        assert!(matches!(poll_once(&mut set), Poll::Ready(Ok(()))));
+        match poll_once(&mut read) {
+            Poll::Ready(Ok(reply)) => assert_eq!((reply.a.get(), reply.b.get()), (SLOT0_INDEX, 6)),
+            other => panic!("expected the reply of the instance, got {other:?}"),
+        }
+    }
+    assert_eq!(provider.dims, [3], "Panel's own command reached Panel");
+    assert_eq!(
+        provider.widget.levels,
+        [4],
+        "the instance's command reached it"
+    );
+}
