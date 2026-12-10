@@ -1,16 +1,17 @@
 # Nested interface members
 
 A screen that holds five widgets is five instances of one interface, and each
-instance has its own channels, its own sequence counter and its own `commit`. A
-nested member declares them once: a member of an interface body that names
-another interface, instead of a signal, an event, a command or a query. This
-chapter shows how to write one, what the lock records for it, how a consumer
-addresses an instance, what `ridl build` generates for one, and how to evolve
-one.
+instance has its own channels and its own sequence counter. The language also
+gives each instance its own `commit`; the Rust face does not yet, and the views
+of one face share its commit ([driftsys/ridl#1518][i1518]). A nested member
+declares them once: a member of an interface body that names another interface,
+instead of a signal, an event, a command or a query. This chapter shows how to
+write one, what the lock records for it, how a consumer addresses an instance,
+what `ridl build` generates for one, and how to evolve one.
 
-`ridl build` generates the Rust face, the catalog descriptor and the codegen
-model of a unit or a system that holds a nested member, and the other emits
-refuse it; [What is generated](#what-is-generated) states which.
+`ridl build` writes the IR dumps, the codegen model, the catalog descriptor and
+the Rust face of a unit or a system that holds a nested member, and refuses the
+other emits; [What is generated](#what-is-generated) lists both.
 
 ## Declaring a nested member
 
@@ -107,21 +108,21 @@ one. The rsdl lowering accepts a system whose service lists an interface that
 nests: routes and regions stay at the outer interface, and an instance is never
 wired alone.
 
-**The catalog** lists each instance as an interface row of its own, under its
-own number, with the members of the nested interface, a `fixed` member included.
-Its name is the instance's lock key, spelled as the lock above spells it
-(`Screen.slots.2`), and its `nested_in` field names the outer interface's
-number, the member and, for the indexed form, the index. Every row is in number
-order, so the rows of one member need not be next to each other. The outer row
-lists no member for the nested member's ordinal. The rows do not change the
-catalog hash, which already covers the number of every instance.
+**The catalog** lists each instance as an interface row of its own, with a
+`nested_in` field that names the outer interface;
+[The catalog descriptor](catalog-descriptor.md#what-it-contains) states the row.
 
-**The Rust face** of `Screen` reaches an instance through an accessor on the
-`Client` and on the `Publisher`, and in the blocking module:
+**The Rust face** is generated when `[backend.rust]` lists an encoding (without
+one, `--emit rust` writes the types only). The `Client` of `Screen` reaches an
+instance through an accessor, for each nested member whose interface has a
+signal, an event, a command or a query; a nested interface with `fixed` members
+only has no accessor, and its instances appear in the descriptors and the
+catalog only:
 
 ```rust,ignore
 let screen = screen::Client::new(port);
 // The indexed form: `None` for an index of `Client::SLOTS` or more.
+// `SLOTS` exists for the indexed form only.
 let second = screen.slots(1).expect("slots has three instances");
 // The named form.
 let first = screen.slot0();
@@ -133,8 +134,16 @@ let level = second.data()?;
   outer client's port, which it borrows for the length of each port call, and
   which reads, subscribes and calls under the instance's interface number.
   Several views of one face are open at the same time. A face that hands out
-  views holds its port in a `RefCell`, so it is not `Sync`. The publisher's
-  accessors return `widget::Publisher` views the same way.
+  views holds its port in a `RefCell`, so it is not `Sync`.
+- **The publisher and the blocking client have accessors too, under
+  conditions.** The `Publisher` has an accessor, returning a `widget::Publisher`
+  view, for a nested member whose interface has a signal or an event. The
+  blocking module is emitted when the outer interface or a nested member's
+  interface has an event or a call, and its `Client` then has the same accessors
+  as the async client; its view is the nested interface's blocking client when
+  that interface has an event or a call, and the async view otherwise. For the
+  fence above, whose `Widget` has a signal only, `screen::Publisher` has both
+  accessors and there is no blocking module.
 - **Events arrive on the outer face.** A view takes no occurrence: its
   `next_event` returns `ReadError::Borrowed`. An event of an instance, once a
   view subscribed it, arrives on the outer client's `next_event` as a variant of
@@ -142,17 +151,23 @@ let level = second.data()?;
   form: `Event::Slots(1, widget::Event::Moved(..))` or
   `Event::Slot0(widget::Event::Moved(..))` when `Widget` declares an event
   `moved`.
-- **The views of one face share its commit.** A commit through one publisher
-  view, or through the publisher, publishes every value staged through the
-  publisher and through each of its views. Per-instance commit is tracked in
-  [driftsys/ridl#1518][i1518].
-- **The provider is composed.** `screen::Provider` has, per nested member, an
-  associated type that implements `widget::Provider` and an accessor that
-  returns it: `fn slots(&mut self, index: usize) -> &mut Self::Slots` and
-  `fn slot0(&mut self) -> &mut Self::Slot0`. `screen::serve` serves each
+- **The views of one face share its commit.** All publisher views of one face
+  stage through the one port the face holds, so a `commit` publishes every value
+  staged through the publisher and through each of its views. A view of an
+  interface that has a signal has `commit`; the outer publisher has it only when
+  the outer interface declares a signal of its own. Per-instance commit is
+  tracked in [driftsys/ridl#1518][i1518].
+- **The provider is composed.** When the outer interface or a nested member's
+  interface has a command or a query, `screen::Provider` and `screen::serve` are
+  generated, and the provider has, for each nested member whose interface has a
+  command or a query, an associated type that implements `widget::Provider` and
+  an accessor that returns it:
+  `fn slots(&mut self, index: usize) -> &mut
+  Self::Slots` and
+  `fn slot0(&mut self) -> &mut Self::Slot0`. `screen::serve` serves each such
   instance under its number and calls the instance's provider, so one
   `widget::Provider` implementation serves both a top-level `Widget` and a
-  nested one.
+  nested one. The fence above has no call, so it has no provider.
 - **The attach table lists each instance.** A system component that provides or
   requires `Screen` lists, beside `Screen`, one row per instance with the same
   role, and `Screen`'s `Interface::NESTED` lists the instances in the order of

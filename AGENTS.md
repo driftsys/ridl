@@ -302,7 +302,9 @@ member; rsdl is the apex.
                          off for thumbv7em-none-eabihf; nothing links it;
                          every generated crate is
                          also linted as edition 2024 under -D warnings (the
-                         third in each of those configurations), checked
+                         third in each of those configurations, and
+                         lint_nested also with its default features off for
+                         thumbv7em-none-eabihf), checked
                          for the 32-bit and the 64-bit target, and
                          checked with cargo fmt --check, and built with
                          cargo doc, denying

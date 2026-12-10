@@ -1336,7 +1336,8 @@ an inline shape. The lock keeps one textual key kind: the interface key grammar
 accepts a trailing decimal segment, only after an identifier segment, and
 whether a key names an instance is read from the declarations. The instance has
 the ordinal space of the nested interface, and its sequence counter and its
-`commit` are its own.
+`commit` are its own. The Rust face does not give an instance its own `commit`
+yet: the views of one face share its commit (driftsys/ridl#1518).
 
 - **Provisional order.** The instance keys of one member take provisional
   numbers in numeric index order, so `slots.2` comes before `slots.10`; byte
@@ -1671,7 +1672,8 @@ interface, in the `name : Type` line a struct field uses, so that a fixed set of
 instances of one interface is declared once and each instance has its own
 channels, its own sequence counter and its own `commit`
 ([ADR-0037](../decisions/ADR-0037-nested-interface-members.md) decisions 1 to
-3):
+3). The Rust face does not give an instance its own `commit` yet: the views of
+one face share its commit (driftsys/ridl#1518). For example:
 
 ```ridl,ignore
 interface Widget {
@@ -1728,15 +1730,17 @@ service Display : Screen
   `proto`, `flatbuffers`, `podbuf`, `codegen-request` and `deployment` and for
   every codegen plugin, and writes nothing, also beside an emit that accepts the
   member; the IR dumps and `--emit codegen-model` accept it,
-  `ridl build --emit catalog` lists each instance as a row, and `--emit rust`
-  generates a view of each instance, and an attach table row of each instance
-  for a system component that uses the outer interface, when `[backend.rust]`
-  lists an encoding (without one it writes the types only), except that a stream
-  member or an upload of the nested interface, and a nested interface the Rust
-  emitter skips, draw RIDL-168 and the build writes nothing; `ridl baseline` and
-  `ridl diff` read the member, and the rsdl lowering accepts a system whose
-  service lists an interface that nests (driftsys/ridl#1512). An rsdl
-  component's `requires Widget` is not satisfied by an instance.
+  `ridl build --emit catalog` lists each instance as a row, and `--emit rust`,
+  when `[backend.rust]` lists an encoding (without one it writes the types
+  only), lists each instance in the descriptors, generates a view of each
+  instance of a member whose interface has a signal, an event, a command or a
+  query, and an attach table row of each instance for a system component that
+  uses the outer interface. A stream member or an upload of the nested interface
+  draws RIDL-168 and the build writes nothing, and so does a nested interface
+  the Rust emitter skips, which happens only when an encoding is listed;
+  `ridl baseline` and `ridl diff` read the member, and the rsdl lowering accepts
+  a system whose service lists an interface that nests (driftsys/ridl#1512). An
+  rsdl component's `requires Widget` is not satisfied by an instance.
 - **Not inheritance.** The member is composition by value, one level up from a
   struct that holds a struct. The nested interface keeps its own ordinal space,
   so an insertion in `Widget` renumbers nothing in `Screen`, and a service may

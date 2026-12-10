@@ -16,12 +16,13 @@ output is generated from a nested member in the release that carries this
 record.
 
 **Amended 2026-12-10 by [ADR-0038](ADR-0038-nested-members-rust-face.md):**
-decision 7 and three bullets of the Consequences. `ridl build --emit rust`,
-`catalog` and `codegen-model` accept a nested member, the rsdl lowering accepts
-a system whose service lists an interface that nests, and RIDL-167 is raised
-only for the emits that do not generate the member yet. RIDL-168 refuses a
-stream member or an upload of a nested interface in a `rust` build. Each amended
-place carries a dated paragraph.
+decisions 4 and 7, an alternative and three bullets of the Consequences. The IR
+dumps, `ridl build --emit rust`, `catalog` and `codegen-model` accept a nested
+member, the rsdl lowering accepts a system whose service lists an interface that
+nests, and RIDL-167 is raised only for the emits that do not generate the member
+yet. RIDL-168 refuses a stream member or an upload of a nested interface in a
+`rust` build. The Rust face does not give an instance its own `commit` yet
+(driftsys/ridl#1518). Each amended place carries a dated paragraph.
 
 ## Context
 
@@ -140,6 +141,10 @@ narrows it, and this record states what the two decided.
    - **Raising and lowering a count.** Raising the count allocates one entry per
      new index. Lowering it leaves live entries with no declaration, which is
      RIDL-409, and the author resolves each one with `ridl lock --retire`.
+
+   **Amended 2026-12-10 (ADR-0038).** The rule stands for the language. The Rust
+   face does not give an instance its own `commit` yet: the views of one face
+   share its port and its commit (driftsys/ridl#1518).
 
 5. **The lock keys are one namespace, and the member name is lowercase.** A key
    such as `cluster.Screen.slot0` can also be the catalog name of an interface
@@ -308,11 +313,12 @@ narrows it, and this record states what the two decided.
   interface of another unit are later records. Each is additive.
 
   **Amended 2026-12-10 (ADR-0038).** A contract with a nested member is built
-  for `rust`, `catalog` and `codegen-model`: the Rust face reaches each
-  instance, and the catalog descriptor lists each instance as a row. The bounded
-  form, nesting deeper than one level, a target in another unit, the deployment
-  descriptor, streams and uploads of a nested interface (driftsys/ridl#1516) and
-  the other generators stay later records.
+  for `rust`, `catalog` and `codegen-model`: the Rust face reaches each instance
+  of a nested member whose interface has a signal, an event, a command or a
+  query, and the descriptors and the catalog descriptor list every instance. The
+  bounded form, nesting deeper than one level, a target in another unit, the
+  deployment descriptor, streams and uploads of a nested interface
+  (driftsys/ridl#1516) and the other generators stay later records.
 - **The Rust face follows option C of driftsys/ridl#1512.** A component provides
   and requires the outer interface only, as rsdl wires it. The outer face holds
   one inner face per instance, and each inner face reads its interface number
@@ -326,7 +332,8 @@ narrows it, and this record states what the two decided.
   holds the comparison with the two rejected options.
 
   **Amended 2026-12-10 (ADR-0038).** Built as described, with these specifics:
-  the constant is `Interface::NESTED`, a list of
+  the outer face holds no inner face, and each accessor builds a view of an
+  instance when it is called; the constant is `Interface::NESTED`, a list of
   `ridl_rt::contract::NestedInstance` (number, catalog row name, members); an
   inner face is a view over `ridl_rt::port::Borrowed`, which borrows the outer
   face's port for one port call at a time; the catalog lists one ordinary

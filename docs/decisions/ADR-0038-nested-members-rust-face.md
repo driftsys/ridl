@@ -47,9 +47,12 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    diagnostic at each such member that names the member, the nested interface
    and driftsys/ridl#1516, and for a nested member whose interface the Rust
    emitter skips, at the nested member with the reason of the skip. The build
-   then writes nothing. RIDL-168 is raised for a `rust` build whatever the
-   encodings of `[backend.rust]`, and also when the outer interface has a reason
-   of its own to be skipped.
+   then writes nothing. The refusal of a stream member or an upload is raised
+   for a `rust` build whatever the encodings of `[backend.rust]`. The refusal of
+   a skipped nested interface is raised only when `[backend.rust]` lists an
+   encoding, because without one the emitter writes the types only and skips no
+   interface; it is also raised when the outer interface has a reason of its own
+   to be skipped.
 
 2. **The codegen model carries the member as a third occupant of a slot.**
    `InteractionSlot.nested = 12` is a `NestedSlot` message: the member's name
@@ -85,20 +88,28 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    without nested members is in private items only.
 
 5. **A nested instance is reached through a view that borrows the outer face.**
-   An outer `Client` or `Publisher` has, per nested member, an associated
-   constant with the count (`Client::<P>::SLOTS`) and an accessor:
+   An outer `Client` has an accessor for each nested member whose interface has
+   a signal, an event, a command or a query:
    `fn slots(&self, index: usize) -> Option<widget::Client<Borrowed<'_, P>>>`,
-   `None` when `index` is the count or more, and
-   `fn slot0(&self) -> widget::Client<Borrowed<'_, P>>` for the named form; the
-   publisher's accessors return `widget::Publisher` views, and the blocking
-   module has the same accessors. An outer face that hands out views holds its
-   port in a `RefCell`, so it is not `Sync`. A view is the nested interface's
-   own face over `ridl_rt::port::Borrowed`, which borrows the cell for the
-   length of one port call, so several views of one face are open at the same
-   time, and no port type gains a `Clone` bound. `Borrowed`'s
+   `None` when `index` is the count or more, with an associated constant with
+   the count (`Client::<P>::SLOTS`), for the indexed form, and
+   `fn slot0(&self) -> widget::Client<Borrowed<'_, P>>`, with no constant, for
+   the named form. A nested interface with `fixed` members only has no accessor.
+   The outer `Publisher` has the same accessors, returning `widget::Publisher`
+   views, for each nested member whose interface has a signal or an event. The
+   blocking module, emitted when the outer interface or a nested member's
+   interface has an event or a call, has the async client's accessors; each
+   returns the nested interface's blocking client when that interface has an
+   event or a call, and the async view otherwise. An outer face that hands out
+   views holds its port in a `RefCell`, so it is not `Sync`. A view is the
+   nested interface's own face over `ridl_rt::port::Borrowed`, which borrows the
+   cell for the length of one port call, so several views of one face are open
+   at the same time, and no port type gains a `Clone` bound. `Borrowed`'s
    `EventSource::next` returns the new `ReadError::Borrowed` and takes nothing,
    so a view never drops an occurrence of another instance. The views of one
    face share its commit: per-instance commit is not built (driftsys/ridl#1518).
+   The outer `Publisher` has `commit` only when the outer interface declares a
+   signal of its own.
 
 6. **Events are routed by interface number.** The port's event stream is shared
    by the outer interface and its instances. The outer `Event` enum gains one
@@ -111,15 +122,20 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    whose interface has an event.
 
 7. **The outer buffers hold the nested payloads.** The outer interface's
-   `Sizes::MAX_BUFFER_SIZE` and `Sizes::EVENT_SOURCE_BUFFER_SIZE` are the
-   largest over its own members and every nested interface's, because the outer
+   `Sizes::MAX_BUFFER_SIZE` is the largest of its own call payloads and of each
+   nested interface's `MAX_BUFFER_SIZE`, and its
+   `Sizes::EVENT_SOURCE_BUFFER_SIZE` the largest of its own event payloads and
+   of each nested interface's `EVENT_SOURCE_BUFFER_SIZE`, because the outer
    `serve` reads an instance's claim and the outer event poll reads an
    instance's occurrence into the outer buffer. `RESERVATIONS` stays parallel to
    `MEMBERS`.
 
-8. **The provider is a composition.** The outer `Provider` trait gains, per
-   nested member, an associated type bounded by the nested `Provider` and an
-   accessor: `type Slots: widget::Provider;` with
+8. **The provider is a composition.** The outer `Provider` trait, `dispatch` and
+   `serve` are emitted when the outer interface has a command, a query or a
+   stream member, or a nested member's interface has a command or a query. The
+   trait gains, for each nested member whose interface has a command or a query,
+   an associated type bounded by the nested `Provider` and an accessor:
+   `type Slots: widget::Provider;` with
    `fn slots(&mut self, index: usize) -> &mut Self::Slots;`, and
    `type Slot0: widget::Provider;` with
    `fn slot0(&mut self) -> &mut Self::Slot0;`. One `widget::Provider`
@@ -203,21 +219,23 @@ interface of a row instead.
   amendment 24). `ReadError` is `#[non_exhaustive]`, so the variant is additive.
 - **A face without nested members changes in private items only**, and its
   catalog bytes and hash are unchanged.
-- **The nested corpus is a gate.** `crates/ridlc/tests/corpus/nested-face` is
-  generated into `examples/cabin/generated-nested` and checked by `just demo`
-  and `just compat-check` with the gates of the other corpus crates.
+- **The nested corpus is a gate.** `just demo` generates
+  `crates/ridlc/tests/corpus/nested-face` into `examples/cabin/generated-nested`
+  and checks it with the gates of the other corpus crates, and
+  `just compat-check` generates its own copy under
+  `target/compat-check/nested-face` and builds it at the minimum Rust version.
 
 ## Documents amended
 
-| Document                                                                                 | Change                                                                                              |
-| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| [ADR-0037](ADR-0037-nested-interface-members.md) Status, decision 7                      | dated amendment paragraphs: the refusal by emit, RIDL-168, the catalog rows and the Rust face       |
-| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                  | amendment 24: the `ridl-rt` additions                                                               |
-| ADR index, family overview §2 and §5                                                     | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47 |
-| ridl reference §14.1, §16.4                                                              | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                  |
-| [the book chapter](../book/nested-members.md)                                            | "What is generated"                                                                                 |
-| [interaction face](../design/interaction-face.md), "Nested members"                      | the accessors, the views, the events, the provider and the sizes                                    |
-| [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md) | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`    |
+| Document                                                                                 | Change                                                                                                           |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [ADR-0037](ADR-0037-nested-interface-members.md) Status, decisions 4 and 7               | dated amendment paragraphs: the refusal by emit, RIDL-168, the catalog rows, the Rust face and the shared commit |
+| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                  | amendment 24: the `ridl-rt` additions                                                                            |
+| ADR index, family overview §2 and §5                                                     | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47              |
+| ridl reference §14.1, §16.4                                                              | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                               |
+| [the book chapter](../book/nested-members.md)                                            | "What is generated"                                                                                              |
+| [interaction face](../design/interaction-face.md), "Nested members"                      | the accessors, the views, the events, the provider and the sizes                                                 |
+| [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md) | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`                 |
 
 ## References
 

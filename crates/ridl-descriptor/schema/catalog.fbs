@@ -119,7 +119,8 @@ table Interface {
   // by a lock yet; `ridl baseline` refuses it, an engine decides (D-9, §3).
   provisional: bool = false;
   members: [Member] (required);
-  // Ordinals held by a `reserved` tombstone; a nested member's is in neither.
+  // Ordinals held by a `reserved` tombstone. A nested member's ordinal is
+  // neither listed here nor a member.
   reserved_ordinals: [uint32] (required);
   // The outer interface, member and index of a row that is an instance of a
   // nested member; absent for every other row, and in a file written before

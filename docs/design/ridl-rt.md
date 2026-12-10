@@ -299,9 +299,11 @@ was added without a break (ADR-0021 decision 24).
 `attach::InterfaceUse::instance::<I>(instance, role)` builds the attach table
 row of one instance, with the catalog of `I`, and the generated attach table
 holds one such row per instance beside the row of the outer interface. An outer
-interface's `MAX_BUFFER_SIZE` and `EVENT_SOURCE_BUFFER_SIZE` are the largest
-over its own members and every nested interface's, because the outer face reads
-an instance's claim and occurrence into its own buffer.
+interface's `MAX_BUFFER_SIZE` is the largest of its own call payloads and of
+each nested interface's `MAX_BUFFER_SIZE`, and its `EVENT_SOURCE_BUFFER_SIZE`
+the largest of its own event payloads and of each nested interface's
+`EVENT_SOURCE_BUFFER_SIZE`, because the outer face reads an instance's claim and
+occurrence into its own buffer.
 
 ## Time and the envelope
 
@@ -1196,19 +1198,24 @@ records them and the reasoning.
 a `&'a RefCell<P>` and a copy of the port's `CatalogRef`, and implements
 `Attached`, `Encoded`, `Clock`, `Wakeable`, `SignalReader`, `SignalWriter`,
 `EventSource`, `EventSink` and `Caller` for a `P` that implements the same
-trait. Each method borrows the cell for the length of the one call it forwards,
-so two views over one cell make calls in turn without a borrow conflict; a call
-made while another borrow of the cell is held panics, as `RefCell` does. A
-generated `Client`, blocking `Client` or `Publisher` of an interface with nested
-members holds its port in such a cell and gives each view of an instance a
-`Borrowed` over it
+trait. `Attached::catalog` returns the copy and borrows nothing, and
+`EventSource::next` borrows nothing. Every other method borrows the cell for the
+length of the one call it forwards: a shared borrow for a method that takes
+`&self` (`now`, `wake_on`, `check_with`, `read`), and a mutable borrow for one
+that takes `&mut self`. Two views over one cell therefore make calls in turn
+without a borrow conflict. A call panics, as `RefCell` does, when its borrow
+conflicts with one that is held: a mutable borrow while any borrow is held, or a
+shared borrow while a mutable one is held. A generated `Client`, blocking
+`Client` or `Publisher` of an interface with nested members holds its port in
+such a cell and gives each view of an instance a `Borrowed` over it
 ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
-Every method forwards unchanged, `Caller::expire_at` and `SignalWriter::commit`
-included, so the views of one face share its commit (driftsys/ridl#1518). The
-one exception is `EventSource::next`, which returns `ReadError::Borrowed` and
-takes nothing from the queue: the face that owns the port takes every occurrence
-and routes it by interface number, so a view never drops an occurrence of
-another instance. `Borrowed` implements no other port trait.
+Every port method forwards unchanged, `Caller::expire_at` and
+`SignalWriter::commit` included, so the views of one face share its commit
+(driftsys/ridl#1518). The exceptions are `Attached::catalog`, which returns the
+copy, and `EventSource::next`, which returns `ReadError::Borrowed` and takes
+nothing from the queue: the face that owns the port takes every occurrence and
+routes it by interface number, so a view never drops an occurrence of another
+instance. `Borrowed` implements no other port trait.
 
 **A runtime presents one handle per port role, and this crate adds no `Send` or
 `Sync` bound.** A port role is one port trait. A runtime crate exposes one

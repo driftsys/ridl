@@ -5,8 +5,8 @@
 use planus::ReadAsRoot;
 use ridl_descriptor::{
     Catalog, CatalogRef, EarlierCatalog, Encoding, FILE_IDENTIFIER, Interface, Kind, MaxSize,
-    Member, Payload, RetiredInterface, SCHEMA_VERSION, SizeStateTag, StreamForm, StreamPayload,
-    Timing, TimingMode, UnboundedCause, VerifyError, finish, verify,
+    Member, NestedOf, Payload, RetiredInterface, SCHEMA_VERSION, SizeStateTag, StreamForm,
+    StreamPayload, Timing, TimingMode, UnboundedCause, VerifyError, finish, verify,
 };
 
 fn minimal(version: u32) -> Vec<u8> {
@@ -59,7 +59,11 @@ fn verify_is_total_over_arbitrary_bytes() {
         minimal(SCHEMA_VERSION),
         nested(),
         full(),
-        full_with(false, false),
+        full_with(Shape {
+            provisional: false,
+            timing: false,
+            ..Shape::FULL
+        }),
     ] {
         verify(&bytes).expect("the seed verifies");
         probe(&bytes);
@@ -255,16 +259,49 @@ fn the_error_names_its_cause() {
 // only the walk's read of that one field can reject it.
 
 /// A catalog in which every vector of tables holds two elements, and the
-/// last element of each has every field `walk` reads present, except the
-/// interface's `nested_in`: every enum
+/// last element of each has every field `walk` reads present, the
+/// interface's `nested_in` back reference included: every enum
 /// there holds a value other than its default, because planus leaves a field
-/// that holds its default out of the table. [`full_with`] varies two fields;
-/// see [`Fixture`].
+/// that holds its default out of the table. [`full_with`] varies the fields
+/// of [`Shape`]; see [`Fixture`].
 fn full() -> Vec<u8> {
-    full_with(true, true)
+    full_with(Shape::FULL)
 }
 
-fn full_with(provisional: bool, timing: bool) -> Vec<u8> {
+/// The fields [`full_with`] can leave out. planus leaves a scalar that holds
+/// its default (`false`, 0) out of the table, and an absent option too.
+#[derive(Clone, Copy)]
+struct Shape {
+    /// The last interface's `provisional`.
+    provisional: bool,
+    /// Whether the last member has a timing.
+    timing: bool,
+    /// The back reference's `outer`.
+    outer: u32,
+    /// The back reference's `index`.
+    index: Option<u32>,
+    /// The `number` of each retired interface.
+    retired_number: u32,
+}
+
+impl Shape {
+    const FULL: Self = Self {
+        provisional: true,
+        timing: true,
+        outer: 3,
+        index: Some(1),
+        retired_number: 2,
+    };
+}
+
+fn full_with(shape: Shape) -> Vec<u8> {
+    let Shape {
+        provisional,
+        timing,
+        outer,
+        index,
+        retired_number,
+    } = shape;
     finish(&Catalog {
         version: SCHEMA_VERSION,
         name: "p".to_owned(),
@@ -364,17 +401,21 @@ fn full_with(provisional: bool, timing: bool) -> Vec<u8> {
                     },
                 ],
                 reserved_ordinals: vec![5, 6],
-                nested_in: None,
+                nested_in: Some(Box::new(NestedOf {
+                    outer,
+                    member: "slots".to_owned(),
+                    index,
+                })),
             },
         ],
         retired: vec![
             RetiredInterface {
                 name: "R0".to_owned(),
-                number: 4,
+                number: retired_number,
             },
             RetiredInterface {
                 name: "R".to_owned(),
-                number: 2,
+                number: retired_number,
             },
         ],
         compatible: Some(vec![
@@ -395,6 +436,10 @@ const INTERFACE_NUMBER: usize = 1;
 const INTERFACE_PROVISIONAL: usize = 2;
 const INTERFACE_MEMBERS: usize = 3;
 const INTERFACE_RESERVED: usize = 4;
+const INTERFACE_NESTED_IN: usize = 5;
+const NESTED_OUTER: usize = 0;
+const NESTED_MEMBER: usize = 1;
+const NESTED_INDEX: usize = 2;
 const MEMBER_NAME: usize = 0;
 const MEMBER_ORDINAL: usize = 1;
 const MEMBER_KIND: usize = 2;
@@ -510,20 +555,33 @@ fn damage(bytes: &mut [u8], table: usize, slot: usize, how: Damage) {
 
 /// Which buffer a case damages.
 ///
-/// planus writes one vtable for every table whose vtable bytes are equal.
-/// In the full fixture, whose `Interface` leaves `nested_in` out, an
-/// `Interface` and a `Member` can share one vtable, so damaging a scalar's
-/// vtable entry in one can damage the other too,
-/// and the case would not show which read rejected the buffer. A scalar case
-/// on one of the two uses a buffer in which the other leaves a field out.
+/// planus writes one vtable for every table whose vtable bytes are equal,
+/// so a scalar case, which damages a vtable entry, damages every table that
+/// shares that vtable, and the case would not show which read rejected the
+/// buffer. Measured on these fixtures: a `NestedOf` with its three fields
+/// shares its vtable with a `Payload`, and one with `outer` and `member` only
+/// shares it with a `RetiredInterface` whose `number` is present. A scalar
+/// case on the back reference therefore uses a buffer in which its vtable is
+/// its own: `OuterZero` for `index`, and `NoIndex`, whose retired interfaces
+/// have no `number`, for `outer`. An `Interface` (six fields) and a `Member`
+/// (seven fields) have vtables of different lengths and share none; the
+/// scalar cases on them use `NoTiming` and `NotProvisional`, which date from
+/// when the two had equal vtables.
 #[derive(Clone, Copy)]
 enum Fixture {
-    /// Every field present but the interface's `nested_in`.
+    /// Every field `walk` reads is present.
     Full,
-    /// The member has no timing, so its vtable is shorter.
+    /// The member has no timing: its vtable keeps its length, and the timing
+    /// entry holds 0.
     NoTiming,
-    /// The interface is not provisional, so its vtable has no entry there.
+    /// The interface is not provisional: its vtable keeps its length, and
+    /// the provisional entry holds 0.
     NotProvisional,
+    /// The back reference has no `index`, so its vtable is shorter, and the
+    /// retired interfaces have no `number`.
+    NoIndex,
+    /// The back reference's `outer` is 0, so its vtable entry holds 0.
+    OuterZero,
 }
 
 /// The positions of the tables a case can damage.
@@ -538,6 +596,7 @@ struct Tables {
     stream_size: usize,
     retired: usize,
     earlier: usize,
+    nested_in: usize,
 }
 
 fn locate(bytes: &[u8]) -> Tables {
@@ -552,6 +611,7 @@ fn locate(bytes: &[u8]) -> Tables {
     let stream_size = last_in(bytes, stream, STREAM_MAX_SIZES);
     let retired = last_in(bytes, catalog, CATALOG_RETIRED);
     let earlier = last_in(bytes, catalog, CATALOG_COMPATIBLE);
+    let nested_in = follow(bytes, field(bytes, interface, INTERFACE_NESTED_IN));
     Tables {
         catalog,
         interface,
@@ -563,13 +623,14 @@ fn locate(bytes: &[u8]) -> Tables {
         stream_size,
         retired,
         earlier,
+        nested_in,
     }
 }
 
 #[test]
 fn every_field_the_walk_reads_is_checked() {
     use Damage::{Offset, Scalar, Tag};
-    use Fixture::{Full, NoTiming, NotProvisional};
+    use Fixture::{Full, NoIndex, NoTiming, NotProvisional, OuterZero};
 
     type Pick = fn(&Tables) -> usize;
     let catalog: Pick = |t| t.catalog;
@@ -582,6 +643,7 @@ fn every_field_the_walk_reads_is_checked() {
     let stream_size: Pick = |t| t.stream_size;
     let retired: Pick = |t| t.retired;
     let earlier: Pick = |t| t.earlier;
+    let nested_in: Pick = |t| t.nested_in;
 
     let cases = [
         ("catalog.name", Full, catalog, CATALOG_NAME, Offset),
@@ -686,13 +748,44 @@ fn every_field_the_walk_reads_is_checked() {
             Offset,
         ),
         ("earlier.hash", Full, earlier, EARLIER_HASH, Offset),
+        (
+            "interface.nested_in",
+            Full,
+            interface,
+            INTERFACE_NESTED_IN,
+            Offset,
+        ),
+        ("nested_in.outer", NoIndex, nested_in, NESTED_OUTER, Scalar),
+        ("nested_in.member", Full, nested_in, NESTED_MEMBER, Offset),
+        (
+            "nested_in.index",
+            OuterZero,
+            nested_in,
+            NESTED_INDEX,
+            Scalar,
+        ),
     ];
     let mut accepted = Vec::new();
     for (name, fixture, pick, slot, how) in cases {
         let mut bytes = match fixture {
             Full => full(),
-            NoTiming => full_with(true, false),
-            NotProvisional => full_with(false, true),
+            NoTiming => full_with(Shape {
+                timing: false,
+                ..Shape::FULL
+            }),
+            NotProvisional => full_with(Shape {
+                provisional: false,
+                ..Shape::FULL
+            }),
+            NoIndex => full_with(Shape {
+                index: None,
+                retired_number: 0,
+                ..Shape::FULL
+            }),
+            OuterZero => full_with(Shape {
+                outer: 0,
+                ..Shape::FULL
+            }),
         };
         assert!(verify(&bytes).is_ok(), "{name}: the clean buffer verifies");
         let table = pick(&locate(&bytes));
