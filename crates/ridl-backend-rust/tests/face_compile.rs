@@ -2434,6 +2434,52 @@ interface Screen {
     );
 }
 
+/// A model whose nested member lists more instances than its count (three
+/// for `[Widget; 2]`) is refused as one with too few is: an extra instance
+/// has no index an accessor, `serve` or `dispatch` could address it by.
+#[test]
+fn a_nested_member_with_an_extra_instance_is_refused_by_the_contract() {
+    let source = r#"
+package face.nested.extra
+
+/// A level.
+type Level : integer [0..100]
+
+/// A widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+
+/// A screen with no call of its own.
+interface Screen {
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#;
+    let messages = contract_over(source, |model| {
+        for interface in &mut model.interfaces {
+            for slot in &mut interface.slots {
+                if let Some(ridl_ir::codegen::v1::interaction_slot::Occupant::Nested(nested)) =
+                    slot.occupant.as_mut()
+                {
+                    let mut extra = nested.instances[1].clone();
+                    extra.number += 100;
+                    extra.catalog_name = "Screen.slots.2".to_string();
+                    nested.instances.push(extra);
+                }
+            }
+        }
+    })
+    .expect_err("the model is refused");
+    assert!(
+        messages.iter().any(|message| message.contains(
+            "nested member `Screen.slots` lists 3 instance(s) in the model, and its count is 2"
+        )),
+        "{messages:?}"
+    );
+}
+
 /// An outer interface that the pipeline skips for a reason of its own and
 /// that nests an interface the pipeline skips: `generate_pipeline` and the
 /// backend contract, which reaches the pipeline with the model alone, give

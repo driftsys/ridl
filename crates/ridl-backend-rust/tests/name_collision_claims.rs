@@ -1172,3 +1172,69 @@ interface Screen {
         ],
     );
 }
+
+/// An event and a nested member whose snake case is one name, where the
+/// nested interface has a signal and no event: the only Rust name the two
+/// share is the method of `Publisher`, the event's raise and the nested
+/// member's publisher view. The checker refuses the pair with RIDL-149; the
+/// backend's table refuses the IR it still lowers.
+#[test]
+fn an_event_and_a_nested_member_with_one_publisher_method_are_refused() {
+    let message = backend_refusal(
+        "nested_publisher",
+        "package probe.nested3
+
+type Level : integer [0..100]
+
+interface Widget {
+  signal level : Level @10ms
+}
+
+interface Screen {
+  event foo_bar : Level @[100ms..1s]
+  fooBar : Widget
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`foo_bar`",
+            "Publisher",
+            "member `foo_bar`",
+            "nested member `fooBar`",
+        ],
+    );
+}
+
+/// Two named nested members whose CamelCase is one name, where the nested
+/// interface has a call and no event: the only Rust name the two share is the
+/// associated type of `Provider` that provides each instance.
+#[test]
+fn two_nested_members_with_one_provider_type_are_refused() {
+    let message = refusal(
+        "nested_provider_type",
+        "package probe.nested4
+
+type Level : integer [0..100]
+
+interface Widget {
+  command set(level: Level) @[..50ms]
+}
+
+interface Screen {
+  slot_0 : Widget
+  slot0 : Widget
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`Slot0`",
+            "Provider",
+            "nested member `slot_0`",
+            "nested member `slot0`",
+        ],
+    );
+}

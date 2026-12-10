@@ -287,6 +287,23 @@ fn ridl_168_refuses_a_nested_interface_the_rust_emitter_skips() {
     assert_eq!(code, 0, "the catalog is built, stderr:\n{stderr}");
 }
 
+/// Without an encoding in `[backend.rust]` the Rust emitter generates no face,
+/// so it skips no interface for a clause it cannot translate, and the same
+/// unit builds with no RIDL-168.
+#[test]
+fn ridl_168_is_not_raised_without_a_rust_encoding() {
+    let out = TempDir::new("skipped-no-encoding");
+    let root = copy_fixture("skipped", out.path());
+    let manifest = root.join("ridl.toml");
+    let text = std::fs::read_to_string(&manifest).expect("read the manifest");
+    let without = text.replace("[backend.rust]\nencodings = [\"flatbuffers\"]\n", "");
+    assert_ne!(without, text, "the manifest lists a Rust encoding");
+    std::fs::write(&manifest, without).expect("write the manifest");
+    let (code, _, stderr) = build(&root, &out.path().join("out"), "rust");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+}
+
 /// With several refused emits after an allowed one, RIDL-167 names the first
 /// refused emit in request order.
 #[test]

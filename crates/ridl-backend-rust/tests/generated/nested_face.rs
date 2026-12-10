@@ -4058,7 +4058,7 @@ pub mod screen {
     ///
     /// # Nested members
     ///
-    /// `Handler::serve` is also called under the number of each instance of nested member `slots`, `slot0`, with the nested interface's command and query ordinals, and each poll registers its interest in the claims of each of those numbers. A claim under an instance's number is served by the provider that the member's accessor on `Provider` returns for that instance, as the nested interface's own `serve` would serve it. A refusal of any of those calls is a future that is ready with `ProviderError::Serve`. The interface has no call of its own, so its own number is not served.
+    /// `Handler::serve` is also called under the number of each instance of nested member `slots`, `slot0`, with the nested interface's command and query ordinals, and each poll registers its interest in the claims of each of those numbers. A claim under an instance's number is served by the provider that the member's accessor on `Provider` returns for that instance, as the nested interface's own `serve` would serve it. A refusal of any of those calls is a future that is ready with `ProviderError::Serve`: the calls stop at the first refusal, and the numbers served before it stay registered with the handler, because `Handler` has no call that withdraws a number. The interface has no call of its own, so its own number is not served.
     #[track_caller]
     pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
     where
@@ -5341,7 +5341,7 @@ pub mod panel {
     {
         /// The panel's widget.
         ///
-        ///Returns a view of nested member `widget`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. The views of one face share its commit: a commit through a view or through this publisher publishes every value staged through this publisher and through each of its views.
+        ///Returns a view of nested member `widget`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. The views of one face share its commit: this publisher has no `commit` of its own, because its interface has no signal of its own, and a commit through a view publishes every value staged through each view of this publisher.
         pub fn widget(
             &self,
         ) -> super::widget::Publisher<::ridl_rt::port::Borrowed<'_, W>> {
@@ -5528,7 +5528,7 @@ pub mod panel {
     ///
     /// # Nested members
     ///
-    /// `Handler::serve` is also called under the number of each instance of nested member `widget`, with the nested interface's command and query ordinals, and each poll registers its interest in the claims of each of those numbers. A claim under an instance's number is served by the provider that the member's accessor on `Provider` returns for that instance, as the nested interface's own `serve` would serve it. A refusal of any of those calls is a future that is ready with `ProviderError::Serve`.
+    /// `Handler::serve` is also called under the number of each instance of nested member `widget`, with the nested interface's command and query ordinals, and each poll registers its interest in the claims of each of those numbers. A claim under an instance's number is served by the provider that the member's accessor on `Provider` returns for that instance, as the nested interface's own `serve` would serve it. A refusal of any of those calls is a future that is ready with `ProviderError::Serve`: the calls stop at the first refusal, and the numbers served before it stay registered with the handler, because `Handler` has no call that withdraws a number.
     #[track_caller]
     pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
     where

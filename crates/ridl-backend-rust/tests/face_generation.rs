@@ -2004,3 +2004,110 @@ fn outer_buffers_hold_the_largest_nested_payload() {
         );
     }
 }
+
+/// The face of `Screen`, which nests `slots : [Widget; 2]`, where the lock
+/// gave index 0 the number 7 and index 1 the number 2. `NESTED` lists the
+/// instances in number order, so index 1 is row 0 and index 0 is row 1.
+fn reversed_instances_source() -> String {
+    let source = "package face.reversed\n\n\
+                  type Level : integer [0..100]\n\n\
+                  interface Widget {\n  signal level : Level @10ms\n  \
+                  event moved : Level @[100ms..1s]\n  \
+                  command setLevel(level: Level) @[..50ms]\n}\n\n\
+                  interface Screen {\n  slots : [Widget; 2]\n}\n";
+    let output = ridlc::compile("reversed.ridl", source);
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|d| !matches!(d.severity, ridl_core::diag::Severity::Error)),
+        "{:?}",
+        output.diagnostics
+    );
+    let mut package = output.package;
+    let screen = package
+        .interfaces
+        .iter_mut()
+        .find(|interface| interface.name == "Screen")
+        .expect("Screen");
+    let Some(ridl_ir::v2::decl::Kind::NestedMember(slots)) = &mut screen.interactions[0].kind
+    else {
+        panic!("the first member of Screen is the nested member");
+    };
+    slots.instances[0].number = 7;
+    slots.instances[1].number = 2;
+    generate_face_with(&package, &[WireEncoding::FlatBuffers])
+        .expect("generate_face_with")
+        .rust_source
+}
+
+/// An instance's row in `NESTED` is its place in number order, not its index:
+/// the accessor, the event read and the serve dispatch each map index `i` to
+/// the row of instance `i`, so index 0 reaches number 7 and index 1 reaches
+/// number 2.
+#[test]
+fn each_nested_index_maps_to_its_own_instance_when_the_numbers_do_not_rise_with_the_index() {
+    let src = reversed_instances_source();
+    let screen = dense(&module(&src, "screen"));
+    let file = dense(&src);
+    // Row 0 is index 1 (number 2), row 1 is index 0 (number 7).
+    let nested = between(&file, "constNESTED:", "];");
+    assert!(
+        at(&nested, "InterfaceNo(2)") < at(&nested, "InterfaceNo(7)"),
+        "{nested}"
+    );
+    assert!(
+        at(&nested, "\"Screen.slots.1\"") < at(&nested, "\"Screen.slots.0\""),
+        "{nested}"
+    );
+    // `slots(index)` reads `NESTED[ROWS[index]]`.
+    assert!(
+        screen.contains("constROWS:[::core::primitive::usize;2]=[1,0];"),
+        "{screen}"
+    );
+    // The event read reports the occurrence of row `ROWS[index]` as
+    // `Event::Slots(index, _)`.
+    assert!(
+        screen.contains("for(index,row)in[1,0].into_iter().enumerate()"),
+        "{screen}"
+    );
+    // The serve dispatch hands the claim of row `ROWS[index]` to
+    // `Provider::slots(index)`.
+    assert!(screen.contains("[1,0].iter().position(|&row|"), "{screen}");
+    assert!(!screen.contains("[0,1]"), "{screen}");
+}
+
+/// The rustdoc of a publisher view names a commit through the outer publisher
+/// only when the outer `Publisher` has one: `Screen` has a signal of its own,
+/// so its `Publisher` implements `Publish`; `Panel` has none, so its views
+/// are the only way to commit.
+#[test]
+fn a_publisher_views_doc_names_the_outer_commit_only_when_there_is_one() {
+    let src = nested_face_source();
+    let screen = module(&src, "screen");
+    let screen_publisher = between(
+        &screen,
+        "Returns a view of nested member `slot0`. The view is the nested interface's publisher",
+        "pub fn slot0(",
+    );
+    assert!(
+        screen_publisher.contains("a commit through a view or through this publisher"),
+        "{screen_publisher}"
+    );
+    assert!(dense(&screen).contains("::ridl_rt::face::PublishforPublisher<W>"));
+    let panel = module(&src, "panel");
+    let panel_publisher = between(
+        &panel,
+        "Returns a view of nested member `widget`. The view is the nested interface's publisher",
+        "pub fn widget(",
+    );
+    assert!(
+        panel_publisher.contains("this publisher has no `commit` of its own"),
+        "{panel_publisher}"
+    );
+    assert!(
+        !panel_publisher.contains("through this publisher publishes"),
+        "{panel_publisher}"
+    );
+    assert!(!dense(&panel).contains("::ridl_rt::face::PublishforPublisher<W>"));
+}

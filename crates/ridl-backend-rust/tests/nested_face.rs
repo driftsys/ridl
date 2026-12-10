@@ -650,6 +650,92 @@ fn a_signal_and_an_event_of_an_instance_reach_only_that_instance() {
     );
 }
 
+/// The publisher view of the named member `slot0` writes and raises under
+/// `slot0`'s number, and the client reads back what it wrote. The outer
+/// `Bind::new` registers `slot0`'s signal checks under that number too: a
+/// value outside `Level`'s range is caught, and the view reads the last good
+/// value under `Provenance::Invalid`.
+#[test]
+fn the_named_member_publishes_and_is_checked_under_its_own_number() {
+    use generated::widget::Subscribe as _;
+    use ridl_rt::sample::{Cause, Detection, Provenance};
+    let rt = loopback();
+    let ports = support::doubles::RecordingPublisher::new(&rt);
+    let published = ports.log();
+    let mut publisher = generated::screen::Publisher::new(ports);
+    let mut screen = generated::screen::Client::new(RecordingPorts::new(&rt));
+    screen.slot0().subscribe_moved().expect("subscribe");
+    publisher.slot0().level(level(15)).expect("set");
+    publisher.commit();
+    publisher.slot0().moved(pair(5)).expect("raise");
+    assert_eq!(
+        published.borrow().as_slice(),
+        [
+            Op::Set(
+                slot0(),
+                <generated::WidgetLevel as Interaction>::MEMBER.ordinal
+            ),
+            Op::Raise(
+                slot0(),
+                <generated::WidgetMoved as Interaction>::MEMBER.ordinal
+            ),
+        ],
+        "the view of `slot0` writes and raises under `slot0`'s number"
+    );
+    let read = screen.slot0().level().expect("read");
+    assert_eq!((read.value.get(), read.provenance), (15, Provenance::Live));
+    match poll_once(&mut screen.next_event()) {
+        Poll::Ready(Ok(generated::screen::Event::Slot0(generated::widget::Event::Moved(
+            occurrence,
+        )))) => assert_eq!(occurrence.payload.expect("a valid payload"), pair(5)),
+        other => panic!("expected Slot0(Moved), got {other:?}"),
+    }
+    drop(screen);
+    let mut rt = loopback();
+    let writer_rt = rt.attach();
+    let screen = generated::screen::Client::new(&mut rt);
+    write_level(&writer_rt, slot0(), 20);
+    write_raw_level(&writer_rt, slot0(), 200);
+    let read = screen.slot0().level().expect("read");
+    assert_eq!(read.value.get(), 20, "the last good value is kept");
+    assert!(
+        matches!(
+            read.provenance,
+            Provenance::Invalid(Cause::Detected(Detection::InvalidValue(_)))
+        ),
+        "{:?}",
+        read.provenance
+    );
+}
+
+/// A view of the blocking client carries the client's timeout: a sent command
+/// that no provider serves returns `Transport::Undelivered` at that timeout,
+/// through an indexed and through the named view. `ridl-loopback` wakes nobody when a
+/// call's bound passes, so a view with no timeout would wait forever; the
+/// calls run on a second thread, and the test gives up after 10 s.
+#[test]
+fn a_blocking_view_returns_at_the_clients_timeout() {
+    use ridl_rt::error::{CallError, ClientError, Transport};
+    use ridl_rt::face::Timeout as _;
+    const SHORT: std::time::Duration = std::time::Duration::from_millis(20);
+    let rt = loopback();
+    let (sent, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let client = generated::screen::blocking::Client::new(rt).with_timeout(SHORT);
+        let indexed = client.slots(1).expect("index 1").set_level(level(5));
+        let named = client.slot0().set_level(level(6));
+        let _ = sent.send((indexed, named));
+    });
+    let (indexed, named) = answered
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("each view returned at the client's timeout");
+    let undelivered = Err(ClientError::Call(CallError::Transport(
+        Transport::Undelivered,
+    )));
+    assert_eq!(indexed, undelivered);
+    assert_eq!(named, undelivered);
+}
+
 /// A handler port over the loopback's that logs each `Handler::serve` with
 /// its members and each `Interest::Claim` registered with it.
 struct LoggingHandler {
@@ -1033,10 +1119,13 @@ impl<P: Handler> Handler for Admitted<P> {
     }
 }
 
-/// The attach table of a component that provides and requires `Screen`, as
-/// the `instances` module writes it: the rows of `Screen` and of its six
-/// instances in (number, name) order. The fixture's lock-free numbers put
-/// `Screen` (3) before every instance (4 to 9).
+/// The attach table of a component that provides and requires `Screen`,
+/// written by hand in the shape the `instances` module emits: the rows of
+/// `Screen` and of its six instances. The fixture's lock-free numbers put
+/// `Screen` (3) before every instance (4 to 9). That the generated module
+/// writes its rows in (number, name) order is pinned by
+/// `a_component_lists_each_instance_in_number_order` in `src/instances.rs`,
+/// not by this table.
 const TABLE: &[InterfaceUse] = &[
     InterfaceUse::of::<generated::Screen>(Role::Both),
     InterfaceUse::instance::<generated::Screen>(
@@ -1065,14 +1154,14 @@ const TABLE: &[InterfaceUse] = &[
     ),
 ];
 
-/// The table is in number order and lists `Screen` and each instance once.
+/// The hand-written table lists `Screen` and each instance once, so the
+/// tests below admit every number of the face and no other.
 #[test]
-fn the_table_lists_the_outer_interface_and_each_instance_in_number_order() {
+fn the_table_lists_the_outer_interface_and_each_instance_once() {
     let numbers: Vec<InterfaceNo> = TABLE.iter().map(|row| row.number).collect();
     let mut expected = vec![SCREEN];
     expected.extend((0..6).map(instance));
     assert_eq!(numbers, expected);
-    assert!(numbers.windows(2).all(|pair| pair[0] < pair[1]));
 }
 
 #[test]
@@ -1116,4 +1205,77 @@ fn a_port_that_admits_the_attach_table_refuses_an_unlisted_number() {
         Err(ridl_rt::port::ServeError::NotOwner)
     );
     assert_eq!(handler.serve(slot(2), &[set_level]), Ok(()));
+}
+
+/// An attach table that lists every instance of `Screen` but the second one
+/// `serve` registers, instance 1 of `slots` at row 2 of `NESTED`.
+const ALL_BUT_SECOND: &[InterfaceUse] = &[
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[0],
+        Role::Both,
+    ),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[1],
+        Role::Both,
+    ),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[3],
+        Role::Both,
+    ),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[4],
+        Role::Both,
+    ),
+    InterfaceUse::instance::<generated::Screen>(
+        &<generated::Screen as Interface>::NESTED[5],
+        Role::Both,
+    ),
+];
+
+/// `serve` calls `Handler::serve` once per instance number, and stops at the
+/// first refusal: here the second call, for instance 1 of `slots`, is refused,
+/// no later number is served although the port admits it, and the future's
+/// first outcome is that refusal. The number served before it, instance 0's,
+/// stays registered with the runtime: `Handler` has no call that withdraws
+/// it.
+#[test]
+fn a_refusal_of_a_later_instance_serve_leaves_the_earlier_numbers_registered() {
+    assert_eq!(
+        <generated::Screen as Interface>::NESTED[1].number,
+        slot(0),
+        "the first number served"
+    );
+    assert_eq!(
+        <generated::Screen as Interface>::NESTED[2].number,
+        slot(1),
+        "the second number served"
+    );
+    let rt = loopback();
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let handler = Admitted {
+        inner: LoggingHandler {
+            inner: rt.handler(),
+            log: std::rc::Rc::clone(&log),
+        },
+        listed: ALL_BUT_SECOND,
+    };
+    let mut provider = ScreenImpl::new();
+    let mut serve = generated::screen::serve(handler, &mut provider);
+    assert_eq!(
+        log.borrow().as_slice(),
+        [Served::Serve(
+            slot(0),
+            vec![
+                <generated::WidgetSetLevel as Interaction>::MEMBER.ordinal,
+                <generated::WidgetRead as Interaction>::MEMBER.ordinal,
+            ]
+        )],
+        "only the number before the refusal reached the runtime"
+    );
+    assert!(matches!(
+        poll_once(&mut serve),
+        Poll::Ready(Err(ridl_rt::error::ProviderError::Serve(
+            ridl_rt::port::ServeError::NotOwner
+        )))
+    ));
 }
