@@ -166,6 +166,31 @@ fn an_allowed_emit_beside_a_refused_one_writes_nothing() {
     }
 }
 
+/// With several refused emits after an allowed one, RIDL-167 names the first
+/// refused emit in request order.
+#[test]
+fn the_refusal_names_the_first_refused_emit() {
+    let out = TempDir::new("first-refused");
+    let dir = out.path().join("out");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        fixture("unit").as_os_str(),
+        "--out-dir".as_ref(),
+        dir.as_os_str(),
+        "--emit".as_ref(),
+        "codegen-model".as_ref(),
+        "--emit".as_ref(),
+        "proto".as_ref(),
+        "--emit".as_ref(),
+        "rust".as_ref(),
+    ]);
+    assert_refused("proto", code, &stderr, &dir);
+    assert!(
+        !stderr.contains("`rust`"),
+        "only the first refused emit is named:\n{stderr}"
+    );
+}
+
 #[test]
 fn build_writes_ir_emits() {
     let out = TempDir::new("ir");

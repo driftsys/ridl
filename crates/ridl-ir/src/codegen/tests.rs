@@ -6157,6 +6157,28 @@ fn a_nested_member_lowers_to_a_nested_slot() {
     );
 }
 
+/// An instance keeps its `provisional` flag: a number the lock does not hold
+/// yet is provisional, a locked one is not.
+#[test]
+fn a_nested_instance_keeps_its_provisional_flag() {
+    let mut package = nested_package();
+    let Some(v2::decl::Kind::NestedMember(nested)) =
+        package.interfaces[1].interactions[1].kind.as_mut()
+    else {
+        panic!("the nested member");
+    };
+    nested.instances[1].provisional = true;
+    let model = lower(&package, &[]);
+    let slot = nested_slot(interface_named(&model, "Screen"), 1);
+    assert_eq!(
+        slot.instances
+            .iter()
+            .map(|i| (i.number, i.provisional))
+            .collect::<Vec<_>>(),
+        [(7, false), (8, true)]
+    );
+}
+
 /// A nested slot is not a live interaction, so it takes no `MEMBERS` row.
 #[test]
 fn a_nested_slot_takes_no_members_row() {
@@ -6175,7 +6197,8 @@ fn a_nested_slot_takes_no_members_row() {
 
 /// The named form has one instance and no count; a qualified target that
 /// another package of the scope declares resolves there, with the target's
-/// stream members marked.
+/// stream members marked: a stream parameter of a command or a query, and a
+/// stream reply.
 #[test]
 fn a_named_member_resolves_a_qualified_target_in_another_package() {
     let mut package = nested_package();
@@ -6233,6 +6256,21 @@ fn a_named_member_resolves_a_qualified_target_in_another_package() {
                         payload: Some(named("u8")),
                     }),
                 ),
+                ordinal_decl(
+                    5,
+                    "send",
+                    v2::decl::Kind::QueryDef(v2::QueryDef {
+                        params: vec![v2::Param {
+                            name: "data".to_string(),
+                            r#type: Some(stream()),
+                            ..Default::default()
+                        }],
+                        return_type: Some(v2::ReturnType {
+                            kind: Some(v2::return_type::Kind::Value(named("u8"))),
+                        }),
+                        ..Default::default()
+                    }),
+                ),
             ],
             number: 3,
             ..Default::default()
@@ -6256,7 +6294,8 @@ fn a_named_member_resolves_a_qualified_target_in_another_package() {
         [
             (1, v1::Kind::Command as i32, true),
             (3, v1::Kind::Query as i32, true),
-            (4, v1::Kind::Fixed as i32, false)
+            (4, v1::Kind::Fixed as i32, false),
+            (5, v1::Kind::Query as i32, true)
         ],
     );
     let instances: Vec<_> = slot
