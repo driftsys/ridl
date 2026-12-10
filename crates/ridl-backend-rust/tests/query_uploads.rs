@@ -171,7 +171,7 @@ fn correlation(ops: &doubles::Log) -> Correlation {
     ops.borrow()
         .iter()
         .find_map(|op| {
-            if let Op::Query(Ok(c)) = op {
+            if let Op::Query(_, Ok(c)) = op {
                 Some(*c)
             } else {
                 None
@@ -434,7 +434,7 @@ macro_rules! cancellation {
             assert_eq!(
                 ops.borrow()
                     .iter()
-                    .filter(|op| matches!(op, Op::Query(_)))
+                    .filter(|op| matches!(op, Op::Query(_, _)))
                     .count(),
                 1
             );
@@ -995,7 +995,7 @@ fn validation_before_admission_cancels_the_query_and_wakes_once() {
     assert_eq!(
         ops.borrow()
             .iter()
-            .filter(|op| matches!(op, Op::Query(_)))
+            .filter(|op| matches!(op, Op::Query(_, _)))
             .count(),
         2
     );
@@ -1557,4 +1557,33 @@ ridl-loopback = {{ path = "{}/ridl-loopback" }}
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
+}
+
+/// A query with an upload that the port answered `SendError::Busy` is sent
+/// again by its future's next poll, under the number of the view that made
+/// the call.
+#[test]
+fn a_busy_upload_query_is_sent_again_under_the_views_number() {
+    const VIEW: ridl_rt::contract::InterfaceNo = ridl_rt::contract::InterfaceNo(42);
+    assert_ne!(VIEW, <generated::Log as Interface>::NUMBER);
+    let (rt, _, _) = setup();
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let faults = ports.faults();
+    let mut client = generated::log::Client::__ridl_view(ports, VIEW);
+
+    faults.send.set(Some(SendError::Busy));
+    let (mut call, sink) = client.summarize(generated::LogSummarizeParams {});
+    let _ = poll(&mut call);
+    drop(sink);
+    drop(call);
+
+    let sends: Vec<Op> = doubles::take(&ops)
+        .into_iter()
+        .filter(|op| matches!(op, Op::Query(..)))
+        .collect();
+    match sends.as_slice() {
+        [Op::Query(VIEW, Err(SendError::Busy)), Op::Query(VIEW, _)] => {}
+        sends => panic!("two sends under the view's number, not {sends:?}"),
+    }
 }

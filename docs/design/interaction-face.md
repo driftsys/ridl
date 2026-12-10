@@ -851,18 +851,20 @@ of that second settlement; the upload query's reply path does not count.
 
 **The poll face the step and the futures are built over is `pub(crate)`**
 (F-12): the `Copy` correlation newtypes, `<Name>Correlation`;
-`send_<name>(port: &mut P, arg: &T) -> Result<<Name>Correlation, SendError>`;
-`poll_<name>_ack`, `poll_<name>_reply` and `poll_next_event`. They are
-module-level functions over a bare port rather than methods of `Client<P>`,
-because a future holds `&'a mut P` under the narrower bound F-10 fixes, and an
-inherent method of `Client<P>`, whose struct bounds also name `SignalReader` and
-`EventSource`, cannot be called on it. The newtypes stay because inside the face
-they still keep a query's correlation out of an acknowledgment — `Caller::ack`
-returns `None` for a query's correlation always, with no part of the type saying
-so — and cost nothing when private. They are the face's, not the port's:
-`Correlation` and `ClaimId` in `ridl-rt` stay untyped, because a port carries
-identity and bytes and never a payload type, while which interaction a
-correlation belongs to is a payload-shaped fact
+`send_<name>(port: &mut P, iface: InterfaceNo, arg: &T) -> Result<<Name>Correlation, SendError>`;
+`poll_<name>_ack`, `poll_<name>_reply` and `poll_next_event(port, iface)`. The
+send and the event read take the interface number the face holds, which `new`
+sets from the interface's `NUMBER`. They are module-level functions over a bare
+port rather than methods of `Client<P>`, because a future holds `&'a mut P`
+under the narrower bound F-10 fixes, and an inherent method of `Client<P>`,
+whose struct bounds also name `SignalReader` and `EventSource`, cannot be called
+on it. The newtypes stay because inside the face they still keep a query's
+correlation out of an acknowledgment — `Caller::ack` returns `None` for a
+query's correlation always, with no part of the type saying so — and cost
+nothing when private. They are the face's, not the port's: `Correlation` and
+`ClaimId` in `ridl-rt` stay untyped, because a port carries identity and bytes
+and never a payload type, while which interaction a correlation belongs to is a
+payload-shaped fact
 ([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decisions 3
 and 4). Making the face private closed both items of driftsys/ridl#485: no
 public method returns the three-deep reply shape, and a handler failure is the

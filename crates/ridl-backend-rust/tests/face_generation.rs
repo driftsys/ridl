@@ -251,7 +251,7 @@ fn the_client_reads_a_signal_through_the_signal_reader_port() {
         "signal accessor returns a Sample of the declared payload",
     );
     assert!(
-        d.contains("self.port.read(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(1u32),buf,)"),
+        d.contains("self.port.read(self.iface,::ridl_rt::contract::Ordinal(1u32),buf)"),
         "the accessor calls SignalReader::read"
     );
     assert!(
@@ -326,7 +326,7 @@ fn the_client_subscribes_and_polls_events_through_the_event_source_port() {
         "the async client implements Subscribe",
     );
     assert!(
-        d.contains("self.port.subscribe(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,&[::ridl_rt::contract::Ordinal(2u32)],)"),
+        d.contains("self.port.subscribe(self.iface,&[::ridl_rt::contract::Ordinal(2u32)])"),
         "subscribe calls EventSource::subscribe"
     );
     // `next_event` returns a named future; the read itself is the internal
@@ -360,7 +360,7 @@ fn the_client_subscribes_and_polls_events_through_the_event_source_port() {
         at(
             &future,
             "this.port.wake_on(::ridl_rt::port::Interest::Event("
-        ) < at(&future, "poll_next_event(&mut*this.port)"),
+        ) < at(&future, "poll_next_event(&mut*this.port,this.iface)"),
         "the event future registers its interest before it reads the port",
     );
     assert!(d.contains("pubenumEvent{"), "an occurrence enum");
@@ -369,8 +369,8 @@ fn the_client_subscribes_and_polls_events_through_the_event_source_port() {
         "one variant per event, carrying the declared payload",
     );
     assert!(
-        d.contains("::ridl_rt::contract::Ordinal(2u32)=>{Ok(Some(Event::Warning("),
-        "the poll routes the event's ordinal to its variant",
+        d.contains("::ridl_rt::contract::Ordinal(2u32)=>{Ok(Event::Warning("),
+        "the event decoding routes the event's ordinal to its variant",
     );
     // The interface number is checked first: ordinals restart at 1 in each
     // interface, and a port is attached to a whole catalog, so an occurrence
@@ -378,7 +378,7 @@ fn the_client_subscribes_and_polls_events_through_the_event_source_port() {
     // payload.
     assert!(
         d.contains(
-            "ifoccurrence.iface!=<super::Cabinas::ridl_rt::contract::Interface>::NUMBER{\
+            "ifoccurrence.iface!=iface{\
              returnErr(::ridl_rt::port::ReadError::Contract(\
              ::ridl_rt::error::Contract::UnknownInteraction,),);}"
         ),
@@ -411,7 +411,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
         "the deadline is measured from the port's clock when the method is called",
     );
     assert!(
-        set_level.contains("matchsend_set_level(&mutself.port,&__arg){"),
+        set_level.contains("matchsend_set_level(&mutself.port,self.iface,&__arg){"),
         "the method sends through the internal send",
     );
     assert!(
@@ -425,7 +425,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
     assert!(
         d.contains(
             "pub(crate)fnsend_set_level<P:::ridl_rt::port::Encoded+::ridl_rt::port::Caller>\
-             (__port:&mutP,level:&super::Level"
+             (__port:&mutP,__iface:::ridl_rt::contract::InterfaceNo,level:&super::Level"
         ),
         "the command's send is internal and takes the argument by reference",
     );
@@ -437,7 +437,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
         "the internal send returns the command's own correlation newtype",
     );
     assert!(
-        d.contains("__port.command(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(3u32),bytes,::core::option::Option::None,)"),
+        d.contains("__port.command(__iface,::ridl_rt::contract::Ordinal(3u32),bytes,::core::option::Option::None,)"),
         "the command calls Caller::command"
     );
     // Scoped to the internal send's body: `dispatch` evaluates the same
@@ -460,7 +460,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
     assert!(
         d.contains(
             "pub(crate)fnsend_average<P:::ridl_rt::port::Encoded+::ridl_rt::port::Caller>\
-             (__port:&mutP,window:&super::Window"
+             (__port:&mutP,__iface:::ridl_rt::contract::InterfaceNo,window:&super::Window"
         ),
         "the query's send is internal and takes the argument by reference",
     );
@@ -472,7 +472,7 @@ fn the_client_sends_a_command_and_a_query_through_the_caller_port() {
         "the internal send returns the query's own correlation newtype",
     );
     assert!(
-        d.contains("__port.query(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(4u32),bytes,::core::option::Option::None,)"),
+        d.contains("__port.query(__iface,::ridl_rt::contract::Ordinal(4u32),bytes,::core::option::Option::None,)"),
         "the query calls Caller::query"
     );
     assert!(
@@ -537,10 +537,10 @@ fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
 
     assert!(
         d.contains(&format!(
-            "pubstructSetLevelCall<'a,P:{bounds},>{{port:&'amutP,phase:SetLevelPhase,\
+            "pubstructSetLevelCall<'a,P:{bounds},>{{port:&'amutP,iface:::ridl_rt::contract::InterfaceNo,phase:SetLevelPhase,\
              deadline:::core::option::Option<::ridl_rt::sample::Timestamp>,}}"
         )),
-        "the command future holds the port, its phase and its deadline, and nothing else",
+        "the command future holds the port, the interface number, its phase and its deadline, and nothing else",
     );
     // The variants one by one, because each carries a doc comment that the
     // whitespace-stripped source keeps between them.
@@ -571,7 +571,10 @@ fn each_call_returns_a_named_future_that_forgets_its_call_on_drop() {
         at(
             &set_level,
             "this.port.wake_on(::ridl_rt::port::Interest::Slot,cx.waker());"
-        ) < at(&set_level, "send_set_level(&mut*this.port,&__arg)"),
+        ) < at(
+            &set_level,
+            "send_set_level(&mut*this.port,this.iface,&__arg)"
+        ),
         "the unsent phase registers Interest::Slot before it retries the send",
     );
     assert!(
@@ -761,7 +764,7 @@ fn bind_new_and_serve_check_the_ports_catalog() {
     );
     let check = "check_catalog(::ridl_rt::port::Attached::catalog(&port));";
 
-    let client = between(&d, "::ridl_rt::face::BindforClient<P>where", "Client{port}");
+    let client = between(&d, "::ridl_rt::face::BindforClient<P>where", "Client{port,");
     assert!(
         client.contains(check),
         "the client's new checks the port before it stores it"
@@ -769,7 +772,7 @@ fn bind_new_and_serve_check_the_ports_catalog() {
     let publisher = between(
         &d,
         "::ridl_rt::face::BindforPublisher<W>where",
-        "Publisher{port}",
+        "Publisher{port,",
     );
     assert!(
         publisher.contains(check),
@@ -887,7 +890,7 @@ fn the_publisher_writes_signals_and_raises_events() {
         "one publish method per signal",
     );
     assert!(
-        d.contains("self.port.set(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(1u32),bytes,)"),
+        d.contains("self.port.set(self.iface,::ridl_rt::contract::Ordinal(1u32),bytes)"),
         "publishing calls SignalWriter::set"
     );
     // `invalidate_<signal>` is a method of the module's `Invalidate` trait,
@@ -908,7 +911,7 @@ fn the_publisher_writes_signals_and_raises_events() {
         "the publisher implements Invalidate",
     );
     assert!(
-        d.contains("self.port.invalidate(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(1u32),)"),
+        d.contains("self.port.invalidate(self.iface,::ridl_rt::contract::Ordinal(1u32))"),
         "invalidate calls SignalWriter::invalidate"
     );
     assert!(
@@ -916,7 +919,7 @@ fn the_publisher_writes_signals_and_raises_events() {
         "one raise method per event",
     );
     assert!(
-        d.contains("self.port.raise(<super::Cabinas::ridl_rt::contract::Interface>::NUMBER,::ridl_rt::contract::Ordinal(2u32),bytes,::core::option::Option::None,)"),
+        d.contains("self.port.raise(self.iface,::ridl_rt::contract::Ordinal(2u32),bytes,::core::option::Option::None,)"),
         "raising calls EventSink::raise"
     );
     assert!(

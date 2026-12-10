@@ -89,7 +89,7 @@ pub(super) fn call_items(call: &Call, encoding: &TokenStream) -> TokenStream {
         #[doc="The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. For a query with a reply stream, a call that expired before its first element (the port's `Pull::Failed` with `Transport::Timeout`) resolves the future to `Err`, and any other failure resolves it to `Ok` with a stream that yields the error. Dropping an uncompleted future cancels the call."]
         #[must_use]
         pub struct #future<'a,P:#bounds> where #element_bound {
-            port:&'a ::core::cell::RefCell<P>,state:&'a UploadState,pending:Option<#args>,done:bool,#buffer_field
+            port:&'a ::core::cell::RefCell<P>,state:&'a UploadState,iface: ::ridl_rt::contract::InterfaceNo,pending:Option<#args>,done:bool,#buffer_field
         }
         impl<P:#bounds> ::core::marker::Unpin for #future<'_,P> where #element_bound {}
         impl<'a,P:#bounds> #future<'a,P> where #encoding {
@@ -105,7 +105,7 @@ pub(super) fn call_items(call: &Call, encoding: &TokenStream) -> TokenStream {
                 if this.state.forgotten.get(){return this.fail(this.state.error.get().unwrap_or(::ridl_rt::error::ClientError::Call(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted))));}
                 if let Some(arg)=this.pending.take(){
                     this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot,cx.waker());
-                    let sent=#send(&mut *this.port.borrow_mut(),&arg);
+                    let sent=#send(&mut *this.port.borrow_mut(),this.iface,&arg);
                     match sent {Ok(c)=>this.state.correlation.set(Some(c.0)),Err(::ridl_rt::port::SendError::Busy)=>this.pending=Some(arg),Err(e)=>return this.fail(::ridl_rt::error::ClientError::Send(e))}
                 }
                 if let Some(correlation)=this.state.correlation.get(){

@@ -8871,6 +8871,7 @@ pub mod gauge {
             + ::ridl_rt::port::Wakeable,
     > {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
@@ -8903,7 +8904,7 @@ pub mod gauge {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.now().0.saturating_add(max.0),
                 ));
-            let phase = match send_set(&mut self.port, &__arg) {
+            let phase = match send_set(&mut self.port, self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -8919,9 +8920,22 @@ pub mod gauge {
             };
             SetCall {
                 port: &mut self.port,
+                iface: self.iface,
                 phase,
                 deadline,
             }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
         }
     }
     impl<
@@ -8941,7 +8955,10 @@ pub mod gauge {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Client { port }
+            Client {
+                port,
+                iface: <super::Gauge as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -8970,6 +8987,7 @@ pub mod gauge {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: SetPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -9028,7 +9046,7 @@ pub mod gauge {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_set(&mut *this.port, &__arg) {
+                        match send_set(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -9080,6 +9098,7 @@ pub mod gauge {
     }
     pub(crate) fn send_set<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::GaugeSetParams,
     ) -> ::core::result::Result<SetCorrelation, ::ridl_rt::port::SendError>
     where
@@ -9121,7 +9140,7 @@ pub mod gauge {
         };
         __port
             .command(
-                <super::Gauge as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(1u32),
                 bytes,
                 ::core::option::Option::None,
@@ -9208,73 +9227,9 @@ pub mod gauge {
                             ),
                         )
                     } else {
-                        match claim.ord {
-                            ::ridl_rt::contract::Ordinal(1u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::GaugeSetParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::GaugeSet as ::ridl_rt::contract::Command>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                let accepted = h.settle(claim.id, Ok(&[]));
-                                                p.set(&__arg);
-                                                accepted
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                h.settle(
-                                    claim.id,
-                                    Err(
-                                        ::ridl_rt::error::CallError::Contract(
-                                            ::ridl_rt::error::Contract::UnknownInteraction,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
+                        <super::Gauge as __RidlFace<
+                            H::Encoding,
+                        >>::dispatch_claim(h, p, &claim, buf)
                     }
                 }
             };
@@ -9409,6 +9364,97 @@ pub mod gauge {
             }
         }
     }
+    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+        fn dispatch_claim<H, Pr: Provider>(
+            h: &mut H,
+            p: &mut Pr,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Gauge
+    where
+        super::Gauge: ::ridl_rt::contract::Sizes<E>,
+        super::GaugeSetParams: ::ridl_rt::payload::Payload<E>,
+    {
+        fn dispatch_claim<H, Pr: Provider>(
+            h: &mut H,
+            p: &mut Pr,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>,
+        {
+            match claim.ord {
+                ::ridl_rt::contract::Ordinal(1u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::GaugeSetParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::GaugeSet as ::ridl_rt::contract::Command>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    let accepted = h.settle(claim.id, Ok(&[]));
+                                    p.set(&__arg);
+                                    accepted
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    h.settle(
+                        claim.id,
+                        Err(
+                            ::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     ///The traits a consumer of interface `Gauge`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -9478,6 +9524,18 @@ pub mod gauge {
                         )
                     }
                 }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > Client<P> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(
+                inner: super::Client<P>,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) -> Self {
+                Client { inner, timeout }
             }
         }
         impl<

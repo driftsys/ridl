@@ -3065,6 +3065,7 @@ pub mod cabin {
             + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
     > {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
@@ -3100,11 +3101,7 @@ pub mod cabin {
             );
             let raw = self
                 .port
-                .read(
-                    <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(1u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -3166,7 +3163,7 @@ pub mod cabin {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.now().0.saturating_add(max.0),
                 ));
-            let phase = match send_set_level(&mut self.port, &__arg) {
+            let phase = match send_set_level(&mut self.port, self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -3182,6 +3179,7 @@ pub mod cabin {
             };
             SetLevelCall {
                 port: &mut self.port,
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -3209,7 +3207,7 @@ pub mod cabin {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.now().0.saturating_add(max.0),
                 ));
-            let phase = match send_average(&mut self.port, &__arg) {
+            let phase = match send_average(&mut self.port, self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -3225,9 +3223,23 @@ pub mod cabin {
             };
             AverageCall {
                 port: &mut self.port,
+                iface: self.iface,
                 phase,
                 deadline,
             }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+    > Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
         }
     }
     impl<
@@ -3252,13 +3264,16 @@ pub mod cabin {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            ::ridl_rt::port::SignalReader::check_with(
+            <super::Cabin as __RidlFace<
+                P::Encoding,
+            >>::register_checks(
                 &port,
                 <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(1u32),
-                ::ridl_rt::payload::check::<super::Temperature, P::Encoding>,
             );
-            Client { port }
+            Client {
+                port,
+                iface: <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -3307,7 +3322,10 @@ pub mod cabin {
         ///
         /// The interface number is checked before the ordinal, for the reason `serve` checks it: a port is attached to a whole catalog, ordinals restart at 1 in each interface, and an occurrence of a sibling interface at the same ordinal would otherwise be decoded as this interface's payload. Such an occurrence is reported as `Contract::UnknownInteraction`; `EventSource::next` has already consumed it, so this face cannot hand it back to the interface it belongs to. Subscribe on a port this interface owns.
         fn next_event(&mut self) -> NextEvent<'_, P> {
-            NextEvent { port: &mut self.port }
+            NextEvent {
+                port: &mut self.port,
+                iface: self.iface,
+            }
         }
     }
     impl<
@@ -3333,11 +3351,7 @@ pub mod cabin {
         fn subscribe_warning(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError> {
-            self.port
-                .subscribe(
-                    <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
-                    &[::ridl_rt::contract::Ordinal(2u32)],
-                )
+            self.port.subscribe(self.iface, &[::ridl_rt::contract::Ordinal(2u32)])
         }
     }
     ///One occurrence of an event of interface `Cabin`.
@@ -3354,6 +3368,7 @@ pub mod cabin {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: SetLevelPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -3422,7 +3437,7 @@ pub mod cabin {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_set_level(&mut *this.port, &__arg) {
+                        match send_set_level(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -3483,6 +3498,7 @@ pub mod cabin {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: AveragePhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -3552,7 +3568,7 @@ pub mod cabin {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_average(&mut *this.port, &__arg) {
+                        match send_average(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -3614,6 +3630,7 @@ pub mod cabin {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource
@@ -3633,14 +3650,8 @@ pub mod cabin {
             cx: &mut ::core::task::Context<'_>,
         ) -> ::core::task::Poll<Self::Output> {
             let this = self.get_mut();
-            this.port
-                .wake_on(
-                    ::ridl_rt::port::Interest::Event(
-                        <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
-                    ),
-                    cx.waker(),
-                );
-            match poll_next_event(&mut *this.port) {
+            this.port.wake_on(::ridl_rt::port::Interest::Event(this.iface), cx.waker());
+            match poll_next_event(&mut *this.port, this.iface) {
                 Ok(Some(event)) => ::core::task::Poll::Ready(Ok(event)),
                 Ok(None) => ::core::task::Poll::Pending,
                 Err(error) => ::core::task::Poll::Ready(Err(error)),
@@ -3649,6 +3660,7 @@ pub mod cabin {
     }
     pub(crate) fn send_set_level<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         level: &super::Level,
     ) -> ::core::result::Result<SetLevelCorrelation, ::ridl_rt::port::SendError>
     where
@@ -3694,7 +3706,7 @@ pub mod cabin {
         };
         __port
             .command(
-                <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(3u32),
                 bytes,
                 ::core::option::Option::None,
@@ -3719,6 +3731,7 @@ pub mod cabin {
     }
     pub(crate) fn send_average<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         window: &super::Window,
     ) -> ::core::result::Result<AverageCorrelation, ::ridl_rt::port::SendError>
     where
@@ -3764,7 +3777,7 @@ pub mod cabin {
         };
         __port
             .query(
-                <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(4u32),
                 bytes,
                 ::core::option::Option::None,
@@ -3831,6 +3844,7 @@ pub mod cabin {
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource,
     >(
         port: &mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     ) -> ::core::result::Result<
         ::core::option::Option<Event>,
         ::ridl_rt::port::ReadError,
@@ -3852,43 +3866,17 @@ pub mod cabin {
         let Some(occurrence) = port.next(buf)? else {
             return Ok(None);
         };
-        if occurrence.iface != <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER {
+        if occurrence.iface != iface {
             return Err(
                 ::ridl_rt::port::ReadError::Contract(
                     ::ridl_rt::error::Contract::UnknownInteraction,
                 ),
             );
         }
-        match occurrence.ord {
-            ::ridl_rt::contract::Ordinal(2u32) => {
-                Ok(
-                    Some(
-                        Event::Warning(::ridl_rt::sample::Occurrence {
-                            payload: match ::ridl_rt::payload::Ref::<
-                                super::Warning,
-                                P::Encoding,
-                            >::verify(&buf[..occurrence.len]) {
-                                Ok(checked) => Ok(checked.decode()),
-                                Err(
-                                    ::ridl_rt::payload::VerifyError::Contract(violation),
-                                ) => {
-                                    Err(::ridl_rt::sample::Detection::InvalidValue(violation))
-                                }
-                                Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
-                            },
-                            envelope: occurrence.envelope,
-                        }),
-                    ),
-                )
-            }
-            _ => {
-                Err(
-                    ::ridl_rt::port::ReadError::Contract(
-                        ::ridl_rt::error::Contract::UnknownInteraction,
-                    ),
-                )
-            }
-        }
+        <super::Cabin as __RidlFace<
+            P::Encoding,
+        >>::decode_event(&occurrence, &buf[..occurrence.len])
+            .map(Some)
     }
     ///Stages the invalid state of one signal of interface `Cabin`: one method per signal, implemented by `Publisher`. A trait rather than inherent methods so that a member of the interface may be named `invalidate<Signal>`; `prelude` brings it into scope anonymously.
     pub trait Invalidate {
@@ -3903,6 +3891,7 @@ pub mod cabin {
             + ::ridl_rt::port::EventSink,
     > {
         port: W,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
@@ -3953,12 +3942,7 @@ pub mod cabin {
                 }
                 Err(_) => unreachable!("encoding `Temperature` failed"),
             };
-            self.port
-                .set(
-                    <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
         }
         /// Sent when a subsystem leaves `OK`.
         ///
@@ -3999,11 +3983,23 @@ pub mod cabin {
             };
             self.port
                 .raise(
-                    <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
+                    self.iface,
                     ::ridl_rt::contract::Ordinal(2u32),
                     bytes,
                     ::core::option::Option::None,
                 )
+        }
+    }
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > Publisher<W> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Publisher { port, iface }
         }
     }
     impl<
@@ -4027,7 +4023,10 @@ pub mod cabin {
         #[track_caller]
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Publisher { port }
+            Publisher {
+                port,
+                iface: <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -4088,11 +4087,7 @@ pub mod cabin {
         fn invalidate_temperature(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
     }
     /// What an application implements to serve interface `Cabin`'s calls.
@@ -4183,188 +4178,9 @@ pub mod cabin {
                             ),
                         )
                     } else {
-                        match claim.ord {
-                            ::ridl_rt::contract::Ordinal(3u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::Level,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::CabinSetLevel as ::ridl_rt::contract::Command>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                let accepted = h.settle(claim.id, Ok(&[]));
-                                                p.set_level(&__arg);
-                                                accepted
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(4u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::Window,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::CabinAverage as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                let reply = p.average(&__arg);
-                                                match <super::CabinAverage as ::ridl_rt::contract::Query>::ensure(
-                                                    &__arg,
-                                                    &reply,
-                                                ) {
-                                                    Err(()) => {
-                                                        h.settle(
-                                                            claim.id,
-                                                            Err(
-                                                                ::ridl_rt::error::CallError::Contract(
-                                                                    ::ridl_rt::error::Contract::ContractBroken,
-                                                                ),
-                                                            ),
-                                                        )
-                                                    }
-                                                    Ok(()) => {
-                                                        match ::ridl_rt::payload::Ref::<
-                                                            super::Average,
-                                                            H::Encoding,
-                                                        >::encode(&reply, buf) {
-                                                            Ok(encoded) => {
-                                                                let bytes = encoded.bytes();
-                                                                match h.settle(claim.id, Ok(bytes)) {
-                                                                    Err(::ridl_rt::port::SettleError::TooLarge { .. }) => {
-                                                                        h.settle(
-                                                                            claim.id,
-                                                                            Err(
-                                                                                ::ridl_rt::error::CallError::Transport(
-                                                                                    ::ridl_rt::error::Transport::Corrupt,
-                                                                                ),
-                                                                            ),
-                                                                        )
-                                                                    }
-                                                                    settled => settled,
-                                                                }
-                                                            }
-                                                            Err(
-                                                                ::ridl_rt::payload::EncodeError::Contract(__violation),
-                                                            ) => {
-                                                                h.settle(
-                                                                    claim.id,
-                                                                    Err(
-                                                                        ::ridl_rt::error::CallError::Contract(
-                                                                            ::ridl_rt::error::Contract::InvalidValue(__violation),
-                                                                        ),
-                                                                    ),
-                                                                )
-                                                            }
-                                                            Err(
-                                                                ::ridl_rt::payload::EncodeError::Capacity {
-                                                                    needed,
-                                                                    available,
-                                                                },
-                                                            ) => {
-                                                                unreachable!(
-                                                                    "encoding `Average` needs {} bytes and the dispatch buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
-                                                                    needed, available
-                                                                )
-                                                            }
-                                                            Err(_) => unreachable!("encoding `Average` failed"),
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                h.settle(
-                                    claim.id,
-                                    Err(
-                                        ::ridl_rt::error::CallError::Contract(
-                                            ::ridl_rt::error::Contract::UnknownInteraction,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
+                        <super::Cabin as __RidlFace<
+                            H::Encoding,
+                        >>::dispatch_claim(h, p, &claim, buf)
                     }
                 }
             };
@@ -4511,6 +4327,266 @@ pub mod cabin {
             }
         }
     }
+    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        );
+        fn decode_event(
+            occurrence: &::ridl_rt::port::RawOccurrence,
+            bytes: &[u8],
+        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
+        fn dispatch_claim<H, Pr: Provider>(
+            h: &mut H,
+            p: &mut Pr,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Cabin
+    where
+        super::Cabin: ::ridl_rt::contract::Sizes<E>,
+        super::Temperature: ::ridl_rt::payload::Payload<E>,
+        super::Warning: ::ridl_rt::payload::Payload<E>,
+        super::Level: ::ridl_rt::payload::Payload<E>,
+        super::Window: ::ridl_rt::payload::Payload<E>,
+        super::Average: ::ridl_rt::payload::Payload<E>,
+    {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) {
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::Temperature, E>,
+            );
+        }
+        fn decode_event(
+            occurrence: &::ridl_rt::port::RawOccurrence,
+            bytes: &[u8],
+        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError> {
+            match occurrence.ord {
+                ::ridl_rt::contract::Ordinal(2u32) => {
+                    Ok(
+                        Event::Warning(::ridl_rt::sample::Occurrence {
+                            payload: match ::ridl_rt::payload::Ref::<
+                                super::Warning,
+                                E,
+                            >::verify(bytes) {
+                                Ok(checked) => Ok(checked.decode()),
+                                Err(
+                                    ::ridl_rt::payload::VerifyError::Contract(violation),
+                                ) => {
+                                    Err(::ridl_rt::sample::Detection::InvalidValue(violation))
+                                }
+                                Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
+                            },
+                            envelope: occurrence.envelope,
+                        }),
+                    )
+                }
+                _ => {
+                    Err(
+                        ::ridl_rt::port::ReadError::Contract(
+                            ::ridl_rt::error::Contract::UnknownInteraction,
+                        ),
+                    )
+                }
+            }
+        }
+        fn dispatch_claim<H, Pr: Provider>(
+            h: &mut H,
+            p: &mut Pr,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>,
+        {
+            match claim.ord {
+                ::ridl_rt::contract::Ordinal(3u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::Level,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::CabinSetLevel as ::ridl_rt::contract::Command>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    let accepted = h.settle(claim.id, Ok(&[]));
+                                    p.set_level(&__arg);
+                                    accepted
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(4u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::Window,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::CabinAverage as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    let reply = p.average(&__arg);
+                                    match <super::CabinAverage as ::ridl_rt::contract::Query>::ensure(
+                                        &__arg,
+                                        &reply,
+                                    ) {
+                                        Err(()) => {
+                                            h.settle(
+                                                claim.id,
+                                                Err(
+                                                    ::ridl_rt::error::CallError::Contract(
+                                                        ::ridl_rt::error::Contract::ContractBroken,
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                        Ok(()) => {
+                                            match ::ridl_rt::payload::Ref::<
+                                                super::Average,
+                                                H::Encoding,
+                                            >::encode(&reply, buf) {
+                                                Ok(encoded) => {
+                                                    let bytes = encoded.bytes();
+                                                    match h.settle(claim.id, Ok(bytes)) {
+                                                        Err(::ridl_rt::port::SettleError::TooLarge { .. }) => {
+                                                            h.settle(
+                                                                claim.id,
+                                                                Err(
+                                                                    ::ridl_rt::error::CallError::Transport(
+                                                                        ::ridl_rt::error::Transport::Corrupt,
+                                                                    ),
+                                                                ),
+                                                            )
+                                                        }
+                                                        settled => settled,
+                                                    }
+                                                }
+                                                Err(
+                                                    ::ridl_rt::payload::EncodeError::Contract(__violation),
+                                                ) => {
+                                                    h.settle(
+                                                        claim.id,
+                                                        Err(
+                                                            ::ridl_rt::error::CallError::Contract(
+                                                                ::ridl_rt::error::Contract::InvalidValue(__violation),
+                                                            ),
+                                                        ),
+                                                    )
+                                                }
+                                                Err(
+                                                    ::ridl_rt::payload::EncodeError::Capacity {
+                                                        needed,
+                                                        available,
+                                                    },
+                                                ) => {
+                                                    unreachable!(
+                                                        "encoding `Average` needs {} bytes and the dispatch buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                                                        needed, available
+                                                    )
+                                                }
+                                                Err(_) => unreachable!("encoding `Average` failed"),
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    h.settle(
+                        claim.id,
+                        Err(
+                            ::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     ///The traits a consumer of interface `Cabin`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `subscribe_<event>`, `commit`, `invalidate_<signal>`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -4647,6 +4723,19 @@ pub mod cabin {
                         )
                     }
                 }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::EventSource + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > Client<P> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(
+                inner: super::Client<P>,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) -> Self {
+                Client { inner, timeout }
             }
         }
         impl<
@@ -4968,6 +5057,7 @@ pub mod horn {
     ///The consumer face of interface `Horn`, generic over exactly the ports the interface's interactions need. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, in scope through `prelude`.
     pub struct Client<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P>
     where
@@ -4995,11 +5085,7 @@ pub mod horn {
             );
             let raw = self
                 .port
-                .read(
-                    <super::Horn as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(1u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -5040,6 +5126,15 @@ pub mod horn {
             })
         }
     }
+    impl<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader> Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
+        }
+    }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader,
     > ::ridl_rt::face::Bind for Client<P>
@@ -5056,13 +5151,16 @@ pub mod horn {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            ::ridl_rt::port::SignalReader::check_with(
+            <super::Horn as __RidlFace<
+                P::Encoding,
+            >>::register_checks(
                 &port,
                 <super::Horn as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(1u32),
-                ::ridl_rt::payload::check::<super::Health, P::Encoding>,
             );
-            Client { port }
+            Client {
+                port,
+                iface: <super::Horn as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -5091,6 +5189,7 @@ pub mod horn {
     ///The provider face of interface `Horn`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this module's `Invalidate`'s, all in scope through `prelude`.
     pub struct Publisher<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> {
         port: W,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W>
     where
@@ -5134,12 +5233,16 @@ pub mod horn {
                 }
                 Err(_) => unreachable!("encoding `Health` failed"),
             };
-            self.port
-                .set(
-                    <super::Horn as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
+        }
+    }
+    impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Publisher { port, iface }
         }
     }
     impl<
@@ -5158,7 +5261,10 @@ pub mod horn {
         #[track_caller]
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Publisher { port }
+            Publisher {
+                port,
+                iface: <super::Horn as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -5198,11 +5304,30 @@ pub mod horn {
         fn invalidate_active(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::Horn as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
+        }
+    }
+    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        );
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Horn
+    where
+        super::Horn: ::ridl_rt::contract::Sizes<E>,
+        super::Health: ::ridl_rt::payload::Payload<E>,
+    {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) {
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::Health, E>,
+            );
         }
     }
     ///The traits a consumer of interface `Horn`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `commit`, `invalidate_<signal>` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.

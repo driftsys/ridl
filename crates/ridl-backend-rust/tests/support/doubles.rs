@@ -16,6 +16,13 @@
 //! calls are recorded the same way, for the tests of a stream value in
 //! `tests/stream_face.rs`.
 //!
+//! The `SignalReader` and `EventSource` calls that carry an interface number
+//! (`read`, `subscribe` and `unsubscribe`) are recorded too, with the number,
+//! as are the number of each `command` and `query`. [`RecordingPublisher`]
+//! records `set`, `invalidate` and `raise` with their numbers in the same kind
+//! of log. Together they show which interface number a face sends, reads,
+//! subscribes, waits on and raises under.
+//!
 //! [`FailingHandler`] wraps a `HandlerHandle` and fails where the loopback
 //! never does: `next_claim` answers `ReadError::Detached` once a set number of
 //! claims were presented, or `serve` refuses the members.
@@ -31,24 +38,34 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::task::Waker;
 
-use ridl_loopback::{CallerHandle, HandlerHandle, Loopback, ReaderHandle, SourceHandle};
+use ridl_loopback::{
+    CallerHandle, HandlerHandle, Loopback, ReaderHandle, SinkHandle, SourceHandle, WriterHandle,
+};
 use ridl_rt::contract::StreamNo;
 use ridl_rt::contract::{CatalogRef, InterfaceNo, Ordinal};
 use ridl_rt::error::CallError;
 use ridl_rt::port::{
-    Attached, Caller, Claim, ClaimId, Clock, Correlation, Encoded, EventSource, Handler, Interest,
-    Pull, PushError, RawOccurrence, RawSample, ReadError, SendError, ServeError, SettleError,
-    SignalReader, StreamCaller, SubscribeError, Wakeable,
+    Attached, Caller, Claim, ClaimId, Clock, Correlation, Encoded, EventSink, EventSource, Handler,
+    Interest, Pull, PushError, RaiseError, RawOccurrence, RawSample, ReadError, SendError,
+    ServeError, SettleError, SignalReader, SignalWriter, StreamCaller, SubscribeError, Wakeable,
+    WriteError,
 };
 use ridl_rt::sample::{Envelope, Timestamp};
 use ridl_rt::trace::TraceContext;
 
-/// One `Caller`, `StreamCaller` or `Wakeable` call the face made, with what
-/// the port answered where the answer is what a test asserts on.
+/// One port call the face made, with the interface number where the call
+/// carries one, and with what the port answered where the answer is what a
+/// test asserts on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
-    Command(Result<Correlation, SendError>),
-    Query(Result<Correlation, SendError>),
+    Command(InterfaceNo, Result<Correlation, SendError>),
+    Query(InterfaceNo, Result<Correlation, SendError>),
+    Read(InterfaceNo, Ordinal),
+    Subscribe(InterfaceNo),
+    Unsubscribe(InterfaceNo),
+    Set(InterfaceNo, Ordinal),
+    Invalidate(InterfaceNo, Ordinal),
+    Raise(InterfaceNo, Ordinal),
     Ack(Correlation),
     Reply(Correlation),
     Forget(Correlation),
@@ -57,6 +74,33 @@ pub enum Op {
     Push(Correlation, StreamNo),
     End(Correlation, StreamNo),
     Abort(Correlation, StreamNo, CallError),
+}
+
+impl Op {
+    /// The interface number the call carried: `None` for a call keyed by a
+    /// correlation alone, and for a wake registration whose key is not an
+    /// interface number.
+    pub fn iface(&self) -> Option<InterfaceNo> {
+        match *self {
+            Op::Command(iface, _)
+            | Op::Query(iface, _)
+            | Op::Read(iface, _)
+            | Op::Subscribe(iface)
+            | Op::Unsubscribe(iface)
+            | Op::Set(iface, _)
+            | Op::Invalidate(iface, _)
+            | Op::Raise(iface, _)
+            | Op::WakeOn(Interest::Event(iface) | Interest::Claim(iface)) => Some(iface),
+            Op::Ack(_)
+            | Op::Reply(_)
+            | Op::Forget(_)
+            | Op::WakeOn(_)
+            | Op::Pull(..)
+            | Op::Push(..)
+            | Op::End(..)
+            | Op::Abort(..) => None,
+        }
+    }
 }
 
 /// The log [`RecordingPorts`] writes, shared with the test that reads it.
@@ -190,16 +234,19 @@ impl SignalReader for RecordingPorts {
         ord: Ordinal,
         out: &mut [u8],
     ) -> Result<RawSample, ReadError> {
+        self.record(Op::Read(iface, ord));
         self.reader.read(iface, ord, out)
     }
 }
 
 impl EventSource for RecordingPorts {
     fn subscribe(&mut self, iface: InterfaceNo, ords: &[Ordinal]) -> Result<(), SubscribeError> {
+        self.record(Op::Subscribe(iface));
         self.source.subscribe(iface, ords)
     }
 
     fn unsubscribe(&mut self, iface: InterfaceNo, ords: &[Ordinal]) {
+        self.record(Op::Unsubscribe(iface));
         self.source.unsubscribe(iface, ords);
     }
 
@@ -223,7 +270,7 @@ impl Caller for RecordingPorts {
             Some(failure) => Err(failure),
             None => self.caller.command(iface, ord, args, trace),
         };
-        self.record(Op::Command(sent));
+        self.record(Op::Command(iface, sent));
         sent
     }
 
@@ -238,7 +285,7 @@ impl Caller for RecordingPorts {
             Some(failure) => Err(failure),
             None => self.caller.query(iface, ord, args, trace),
         };
-        self.record(Op::Query(sent));
+        self.record(Op::Query(iface, sent));
         sent
     }
 
@@ -310,6 +357,79 @@ impl Wakeable for RecordingPorts {
                 self.caller.wake_on(what, waker);
             }
         }
+    }
+}
+
+/// The provider-side ports of one `Loopback` a `Publisher` needs, as its
+/// writer and sink handles, with a log of every `set`, `invalidate` and
+/// `raise` and the interface number each carried.
+pub struct RecordingPublisher {
+    writer: WriterHandle,
+    sink: SinkHandle,
+    log: Log,
+}
+
+impl RecordingPublisher {
+    pub fn new(rt: &Loopback) -> Self {
+        RecordingPublisher {
+            writer: rt.writer(),
+            sink: rt.sink(),
+            log: Log::default(),
+        }
+    }
+
+    /// A handle on the log, taken before the ports move into a `Publisher`.
+    pub fn log(&self) -> Log {
+        Rc::clone(&self.log)
+    }
+
+    fn record(&self, op: Op) {
+        self.log.borrow_mut().push(op);
+    }
+}
+
+impl Attached for RecordingPublisher {
+    fn catalog(&self) -> &CatalogRef {
+        self.writer.catalog()
+    }
+}
+
+/// The double carries the encoding of the `Loopback` role handles it wraps,
+/// which is FlatBuffers, the loopback's default.
+impl Encoded for RecordingPublisher {
+    type Encoding = ridl_rt::encoding::FlatBuffers;
+}
+
+impl SignalWriter for RecordingPublisher {
+    fn set(&mut self, iface: InterfaceNo, ord: Ordinal, bytes: &[u8]) -> Result<(), WriteError> {
+        self.record(Op::Set(iface, ord));
+        self.writer.set(iface, ord, bytes)
+    }
+
+    fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.record(Op::Invalidate(iface, ord));
+        self.writer.invalidate(iface, ord)
+    }
+
+    fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.writer.touch(iface, ord)
+    }
+
+    fn commit(&mut self) {
+        self.writer.commit();
+    }
+}
+
+impl EventSink for RecordingPublisher {
+    fn raise(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+    ) -> Result<(), RaiseError> {
+        self.record(Op::Raise(iface, ord));
+        self.sink.raise(iface, ord, bytes, trace)
     }
 }
 

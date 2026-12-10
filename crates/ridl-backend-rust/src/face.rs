@@ -75,7 +75,17 @@
 //!   `poll_<name>_reply` and `poll_next_event` over a bare port; and
 //!   `dispatch`, the one-pass step that routes a claim, checks the argument
 //!   bytes, evaluates `require`, calls the provider, evaluates a query's
-//!   `ensure`, and settles.
+//!   `ensure`, and settles;
+//! - the interface number by value: `Client`, `Publisher` and every future
+//!   hold the number they send, read, subscribe, wait on and raise under,
+//!   which `Bind::new` sets from the interface's `NUMBER`, and the internal
+//!   send and event read take it as a parameter. `__ridl_view`, `pub(crate)`
+//!   on `Client`, `Publisher` and the blocking `Client`, builds a face that
+//!   holds another number, and checks no catalog;
+//! - `__RidlFace`, a `pub(crate)` trait generic over the encoding and
+//!   implemented for the interface's descriptor type, with the check
+//!   registration, the event decoding and the per-claim step of `dispatch`
+//!   the module has ([`face_trait`]).
 //!
 //! An item whose interface declares nothing for it is not emitted: a
 //! signal-only interface gets a `Client` and a `Publisher` and no `Provider`,
@@ -151,9 +161,9 @@ mod upload;
 mod upload_query;
 
 use self::blocking::blocking;
-use self::dispatch::dispatch;
+use self::dispatch::{dispatch, dispatch_claim, splits_claims};
 use self::futures::futures;
-use self::poll::plumbing;
+use self::poll::{decode_event, plumbing};
 use self::serve::serve;
 
 /// The face module for every interface shape of the lowered model, in source
@@ -486,6 +496,10 @@ pub(crate) fn one_interface(
         ));
     }
 
+    body.extend(face_trait(
+        &iface, &payloads, &signals, &events, &commands, &queries, &streams,
+    ));
+
     if body.is_empty() {
         return Ok(None);
     }
@@ -618,6 +632,7 @@ fn client(
     streams: &[Call],
 ) -> TokenStream {
     let number = interface_number(iface);
+    let module_trait = face_trait_path(iface, quote! { P::Encoding });
     let shared = commands
         .iter()
         .chain(queries)
@@ -675,7 +690,7 @@ fn client(
                 ::ridl_rt::port::ReadError,
             > {
                 #buffer
-                let raw = #read_port.read(#number, #ordinal, buf)?;
+                let raw = #read_port.read(self.iface, #ordinal, buf)?;
                 let (value, provenance) = match raw.provenance {
                     ::ridl_rt::sample::Provenance::Init
                     | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -747,7 +762,7 @@ fn client(
                 fn #method(
                     &mut self,
                 ) -> ::core::result::Result<(), ::ridl_rt::port::SubscribeError> {
-                    #mutable_port.subscribe(#number, &[#ordinal])
+                    #mutable_port.subscribe(self.iface, &[#ordinal])
                 }
             }
         });
@@ -776,7 +791,7 @@ fn client(
 
                 #[doc = #doc]
                 fn next_event(&mut self) -> NextEvent<'_, P> {
-                    NextEvent { port: #loan }
+                    NextEvent { port: #loan, iface: self.iface }
                 }
             }
 
@@ -822,30 +837,37 @@ fn client(
     } else {
         quote! { P }
     };
-    let checks = signals.iter().map(|(member, payload)| {
-        let ordinal = &member.ordinal;
-        let path = ty(payload);
+    let checks = (!signals.is_empty()).then(|| {
         quote! {
-            ::ridl_rt::port::SignalReader::check_with(
-                &port, #number, #ordinal,
-                ::ridl_rt::payload::check::<#path, P::Encoding>,
-            );
+            #module_trait::register_checks(&port, #number);
         }
     });
     let extra_field = shared.then(|| quote! { upload: UploadState, });
     let init = if shared {
-        quote! { port: ::core::cell::RefCell::new(port), upload: UploadState::new() }
+        quote! { port: ::core::cell::RefCell::new(port), upload: UploadState::new(), }
     } else {
-        quote! { port }
+        quote! { port, }
     };
     quote! {
         #[doc = #doc]
         pub struct Client<P: #(#bounds)+*> {
             port: #port_type,
             #extra_field
+            iface: ::ridl_rt::contract::InterfaceNo,
         }
 
         #inherent
+
+        // A face that uses `iface` as its interface number, for an instance
+        // of a nested member; an outer face builds it over a port it already
+        // checked, so it checks no catalog and registers no check. Private,
+        // so no doc.
+        impl<P: #(#bounds)+*> Client<P> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(port: P, iface: ::ridl_rt::contract::InterfaceNo) -> Self {
+                Client { #init iface }
+            }
+        }
 
         impl<P: #(#bounds)+*> ::ridl_rt::face::Bind for Client<P>
         where
@@ -857,8 +879,8 @@ fn client(
             #[track_caller]
             fn new(port: P) -> Self {
                 check_catalog(::ridl_rt::port::Attached::catalog(&port));
-                #(#checks)*
-                Client { #init }
+                #checks
+                Client { #init iface: #number }
             }
         }
 
@@ -1199,7 +1221,7 @@ fn call_method_with(call: &Call, doc: &str, stream: bool, shared: bool) -> Token
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     #now.0.saturating_add(max.0),
                 ));
-            let phase = match #send(#loan, &__arg) {
+            let phase = match #send(#loan, self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(#loan, correlation.0, deadline);
@@ -1211,6 +1233,7 @@ fn call_method_with(call: &Call, doc: &str, stream: bool, shared: bool) -> Token
             };
             #future {
                 port: #port,
+                iface: self.iface,
                 phase,
                 deadline,
             }
@@ -1299,7 +1322,7 @@ fn publisher(
             ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
                 #buffer
                 #encode
-                self.port.set(#number, #ordinal, bytes)
+                self.port.set(self.iface, #ordinal, bytes)
             }
         });
     }
@@ -1331,7 +1354,7 @@ fn publisher(
             ) -> ::core::result::Result<(), ::ridl_rt::port::RaiseError> {
                 #buffer
                 #encode
-                self.port.raise(#number, #ordinal, bytes, ::core::option::Option::None)
+                self.port.raise(self.iface, #ordinal, bytes, ::core::option::Option::None)
             }
         });
     }
@@ -1346,7 +1369,7 @@ fn publisher(
                 fn #invalidate(
                     &mut self,
                 ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-                    self.port.invalidate(#number, #ordinal)
+                    self.port.invalidate(self.iface, #ordinal)
                 }
             }
         });
@@ -1389,6 +1412,7 @@ fn publisher(
         #[doc = #doc]
         pub struct Publisher<W: #(#bounds)+*> {
             port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
         }
 
         impl<W: #(#bounds)+*> Publisher<W>
@@ -1396,6 +1420,15 @@ fn publisher(
             #encoding
         {
             #(#methods)*
+        }
+
+        // A face that uses `iface` as its interface number, for an instance
+        // of a nested member; see `Client::__ridl_view`. Private, so no doc.
+        impl<W: #(#bounds)+*> Publisher<W> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(port: W, iface: ::ridl_rt::contract::InterfaceNo) -> Self {
+                Publisher { port, iface }
+            }
         }
 
         impl<W: #(#bounds)+*> ::ridl_rt::face::Bind for Publisher<W>
@@ -1408,7 +1441,7 @@ fn publisher(
             #[track_caller]
             fn new(port: W) -> Self {
                 check_catalog(::ridl_rt::port::Attached::catalog(&port));
-                Publisher { port }
+                Publisher { port, iface: #number }
             }
         }
 
@@ -1604,6 +1637,111 @@ pub(super) fn catalog_panics_doc(iface: &Ident, port: &str, when: &str) -> Strin
     )
 }
 
+/// `__RidlFace`, the module's private trait, and its implementation for the
+/// interface's descriptor type, or `None` when the module has none of its
+/// routines. The trait is generic over the encoding `E`, and the
+/// implementation carries the module's encoding predicates over `E`, so a
+/// generic caller names one predicate, `<Iface>: __RidlFace<P::Encoding>`,
+/// and not the payload types of the module. Its routines, each present when
+/// the interface has what it serves:
+///
+/// - `register_checks`, when the interface has a signal: registers the check
+///   of every signal with the port under interface number `iface`;
+/// - `decode_event`, when it has an event: the ordinal match of the event
+///   poll ([`decode_event`]);
+/// - `dispatch_claim`, when it has a command or a query and no stream member
+///   and no upload: the per-claim match of `dispatch` ([`dispatch_claim`]).
+///
+/// The module's own `Bind::new` of `Client`, `poll_next_event` and
+/// `dispatch` call these routines, so one code path serves the module's own
+/// number and any other number a caller passes.
+#[allow(clippy::too_many_arguments)]
+fn face_trait(
+    iface: &Ident,
+    payloads: &[&str],
+    signals: &[(Member, &str)],
+    events: &[(Member, &str)],
+    commands: &[Call],
+    queries: &[Call],
+    streams: &[Call],
+) -> Option<TokenStream> {
+    let mut declarations: Vec<TokenStream> = Vec::new();
+    let mut routines: Vec<TokenStream> = Vec::new();
+    if !signals.is_empty() {
+        declarations.push(quote! {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        });
+        let checks = signals.iter().map(|(member, payload)| {
+            let ordinal = &member.ordinal;
+            let path = ty(payload);
+            quote! {
+                ::ridl_rt::port::SignalReader::check_with(
+                    port, iface, #ordinal,
+                    ::ridl_rt::payload::check::<#path, E>,
+                );
+            }
+        });
+        routines.push(quote! {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            ) {
+                #(#checks)*
+            }
+        });
+    }
+    if !events.is_empty() {
+        declarations.push(quote! {
+            fn decode_event(
+                occurrence: &::ridl_rt::port::RawOccurrence,
+                bytes: &[u8],
+            ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
+        });
+        routines.push(decode_event(events));
+    }
+    if splits_claims(commands, queries, streams) {
+        declarations.push(quote! {
+            fn dispatch_claim<H, Pr: Provider>(
+                h: &mut H,
+                p: &mut Pr,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+        });
+        routines.push(dispatch_claim(commands, queries));
+    }
+    if routines.is_empty() {
+        return None;
+    }
+    let encoding = encoding_bounds_over(&quote! { E }, iface, payloads);
+    // Private, so no doc: the routines a face of another interface calls for
+    // an instance of this one, under the instance's number, and that this
+    // module's own face calls under its own number.
+    Some(quote! {
+        pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            #(#declarations)*
+        }
+
+        impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::#iface
+        where
+            #encoding
+        {
+            #(#routines)*
+        }
+    })
+}
+
+/// The path through which a generic item of the face module calls a routine
+/// of [`face_trait`]: `<super::<Iface> as __RidlFace<encoding>>`.
+fn face_trait_path(iface: &Ident, encoding: TokenStream) -> TokenStream {
+    quote! { <super::#iface as __RidlFace<#encoding>> }
+}
+
 /// The interface's number, named through its descriptor rather than repeated
 /// as a literal.
 fn interface_number(iface: &Ident) -> TokenStream {
@@ -1673,12 +1811,18 @@ fn payload_types<'a>(
 /// Each predicate ends with a comma, so the clause is written after the port
 /// predicates of the item it sits on.
 fn encoding_bounds(port: &Ident, iface: &Ident, payloads: &[&str]) -> TokenStream {
+    encoding_bounds_over(&quote! { #port::Encoding }, iface, payloads)
+}
+
+/// [`encoding_bounds`] over the encoding `encoding` names, a port's
+/// `P::Encoding` or the type parameter `E` of the module's [`face_trait`].
+fn encoding_bounds_over(encoding: &TokenStream, iface: &Ident, payloads: &[&str]) -> TokenStream {
     let payloads = payloads.iter().map(|name| {
         let path = ty(name);
-        quote! { #path: ::ridl_rt::payload::Payload<#port::Encoding>, }
+        quote! { #path: ::ridl_rt::payload::Payload<#encoding>, }
     });
     quote! {
-        super::#iface: ::ridl_rt::contract::Sizes<#port::Encoding>,
+        super::#iface: ::ridl_rt::contract::Sizes<#encoding>,
         #(#payloads)*
     }
 }

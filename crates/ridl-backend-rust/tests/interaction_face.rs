@@ -54,7 +54,9 @@ use ridl_rt::error::{CallError, ClientError, Contract, ProviderError, Transport}
 use ridl_rt::port::{Caller, Correlation, Interest, ReadError, SendError, ServeError, SettleError};
 use ridl_rt::sample::{Duration, Provenance, Timestamp};
 
-use support::doubles::{self, FailingHandler, Op, QueuedClaims, RecordingPorts};
+use support::doubles::{
+    self, FailingHandler, Op, QueuedClaims, RecordingPorts, RecordingPublisher,
+};
 
 /// The catalog the runtime is built with: the generated `CATALOG` of the
 /// fixture's package, the catalog the face was generated from. The generated
@@ -1315,7 +1317,7 @@ fn fill_the_call_table(filler: &mut ridl_loopback::CallerHandle) -> Vec<Correlat
 /// did when it was called.
 fn the_one_send(log: &doubles::Log) -> Correlation {
     match doubles::take(log).as_slice() {
-        [Op::Command(Ok(c))] | [Op::Query(Ok(c))] => *c,
+        [Op::Command(_, Ok(c))] | [Op::Query(_, Ok(c))] => *c,
         ops => panic!("the method sends once when it is called, not {ops:?}"),
     }
 }
@@ -1421,7 +1423,7 @@ fn a_future_dropped_while_waiting_for_a_slot_forgets_nothing() {
     let mut call = client.set_level(generated::Level::new_unchecked(42));
     assert_eq!(
         doubles::take(&log),
-        vec![Op::Command(Err(SendError::Busy))],
+        vec![Op::Command(CABIN, Err(SendError::Busy))],
         "the send is attempted once when the method runs"
     );
     assert!(poll_once(&mut call).is_pending());
@@ -1429,7 +1431,7 @@ fn a_future_dropped_while_waiting_for_a_slot_forgets_nothing() {
         doubles::take(&log),
         vec![
             Op::WakeOn(Interest::Slot),
-            Op::Command(Err(SendError::Busy))
+            Op::Command(CABIN, Err(SendError::Busy))
         ],
         "a poll registers the slot interest, then retries the send"
     );
@@ -1479,11 +1481,11 @@ fn a_call_with_every_slot_taken_waits_and_is_woken_by_a_reclaim() {
     );
     match doubles::take(&log).as_slice() {
         [
-            Op::Command(Err(SendError::Busy)),
+            Op::Command(_, Err(SendError::Busy)),
             Op::WakeOn(Interest::Slot),
-            Op::Command(Err(SendError::Busy)),
+            Op::Command(_, Err(SendError::Busy)),
             Op::WakeOn(Interest::Slot),
-            Op::Command(Ok(sent)),
+            Op::Command(_, Ok(sent)),
             Op::WakeOn(Interest::Outcome(registered)),
             Op::Ack(read),
         ] if sent == registered && registered == read => {}
@@ -1562,7 +1564,7 @@ fn a_call_still_unsent_at_its_deadline_is_not_sent_when_a_slot_frees_later() {
     assert!(
         !after_the_deadline
             .iter()
-            .any(|op| matches!(op, Op::Command(Ok(_)))),
+            .any(|op| matches!(op, Op::Command(_, Ok(_)))),
         "the freed slot must not be taken past the deadline, but the log holds \
          {after_the_deadline:?}"
     );
@@ -1753,6 +1755,7 @@ fn round_trip_next_event_waits_for_a_raise() {
     let log = ports.log();
     let mut client = generated::cabin::Client::new(ports);
     client.subscribe_warning().expect("subscribe");
+    assert_eq!(doubles::take(&log), vec![Op::Subscribe(CABIN)]);
 
     let mut next = client.next_event();
     assert!(poll_once(&mut next).is_pending(), "nothing was raised");
@@ -1933,7 +1936,7 @@ fn a_send_failure_other_than_busy_on_the_retry_resolves_the_call() {
     let mut call = client.set_level(generated::Level::new_unchecked(42));
     assert_eq!(
         doubles::take(&log),
-        vec![Op::Command(Err(SendError::Busy))],
+        vec![Op::Command(CABIN, Err(SendError::Busy))],
         "the call waits for a slot"
     );
     faults.send.set(Some(SendError::Detached));
@@ -2355,7 +2358,7 @@ fn a_send_failure_other_than_busy_on_the_retry_resolves_the_query() {
     let mut call = client.average(generated::Window::new_unchecked(10));
     assert_eq!(
         doubles::take(&log),
-        vec![Op::Query(Err(SendError::Busy))],
+        vec![Op::Query(CABIN, Err(SendError::Busy))],
         "the query waits for a slot"
     );
     faults.send.set(Some(SendError::Detached));
@@ -2520,7 +2523,7 @@ fn open_served_late(
 /// `forget` was called with, in order.
 fn first_send_and_forgets(ops: &[Op]) -> (Correlation, Vec<Correlation>) {
     let sent = match ops.first() {
-        Some(Op::Command(Ok(c))) | Some(Op::Query(Ok(c))) => *c,
+        Some(Op::Command(_, Ok(c))) | Some(Op::Query(_, Ok(c))) => *c,
         _ => panic!("the call is sent when the method runs, not {ops:?}"),
     };
     let forgets = ops
@@ -4408,4 +4411,98 @@ fn a_detected_sample_with_no_bytes_reads_as_init_with_the_runtime_cause() {
         <generated::HornActive as ridl_rt::contract::Signal>::init()
     );
     assert_eq!(sample.provenance, DETECTED);
+}
+
+// ---------------------------------------------------------------------------
+// A face built with another interface number.
+// ---------------------------------------------------------------------------
+
+/// The number a view is built with in the tests below: not `Cabin`'s.
+const VIEW: InterfaceNo = InterfaceNo(42);
+
+/// A face built by `__ridl_view` reads, subscribes, waits on events, sends
+/// and raises under the number it was given, and never under the number of
+/// its interface type.
+#[test]
+fn a_view_reads_and_writes_under_the_number_it_was_given() {
+    assert_ne!(VIEW, CABIN);
+    let rt = loopback();
+    let ports = RecordingPorts::new(&rt);
+    let log = ports.log();
+    let mut client = generated::cabin::Client::__ridl_view(ports, VIEW);
+    let _ = client.temperature();
+    let _ = generated::cabin::Subscribe::subscribe_warning(&mut client);
+    let _ = poll_once(&mut ridl_rt::face::Events::next_event(&mut client));
+    drop(client.set_level(generated::Level::new_unchecked(3)));
+    drop(client.average(generated::Window::new_unchecked(5)));
+    let publisher_ports = RecordingPublisher::new(&rt);
+    let publisher_log = publisher_ports.log();
+    let mut publisher = generated::cabin::Publisher::__ridl_view(publisher_ports, VIEW);
+    let _ = publisher.temperature(generated::Temperature::new_unchecked(20));
+    let _ = publisher.warning(generated::Warning {
+        code: generated::Level::new_unchecked(5),
+        health: generated::Health::Warn,
+    });
+    let _ = generated::cabin::Invalidate::invalidate_temperature(&mut publisher);
+
+    let mut ops = doubles::take(&log);
+    ops.extend(doubles::take(&publisher_log));
+    for op in &ops {
+        if let Some(iface) = op.iface() {
+            assert_eq!(iface, VIEW, "{op:?} used another number");
+        }
+    }
+    type Logged = fn(&Op) -> bool;
+    let calls: [(&str, Logged); 8] = [
+        ("the signal read", |op| matches!(op, Op::Read(..))),
+        ("the subscription", |op| matches!(op, Op::Subscribe(_))),
+        ("the event wait", |op| {
+            matches!(op, Op::WakeOn(Interest::Event(_)))
+        }),
+        ("the command", |op| matches!(op, Op::Command(..))),
+        ("the query", |op| matches!(op, Op::Query(..))),
+        ("the signal set", |op| matches!(op, Op::Set(..))),
+        ("the raise", |op| matches!(op, Op::Raise(..))),
+        ("the invalidation", |op| matches!(op, Op::Invalidate(..))),
+    ];
+    for (call, logged) in calls {
+        assert!(
+            ops.iter().any(logged),
+            "{call} logged no port call: {ops:?}"
+        );
+    }
+}
+
+/// A call the port answered `SendError::Busy` is sent again by its future's
+/// next poll, under the number of the view that made the call.
+#[test]
+fn a_busy_call_is_sent_again_under_the_views_number() {
+    let rt = loopback();
+    let ports = RecordingPorts::new(&rt);
+    let log = ports.log();
+    let faults = ports.faults();
+    let mut client = generated::cabin::Client::__ridl_view(ports, VIEW);
+
+    faults.send.set(Some(SendError::Busy));
+    let mut command = client.set_level(generated::Level::new_unchecked(3));
+    let _ = poll_once(&mut command);
+    drop(command);
+    faults.send.set(Some(SendError::Busy));
+    let mut query = client.average(generated::Window::new_unchecked(5));
+    let _ = poll_once(&mut query);
+    drop(query);
+
+    let sends: Vec<Op> = doubles::take(&log)
+        .into_iter()
+        .filter(|op| matches!(op, Op::Command(..) | Op::Query(..)))
+        .collect();
+    match sends.as_slice() {
+        [
+            Op::Command(VIEW, Err(SendError::Busy)),
+            Op::Command(VIEW, _),
+            Op::Query(VIEW, Err(SendError::Busy)),
+            Op::Query(VIEW, _),
+        ] => {}
+        sends => panic!("two sends of each call under the view's number, not {sends:?}"),
+    }
 }

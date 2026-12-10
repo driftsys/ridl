@@ -1505,6 +1505,7 @@ pub mod telemetry {
             + ::ridl_rt::port::Wakeable,
     > {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
@@ -1536,11 +1537,7 @@ pub mod telemetry {
             );
             let raw = self
                 .port
-                .read(
-                    <super::Telemetry as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    buf,
-                )?;
+                .read(self.iface, ::ridl_rt::contract::Ordinal(1u32), buf)?;
             let (value, provenance) = match raw.provenance {
                 ::ridl_rt::sample::Provenance::Init
                 | ::ridl_rt::sample::Provenance::Invalid(_) if raw.len == 0 => {
@@ -1598,7 +1595,7 @@ pub mod telemetry {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.now().0.saturating_add(max.0),
                 ));
-            let phase = match send_fuel_level(&mut self.port, &__arg) {
+            let phase = match send_fuel_level(&mut self.port, self.iface, &__arg) {
                 Ok(correlation) => {
                     if let Some(deadline) = deadline {
                         ::ridl_rt::port::Caller::expire_at(
@@ -1614,9 +1611,23 @@ pub mod telemetry {
             };
             FuelLevelCall {
                 port: &mut self.port,
+                iface: self.iface,
                 phase,
                 deadline,
             }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+            + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
         }
     }
     impl<
@@ -1639,13 +1650,16 @@ pub mod telemetry {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            ::ridl_rt::port::SignalReader::check_with(
+            <super::Telemetry as __RidlFace<
+                P::Encoding,
+            >>::register_checks(
                 &port,
                 <super::Telemetry as ::ridl_rt::contract::Interface>::NUMBER,
-                ::ridl_rt::contract::Ordinal(1u32),
-                ::ridl_rt::payload::check::<super::Odometer, P::Encoding>,
             );
-            Client { port }
+            Client {
+                port,
+                iface: <super::Telemetry as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -1680,6 +1694,7 @@ pub mod telemetry {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: FuelLevelPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -1747,7 +1762,7 @@ pub mod telemetry {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_fuel_level(&mut *this.port, &__arg) {
+                        match send_fuel_level(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
                                 if let Some(deadline) = this.deadline {
                                     this.port.expire_at(correlation.0, deadline);
@@ -1803,6 +1818,7 @@ pub mod telemetry {
     }
     pub(crate) fn send_fuel_level<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::TelemetryFuelLevelParams,
     ) -> ::core::result::Result<FuelLevelCorrelation, ::ridl_rt::port::SendError>
     where
@@ -1846,7 +1862,7 @@ pub mod telemetry {
         };
         __port
             .query(
-                <super::Telemetry as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(2u32),
                 bytes,
                 ::core::option::Option::None,
@@ -1917,6 +1933,7 @@ pub mod telemetry {
     ///The provider face of interface `Telemetry`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this module's `Invalidate`'s, all in scope through `prelude`.
     pub struct Publisher<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> {
         port: W,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W>
     where
@@ -1960,12 +1977,16 @@ pub mod telemetry {
                 }
                 Err(_) => unreachable!("encoding `Odometer` failed"),
             };
-            self.port
-                .set(
-                    <super::Telemetry as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                    bytes,
-                )
+            self.port.set(self.iface, ::ridl_rt::contract::Ordinal(1u32), bytes)
+        }
+    }
+    impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Publisher<W> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: W,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Publisher { port, iface }
         }
     }
     impl<
@@ -1986,7 +2007,10 @@ pub mod telemetry {
         #[track_caller]
         fn new(port: W) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Publisher { port }
+            Publisher {
+                port,
+                iface: <super::Telemetry as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -2034,11 +2058,7 @@ pub mod telemetry {
         fn invalidate_distance(
             &mut self,
         ) -> ::core::result::Result<(), ::ridl_rt::port::WriteError> {
-            self.port
-                .invalidate(
-                    <super::Telemetry as ::ridl_rt::contract::Interface>::NUMBER,
-                    ::ridl_rt::contract::Ordinal(1u32),
-                )
+            self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
     }
     /// What an application implements to serve interface `Telemetry`'s calls.
@@ -2110,133 +2130,9 @@ pub mod telemetry {
                             ),
                         )
                     } else {
-                        match claim.ord {
-                            ::ridl_rt::contract::Ordinal(2u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::TelemetryFuelLevelParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::TelemetryFuelLevel as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                let reply = p.fuel_level(&__arg);
-                                                match <super::TelemetryFuelLevel as ::ridl_rt::contract::Query>::ensure(
-                                                    &__arg,
-                                                    &reply,
-                                                ) {
-                                                    Err(()) => {
-                                                        h.settle(
-                                                            claim.id,
-                                                            Err(
-                                                                ::ridl_rt::error::CallError::Contract(
-                                                                    ::ridl_rt::error::Contract::ContractBroken,
-                                                                ),
-                                                            ),
-                                                        )
-                                                    }
-                                                    Ok(()) => {
-                                                        match ::ridl_rt::payload::Ref::<
-                                                            super::Percent,
-                                                            H::Encoding,
-                                                        >::encode(&reply, buf) {
-                                                            Ok(encoded) => {
-                                                                let bytes = encoded.bytes();
-                                                                match h.settle(claim.id, Ok(bytes)) {
-                                                                    Err(::ridl_rt::port::SettleError::TooLarge { .. }) => {
-                                                                        h.settle(
-                                                                            claim.id,
-                                                                            Err(
-                                                                                ::ridl_rt::error::CallError::Transport(
-                                                                                    ::ridl_rt::error::Transport::Corrupt,
-                                                                                ),
-                                                                            ),
-                                                                        )
-                                                                    }
-                                                                    settled => settled,
-                                                                }
-                                                            }
-                                                            Err(
-                                                                ::ridl_rt::payload::EncodeError::Contract(__violation),
-                                                            ) => {
-                                                                h.settle(
-                                                                    claim.id,
-                                                                    Err(
-                                                                        ::ridl_rt::error::CallError::Contract(
-                                                                            ::ridl_rt::error::Contract::InvalidValue(__violation),
-                                                                        ),
-                                                                    ),
-                                                                )
-                                                            }
-                                                            Err(
-                                                                ::ridl_rt::payload::EncodeError::Capacity {
-                                                                    needed,
-                                                                    available,
-                                                                },
-                                                            ) => {
-                                                                unreachable!(
-                                                                    "encoding `Percent` needs {} bytes and the dispatch buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
-                                                                    needed, available
-                                                                )
-                                                            }
-                                                            Err(_) => unreachable!("encoding `Percent` failed"),
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                h.settle(
-                                    claim.id,
-                                    Err(
-                                        ::ridl_rt::error::CallError::Contract(
-                                            ::ridl_rt::error::Contract::UnknownInteraction,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
+                        <super::Telemetry as __RidlFace<
+                            H::Encoding,
+                        >>::dispatch_claim(h, p, &claim, buf)
                     }
                 }
             };
@@ -2379,6 +2275,174 @@ pub mod telemetry {
             }
         }
     }
+    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        );
+        fn dispatch_claim<H, Pr: Provider>(
+            h: &mut H,
+            p: &mut Pr,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Telemetry
+    where
+        super::Telemetry: ::ridl_rt::contract::Sizes<E>,
+        super::Odometer: ::ridl_rt::payload::Payload<E>,
+        super::TelemetryFuelLevelParams: ::ridl_rt::payload::Payload<E>,
+        super::Percent: ::ridl_rt::payload::Payload<E>,
+    {
+        fn register_checks<P: ::ridl_rt::port::SignalReader>(
+            port: &P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) {
+            ::ridl_rt::port::SignalReader::check_with(
+                port,
+                iface,
+                ::ridl_rt::contract::Ordinal(1u32),
+                ::ridl_rt::payload::check::<super::Odometer, E>,
+            );
+        }
+        fn dispatch_claim<H, Pr: Provider>(
+            h: &mut H,
+            p: &mut Pr,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>,
+        {
+            match claim.ord {
+                ::ridl_rt::contract::Ordinal(2u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::TelemetryFuelLevelParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::TelemetryFuelLevel as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    let reply = p.fuel_level(&__arg);
+                                    match <super::TelemetryFuelLevel as ::ridl_rt::contract::Query>::ensure(
+                                        &__arg,
+                                        &reply,
+                                    ) {
+                                        Err(()) => {
+                                            h.settle(
+                                                claim.id,
+                                                Err(
+                                                    ::ridl_rt::error::CallError::Contract(
+                                                        ::ridl_rt::error::Contract::ContractBroken,
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                        Ok(()) => {
+                                            match ::ridl_rt::payload::Ref::<
+                                                super::Percent,
+                                                H::Encoding,
+                                            >::encode(&reply, buf) {
+                                                Ok(encoded) => {
+                                                    let bytes = encoded.bytes();
+                                                    match h.settle(claim.id, Ok(bytes)) {
+                                                        Err(::ridl_rt::port::SettleError::TooLarge { .. }) => {
+                                                            h.settle(
+                                                                claim.id,
+                                                                Err(
+                                                                    ::ridl_rt::error::CallError::Transport(
+                                                                        ::ridl_rt::error::Transport::Corrupt,
+                                                                    ),
+                                                                ),
+                                                            )
+                                                        }
+                                                        settled => settled,
+                                                    }
+                                                }
+                                                Err(
+                                                    ::ridl_rt::payload::EncodeError::Contract(__violation),
+                                                ) => {
+                                                    h.settle(
+                                                        claim.id,
+                                                        Err(
+                                                            ::ridl_rt::error::CallError::Contract(
+                                                                ::ridl_rt::error::Contract::InvalidValue(__violation),
+                                                            ),
+                                                        ),
+                                                    )
+                                                }
+                                                Err(
+                                                    ::ridl_rt::payload::EncodeError::Capacity {
+                                                        needed,
+                                                        available,
+                                                    },
+                                                ) => {
+                                                    unreachable!(
+                                                        "encoding `Percent` needs {} bytes and the dispatch buffer has {}; a legal value cannot exceed the `MAX_SIZE` of its `Payload` in the port's encoding, so the value breaks a constraint the encoder does not check or its `Payload` implementation does not honor `MAX_SIZE`",
+                                                        needed, available
+                                                    )
+                                                }
+                                                Err(_) => unreachable!("encoding `Percent` failed"),
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    h.settle(
+                        claim.id,
+                        Err(
+                            ::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     ///The traits a consumer of interface `Telemetry`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `commit`, `invalidate_<signal>`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -2464,6 +2528,19 @@ pub mod telemetry {
                         )
                     }
                 }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
+                + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > Client<P> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(
+                inner: super::Client<P>,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) -> Self {
+                Client { inner, timeout }
             }
         }
         impl<

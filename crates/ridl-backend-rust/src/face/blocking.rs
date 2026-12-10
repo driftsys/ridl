@@ -342,6 +342,19 @@ fn client(
 
         #inherent
 
+        // The blocking face of a view: `inner` is the async view, and
+        // `timeout` the timeout of the outer blocking client. Private, so no
+        // doc.
+        impl<P: #(#bounds)+*> Client<P> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(
+                inner: super::Client<P>,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) -> Self {
+                Client { inner, timeout }
+            }
+        }
+
         impl<P: #(#bounds)+*> ::ridl_rt::face::Bind for Client<P>
         where
             #encoding

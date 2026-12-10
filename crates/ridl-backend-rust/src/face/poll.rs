@@ -6,8 +6,8 @@
 //! of the parent module, `face.rs`.
 
 use super::{
-    Call, Member, buffer_prologue, correlation_type, encode_into, encoding_bounds, ident,
-    interface_number, payload_buffer, read_fn, send_fn, ty,
+    Call, Member, buffer_prologue, correlation_type, encode_into, encoding_bounds, face_trait_path,
+    ident, payload_buffer, read_fn, send_fn, ty,
 };
 use proc_macro2::{Ident, TokenStream};
 use quote::quote;
@@ -22,7 +22,6 @@ pub(super) fn plumbing(
     queries: &[Call],
     streams: &[Call],
 ) -> Vec<TokenStream> {
-    let number = interface_number(iface);
     // Each function here is generic over the port, and reads the encoding of
     // the bytes it writes or checks from it, so each carries the face's
     // `where` clause over its own port parameter.
@@ -31,7 +30,6 @@ pub(super) fn plumbing(
     let mut items = Vec::new();
     for call in commands {
         items.push(send(
-            &number,
             call,
             quote! { ::ridl_rt::contract::Command },
             quote! { command },
@@ -41,7 +39,6 @@ pub(super) fn plumbing(
     }
     for call in queries {
         items.push(send(
-            &number,
             call,
             quote! { ::ridl_rt::contract::Query },
             quote! { query },
@@ -53,7 +50,6 @@ pub(super) fn plumbing(
     // itself, so it has no reply read here.
     for call in streams {
         items.push(send(
-            &number,
             call,
             quote! { ::ridl_rt::contract::Query },
             quote! { query },
@@ -61,7 +57,7 @@ pub(super) fn plumbing(
         ));
     }
     if !events.is_empty() {
-        items.push(poll_next_event(iface, events, &encoding));
+        items.push(poll_next_event(iface, &encoding));
     }
     items
 }
@@ -69,7 +65,6 @@ pub(super) fn plumbing(
 /// One call's send: evaluate `require`, encode the argument, hand it to the
 /// `Caller` port once.
 fn send(
-    number: &TokenStream,
     call: &Call,
     contract_trait: TokenStream,
     port_method: TokenStream,
@@ -102,7 +97,7 @@ fn send(
     // `SendError::Contract(Contract::PreconditionFailed)` and nothing is
     // sent. `Client::<method>` calls it when the method runs, and the call's
     // future calls it again on each poll while the port answers
-    // `SendError::Busy`.
+    // `SendError::Busy`; both pass the interface number the face holds.
     //
     // The port parameter and the rebinding carry emitter-owned names, so a
     // ridl parameter named `port`, `buf` or `bytes` collides with nothing in
@@ -110,6 +105,7 @@ fn send(
     quote! {
         pub(crate) fn #name<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
             __port: &mut P,
+            __iface: ::ridl_rt::contract::InterfaceNo,
             #arg: &#path,
         ) -> ::core::result::Result<#correlation, ::ridl_rt::port::SendError>
         where
@@ -124,7 +120,7 @@ fn send(
             #buffer
             #encode
             __port
-                .#port_method(#number, #ordinal, bytes, ::core::option::Option::None)
+                .#port_method(__iface, #ordinal, bytes, ::core::option::Option::None)
                 .map(#correlation)
         }
     }
@@ -202,46 +198,24 @@ fn poll_reply(call: &Call, encoding: &TokenStream) -> TokenStream {
 }
 
 /// The event read `NextEvent` polls: one occurrence of any subscribed event,
-/// routed to its variant by ordinal.
-fn poll_next_event(
-    iface: &Ident,
-    events: &[(Member, &str)],
-    encoding: &TokenStream,
-) -> TokenStream {
+/// decoded through the module's [`decode_event`] routine.
+fn poll_next_event(iface: &Ident, encoding: &TokenStream) -> TokenStream {
     let buffer = buffer_prologue(quote! {
         <super::#iface as ::ridl_rt::contract::Sizes<P::Encoding>>::EVENT_BUFFER
     });
-    let arms = events.iter().map(|(member, payload)| {
-        let ordinal = &member.ordinal;
-        let variant = ident(member.camel);
-        let path = ty(payload);
-        quote! {
-            #ordinal => Ok(Some(Event::#variant(::ridl_rt::sample::Occurrence {
-                payload: match ::ridl_rt::payload::Ref::<
-                    #path,
-                    P::Encoding,
-                >::verify(&buf[..occurrence.len]) {
-                    Ok(checked) => Ok(checked.decode()),
-                    Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
-                        Err(::ridl_rt::sample::Detection::InvalidValue(violation))
-                    }
-                    Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
-                },
-                envelope: occurrence.envelope,
-            })))
-        }
-    });
-    // Reads the next occurrence of any subscribed event of the interface,
-    // routed to its variant by ordinal: `Ok(None)` when none is waiting. It
-    // does not wait; `NextEvent` polls it. An occurrence of another interface
-    // is reported as `Contract::UnknownInteraction`, for the reason the
-    // `Client`'s `ridl_rt::face::Events::next_event` gives. An internal: no
-    // doc.
+    let module_trait = face_trait_path(iface, quote! { P::Encoding });
+    // Reads the next occurrence of any subscribed event of the interface
+    // under number `iface`, routed to its variant by ordinal: `Ok(None)` when
+    // none is waiting. It does not wait; `NextEvent` polls it. An occurrence
+    // of another interface number is reported as
+    // `Contract::UnknownInteraction`, for the reason the `Client`'s
+    // `ridl_rt::face::Events::next_event` gives. An internal: no doc.
     quote! {
         pub(crate) fn poll_next_event<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource,
         >(
             port: &mut P,
+            iface: ::ridl_rt::contract::InterfaceNo,
         ) -> ::core::result::Result<
             ::core::option::Option<Event>,
             ::ridl_rt::port::ReadError,
@@ -253,13 +227,43 @@ fn poll_next_event(
             let Some(occurrence) = port.next(buf)? else {
                 return Ok(None);
             };
-            if occurrence.iface
-                != <super::#iface as ::ridl_rt::contract::Interface>::NUMBER
-            {
+            if occurrence.iface != iface {
                 return Err(::ridl_rt::port::ReadError::Contract(
                     ::ridl_rt::error::Contract::UnknownInteraction,
                 ));
             }
+            #module_trait::decode_event(&occurrence, &buf[..occurrence.len]).map(Some)
+        }
+    }
+}
+
+/// The body of the module's `decode_event` routine: the occurrence's payload,
+/// `bytes`, verified and decoded in encoding `E` as the variant its ordinal
+/// names, or `Contract::UnknownInteraction` for an ordinal that names no
+/// event. The caller has checked the occurrence's interface number.
+pub(super) fn decode_event(events: &[(Member, &str)]) -> TokenStream {
+    let arms = events.iter().map(|(member, payload)| {
+        let ordinal = &member.ordinal;
+        let variant = ident(member.camel);
+        let path = ty(payload);
+        quote! {
+            #ordinal => Ok(Event::#variant(::ridl_rt::sample::Occurrence {
+                payload: match ::ridl_rt::payload::Ref::<#path, E>::verify(bytes) {
+                    Ok(checked) => Ok(checked.decode()),
+                    Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                        Err(::ridl_rt::sample::Detection::InvalidValue(violation))
+                    }
+                    Err(_) => Err(::ridl_rt::sample::Detection::Corrupt),
+                },
+                envelope: occurrence.envelope,
+            }))
+        }
+    });
+    quote! {
+        fn decode_event(
+            occurrence: &::ridl_rt::port::RawOccurrence,
+            bytes: &[u8],
+        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError> {
             match occurrence.ord {
                 #(#arms,)*
                 _ => Err(::ridl_rt::port::ReadError::Contract(

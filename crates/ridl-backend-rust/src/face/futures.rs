@@ -5,8 +5,8 @@
 //! `face.rs`.
 
 use super::{
-    Call, Member, correlation_type, encoding_bounds, future_type, ident, interface_number,
-    phase_type, read_fn, send_fn, stream_buffer, stream_type, ty,
+    Call, Member, correlation_type, encoding_bounds, future_type, ident, phase_type, read_fn,
+    send_fn, stream_buffer, stream_type, ty,
 };
 use proc_macro2::{Ident, TokenStream};
 use quote::quote;
@@ -62,7 +62,7 @@ pub(super) fn futures(
         items.push(stream_value(call, &encoding));
     }
     if !events.is_empty() {
-        items.push(next_event_future(iface, subject, &encoding));
+        items.push(next_event_future(subject, &encoding));
     }
     items
 }
@@ -166,6 +166,7 @@ fn call_future(call: &Call, kind: &str, encoding: &TokenStream) -> TokenStream {
         #[must_use = #must_use]
         pub struct #future<'a, P: #bounds> {
             port: &'a mut P,
+            iface: ::ridl_rt::contract::InterfaceNo,
             phase: #phase,
             deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
         }
@@ -222,7 +223,7 @@ fn call_future(call: &Call, kind: &str, encoding: &TokenStream) -> TokenStream {
                                 ));
                             }
                             this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                            match #send(&mut *this.port, &__arg) {
+                            match #send(&mut *this.port, this.iface, &__arg) {
                                 Ok(correlation) => {
                                     if let Some(deadline) = this.deadline {
                                         this.port.expire_at(correlation.0, deadline);
@@ -374,6 +375,7 @@ fn stream_call_future(call: &Call, encoding: &TokenStream) -> TokenStream {
         #[must_use = #must_use]
         pub struct #future<'a, P: #bounds> {
             port: ::core::option::Option<&'a mut P>,
+            iface: ::ridl_rt::contract::InterfaceNo,
             phase: #phase,
             deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
         }
@@ -432,9 +434,10 @@ fn stream_call_future(call: &Call, encoding: &TokenStream) -> TokenStream {
                                 ));
                             }
                             let deadline = this.deadline;
+                            let iface = this.iface;
                             let port = this.port();
                             port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                            match #send(port, &__arg) {
+                            match #send(port, iface, &__arg) {
                                 Ok(correlation) => {
                                     if let Some(deadline) = deadline {
                                         port.expire_at(correlation.0, deadline);
@@ -728,8 +731,7 @@ fn stream_value(call: &Call, encoding: &TokenStream) -> TokenStream {
 
 /// The event future: no deadline, because an event has no response bound,
 /// and no `Drop`, because it holds nothing at the port (note F-10).
-fn next_event_future(iface: &Ident, subject: &str, encoding: &TokenStream) -> TokenStream {
-    let number = interface_number(iface);
+fn next_event_future(subject: &str, encoding: &TokenStream) -> TokenStream {
     let bounds = quote! {
         ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable
     };
@@ -746,6 +748,7 @@ fn next_event_future(iface: &Ident, subject: &str, encoding: &TokenStream) -> To
         #[must_use = "an occurrence is taken only when the future is polled"]
         pub struct NextEvent<'a, P: #bounds> {
             port: &'a mut P,
+            iface: ::ridl_rt::contract::InterfaceNo,
         }
 
         impl<P: #bounds> ::core::future::Future for NextEvent<'_, P>
@@ -759,8 +762,8 @@ fn next_event_future(iface: &Ident, subject: &str, encoding: &TokenStream) -> To
                 cx: &mut ::core::task::Context<'_>,
             ) -> ::core::task::Poll<Self::Output> {
                 let this = self.get_mut();
-                this.port.wake_on(::ridl_rt::port::Interest::Event(#number), cx.waker());
-                match poll_next_event(&mut *this.port) {
+                this.port.wake_on(::ridl_rt::port::Interest::Event(this.iface), cx.waker());
+                match poll_next_event(&mut *this.port, this.iface) {
                     Ok(Some(event)) => ::core::task::Poll::Ready(Ok(event)),
                     Ok(None) => ::core::task::Poll::Pending,
                     Err(error) => ::core::task::Poll::Ready(Err(error)),
