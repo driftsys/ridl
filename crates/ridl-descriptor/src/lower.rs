@@ -33,8 +33,9 @@ const COLUMNS: [size::Encoding; 3] = [
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LowerError {
-    /// An interface shape whose IR number is 0 (`ridl-sem` numbers every
-    /// shape of a checked package, so this is an internal error).
+    /// An interface shape, or an instance of a nested member, whose IR number
+    /// is 0 (`ridl-sem` numbers every shape and every instance of a checked
+    /// package, so this is an internal error).
     ZeroNumber(String),
     /// A fixed member of a checked package has no payload; `ridl-sem` gives
     /// every fixed member one, so this is an internal error.

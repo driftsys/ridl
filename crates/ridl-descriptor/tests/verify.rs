@@ -255,7 +255,8 @@ fn the_error_names_its_cause() {
 // only the walk's read of that one field can reject it.
 
 /// A catalog in which every vector of tables holds two elements, and the
-/// last element of each has every field `walk` reads present: every enum
+/// last element of each has every field `walk` reads present, except the
+/// interface's `nested_in`: every enum
 /// there holds a value other than its default, because planus leaves a field
 /// that holds its default out of the table. [`full_with`] varies two fields;
 /// see [`Fixture`].
@@ -510,13 +511,14 @@ fn damage(bytes: &mut [u8], table: usize, slot: usize, how: Damage) {
 /// Which buffer a case damages.
 ///
 /// planus writes one vtable for every table whose vtable bytes are equal.
-/// With every field present, an `Interface` and a `Member` have the same
-/// vtable, so damaging a scalar's vtable entry in one damages the other too,
+/// In the full fixture, whose `Interface` leaves `nested_in` out, an
+/// `Interface` and a `Member` can share one vtable, so damaging a scalar's
+/// vtable entry in one can damage the other too,
 /// and the case would not show which read rejected the buffer. A scalar case
 /// on one of the two uses a buffer in which the other leaves a field out.
 #[derive(Clone, Copy)]
 enum Fixture {
-    /// Every field present.
+    /// Every field present but the interface's `nested_in`.
     Full,
     /// The member has no timing, so its vtable is shorter.
     NoTiming,

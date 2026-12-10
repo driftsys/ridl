@@ -812,15 +812,18 @@ pub trait Interface {
     const PROVISIONAL: bool;
     const NAME: &'static str;
     const MEMBERS: &'static [Member];
+    const NESTED: &'static [NestedInstance] = &[];
 }
 ```
 
 `PROVISIONAL` is `true` when the interface number has not been frozen in a lock
-file. `MEMBERS` is in ordinal order, and a reserved ordinal has no row — so the
-index of a row is _not_ its ordinal minus one. Each `Member` carries its
-ordinal, its `Kind` (`Signal`, `Event`, `Command`, `Query`, `Fixed`), its name,
-its resolved `Timing`, and a `PayloadInfo` per payload: one for most kinds, two
-for a query — the request, then the reply.
+file. `NESTED` is empty for `Cabin`; for an interface that declares a nested
+member, it lists each instance's number, catalog row name and members. `MEMBERS`
+is in ordinal order, and a reserved ordinal has no row — so the index of a row
+is _not_ its ordinal minus one. Each `Member` carries its ordinal, its `Kind`
+(`Signal`, `Event`, `Command`, `Query`, `Fixed`), its name, its resolved
+`Timing`, and a `PayloadInfo` per payload: one for most kinds, two for a query —
+the request, then the reply.
 
 Per interaction there is `Interaction` (which interface, and which member row)
 plus the kind's own trait. `Signal` adds `init()`, the channel's init value that

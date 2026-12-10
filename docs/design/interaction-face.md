@@ -1435,6 +1435,67 @@ pins the name transform so that this emitter does not invent names. The cost
 accepted is that such a value is refused when it is encoded rather than when it
 is built.
 
+## Nested members
+
+An interface that declares a nested member
+([ADR-0037](../decisions/ADR-0037-nested-interface-members.md)) gets a face that
+reaches each instance of the member
+([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)). The fixture is
+`crates/ridl-backend-rust/tests/fixtures/nested_face.ridl`, its face is checked
+in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
+`ridl-loopback`.
+
+- **The number is held by value.** Every `Client` and `Publisher` holds its
+  interface number in a private `iface` field that `new` sets from the type's
+  `NUMBER`; every read, subscription, send, re-send, event wait, write and raise
+  uses it. A view of an instance is the nested interface's face built with the
+  instance's number by a crate-private constructor.
+- **Accessors.** For `slots : [Widget; 5]` the outer `Client` and `Publisher`
+  have `pub const SLOTS: usize = 5` and `fn slots(&self, index: usize)`, which
+  returns `None` when `index` is `SLOTS` or more; for `slot0 : Widget` they have
+  `fn slot0(&self)`. The client's accessors return
+  `widget::Client<ridl_rt::port::Borrowed<'_, P>>`, the publisher's
+  `widget::Publisher<Borrowed<'_, W>>`, and the blocking `Client`'s
+  `widget::blocking::Client<Borrowed<'_, P>>` with its own timeout when the
+  nested interface has an event or a call, and the async view otherwise. The
+  instance number is read from `Interface::NESTED`, never computed from the
+  index.
+- **A face with views holds its port in a `RefCell`**, as the upload client
+  does, and each view borrows the cell for one port call at a time, so several
+  views of one face are open at the same time. Such a `Client` or `Publisher` is
+  therefore not `Sync`. A view's `commit` commits the one port the views share,
+  so the views of one face share its commit (driftsys/ridl#1518).
+- **Events.** The outer `Event` enum gains `Slots(usize, widget::Event)` and
+  `Slot0(widget::Event)` for a member whose interface has an event, and an
+  `Event` enum with such a variant derives `Debug`, `Clone` and `PartialEq`
+  only. The outer event poll routes an occurrence by its interface number, and
+  `next_event` waits on the outer number and on each instance number of such a
+  member. A view's `next_event` fails at once with `ReadError::Borrowed`; a view
+  subscribes an instance's event, and the occurrence arrives on the outer face.
+  `Subscribe` of the outer face covers its own events only.
+- **The provider.** The outer `Provider` gains, per member, an associated type
+  bounded by the nested `Provider` and an accessor
+  (`fn slots(&mut self, index:
+  usize) -> &mut Self::Slots`,
+  `fn slot0(&mut self) -> &mut Self::Slot0`). `serve` registers the outer number
+  when the outer interface has a call of its own, and each instance number of a
+  member whose interface has a call; `dispatch` routes a claim by `claim.iface`
+  to the outer methods, to the nested dispatch on the provider the accessor
+  returns, or to `UnknownInteraction`.
+- **The private trait.** Each face module declares a crate-private
+  `__RidlFace<E>`, implemented for the interface's marker type, through which
+  the outer face registers an instance's signal checks, decodes its events and
+  dispatches its claims. A generic outer item names one predicate per nested
+  interface and never a nested payload type.
+- **Sizes.** The outer interface's `MAX_BUFFER_SIZE` and
+  `EVENT_SOURCE_BUFFER_SIZE` are the largest over its own members and every
+  nested interface's; `RESERVATIONS` stays parallel to `MEMBERS`.
+- **Refusals.** A nested interface with a stream member or an upload, and a
+  nested member whose interface the emitter skips, are refused, by RIDL-168 in
+  `ridl build` and by an error of the backend called directly (rule 2 of "The
+  face is emitted by `ridl build`" above). A nested member whose instances in
+  the model are not as many as its count is refused by the backend.
+
 ## What is provisional
 
 | Placeholder                                                                                    | Replaced by                                  |

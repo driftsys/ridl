@@ -5,19 +5,12 @@ instance has its own channels, its own sequence counter and its own `commit`. A
 nested member declares them once: a member of an interface body that names
 another interface, instead of a signal, an event, a command or a query. This
 chapter shows how to write one, what the lock records for it, how a consumer
-addresses an instance, how to evolve one, and what the toolchain does not do
-with one yet.
+addresses an instance, what `ridl build` generates for one, and how to evolve
+one.
 
-**Nested members are not generated yet.** The parser, the checker, `ridl lock`,
-`ridl baseline`, `ridl diff` and the IR read a nested member, and every code
-generator, `ridl build --emit catalog` and the rsdl lowering refuse a unit or a
-system that holds one with RIDL-167 and write nothing. The IR dumps
-(`--emit ir-json`, `ir-text`, `ir-binary`) of a unit are not refused; those of a
-system whose service lists an interface that nests are, because the rsdl
-lowering refuses the system before any emit. The work to generate a nested
-member is tracked in [driftsys/ridl#1512][i1512]. Until it lands, a nested
-member is a declaration that the toolchain checks and compares, not one that a
-program links.
+`ridl build` generates the Rust face, the catalog descriptor and the codegen
+model of a unit or a system that holds a nested member, and the other emits
+refuse it; [What is generated](#what-is-generated) states which.
 
 ## Declaring a nested member
 
@@ -102,6 +95,75 @@ member of `Screen` and offered on its own. A nested instance does not satisfy an
 rsdl `requires Widget`, and it does not count as a listing of `Widget` for the
 one-owner rule of the closure.
 
+## What is generated
+
+`ridl build` accepts a unit or a system that holds a nested member for the IR
+dumps (`--emit ir-json`, `ir-text`, `ir-binary`), `--emit codegen-model`,
+`--emit catalog` and `--emit rust`. Every other emit (`typescript`, `proto`,
+`flatbuffers`, `podbuf`, `codegen-request`, `deployment`) and every codegen
+plugin refuse it with RIDL-167, which names the first refused emit, and the
+build writes nothing, also when it asks for an accepted emit beside the refused
+one. The rsdl lowering accepts a system whose service lists an interface that
+nests: routes and regions stay at the outer interface, and an instance is never
+wired alone.
+
+**The catalog** lists each instance as an interface row of its own, under its
+own number, with the members of the nested interface, a `fixed` member included.
+Its name is the instance's lock key, spelled as the lock above spells it
+(`Screen.slots.2`), and its `nested_in` field names the outer interface's
+number, the member and, for the indexed form, the index. Every row is in number
+order, so the rows of one member need not be next to each other. The outer row
+lists no member for the nested member's ordinal. The rows do not change the
+catalog hash, which already covers the number of every instance.
+
+**The Rust face** of `Screen` reaches an instance through an accessor on the
+`Client` and on the `Publisher`, and in the blocking module:
+
+```rust,ignore
+let screen = screen::Client::new(port);
+// The indexed form: `None` for an index of `Client::SLOTS` or more.
+let second = screen.slots(1).expect("slots has three instances");
+// The named form.
+let first = screen.slot0();
+let level = second.data()?;
+```
+
+- **A view borrows the outer face.** `slots(i)` returns a
+  `widget::Client<Borrowed<'_, P>>`, the nested interface's own client over the
+  outer client's port, which it borrows for the length of each port call, and
+  which reads, subscribes and calls under the instance's interface number.
+  Several views of one face are open at the same time. A face that hands out
+  views holds its port in a `RefCell`, so it is not `Sync`. The publisher's
+  accessors return `widget::Publisher` views the same way.
+- **Events arrive on the outer face.** A view takes no occurrence: its
+  `next_event` returns `ReadError::Borrowed`. An event of an instance, once a
+  view subscribed it, arrives on the outer client's `next_event` as a variant of
+  `screen::Event` that carries the nested event, after the index for the indexed
+  form: `Event::Slots(1, widget::Event::Moved(..))` or
+  `Event::Slot0(widget::Event::Moved(..))` when `Widget` declares an event
+  `moved`.
+- **The views of one face share its commit.** A commit through one publisher
+  view, or through the publisher, publishes every value staged through the
+  publisher and through each of its views. Per-instance commit is tracked in
+  [driftsys/ridl#1518][i1518].
+- **The provider is composed.** `screen::Provider` has, per nested member, an
+  associated type that implements `widget::Provider` and an accessor that
+  returns it: `fn slots(&mut self, index: usize) -> &mut Self::Slots` and
+  `fn slot0(&mut self) -> &mut Self::Slot0`. `screen::serve` serves each
+  instance under its number and calls the instance's provider, so one
+  `widget::Provider` implementation serves both a top-level `Widget` and a
+  nested one.
+- **The attach table lists each instance.** A system component that provides or
+  requires `Screen` lists, beside `Screen`, one row per instance with the same
+  role, and `Screen`'s `Interface::NESTED` lists the instances in the order of
+  the catalog rows. The component still provides and requires `Screen` only.
+
+The Rust face does not generate a stream member or an upload of a nested
+interface yet. A build that emits `rust` refuses each one with RIDL-168, and
+also a nested member whose interface the Rust emitter skips, and writes nothing;
+the work is tracked in [driftsys/ridl#1516][i1516]. The rest of the generation
+of nested members is tracked in [driftsys/ridl#1512][i1512].
+
 ## Evolving a nested member
 
 The rules of [Evolving an interface](evolving-an-interface.md) hold, and the
@@ -157,3 +219,5 @@ source side, and `ridl diff` exits 2 with that error before it compares.
 
 [adr-0037]: https://github.com/driftsys/ridl/blob/main/docs/decisions/ADR-0037-nested-interface-members.md
 [i1512]: https://github.com/driftsys/ridl/issues/1512
+[i1516]: https://github.com/driftsys/ridl/issues/1516
+[i1518]: https://github.com/driftsys/ridl/issues/1518
