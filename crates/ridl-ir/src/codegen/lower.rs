@@ -1087,6 +1087,13 @@ impl<'a> Lowering<'a> {
                         ordinal,
                         occupant: Some(v1::interaction_slot::Occupant::Retired(retired(reserved))),
                     },
+                    // A nested member holds its ordinal but takes no row.
+                    Some(v2::decl::Kind::NestedMember(nested)) => v1::InteractionSlot {
+                        ordinal,
+                        occupant: Some(v1::interaction_slot::Occupant::Nested(Box::new(
+                            self.nested(home, shape, decl, nested),
+                        ))),
+                    },
                     _ => {
                         let this_row = row;
                         row += 1;
@@ -1134,6 +1141,94 @@ impl<'a> Lowering<'a> {
                 Some(service) => v1::interface::Identity::Service(dotted_name(&service.name)),
                 None => v1::interface::Identity::Declared(spellings(&interface.name)),
             }),
+        }
+    }
+
+    /// A nested member (ADR-0037): its target, the target's live member
+    /// kinds, the count and each instance.
+    fn nested(
+        &self,
+        home: &'a v2::Package,
+        shape: &v2::InterfaceShape<'a>,
+        decl: &v2::Decl,
+        nested: &v2::NestedMember,
+    ) -> v1::NestedSlot {
+        let reference = nested.interface_ref.as_str();
+        let (package, name) = match reference.rsplit_once('.') {
+            Some((package, name)) => (package, name),
+            None => (home.name.as_str(), reference),
+        };
+        let members = self
+            .scope
+            .resolve_interface(home, reference)
+            .map(|(interface, _)| {
+                interface
+                    .interactions
+                    .iter()
+                    .filter_map(|member| {
+                        let (kind, streamed) = match member.kind.as_ref()? {
+                            v2::decl::Kind::SignalDef(_) => (v1::Kind::Signal, false),
+                            v2::decl::Kind::EventDef(_) => (v1::Kind::Event, false),
+                            v2::decl::Kind::CommandDef(command) => (
+                                v1::Kind::Command,
+                                command.params.iter().any(param_is_stream),
+                            ),
+                            v2::decl::Kind::QueryDef(query) => (
+                                v1::Kind::Query,
+                                query.params.iter().any(param_is_stream)
+                                    || query.return_type.as_ref().is_some_and(returns_stream),
+                            ),
+                            v2::decl::Kind::FixedDef(_) => (v1::Kind::Fixed, false),
+                            _ => return None,
+                        };
+                        Some(v1::NestedTargetMember {
+                            ordinal: member.ordinal,
+                            kind: kind as i32,
+                            streamed,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let instances = nested
+            .instances
+            .iter()
+            .enumerate()
+            .map(|(position, instance)| {
+                let index = nested.count.map(|_| position as u32);
+                let slot = v2::InstanceSlot {
+                    shape: *shape,
+                    member: decl,
+                    index,
+                    instance,
+                };
+                v1::NestedInstanceSlot {
+                    number: instance.number,
+                    provisional: instance.provisional,
+                    key: match index {
+                        Some(index) => format!("{}.{index}", decl.name),
+                        None => decl.name.clone(),
+                    },
+                    catalog_name: home.instance_row_name(&slot),
+                }
+            })
+            .collect();
+        v1::NestedSlot {
+            name: Some(spellings(&decl.name)),
+            doc: decl.doc.clone(),
+            target: Some(v1::NestedTarget {
+                reference: format!("{package}.{name}"),
+                package: package.to_string(),
+                name: Some(spellings(name)),
+                members,
+            }),
+            count: nested.count,
+            instances,
+            links: doc_links(&decl.links),
+            see: doc_links(&decl.see),
+            since: decl.since.clone(),
+            // `rules::rules` has no item for a nested member.
+            rules: Vec::new(),
         }
     }
 
@@ -1370,10 +1465,9 @@ impl<'a> Lowering<'a> {
                     v2::Family::Dispatch as i32,
                 )
             }
-            // A nested member (ADR-0037) is no interaction. It keeps its
-            // slot, because the slots follow the IR positionally, and lowers
-            // to an interaction of no kind. The build refuses a unit that
-            // holds one before any output is written.
+            // A declaration with no kind lowers to an interaction of no
+            // kind. A nested member (ADR-0037) does not reach here: it
+            // lowers to a nested slot (`Lowering::nested`).
             _ => (
                 v1::Kind::Unspecified,
                 None,
@@ -2147,6 +2241,11 @@ pub fn request_shape<'a>(
 /// Whether a field type is a stream.
 fn is_stream(ty: &v2::FieldType) -> bool {
     matches!(ty.kind, Some(v2::field_type::Kind::Stream(_)))
+}
+
+/// Whether a parameter is a stream parameter.
+fn param_is_stream(param: &v2::Param) -> bool {
+    param.r#type.as_ref().is_some_and(is_stream)
 }
 
 /// Whether a query's return type is a stream: a streamed reply.

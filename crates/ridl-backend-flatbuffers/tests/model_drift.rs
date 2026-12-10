@@ -339,7 +339,8 @@ fn assert_identity_tables_agree(label: &str, model: &v1::Model, schema: &Schema)
                         .clone(),
                     i64::from(slot.ordinal),
                 )),
-                v1::interaction_slot::Occupant::Retired(_) => None,
+                v1::interaction_slot::Occupant::Retired(_)
+                | v1::interaction_slot::Occupant::Nested(_) => None,
             })
             .collect();
         assert_eq!(

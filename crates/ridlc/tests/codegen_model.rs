@@ -461,7 +461,8 @@ fn the_face_fixture_carries_the_whole_ipc_floor() {
             v1::interaction_slot::Occupant::Interaction(interaction) => {
                 Some(v1::Kind::try_from(interaction.kind).expect("a named kind"))
             }
-            v1::interaction_slot::Occupant::Retired(_) => None,
+            v1::interaction_slot::Occupant::Retired(_)
+            | v1::interaction_slot::Occupant::Nested(_) => None,
         })
         .collect();
     assert_eq!(
@@ -543,7 +544,8 @@ fn the_face_fixture_carries_the_whole_ipc_floor() {
         .iter()
         .filter_map(|slot| match slot.occupant.as_ref()? {
             v1::interaction_slot::Occupant::Interaction(interaction) => Some(&**interaction),
-            v1::interaction_slot::Occupant::Retired(_) => None,
+            v1::interaction_slot::Occupant::Retired(_)
+            | v1::interaction_slot::Occupant::Nested(_) => None,
         })
         .flat_map(interaction_clauses)
         .filter_map(|clause| match clause.translation.as_ref()? {

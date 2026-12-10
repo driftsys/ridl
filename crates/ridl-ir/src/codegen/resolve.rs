@@ -47,6 +47,29 @@ impl<'a> Scope<'a> {
         }
     }
 
+    /// The interface `reference` names, and the package that declares it,
+    /// by the same walk as [`Scope::resolve`]: a qualified reference in the
+    /// package its prefix names, a bare one in `home`.
+    pub fn resolve_interface(
+        &self,
+        home: &'a v2::Package,
+        reference: &str,
+    ) -> Option<(&'a v2::Interface, &'a v2::Package)> {
+        let (package, name) = match reference.rsplit_once('.') {
+            Some((package, name)) => (
+                self.packages()
+                    .find(|candidate| candidate.name == package)?,
+                name,
+            ),
+            None => (home, reference),
+        };
+        package
+            .interfaces
+            .iter()
+            .find(|interface| interface.name == name)
+            .map(|interface| (interface, package))
+    }
+
     /// Every package in the scope: the one being lowered, then the others.
     pub fn packages(&self) -> impl Iterator<Item = &'a v2::Package> {
         std::iter::once(self.package).chain(self.others.iter().copied())

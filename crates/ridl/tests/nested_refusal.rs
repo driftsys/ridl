@@ -1,8 +1,9 @@
 //! Integration tests for the refusal of nested interface members (ADR-0037
-//! decision 7): the build entry point refuses every code emit, the catalog
-//! and a codegen plugin before anything is written, and the rsdl lowering
-//! refuses a service that lists an interface that nests (RIDL-167). A
-//! nested member that names an interface of another unit is RIDL-166.
+//! decision 7): the build entry point refuses every emit that does not
+//! generate nested members yet, and every codegen plugin, before anything is
+//! written, and the rsdl lowering refuses a service that lists an interface
+//! that nests (RIDL-167). A nested member that names an interface of another
+//! unit is RIDL-166.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -93,34 +94,75 @@ fn holds_nothing(dir: &Path) -> bool {
     std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none()) || !dir.exists()
 }
 
+/// Every code emit that does not generate nested members yet.
+const REFUSED: &[&str] = &[
+    "rust",
+    "typescript",
+    "proto",
+    "flatbuffers",
+    "podbuf",
+    "catalog",
+    "codegen-request",
+];
+
+/// Asserts that a build of the fixture `unit` was refused with RIDL-167 at
+/// the member, that the message names the refused `emit`, and that `out`
+/// holds nothing.
+fn assert_refused(emit: &str, code: i32, stderr: &str, out: &Path) {
+    assert_eq!(code, 1, "{emit} is refused, stderr:\n{stderr}");
+    assert!(stderr.contains("RIDL-167"), "{emit}: stderr:\n{stderr}");
+    assert!(
+        stderr.contains("slots"),
+        "{emit} names the member:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("screen.ridl:11"),
+        "{emit} points at the member:\n{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!("`{emit}`")),
+        "{emit} is named:\n{stderr}"
+    );
+    assert!(holds_nothing(out), "{emit} wrote a file");
+}
+
 #[test]
-fn build_refuses_every_code_emit() {
-    for emit in [
-        "rust",
-        "typescript",
-        "proto",
-        "flatbuffers",
-        "podbuf",
-        "catalog",
-        "codegen-model",
-        "codegen-request",
-    ] {
+fn build_refuses_each_emit_that_does_not_generate_nested_members() {
+    for emit in REFUSED {
         let out = TempDir::new(emit);
         let (code, _, stderr) = build(&fixture("unit"), &out.path().join("out"), emit);
-        assert_eq!(code, 1, "{emit} is refused, stderr:\n{stderr}");
-        assert!(stderr.contains("RIDL-167"), "{emit}: stderr:\n{stderr}");
-        assert!(
-            stderr.contains("slots"),
-            "{emit} names the member:\n{stderr}"
-        );
-        assert!(
-            stderr.contains("screen.ridl:11"),
-            "{emit} points at the member:\n{stderr}"
-        );
-        assert!(
-            holds_nothing(&out.path().join("out")),
-            "{emit} wrote a file"
-        );
+        assert_refused(emit, code, &stderr, &out.path().join("out"));
+    }
+}
+
+#[test]
+fn build_writes_the_codegen_model_of_a_nested_unit() {
+    let out = TempDir::new("codegen-model");
+    let (code, _, stderr) = build(&fixture("unit"), out.path(), "codegen-model");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let json =
+        std::fs::read_to_string(out.path().join("app.codegen.json")).expect("the codegen model");
+    assert!(json.contains("\"nested\""), "{json}");
+}
+
+/// A build that asks for an emit that generates nested members beside one
+/// that does not is refused as a whole, and names the refused emit.
+#[test]
+fn an_allowed_emit_beside_a_refused_one_writes_nothing() {
+    for emit in REFUSED {
+        let out = TempDir::new(&format!("mixed-{emit}"));
+        let dir = out.path().join("out");
+        let (code, _, stderr) = ridl(&[
+            "build".as_ref(),
+            fixture("unit").as_os_str(),
+            "--out-dir".as_ref(),
+            dir.as_os_str(),
+            "--emit".as_ref(),
+            "codegen-model".as_ref(),
+            "--emit".as_ref(),
+            emit.as_ref(),
+        ]);
+        assert_refused(emit, code, &stderr, &dir);
     }
 }
 
@@ -200,6 +242,10 @@ fn a_plugin_is_never_invoked_for_a_nested_unit() {
     ]);
     assert_eq!(code, 1, "stderr:\n{stderr}");
     assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`codegen plugin ridlc-gen-probe`"),
+        "the plugin is named, stderr:\n{stderr}"
+    );
     assert!(!marker.exists(), "the plugin ran");
     assert!(holds_nothing(&out), "the build wrote a file");
 }

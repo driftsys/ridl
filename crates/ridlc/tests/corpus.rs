@@ -686,10 +686,12 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
         "RIDL-167",
         Elsewhere {
             fixture: "crates/ridl/tests/nested_refusal.rs",
-            reason: "the refusal runs at the build entry point and in the rsdl closure \
+            reason: "the refusal runs at the build entry point, for an emit that does not \
+                     generate nested members or a codegen plugin, and in the rsdl closure \
                      check, and the corpus runner assembles its own passes, so the showcase \
-                     compile never reaches it. Provoked by `build_refuses_every_code_emit` \
-                     and `check_refuses_a_system_whose_service_nests` in \
+                     compile never reaches it. Provoked by \
+                     `build_refuses_each_emit_that_does_not_generate_nested_members` and \
+                     `check_refuses_a_system_whose_service_nests` in \
                      `crates/ridl/tests/nested_refusal.rs`",
         },
     ),

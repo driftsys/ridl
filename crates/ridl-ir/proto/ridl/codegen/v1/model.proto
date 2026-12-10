@@ -559,7 +559,54 @@ message InteractionSlot {
   oneof occupant {
     Interaction interaction = 10;
     Retired retired = 11;
+    // A nested interface member (ADR-0037): it holds an ordinal, has no
+    // `MEMBERS` row and carries no channel.
+    NestedSlot nested = 12;
   }
+}
+
+message NestedSlot {
+  Spellings name = 1;
+  string doc = 2;
+  NestedTarget target = 3;
+  // The count N of `[Interface; N]`; absent for the named form.
+  optional uint32 count = 4;
+  // One element for the named form; `count` elements in index order.
+  repeated NestedInstanceSlot instances = 5;
+  repeated DocLink links = 20;
+  repeated DocLink see = 21;
+  repeated string since = 22;
+  // Always empty, as on `Interface` (ADR-0028).
+  repeated Rule rules = 23;
+}
+
+message NestedTarget {
+  // The canonical `pkg.Name` of the nested interface.
+  string reference = 1;
+  // The package that declares it.
+  string package = 2;
+  // Its declared name.
+  Spellings name = 3;
+  // Its live interactions, in ordinal order; empty when no package of the
+  // scope declares it.
+  repeated NestedTargetMember members = 4;
+}
+
+message NestedTargetMember {
+  uint32 ordinal = 1;
+  Kind kind = 2;
+  // A stream parameter or a stream reply.
+  bool streamed = 3;
+}
+
+message NestedInstanceSlot {
+  uint32 number = 1;
+  bool provisional = 2;
+  // The lock key below the outer interface: `slots.2`, `slot0`.
+  string key = 3;
+  // The instance's row name in the catalog descriptor:
+  // `cluster.Screen.slots.2`, `service:app.Doors.left`.
+  string catalog_name = 4;
 }
 
 message Interaction {

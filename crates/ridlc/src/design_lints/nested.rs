@@ -1,9 +1,9 @@
 //! The build refusal of nested interface members (ADR-0037 decision 7).
 //!
-//! No backend generates a nested member yet, and one that reached a backend
-//! would arrive as an interaction with no kind. The build entry point refuses
-//! a unit that holds one, before any generator runs and before any file is
-//! written.
+//! The IR dumps and the codegen model carry a nested member; no other emit
+//! and no codegen plugin generates one yet. The build entry point refuses a
+//! unit that holds one when the build asks for such an emit or runs a
+//! plugin, before any generator runs and before any file is written.
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_ir::v2;
@@ -18,8 +18,14 @@ pub(crate) fn has_nested_member(packages: &[&v2::Package]) -> bool {
 }
 
 /// One RIDL-167 for each nested member of `packages`, at the member's name.
-/// `ridl.std` holds no interface, so it draws none.
-pub(crate) fn nested_refusals(packages: &[&v2::Package], sites: &SiteIndex) -> Vec<Diagnostic> {
+/// `refused` names what the build refused: the first `--emit` value that
+/// does not generate nested members, as the CLI spells it, or
+/// `codegen plugin <name>`. `ridl.std` holds no interface, so it draws none.
+pub(crate) fn nested_refusals(
+    packages: &[&v2::Package],
+    sites: &SiteIndex,
+    refused: &str,
+) -> Vec<Diagnostic> {
     let mut refusals = Vec::new();
     for package in packages {
         for (shape, member, nested) in nested_members(package) {
@@ -33,9 +39,9 @@ pub(crate) fn nested_refusals(packages: &[&v2::Package], sites: &SiteIndex) -> V
                 code: DiagCode::RIDL_167,
                 severity: Severity::Error,
                 message: format!(
-                    "nested interface members are not generated yet: `{shape}.{}` nests `{}`, \
-                     so this build wrote nothing — remove the member, or build with an IR \
-                     emit only (driftsys/ridl#1512)",
+                    "nested interface members are not generated for `{refused}` yet: \
+                     `{shape}.{}` nests `{}`, so this build wrote nothing — build with an \
+                     emit that generates them, or remove the member (driftsys/ridl#1512)",
                     member.name, nested.interface_ref,
                 ),
                 primary,

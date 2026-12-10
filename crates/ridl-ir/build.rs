@@ -63,10 +63,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         // The codegen model's two slot oneofs, for the same reason: a live
         // field and a live interaction are each far larger than the tombstone
         // beside them, and a slot list is one `Vec` of the larger of the two.
-        // prost boxes the recursive members on its own; these are not
-        // recursive, so they are boxed explicitly.
+        // A nested slot is boxed for the same reason. prost boxes the
+        // recursive members on its own; these are not recursive, so they are
+        // boxed explicitly.
         .boxed(".ridl.codegen.v1.Slot.occupant.field")
         .boxed(".ridl.codegen.v1.InteractionSlot.occupant.interaction")
+        .boxed(".ridl.codegen.v1.InteractionSlot.occupant.nested")
         // A struct field, for the same reason: with the doc links, `see` and
         // `since` (ADR-0026) a `Field` is far larger than the tombstone beside
         // it in a struct body, and clippy's `large_enum_variant` rejects the
