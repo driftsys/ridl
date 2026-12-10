@@ -60,6 +60,19 @@ descriptor, the attach table, the rsdl lowering and the Rust face.
   instance has its own provisioned value. A value shared by every instance is
   declared on the outer interface. The Rust face emits no method for a `fixed`
   today, nested or not; stage 1 only lists it in each instance row.
+- **The `ridl-descriptor` Rust API break is approved (owner, 2026-12-10).** The
+  new field `nested_in` stays on `table Interface`. The planus-owned struct
+  `ridl_descriptor::Interface` has public fields, so the field is a break of the
+  crate's Rust API (`cargo semver-checks` reports
+  `constructible_struct_adds_field` on the `runtime-crates` surface): a Rust
+  value of `ridl_descriptor::Interface` built field by field must add
+  `nested_in`. The change is approved by the steps of "Approve a break" in
+  `freeze/README.md`, and its commit is marked breaking. The wire format stays
+  additive.
+- **Catalog rows keep number order (owner, 2026-12-10).** Instance rows are
+  sorted with every other row by (number, name), as today; `nested_in` says
+  which outer interface a row belongs to. `Interface::NESTED` and the attach
+  table follow the same order.
 - **Orphaned lock keys** (owner, 2026-12-01, #1483): an outer `ridl lock` edit
   exits 2 on a key it cannot classify. Nothing here depends on it.
 
@@ -82,8 +95,10 @@ Goals (stage 1):
   the component's attach table serves `slots[2]`, and refuses a number that the
   attach table does not list.
 - A contract without nested members generates the same crate, the same catalog
-  bytes and the same catalog hash as before, except where the uniform number
-  field (§5.4) changes private code.
+  bytes and the same catalog hash as before, except where the number by value
+  (§5.4) changes the private helpers of a face module (the `iface` field of
+  `Client` and `Publisher`, and the number that the private send, poll, future
+  and serve helpers take).
 
 Non-goals (later stages, each its own issue):
 
@@ -100,8 +115,10 @@ Anti-goals (a failure even if it works):
 
 - A change of any port trait, or of the port key (interface number, ordinal).
 - A change the runtime client must make before it can attach a component.
-- A breaking change of `ridl-rt`'s public API, of the catalog format or of the
-  codegen protocol: each addition must pass `cargo xtask freeze check`.
+- A breaking change of `ridl-rt`'s public API, of the catalog wire format or of
+  the codegen protocol: each addition must pass `cargo xtask freeze check`. The
+  one approved exception is the Rust API of `ridl-descriptor` (section 2): its
+  owned `Interface` struct gains the field `nested_in`.
 - A `Clone` bound added on a port type.
 - One instance's view consuming or dropping an event of another instance.
 
@@ -172,10 +189,12 @@ name), and `index` (absent for the named form). An instance row has:
 - `number` and `provisional`: from the IR's `NestedInstance`;
 - `members` and `reserved_ordinals`: those of the nested interface.
 
-Instance rows follow their outer row, in member order and then index order. The
-outer row does not list the nested member as a member: its ordinal stays held in
-the outer ordinal space and carries no channel. `ridl-descriptor/src/lower.rs`
-stops skipping `NestedMember`.
+Instance rows are sorted with every other row by (number, name), as today
+(`ridl-descriptor/src/number.rs`); `nested_in` names the outer interface of a
+row, so one member's instance rows need not be next to each other. The outer row
+does not list the nested member as a member: its ordinal stays held in the outer
+ordinal space and carries no channel. `ridl-descriptor/src/lower.rs` stops
+skipping `NestedMember`.
 
 The catalog hash covers the instance rows exactly as the descriptor does: the
 hash that `ridl-ir`'s `catalog_hash` computes and the hash of the emitted
@@ -188,11 +207,18 @@ Per interface module (`face.rs:281 one_interface`); inline service shapes take
 the same path.
 
 - **Number by value.** `Client` and `Publisher` hold `iface: InterfaceNo`. `new`
-  sets it from `<Interface as Interface>::NUMBER`. Every read of the number
-  reads the field instead: `face.rs` (Client :620, Publisher :1259),
-  `serve.rs:43`, `poll.rs:25`, `poll.rs:257`, `futures.rs:732` and the event
-  wait at `futures.rs:762`, and `dispatch.rs:27`. A test fails if any site still
-  reads the constant for a nested view.
+  sets it from `<Interface as Interface>::NUMBER`. Every read of the number on
+  the client and publisher side reads the field, or a number passed from it,
+  instead of the constant. The reads, in `crates/ridl-backend-rust/src/`:
+  `face.rs:620`, `:678`, `:750` and `:830` (Client); `face.rs:1259`, `:1302`,
+  `:1334` and `:1349` (Publisher); `poll.rs:25` and `:127` (the send helpers);
+  `poll.rs:257` (the event poll); `futures.rs:225` and `:437` (the re-send of a
+  call future while the port is busy, so a call future carries the number);
+  `futures.rs:732` and `:762` (the event wait); and `upload.rs:50`. `serve` and
+  `dispatch` (`serve.rs:43`, `:348` and `:415`; `dispatch.rs:27` and `:332`)
+  keep the type constant for the outer number and read each instance number from
+  `NESTED`. A test fails if any client or publisher site still reads the
+  constant for a nested view.
 - **Accessors on the outer client and publisher.** For `slots : [Widget; 5]`:
   `pub const SLOTS: usize = 5;` and
   `fn slots(&self, index: usize) ->
@@ -218,8 +244,8 @@ the same path.
   outer number to the outer methods, an instance number to the nested dispatch
   on the provider the accessor returns, with that instance's number.
 - **The blocking module** gets the same accessors.
-- **`Interface` impl.** `NESTED` lists the instances (§5.5) in the order of the
-  catalog rows.
+- **`Interface` impl.** `NESTED` lists the instances (§5.5) in the (number,
+  name) order of the catalog rows (section 2).
 
 ### 5.5 `ridl-rt` additions
 
@@ -236,18 +262,19 @@ All additive:
 
 ### 5.6 Attach table
 
-`instances.rs` emits, after each `InterfaceUse::of::<Screen>(role)`, one
-`InterfaceUse` per entry of `Screen::NESTED` with the same role, in the same
-order as the catalog rows. The component's embedded catalog bytes
-(`__CATALOG_*`) carry the instance rows.
+`instances.rs` emits, beside each `InterfaceUse::of::<Screen>(role)`, one
+`InterfaceUse` per entry of `Screen::NESTED` with the same role. The outer row
+and its instance rows are in the (number, name) order of the catalog rows
+(section 2). The component's embedded catalog bytes (`__CATALOG_*`) carry the
+instance rows.
 
 ### 5.7 Readers of the catalog
 
 `ridl-loopback` (timings and the member table, `node.rs:119-142`) and
 `ridl-transport-ws` (`MemberTable::from_descriptor`) read instance rows as
 ordinary interfaces. A test shows each serving an instance number.
-`Node::
-register::<I>` registers `I` and each entry of `I::NESTED`.
+`Loopback::register::<I>` (`crates/ridl-loopback/src/lib.rs:497`) registers `I`
+and each entry of `I::NESTED`.
 
 ## 6. Left to the builder
 
@@ -271,8 +298,11 @@ register::<I>` registers `I` and each entry of `I::NESTED`.
 
 - The loopback round trip of §3, under `just test`.
 - `just demo` and `just compat-check` with the nested corpus crate.
-- `cargo xtask freeze check`: additions only, in `codegen-protocol`, `wire` (the
-  catalog schema) and `runtime-crates`.
+- `cargo xtask freeze check`: additions only in `codegen-protocol` and in
+  `ridl-rt`'s part of `runtime-crates`. The catalog schema is frozen through
+  `ridl-descriptor`'s Rust API, on the `runtime-crates` surface (the `wire` dump
+  does not read `catalog.fbs`); there the change is the approved break of
+  section 2.
 - A contract without nested members: the catalog bytes and hash are equal to
   main's (a test).
 - The emit-aware refusal: each refused emit, alone and with `rust`, writes
