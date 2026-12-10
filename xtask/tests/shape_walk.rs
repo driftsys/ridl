@@ -199,10 +199,11 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_generation.rs",
-        lines: 4,
-        why: "a test fixture: each test finds the named `Docs` interface of \
-              a compiled package and sets the limit of one stream member, to \
-              check the stream limit the face emits",
+        lines: 5,
+        why: "a test fixture: each test finds a named, declared interface of \
+              a compiled package (`Docs`, to set the limit of one stream member \
+              and check the stream limit the face emits; `Screen`, to edit the \
+              instance numbers of its nested member), never an inline body",
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/induced_call_refusals.rs",
@@ -617,10 +618,10 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_compile.rs",
-        lines: 1,
-        why: "a test edits the lowered model's own `Model.interfaces` field, \
+        lines: 2,
+        why: "two tests edit the lowered model's own `Model.interfaces` field, \
               which the lowering filled from a `shapes()` walk, to clear the \
-              instances of every nested member",
+              instances of every nested member or to add one more instance",
     },
     Allowed {
         path: "crates/ridl-descriptor/src/lower.rs",
