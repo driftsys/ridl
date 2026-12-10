@@ -90,7 +90,13 @@ pub(super) fn blocking(
     if events.is_empty() && !has_calls && !nested_waits {
         return None;
     }
-    let mut items = vec![deadline_after()];
+    // The deadline helper serves the waiting methods of this module's own
+    // client and `serve`; an accessor forwards its timeout to the view and
+    // waits on nothing, so a module with accessors alone has no helper.
+    let mut items = Vec::new();
+    if !events.is_empty() || nested_events(nested) || has_calls {
+        items.push(deadline_after());
+    }
     let has_client = !signals.is_empty()
         || !events.is_empty()
         || !nested.is_empty()
@@ -456,14 +462,21 @@ fn accessor(member: &Nested) -> TokenStream {
                 member.declared
             );
             let doc = member.doc.render(Some(&doc), &[]);
-            let view_value = wrap(quote! { view });
+            // The async view is returned as it is: mapping it to itself is
+            // what clippy reports as `map_identity`.
+            let body = if blocking {
+                let view_value = wrap(quote! { view });
+                quote! { self.inner.#method(index).map(|view| #view_value) }
+            } else {
+                quote! { self.inner.#method(index) }
+            };
             quote! {
                 #doc
                 pub fn #method(
                     &self,
                     index: ::core::primitive::usize,
                 ) -> ::core::option::Option<#view> {
-                    self.inner.#method(index).map(|view| #view_value)
+                    #body
                 }
             }
         }

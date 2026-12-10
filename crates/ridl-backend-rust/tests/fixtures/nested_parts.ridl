@@ -1,0 +1,17 @@
+// The nested interface of the cross-package nested-member proof in
+// `tests/face_compile.rs`: `face.holder` nests `Widget` of this package.
+
+package face.parts
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget of a screen.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// The widget moved.
+  event moved : Level @[100ms..1s]
+  /// Sets the widget's level.
+  command setLevel(level: Level) @[..50ms]
+}

@@ -382,3 +382,55 @@ fn the_outer_buffers_hold_the_nested_payloads() {
         );
     }
 }
+
+/// Writes `level` with `value` under interface number `iface` as raw bytes:
+/// the encoding of 37 with that byte replaced, so a value outside `Level`'s
+/// range can be written past the encoder, which refuses it.
+fn write_raw_level(rt: &Loopback, iface: InterfaceNo, value: u8) {
+    let mut buf = [0u8; 64];
+    let encoded = Ref::<Level, FlatBuffers>::encode(&level(37), &mut buf).expect("encode");
+    let mut bytes = encoded.bytes().to_vec();
+    let at: Vec<usize> = (0..bytes.len()).filter(|&i| bytes[i] == 37).collect();
+    assert_eq!(at.len(), 1, "one byte holds the value: {bytes:?}");
+    bytes[at[0]] = value;
+    let mut writer = rt.writer();
+    writer
+        .set(
+            iface,
+            <generated::WidgetLevel as Interaction>::MEMBER.ordinal,
+            &bytes,
+        )
+        .expect("set");
+    writer.commit();
+}
+
+/// The outer `Bind::new` registers the signal checks of every instance under
+/// the instance's number. A value outside `Level`'s range under one instance
+/// is then caught by the port, which keeps the instance's last good value and
+/// reports the detection: the view reads the last good value under
+/// `Provenance::Invalid`. Another instance reads its own value, live.
+#[test]
+fn each_instance_has_its_signal_checks() {
+    use ridl_rt::sample::{Cause, Detection, Provenance};
+    let mut rt = loopback();
+    let writer_rt = rt.attach();
+    {
+        let screen = generated::screen::Client::new(&mut rt);
+        write_level(&writer_rt, slot(2), 30);
+        write_level(&writer_rt, slot(3), 40);
+        write_raw_level(&writer_rt, slot(2), 200);
+        let two = screen.slots(2).expect("index 2").level().expect("read");
+        assert_eq!(two.value.get(), 30, "the last good value is kept");
+        assert!(
+            matches!(
+                two.provenance,
+                Provenance::Invalid(Cause::Detected(Detection::InvalidValue(_)))
+            ),
+            "{:?}",
+            two.provenance
+        );
+        let three = screen.slots(3).expect("index 3").level().expect("read");
+        assert_eq!(three.value.get(), 40);
+        assert_eq!(three.provenance, Provenance::Live);
+    }
+}

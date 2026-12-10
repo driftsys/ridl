@@ -319,7 +319,7 @@ pub mod cruise_service {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::CruiseService as __RidlFace<
+            <super::CruiseService as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -473,13 +473,16 @@ pub mod cruise_service {
             self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::CruiseService
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E>
+    for super::CruiseService
     where
         super::CruiseService: ::ridl_rt::contract::Sizes<E>,
         super::Engaged: ::ridl_rt::payload::Payload<E>,
@@ -821,7 +824,7 @@ pub mod status {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::Status as __RidlFace<
+            <super::Status as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -975,13 +978,15 @@ pub mod status {
             self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Status
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Status
     where
         super::Status: ::ridl_rt::contract::Sizes<E>,
         super::Moving: ::ridl_rt::payload::Payload<E>,

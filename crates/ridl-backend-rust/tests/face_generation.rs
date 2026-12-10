@@ -1875,16 +1875,20 @@ fn every_face_names_its_interface() {
 /// interface, also when the module has none of the trait's routines: `Log`
 /// has stream members and uploads and no signal or event, so its trait is
 /// empty, and a face of another interface can still name
-/// `Log: log::__RidlFace<P::Encoding>`.
+/// `Log: log::__ridl_face::__RidlFace<P::Encoding>`.
 #[test]
 fn a_face_module_with_no_routine_still_declares_its_private_trait() {
     let d = dense(&module(&stream_face(), "log"));
     assert!(
-        d.contains("pub(crate)trait__RidlFace<E:::ridl_rt::encoding::Encoding>{}"),
+        d.contains(
+            "pub(crate)mod__ridl_face{pubtrait__RidlFace<E:::ridl_rt::encoding::Encoding>{}"
+        ),
         "the trait is declared with no routine",
     );
     assert!(
-        d.contains("impl<E:::ridl_rt::encoding::Encoding>__RidlFace<E>forsuper::Logwhere"),
+        d.contains(
+            "impl<E:::ridl_rt::encoding::Encoding>__ridl_face::__RidlFace<E>forsuper::Logwhere"
+        ),
         "the trait is implemented for the interface's descriptor type",
     );
 }
@@ -1945,7 +1949,7 @@ fn a_nested_member_gets_an_accessor_on_the_client() {
     // `Widget` has a signal, so `Bind::new` registers each instance's checks.
     assert_eq!(
         squash(&screen)
-            .matches("<super::Widgetassuper::widget::__RidlFace<P::Encoding>>::register_checks(")
+            .matches("<super::Widgetassuper::widget::__ridl_face::__RidlFace<P::Encoding>>::register_checks(")
             .count(),
         6
     );

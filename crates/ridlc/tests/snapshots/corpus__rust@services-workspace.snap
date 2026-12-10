@@ -1650,7 +1650,7 @@ pub mod telemetry {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::Telemetry as __RidlFace<
+            <super::Telemetry as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -2130,7 +2130,7 @@ pub mod telemetry {
                             ),
                         )
                     } else {
-                        <super::Telemetry as __RidlFace<
+                        <super::Telemetry as __ridl_face::__RidlFace<
                             H::Encoding,
                         >>::dispatch_claim(h, p, &claim, buf)
                     }
@@ -2275,21 +2275,24 @@ pub mod telemetry {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
-        fn dispatch_claim<H, Pr: Provider>(
-            h: &mut H,
-            p: &mut Pr,
-            claim: &::ridl_rt::port::Claim,
-            buf: &mut [u8],
-        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
-        where
-            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+            fn dispatch_claim<H, Pr: super::Provider>(
+                h: &mut H,
+                p: &mut Pr,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Telemetry
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E>
+    for super::Telemetry
     where
         super::Telemetry: ::ridl_rt::contract::Sizes<E>,
         super::Odometer: ::ridl_rt::payload::Payload<E>,

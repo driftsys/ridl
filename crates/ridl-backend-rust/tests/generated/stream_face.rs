@@ -9457,8 +9457,10 @@ pub mod log {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Log
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Log
     where
         super::Log: ::ridl_rt::contract::Sizes<E>,
         super::Level: ::ridl_rt::payload::Payload<E>,
@@ -10121,7 +10123,7 @@ pub mod plain {
                             ),
                         )
                     } else {
-                        <super::Plain as __RidlFace<
+                        <super::Plain as __ridl_face::__RidlFace<
                             H::Encoding,
                         >>::dispatch_claim(h, p, &claim, buf)
                     }
@@ -10261,17 +10263,19 @@ pub mod plain {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn dispatch_claim<H, Pr: Provider>(
-            h: &mut H,
-            p: &mut Pr,
-            claim: &::ridl_rt::port::Claim,
-            buf: &mut [u8],
-        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
-        where
-            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn dispatch_claim<H, Pr: super::Provider>(
+                h: &mut H,
+                p: &mut Pr,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Plain
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Plain
     where
         super::Plain: ::ridl_rt::contract::Sizes<E>,
         super::Level: ::ridl_rt::payload::Payload<E>,
@@ -12271,8 +12275,10 @@ pub mod twin {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Twin
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Twin
     where
         super::Twin: ::ridl_rt::contract::Sizes<E>,
         super::Level: ::ridl_rt::payload::Payload<E>,
@@ -15324,8 +15330,10 @@ pub mod docs {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Docs
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Docs
     where
         super::Docs: ::ridl_rt::contract::Sizes<E>,
         super::Info: ::ridl_rt::payload::Payload<E>,
@@ -17738,8 +17746,11 @@ pub mod raw_queries {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::RawQueries
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E>
+    for super::RawQueries
     where
         super::RawQueries: ::ridl_rt::contract::Sizes<E>,
         super::RawQueriesSumParams: ::ridl_rt::payload::Payload<E>,

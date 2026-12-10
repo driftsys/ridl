@@ -3264,7 +3264,7 @@ pub mod cabin {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::Cabin as __RidlFace<
+            <super::Cabin as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -3873,7 +3873,7 @@ pub mod cabin {
                 ),
             );
         }
-        <super::Cabin as __RidlFace<
+        <super::Cabin as __ridl_face::__RidlFace<
             P::Encoding,
         >>::decode_event(&occurrence, &buf[..occurrence.len])
             .map(Some)
@@ -4178,7 +4178,7 @@ pub mod cabin {
                             ),
                         )
                     } else {
-                        <super::Cabin as __RidlFace<
+                        <super::Cabin as __ridl_face::__RidlFace<
                             H::Encoding,
                         >>::dispatch_claim(h, p, &claim, buf)
                     }
@@ -4327,25 +4327,27 @@ pub mod cabin {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
-        fn decode_event(
-            occurrence: &::ridl_rt::port::RawOccurrence,
-            bytes: &[u8],
-        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
-        fn dispatch_claim<H, Pr: Provider>(
-            h: &mut H,
-            p: &mut Pr,
-            claim: &::ridl_rt::port::Claim,
-            buf: &mut [u8],
-        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
-        where
-            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+            fn decode_event(
+                occurrence: &::ridl_rt::port::RawOccurrence,
+                bytes: &[u8],
+            ) -> ::core::result::Result<super::Event, ::ridl_rt::port::ReadError>;
+            fn dispatch_claim<H, Pr: super::Provider>(
+                h: &mut H,
+                p: &mut Pr,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Cabin
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Cabin
     where
         super::Cabin: ::ridl_rt::contract::Sizes<E>,
         super::Temperature: ::ridl_rt::payload::Payload<E>,
@@ -5151,7 +5153,7 @@ pub mod horn {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::Horn as __RidlFace<
+            <super::Horn as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -5307,13 +5309,15 @@ pub mod horn {
             self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Horn
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Horn
     where
         super::Horn: ::ridl_rt::contract::Sizes<E>,
         super::Health: ::ridl_rt::payload::Payload<E>,

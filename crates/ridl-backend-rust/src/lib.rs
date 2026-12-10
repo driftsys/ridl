@@ -222,7 +222,9 @@ pub fn generate_with(
 /// all live there and serve both — so an interface whose face cannot be built
 /// cannot have its descriptors built either. The rest of the package's
 /// descriptors are unaffected; only the skipped interface's are absent, and
-/// the note says so.
+/// the note says so. The one exception is an interface that nests a skipped
+/// interface: its descriptors and its face name the nested interface's
+/// items, so it is skipped too, with a note that names the nested interface.
 pub fn generate_pipeline(
     package: &v2::Package,
     encodings: &[WireEncoding],
@@ -261,7 +263,7 @@ pub(crate) fn generate_pipeline_over(
     // interfaces are emitted and which are skipped: a skipped one claims
     // nothing (the `docs/technotes/rust-backend-name-collisions.md`,
     // decision 13).
-    let built: Vec<_> = model
+    let mut built: Vec<_> = model
         .interfaces
         .iter()
         .enumerate()
@@ -270,6 +272,45 @@ pub(crate) fn generate_pipeline_over(
             (index, interface, produced)
         })
         .collect();
+    // An interface that nests a skipped interface of this package is skipped
+    // too: its descriptor, its sizes and its face name the nested
+    // interface's items, which the output does not hold. A nested interface
+    // nests nothing (one level only), so one pass finds every such
+    // interface.
+    let skipped: Vec<String> = built
+        .iter()
+        .filter(|(_, _, produced)| produced.is_err())
+        .map(|(_, interface, _)| {
+            descriptors::shape_name(model, interface).map(|shape| shape.declared().to_string())
+        })
+        .collect::<Result<_, _>>()?;
+    for (_, interface, produced) in &mut built {
+        if produced.is_err() {
+            continue;
+        }
+        let nested_skipped = descriptors::nested_slots(interface)
+            .into_iter()
+            .filter_map(|slot| slot.target.as_ref())
+            .find(|target| {
+                target.package == ctx.package_name()
+                    && target
+                        .name
+                        .as_ref()
+                        .is_some_and(|name| skipped.contains(&name.declared))
+            });
+        if let Some(target) = nested_skipped {
+            let name = target
+                .name
+                .as_ref()
+                .map_or("", |name| name.declared.as_str());
+            *produced = Err(GenerateError {
+                message: format!(
+                    "it nests interface `{name}`, which the emitter refused, so its \
+                     descriptor and its face would name items the output does not hold"
+                ),
+            });
+        }
+    }
     // The face is built once every skipped interface is known, so that a doc
     // link resolves to a face module only when this output holds it. The
     // face refuses nothing the descriptors accept (both read the parameter

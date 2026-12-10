@@ -6440,7 +6440,7 @@ pub mod wheel_history {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::WheelHistory as __RidlFace<
+            <super::WheelHistory as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -6702,13 +6702,16 @@ pub mod wheel_history {
             self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(5u32))
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::WheelHistory
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E>
+    for super::WheelHistory
     where
         super::WheelHistory: ::ridl_rt::contract::Sizes<E>,
         super::FanLevel: ::ridl_rt::payload::Payload<E>,
@@ -6937,7 +6940,7 @@ pub mod wheel_summary {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::WheelSummary as __RidlFace<
+            <super::WheelSummary as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -7091,13 +7094,16 @@ pub mod wheel_summary {
             self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::WheelSummary
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E>
+    for super::WheelSummary
     where
         super::WheelSummary: ::ridl_rt::contract::Sizes<E>,
         super::FanLevel: ::ridl_rt::payload::Payload<E>,
@@ -8309,8 +8315,10 @@ pub mod fault_log {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::FaultLog
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::FaultLog
     where
         super::FaultLog: ::ridl_rt::contract::Sizes<E>,
         super::DiagFilter: ::ridl_rt::payload::Payload<E>,
@@ -8562,7 +8570,7 @@ pub mod wheels {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::Wheels as __RidlFace<
+            <super::Wheels as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -8703,7 +8711,7 @@ pub mod wheels {
                 ),
             );
         }
-        <super::Wheels as __RidlFace<
+        <super::Wheels as __ridl_face::__RidlFace<
             P::Encoding,
         >>::decode_event(&occurrence, &buf[..occurrence.len])
             .map(Some)
@@ -8898,17 +8906,19 @@ pub mod wheels {
             self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
-        fn decode_event(
-            occurrence: &::ridl_rt::port::RawOccurrence,
-            bytes: &[u8],
-        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+            fn decode_event(
+                occurrence: &::ridl_rt::port::RawOccurrence,
+                bytes: &[u8],
+            ) -> ::core::result::Result<super::Event, ::ridl_rt::port::ReadError>;
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Wheels
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Wheels
     where
         super::Wheels: ::ridl_rt::contract::Sizes<E>,
         super::FanLevel: ::ridl_rt::payload::Payload<E>,

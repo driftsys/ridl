@@ -9303,7 +9303,7 @@ pub mod station {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::Station as __RidlFace<
+            <super::Station as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -13793,7 +13793,7 @@ pub mod station {
                 ),
             );
         }
-        <super::Station as __RidlFace<
+        <super::Station as __ridl_face::__RidlFace<
             P::Encoding,
         >>::decode_event(&occurrence, &buf[..occurrence.len])
             .map(Some)
@@ -16619,17 +16619,19 @@ pub mod station {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
-        fn decode_event(
-            occurrence: &::ridl_rt::port::RawOccurrence,
-            bytes: &[u8],
-        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+            fn decode_event(
+                occurrence: &::ridl_rt::port::RawOccurrence,
+                bytes: &[u8],
+            ) -> ::core::result::Result<super::Event, ::ridl_rt::port::ReadError>;
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Station
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Station
     where
         super::Station: ::ridl_rt::contract::Sizes<E>,
         super::Count: ::ridl_rt::payload::Payload<E>,

@@ -235,7 +235,7 @@ fn poll_next_event(
         let rows = member.rows_literal();
         let nested = quote! { <super::#iface as ::ridl_rt::contract::Interface>::NESTED };
         let decode = quote! {
-            <#ty as #module::__RidlFace<P::Encoding>>::decode_event(
+            <#ty as #module::__ridl_face::__RidlFace<P::Encoding>>::decode_event(
                 &occurrence,
                 &buf[..occurrence.len],
             )
@@ -259,6 +259,10 @@ fn poll_next_event(
             }
         }
     });
+    // With no event of its own, the interface routes nothing under its own
+    // number, and the parameter is named so that it draws no
+    // `unused_variables` lint.
+    let number = if own { ident("iface") } else { ident("_iface") };
     let route = if nested_events(nested) {
         quote! {
             #own_route
@@ -289,7 +293,7 @@ fn poll_next_event(
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource,
         >(
             port: &mut P,
-            iface: ::ridl_rt::contract::InterfaceNo,
+            #number: ::ridl_rt::contract::InterfaceNo,
         ) -> ::core::result::Result<
             ::core::option::Option<Event>,
             ::ridl_rt::port::ReadError,

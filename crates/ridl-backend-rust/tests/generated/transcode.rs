@@ -9227,7 +9227,7 @@ pub mod gauge {
                             ),
                         )
                     } else {
-                        <super::Gauge as __RidlFace<
+                        <super::Gauge as __ridl_face::__RidlFace<
                             H::Encoding,
                         >>::dispatch_claim(h, p, &claim, buf)
                     }
@@ -9364,17 +9364,19 @@ pub mod gauge {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn dispatch_claim<H, Pr: Provider>(
-            h: &mut H,
-            p: &mut Pr,
-            claim: &::ridl_rt::port::Claim,
-            buf: &mut [u8],
-        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
-        where
-            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn dispatch_claim<H, Pr: super::Provider>(
+                h: &mut H,
+                p: &mut Pr,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Gauge
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Gauge
     where
         super::Gauge: ::ridl_rt::contract::Sizes<E>,
         super::GaugeSetParams: ::ridl_rt::payload::Payload<E>,

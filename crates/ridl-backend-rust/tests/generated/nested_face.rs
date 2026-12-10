@@ -1509,7 +1509,7 @@ pub mod widget {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::Widget as __RidlFace<
+            <super::Widget as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -2071,7 +2071,7 @@ pub mod widget {
                 ),
             );
         }
-        <super::Widget as __RidlFace<
+        <super::Widget as __ridl_face::__RidlFace<
             P::Encoding,
         >>::decode_event(&occurrence, &buf[..occurrence.len])
             .map(Some)
@@ -2352,7 +2352,7 @@ pub mod widget {
                             ),
                         )
                     } else {
-                        <super::Widget as __RidlFace<
+                        <super::Widget as __ridl_face::__RidlFace<
                             H::Encoding,
                         >>::dispatch_claim(h, p, &claim, buf)
                     }
@@ -2494,25 +2494,27 @@ pub mod widget {
             }
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
-        fn decode_event(
-            occurrence: &::ridl_rt::port::RawOccurrence,
-            bytes: &[u8],
-        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
-        fn dispatch_claim<H, Pr: Provider>(
-            h: &mut H,
-            p: &mut Pr,
-            claim: &::ridl_rt::port::Claim,
-            buf: &mut [u8],
-        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
-        where
-            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+            fn decode_event(
+                occurrence: &::ridl_rt::port::RawOccurrence,
+                bytes: &[u8],
+            ) -> ::core::result::Result<super::Event, ::ridl_rt::port::ReadError>;
+            fn dispatch_claim<H, Pr: super::Provider>(
+                h: &mut H,
+                p: &mut Pr,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Widget
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Widget
     where
         super::Widget: ::ridl_rt::contract::Sizes<E>,
         super::Level: ::ridl_rt::payload::Payload<E>,
@@ -3093,7 +3095,7 @@ pub mod screen {
     where
         super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-        super::Widget: super::widget::__RidlFace<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
     {
         /// The screen's brightness.
         ///
@@ -3217,7 +3219,7 @@ pub mod screen {
     where
         super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-        super::Widget: super::widget::__RidlFace<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
     {
         type Port = P;
         /// Binds the face to a port. The port is held by value: pass a handle, or a `&mut` borrow of one.
@@ -3228,43 +3230,43 @@ pub mod screen {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            <super::Screen as __RidlFace<
+            <super::Screen as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
                 <super::Screen as ::ridl_rt::contract::Interface>::NUMBER,
             );
-            <super::Widget as super::widget::__RidlFace<
+            <super::Widget as super::widget::__ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
                 <super::Screen as ::ridl_rt::contract::Interface>::NESTED[1].number,
             );
-            <super::Widget as super::widget::__RidlFace<
+            <super::Widget as super::widget::__ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
                 <super::Screen as ::ridl_rt::contract::Interface>::NESTED[2].number,
             );
-            <super::Widget as super::widget::__RidlFace<
+            <super::Widget as super::widget::__ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
                 <super::Screen as ::ridl_rt::contract::Interface>::NESTED[3].number,
             );
-            <super::Widget as super::widget::__RidlFace<
+            <super::Widget as super::widget::__ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
                 <super::Screen as ::ridl_rt::contract::Interface>::NESTED[4].number,
             );
-            <super::Widget as super::widget::__RidlFace<
+            <super::Widget as super::widget::__ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
                 <super::Screen as ::ridl_rt::contract::Interface>::NESTED[5].number,
             );
-            <super::Widget as super::widget::__RidlFace<
+            <super::Widget as super::widget::__ridl_face::__RidlFace<
                 P::Encoding,
             >>::register_checks(
                 &port,
@@ -3284,7 +3286,7 @@ pub mod screen {
     where
         super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-        super::Widget: super::widget::__RidlFace<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
     {
         type Interface = super::Screen;
     }
@@ -3296,7 +3298,7 @@ pub mod screen {
     where
         super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-        super::Widget: super::widget::__RidlFace<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
     {}
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
@@ -3306,7 +3308,7 @@ pub mod screen {
     where
         super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-        super::Widget: super::widget::__RidlFace<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
     {
         type Next<'a> = NextEvent<'a, P> where Self: 'a;
         /// Takes the next occurrence of any subscribed event of interface `Screen`, routed to its variant by ordinal, as a future: it resolves when an occurrence is waiting and is `Pending` while none is. One method serves every event, because the payload type is not known until the occurrence's ordinal is read. The future holds this client's port until it is dropped.
@@ -3329,7 +3331,7 @@ pub mod screen {
     where
         super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-        super::Widget: super::widget::__RidlFace<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
     {
         /// The screen dimmed to a level.
         ///
@@ -3373,7 +3375,7 @@ pub mod screen {
     where
         super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-        super::Widget: super::widget::__RidlFace<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
     {
         type Output = ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
         fn poll(
@@ -3449,7 +3451,7 @@ pub mod screen {
     where
         super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-        super::Widget: super::widget::__RidlFace<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
     {
         let mut __buf = <super::Screen as ::ridl_rt::contract::Sizes<
             P::Encoding,
@@ -3461,7 +3463,7 @@ pub mod screen {
             return Ok(None);
         };
         if occurrence.iface == iface {
-            return <super::Screen as __RidlFace<
+            return <super::Screen as __ridl_face::__RidlFace<
                 P::Encoding,
             >>::decode_event(&occurrence, &buf[..occurrence.len])
                 .map(Some);
@@ -3470,7 +3472,7 @@ pub mod screen {
             if occurrence.iface
                 == <super::Screen as ::ridl_rt::contract::Interface>::NESTED[row].number
             {
-                return <super::Widget as super::widget::__RidlFace<
+                return <super::Widget as super::widget::__ridl_face::__RidlFace<
                     P::Encoding,
                 >>::decode_event(&occurrence, &buf[..occurrence.len])
                     .map(|event| Some(Event::Slots(index, event)));
@@ -3479,7 +3481,7 @@ pub mod screen {
         if occurrence.iface
             == <super::Screen as ::ridl_rt::contract::Interface>::NESTED[0].number
         {
-            return <super::Widget as super::widget::__RidlFace<
+            return <super::Widget as super::widget::__ridl_face::__RidlFace<
                 P::Encoding,
             >>::decode_event(&occurrence, &buf[..occurrence.len])
                 .map(|event| Some(Event::Slot0(event)));
@@ -3678,17 +3680,19 @@ pub mod screen {
             self.port.invalidate(self.iface, ::ridl_rt::contract::Ordinal(1u32))
         }
     }
-    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-        fn register_checks<P: ::ridl_rt::port::SignalReader>(
-            port: &P,
-            iface: ::ridl_rt::contract::InterfaceNo,
-        );
-        fn decode_event(
-            occurrence: &::ridl_rt::port::RawOccurrence,
-            bytes: &[u8],
-        ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn register_checks<P: ::ridl_rt::port::SignalReader>(
+                port: &P,
+                iface: ::ridl_rt::contract::InterfaceNo,
+            );
+            fn decode_event(
+                occurrence: &::ridl_rt::port::RawOccurrence,
+                bytes: &[u8],
+            ) -> ::core::result::Result<super::Event, ::ridl_rt::port::ReadError>;
+        }
     }
-    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Screen
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Screen
     where
         super::Screen: ::ridl_rt::contract::Sizes<E>,
         super::Level: ::ridl_rt::payload::Payload<E>,
@@ -3773,7 +3777,9 @@ pub mod screen {
         where
             super::super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
             super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-            super::super::Widget: super::super::widget::__RidlFace<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
         {
             /// The screen's brightness.
             ///
@@ -3841,7 +3847,9 @@ pub mod screen {
         where
             super::super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
             super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-            super::super::Widget: super::super::widget::__RidlFace<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
         {
             type Port = P;
             /// Binds the face to a port, with no timeout. The port is held by value: pass a handle, or a `&mut` borrow of one.
@@ -3865,7 +3873,9 @@ pub mod screen {
         where
             super::super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
             super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-            super::super::Widget: super::super::widget::__RidlFace<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
         {
             type Interface = super::super::Screen;
         }
@@ -3877,7 +3887,9 @@ pub mod screen {
         where
             super::super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
             super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-            super::super::Widget: super::super::widget::__RidlFace<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
         {}
         impl<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalReader
@@ -3887,7 +3899,9 @@ pub mod screen {
         where
             super::super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
             super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-            super::super::Widget: super::super::widget::__RidlFace<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
         {
             /// Sets the timeout every waiting method of this client is
             /// bounded by, and returns the client. A timeout shorter than a
@@ -3915,7 +3929,9 @@ pub mod screen {
         where
             super::super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
             super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-            super::super::Widget: super::super::widget::__RidlFace<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
         {
             type Next<'a> = ::core::result::Result<
                 ::core::option::Option<super::Event>,
@@ -3947,7 +3963,9 @@ pub mod screen {
         where
             super::super::Screen: ::ridl_rt::contract::Sizes<P::Encoding>,
             super::super::Level: ::ridl_rt::payload::Payload<P::Encoding>,
-            super::super::Widget: super::super::widget::__RidlFace<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
         {
             /// The screen dimmed to a level.
             ///

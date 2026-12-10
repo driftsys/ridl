@@ -8,6 +8,9 @@
 #[path = "support/rustc.rs"]
 mod rustc;
 
+#[path = "support/podbuf.rs"]
+mod podbuf;
+
 use ridl_backend_rust::{WireEncoding, generate_face_with, generate_pipeline};
 
 /// Emits the face of `source` and checks it as a library crate
@@ -71,6 +74,21 @@ fn compile_face_allowing(
     encodings: &[WireEncoding],
     allowed: &[&str],
 ) -> (String, std::process::Output) {
+    compile_face_with_driver("rustc", name, source, consumer, std, encodings, allowed)
+}
+
+/// [`compile_face_allowing`], with the compiler `driver`: `rustc`, or
+/// `clippy-driver`, which takes the same arguments and adds clippy's default
+/// lints, so `-D warnings` also fails on a clippy warning.
+fn compile_face_with_driver(
+    driver: &str,
+    name: &str,
+    source: &str,
+    consumer: &str,
+    std: bool,
+    encodings: &[WireEncoding],
+    allowed: &[&str],
+) -> (String, std::process::Output) {
     let output = ridlc::compile(&format!("{name}.ridl"), source);
     // Errors only: a call with no response bound draws RIDL-112, a warning,
     // and such a call is one of the shapes proven here. A code in `allowed`
@@ -98,7 +116,7 @@ fn compile_face_allowing(
     } else {
         rustc::ridl_rt_rlib_without_std(dir.path())
     };
-    let mut command = std::process::Command::new("rustc");
+    let mut command = std::process::Command::new(driver);
     command.args([
         "--edition",
         "2024",
@@ -1768,5 +1786,304 @@ interface Transform {
  query pipe(data: <string>): <Level> @[..1s]
 }
 "#,
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Nested interface members
+// ---------------------------------------------------------------------------
+
+/// Emits the face of `source` as the root of a library crate, so every face
+/// module is public, and checks it with `clippy-driver` and `-D warnings`,
+/// with the `std` cfg on and off. A generated crate is linted the same way by
+/// `just demo`; a lint the emitter draws fails here.
+fn face_lints_clean(name: &str, source: &str) {
+    for std in [true, false] {
+        let (face, compiled) = compile_face_with_driver(
+            "clippy-driver",
+            name,
+            source,
+            "",
+            std,
+            &[WireEncoding::FlatBuffers],
+            &[],
+        );
+        assert!(
+            compiled.status.success(),
+            "the emitted face must lint clean with the std cfg {}, clippy said:\n{}\nsource:\n{face}",
+            if std { "on" } else { "off" },
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+    }
+}
+
+/// The nested-member fixture as a public library: the public `Client` impls
+/// of the outer face name no private trait in their bounds (`private_bounds`).
+#[test]
+fn a_nested_member_face_is_a_public_library_that_lints_clean() {
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/nested_face.ridl"),
+    )
+    .expect("the fixture is read");
+    face_lints_clean("nested_public", &source);
+}
+
+/// An outer interface with no event of its own and a nested member with an
+/// event: the event read takes the outer number and routes no occurrence of
+/// its own under it.
+#[test]
+fn a_nested_event_with_no_outer_event_lints_clean() {
+    face_lints_clean(
+        "nested_events_only",
+        r#"
+package face.nested.raised
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget.
+interface Widget {
+  /// The widget moved.
+  event moved : Level @[100ms..1s]
+}
+
+/// A screen.
+interface Screen {
+  /// The screen's brightness.
+  signal brightness : Level @10ms
+  /// The widgets.
+  slots : [Widget; 2]
+}
+"#,
+    );
+}
+
+/// A nested interface with a command alone, under an outer interface with no
+/// waiting member of its own: the outer blocking module holds the accessor
+/// and no deadline helper it would not call.
+#[test]
+fn a_command_only_nested_member_lints_clean() {
+    face_lints_clean(
+        "nested_command_only",
+        r#"
+package face.nested.calls
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget.
+interface Widget {
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+
+/// A screen.
+interface Screen {
+  /// The widget.
+  slot : Widget
+}
+"#,
+    );
+}
+
+/// An indexed nested member whose interface has a signal alone, under an
+/// outer interface with an event: the blocking accessor returns the async
+/// view as it is.
+#[test]
+fn a_signal_only_indexed_member_lints_clean() {
+    face_lints_clean(
+        "nested_signal_only",
+        r#"
+package face.nested.reads
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+}
+
+/// A screen.
+interface Screen {
+  /// The screen dimmed.
+  event dimmed : Level @[100ms..1s]
+  /// The widgets.
+  slots : [Widget; 5]
+}
+"#,
+    );
+}
+
+/// An outer interface that nests an interface the pipeline skips: the outer
+/// interface is skipped as well, with a note that names the nested
+/// interface, so the output never names an item it does not hold, and it
+/// compiles.
+#[test]
+fn an_outer_interface_that_nests_a_skipped_interface_is_skipped() {
+    let source = r#"
+package face.nested.skipped
+
+/// A rate.
+type Rate : float
+
+/// An interface the pipeline skips: its clause has no exact binary64 value.
+interface Bounds {
+  /// Sets the rate.
+  command set(rate: Rate) @[..1s] [require rate == 0.1]
+}
+
+/// A screen that nests the skipped interface.
+interface Screen {
+  /// The screen's rate.
+  signal rate : Rate @10ms
+  /// The bounds.
+  bounds : Bounds
+}
+
+/// A screen with nothing skipped.
+interface Other {
+  /// The other rate.
+  signal rate : Rate @10ms
+}
+"#;
+    let output = ridlc::compile("nested_skipped.ridl", source);
+    let errors: Vec<_> = output
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| matches!(diagnostic.severity, ridl_core::diag::Severity::Error))
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    let generated = generate_pipeline(&output.package, &[WireEncoding::FlatBuffers], false, &[])
+        .expect("the pipeline skips the interfaces rather than refusing the package")
+        .rust_source;
+    assert!(generated.contains("const __RIDL_NO_FACE_Bounds: () = ();"));
+    assert!(
+        generated.contains("const __RIDL_NO_FACE_Screen: () = ();"),
+        "the outer interface must be skipped too:\n{generated}"
+    );
+    let note = generated
+        .split("const __RIDL_NO_FACE_Screen")
+        .next()
+        .expect("the note precedes its constant")
+        .rsplit_once("Interface `Screen`")
+        .expect("the note has an interface headline")
+        .1;
+    assert!(
+        note.contains("nests interface `Bounds`"),
+        "the note names the skipped nested interface: {note}"
+    );
+    assert!(!generated.contains("pub mod screen {"), "{generated}");
+    assert!(!generated.contains("pub struct Screen;"), "{generated}");
+    assert!(generated.contains("pub mod other {"), "{generated}");
+
+    let dir = tempfile::tempdir().expect("a temp dir is created");
+    let source_path = dir.path().join("nested_skipped.rs");
+    std::fs::write(&source_path, &generated).expect("the generated source is written");
+    let ridl_rt = rustc::ridl_rt_rlib(dir.path());
+    let compiled = std::process::Command::new("rustc")
+        .args([
+            "--edition",
+            "2024",
+            "--crate-type",
+            "lib",
+            "--emit=metadata",
+        ])
+        .arg("--cfg")
+        .arg(r#"feature="std""#)
+        .arg("-o")
+        .arg(dir.path().join("libnested_skipped.rmeta"))
+        .arg("--extern")
+        .arg(format!("ridl_rt={}", ridl_rt.display()))
+        .arg(&source_path)
+        .output()
+        .expect("rustc must be installed and runnable for this test to be meaningful");
+    assert!(
+        compiled.status.success(),
+        "the pipeline output must compile, rustc said:\n{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+}
+
+/// A nested member whose interface is declared in another package of the
+/// build: the outer face names the nested module and descriptor through
+/// their `crate::` paths, and the two packages, placed in the module tree
+/// `ridlc` writes, lint clean as a public library.
+#[test]
+fn a_nested_member_of_another_package_compiles() {
+    // One unit, `face`, whose directory tree holds the two source packages:
+    // a nested member names an interface of its own unit only (RIDL-166).
+    let unit = tempfile::tempdir().expect("a temp dir is created");
+    std::fs::write(
+        unit.path().join("ridl.toml"),
+        "[package]\nname = \"face\"\nversion = \"1.0.0\"\n",
+    )
+    .expect("the manifest is written");
+    for (directory, file) in [
+        ("parts", "nested_parts.ridl"),
+        ("holder", "nested_holder.ridl"),
+    ] {
+        let target = unit.path().join(directory);
+        std::fs::create_dir(&target).expect("the package directory is created");
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(file);
+        std::fs::copy(&fixture, target.join(file))
+            .unwrap_or_else(|error| panic!("copy {}: {error}", fixture.display()));
+    }
+    let packages = podbuf::compile_workspace(unit.path()).unwrap_or_else(|error| panic!("{error}"));
+    let find = |name: &str| {
+        packages
+            .iter()
+            .find(|package| package.name == name)
+            .unwrap_or_else(|| panic!("the {name} package"))
+    };
+    let (parts, holder) = (find("face.parts"), find("face.holder"));
+    let emit = |package, others: &[&ridl_ir::v2::Package]| {
+        generate_pipeline(package, &[WireEncoding::FlatBuffers], false, others)
+            .unwrap_or_else(|error| panic!("generate: {}", error.message))
+            .rust_source
+    };
+    let parts_source = emit(parts, &[holder]);
+    let holder_source = emit(holder, &[parts]);
+    assert!(
+        holder_source.contains("crate::face::parts::widget::Client"),
+        "the accessor names the nested module of the other package:\n{holder_source}"
+    );
+    assert!(
+        holder_source.contains("pub const SLOTS"),
+        "the outer client has the accessor:\n{holder_source}"
+    );
+    let crate_source = format!(
+        "pub mod face {{\npub mod parts {{\n{parts_source}\n}}\npub mod holder {{\n{holder_source}\n}}\n}}\n"
+    );
+    let dir = tempfile::tempdir().expect("a temp dir is created");
+    let source_path = dir.path().join("nested_cross.rs");
+    std::fs::write(&source_path, &crate_source).expect("the generated source is written");
+    let ridl_rt = rustc::ridl_rt_rlib(dir.path());
+    let compiled = std::process::Command::new("clippy-driver")
+        .args([
+            "--edition",
+            "2024",
+            "--crate-type",
+            "lib",
+            "--emit=metadata",
+            "-D",
+            "warnings",
+        ])
+        .arg("--cfg")
+        .arg(r#"feature="std""#)
+        .arg("-o")
+        .arg(dir.path().join("libnested_cross.rmeta"))
+        .arg("--extern")
+        .arg(format!("ridl_rt={}", ridl_rt.display()))
+        .arg(&source_path)
+        .output()
+        .expect("clippy-driver must be installed and runnable for this test to be meaningful");
+    assert!(
+        compiled.status.success(),
+        "the two packages must lint clean, clippy said:\n{}",
+        String::from_utf8_lossy(&compiled.stderr)
     );
 }

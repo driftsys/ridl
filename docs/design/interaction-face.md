@@ -1253,7 +1253,10 @@ rather than written as prose.
    halves, so an interface whose face cannot be built cannot have its
    descriptors built either. The decision as first written assumed the
    descriptors survive a skip; they cannot, and the note says what a consumer
-   actually gets. No other interface, and no payload type, is affected.
+   actually gets. No payload type is affected, and no other interface, except an
+   interface that nests the skipped one: its descriptors and its face name the
+   nested interface's items, so it is skipped too, with a note that names the
+   nested interface.
 
    The note's owner line is chosen by the refusal that was raised, not by
    re-reading the interface. An interface can have a call-shape gap on one

@@ -1,0 +1,17 @@
+// The outer interface of the cross-package nested-member proof in
+// `tests/face_compile.rs`: it nests `Widget` of package `face.parts`.
+
+package face.holder
+
+import face.parts.Widget
+import face.parts.Level
+
+/// A screen with two indexed widgets of another package.
+interface Screen {
+  /// The screen's brightness.
+  signal brightness : Level @10ms
+  /// The two widgets.
+  slots : [Widget; 2]
+  /// The named widget.
+  slot0 : Widget
+}

@@ -82,8 +82,10 @@
 //!   send and event read take it as a parameter. `__ridl_view`, `pub(crate)`
 //!   on `Client`, `Publisher` and the blocking `Client`, builds a face that
 //!   holds another number, and checks no catalog;
-//! - `__RidlFace`, a `pub(crate)` trait generic over the encoding and
-//!   implemented for the interface's descriptor type, in every face module,
+//! - `__RidlFace`, a trait generic over the encoding and implemented for the
+//!   interface's descriptor type, in every face module, declared `pub` in the
+//!   module's `pub(crate)` module `__ridl_face` so that a public impl of
+//!   another face can name it in its bounds,
 //!   with the check registration, the event decoding and the per-claim step
 //!   of `dispatch` the module has, and with no routine when it has none of
 //!   them ([`face_trait`]);
@@ -422,7 +424,8 @@ fn nested_events(nested: &[Nested]) -> bool {
     nested.iter().any(|member| member.event)
 }
 
-/// One predicate per nested interface, `<Nested>: <module>::__RidlFace<enc>`,
+/// One predicate per nested interface,
+/// `<Nested>: <module>::__ridl_face::__RidlFace<enc>`,
 /// each followed by a comma: what a generic item that calls a routine of a
 /// nested face module states, at module depth `depth`.
 fn nested_bounds(nested: &[Nested], encoding: &TokenStream, depth: usize) -> TokenStream {
@@ -436,7 +439,7 @@ fn nested_bounds(nested: &[Nested], encoding: &TokenStream, depth: usize) -> Tok
         }
         seen.push(key);
         let module = member.module_path(depth);
-        bounds.extend(quote! { #ty: #module::__RidlFace<#encoding>, });
+        bounds.extend(quote! { #ty: #module::__ridl_face::__RidlFace<#encoding>, });
     }
     bounds
 }
@@ -1077,7 +1080,7 @@ fn client(
         for row in &member.rows {
             let row = Literal::usize_unsuffixed(*row);
             checks.push(quote! {
-                <#ty as #module::__RidlFace<P::Encoding>>::register_checks(
+                <#ty as #module::__ridl_face::__RidlFace<P::Encoding>>::register_checks(
                     &port,
                     <super::#iface as ::ridl_rt::contract::Interface>::NESTED[#row].number,
                 );
@@ -1092,11 +1095,22 @@ fn client(
         (true, false) => quote! { port: ::core::cell::RefCell::new(port), },
         _ => quote! { port, },
     };
+    // A client whose interface has no member of its own and no nested event
+    // only hands out views, and no method reads its number: the field is
+    // kept, so every face has one shape, and allowed as dead code.
+    let unread = (signals.is_empty()
+        && events.is_empty()
+        && commands.is_empty()
+        && queries.is_empty()
+        && streams.is_empty()
+        && !nested_events(nested))
+    .then(|| quote! { #[allow(dead_code)] });
     quote! {
         #[doc = #doc]
         pub struct Client<P: #(#bounds)+*> {
             port: #port_type,
             #extra_field
+            #unread
             iface: ::ridl_rt::contract::InterfaceNo,
         }
 
@@ -2074,13 +2088,13 @@ fn face_trait(
             fn decode_event(
                 occurrence: &::ridl_rt::port::RawOccurrence,
                 bytes: &[u8],
-            ) -> ::core::result::Result<Event, ::ridl_rt::port::ReadError>;
+            ) -> ::core::result::Result<super::Event, ::ridl_rt::port::ReadError>;
         });
         routines.push(decode_event(events));
     }
     if splits_claims(commands, queries, streams) {
         declarations.push(quote! {
-            fn dispatch_claim<H, Pr: Provider>(
+            fn dispatch_claim<H, Pr: super::Provider>(
                 h: &mut H,
                 p: &mut Pr,
                 claim: &::ridl_rt::port::Claim,
@@ -2094,13 +2108,18 @@ fn face_trait(
     let encoding = encoding_bounds_over(&quote! { E }, iface, payloads);
     // Private, so no doc: the routines a face of another interface calls for
     // an instance of this one, under the instance's number, and that this
-    // module's own face calls under its own number.
+    // module's own face calls under its own number. The trait is `pub` in a
+    // `pub(crate)` module, so it cannot be named outside the crate, and a
+    // public impl whose `where` clause names it draws no `private_bounds`
+    // lint, which a `pub(crate)` trait would.
     quote! {
-        pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
-            #(#declarations)*
+        pub(crate) mod __ridl_face {
+            pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+                #(#declarations)*
+            }
         }
 
-        impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::#iface
+        impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::#iface
         where
             #encoding
         {
@@ -2110,9 +2129,9 @@ fn face_trait(
 }
 
 /// The path through which a generic item of the face module calls a routine
-/// of [`face_trait`]: `<super::<Iface> as __RidlFace<encoding>>`.
+/// of [`face_trait`]: `<super::<Iface> as __ridl_face::__RidlFace<encoding>>`.
 fn face_trait_path(iface: &Ident, encoding: TokenStream) -> TokenStream {
-    quote! { <super::#iface as __RidlFace<#encoding>> }
+    quote! { <super::#iface as __ridl_face::__RidlFace<#encoding>> }
 }
 
 /// The interface's number, named through its descriptor rather than repeated
