@@ -1888,3 +1888,115 @@ fn a_face_module_with_no_routine_still_declares_its_private_trait() {
         "the trait is implemented for the interface's descriptor type",
     );
 }
+
+/// [`dense`], with the trailing comma prettyplease writes before a closing
+/// `>` of a wrapped generic list removed, so a path reads the same whether
+/// or not its line was wrapped.
+fn squash(source: &str) -> String {
+    dense(source).replace(",>", ">")
+}
+
+/// The generated source of the nested-member fixture, in both encodings.
+fn nested_face_source() -> String {
+    let package = ir::compile_fixture("nested_face.ridl");
+    generate_face_with(&package, &[WireEncoding::FlatBuffers, WireEncoding::Proto3])
+        .expect("generate_face_with")
+        .rust_source
+}
+
+/// The (number, name) of each `NestedInstance::new` in `Screen`'s `NESTED`,
+/// in the order the source lists them.
+fn nested_instances(source: &str) -> Vec<(u32, String)> {
+    let nested = between(&dense(source), "constNESTED:", "];");
+    nested
+        .split("::ridl_rt::contract::NestedInstance::new(")
+        .skip(1)
+        .map(|entry| {
+            let number = between(entry, "InterfaceNo(", ")")["InterfaceNo(".len()..]
+                .parse()
+                .expect("a number");
+            let name = between(entry, "\"", "\",")[1..].to_string();
+            (number, name)
+        })
+        .collect()
+}
+
+#[test]
+fn a_nested_member_gets_an_accessor_on_the_client() {
+    let src = nested_face_source();
+    let screen = module(&src, "screen");
+    assert!(screen.contains("pub const SLOTS: ::core::primitive::usize = 5"));
+    assert!(dense(&screen).contains("pubfnslots(&self,index:::core::primitive::usize,)"));
+    assert!(screen.contains("pub fn slot0(&self)"));
+    // A view is the nested client over a borrowed port.
+    assert!(dense(&screen).contains(
+        "::core::option::Option<super::widget::Client<::ridl_rt::port::Borrowed<'_,P>>,>"
+    ));
+    // The index is checked against the count before the rows are read.
+    let slots = dense(&between(&screen, "pub fn slots(", "pub fn slot0("));
+    assert!(at(&slots, "ifindex>=Self::SLOTS") < at(&slots, "ROWS[index]"));
+    // The blocking client hands out the nested blocking client.
+    assert!(dense(&screen).contains(
+        "::core::option::Option<super::super::widget::blocking::Client<::ridl_rt::port::Borrowed<'_,P>>,>"
+    ));
+    // The outer event enum holds one variant per nested member.
+    assert!(dense(&screen).contains("Slots(::core::primitive::usize,super::widget::Event)"));
+    assert!(dense(&screen).contains("Slot0(super::widget::Event)"));
+    // `Widget` has a signal, so `Bind::new` registers each instance's checks.
+    assert_eq!(
+        squash(&screen)
+            .matches("<super::Widgetassuper::widget::__RidlFace<P::Encoding>>::register_checks(")
+            .count(),
+        6
+    );
+}
+
+#[test]
+fn the_screen_descriptor_lists_its_instances() {
+    let listed = nested_instances(&nested_face_source());
+    let mut sorted = listed.clone();
+    sorted.sort();
+    assert_eq!(listed, sorted);
+    let names: std::collections::BTreeSet<_> = listed.iter().map(|(_, n)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        std::collections::BTreeSet::from([
+            "Screen.slots.0",
+            "Screen.slots.1",
+            "Screen.slots.2",
+            "Screen.slots.3",
+            "Screen.slots.4",
+            "Screen.slot0",
+        ])
+    );
+}
+
+#[test]
+fn outer_buffers_hold_the_largest_nested_payload() {
+    let src = squash(&nested_face_source());
+    for marker in ["FlatBuffers", "Proto3"] {
+        let table = between(
+            &src,
+            &format!("impl::ridl_rt::contract::Sizes<::ridl_rt::encoding::{marker}>forScreen"),
+            "constCLAIM_BUFFER",
+        );
+        let max = between(
+            &table,
+            "constMAX_BUFFER_SIZE",
+            "constEVENT_SOURCE_BUFFER_SIZE",
+        );
+        assert!(
+            max.contains(&format!(
+                "<Widgetas::ridl_rt::contract::Sizes<::ridl_rt::encoding::{marker}>>::MAX_BUFFER_SIZE"
+            )),
+            "{marker} MAX_BUFFER_SIZE: {max}"
+        );
+        let event = between(&table, "constEVENT_SOURCE_BUFFER_SIZE", "typeClaimBuffer");
+        assert!(
+            event.contains(&format!(
+                "<Widgetas::ridl_rt::contract::Sizes<::ridl_rt::encoding::{marker}>>::EVENT_SOURCE_BUFFER_SIZE"
+            )),
+            "{marker} EVENT_SOURCE_BUFFER_SIZE: {event}"
+        );
+    }
+}

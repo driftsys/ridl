@@ -1110,3 +1110,65 @@ service Panel {
         );
     }
 }
+
+/// A nested member and an event whose CamelCase is one name: the nested
+/// member's `Event` variant and the event's are both `Slot0`.
+#[test]
+fn a_nested_member_and_an_event_with_one_pascal_name_are_refused() {
+    let message = refusal(
+        "nested_variant",
+        "package probe.nested
+
+type Level : integer [0..100]
+
+interface Widget {
+  event moved : Level @[100ms..1s]
+}
+
+interface Screen {
+  slot_0 : Widget
+  event slot0 : Level @[100ms..1s]
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`Slot0`",
+            "nested member `slot_0`",
+            "member `slot0`",
+            "`Screen`",
+        ],
+    );
+}
+
+/// Two indexed nested members whose snake case is one name: their accessor
+/// methods are one name. The checker refuses the pair with RIDL-149; the
+/// backend's table refuses the IR it still lowers.
+#[test]
+fn two_nested_members_with_one_snake_name_are_refused() {
+    let message = backend_refusal(
+        "nested_accessor",
+        "package probe.nested2
+
+type Level : integer [0..100]
+
+interface Widget {
+  signal level : Level @10ms
+}
+
+interface Screen {
+  fooBar : [Widget; 2]
+  foo_bar : [Widget; 3]
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`foo_bar`",
+            "nested member `fooBar`",
+            "nested member `foo_bar`",
+        ],
+    );
+}

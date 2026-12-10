@@ -5,8 +5,8 @@
 //! `face.rs`.
 
 use super::{
-    Call, Member, correlation_type, encoding_bounds, future_type, ident, phase_type, read_fn,
-    send_fn, stream_buffer, stream_type, ty,
+    Call, Member, Nested, correlation_type, encoding_bounds, future_type, ident, nested_bounds,
+    nested_events, phase_type, read_fn, send_fn, stream_buffer, stream_type, ty,
 };
 use proc_macro2::{Ident, TokenStream};
 use quote::quote;
@@ -14,6 +14,7 @@ use quote::quote;
 /// The named future of every call — commands, then queries, then the
 /// streamed queries, each with its stream value — and, when the interface
 /// declares an event, `NextEvent` after them.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn futures(
     iface: &Ident,
     subject: &str,
@@ -22,6 +23,7 @@ pub(super) fn futures(
     commands: &[Call],
     queries: &[Call],
     streams: &[Call],
+    nested: &[Nested],
 ) -> Vec<TokenStream> {
     // Each future holds the port and reads the encoding of the bytes it sends
     // or checks from it, so each impl that encodes or decodes carries the
@@ -61,8 +63,12 @@ pub(super) fn futures(
         items.push(stream_call_future(call, &encoding));
         items.push(stream_value(call, &encoding));
     }
-    if !events.is_empty() {
-        items.push(next_event_future(subject, &encoding));
+    if !events.is_empty() || nested_events(nested) {
+        // The event future also decodes the events of the instances of a
+        // nested member, through the nested module's routine.
+        let mut encoding = encoding;
+        encoding.extend(nested_bounds(nested, &quote! { P::Encoding }, 1));
+        items.push(next_event_future(iface, subject, &encoding, nested));
     }
     items
 }
@@ -730,8 +736,33 @@ fn stream_value(call: &Call, encoding: &TokenStream) -> TokenStream {
 }
 
 /// The event future: no deadline, because an event has no response bound,
-/// and no `Drop`, because it holds nothing at the port (note F-10).
-fn next_event_future(subject: &str, encoding: &TokenStream) -> TokenStream {
+/// and no `Drop`, because it holds nothing at the port (note F-10). It waits
+/// on the interface's own number and on the number of each instance of a
+/// nested member that has an event, because a port keys an event wait by
+/// interface number.
+fn next_event_future(
+    iface: &Ident,
+    subject: &str,
+    encoding: &TokenStream,
+    nested: &[Nested],
+) -> TokenStream {
+    // One statement per instance, not a loop over a literal of rows, which
+    // clippy reports for a member of one instance (`single_element_loop`).
+    let instance_waits = nested
+        .iter()
+        .filter(|member| member.event)
+        .flat_map(|member| member.rows.iter())
+        .map(|row| {
+            let row = proc_macro2::Literal::usize_unsuffixed(*row);
+            quote! {
+                this.port.wake_on(
+                    ::ridl_rt::port::Interest::Event(
+                        <super::#iface as ::ridl_rt::contract::Interface>::NESTED[#row].number,
+                    ),
+                    cx.waker(),
+                );
+            }
+        });
     let bounds = quote! {
         ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable
     };
@@ -763,6 +794,7 @@ fn next_event_future(subject: &str, encoding: &TokenStream) -> TokenStream {
             ) -> ::core::task::Poll<Self::Output> {
                 let this = self.get_mut();
                 this.port.wake_on(::ridl_rt::port::Interest::Event(this.iface), cx.waker());
+                #(#instance_waits)*
                 match poll_next_event(&mut *this.port, this.iface) {
                     Ok(Some(event)) => ::core::task::Poll::Ready(Ok(event)),
                     Ok(None) => ::core::task::Poll::Pending,

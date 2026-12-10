@@ -4,7 +4,9 @@
 //! `tests/generated/interaction_face.rs` is `generate_face_with`'s output for
 //! `tests/fixtures/interaction_face.ridl` with both encodings, checked in and `include!`d by
 //! `tests/interaction_face.rs`; `tests/generated/stream_face.rs` is the same
-//! for `tests/fixtures/stream_face.ridl`, `include!`d by `tests/stream_face.rs`.
+//! for `tests/fixtures/stream_face.ridl`, `include!`d by `tests/stream_face.rs`,
+//! and `tests/generated/nested_face.rs` for `tests/fixtures/nested_face.ridl`,
+//! `include!`d by `tests/nested_face.rs`.
 //! This guard lives in its own test target, apart
 //! from the tests that consume the fixtures, so that when a change to the
 //! emitter changes the face's shape and those tests no longer compile against
@@ -60,6 +62,11 @@ fn generated_interaction_face_matches_the_emitter() {
 #[test]
 fn generated_stream_face_matches_the_emitter() {
     generated_face_matches_the_emitter("stream_face");
+}
+
+#[test]
+fn generated_nested_face_matches_the_emitter() {
+    generated_face_matches_the_emitter("nested_face");
 }
 
 /// The fixture declares public interfaces only, and the guard above pins what

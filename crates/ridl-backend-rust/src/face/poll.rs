@@ -6,8 +6,8 @@
 //! of the parent module, `face.rs`.
 
 use super::{
-    Call, Member, buffer_prologue, correlation_type, encode_into, encoding_bounds, face_trait_path,
-    ident, payload_buffer, read_fn, send_fn, ty,
+    Call, Member, Nested, buffer_prologue, correlation_type, encode_into, encoding_bounds,
+    face_trait_path, ident, nested_bounds, nested_events, payload_buffer, read_fn, send_fn, ty,
 };
 use proc_macro2::{Ident, TokenStream};
 use quote::quote;
@@ -21,6 +21,7 @@ pub(super) fn plumbing(
     commands: &[Call],
     queries: &[Call],
     streams: &[Call],
+    nested: &[Nested],
 ) -> Vec<TokenStream> {
     // Each function here is generic over the port, and reads the encoding of
     // the bytes it writes or checks from it, so each carries the face's
@@ -56,8 +57,15 @@ pub(super) fn plumbing(
             &encoding,
         ));
     }
-    if !events.is_empty() {
-        items.push(poll_next_event(iface, &encoding));
+    if !events.is_empty() || nested_events(nested) {
+        let mut encoding = encoding;
+        encoding.extend(nested_bounds(nested, &quote! { P::Encoding }, 1));
+        items.push(poll_next_event(
+            iface,
+            &encoding,
+            !events.is_empty(),
+            nested,
+        ));
     }
     items
 }
@@ -198,18 +206,84 @@ fn poll_reply(call: &Call, encoding: &TokenStream) -> TokenStream {
 }
 
 /// The event read `NextEvent` polls: one occurrence of any subscribed event,
-/// decoded through the module's [`decode_event`] routine.
-fn poll_next_event(iface: &Ident, encoding: &TokenStream) -> TokenStream {
+/// decoded through the module's [`decode_event`] routine when it carries the
+/// number `iface`, and through the nested module's routine when it carries
+/// the number of an instance of a nested member, wrapped in the member's
+/// variant with the instance's index. `own` is whether the interface
+/// declares an event of its own.
+fn poll_next_event(
+    iface: &Ident,
+    encoding: &TokenStream,
+    own: bool,
+    nested: &[Nested],
+) -> TokenStream {
     let buffer = buffer_prologue(quote! {
         <super::#iface as ::ridl_rt::contract::Sizes<P::Encoding>>::EVENT_BUFFER
     });
     let module_trait = face_trait_path(iface, quote! { P::Encoding });
+    let own_route = own.then(|| {
+        quote! {
+            if occurrence.iface == iface {
+                return #module_trait::decode_event(&occurrence, &buf[..occurrence.len]).map(Some);
+            }
+        }
+    });
+    let nested_routes = nested.iter().filter(|member| member.event).map(|member| {
+        let ty = member.type_path(1);
+        let module = member.module_path(1);
+        let variant = ident(member.camel);
+        let rows = member.rows_literal();
+        let nested = quote! { <super::#iface as ::ridl_rt::contract::Interface>::NESTED };
+        let decode = quote! {
+            <#ty as #module::__RidlFace<P::Encoding>>::decode_event(
+                &occurrence,
+                &buf[..occurrence.len],
+            )
+        };
+        if member.count.is_some() {
+            quote! {
+                for (index, row) in #rows.into_iter().enumerate() {
+                    if occurrence.iface == #nested[row].number {
+                        return #decode.map(|event| Some(Event::#variant(index, event)));
+                    }
+                }
+            }
+        } else {
+            let row = proc_macro2::Literal::usize_unsuffixed(
+                member.rows.first().copied().unwrap_or_default(),
+            );
+            quote! {
+                if occurrence.iface == #nested[#row].number {
+                    return #decode.map(|event| Some(Event::#variant(event)));
+                }
+            }
+        }
+    });
+    let route = if nested_events(nested) {
+        quote! {
+            #own_route
+            #(#nested_routes)*
+            Err(::ridl_rt::port::ReadError::Contract(
+                ::ridl_rt::error::Contract::UnknownInteraction,
+            ))
+        }
+    } else {
+        quote! {
+            if occurrence.iface != iface {
+                return Err(::ridl_rt::port::ReadError::Contract(
+                    ::ridl_rt::error::Contract::UnknownInteraction,
+                ));
+            }
+            #module_trait::decode_event(&occurrence, &buf[..occurrence.len]).map(Some)
+        }
+    };
     // Reads the next occurrence of any subscribed event of the interface
-    // under number `iface`, routed to its variant by ordinal: `Ok(None)` when
-    // none is waiting. It does not wait; `NextEvent` polls it. An occurrence
-    // of another interface number is reported as
-    // `Contract::UnknownInteraction`, for the reason the `Client`'s
-    // `ridl_rt::face::Events::next_event` gives. An internal: no doc.
+    // under number `iface`, or of an instance of a nested member, routed to
+    // its variant: `Ok(None)` when none is waiting. It does not wait;
+    // `NextEvent` polls it. An occurrence of another interface number is
+    // reported as `Contract::UnknownInteraction`, for the reason the
+    // `Client`'s `ridl_rt::face::Events::next_event` gives. An internal: no
+    // doc.
     quote! {
         pub(crate) fn poll_next_event<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource,
@@ -227,12 +301,7 @@ fn poll_next_event(iface: &Ident, encoding: &TokenStream) -> TokenStream {
             let Some(occurrence) = port.next(buf)? else {
                 return Ok(None);
             };
-            if occurrence.iface != iface {
-                return Err(::ridl_rt::port::ReadError::Contract(
-                    ::ridl_rt::error::Contract::UnknownInteraction,
-                ));
-            }
-            #module_trait::decode_event(&occurrence, &buf[..occurrence.len]).map(Some)
+            #route
         }
     }
 }

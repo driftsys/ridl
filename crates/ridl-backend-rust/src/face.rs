@@ -86,7 +86,17 @@
 //!   implemented for the interface's descriptor type, in every face module,
 //!   with the check registration, the event decoding and the per-claim step
 //!   of `dispatch` the module has, and with no routine when it has none of
-//!   them ([`face_trait`]).
+//!   them ([`face_trait`]);
+//! - for a nested member whose interface has a signal, an event or a call,
+//!   an accessor on `Client` and on the blocking `Client` that returns a view
+//!   of one instance: the nested module's client over a
+//!   `ridl_rt::port::Borrowed` of the outer client's port, which the outer
+//!   client then holds in a `RefCell`, under the instance's number. An
+//!   indexed member's count is an associated constant of `Client`. A view
+//!   takes no event: the outer `Event` has one variant per nested member
+//!   whose interface has an event, and the outer event read routes each
+//!   occurrence by its interface number and waits on every instance's
+//!   number. The outer `Bind::new` registers each instance's signal checks.
 //!
 //! An item whose interface declares nothing for it is not emitted: a
 //! signal-only interface gets a `Client` and a `Publisher` and no `Provider`,
@@ -139,8 +149,9 @@
 //! its future, and `blocking` the `blocking` module.
 
 use crate::descriptors::{
-    descriptor_ident, has_stream, interactions, query_param_type, query_reply_type, shape_name,
-    single_param_type, supported_stream_command, supported_stream_query, supported_stream_reply,
+    descriptor_ident, has_stream, interactions, nested_member_rows, nested_slots, query_param_type,
+    query_reply_type, shape_name, single_param_type, supported_stream_command,
+    supported_stream_query, supported_stream_reply,
 };
 use crate::docs::{self, DocLines, DocParts, Links};
 use crate::{
@@ -251,6 +262,183 @@ impl Call<'_> {
             Some(v1::StreamForm::Bytes | v1::StreamForm::Text)
         )
     }
+}
+
+/// One nested interface member whose interface has a signal, an event or a
+/// call, so the client hands out a view of each of its instances.
+struct Nested<'a> {
+    /// The accessor's name: the snake case of the member's declared name.
+    method: Ident,
+    /// The pinned CamelCase of the member's name: its `Event` variant.
+    camel: &'a str,
+    /// The declared name, for a generated doc comment.
+    declared: &'a str,
+    /// The count of the indexed form; `None` for the named form.
+    count: Option<usize>,
+    /// The rows of the member's instances in `Interface::NESTED`, in index
+    /// order.
+    rows: Vec<usize>,
+    /// The member's own doc comment.
+    doc: DocLines,
+    /// The face module of the nested interface.
+    module: Ident,
+    /// The descriptor type of the nested interface.
+    name: Ident,
+    /// The package that declares the nested interface, or `None` when it is
+    /// the package of the outer interface.
+    package: Option<&'a str>,
+    /// Whether the nested interface has a signal, an event and a call.
+    signal: bool,
+    event: bool,
+    call: bool,
+}
+
+impl Nested<'_> {
+    /// The path to the nested interface's face module from a module `depth`
+    /// levels below the package's own scope: the face module is at depth 1,
+    /// its `blocking` module at depth 2. A face module of another package is
+    /// named by its `crate::`-anchored path.
+    fn module_path(&self, depth: usize) -> TokenStream {
+        let module = &self.module;
+        match self.package {
+            Some(package) => {
+                let prefix = crate::package_prefix(package, module);
+                quote! { #prefix #module }
+            }
+            None => {
+                let supers = std::iter::repeat_n(quote! { super:: }, depth);
+                quote! { #(#supers)* #module }
+            }
+        }
+    }
+
+    /// The path to the nested interface's descriptor type, on the same rule
+    /// as [`Nested::module_path`].
+    fn type_path(&self, depth: usize) -> TokenStream {
+        let name = &self.name;
+        match self.package {
+            Some(package) => {
+                let prefix = crate::package_prefix(package, name);
+                quote! { #prefix #name }
+            }
+            None => {
+                let supers = std::iter::repeat_n(quote! { super:: }, depth);
+                quote! { #(#supers)* #name }
+            }
+        }
+    }
+
+    /// The associated constant that holds the count of the indexed form.
+    fn count_const(&self) -> Ident {
+        ident(
+            &self
+                .method
+                .to_string()
+                .trim_start_matches("r#")
+                .to_uppercase(),
+        )
+    }
+
+    /// The literal of the member's rows in `Interface::NESTED`.
+    fn rows_literal(&self) -> TokenStream {
+        let rows = self.rows.iter().map(|row| Literal::usize_unsuffixed(*row));
+        quote! { [#(#rows),*] }
+    }
+}
+
+/// Which of the kinds a view carries the interface of a nested member has.
+pub(crate) struct NestedKinds {
+    pub signal: bool,
+    pub event: bool,
+    pub call: bool,
+}
+
+/// The kinds of `target`'s members a view of it carries: a signal, an event,
+/// and a call, which is a command or a query.
+pub(crate) fn nested_kinds(target: &v1::NestedTarget) -> NestedKinds {
+    let kind = |wanted: v1::Kind| {
+        target
+            .members
+            .iter()
+            .any(|member| member.kind == wanted as i32)
+    };
+    NestedKinds {
+        signal: kind(v1::Kind::Signal),
+        event: kind(v1::Kind::Event),
+        call: kind(v1::Kind::Command) || kind(v1::Kind::Query),
+    }
+}
+
+/// Whether the client hands out a view of the instances of `slot`: its
+/// interface has a signal, an event or a call.
+pub(crate) fn has_accessor(slot: &v1::NestedSlot) -> bool {
+    slot.target.as_ref().is_some_and(|target| {
+        let kinds = nested_kinds(target);
+        kinds.signal || kinds.event || kinds.call
+    })
+}
+
+/// The nested members of `interface` that the client hands out views of.
+fn nested_members<'a>(
+    ctx: &Ctx,
+    interface: &'a v1::Interface,
+    links: &Links<'_>,
+) -> Vec<Nested<'a>> {
+    let mut members = Vec::new();
+    for slot in nested_slots(interface) {
+        let Some(target) = slot.target.as_ref() else {
+            continue;
+        };
+        let NestedKinds {
+            signal,
+            event,
+            call,
+        } = nested_kinds(target);
+        if !signal && !event && !call {
+            continue;
+        }
+        let spellings = target.name.as_ref();
+        members.push(Nested {
+            method: ident(snake_of(slot.name.as_ref())),
+            camel: camel_of(slot.name.as_ref()),
+            declared: declared(slot.name.as_ref()),
+            count: slot.count.map(|count| count as usize),
+            rows: nested_member_rows(interface, slot),
+            doc: DocLines::new(&DocParts::nested(slot), links),
+            module: ident(spellings.map_or("", |name| name.snake.as_str())),
+            name: ident(spellings.map_or("", |name| name.declared.as_str())),
+            package: (target.package != ctx.package_name()).then_some(target.package.as_str()),
+            signal,
+            event,
+            call,
+        });
+    }
+    members
+}
+
+/// Whether one of `nested` has an event, so the outer `Event` enum has a
+/// variant for it and the outer client reads the events of its instances.
+fn nested_events(nested: &[Nested]) -> bool {
+    nested.iter().any(|member| member.event)
+}
+
+/// One predicate per nested interface, `<Nested>: <module>::__RidlFace<enc>`,
+/// each followed by a comma: what a generic item that calls a routine of a
+/// nested face module states, at module depth `depth`.
+fn nested_bounds(nested: &[Nested], encoding: &TokenStream, depth: usize) -> TokenStream {
+    let mut seen: Vec<String> = Vec::new();
+    let mut bounds = TokenStream::new();
+    for member in nested {
+        let ty = member.type_path(depth);
+        let key = ty.to_string();
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
+        let module = member.module_path(depth);
+        bounds.extend(quote! { #ty: #module::__RidlFace<#encoding>, });
+    }
+    bounds
 }
 
 /// The doc of a method a user calls or implements for `member`: the
@@ -451,12 +639,16 @@ pub(crate) fn one_interface(
     // item of the face is bounded on the `Payload` of each in the encoding its
     // port carries.
     let payloads = payload_types(&signals, &events, &commands, &queries, &streams);
+    // The nested members whose interface has a signal, an event or a call:
+    // the client hands out a view of each of their instances.
+    let nested = nested_members(ctx, interface, &member_links);
     body.extend(correlations(&commands, &queries, &streams));
     if !signals.is_empty()
         || !events.is_empty()
         || !commands.is_empty()
         || !queries.is_empty()
         || !streams.is_empty()
+        || !nested.is_empty()
     {
         // Every interface that gets a `Client` gets `check_catalog`: the
         // client's `Bind::new` calls it, as do `Publisher`'s and `serve`.
@@ -465,17 +657,17 @@ pub(crate) fn one_interface(
             body.push(subscribe_trait(&subject, &events));
         }
         body.push(client(
-            &iface, &subject, &payloads, &signals, &events, &commands, &queries, &streams,
+            &iface, &subject, &payloads, &signals, &events, &commands, &queries, &streams, &nested,
         ));
     }
-    if !events.is_empty() {
-        body.push(event_enum(ctx, &subject, &events, &event_payloads));
+    if !events.is_empty() || nested_events(&nested) {
+        body.push(event_enum(ctx, &subject, &events, &event_payloads, &nested));
     }
     body.extend(futures(
-        &iface, &subject, &payloads, &events, &commands, &queries, &streams,
+        &iface, &subject, &payloads, &events, &commands, &queries, &streams, &nested,
     ));
     body.extend(plumbing(
-        &iface, &payloads, &events, &commands, &queries, &streams,
+        &iface, &payloads, &events, &commands, &queries, &streams, &nested,
     ));
     if !signals.is_empty() || !events.is_empty() {
         if !signals.is_empty() {
@@ -508,15 +700,17 @@ pub(crate) fn one_interface(
     // stays the module's last item. Upload commands and upload queries with
     // plain replies add blocking serve; streamed replies add no blocking form.
     let blocking = blocking(
-        &iface, &subject, &payloads, &signals, &events, &commands, &queries, &streams,
+        &iface, &subject, &payloads, &signals, &events, &commands, &queries, &streams, &nested,
     );
     body.push(prelude(
         &subject,
         &signals,
         &events,
+        nested_events(&nested),
         blocking.is_some()
             && (!signals.is_empty()
                 || !events.is_empty()
+                || !nested.is_empty()
                 || queries.iter().any(|call| !call.upload())
                 || commands.iter().any(|call| !call.upload())),
     ));
@@ -577,20 +771,27 @@ fn correlations(commands: &[Call], queries: &[Call], streams: &[Call]) -> Vec<To
 /// blocking client repeats them, because it is the async client and its
 /// timeout and nothing more. `StreamCaller` is the extension a runtime may
 /// lack, so it joins the bounds only when the interface declares a member
-/// with a streamed reply or a parameter stream.
+/// with a streamed reply or a parameter stream. A view of a nested member is
+/// that interface's client over the same port, so the bounds are the union
+/// of the interface's own and those of each interface in `nested`.
 fn client_bounds(
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
     commands: &[Call],
     queries: &[Call],
     streams: &[Call],
+    nested: &[Nested],
 ) -> Vec<TokenStream> {
-    let has_calls = !commands.is_empty() || !queries.is_empty() || !streams.is_empty();
+    let has_calls = !commands.is_empty()
+        || !queries.is_empty()
+        || !streams.is_empty()
+        || nested.iter().any(|member| member.call);
+    let has_events = !events.is_empty() || nested_events(nested);
     let mut bounds: Vec<TokenStream> = vec![quote! { ::ridl_rt::port::Encoded }];
-    if !signals.is_empty() {
+    if !signals.is_empty() || nested.iter().any(|member| member.signal) {
         bounds.push(quote! { ::ridl_rt::port::SignalReader });
     }
-    if !events.is_empty() {
+    if has_events {
         bounds.push(quote! { ::ridl_rt::port::EventSource });
     }
     if has_calls {
@@ -611,7 +812,7 @@ fn client_bounds(
         // note F-2).
         bounds.push(quote! { ::ridl_rt::port::Clock });
     }
-    if has_calls || !events.is_empty() {
+    if has_calls || has_events {
         // A call's future waits on a slot and on its outcome, and the event
         // future waits on the queue; an event has no response bound, so an
         // event-only client needs no `Clock` (note F-10).
@@ -630,6 +831,7 @@ fn client(
     commands: &[Call],
     queries: &[Call],
     streams: &[Call],
+    nested: &[Nested],
 ) -> TokenStream {
     let number = interface_number(iface);
     let module_trait = face_trait_path(iface, quote! { P::Encoding });
@@ -638,24 +840,28 @@ fn client(
         .chain(queries)
         .chain(streams)
         .any(Call::upload);
-    let loan = if shared {
+    // The port is held in a `RefCell` when an upload shares it with its sink,
+    // and when a view of a nested member borrows it through `&self`.
+    let cell = shared || !nested.is_empty();
+    let loan = if cell {
         quote! { self.port.get_mut() }
     } else {
         quote! { &mut self.port }
     };
-    let read_port = if shared {
+    let read_port = if cell {
         quote! { self.port.borrow() }
     } else {
         quote! { self.port }
     };
-    let mutable_port = if shared {
+    let mutable_port = if cell {
         quote! { self.port.get_mut() }
     } else {
         quote! { self.port }
     };
-    let bounds = client_bounds(signals, events, commands, queries, streams);
+    let bounds = client_bounds(signals, events, commands, queries, streams, nested);
     let port = ident("P");
-    let encoding = encoding_bounds(&port, iface, payloads);
+    let mut encoding = encoding_bounds(&port, iface, payloads);
+    encoding.extend(nested_bounds(nested, &quote! { P::Encoding }, 1));
 
     let mut methods: Vec<TokenStream> = Vec::new();
 
@@ -727,7 +933,7 @@ fn client(
         methods.push(if call.upload() {
             upload::method(call)
         } else {
-            call_method(call, "command", shared)
+            call_method(call, "command", cell)
         });
     }
 
@@ -735,7 +941,7 @@ fn client(
         methods.push(if call.upload() {
             upload::method(call)
         } else {
-            call_method(call, "query", shared)
+            call_method(call, "query", cell)
         });
     }
 
@@ -743,14 +949,59 @@ fn client(
         methods.push(if call.upload() {
             upload::method(call)
         } else {
-            stream_call_method(call, shared)
+            stream_call_method(call, cell)
         });
+    }
+
+    for member in nested {
+        methods.push(accessor(iface, member));
     }
 
     // The member methods above are inherent; the fixed methods `new` and
     // `next_event` and the derived `subscribe_<event>` are trait methods
     // (ADR-0023 decision 7), so a member of one of those names compiles.
     let mut fixed: Vec<TokenStream> = Vec::new();
+
+    if !events.is_empty() || nested_events(nested) {
+        let doc = format!(
+            "Takes the next occurrence of any subscribed event of \
+             {subject}, routed to its variant by ordinal, as a future: it \
+             resolves when an occurrence is waiting and is `Pending` while \
+             none is. One method serves every event, because the payload type \
+             is not known until the occurrence's ordinal is read. The future \
+             holds this client's port until it is dropped.\n\nThe interface \
+             number is checked before the ordinal, for the reason `serve` \
+             checks it: a port is attached to a whole catalog, ordinals \
+             restart at 1 in each interface, and an occurrence of a sibling \
+             interface at the same ordinal would otherwise be decoded as this \
+             interface's payload. Such an occurrence is reported as \
+             `Contract::UnknownInteraction`; `EventSource::next` has already \
+             consumed it, so this face cannot hand it back to the interface it \
+             belongs to. Subscribe on a port this interface owns.{nested_doc}",
+            nested_doc = if nested_events(nested) {
+                "\n\nAn occurrence of an instance of a nested member, which a \
+                 view of the instance subscribed, is taken here too, and is \
+                 routed by its interface number to the member's variant, with \
+                 the instance's index for an indexed member. A view takes no \
+                 event."
+            } else {
+                ""
+            },
+        );
+        fixed.push(quote! {
+            impl<P: #(#bounds)+*> ::ridl_rt::face::Events for Client<P>
+            where
+                #encoding
+            {
+                type Next<'a> = NextEvent<'a, P> where Self: 'a;
+
+                #[doc = #doc]
+                fn next_event(&mut self) -> NextEvent<'_, P> {
+                    NextEvent { port: #loan, iface: self.iface }
+                }
+            }
+        });
+    }
 
     if !events.is_empty() {
         let subscribes = events.iter().map(|(member, _)| {
@@ -766,35 +1017,7 @@ fn client(
                 }
             }
         });
-        let doc = format!(
-            "Takes the next occurrence of any subscribed event of \
-             {subject}, routed to its variant by ordinal, as a future: it \
-             resolves when an occurrence is waiting and is `Pending` while \
-             none is. One method serves every event, because the payload type \
-             is not known until the occurrence's ordinal is read. The future \
-             holds this client's port until it is dropped.\n\nThe interface \
-             number is checked before the ordinal, for the reason `serve` \
-             checks it: a port is attached to a whole catalog, ordinals \
-             restart at 1 in each interface, and an occurrence of a sibling \
-             interface at the same ordinal would otherwise be decoded as this \
-             interface's payload. Such an occurrence is reported as \
-             `Contract::UnknownInteraction`; `EventSource::next` has already \
-             consumed it, so this face cannot hand it back to the interface it \
-             belongs to. Subscribe on a port this interface owns."
-        );
         fixed.push(quote! {
-            impl<P: #(#bounds)+*> ::ridl_rt::face::Events for Client<P>
-            where
-                #encoding
-            {
-                type Next<'a> = NextEvent<'a, P> where Self: 'a;
-
-                #[doc = #doc]
-                fn next_event(&mut self) -> NextEvent<'_, P> {
-                    NextEvent { port: #loan, iface: self.iface }
-                }
-            }
-
             impl<P: #(#bounds)+*> Subscribe for Client<P>
             where
                 #encoding
@@ -818,12 +1041,15 @@ fn client(
     // The rustdoc names only the traits this interface's client implements:
     // `Events` and `Subscribe` exist on it only when the interface declares
     // an event.
-    let traits = if events.is_empty() {
-        "`new` is `ridl_rt::face::Bind`'s, in scope through `prelude`."
-    } else {
+    let traits = if !events.is_empty() {
         "`new` is `ridl_rt::face::Bind`'s, `next_event` is \
          `ridl_rt::face::Events`'s and `subscribe_<event>` is this module's \
          `Subscribe`'s, all in scope through `prelude`."
+    } else if nested_events(nested) {
+        "`new` is `ridl_rt::face::Bind`'s and `next_event` is \
+         `ridl_rt::face::Events`'s, both in scope through `prelude`."
+    } else {
+        "`new` is `ridl_rt::face::Bind`'s, in scope through `prelude`."
     };
     let new_doc = bind_new_doc(iface);
     let doc = format!(
@@ -832,21 +1058,39 @@ fn client(
          inherent; {traits}"
     );
 
-    let port_type = if shared {
+    let port_type = if cell {
         quote! { ::core::cell::RefCell<P> }
     } else {
         quote! { P }
     };
-    let checks = (!signals.is_empty()).then(|| {
-        quote! {
+    let mut checks: Vec<TokenStream> = Vec::new();
+    if !signals.is_empty() {
+        checks.push(quote! {
             #module_trait::register_checks(&port, #number);
+        });
+    }
+    // The checks of each instance of a nested member that has a signal, under
+    // the instance's number: a view registers none.
+    for member in nested.iter().filter(|member| member.signal) {
+        let ty = member.type_path(1);
+        let module = member.module_path(1);
+        for row in &member.rows {
+            let row = Literal::usize_unsuffixed(*row);
+            checks.push(quote! {
+                <#ty as #module::__RidlFace<P::Encoding>>::register_checks(
+                    &port,
+                    <super::#iface as ::ridl_rt::contract::Interface>::NESTED[#row].number,
+                );
+            });
         }
-    });
+    }
     let extra_field = shared.then(|| quote! { upload: UploadState, });
-    let init = if shared {
-        quote! { port: ::core::cell::RefCell::new(port), upload: UploadState::new(), }
-    } else {
-        quote! { port, }
+    let init = match (cell, shared) {
+        (true, true) => {
+            quote! { port: ::core::cell::RefCell::new(port), upload: UploadState::new(), }
+        }
+        (true, false) => quote! { port: ::core::cell::RefCell::new(port), },
+        _ => quote! { port, },
     };
     quote! {
         #[doc = #doc]
@@ -879,7 +1123,7 @@ fn client(
             #[track_caller]
             fn new(port: P) -> Self {
                 check_catalog(::ridl_rt::port::Attached::catalog(&port));
-                #checks
+                #(#checks)*
                 Client { #init iface: #number }
             }
         }
@@ -898,6 +1142,91 @@ fn client(
         }
 
         #(#fixed)*
+    }
+}
+
+/// The accessor of one nested member on `Client`: a view of one instance,
+/// which is the nested interface's own `Client` over this client's port,
+/// borrowed, and under the instance's interface number. An indexed member
+/// also gets the associated constant of its count, which the accessor checks
+/// an index against before it reads the rows.
+fn accessor(iface: &Ident, member: &Nested) -> TokenStream {
+    let method = &member.method;
+    let module = member.module_path(1);
+    let rows = member.rows_literal();
+    let nested = quote! { <super::#iface as ::ridl_rt::contract::Interface>::NESTED };
+    let view = quote! { #module::Client<::ridl_rt::port::Borrowed<'_, P>> };
+    let events = if member.event {
+        format!(
+            " A view takes no event: an event of the instance, once the view \
+             subscribed it, arrives on this client's `next_event` as \
+             `Event::{}`.",
+            member.camel
+        )
+    } else {
+        String::new()
+    };
+    match member.count {
+        Some(count) => {
+            let count_const = member.count_const();
+            let count = Literal::usize_unsuffixed(count);
+            let count_doc = format!(
+                "The number of instances of nested member `{}`.",
+                member.declared
+            );
+            let sentence = format!(
+                "Returns a view of instance `index` of nested member `{}`, or \
+                 `None` when `index` is `Self::{count_const}` or more. The view \
+                 is the nested interface's client over this client's port, \
+                 which it borrows for the length of each port call, and it \
+                 reads, subscribes and calls under the instance's interface \
+                 number. Several views may be open at the same time.{events}",
+                member.declared
+            );
+            let doc = member.doc.render(Some(&sentence), &[]);
+            quote! {
+                #[doc = #count_doc]
+                pub const #count_const: ::core::primitive::usize = #count;
+
+                #doc
+                pub fn #method(
+                    &self,
+                    index: ::core::primitive::usize,
+                ) -> ::core::option::Option<#view> {
+                    const ROWS: [::core::primitive::usize; #count] = #rows;
+                    if index >= Self::#count_const {
+                        return ::core::option::Option::None;
+                    }
+                    let number = #nested[ROWS[index]].number;
+                    ::core::option::Option::Some(#module::Client::__ridl_view(
+                        ::ridl_rt::port::Borrowed::new(&self.port),
+                        number,
+                    ))
+                }
+            }
+        }
+        None => {
+            let row = Literal::usize_unsuffixed(member.rows.first().copied().unwrap_or_default());
+            let sentence = format!(
+                "Returns a view of nested member `{}`. The view is the nested \
+                 interface's client over this client's port, which it borrows \
+                 for the length of each port call, and it reads, subscribes \
+                 and calls under the instance's interface number. Several views \
+                 may be open at the same time.{events}",
+                member.declared
+            );
+            let doc = member.doc.render(Some(&sentence), &[]);
+            quote! {
+                #doc
+                pub fn #method(&self) -> #view {
+                    let number = #nested[#row].number;
+                    #module::Client::__ridl_view(
+                        ::ridl_rt::port::Borrowed::new(&self.port),
+                        number,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -983,11 +1312,14 @@ fn prelude(
     subject: &str,
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
+    nested_events: bool,
     has_blocking: bool,
 ) -> TokenStream {
     let mut uses: Vec<TokenStream> = vec![quote! { pub use ::ridl_rt::face::Bind; }];
-    if !events.is_empty() {
+    if !events.is_empty() || nested_events {
         uses.push(quote! { pub use ::ridl_rt::face::Events; });
+    }
+    if !events.is_empty() {
         uses.push(quote! { pub use super::Subscribe as _; });
     }
     if !signals.is_empty() {
@@ -1006,6 +1338,8 @@ fn prelude(
     let mut methods = vec!["`new`"];
     if !events.is_empty() {
         methods.extend(["`next_event`", "`subscribe_<event>`"]);
+    } else if nested_events {
+        methods.push("`next_event`");
     }
     if !signals.is_empty() {
         methods.extend(["`commit`", "`invalidate_<signal>`"]);
@@ -1075,28 +1409,31 @@ pub(crate) fn is_internal(interface: &v1::Interface) -> bool {
 
 /// The interaction kinds the face module carries: a signal, an event, a
 /// command and a query, including a query whose only stream is its reply.
-/// An interface that declares at least one live member of those kinds gets a face module when its face is emitted, and one that
+/// An interface that declares at least one live member of those kinds, or a
+/// nested member whose interface has a signal, an event, a command or a
+/// query, gets a face module when its face is emitted, and one that
 /// declares none (only `fixed` members, members with a stream in another
 /// form, or no member) gets none, which is
 /// when [`one_interface`] returns `None`. An `internal` interface gets none
 /// either (see [`is_internal`]).
 pub(crate) fn emits_module(interface: &v1::Interface) -> bool {
     !is_internal(interface)
-        && interactions(interface).iter().any(|(_, interaction)| {
-            (!has_stream(interaction)
-                || supported_stream_reply(interaction)
-                || supported_stream_command(interaction)
-                || supported_stream_query(interaction))
-                && matches!(
-                    interaction.shape.as_ref(),
-                    Some(
-                        v1::interaction::Shape::Signal(_)
-                            | v1::interaction::Shape::Event(_)
-                            | v1::interaction::Shape::Command(_)
-                            | v1::interaction::Shape::Query(_)
+        && (nested_slots(interface).into_iter().any(has_accessor)
+            || interactions(interface).iter().any(|(_, interaction)| {
+                (!has_stream(interaction)
+                    || supported_stream_reply(interaction)
+                    || supported_stream_command(interaction)
+                    || supported_stream_query(interaction))
+                    && matches!(
+                        interaction.shape.as_ref(),
+                        Some(
+                            v1::interaction::Shape::Signal(_)
+                                | v1::interaction::Shape::Event(_)
+                                | v1::interaction::Shape::Command(_)
+                                | v1::interaction::Shape::Query(_)
+                        )
                     )
-                )
-        })
+            }))
 }
 
 /// The name of an interface's face module: the pinned `snake_case` of the
@@ -1242,23 +1579,61 @@ fn call_method_with(call: &Call, doc: &str, stream: bool, shared: bool) -> Token
 }
 
 /// The occurrence enum one `next_event` routes into.
+///
+/// A nested member whose interface has an event adds one variant, which holds
+/// the nested interface's own `Event`, after the index of the instance for an
+/// indexed member. Such an enum derives `Debug`, `Clone` and `PartialEq`
+/// only, the three every `Event` derives, because the nested `Event`'s other
+/// derives are not known here.
 fn event_enum(
     ctx: &Ctx,
     subject: &str,
     events: &[(Member, &str)],
     payloads: &[&v1::TypeRef],
+    nested: &[Nested],
 ) -> TokenStream {
-    let variants = events.iter().map(|(member, payload)| {
+    let mut variants: Vec<TokenStream> = events
+        .iter()
+        .map(|(member, payload)| {
+            let variant = ident(member.camel);
+            let path = ty(payload);
+            let doc = format!("An occurrence of event `{}`.", member.declared);
+            quote! {
+                #[doc = #doc]
+                #variant(::ridl_rt::sample::Occurrence<#path>)
+            }
+        })
+        .collect();
+    for member in nested.iter().filter(|member| member.event) {
         let variant = ident(member.camel);
-        let path = ty(payload);
-        let doc = format!("An occurrence of event `{}`.", member.declared);
-        quote! {
-            #[doc = #doc]
-            #variant(::ridl_rt::sample::Occurrence<#path>)
-        }
-    });
+        let module = member.module_path(1);
+        variants.push(if member.count.is_some() {
+            let doc = format!(
+                "An occurrence of an event of an instance of nested member `{}`, \
+                 after the instance's index.",
+                member.declared
+            );
+            quote! {
+                #[doc = #doc]
+                #variant(::core::primitive::usize, #module::Event)
+            }
+        } else {
+            let doc = format!(
+                "An occurrence of an event of nested member `{}`.",
+                member.declared
+            );
+            quote! {
+                #[doc = #doc]
+                #variant(#module::Event)
+            }
+        });
+    }
     let doc = format!("One occurrence of an event of {subject}.");
-    let derives = derives::event_derive_attr(ctx, payloads);
+    let derives = if nested_events(nested) {
+        quote! { #[derive(Debug, Clone, PartialEq)] }
+    } else {
+        derives::event_derive_attr(ctx, payloads)
+    };
     quote! {
         #[doc = #doc]
         #derives

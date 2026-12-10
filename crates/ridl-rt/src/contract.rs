@@ -273,10 +273,15 @@ pub trait Sizes<E: Encoding>: Interface {
     /// reason, so the two sums give the same number for every interface.
     const RESERVATIONS: &'static [u64];
     /// The largest `MAX_SIZE` over the argument and reply payloads of the
-    /// interface's commands and queries; `0` when it has none.
+    /// interface's commands and queries, and over the `MAX_BUFFER_SIZE` of
+    /// each interface it nests ([`Interface::NESTED`]); `0` when there is
+    /// none. The outer interface's claim buffer receives the calls of its
+    /// instances too.
     const MAX_BUFFER_SIZE: usize;
-    /// The largest `MAX_SIZE` over the interface's event payloads; `0` when it
-    /// has none.
+    /// The largest `MAX_SIZE` over the interface's event payloads, and over
+    /// the `EVENT_SOURCE_BUFFER_SIZE` of each interface it nests; `0` when
+    /// there is none. The outer interface's event buffer receives the events
+    /// of its instances too.
     const EVENT_SOURCE_BUFFER_SIZE: usize;
     /// `[u8; Self::MAX_BUFFER_SIZE]`: the server's claim buffer, which
     /// receives a call before its member is known.

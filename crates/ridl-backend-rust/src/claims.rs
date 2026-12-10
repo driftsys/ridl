@@ -235,8 +235,10 @@ pub(crate) fn check(ctx: &Ctx, interfaces: &[&v1::Interface]) -> Result<(), Gene
     Ok(())
 }
 
-/// The two tables inside one face module: its types that are spelled from a
-/// member, and the variants of its `Event` enum.
+/// The tables inside one face module: its types that are spelled from a
+/// member, the variants of its `Event` enum, the methods of its `Provider`,
+/// and the inherent methods and associated constants of its `Client`, which
+/// a nested member's accessor and count join.
 ///
 /// Two members that meet in either table have one `camel_case`, so their
 /// descriptors `<Interface><Member>` met first in the package's table; these
@@ -282,6 +284,48 @@ fn face_module(
                 )?;
             }
             _ => {}
+        }
+    }
+    // The inherent methods and associated constants of `Client`: a signal's
+    // read, a call's method, and a nested member's accessor and count.
+    let mut methods = Table::new(format!("the inherent methods of `{module}::Client`"));
+    let mut constants = Table::new(format!("the associated constants of `{module}::Client`"));
+    for (_, interaction) in interactions(interface) {
+        let member = declared(interaction.name.as_ref());
+        let emitted = match interaction.shape.as_ref() {
+            Some(v1::interaction::Shape::Signal(_)) => true,
+            Some(v1::interaction::Shape::Command(_) | v1::interaction::Shape::Query(_)) => {
+                !descriptors::has_stream(interaction)
+                    || descriptors::supported_stream_command(interaction)
+                    || descriptors::supported_stream_query(interaction)
+                    || descriptors::supported_stream_reply(interaction)
+            }
+            _ => false,
+        };
+        if emitted {
+            methods.claim(
+                &ident(snake_of(interaction.name.as_ref())),
+                format!("member `{member}` of {subject}"),
+            )?;
+        }
+    }
+    for slot in descriptors::nested_slots(interface) {
+        if !face::has_accessor(slot) {
+            continue;
+        }
+        let member = declared(slot.name.as_ref());
+        let source = || format!("nested member `{member}` of {subject}");
+        let snake = snake_of(slot.name.as_ref());
+        methods.claim(&ident(snake), source())?;
+        if slot.count.is_some() {
+            constants.claim(&ident(&snake.to_uppercase()), source())?;
+        }
+        if slot
+            .target
+            .as_ref()
+            .is_some_and(|target| face::nested_kinds(target).event)
+        {
+            variants.claim(&ident(camel_of(slot.name.as_ref())), source())?;
         }
     }
     for (_, interaction) in interactions(interface) {
