@@ -172,9 +172,10 @@ point, as RIDL-167 is.
   Task 4 lists every site.
 - §5.7 names `Node::register::<I>`. The function is `Loopback::register::<I>`
   (`crates/ridl-loopback/src/lib.rs:497`); `Node` has none (Task 3).
-- §3's exception for private code ("except where the uniform number field
-  changes private code") is read to cover the private helpers of Task 4, which
-  the uniform number and decision 7 require.
+- §3's exception for private code ("except where the number by value (§5.4)
+  changes the private helpers of a face module") is read to cover every private
+  or `pub(crate)` item of Task 4 (`__ridl_view`, `__RidlFace`, the split
+  dispatch), which the uniform number and decision 7 require.
 - §7 lists `wire (the catalog schema)` among the surfaces of the catalog change.
   The `wire` dump does not read `catalog.fbs` (`xtask/src/freeze/wire.rs:1-8`);
   the schema is frozen only through `ridl-descriptor`'s Rust API
@@ -216,11 +217,15 @@ point, as RIDL-167 is.
 
 ## Pre-flight
 
-- [ ] `git -C /Users/sebastientasson/Workspace/driftsys/ridl-1512 log --oneline -2`
+- [ ] `git -C /Users/sebastientasson/Workspace/driftsys/ridl-1512 log --oneline -3`
       shows
-      `b811b1def docs(ridl): design the Rust face of nested interface
+      `67e4cf283 docs(ridl): plan the Rust face of nested interface
       members, stage 1`
-      on top of `cc276599e chore(release): 0.25.0`.
+      on top of
+      `b811b1def docs(ridl): design the Rust face
+      of nested interface members, stage 1`
+      and `cc276599e chore(release):
+      0.25.0`.
 - [ ] `./bootstrap` has run in the worktree (hooks, `prim`, the pinned tools).
 - [ ] `cargo test -p ridl-backend-rust --test interaction_face` and
       `cargo test -p ridl --test nested_refusal` pass.
@@ -525,9 +530,13 @@ EOF
   `:218-226` (comment of the skipped `NestedMember` arm), and
   `crates/ridl-descriptor/src/number.rs:25-60` (instance rows join the (number,
   name) sort; the zero rule covers instance numbers)
-- Modify: struct literals of `Interface` that the new field breaks
-  (`lower.rs:117`, `number.rs:81`,
-  `crates/ridl-transport-ws/tests/descriptor.rs:40`): `nested_in: None`
+- Modify: struct literals of `ridl_descriptor::Interface` that the new field
+  breaks (`lower.rs:117`, `crates/ridl-descriptor/src/describe.rs` tests,
+  `crates/ridl-descriptor/tests/round_trip.rs`,
+  `crates/ridl-descriptor/tests/verify.rs`,
+  `crates/ridl-transport-ws/tests/descriptor.rs:40`; the compiler names the
+  rest): `nested_in: None`. The literal at `number.rs:81` is an IR
+  `ridl_ir::v2::Interface` and does not change.
 - Modify: `crates/ridlc/src/lib.rs` (`Emit::Catalog` accepts nested members)
 - Test: `crates/ridl-descriptor/src/lower.rs` tests (or its `tests/` target, as
   the crate's other lowering tests are placed),
@@ -686,7 +695,10 @@ cargo test -p ridl-transport-ws --all-features && cargo test -p ridl-loopback
 --all-features && cargo xtask freeze check`
 Expected: tests PASS. With the `runtime-crates` row deleted, the freeze check
 passes and prints the notice for the row-less surface; the `wire` line
-`catalog-hash veh.cabin 59b9f924…` is unchanged.
+`catalog-hash veh.cabin 59b9f924…` is unchanged, and so is
+`freeze/generated/cabin/__ridl_instances.rs`, which embeds the cabin catalog
+bytes: that equality is the byte test of design §7 for a contract without nested
+members.
 
 **Done when:** a nested unit's catalog has one row per instance with its number,
 the nested interface's members and the back reference, sorted with every other
@@ -816,7 +828,9 @@ fn borrowed_next_takes_nothing() {
 #[test]
 fn borrowed_forwards_each_call_with_its_interface_number() {
     // read, set, raise, subscribe, command, query through Borrowed with
-    // InterfaceNo(7): the recorder's log holds each call with InterfaceNo(7)
+    // InterfaceNo(7): the recorder's log holds each call with InterfaceNo(7);
+    // `Caller::expire_at` is forwarded too (its default body drops the
+    // deadline, port.rs `Caller::expire_at`), so the log holds it
 }
 
 #[test]
@@ -941,6 +955,8 @@ regenerated.
   interaction_face_regeneration`;
   the same for the other regeneration tests), `freeze/generated/*`
   (`cargo xtask freeze update`)
+- Modify: `crates/ridl-backend-rust/tests/support/doubles.rs` (the number on
+  each logged call, and a recording publisher port; Step 2)
 - Test: `crates/ridl-backend-rust/tests/interaction_face.rs`
 
 **Interfaces:**
@@ -990,8 +1006,18 @@ Run: `cargo test -p ridl-backend-rust --test interaction_face` Expected: PASS
 - [ ] **Step 2: Write the failing test**
 
 In `crates/ridl-backend-rust/tests/interaction_face.rs`, over `RecordingPorts`
-(`tests/support/doubles.rs:95`), whose log records each port call with its
-interface number (add the number to `Op` if it does not carry one):
+(`tests/support/doubles.rs:95`). Today that double logs only `Caller`,
+`StreamCaller` and `Wakeable` calls, and no `Op` carries an interface number,
+and it implements neither `SignalWriter` nor `EventSink`. So first: log `read`,
+`subscribe` and `unsubscribe` too, add the number to `Command`, `Query` and the
+new variants, give `Op` an `iface(&self) ->
+Option<InterfaceNo>` (`None` for an
+op keyed by correlation alone), and add a recording publisher double over the
+loopback's writer and sink handles that logs `set`, `invalidate` and `raise`
+with their numbers. The test asserts that every `Some` number is `n` and that
+each of the seven calls below logged at least one op with a number. The module
+and type paths below are illustrative; use the ones the test file already uses
+(`generated::…`).
 
 ```rust
 #[test]
@@ -1435,7 +1461,11 @@ fn a_claim_for_no_known_number_is_unknown() {
 }
 ```
 
-In `crates/ridl/tests/nested_refusal.rs`:
+In `crates/ridl/tests/nested_refusal.rs`, remove `rust` from the refused loop of
+`a_deployment_follows_the_ir_rule` (its fixture's service lists `Widget` only,
+so `--emit rust` now builds; `deployment` stays refused), extend
+`an_allowed_emit_beside_a_refused_one_writes_nothing` to pair each `REFUSED`
+emit with `rust` as well as with `codegen-model` (design §7), and add:
 
 ```rust
 #[test]
@@ -1539,12 +1569,16 @@ EOF
   Widget }`, `system.rsdl` with a component that
   offers `Screen` and one that requires it)
 - Modify: `justfile` (`_cabin-generate` writes the crate to
-  `examples/cabin/generated-nested`; `demo` and `compat-check` give it the gates
-  of `lint_shapes`: clippy `-D warnings` with default features and with them off
-  for `thumbv7em-none-eabihf`, edition 2021 and 2024, `i686` and `aarch64`
-  checks, `cargo fmt --check`, `cargo doc` with the denied link lints; the
-  comments above both recipes name the new crate), `examples/cabin/Cargo.toml`
-  (member `generated-nested`), `examples/cabin/Cargo.lock`
+  `examples/cabin/generated-nested`; `demo` gives it the gates of `lint_shapes`:
+  clippy `-D warnings` with default features and with them off for
+  `thumbv7em-none-eabihf`, edition 2021 and 2024, `i686` and `aarch64` checks,
+  `cargo fmt --check`, `cargo doc` with the denied link lints; `compat-check`
+  checks it as edition 2021 at the `rust-version` of
+  `crates/ridl-rt/Cargo.toml`, as it checks the veh-cluster corpus crate,
+  because `compat-check` holds no `lint_shapes` step; the comments above both
+  recipes name the new crate), `examples/cabin/Cargo.toml` (member
+  `generated-nested`, and its header comment), `examples/cabin/Cargo.lock`,
+  `.gitignore` (`/examples/cabin/generated-nested/`, beside `generated-shapes`)
 - Test: `crates/ridl-backend-rust/src/instances.rs` tests,
   `crates/ridl-backend-rust/tests/nested_face.rs`
 
@@ -1647,7 +1681,7 @@ every gate of `lint_shapes`.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add crates justfile examples/cabin/Cargo.toml examples/cabin/Cargo.lock
+git add crates justfile .gitignore examples/cabin/Cargo.toml examples/cabin/Cargo.lock
 git commit -F - <<'EOF'
 feat(ridl-backend-rust): list nested interface instances in the attach table
 
@@ -1697,7 +1731,9 @@ EOF
 - Modify: `docs/ROADMAP.md` (the E2.14 paragraph at lines 1176-1178, the row at
   1187 and the note at 1190-1198: stage 1 of the Rust face landed; streams and
   uploads are driftsys/ridl#1516)
-- Modify: `AGENTS.md` (ADR-0038 beside ADR-0037 in the list of records to read)
+- Modify: `AGENTS.md` (ADR-0038 beside ADR-0037 in the list of records to read;
+  the `just demo` and `just compat-check` entries name the nested corpus crate
+  that Task 7 adds)
 
 **Interfaces:**
 
