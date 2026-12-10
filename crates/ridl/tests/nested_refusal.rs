@@ -101,7 +101,6 @@ const REFUSED: &[&str] = &[
     "proto",
     "flatbuffers",
     "podbuf",
-    "catalog",
     "codegen-request",
 ];
 
@@ -143,6 +142,50 @@ fn build_writes_the_codegen_model_of_a_nested_unit() {
     let json =
         std::fs::read_to_string(out.path().join("app.codegen.json")).expect("the codegen model");
     assert!(json.contains("\"nested\""), "{json}");
+}
+
+/// `--emit catalog` of a unit that holds a nested member writes the catalog
+/// descriptor, with one row per instance that names the outer interface.
+#[test]
+fn build_writes_the_catalog_of_a_nested_unit() {
+    let out = TempDir::new("catalog");
+    let (code, _, stderr) = build(&fixture("unit"), out.path(), "catalog");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let bytes =
+        std::fs::read(out.path().join("app.catalog.binfb")).expect("the catalog descriptor");
+    let catalog = ridl_descriptor::verify(&bytes).expect("a valid descriptor");
+    let rows: Vec<_> = catalog
+        .interfaces()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let row = row.unwrap();
+            let outer = row.nested_in().unwrap().map(|of| {
+                (
+                    of.outer().unwrap(),
+                    of.member().unwrap().to_owned(),
+                    of.index().unwrap(),
+                )
+            });
+            (row.name().unwrap().to_owned(), row.number().unwrap(), outer)
+        })
+        .collect();
+    let screen = rows
+        .iter()
+        .find(|row| row.0 == "Screen")
+        .expect("the row of Screen")
+        .1;
+    let instances: Vec<_> = rows
+        .iter()
+        .filter_map(|(name, _, outer)| Some((name.as_str(), outer.clone()?)))
+        .collect();
+    assert_eq!(
+        instances,
+        [
+            ("Screen.slots.0", (screen, "slots".to_owned(), Some(0))),
+            ("Screen.slots.1", (screen, "slots".to_owned(), Some(1))),
+        ]
+    );
 }
 
 /// A build that asks for an emit that generates nested members beside one

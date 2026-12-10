@@ -1153,6 +1153,41 @@ mod tests {
         assert_ne!(hash_of(&p, &fw), before);
     }
 
+    /// Two packages equal but for the number of one instance of a nested
+    /// member hash differently: an instance number is part of the catalog,
+    /// as an interface number is.
+    #[test]
+    fn the_hash_covers_each_instance_number() {
+        let (mut p, fw) = fixture();
+        p.interfaces.push(Interface {
+            name: "Screen".to_owned(),
+            interactions: vec![Decl {
+                name: "slots".to_owned(),
+                ordinal: 1,
+                kind: Some(decl::Kind::NestedMember(crate::v2::NestedMember {
+                    interface_ref: "I".to_owned(),
+                    count: Some(2),
+                    instances: [7, 8]
+                        .map(|number| crate::v2::NestedInstance {
+                            number,
+                            provisional: false,
+                        })
+                        .to_vec(),
+                })),
+                ..Default::default()
+            }],
+            number: 3,
+            ..Default::default()
+        });
+        let before = hash_of(&p, &fw);
+        let Some(decl::Kind::NestedMember(slots)) = &mut p.interfaces[1].interactions[0].kind
+        else {
+            unreachable!("the member was pushed above");
+        };
+        slots.instances[1].number = 9;
+        assert_ne!(hash_of(&p, &fw), before);
+    }
+
     #[test]
     fn a_provisional_flag_moves_the_hash() {
         let (mut p, fw) = fixture();

@@ -3220,10 +3220,357 @@ mod root {
                 }
             }
 
+            /// The table `NestedOf` in the namespace `ridl.descriptor`
+            ///
+            /// Generated from these locations:
+            /// * Table `NestedOf` in the file `crates/ridl-descriptor/schema/catalog.fbs:102`
+            #[derive(
+                Clone,
+                Debug,
+                PartialEq,
+                PartialOrd,
+                Eq,
+                Ord,
+                Hash,
+                ::serde::Serialize,
+                ::serde::Deserialize,
+            )]
+            pub struct NestedOf {
+                /// The field `outer` in the table `NestedOf`
+                pub outer: u32,
+                /// The field `member` in the table `NestedOf`
+                pub member: ::planus::alloc::string::String,
+                /// The field `index` in the table `NestedOf`
+                pub index: ::core::option::Option<u32>,
+            }
+
+            #[allow(clippy::derivable_impls)]
+            impl ::core::default::Default for NestedOf {
+                fn default() -> Self {
+                    Self {
+                        outer: 0,
+                        member: ::core::default::Default::default(),
+                        index: ::core::default::Default::default(),
+                    }
+                }
+            }
+
+            impl NestedOf {
+                /// Creates a [NestedOfBuilder] for serializing an instance of this table.
+                #[inline]
+                pub fn builder() -> NestedOfBuilder<()> {
+                    NestedOfBuilder(())
+                }
+
+                #[allow(clippy::too_many_arguments)]
+                pub fn create(
+                    builder: &mut ::planus::Builder,
+                    field_outer: impl ::planus::WriteAsDefault<u32, u32>,
+                    field_member: impl ::planus::WriteAs<::planus::Offset<str>>,
+                    field_index: impl ::planus::WriteAsOptional<u32>,
+                ) -> ::planus::Offset<Self> {
+                    let prepared_outer = field_outer.prepare(builder, &0);
+                    let prepared_member = field_member.prepare(builder);
+                    let prepared_index = field_index.prepare(builder);
+
+                    let mut table_writer: ::planus::table_writer::TableWriter<10> =
+                        ::core::default::Default::default();
+                    if prepared_outer.is_some() {
+                        table_writer.write_entry::<u32>(0);
+                    }
+                    table_writer.write_entry::<::planus::Offset<str>>(1);
+                    if prepared_index.is_some() {
+                        table_writer.write_entry::<u32>(2);
+                    }
+
+                    unsafe {
+                        table_writer.finish(builder, |object_writer| {
+                            if let ::core::option::Option::Some(prepared_outer) = prepared_outer {
+                                object_writer.write::<_, _, 4>(&prepared_outer);
+                            }
+                            object_writer.write::<_, _, 4>(&prepared_member);
+                            if let ::core::option::Option::Some(prepared_index) = prepared_index {
+                                object_writer.write::<_, _, 4>(&prepared_index);
+                            }
+                        });
+                    }
+                    builder.current_offset()
+                }
+            }
+
+            impl ::planus::WriteAs<::planus::Offset<NestedOf>> for NestedOf {
+                type Prepared = ::planus::Offset<Self>;
+
+                #[inline]
+                fn prepare(&self, builder: &mut ::planus::Builder) -> ::planus::Offset<NestedOf> {
+                    ::planus::WriteAsOffset::prepare(self, builder)
+                }
+            }
+
+            impl ::planus::WriteAsOptional<::planus::Offset<NestedOf>> for NestedOf {
+                type Prepared = ::planus::Offset<Self>;
+
+                #[inline]
+                fn prepare(
+                    &self,
+                    builder: &mut ::planus::Builder,
+                ) -> ::core::option::Option<::planus::Offset<NestedOf>> {
+                    ::core::option::Option::Some(::planus::WriteAsOffset::prepare(self, builder))
+                }
+            }
+
+            impl ::planus::WriteAsOffset<NestedOf> for NestedOf {
+                #[inline]
+                fn prepare(&self, builder: &mut ::planus::Builder) -> ::planus::Offset<NestedOf> {
+                    NestedOf::create(builder, self.outer, &self.member, self.index)
+                }
+            }
+
+            /// Builder for serializing an instance of the [NestedOf] type.
+            ///
+            /// Can be created using the [NestedOf::builder] method.
+            #[derive(Debug)]
+            #[must_use]
+            pub struct NestedOfBuilder<State>(State);
+
+            impl NestedOfBuilder<()> {
+                /// Setter for the [`outer` field](NestedOf#structfield.outer).
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn outer<T0>(self, value: T0) -> NestedOfBuilder<(T0,)>
+                where
+                    T0: ::planus::WriteAsDefault<u32, u32>,
+                {
+                    NestedOfBuilder((value,))
+                }
+
+                /// Sets the [`outer` field](NestedOf#structfield.outer) to the default value.
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn outer_as_default(self) -> NestedOfBuilder<(::planus::DefaultValue,)> {
+                    self.outer(::planus::DefaultValue)
+                }
+            }
+
+            impl<T0> NestedOfBuilder<(T0,)> {
+                /// Setter for the [`member` field](NestedOf#structfield.member).
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn member<T1>(self, value: T1) -> NestedOfBuilder<(T0, T1)>
+                where
+                    T1: ::planus::WriteAs<::planus::Offset<str>>,
+                {
+                    let (v0,) = self.0;
+                    NestedOfBuilder((v0, value))
+                }
+            }
+
+            impl<T0, T1> NestedOfBuilder<(T0, T1)> {
+                /// Setter for the [`index` field](NestedOf#structfield.index).
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn index<T2>(self, value: T2) -> NestedOfBuilder<(T0, T1, T2)>
+                where
+                    T2: ::planus::WriteAsOptional<u32>,
+                {
+                    let (v0, v1) = self.0;
+                    NestedOfBuilder((v0, v1, value))
+                }
+
+                /// Sets the [`index` field](NestedOf#structfield.index) to null.
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn index_as_null(self) -> NestedOfBuilder<(T0, T1, ())> {
+                    self.index(())
+                }
+            }
+
+            impl<T0, T1, T2> NestedOfBuilder<(T0, T1, T2)> {
+                /// Finish writing the builder to get an [Offset](::planus::Offset) to a serialized [NestedOf].
+                #[inline]
+                pub fn finish(self, builder: &mut ::planus::Builder) -> ::planus::Offset<NestedOf>
+                where
+                    Self: ::planus::WriteAsOffset<NestedOf>,
+                {
+                    ::planus::WriteAsOffset::prepare(&self, builder)
+                }
+            }
+
+            impl<
+                T0: ::planus::WriteAsDefault<u32, u32>,
+                T1: ::planus::WriteAs<::planus::Offset<str>>,
+                T2: ::planus::WriteAsOptional<u32>,
+            > ::planus::WriteAs<::planus::Offset<NestedOf>> for NestedOfBuilder<(T0, T1, T2)>
+            {
+                type Prepared = ::planus::Offset<NestedOf>;
+
+                #[inline]
+                fn prepare(&self, builder: &mut ::planus::Builder) -> ::planus::Offset<NestedOf> {
+                    ::planus::WriteAsOffset::prepare(self, builder)
+                }
+            }
+
+            impl<
+                T0: ::planus::WriteAsDefault<u32, u32>,
+                T1: ::planus::WriteAs<::planus::Offset<str>>,
+                T2: ::planus::WriteAsOptional<u32>,
+            > ::planus::WriteAsOptional<::planus::Offset<NestedOf>>
+                for NestedOfBuilder<(T0, T1, T2)>
+            {
+                type Prepared = ::planus::Offset<NestedOf>;
+
+                #[inline]
+                fn prepare(
+                    &self,
+                    builder: &mut ::planus::Builder,
+                ) -> ::core::option::Option<::planus::Offset<NestedOf>> {
+                    ::core::option::Option::Some(::planus::WriteAsOffset::prepare(self, builder))
+                }
+            }
+
+            impl<
+                T0: ::planus::WriteAsDefault<u32, u32>,
+                T1: ::planus::WriteAs<::planus::Offset<str>>,
+                T2: ::planus::WriteAsOptional<u32>,
+            > ::planus::WriteAsOffset<NestedOf> for NestedOfBuilder<(T0, T1, T2)>
+            {
+                #[inline]
+                fn prepare(&self, builder: &mut ::planus::Builder) -> ::planus::Offset<NestedOf> {
+                    let (v0, v1, v2) = &self.0;
+                    NestedOf::create(builder, v0, v1, v2)
+                }
+            }
+
+            /// Reference to a deserialized [NestedOf].
+            #[derive(Copy, Clone)]
+            pub struct NestedOfRef<'a>(#[allow(dead_code)] ::planus::table_reader::Table<'a>);
+
+            impl<'a> NestedOfRef<'a> {
+                /// Getter for the [`outer` field](NestedOf#structfield.outer).
+                #[inline]
+                pub fn outer(&self) -> ::planus::Result<u32> {
+                    ::core::result::Result::Ok(self.0.access(0, "NestedOf", "outer")?.unwrap_or(0))
+                }
+
+                /// Getter for the [`member` field](NestedOf#structfield.member).
+                #[inline]
+                pub fn member(&self) -> ::planus::Result<&'a ::core::primitive::str> {
+                    self.0.access_required(1, "NestedOf", "member")
+                }
+
+                /// Getter for the [`index` field](NestedOf#structfield.index).
+                #[inline]
+                pub fn index(&self) -> ::planus::Result<::core::option::Option<u32>> {
+                    self.0.access(2, "NestedOf", "index")
+                }
+            }
+
+            impl<'a> ::core::fmt::Debug for NestedOfRef<'a> {
+                fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    let mut f = f.debug_struct("NestedOfRef");
+                    f.field("outer", &self.outer());
+                    f.field("member", &self.member());
+                    if let ::core::option::Option::Some(field_index) = self.index().transpose() {
+                        f.field("index", &field_index);
+                    }
+                    f.finish()
+                }
+            }
+
+            impl<'a> ::core::convert::TryFrom<NestedOfRef<'a>> for NestedOf {
+                type Error = ::planus::Error;
+
+                #[allow(unreachable_code)]
+                fn try_from(value: NestedOfRef<'a>) -> ::planus::Result<Self> {
+                    ::core::result::Result::Ok(Self {
+                        outer: ::core::convert::TryInto::try_into(value.outer()?)?,
+                        member: ::core::convert::Into::into(value.member()?),
+                        index: if let ::core::option::Option::Some(index) = value.index()? {
+                            ::core::option::Option::Some(::core::convert::TryInto::try_into(index)?)
+                        } else {
+                            ::core::option::Option::None
+                        },
+                    })
+                }
+            }
+
+            impl<'a> ::planus::TableRead<'a> for NestedOfRef<'a> {
+                #[inline]
+                fn from_buffer(
+                    buffer: ::planus::SliceWithStartOffset<'a>,
+                    offset: usize,
+                ) -> ::core::result::Result<Self, ::planus::errors::ErrorKind> {
+                    ::core::result::Result::Ok(Self(::planus::table_reader::Table::from_buffer(
+                        buffer, offset,
+                    )?))
+                }
+            }
+
+            impl<'a> ::planus::VectorReadInner<'a> for NestedOfRef<'a> {
+                type Error = ::planus::Error;
+                const STRIDE: usize = 4;
+
+                unsafe fn from_buffer(
+                    buffer: ::planus::SliceWithStartOffset<'a>,
+                    offset: usize,
+                ) -> ::planus::Result<Self> {
+                    ::planus::TableRead::from_buffer(buffer, offset).map_err(|error_kind| {
+                        error_kind.with_error_location(
+                            "[NestedOfRef]",
+                            "get",
+                            buffer.offset_from_start,
+                        )
+                    })
+                }
+            }
+
+            /// # Safety
+            /// The planus compiler generates implementations that initialize
+            /// the bytes in `write_values`.
+            unsafe impl ::planus::VectorWrite<::planus::Offset<NestedOf>> for NestedOf {
+                type Value = ::planus::Offset<NestedOf>;
+                const STRIDE: usize = 4;
+                #[inline]
+                fn prepare(&self, builder: &mut ::planus::Builder) -> Self::Value {
+                    ::planus::WriteAs::prepare(self, builder)
+                }
+
+                #[inline]
+                unsafe fn write_values(
+                    values: &[::planus::Offset<NestedOf>],
+                    bytes: *mut ::core::mem::MaybeUninit<u8>,
+                    buffer_position: u32,
+                ) {
+                    let bytes = bytes as *mut [::core::mem::MaybeUninit<u8>; 4];
+                    for (i, v) in ::core::iter::Iterator::enumerate(values.iter()) {
+                        ::planus::WriteAsPrimitive::write(
+                            v,
+                            ::planus::Cursor::new(unsafe { &mut *bytes.add(i) }),
+                            buffer_position - (Self::STRIDE * i) as u32,
+                        );
+                    }
+                }
+            }
+
+            impl<'a> ::planus::ReadAsRoot<'a> for NestedOfRef<'a> {
+                fn read_as_root(slice: &'a [u8]) -> ::planus::Result<Self> {
+                    ::planus::TableRead::from_buffer(
+                        ::planus::SliceWithStartOffset {
+                            buffer: slice,
+                            offset_from_start: 0,
+                        },
+                        0,
+                    )
+                    .map_err(|error_kind| {
+                        error_kind.with_error_location("[NestedOfRef]", "read_as_root", 0)
+                    })
+                }
+            }
+
             /// The table `Interface` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `Interface` in the file `crates/ridl-descriptor/schema/catalog.fbs:101`
+            /// * Table `Interface` in the file `crates/ridl-descriptor/schema/catalog.fbs:111`
             #[derive(
                 Clone,
                 Debug,
@@ -3246,6 +3593,8 @@ mod root {
                 pub members: ::planus::alloc::vec::Vec<self::Member>,
                 /// The field `reserved_ordinals` in the table `Interface`
                 pub reserved_ordinals: ::planus::alloc::vec::Vec<u32>,
+                /// The field `nested_in` in the table `Interface`
+                pub nested_in: ::core::option::Option<::planus::alloc::boxed::Box<self::NestedOf>>,
             }
 
             #[allow(clippy::derivable_impls)]
@@ -3257,6 +3606,7 @@ mod root {
                         provisional: false,
                         members: ::core::default::Default::default(),
                         reserved_ordinals: ::core::default::Default::default(),
+                        nested_in: ::core::default::Default::default(),
                     }
                 }
             }
@@ -3278,14 +3628,16 @@ mod root {
                         ::planus::Offset<[::planus::Offset<self::Member>]>,
                     >,
                     field_reserved_ordinals: impl ::planus::WriteAs<::planus::Offset<[u32]>>,
+                    field_nested_in: impl ::planus::WriteAsOptional<::planus::Offset<self::NestedOf>>,
                 ) -> ::planus::Offset<Self> {
                     let prepared_name = field_name.prepare(builder);
                     let prepared_number = field_number.prepare(builder, &0);
                     let prepared_provisional = field_provisional.prepare(builder, &false);
                     let prepared_members = field_members.prepare(builder);
                     let prepared_reserved_ordinals = field_reserved_ordinals.prepare(builder);
+                    let prepared_nested_in = field_nested_in.prepare(builder);
 
-                    let mut table_writer: ::planus::table_writer::TableWriter<14> =
+                    let mut table_writer: ::planus::table_writer::TableWriter<16> =
                         ::core::default::Default::default();
                     table_writer.write_entry::<::planus::Offset<str>>(0);
                     if prepared_number.is_some() {
@@ -3294,6 +3646,9 @@ mod root {
                     table_writer
                         .write_entry::<::planus::Offset<[::planus::Offset<self::Member>]>>(3);
                     table_writer.write_entry::<::planus::Offset<[u32]>>(4);
+                    if prepared_nested_in.is_some() {
+                        table_writer.write_entry::<::planus::Offset<self::NestedOf>>(5);
+                    }
                     if prepared_provisional.is_some() {
                         table_writer.write_entry::<bool>(2);
                     }
@@ -3306,6 +3661,11 @@ mod root {
                             }
                             object_writer.write::<_, _, 4>(&prepared_members);
                             object_writer.write::<_, _, 4>(&prepared_reserved_ordinals);
+                            if let ::core::option::Option::Some(prepared_nested_in) =
+                                prepared_nested_in
+                            {
+                                object_writer.write::<_, _, 4>(&prepared_nested_in);
+                            }
                             if let ::core::option::Option::Some(prepared_provisional) =
                                 prepared_provisional
                             {
@@ -3348,6 +3708,7 @@ mod root {
                         self.provisional,
                         &self.members,
                         &self.reserved_ordinals,
+                        &self.nested_in,
                     )
                 }
             }
@@ -3443,6 +3804,26 @@ mod root {
             }
 
             impl<T0, T1, T2, T3, T4> InterfaceBuilder<(T0, T1, T2, T3, T4)> {
+                /// Setter for the [`nested_in` field](Interface#structfield.nested_in).
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn nested_in<T5>(self, value: T5) -> InterfaceBuilder<(T0, T1, T2, T3, T4, T5)>
+                where
+                    T5: ::planus::WriteAsOptional<::planus::Offset<self::NestedOf>>,
+                {
+                    let (v0, v1, v2, v3, v4) = self.0;
+                    InterfaceBuilder((v0, v1, v2, v3, v4, value))
+                }
+
+                /// Sets the [`nested_in` field](Interface#structfield.nested_in) to null.
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn nested_in_as_null(self) -> InterfaceBuilder<(T0, T1, T2, T3, T4, ())> {
+                    self.nested_in(())
+                }
+            }
+
+            impl<T0, T1, T2, T3, T4, T5> InterfaceBuilder<(T0, T1, T2, T3, T4, T5)> {
                 /// Finish writing the builder to get an [Offset](::planus::Offset) to a serialized [Interface].
                 #[inline]
                 pub fn finish(self, builder: &mut ::planus::Builder) -> ::planus::Offset<Interface>
@@ -3459,8 +3840,9 @@ mod root {
                 T2: ::planus::WriteAsDefault<bool, bool>,
                 T3: ::planus::WriteAs<::planus::Offset<[::planus::Offset<self::Member>]>>,
                 T4: ::planus::WriteAs<::planus::Offset<[u32]>>,
+                T5: ::planus::WriteAsOptional<::planus::Offset<self::NestedOf>>,
             > ::planus::WriteAs<::planus::Offset<Interface>>
-                for InterfaceBuilder<(T0, T1, T2, T3, T4)>
+                for InterfaceBuilder<(T0, T1, T2, T3, T4, T5)>
             {
                 type Prepared = ::planus::Offset<Interface>;
 
@@ -3476,8 +3858,9 @@ mod root {
                 T2: ::planus::WriteAsDefault<bool, bool>,
                 T3: ::planus::WriteAs<::planus::Offset<[::planus::Offset<self::Member>]>>,
                 T4: ::planus::WriteAs<::planus::Offset<[u32]>>,
+                T5: ::planus::WriteAsOptional<::planus::Offset<self::NestedOf>>,
             > ::planus::WriteAsOptional<::planus::Offset<Interface>>
-                for InterfaceBuilder<(T0, T1, T2, T3, T4)>
+                for InterfaceBuilder<(T0, T1, T2, T3, T4, T5)>
             {
                 type Prepared = ::planus::Offset<Interface>;
 
@@ -3496,12 +3879,13 @@ mod root {
                 T2: ::planus::WriteAsDefault<bool, bool>,
                 T3: ::planus::WriteAs<::planus::Offset<[::planus::Offset<self::Member>]>>,
                 T4: ::planus::WriteAs<::planus::Offset<[u32]>>,
-            > ::planus::WriteAsOffset<Interface> for InterfaceBuilder<(T0, T1, T2, T3, T4)>
+                T5: ::planus::WriteAsOptional<::planus::Offset<self::NestedOf>>,
+            > ::planus::WriteAsOffset<Interface> for InterfaceBuilder<(T0, T1, T2, T3, T4, T5)>
             {
                 #[inline]
                 fn prepare(&self, builder: &mut ::planus::Builder) -> ::planus::Offset<Interface> {
-                    let (v0, v1, v2, v3, v4) = &self.0;
-                    Interface::create(builder, v0, v1, v2, v3, v4)
+                    let (v0, v1, v2, v3, v4, v5) = &self.0;
+                    Interface::create(builder, v0, v1, v2, v3, v4, v5)
                 }
             }
 
@@ -3548,6 +3932,15 @@ mod root {
                 pub fn reserved_ordinals(&self) -> ::planus::Result<::planus::Vector<'a, u32>> {
                     self.0.access_required(4, "Interface", "reserved_ordinals")
                 }
+
+                /// Getter for the [`nested_in` field](Interface#structfield.nested_in).
+                #[inline]
+                pub fn nested_in(
+                    &self,
+                ) -> ::planus::Result<::core::option::Option<self::NestedOfRef<'a>>>
+                {
+                    self.0.access(5, "Interface", "nested_in")
+                }
             }
 
             impl<'a> ::core::fmt::Debug for InterfaceRef<'a> {
@@ -3558,6 +3951,11 @@ mod root {
                     f.field("provisional", &self.provisional());
                     f.field("members", &self.members());
                     f.field("reserved_ordinals", &self.reserved_ordinals());
+                    if let ::core::option::Option::Some(field_nested_in) =
+                        self.nested_in().transpose()
+                    {
+                        f.field("nested_in", &field_nested_in);
+                    }
                     f.finish()
                 }
             }
@@ -3573,6 +3971,15 @@ mod root {
                         provisional: ::core::convert::TryInto::try_into(value.provisional()?)?,
                         members: value.members()?.to_vec_result()?,
                         reserved_ordinals: value.reserved_ordinals()?.to_vec()?,
+                        nested_in: if let ::core::option::Option::Some(nested_in) =
+                            value.nested_in()?
+                        {
+                            ::core::option::Option::Some(::planus::alloc::boxed::Box::new(
+                                ::core::convert::TryInto::try_into(nested_in)?,
+                            ))
+                        } else {
+                            ::core::option::Option::None
+                        },
                     })
                 }
             }
@@ -3653,7 +4060,7 @@ mod root {
             /// The table `RetiredInterface` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `RetiredInterface` in the file `crates/ridl-descriptor/schema/catalog.fbs:118`
+            /// * Table `RetiredInterface` in the file `crates/ridl-descriptor/schema/catalog.fbs:132`
             #[derive(
                 Clone,
                 Debug,
@@ -3974,7 +4381,7 @@ mod root {
             /// The table `EarlierCatalog` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `EarlierCatalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:125`
+            /// * Table `EarlierCatalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:139`
             #[derive(
                 Clone,
                 Debug,
@@ -4244,7 +4651,7 @@ mod root {
             /// The table `Catalog` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `Catalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:129`
+            /// * Table `Catalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:143`
             #[derive(
                 Clone,
                 Debug,

@@ -195,6 +195,7 @@ fn nested() -> Vec<u8> {
                 streams: None,
             }],
             reserved_ordinals: vec![],
+            nested_in: None,
         }],
         retired: vec![],
         compatible: None,
@@ -275,6 +276,7 @@ fn full_with(provisional: bool, timing: bool) -> Vec<u8> {
                 provisional: false,
                 members: vec![],
                 reserved_ordinals: vec![],
+                nested_in: None,
             },
             Interface {
                 name: "I".to_owned(),
@@ -361,6 +363,7 @@ fn full_with(provisional: bool, timing: bool) -> Vec<u8> {
                     },
                 ],
                 reserved_ordinals: vec![5, 6],
+                nested_in: None,
             },
         ],
         retired: vec![
@@ -757,6 +760,7 @@ fn buffer_without_limit() -> Vec<u8> {
                 streams: None,
             }],
             reserved_ordinals: vec![],
+            nested_in: None,
         }],
         retired: vec![],
         compatible: None,

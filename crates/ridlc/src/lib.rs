@@ -839,7 +839,8 @@ impl Emit {
 
     /// Whether a build that writes this emit for a unit that holds a nested
     /// interface member (ADR-0037) is allowed: the IR dumps and the codegen
-    /// model carry the member; every other emit does not generate it yet,
+    /// model carry the member, and the catalog descriptor lists each of its
+    /// instances as a row; every other emit does not generate it yet,
     /// and the build refuses it with RIDL-167.
     ///
     /// The same wildcard-free `match` and the same two lints as
@@ -850,14 +851,15 @@ impl Emit {
     )]
     pub const fn accepts_nested_members(self) -> bool {
         match self {
-            Emit::IrJson | Emit::IrText | Emit::IrBinary | Emit::CodegenModel => true,
+            Emit::IrJson | Emit::IrText | Emit::IrBinary | Emit::CodegenModel | Emit::Catalog => {
+                true
+            }
             Emit::Rust
             | Emit::TypeScript
             | Emit::Proto
             | Emit::Flatbuffers
             | Emit::Podbuf
             | Emit::CodegenRequest
-            | Emit::Catalog
             | Emit::Deployment => false,
         }
     }

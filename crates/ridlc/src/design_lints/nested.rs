@@ -1,7 +1,8 @@
 //! The build refusal of nested interface members (ADR-0037 decision 7).
 //!
-//! The IR dumps and the codegen model carry a nested member; no other emit
-//! and no codegen plugin generates one yet. The build entry point refuses a
+//! The IR dumps and the codegen model carry a nested member, and the catalog
+//! descriptor lists each of its instances as a row; no other emit and no
+//! codegen plugin generates one yet. The build entry point refuses a
 //! unit that holds one when the build asks for such an emit or runs a
 //! plugin, before any generator runs and before any file is written.
 
