@@ -488,3 +488,15 @@ amendments of [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md)
 and [ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) and
 [the interaction face record](../design/interaction-face.md) are their durable
 records.
+
+The nested members Rust face design and plan
+(`2026-12-01-nested-rust-face-design.md` and
+`2026-12-10-nested-rust-face-plan.md`) were archived on 2026-12-10, after the
+implementation tests passed on the development branch (driftsys/ridl#1512, stage
+1); this is not a merge or release claim.
+[ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md), the 2026-12-10
+amendments of [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+[ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+[the interaction face record](../design/interaction-face.md) and
+[the catalog descriptor record](../design/catalog-descriptor.md) are their
+durable records.

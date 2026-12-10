@@ -1185,3 +1185,21 @@ provenance. Nothing here is normative — the current references live in
   [the `ridl-rt` record](../design/ridl-rt.md),
   [the `ridl-loopback` record](../design/ridl-loopback.md) and
   [the writing a port chapter](../book/writing-a-port.md).
+
+- **2026-12-01-nested-rust-face-design.md** and
+  **2026-12-10-nested-rust-face-plan.md** — the Rust face and the catalog of
+  nested interface members, stage 1 (driftsys/ridl#1512): the refusal per emit,
+  the catalog row per instance, the interface number held by value, the views of
+  an outer face, the provider by composition and the attach table. Archived on
+  2026-12-10, after the implementation tests passed on the development branch.
+  This is not a merge or release claim. The pair is archived verbatim. The
+  plan's tasks and code listings are not a description of the as-built code. The
+  durable records are
+  [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) (which holds the
+  alternatives considered), the 2026-12-10 amendments of
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+  [the interaction face record](../design/interaction-face.md),
+  [the catalog descriptor record](../design/catalog-descriptor.md),
+  [the `ridl-rt` record](../design/ridl-rt.md) and
+  [the nested members chapter](../book/nested-members.md).

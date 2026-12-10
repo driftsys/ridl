@@ -31,7 +31,7 @@ an outer interface with nested members, and whose Rust code reaches an instance
 by a run-time index (`slots[i]`). So the first stage reaches from the source to
 an attached component: the codegen model, the catalog descriptor, the attach
 table, the rsdl lowering and the Rust face. The design for the stage is
-[2026-12-01-nested-rust-face-design.md](../wip/2026-12-01-nested-rust-face-design.md).
+[the archived design](../archive/2026-12-01-nested-rust-face-design.md).
 
 ## Decisions
 
