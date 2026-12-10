@@ -1461,8 +1461,9 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   `widget::Client<ridl_rt::port::Borrowed<'_, P>>`. The `Publisher` has one for
   each member whose interface has a signal or an event, and returns
   `widget::Publisher<Borrowed<'_, W>>`. The blocking module is emitted when the
-  outer interface has an event or a call, or a nested member's interface has
-  one; its `Client` has the async client's accessors and returns
+  outer interface has an event or a call that has no stream parameter and no
+  streamed reply, or a nested member's interface has one; its `Client` has the
+  async client's accessors and returns
   `widget::blocking::Client<Borrowed<'_, P>>` with its own timeout when the
   nested interface has an event or a call, and the async view otherwise. The
   instance number is read from `Interface::NESTED`, never computed from the

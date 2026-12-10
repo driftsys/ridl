@@ -139,11 +139,12 @@ let level = second.data()?;
   conditions.** The `Publisher` has an accessor, returning a `widget::Publisher`
   view, for a nested member whose interface has a signal or an event. The
   blocking module is emitted when the outer interface or a nested member's
-  interface has an event or a call, and its `Client` then has the same accessors
-  as the async client; its view is the nested interface's blocking client when
-  that interface has an event or a call, and the async view otherwise. For the
-  fence above, whose `Widget` has a signal only, `screen::Publisher` has both
-  accessors and there is no blocking module.
+  interface has an event or a call that has no stream parameter and no streamed
+  reply, and its `Client` then has the same accessors as the async client; its
+  view is the nested interface's blocking client when that interface has an
+  event or a call, and the async view otherwise. For the fence above, whose
+  `Widget` has a signal only, `screen::Publisher` has both accessors and there
+  is no blocking module.
 - **Events arrive on the outer face.** A view takes no occurrence: its
   `next_event` returns `ReadError::Borrowed`. An event of an instance, once a
   view subscribed it, arrives on the outer client's `next_event` as a variant of

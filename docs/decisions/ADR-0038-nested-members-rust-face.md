@@ -98,18 +98,18 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    The outer `Publisher` has the same accessors, returning `widget::Publisher`
    views, for each nested member whose interface has a signal or an event. The
    blocking module, emitted when the outer interface or a nested member's
-   interface has an event or a call, has the async client's accessors; each
-   returns the nested interface's blocking client when that interface has an
-   event or a call, and the async view otherwise. An outer face that hands out
-   views holds its port in a `RefCell`, so it is not `Sync`. A view is the
-   nested interface's own face over `ridl_rt::port::Borrowed`, which borrows the
-   cell for the length of one port call, so several views of one face are open
-   at the same time, and no port type gains a `Clone` bound. `Borrowed`'s
-   `EventSource::next` returns the new `ReadError::Borrowed` and takes nothing,
-   so a view never drops an occurrence of another instance. The views of one
-   face share its commit: per-instance commit is not built (driftsys/ridl#1518).
-   The outer `Publisher` has `commit` only when the outer interface declares a
-   signal of its own.
+   interface has an event or a call that has no stream parameter and no streamed
+   reply, has the async client's accessors; each returns the nested interface's
+   blocking client when that interface has an event or a call, and the async
+   view otherwise. An outer face that hands out views holds its port in a
+   `RefCell`, so it is not `Sync`. A view is the nested interface's own face
+   over `ridl_rt::port::Borrowed`, which borrows the cell for the length of one
+   port call, so several views of one face are open at the same time, and no
+   port type gains a `Clone` bound. `Borrowed`'s `EventSource::next` returns the
+   new `ReadError::Borrowed` and takes nothing, so a view never drops an
+   occurrence of another instance. The views of one face share its commit:
+   per-instance commit is not built (driftsys/ridl#1518). The outer `Publisher`
+   has `commit` only when the outer interface declares a signal of its own.
 
 6. **Events are routed by interface number.** The port's event stream is shared
    by the outer interface and its instances. The outer `Event` enum gains one
