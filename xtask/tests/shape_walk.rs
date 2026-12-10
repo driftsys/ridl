@@ -120,12 +120,16 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/instances.rs",
-        lines: 4,
+        lines: 8,
         why: "three reads are of `ComponentInterfaces::interfaces`, the \
               interfaces a component uses, not of `Package::interfaces`; the \
               fourth is of `ridl_ir::codegen::v1::Model::interfaces`, which is \
               lowered from `Package::shapes()` and holds an inline shape \
-              beside a declared one",
+              beside a declared one; two test lines push an entry to a \
+              `Region::interfaces` list; and two test lines write the numbers \
+              of the declared interfaces of a fixture package, whose nested \
+              interface and outer interface are both declared, so no inline \
+              shape is missed",
     },
     Allowed {
         path: "crates/ridl-ir/src/codegen/uses.rs",

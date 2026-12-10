@@ -438,7 +438,7 @@ const PLANUS_EXEMPT_MEMBER: &str = "server";
 /// feature of the generated crate or of the consumer that nothing turns on
 /// still fails this test.
 #[test]
-#[ignore = "needs examples/cabin/generated, generated-corpus and generated-shapes, which `just demo` writes; `just demo` runs it"]
+#[ignore = "needs examples/cabin/generated, generated-corpus, generated-shapes and generated-nested, which `just demo` writes; `just demo` runs it"]
 fn the_generated_crate_reaches_no_planus_crate() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/cabin/Cargo.toml");
     let metadata = cargo_metadata(Some(&manifest), true);
@@ -447,8 +447,9 @@ fn the_generated_crate_reaches_no_planus_crate() {
         names.values().any(|&name| name == "veh_cabin"),
         "the resolved graph of `examples/cabin` has no `veh_cabin` package — \
          did `ridl build` write `examples/cabin/generated/`, \
-         `examples/cabin/generated-corpus/` and \
-         `examples/cabin/generated-shapes/`?"
+         `examples/cabin/generated-corpus/`, \
+         `examples/cabin/generated-shapes/` and \
+         `examples/cabin/generated-nested/`?"
     );
     let members: Vec<&str> = metadata["workspace_members"]
         .as_array()
@@ -495,7 +496,7 @@ fn the_generated_crate_reaches_no_planus_crate() {
 /// [`the_generated_crate_reaches_no_planus_crate`] gives, and run by
 /// `just demo` beside it. The graph is resolved with `--all-features`.
 #[test]
-#[ignore = "needs examples/cabin/generated, generated-corpus and generated-shapes, which `just demo` writes; `just demo` runs it"]
+#[ignore = "needs examples/cabin/generated, generated-corpus, generated-shapes and generated-nested, which `just demo` writes; `just demo` runs it"]
 fn the_generated_crate_reaches_no_prost_crate() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/cabin/Cargo.toml");
     let metadata = cargo_metadata(Some(&manifest), true);
@@ -504,8 +505,9 @@ fn the_generated_crate_reaches_no_prost_crate() {
         names.values().any(|&name| name == "veh_cabin"),
         "the resolved graph of `examples/cabin` has no `veh_cabin` package — \
          did `ridl build` write `examples/cabin/generated/`, \
-         `examples/cabin/generated-corpus/` and \
-         `examples/cabin/generated-shapes/`?"
+         `examples/cabin/generated-corpus/`, \
+         `examples/cabin/generated-shapes/` and \
+         `examples/cabin/generated-nested/`?"
     );
     for forbidden in PROST_CRATES {
         assert!(

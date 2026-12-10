@@ -1726,12 +1726,14 @@ service Display : Screen
 - **Not generated yet.** Every code generator but the Rust emit refuses a unit
   or a system that holds a nested member with RIDL-167 and writes nothing;
   `ridl build --emit catalog` lists each instance as a row, and `--emit rust`
-  generates a view of each instance, except that a stream member or an upload of
-  the nested interface, and a nested interface the Rust emitter skips, draw
-  RIDL-168 and the build writes nothing; `ridl baseline` and `ridl diff` read
-  the member, and the rsdl lowering accepts a system whose service lists an
-  interface that nests (driftsys/ridl#1512). An rsdl component's
-  `requires Widget` is not satisfied by an instance.
+  generates a view of each instance, and an attach table row of each instance
+  for a system component that uses the outer interface, when `[backend.rust]`
+  lists an encoding (without one it writes the types only), except that a stream
+  member or an upload of the nested interface, and a nested interface the Rust
+  emitter skips, draw RIDL-168 and the build writes nothing; `ridl baseline` and
+  `ridl diff` read the member, and the rsdl lowering accepts a system whose
+  service lists an interface that nests (driftsys/ridl#1512). An rsdl
+  component's `requires Widget` is not satisfied by an instance.
 - **Not inheritance.** The member is composition by value, one level up from a
   struct that holds a struct. The nested interface keeps its own ordinal space,
   so an insertion in `Widget` renumbers nothing in `Screen`, and a service may

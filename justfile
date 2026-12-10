@@ -340,12 +340,13 @@ wasm-check:
 # The crate emitted for the veh-cluster corpus is built with cargo, not with
 # rustc as the cabin crate is, with every cargo feature on and with default
 # features off. The crate emitted for the nested-face corpus, whose
-# interfaces nest interface members, is built the same way and held to the
-# same edition and rust-version, in a cell with its own CARGO_HOME. The recipe reads the edition from the emitted veh-cluster
-# manifest and fails when it is not 2021 (the cabin cell compiles with rustc
-# and does not read its manifest), and when it does not declare the same
-# rust-version as ridl-rt: `ridl build` writes both, so a user on the minimum
-# builds the emitted crate without editing its manifest (ADR-0029 decision 5).
+# interfaces nest interface members, is built the same way, in a cell with its
+# own CARGO_HOME. The recipe reads the edition from the emitted veh-cluster and
+# nested-face manifests and fails when one is not 2021 (the cabin cell compiles
+# with rustc and does not read its manifest), and when one does not declare the
+# same rust-version as ridl-rt: `ridl build` writes both, so a user on the
+# minimum builds the emitted crate without editing its manifest (ADR-0029
+# decision 5).
 #
 # ADR-0029 owns the policy; the minimum is frozen by its decisions 1 and 5.
 #
@@ -1303,8 +1304,8 @@ lint:
 # source from `examples/` by anchor, so that the code it shows is the code
 # `just demo` builds; the recipe copies every `.rs` and `.ridl` file under
 # `examples/`, and nothing under a `target/`, a `generated/`, a
-# `generated-corpus/` or a `generated-shapes/` directory, which hold build
-# output and the generated crates.
+# `generated-corpus/`, a `generated-shapes/` or a `generated-nested/`
+# directory, which hold build output and the generated crates.
 #
 # **mdBook exits 0 on a broken `{{#include}}`.** It logs `ERROR Error updating
 # ...`, leaves the directive in the page as literal text, renders the rest, and
@@ -1373,7 +1374,7 @@ book-check root="":
         # `.ridl` sources too, and nothing else from examples/: no build
         # output, no generated crates.
         if [ -d "$1/examples" ]; then
-            (cd "$1" && find examples \( -name '*.rs' -o -name '*.ridl' \) -not -path '*/target/*' -not -path '*/generated/*' -not -path '*/generated-corpus/*' -not -path '*/generated-shapes/*') |
+            (cd "$1" && find examples \( -name '*.rs' -o -name '*.ridl' \) -not -path '*/target/*' -not -path '*/generated/*' -not -path '*/generated-corpus/*' -not -path '*/generated-shapes/*' -not -path '*/generated-nested/*') |
                 while IFS= read -r source; do
                     mkdir -p "$scratch/$(dirname "$source")"
                     cp "$1/$source" "$scratch/$source"
@@ -1661,18 +1662,20 @@ book-check root="":
             exit 1
         fi
 
-        # Case 9: the copy leaves target/, generated/, generated-corpus/ and
-        # generated-shapes/ out. A symbolic link to a file that does not exist cannot be copied,
+        # Case 9: the copy leaves target/, generated/, generated-corpus/,
+        # generated-shapes/ and generated-nested/ out. A symbolic link to a file that does not exist cannot be copied,
         # so the gate fails if the copy reaches any one of them.
         printf '%s\n' 'fn main() {' '    // ANCHOR: part' '    let shown = 1;' '    // ANCHOR_END: part' '}' > "$example/examples/demo/src/main.rs"
         mkdir -p "$example/examples/demo/target/debug" "$example/examples/demo/generated" \
-            "$example/examples/demo/generated-corpus" "$example/examples/demo/generated-shapes"
+            "$example/examples/demo/generated-corpus" "$example/examples/demo/generated-shapes" \
+            "$example/examples/demo/generated-nested"
         ln -s "$work/nowhere.rs" "$example/examples/demo/target/debug/build.rs"
         ln -s "$work/nowhere.rs" "$example/examples/demo/generated/lib.rs"
         ln -s "$work/nowhere.rs" "$example/examples/demo/generated-corpus/lib.rs"
         ln -s "$work/nowhere.rs" "$example/examples/demo/generated-shapes/lib.rs"
+        ln -s "$work/nowhere.rs" "$example/examples/demo/generated-nested/lib.rs"
         if ! "{{just_executable()}}" book-check "$example" >"$run" 2>&1; then
-            echo "book-check: the gate did not pass over a fixture whose examples/ holds a target/, a generated/, a generated-corpus/ and a generated-shapes/ directory, so it copied one of them:" >&2
+            echo "book-check: the gate did not pass over a fixture whose examples/ holds a target/, a generated/, a generated-corpus/, a generated-shapes/ and a generated-nested/ directory, so it copied one of them:" >&2
             cat "$run" >&2
             exit 1
         fi
