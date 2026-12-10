@@ -9457,6 +9457,18 @@ pub mod log {
             }
         }
     }
+    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Log
+    where
+        super::Log: ::ridl_rt::contract::Sizes<E>,
+        super::Level: ::ridl_rt::payload::Payload<E>,
+        super::LogUploadParams: ::ridl_rt::payload::Payload<E>,
+        super::Reading: ::ridl_rt::payload::Payload<E>,
+        super::LogSummarizeParams: ::ridl_rt::payload::Payload<E>,
+        super::Summary: ::ridl_rt::payload::Payload<E>,
+        super::LogCheckedParams: ::ridl_rt::payload::Payload<E>,
+        super::LogPipeParams: ::ridl_rt::payload::Payload<E>,
+    {}
     ///The traits a consumer of interface `Log`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -12259,6 +12271,13 @@ pub mod twin {
             }
         }
     }
+    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Twin
+    where
+        super::Twin: ::ridl_rt::contract::Sizes<E>,
+        super::Level: ::ridl_rt::payload::Payload<E>,
+        super::Reading: ::ridl_rt::payload::Payload<E>,
+    {}
     ///The traits a consumer of interface `Twin`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -15305,6 +15324,14 @@ pub mod docs {
             }
         }
     }
+    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::Docs
+    where
+        super::Docs: ::ridl_rt::contract::Sizes<E>,
+        super::Info: ::ridl_rt::payload::Payload<E>,
+        super::DocsNoteParams: ::ridl_rt::payload::Payload<E>,
+        super::Id: ::ridl_rt::payload::Payload<E>,
+    {}
     ///The traits a consumer of interface `Docs`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -17711,6 +17738,15 @@ pub mod raw_queries {
             }
         }
     }
+    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::RawQueries
+    where
+        super::RawQueries: ::ridl_rt::contract::Sizes<E>,
+        super::RawQueriesSumParams: ::ridl_rt::payload::Payload<E>,
+        super::Summary: ::ridl_rt::payload::Payload<E>,
+        super::RawQueriesPipeParams: ::ridl_rt::payload::Payload<E>,
+        super::Reading: ::ridl_rt::payload::Payload<E>,
+    {}
     ///The traits a consumer of interface `RawQueries`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;

@@ -8309,6 +8309,13 @@ pub mod fault_log {
             }
         }
     }
+    pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    impl<E: ::ridl_rt::encoding::Encoding> __RidlFace<E> for super::FaultLog
+    where
+        super::FaultLog: ::ridl_rt::contract::Sizes<E>,
+        super::DiagFilter: ::ridl_rt::payload::Payload<E>,
+        super::FaultResult: ::ridl_rt::payload::Payload<E>,
+    {}
     ///The traits a consumer of interface `FaultLog`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;

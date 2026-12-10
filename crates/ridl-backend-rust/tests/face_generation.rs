@@ -1870,3 +1870,21 @@ fn every_face_names_its_interface() {
         "{cabin}"
     );
 }
+
+/// Every face module declares `__RidlFace` and implements it for its
+/// interface, also when the module has none of the trait's routines: `Log`
+/// has stream members and uploads and no signal or event, so its trait is
+/// empty, and a face of another interface can still name
+/// `Log: log::__RidlFace<P::Encoding>`.
+#[test]
+fn a_face_module_with_no_routine_still_declares_its_private_trait() {
+    let d = dense(&module(&stream_face(), "log"));
+    assert!(
+        d.contains("pub(crate)trait__RidlFace<E:::ridl_rt::encoding::Encoding>{}"),
+        "the trait is declared with no routine",
+    );
+    assert!(
+        d.contains("impl<E:::ridl_rt::encoding::Encoding>__RidlFace<E>forsuper::Logwhere"),
+        "the trait is implemented for the interface's descriptor type",
+    );
+}

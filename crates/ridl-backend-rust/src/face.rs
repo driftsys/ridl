@@ -83,9 +83,10 @@
 //!   on `Client`, `Publisher` and the blocking `Client`, builds a face that
 //!   holds another number, and checks no catalog;
 //! - `__RidlFace`, a `pub(crate)` trait generic over the encoding and
-//!   implemented for the interface's descriptor type, with the check
-//!   registration, the event decoding and the per-claim step of `dispatch`
-//!   the module has ([`face_trait`]).
+//!   implemented for the interface's descriptor type, in every face module,
+//!   with the check registration, the event decoding and the per-claim step
+//!   of `dispatch` the module has, and with no routine when it has none of
+//!   them ([`face_trait`]).
 //!
 //! An item whose interface declares nothing for it is not emitted: a
 //! signal-only interface gets a `Client` and a `Publisher` and no `Provider`,
@@ -496,13 +497,12 @@ pub(crate) fn one_interface(
         ));
     }
 
-    body.extend(face_trait(
-        &iface, &payloads, &signals, &events, &commands, &queries, &streams,
-    ));
-
     if body.is_empty() {
         return Ok(None);
     }
+    body.push(face_trait(
+        &iface, &payloads, &signals, &events, &commands, &queries, &streams,
+    ));
 
     // The prelude follows every trait it re-exports, and the blocking module
     // stays the module's last item. Upload commands and upload queries with
@@ -1638,8 +1638,9 @@ pub(super) fn catalog_panics_doc(iface: &Ident, port: &str, when: &str) -> Strin
 }
 
 /// `__RidlFace`, the module's private trait, and its implementation for the
-/// interface's descriptor type, or `None` when the module has none of its
-/// routines. The trait is generic over the encoding `E`, and the
+/// interface's descriptor type. Every face module has both, also a module
+/// with none of the routines below, so that a face of another interface can
+/// name `<Iface>: __RidlFace<P::Encoding>` for any interface it nests. The trait is generic over the encoding `E`, and the
 /// implementation carries the module's encoding predicates over `E`, so a
 /// generic caller names one predicate, `<Iface>: __RidlFace<P::Encoding>`,
 /// and not the payload types of the module. Its routines, each present when
@@ -1664,7 +1665,7 @@ fn face_trait(
     commands: &[Call],
     queries: &[Call],
     streams: &[Call],
-) -> Option<TokenStream> {
+) -> TokenStream {
     let mut declarations: Vec<TokenStream> = Vec::new();
     let mut routines: Vec<TokenStream> = Vec::new();
     if !signals.is_empty() {
@@ -1715,14 +1716,11 @@ fn face_trait(
         });
         routines.push(dispatch_claim(commands, queries));
     }
-    if routines.is_empty() {
-        return None;
-    }
     let encoding = encoding_bounds_over(&quote! { E }, iface, payloads);
     // Private, so no doc: the routines a face of another interface calls for
     // an instance of this one, under the instance's number, and that this
     // module's own face calls under its own number.
-    Some(quote! {
+    quote! {
         pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
             #(#declarations)*
         }
@@ -1733,7 +1731,7 @@ fn face_trait(
         {
             #(#routines)*
         }
-    })
+    }
 }
 
 /// The path through which a generic item of the face module calls a routine
