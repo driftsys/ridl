@@ -775,6 +775,7 @@ pub trait SignalWriter: Attached {
     fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError>; // Cause::Declared
     fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError>;
     fn commit(&mut self); // cannot fail
+    fn commit_interface(&mut self, iface: InterfaceNo) { self.commit() } // provided
 }
 
 pub trait EventSource: Attached {
@@ -1020,7 +1021,10 @@ Semantics each implementation presents:
   and one timestamp per interface, taken from the runtime's `Clock`. `set`,
   `invalidate` and `touch` fail with `WriteError::Contract` when the ordinal
   names no member and `WriteError::NotOwner` when it names a member this
-  provider does not own.
+  provider does not own. The provided method `commit_interface(iface)` publishes
+  only the changes staged under `iface`, with the rules of `commit`, and leaves
+  the changes staged under other interfaces staged; a runtime that does not
+  override it publishes everything staged, as `commit` does.
 - **`EventSource::next`** returns occurrences in order; a gap in `seq` is a
   loss. The time-to-live rule of ridl §5.2 discards an occurrence older than the
   `max` of its member (the frame specification, "What the consumer does"). The

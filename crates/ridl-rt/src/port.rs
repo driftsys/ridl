@@ -182,6 +182,17 @@ pub trait SignalWriter: Attached {
     /// `touch`, never from that `commit`. What becomes of the changes staged
     /// before a commit whose runtime has already detached is not fixed here.
     fn commit(&mut self);
+    /// Publishes the changes staged under `iface` and leaves every change
+    /// staged under another interface staged.
+    ///
+    /// It follows the rules of [`commit`](SignalWriter::commit): one
+    /// generation increment and one timestamp for `iface`, and it cannot
+    /// fail. A runtime that does not override it publishes everything staged,
+    /// as `commit` does, because the provided body calls `commit`.
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        let _ = iface;
+        self.commit()
+    }
 }
 
 /// Events, consumer side.
@@ -1320,6 +1331,9 @@ impl<P: SignalWriter + ?Sized> SignalWriter for &mut P {
     fn commit(&mut self) {
         (**self).commit();
     }
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        (**self).commit_interface(iface);
+    }
 }
 
 impl<P: EventSource + ?Sized> EventSource for &mut P {
@@ -1656,6 +1670,9 @@ impl<P: SignalWriter> SignalWriter for Borrowed<'_, P> {
     }
     fn commit(&mut self) {
         self.cell.borrow_mut().commit();
+    }
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        self.cell.borrow_mut().commit_interface(iface);
     }
 }
 

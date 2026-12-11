@@ -69,6 +69,42 @@ struct Stub {
     forget_waker: std::cell::RefCell<Option<std::task::Waker>>,
     /// The interface of every `wake_on_publish` and every `cancel_publish_wake`.
     publish: std::cell::RefCell<(Vec<InterfaceNo>, Vec<InterfaceNo>)>,
+    /// Which commit method was called, in the order received.
+    commits: Vec<Committed>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Committed {
+    Commit,
+    CommitInterface(u32),
+}
+
+/// A writer that overrides `commit` only, so `commit_interface` is the
+/// provided method.
+#[derive(Default)]
+struct CommitOnly {
+    commits: Vec<Committed>,
+}
+
+impl Attached for CommitOnly {
+    fn catalog(&self) -> &CatalogRef {
+        &CATALOG
+    }
+}
+
+impl SignalWriter for CommitOnly {
+    fn set(&mut self, _: InterfaceNo, _: Ordinal, _: &[u8]) -> Result<(), WriteError> {
+        Ok(())
+    }
+    fn invalidate(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+        Ok(())
+    }
+    fn touch(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+        Ok(())
+    }
+    fn commit(&mut self) {
+        self.commits.push(Committed::Commit);
+    }
 }
 
 impl Attached for Stub {
@@ -102,7 +138,12 @@ impl SignalWriter for Stub {
     fn touch(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
         Err(WriteError::Contract(Contract::UnknownInteraction))
     }
-    fn commit(&mut self) {}
+    fn commit(&mut self) {
+        self.commits.push(Committed::Commit);
+    }
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        self.commits.push(Committed::CommitInterface(iface.0));
+    }
 }
 
 impl EventSource for Stub {
@@ -340,6 +381,23 @@ fn signal_writer_is_reached_through_a_borrow() {
     }
     let mut stub = Stub::default();
     over(&mut stub);
+}
+
+#[test]
+fn commit_interface_is_forwarded_not_widened_to_commit() {
+    fn over<P: SignalWriter>(mut port: P) {
+        port.commit_interface(InterfaceNo(7));
+    }
+    let mut stub = Stub::default();
+    over(&mut stub);
+    assert_eq!(stub.commits, vec![Committed::CommitInterface(7)]);
+}
+
+#[test]
+fn commit_interface_defaults_to_commit() {
+    let mut writer = CommitOnly::default();
+    writer.commit_interface(InterfaceNo(7));
+    assert_eq!(writer.commits, vec![Committed::Commit]);
 }
 
 #[test]
