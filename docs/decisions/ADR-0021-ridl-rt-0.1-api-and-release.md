@@ -286,10 +286,13 @@ additive under decision 10. Tracked as driftsys/ridl#1512.
 **Amendment (2026-12-12) — decision 11** adds the provided method
 `SignalWriter::commit_interface(iface)`. It publishes the changes staged under
 one interface, with the rules of `commit`, and leaves the changes staged under
-every other interface staged. Its default body calls `commit`, so a runtime that
-does not override it publishes everything staged, as before. It is an addition,
-so an existing `impl SignalWriter` compiles, and the forwarding impls for
-`&mut P` and `Borrowed` forward it. Tracked as driftsys/ridl#1518.
+every other interface staged. A conforming runtime overrides it to publish only
+the changes staged under `iface`. The default body calls `commit` and publishes
+everything staged. It exists so that a runtime written before the method still
+compiles, and such a runtime does not conform: the conformance test
+`a_commit_of_one_interface_leaves_another_interface_staged` fails for it. It is
+an addition, so an existing `impl SignalWriter` compiles, and the forwarding
+impls for `&mut P` and `Borrowed` forward it. Tracked as driftsys/ridl#1518.
 
 ## Context
 

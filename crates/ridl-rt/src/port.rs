@@ -187,8 +187,14 @@ pub trait SignalWriter: Attached {
     ///
     /// It follows the rules of [`commit`](SignalWriter::commit): one
     /// generation increment and one timestamp for `iface`, and it cannot
-    /// fail. A runtime that does not override it publishes everything staged,
-    /// as `commit` does, because the provided body calls `commit`.
+    /// fail.
+    ///
+    /// A conforming runtime overrides this method to publish only the changes
+    /// staged under `iface`. The provided body calls `commit`, which publishes
+    /// everything staged. It exists so that a runtime written before this
+    /// method still compiles, and such a runtime does not conform: the
+    /// conformance test
+    /// `a_commit_of_one_interface_leaves_another_interface_staged` fails for it.
     fn commit_interface(&mut self, iface: InterfaceNo) {
         let _ = iface;
         self.commit()
