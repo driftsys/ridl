@@ -400,11 +400,12 @@ fn a_queued_occurrence_arrives_with_its_raise_time_past_max() {
     timer.join().expect("the timer returns");
 }
 
-/// `signal x @[..1s]` and `signal y @[..1s]`
+/// `signal x @[..1s]`
 const X: Ordinal = Ordinal(1);
+const X_MEMBER: Member = member(X, Kind::Signal, 0, Some(1_000_000));
+/// `signal y @[..1s]`
 const Y: Ordinal = Ordinal(2);
-
-static X_MEMBER: Member = member(X, Kind::Signal, 0, Some(1_000_000));
+const Y_MEMBER: Member = member(Y, Kind::Signal, 0, Some(1_000_000));
 
 struct Pair;
 
@@ -413,10 +414,7 @@ impl Interface for Pair {
     const NUMBER: InterfaceNo = NO;
     const PROVISIONAL: bool = false;
     const NAME: &'static str = "Pair";
-    const MEMBERS: &'static [Member] = &[
-        member(X, Kind::Signal, 0, Some(1_000_000)),
-        member(Y, Kind::Signal, 0, Some(1_000_000)),
-    ];
+    const MEMBERS: &'static [Member] = &[X_MEMBER, Y_MEMBER];
 }
 
 struct XSignal;

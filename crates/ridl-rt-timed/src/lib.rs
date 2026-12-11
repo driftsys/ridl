@@ -5,7 +5,8 @@
 //! The crate reads the timing of every signal and event from the member
 //! descriptors of the interface and derives one timing plan per member. It
 //! compiles with `no_std` and `alloc`. Without `std` the crate exports
-//! `TimingOptions`, `TimedError`, `DeferredError` and `DrainReport`. The `std`
+//! `TimingOptions`, `Margin`, `MemberMargins`, `TimedError`, `DeferredError`
+//! and `DrainReport`. The `std`
 //! feature links the standard library and adds the producer side (`Timed`,
 //! `TimedExt`, `TimedPairExt`, `Timer` and `ThreadTimer`), the consumer side
 //! (`ConsumeExt`, `TimedConsumer` and `Update`) and the timed bind of a

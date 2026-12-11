@@ -31,15 +31,15 @@ signal passes with no newer sample, and `Update::Fresh` before the next sample.
 `tokio` feature the consumer is a `futures_core::Stream`.
 
 The core compiles with `no_std` and `alloc`; without `std` the crate exports
-`TimingOptions`, `TimedError`, `DeferredError` and `DrainReport`. The crate
-declares two cargo features. `std` is on by default; it links the standard
-library and adds the producer side (`Timed`, `TimedExt`, `TimedPairExt`, `Timer`
-and `ThreadTimer`), the consumer side (`ConsumeExt`, `TimedConsumer` and
-`Update`) and the timed bind of a component (`TimedComponent`,
-`TimedBindError`). `tokio` is off by default; it adds `Timer::run`,
-`TimedPairExt::spawn` and `TaskTimer`, the `futures_sink::Sink` adapters
-`signal_sink` and `event_sink` (`SignalSink`, `OccurrenceSink`, `SinkError`) and
-the `Stream` implementation of the consumer.
+`TimingOptions`, `Margin`, `MemberMargins`, `TimedError`, `DeferredError` and
+`DrainReport`. The crate declares two cargo features. `std` is on by default; it
+links the standard library and adds the producer side (`Timed`, `TimedExt`,
+`TimedPairExt`, `Timer` and `ThreadTimer`), the consumer side (`ConsumeExt`,
+`TimedConsumer` and `Update`) and the timed bind of a component
+(`TimedComponent`, `TimedBindError`). `tokio` is off by default; it adds
+`Timer::run`, `TimedPairExt::spawn` and `TaskTimer`, the `futures_sink::Sink`
+adapters `signal_sink` and `event_sink` (`SignalSink`, `OccurrenceSink`,
+`SinkError`) and the `Stream` implementation of the consumer.
 
 The wrapper needs an inner port that implements `EventRaiseAt` and `Clock` for
 its events: a queued event is sent with `raise_at` and the time it was raised,

@@ -50,6 +50,9 @@ pub(crate) enum MemberPlan {
         min: Option<Micros>,
         ttl: Option<Micros>,
         margin: Micros,
+        /// The margin floor of the member, which also sets the delay of a
+        /// retry after an inner `Busy`.
+        floor: Micros,
     },
 }
 
@@ -72,8 +75,7 @@ pub(crate) type BuiltPlan = (Vec<(Ordinal, MemberPlan)>, Vec<TimedWarning>);
 
 /// Derives the plan of every member, and the warnings for timings that the
 /// wrapper meets only in part. A member with an entry in `margins` uses that
-/// margin in place of the one of `opts`; of two entries for one member, the
-/// last one counts.
+/// margin in place of the one of `opts`. `margins` holds one entry per member.
 pub(crate) fn build_plan(
     members: &[Member],
     opts: &TimingOptions,
@@ -99,7 +101,6 @@ pub(crate) fn build_plan(
                 } else {
                     let own = margins
                         .iter()
-                        .rev()
                         .find(|(o, _)| *o == ordinal)
                         .map_or_else(|| opts.margin(), |(_, m)| *m);
                     let margin = match max {
@@ -125,6 +126,7 @@ pub(crate) fn build_plan(
                             min,
                             ttl: max,
                             margin,
+                            floor: own.floor,
                         }
                     }
                 }
@@ -264,8 +266,38 @@ mod tests {
         let margins = MemberMargins::<Probe>::default()
             .member::<ProbeA>(Margin::new(0.5, Duration::ZERO))
             .member::<ProbeA>(Margin::new(0.25, Duration::ZERO));
+        assert_eq!(margins.entries().len(), 1, "one entry per member");
         let (plans, _) = plan_with(Probe::MEMBERS, margins.entries()).unwrap();
         assert_eq!(margin(plans[0].1), Micros(250_000));
+    }
+
+    #[test]
+    fn a_clone_of_member_margins_carries_the_entries() {
+        let margins =
+            MemberMargins::<Probe>::default().member::<ProbeA>(Margin::new(0.5, Duration::ZERO));
+        let copy = margins.clone();
+        assert_eq!(copy.entries(), margins.entries());
+        assert_eq!(copy.entries().len(), 1);
+    }
+
+    /// The warning compares the margin with the floor of the member, not with
+    /// the floor of the options (10 ms by default).
+    #[test]
+    fn member_margin_below_floor_warns_against_the_member_floor() {
+        let warns = [TimedWarning::MarginBelowFloor {
+            ordinal: Ordinal(1),
+        }];
+        // A member floor below the options floor: a margin of 1 ms meets it.
+        let low = [(Ordinal(1), Margin::new(0.0, Duration::from_millis(1)))];
+        let (plans, warnings) = plan_with(&[signal(None, Some(1_000_000))], &low).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(1_000));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        // A member floor above the options floor, capped at half of max: a
+        // margin of 15 ms is above 10 ms and below the 20 ms of the member.
+        let high = [(Ordinal(1), Margin::new(0.0, Duration::from_millis(20)))];
+        let (plans, warnings) = plan_with(&[signal(None, Some(30_000))], &high).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(15_000));
+        assert_eq!(warnings, warns);
     }
 
     struct Probe;
@@ -430,6 +462,7 @@ mod tests {
                 min: Some(Micros(50_000)),
                 ttl: Some(Micros(500_000)),
                 margin: Micros(50_000),
+                floor: Micros(10_000),
             }
         );
     }
