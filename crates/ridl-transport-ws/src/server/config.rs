@@ -1,8 +1,11 @@
 //! The server's configuration and the notes it records.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
+
+use ridl_rt::contract::{InterfaceNo, Ordinal, Tolerance};
 
 use crate::frame::{
     ProtocolViolation, Target, DEFAULT_MESSAGE_LIMIT, MAX_MESSAGE_LIMIT, MIN_MESSAGE_LIMIT,
@@ -266,13 +269,16 @@ pub struct Config {
     max_retained_bytes: usize,
     record: Option<Record>,
     origin_check: Option<OriginCheck>,
+    tolerance: Tolerance,
+    signal_tolerances: BTreeMap<(InterfaceNo, Ordinal), Tolerance>,
 }
 
 impl Default for Config {
     /// 20 ms between polls, a ping every 5 s, a liveness timeout of 15 s, a
     /// call abandoned after 60 s, a message limit of 16,164 bytes
     /// ([`DEFAULT_MESSAGE_LIMIT`]), a retained-bytes cap of 16 MiB, nothing
-    /// recorded, and no origin check.
+    /// recorded, no origin check, and [`Tolerance::DEFAULT`] for the freshness
+    /// of a provided signal.
     fn default() -> Self {
         Config {
             poll_interval: Duration::from_millis(20),
@@ -283,11 +289,51 @@ impl Default for Config {
             max_retained_bytes: 16 * 1024 * 1024,
             record: None,
             origin_check: None,
+            tolerance: Tolerance::DEFAULT,
+            signal_tolerances: BTreeMap::new(),
         }
     }
 }
 
 impl Config {
+    /// The tolerance for the signal `(iface, ordinal)`: the one set with
+    /// [`with_signal_tolerance`](Self::with_signal_tolerance), else the one of
+    /// the configuration.
+    pub fn signal_tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> &Tolerance {
+        self.signal_tolerances
+            .get(&(iface, ordinal))
+            .unwrap_or(&self.tolerance)
+    }
+
+    /// Sets the tolerance applied to the freshness of the provided signals;
+    /// the default is [`Tolerance::DEFAULT`], and [`Tolerance::EXACT`] gives
+    /// the bound of the contract with nothing added.
+    ///
+    /// It applies to a signal published by the client of a provided session
+    /// only. On the other path the server reads through the ports of its
+    /// backend, and the runtime behind those ports applies its own tolerance.
+    /// The time to live of an event is not affected.
+    pub fn with_tolerance(mut self, tolerance: Tolerance) -> Self {
+        self.tolerance = tolerance;
+        self
+    }
+
+    /// Sets the tolerance for one provided signal, which replaces the one of
+    /// [`with_tolerance`](Self::with_tolerance) for that signal. A later call
+    /// for the same signal replaces the earlier one.
+    ///
+    /// It applies to a signal published by the client of a provided session
+    /// only; see [`with_tolerance`](Self::with_tolerance).
+    pub fn with_signal_tolerance(
+        mut self,
+        iface: InterfaceNo,
+        ordinal: Ordinal,
+        tolerance: Tolerance,
+    ) -> Self {
+        self.signal_tolerances.insert((iface, ordinal), tolerance);
+        self
+    }
+
     /// The largest message, in bytes, the server reads or sends.
     pub fn max_message_bytes(&self) -> usize {
         self.max_message_bytes

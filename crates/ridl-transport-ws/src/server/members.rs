@@ -9,7 +9,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use ridl_rt::contract::{CatalogHash, InterfaceNo, Kind, Ordinal};
+use ridl_rt::contract::{CatalogHash, InterfaceNo, Kind, Ordinal, Timing, TimingMode, Tolerance};
+use ridl_rt::sample::Duration as SampleDuration;
 
 use crate::frame::Target;
 
@@ -133,13 +134,35 @@ impl MemberTable {
     /// [`ridl_rt::contract::Timing::staleness_bound`]. `None` for a key the
     /// catalog does not hold and for a member with no `max`.
     pub fn staleness_bound(&self, iface: InterfaceNo, ord: Ordinal) -> Option<Duration> {
+        self.staleness_bound_with(iface, ord, &Tolerance::EXACT)
+    }
+
+    /// The staleness bound of a signal with a consumer's `tolerance` added,
+    /// the same bound as
+    /// [`ridl_rt::contract::Timing::staleness_bound_with`]. With
+    /// [`Tolerance::EXACT`] the result is that of
+    /// [`staleness_bound`](Self::staleness_bound). `None` for a key the
+    /// catalog does not hold and for a member with no `max`.
+    pub fn staleness_bound_with(
+        &self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        tolerance: &Tolerance,
+    ) -> Option<Duration> {
         let entry = self.members.get(&(iface, ord))?;
         let max = entry.max?;
-        if entry.strict_period {
-            Some(max.saturating_mul(2))
-        } else {
-            Some(max)
-        }
+        let micros = i64::try_from(max.as_micros()).unwrap_or(i64::MAX);
+        let timing = Timing {
+            mode: if entry.strict_period {
+                TimingMode::StrictPeriodic
+            } else {
+                TimingMode::Range
+            },
+            min: None,
+            max: Some(SampleDuration(micros)),
+        };
+        let bound = timing.staleness_bound_with(tolerance)?;
+        Some(Duration::from_micros(u64::try_from(bound.0).unwrap_or(0)))
     }
 
     /// Marks the member under `(iface, ord)` as one whose reply is a stream;
@@ -246,6 +269,35 @@ impl MemberTable {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ridl_rt::contract::Tolerance;
+
+    #[test]
+    fn the_exact_tolerance_gives_the_unchanged_staleness_bound() {
+        let (i, range, strict) = (InterfaceNo(1), Ordinal(1), Ordinal(2));
+        let period = Duration::from_millis(10);
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.insert(i, range, Kind::Signal, Some(period));
+        t.insert(i, strict, Kind::Signal, Some(period));
+        t.set_strict_period(i, strict);
+        for o in [range, strict] {
+            assert_eq!(
+                t.staleness_bound_with(i, o, &Tolerance::EXACT),
+                t.staleness_bound(i, o)
+            );
+        }
+        assert_eq!(
+            t.staleness_bound_with(i, range, &Tolerance::DEFAULT),
+            Some(Duration::from_millis(20))
+        );
+        assert_eq!(
+            t.staleness_bound_with(i, strict, &Tolerance::DEFAULT),
+            Some(Duration::from_millis(30))
+        );
+        assert_eq!(
+            t.staleness_bound_with(i, Ordinal(9), &Tolerance::DEFAULT),
+            None
+        );
+    }
 
     #[test]
     fn a_later_insert_clears_the_strict_period_mark() {
