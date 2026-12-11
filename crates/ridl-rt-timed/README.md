@@ -27,8 +27,10 @@ and the timer, which it does not start.
 returns a `TimedConsumer`. It yields `Update::Sample` and `Update::Occurrence`
 for what the port publishes, `Update::Stale` once when the staleness bound of a
 signal passes with no newer sample, and `Update::Fresh` before the next sample.
-`try_next` does not wait, `next_blocking` waits on a thread, and with the
-`tokio` feature the consumer is a `futures_core::Stream`.
+The bound includes the tolerance that the port reports, and
+`ConsumeExt::consume_with` takes a `ConsumeOptions` that replaces it for one
+consumer. `try_next` does not wait, `next_blocking` waits on a thread, and with
+the `tokio` feature the consumer is a `futures_core::Stream`.
 
 The core compiles with `no_std` and `alloc`; without `std` the crate exports
 `TimingOptions`, `TimedError`, `DeferredError` and `DrainReport`. The crate

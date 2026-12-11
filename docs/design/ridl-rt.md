@@ -251,14 +251,15 @@ half-open side unset (`@[..500ms]` gives only a `max`, `@[20ms..]` only a
 `min`); a strict period (`@Xms`) is its own `TimingMode` because both bounds
 then hold the same value. `max` is a signal's staleness bound, an event's time
 to live, and a call's response bound, depending on the member's `kind`; under a
-strict period a signal's staleness bound is twice `max`. `Member`, `PayloadInfo`
-and `StreamInfo` are not `#[non_exhaustive]`, because generated code in another
-crate builds all three as struct literals — which is why a field added to any of
-them is a breaking change (ADR-0021 decision 10). `StreamForm` is
-`#[non_exhaustive]`, because generated code only constructs it and never matches
-it, so a form added later is not a breaking change. `Command` and `Query` return
-`Result<(), ()>` from `require`/`ensure`: the value is decided in ADR-0021
-decision 4.
+strict period a signal's staleness bound is twice `max`. That is the bound of
+the contract; [the consumer tolerance](#the-consumer-tolerance) adds to it.
+`Member`, `PayloadInfo` and `StreamInfo` are not `#[non_exhaustive]`, because
+generated code in another crate builds all three as struct literals — which is
+why a field added to any of them is a breaking change (ADR-0021 decision 10).
+`StreamForm` is `#[non_exhaustive]`, because generated code only constructs it
+and never matches it, so a form added later is not a breaking change. `Command`
+and `Query` return `Result<(), ()>` from `require`/`ensure`: the value is
+decided in ADR-0021 decision 4.
 
 **The default ceilings are values of the catalog rule, not a guard of a codec.**
 `SIGNAL_EVENT_CEILING` (3,840 bytes), `CALL_CEILING` (16,128 bytes) and
@@ -383,6 +384,9 @@ cycle between modules of one crate. `contract` also imports `Encoding` from
 ```rust
 impl Freshness {
     pub fn of(envelope: &Envelope, now: Timestamp, timing: Option<Timing>) -> Freshness;
+    pub fn of_with(
+        envelope: &Envelope, now: Timestamp, timing: Option<Timing>, tolerance: &Tolerance,
+    ) -> Freshness;
 }
 
 pub struct EventSeqTracker<const N: usize> { /* private fields */ }
@@ -400,10 +404,12 @@ impl Member {
     pub fn call_deadline(&self) -> Option<Duration>;
     pub const fn rate_floor(&self) -> Option<Duration>;
     pub const fn staleness_bound(&self) -> Option<Duration>;
+    pub const fn staleness_bound_with(&self, tolerance: &Tolerance) -> Option<Duration>;
 }
 impl Timing {
     pub const fn rate_floor(&self) -> Option<Duration>;       // min
     pub const fn staleness_bound(&self) -> Option<Duration>;  // max, or 2 x period
+    pub const fn staleness_bound_with(&self, tolerance: &Tolerance) -> Option<Duration>;
 }
 
 pub trait Sizes<E: Encoding>: Interface {
@@ -423,11 +429,13 @@ pub const fn table_budget<I: Sizes<E>, E: Encoding>() -> u64;
   [frame specification](../specification/frame-specification.md) §8): with
   `stamp` the envelope's timestamp and `bound` the staleness bound, `Fresh`
   while `now − stamp ≤ bound`, `Stale { by: now − stamp − bound }` past it,
-  `Unbounded` when the member has no timing or its timing has no `max`. The
-  bound is `max`; under a strict period it is twice the period. The function
-  takes the envelope rather than its timestamp, so a call site cannot transpose
-  the stamp and `now`. A stamp later than `now` is `Fresh`, which follows from
-  the formula; the age subtraction `now − stamp` saturates.
+  `Unbounded` when the member has no timing or its timing has no `max`. For
+  `Freshness::of` the bound is `max`; under a strict period it is twice the
+  period. `Freshness::of_with` adds a tolerance to it (see
+  [the consumer tolerance](#the-consumer-tolerance)). The function takes the
+  envelope rather than its timestamp, so a call site cannot transpose the stamp
+  and `now`. A stamp later than `now` is `Fresh`, which follows from the
+  formula; the age subtraction `now − stamp` saturates.
 - **Event loss** (ridl §3.1; frame specification §5.2, §7): the tracker holds
   the last accepted `seq` per channel, keyed on `(InterfaceNo, Ordinal)`,
   because the counter is per channel and per provider instance — a per-interface
@@ -448,6 +456,8 @@ pub const fn table_budget<I: Sizes<E>, E: Encoding>() -> u64;
   is `None` when the timing or that bound is absent, and each is a `const fn`,
   so a bound can be read into a `const` item. Like `call_deadline`, they read
   the field whatever the member's kind.
+- **The consumer tolerance** is described in
+  [its own section](#the-consumer-tolerance).
 - **The size table and the in-flight budget**: no specification defines the
   budget. `Sizes<E>` is the size table of one interface in one encoding, which
   generated code implements once per interface per codec the package carries.
@@ -492,6 +502,81 @@ These public items are recorded in ADR-0021 decision 17, its 2026-09-26
 amendment. That amendment also recorded `Encoding::max_size`,
 `Member::reservation`, `table_budget` over `&[Member]` and `Unsized`, which the
 size table replaced on 2026-10-10.
+
+## The consumer tolerance
+
+The bound of the contract is `max`, or twice the period under a strict period
+(ridl §9.2). A consumer that applies it exactly reports a value `Stale` at the
+first microsecond past it, with no room for the scheduling error of the
+producer's timer or the delay of the transport. `contract::Tolerance` is what a
+consumer adds. It is a plain `Copy` value with no allocation, so it is `no_std`.
+
+```rust
+pub struct Tolerance { /* private */ }
+impl Tolerance {
+    pub const DEFAULT: Tolerance;   // ratio 0.10, floor 10 ms, factor 2
+    pub const EXACT: Tolerance;     // ratio 0, floor 0, factor 2
+    pub fn allowance_ratio(self, ratio: f32) -> Result<Self, ToleranceError>;
+    pub fn allowance_floor(self, floor: Duration) -> Result<Self, ToleranceError>;
+    pub fn periodic_factor(self, factor: f32) -> Result<Self, ToleranceError>;
+}
+#[non_exhaustive]
+pub enum ToleranceError { NegativeRatio, NegativeFloor, FactorBelowOne, NotFinite }
+```
+
+With `max` the declared upper bound (the period under a strict period):
+
+    allowance = max(allowance_ratio × max, allowance_floor)
+
+| Timing               | Bound of the contract | Bound with a tolerance   |
+| -------------------- | --------------------- | ------------------------ |
+| `@[min..max]`        | `max`                 | `max + allowance`        |
+| strict `@X`          | `2 × X`               | `factor × X + allowance` |
+| no `max` (`@[1s..]`) | none                  | none (`Unbounded`)       |
+
+With `Tolerance::DEFAULT`:
+
+| Timing          | Bound of the contract | Bound with the default |
+| --------------- | --------------------- | ---------------------- |
+| `@[10ms..50ms]` | 50 ms                 | 60 ms                  |
+| `@[100ms..1s]`  | 1 s                   | 1.1 s                  |
+| strict `@10ms`  | 20 ms                 | 30 ms                  |
+| strict `@1s`    | 2 s                   | 2.1 s                  |
+
+- **The two defaults.** The ratio and the floor equal the default `margin_ratio`
+  and `margin_floor` of the producer in `ridl-rt-timed`: the producer sends 10 %
+  early and the consumer waits 10 % late. The floor is not capped at `max / 2`,
+  as the producer's is, because that cap keeps a refresh period above zero and a
+  bound has no such limit. Delay and scheduling error do not grow with the
+  bound, so the floor is what covers them for a short bound.
+- **The factor.** A factor below 1 is refused, because a healthy periodic signal
+  would then be stale before each sample. A negative ratio, a negative floor and
+  a value that is not finite are refused too. A setter refuses an invalid value
+  when it is set and never clamps it; a ratio or a factor above 4 294 967.295 is
+  stored as that limit.
+- **Rounding.** The ratio and the factor are stored in thousandths and the floor
+  in microseconds, so the type is `Eq` and the arithmetic is exact. A setter
+  rounds the ratio and the factor to the nearest thousandth, and the check uses
+  the rounded factor: 0.9996 becomes 1.000 and is accepted, 0.9994 becomes 0.999
+  and is refused. The product of the ratio and `max`, and the product of the
+  factor and the period, are truncated to a whole microsecond. `f32::round` is
+  not in `core` at the crate's `rust-version`, so a setter rounds with a
+  multiplication, an added 0.5 and a cast. Every operation saturates at the ends
+  of the `i64` range; none panics.
+- **Exact functions.** `Timing::staleness_bound`, `Member::staleness_bound` and
+  `Freshness::of` keep their results: they return the bound of the contract
+  alone, which the `_with` functions return for `Tolerance::EXACT`. The `_with`
+  functions are `const fn`. A runtime outside this repository keeps the exact
+  rule until it takes a `Tolerance` in its own configuration and calls
+  `Freshness::of_with`.
+- **Where it applies.** The tolerance is the consumer's own verdict. It does not
+  change `min`, `max` or what a producer must do, and it does not change the
+  time to live of an event. The runtimes of this repository hold a default
+  tolerance and an override for one signal:
+  [`ridl-loopback`](ridl-loopback.md#the-tolerance-of-a-read) for the freshness
+  of a read, [`ridl-rt-timed`](../book/generated-code.md#choosing-the-slack) for
+  the consumer stream, and [`ridl-transport-ws`](ridl-transport-ws.md) for the
+  signals it provides.
 
 ## The payload encodings and the proof type
 
@@ -767,6 +852,7 @@ pub type Check = fn(&[u8]) -> Result<(), Detection>;
 pub trait SignalReader: Attached {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check);
     fn read(&self, iface: InterfaceNo, ord: Ordinal, out: &mut [u8]) -> Result<RawSample, ReadError>;
+    fn tolerance(&self, iface: InterfaceNo, ord: Ordinal) -> Tolerance { Tolerance::EXACT }
 }
 pub struct RawSample { pub provenance: Provenance, pub freshness: Freshness, pub envelope: Envelope, pub len: usize }
 
@@ -1014,6 +1100,12 @@ Semantics each implementation presents:
   provenance, the freshness and the envelope; the runtime resolves both. A
   sample under `Init` or `Invalid(_)` may carry zero bytes; the generated face
   supplies the init value and preserves that provenance.
+- **`SignalReader::tolerance`** returns the tolerance the runtime applies to the
+  freshness of one signal. A runtime that holds a tolerance returns it, so that
+  a consumer built over the port applies the bound its reads apply. The default
+  body returns `Tolerance::EXACT`, so a port written before the method existed
+  keeps the exact bound. A wrapper that forwards to an inner port forwards this
+  method too.
 - **`SignalWriter`**: `set` stages a value, `invalidate` stages the ridl §4.5
   invalid transition with `Cause::Declared`, `touch` re-affirms without a new
   value, and `commit` publishes everything staged under one generation increment

@@ -284,6 +284,115 @@ let consumer = port
 needs a port that implements `SignalReader`, `SignalWake`, `EventSource`,
 `Wakeable` and `Clock`.
 
+The consumer applies the tolerance that the port reports through
+`SignalReader::tolerance`, so a program sets the tolerance once, on the runtime,
+and a read and the consumer give the same verdict. `consume_with` takes a
+`ridl_rt_timed::ConsumeOptions` that replaces it for one consumer; the section
+below describes the values.
+
+### Choosing the slack
+
+A timing contract (`@[min..max]` or `@X`) states what a producer promises. Two
+things stand between that promise and what a consumer observes: the scheduling
+error of the producer's timer, and the delay of the transport. The program keeps
+slack for both. Each side has its own setting, and the values depend on the
+platform, so a program sets them in code, not in the interface.
+
+**The producer margin** belongs to `TimingOptions`. A quiet range signal is
+refreshed at `max − margin`, with
+`margin = max(margin_ratio × max, min(margin_floor, max / 2))`. The defaults are
+a ratio of 0.10 and a floor of 10 ms. The options apply to every member of the
+wrapped interface. A periodic signal has no margin: its first write is sent at
+once, and every later send is on a tick anchored at the first send plus a whole
+number of periods. A larger margin sends refreshes more often.
+
+**The consumer tolerance** is a `ridl_rt::contract::Tolerance`: an allowance
+ratio, an allowance floor and a periodic factor. With `max` the upper bound of
+the timing, or the period `X` of a strict signal, the allowance is
+`max(allowance_ratio × max, allowance_floor)` and a signal is stale after:
+
+| Timing        | Bound of the contract | Bound with a tolerance   |
+| ------------- | --------------------- | ------------------------ |
+| `@[min..max]` | `max`                 | `max + allowance`        |
+| strict `@X`   | `2 × X`               | `factor × X + allowance` |
+| `@[min..]`    | none                  | none                     |
+
+The default tolerance has a ratio of 0.10, a floor of 10 ms and a factor of 2,
+so a `@[100ms..1s]` signal is stale after 1.1 s and a strict `@10ms` signal
+after 30 ms. `Tolerance::EXACT` has no allowance and a factor of 2: it gives the
+bound of the contract alone. A larger allowance or factor reports a dead
+producer later: the report comes after `max + allowance`, or after
+`factor × X + allowance`, from the last stamp. The design of `ridl-rt` gives the
+exact formula and the rounding in
+[the consumer tolerance](../design/ridl-rt.md#the-consumer-tolerance).
+
+Let `J` be the largest lateness of the producer's timer and `D` the largest
+delay from the producer's stamp to the consumer's read, which includes any
+offset between the two clocks when the sides do not share one. Each rule below
+is a sufficient condition for a healthy signal to stay fresh:
+
+- **Range.** `J + D ≤ producer margin + consumer allowance`. This holds when
+  `max − margin ≥ min`. Otherwise `min` wins and the refresh waits for the end
+  of the `min` window (the `MinBeyondRefresh` warning), so `max − min` takes the
+  place of the producer margin, and it can be negative.
+- **Periodic.** Ticks are anchored, so lateness does not add up: two stamps are
+  at most `X + J` apart, for a lateness below one period. The rule is
+  `J + D ≤ (factor − 1) × X + consumer allowance`. Each sample that may be
+  missed with no `Stale` report costs one more period of factor.
+
+To choose the values:
+
+1. Measure the scheduling error `J` of the producer's timer on the target
+   platform. Give it to the producer margin for a range signal, or to the factor
+   for a periodic signal.
+2. Measure the delay `D` from the producer's stamp to the consumer's read. Give
+   it to the consumer allowance.
+3. Prefer the floor for a short bound, because delay and scheduling error do not
+   grow with the bound, and the ratio for a long bound.
+
+A single factor is the wrong shape for a periodic signal: `@10ms` gives 20 ms,
+which one 10 ms scheduling error plus a transport delay passes, while `@1s`
+reports a dead producer after 2 s. The factor is slack that scales with the
+period, and the allowance has a floor that does not, so a program may need both.
+
+The next snippet is an illustration, not compiled. It relaxes the consumer on a
+slow platform: the producer takes a larger margin, the runtime takes a larger
+allowance, and one consumer takes a larger factor. `signal::<M>` replaces the
+tolerance for the one signal that the generated marker type `M` names:
+
+```rust,ignore
+use ridl_rt::contract::Tolerance;
+use ridl_rt::sample::Duration;
+use ridl_rt_timed::{ConsumeExt, ConsumeOptions, TimingOptions};
+
+// The producer sends at least 20 ms before `max`.
+let options = TimingOptions::default().margin_floor(std::time::Duration::from_millis(20));
+
+// The loopback applies an allowance of at least 15 ms to every signal it reads.
+let platform = Tolerance::DEFAULT
+    .allowance_floor(Duration(15_000))
+    .expect("a floor that is not negative");
+loopback.set_tolerance(platform);
+
+// One consumer waits for three periods of a strict signal.
+let slow_link = Tolerance::DEFAULT
+    .periodic_factor(3.0)
+    .expect("a factor of at least 1");
+let consumer = port
+    .consume_with::<api::Cabin>(ConsumeOptions::default().tolerance(slow_link))
+    .expect("the port accepts the subscriptions of the interface");
+```
+
+As built: `Loopback` and `Node` of `ridl-loopback` hold a default tolerance, a
+tolerance for one interface and an override for one signal, and apply them to a
+read; [their design](../design/ridl-loopback.md#the-tolerance-of-a-read) gives
+the lookup order. The consumer of `ridl-rt-timed` takes the tolerance from the
+port. The WebSocket server of `ridl-transport-ws` takes a tolerance in its
+`Config` for the signals it provides. The producer margin is one value per
+interface; there is no margin for one member. The time to live of an event does
+not change with a tolerance. The language has no syntax for these values, and
+neither `ridl.toml` nor the deployment descriptor holds them.
+
 ### When a component has no attach table
 
 A component has a marker type and an attach table only when every interface that

@@ -574,7 +574,9 @@ impl Timing {
 ///
 /// The ratio and the factor are stored in thousandths and the floor in
 /// microseconds, so the type is `Eq` and the arithmetic is exact. A setter
-/// refuses an invalid value and never clamps it.
+/// refuses a negative value and a value that is not finite. A ratio or a
+/// factor above 4 294 967.295 is stored as that limit, the largest value of
+/// `u32` thousandths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tolerance {
     ratio_milli: u32,

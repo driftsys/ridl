@@ -132,7 +132,9 @@ impl MemberTable {
     /// The staleness bound of a signal: its `max`, or twice its `max` for a
     /// member marked with a strict period, the same bound as
     /// [`ridl_rt::contract::Timing::staleness_bound`]. `None` for a key the
-    /// catalog does not hold and for a member with no `max`.
+    /// catalog does not hold and for a member with no `max`. The bound is
+    /// computed in whole microseconds, so a sub-microsecond part of the
+    /// `Duration` passed to [`insert`](Self::insert) is dropped.
     pub fn staleness_bound(&self, iface: InterfaceNo, ord: Ordinal) -> Option<Duration> {
         self.staleness_bound_with(iface, ord, &Tolerance::EXACT)
     }
@@ -142,7 +144,9 @@ impl MemberTable {
     /// [`ridl_rt::contract::Timing::staleness_bound_with`]. With
     /// [`Tolerance::EXACT`] the result is that of
     /// [`staleness_bound`](Self::staleness_bound). `None` for a key the
-    /// catalog does not hold and for a member with no `max`.
+    /// catalog does not hold and for a member with no `max`. The bound is
+    /// computed in whole microseconds, so a sub-microsecond part of the
+    /// `Duration` passed to [`insert`](Self::insert) is dropped.
     pub fn staleness_bound_with(
         &self,
         iface: InterfaceNo,

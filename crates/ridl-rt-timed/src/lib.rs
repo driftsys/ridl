@@ -171,12 +171,13 @@
 //! under a strict period) plus an allowance. The consumer takes the tolerance
 //! from the port (`SignalReader::tolerance`), so it applies the rule that a
 //! read of the same port applies; `ConsumeExt::consume_with` and
-//! `ConsumeOptions` replace it for one consumer. It subscribes every event of the interface and watches every
-//! signal. `try_next` does not wait, `next_blocking` waits on a thread, and
-//! with the `tokio` feature the consumer is a `futures_core::Stream`, which
-//! needs a tokio runtime when a poll arms a staleness deadline. The first scan yields the
-//! occurrences that the port holds and then the held samples, so a held
-//! occurrence comes before a held sample.
+//! `ConsumeOptions` replace it for one consumer. It subscribes every event of
+//! the interface and watches every signal. `try_next` does not wait,
+//! `next_blocking` waits on a thread, and with the `tokio` feature the consumer
+//! is a `futures_core::Stream`, which needs a tokio runtime when a poll arms a
+//! staleness deadline. The first scan yields the occurrences that the port
+//! holds and then the held samples, so a held occurrence comes before a held
+//! sample.
 //!
 //! The deadlines are in the clock of the port (`Clock::now`). The wait is the
 //! distance to the next deadline in microseconds of real time, and each wake

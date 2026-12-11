@@ -360,8 +360,10 @@ limit, and whether the member has a strict period. `insert` keeps a replaced
 entry's limit; an entry under a new key has no limit. `insert` clears the strict
 period mark, `set_strict_period` sets it on an existing entry and
 `strict_period` reads it; `staleness_bound` is `max`, or twice `max` for a
-marked entry. `set_limit` sets the limit of an existing entry and `limit` reads
-it. A retired interface and a reserved ordinal have no entry (§6.4). The
+marked entry, and `staleness_bound_with` adds a `Tolerance` to it. Both compute
+in whole microseconds, so a sub-microsecond part of the `Duration` given to
+`insert` is dropped. `set_limit` sets the limit of an existing entry and `limit`
+reads it. A retired interface and a reserved ordinal have no entry (§6.4). The
 embedder builds it through `new` and `insert`, or, with the `descriptor`
 feature, with `MemberTable::from_descriptor` from the bytes of a
 `<unit>.catalog.binfb` file. `from_descriptor` verifies the buffer with
@@ -1521,7 +1523,12 @@ result:
   or twice the `max` under a strict period, plus the allowance of the tolerance
   of `Config` (`Config::with_tolerance`, `Config::with_signal_tolerance`;
   `Tolerance::DEFAULT` unless set; `MemberTable::staleness_bound_with`).
-  `MemberTable::staleness_bound` is the bound with nothing added.
+  `MemberTable::staleness_bound` is the bound with nothing added. The tolerance
+  of `Config` applies to the signals that a client publishes to a provided
+  session only, with the lookup order signal, then the default of `Config`. On
+  the path where the server reads through the ports of its backend, the runtime
+  behind those ports applies its own tolerance. The time to live of an event
+  does not change.
 - **Events.** A gap in the `seq` is counted and delivered with the next
   occurrence, and recorded as `Note::EventGap`. An occurrence older than the
   member's bound is not delivered, and its gap is still recorded, because the
