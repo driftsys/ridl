@@ -552,8 +552,8 @@ With `Tolerance::DEFAULT`:
 - **The factor.** A factor below 1 is refused, because a healthy periodic signal
   would then be stale before each sample. A negative ratio, a negative floor and
   a value that is not finite are refused too. A setter refuses an invalid value
-  when it is set and never clamps it; a ratio or a factor above 4 294 967.295 is
-  stored as that limit.
+  when it is set and does not adjust it, with one exception: a ratio or a factor
+  above 4 294 967.295 is stored as that limit.
 - **Rounding.** The ratio and the factor are stored in thousandths and the floor
   in microseconds, so the type is `Eq` and the arithmetic is exact. A setter
   rounds the ratio and the factor to the nearest thousandth, and the check uses

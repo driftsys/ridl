@@ -38,10 +38,10 @@ The repository does hold an in-process runtime, `ridl-loopback`, which carries a
 last value from a provider to a consumer inside one program; it measures a
 signal against a staleness bound only when a program registered the interface's
 timing (a `Node` built from a deployment descriptor records the timings of its
-embedded catalogs); the bound it applies is the contract's bound plus a
-tolerance that the program may set, which is a default allowance when the
-program sets none; and nothing the compiler emits links it. So what you run
-below neither delivers a message nor enforces a contract.
+embedded catalogs); the runtime adds a tolerance to the bound of the contract,
+which has a default (`Tolerance::DEFAULT`) that the program may change; and
+nothing the compiler emits links it. So what you run below neither delivers a
+message nor enforces a contract.
 
 The sentences are written in the present tense because they describe what the
 contract means, which is the thing you are designing against. They do not
