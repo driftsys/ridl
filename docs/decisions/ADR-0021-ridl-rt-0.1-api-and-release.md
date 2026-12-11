@@ -283,6 +283,17 @@ constant `Interface::NESTED`, `attach` gains `InterfaceUse::instance`, and
 `port` gains `Borrowed` and the variant `ReadError::Borrowed`. Every item is
 additive under decision 10. Tracked as driftsys/ridl#1512.
 
+**Amendment (2026-12-12) — decision 11** adds the provided method
+`SignalWriter::commit_interface(iface)`. It publishes the changes staged under
+one interface, with the rules of `commit`, and leaves the changes staged under
+every other interface staged. A conforming runtime overrides it to publish only
+the changes staged under `iface`. The default body calls `commit` and publishes
+everything staged. It exists so that a runtime written before the method still
+compiles, and such a runtime does not conform: the conformance test
+`a_commit_of_one_interface_leaves_another_interface_staged` fails for it. It is
+an addition, so an existing `impl SignalWriter` compiles, and the forwarding
+impls for `&mut P` and `Borrowed` forward it. Tracked as driftsys/ridl#1518.
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -1367,8 +1378,9 @@ with no `unsafe` and no second verification pass.
       the cell for its own length only, so several views over one cell make
       calls in turn. It keeps a copy of the port's `CatalogRef`, which
       `Attached::catalog` returns without a borrow. It forwards
-      `Caller::expire_at` and `SignalWriter::commit`, so the views of one face
-      share its commit (driftsys/ridl#1518).
+      `Caller::expire_at`, `SignalWriter::commit` and
+      `SignalWriter::commit_interface`, so a view of an instance commits through
+      the one port with its interface number (driftsys/ridl#1518).
     - **`ReadError::Borrowed`** — what `Borrowed`'s `EventSource::next` returns.
       It takes nothing from the queue, because the face that owns the port takes
       every occurrence and routes it by interface number. `ReadError` is

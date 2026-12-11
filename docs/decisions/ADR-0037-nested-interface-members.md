@@ -29,6 +29,9 @@ upload of a nested interface in a `rust` build. The Rust face does not give an
 instance its own `commit` yet (driftsys/ridl#1518). Each amended place carries a
 dated paragraph.
 
+**Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives a view of an
+instance its own `commit`, which publishes only that instance (decision 3).
+
 ## Context
 
 A contract sometimes needs the same interface several times under one service: a
@@ -153,11 +156,12 @@ narrows it, and this record states what the two decided.
      RIDL-409, and the author resolves each one with `ridl lock --retire`.
 
    **Amended 2026-12-10 (ADR-0038).** The rule stands for the language. The Rust
-   face does not give an instance its own `commit` yet: the views of one face
-   share its port and its commit (driftsys/ridl#1518). "Nothing in the runtime
-   changes" holds for the port key and the port traits, whose signatures do not
-   change, but `ridl-rt` gains items: `Interface::NESTED`, `NestedInstance`,
-   `InterfaceUse::instance`, `port::Borrowed` and `ReadError::Borrowed`
+   face shares one port among the views of one face, and gives a view its own
+   `commit`, which publishes only that instance (driftsys/ridl#1518, amended
+   2026-12-12 in ADR-0038). "Nothing in the runtime changes" holds for the port
+   key and the port traits, whose signatures do not change, but `ridl-rt` gains
+   items: `Interface::NESTED`, `NestedInstance`, `InterfaceUse::instance`,
+   `port::Borrowed` and `ReadError::Borrowed`
    ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24).
 
 5. **The lock keys are one namespace, and the member name is lowercase.** A key
@@ -365,7 +369,7 @@ narrows it, and this record states what the two decided.
 
   **Amended 2026-12-10 (ADR-0038).** The book chapter says what is generated for
   a nested member, and links driftsys/ridl#1516 for streams and uploads and
-  driftsys/ridl#1518 for per-instance commit.
+  driftsys/ridl#1518 for per-instance commit, which the Rust face now has.
 
 ## Documents amended
 

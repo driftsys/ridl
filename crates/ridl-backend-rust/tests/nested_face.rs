@@ -650,6 +650,117 @@ fn a_signal_and_an_event_of_an_instance_reach_only_that_instance() {
     );
 }
 
+/// A commit through one view publishes the values staged under that
+/// instance and no others; the outer commit then publishes the rest.
+#[test]
+fn a_view_commit_publishes_only_its_instance() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::screen::Publisher::new(&mut provider);
+    {
+        let mut zero = publisher.slots(0).expect("index 0");
+        let mut two = publisher.slots(2).expect("index 2");
+        zero.level(level(10)).expect("set");
+        two.level(level(30)).expect("set");
+        zero.commit();
+    }
+    {
+        let screen = generated::screen::Client::new(&mut rt);
+        let zero = screen.slots(0).expect("index 0").level().expect("read");
+        assert_eq!((zero.value.get(), zero.provenance), (10, Provenance::Live));
+        let two = screen.slots(2).expect("index 2").level().expect("read");
+        assert_eq!(
+            two.provenance,
+            Provenance::Init,
+            "the instance that was not committed still reads its init value"
+        );
+    }
+    publisher.commit();
+    let screen = generated::screen::Client::new(&mut rt);
+    let two = screen.slots(2).expect("index 2").level().expect("read");
+    assert_eq!((two.value.get(), two.provenance), (30, Provenance::Live));
+}
+
+/// The outer commit publishes every staged instance, and the instances
+/// carry the same stamp.
+#[test]
+fn the_outer_commit_publishes_every_instance_with_one_stamp() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::screen::Publisher::new(&mut provider);
+    publisher
+        .slots(1)
+        .expect("index 1")
+        .level(level(11))
+        .expect("set");
+    publisher
+        .slots(3)
+        .expect("index 3")
+        .level(level(33))
+        .expect("set");
+    publisher.commit();
+    let screen = generated::screen::Client::new(&mut rt);
+    let one = screen.slots(1).expect("index 1").level().expect("read");
+    let three = screen.slots(3).expect("index 3").level().expect("read");
+    assert_eq!((one.value.get(), one.provenance), (11, Provenance::Live));
+    assert_eq!(
+        (three.value.get(), three.provenance),
+        (33, Provenance::Live)
+    );
+    assert_eq!(
+        one.envelope.stamp, three.envelope.stamp,
+        "one commit, one stamp"
+    );
+}
+
+/// A publisher of one interface keeps the commit of the whole port: a value
+/// staged directly under a second interface of the same port is published
+/// by it too.
+#[test]
+fn a_top_level_publisher_commit_publishes_every_interface_of_its_port() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut buf = [0u8; 64];
+    let encoded = Ref::<Level, FlatBuffers>::encode(&level(44), &mut buf).expect("encode");
+    SignalWriter::set(
+        &mut provider,
+        slot(0),
+        <generated::WidgetLevel as Interaction>::MEMBER.ordinal,
+        encoded.bytes(),
+    )
+    .expect("set");
+    let mut publisher = generated::widget::Publisher::new(&mut provider);
+    publisher.level(level(55)).expect("set");
+    publisher.commit();
+    let widget = generated::widget::Client::new(&mut rt);
+    let own = widget.level().expect("read");
+    assert_eq!((own.value.get(), own.provenance), (55, Provenance::Live));
+    let screen = generated::screen::Client::new(&mut rt);
+    let other = screen.slots(0).expect("index 0").level().expect("read");
+    assert_eq!(
+        (other.value.get(), other.provenance),
+        (44, Provenance::Live)
+    );
+}
+
+/// An outer interface with no signal of its own, whose nested member has a
+/// signal, has `commit`, and it publishes the instance's value.
+#[test]
+fn an_outer_publisher_without_own_signals_has_commit() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::panel::Publisher::new(&mut provider);
+    publisher.widget().level(level(66)).expect("set");
+    publisher.commit();
+    let panel = generated::panel::Client::new(&mut rt);
+    let read = panel.widget().level().expect("read");
+    assert_eq!((read.value.get(), read.provenance), (66, Provenance::Live));
+}
+
 /// The publisher view of the named member `slot0` writes and raises under
 /// `slot0`'s number, and the client reads back what it wrote. The outer
 /// `Bind::new` registers `slot0`'s signal checks under that number too: a

@@ -4,7 +4,7 @@
 use ridl_rt::port::{Clock, ReadError, SignalReader, SignalWriter, WriteError};
 use ridl_rt::sample::{Cause, Duration, Envelope, Provenance};
 
-use crate::{later, runtime, Factory, IFACE, ORD, OTHER};
+use crate::{later, runtime, Factory, IFACE, ORD, OTHER, OTHER_IFACE};
 
 /// A committed value reads back, live.
 pub fn a_signal_publish_and_read_round_trips<F: Factory>() {
@@ -54,6 +54,35 @@ pub fn a_staged_value_is_not_visible_until_commit<F: Factory>() {
         rt.read(IFACE, ORD, &mut out).expect("read").provenance,
         Provenance::Live
     );
+}
+
+/// `commit_interface` publishes the changes staged under its interface and
+/// leaves the changes staged under another interface staged, so a later
+/// `commit` publishes them. A runtime that keeps the default body of
+/// `commit_interface`, which calls `commit`, does not conform and fails this
+/// test.
+pub fn a_commit_of_one_interface_leaves_another_interface_staged<F: Factory>() {
+    let mut rt = runtime::<F>();
+    rt.set(IFACE, ORD, &[1]).expect("set staged");
+    rt.set(OTHER_IFACE, ORD, &[2]).expect("set staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    let published = rt.read(IFACE, ORD, &mut out).expect("read");
+    assert_eq!(published.provenance, Provenance::Live);
+    assert_eq!(&out[..published.len], &[1]);
+    assert_eq!(
+        rt.read(OTHER_IFACE, ORD, &mut out)
+            .expect("read")
+            .provenance,
+        Provenance::Init,
+        "a commit of one interface leaves another interface staged"
+    );
+
+    rt.commit();
+    let rest = rt.read(OTHER_IFACE, ORD, &mut out).expect("read");
+    assert_eq!(rest.provenance, Provenance::Live);
+    assert_eq!(&out[..rest.len], &[2]);
 }
 
 /// One commit stamps every signal it publishes with one time, read from the

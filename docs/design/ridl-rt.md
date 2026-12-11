@@ -775,6 +775,7 @@ pub trait SignalWriter: Attached {
     fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError>; // Cause::Declared
     fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError>;
     fn commit(&mut self); // cannot fail
+    fn commit_interface(&mut self, iface: InterfaceNo) { self.commit() } // provided
 }
 
 pub trait EventSource: Attached {
@@ -1020,7 +1021,13 @@ Semantics each implementation presents:
   and one timestamp per interface, taken from the runtime's `Clock`. `set`,
   `invalidate` and `touch` fail with `WriteError::Contract` when the ordinal
   names no member and `WriteError::NotOwner` when it names a member this
-  provider does not own.
+  provider does not own. The provided method `commit_interface(iface)` publishes
+  only the changes staged under `iface`, with the rules of `commit`, and leaves
+  the changes staged under other interfaces staged. A conforming runtime
+  overrides it. The default body calls `commit` and publishes everything staged,
+  so a runtime written before the method still compiles, but it does not
+  conform: the conformance test
+  `a_commit_of_one_interface_leaves_another_interface_staged` fails for it.
 - **`EventSource::next`** returns occurrences in order; a gap in `seq` is a
   loss. The time-to-live rule of ridl §5.2 discards an occurrence older than the
   `max` of its member (the frame specification, "What the consumer does"). The
@@ -1210,7 +1217,8 @@ shared borrow while a mutable one is held. A generated `Client`, blocking
 such a cell and gives each view of an instance a `Borrowed` over it
 ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
 Every port method forwards unchanged, `Caller::expire_at` and
-`SignalWriter::commit` included, so the views of one face share its commit
+`SignalWriter::commit` and `SignalWriter::commit_interface` included, so a view
+of an instance commits through the one port with its interface number
 (driftsys/ridl#1518). The exceptions are `Attached::catalog`, which returns the
 copy, and `EventSource::next`, which returns `ReadError::Borrowed` and takes
 nothing from the queue: the face that owns the port takes every occurrence and

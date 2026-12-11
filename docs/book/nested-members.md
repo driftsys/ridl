@@ -2,12 +2,12 @@
 
 A screen that holds five widgets is five instances of one interface, and each
 instance has its own channels and its own sequence counter. The language also
-gives each instance its own `commit`; the Rust face does not yet, and the views
-of one face share its commit ([driftsys/ridl#1518][i1518]). A nested member
-declares them once: a member of an interface body that names another interface,
-instead of a signal, an event, a command or a query. This chapter shows how to
-write one, what the lock records for it, how a consumer addresses an instance,
-what `ridl build` generates for one, and how to evolve one.
+gives each instance its own `commit`, and so does the Rust face: the view of an
+instance publishes only that instance ([driftsys/ridl#1518][i1518]). A nested
+member declares them once: a member of an interface body that names another
+interface, instead of a signal, an event, a command or a query. This chapter
+shows how to write one, what the lock records for it, how a consumer addresses
+an instance, what `ridl build` generates for one, and how to evolve one.
 
 `ridl build` writes the IR dumps, the codegen model, the catalog descriptor and
 the Rust face of a unit or a system that holds a nested member, and refuses the
@@ -152,12 +152,15 @@ let level = second.data()?;
   form: `Event::Slots(1, widget::Event::Moved(..))` or
   `Event::Slot0(widget::Event::Moved(..))` when `Widget` declares an event
   `moved`.
-- **The views of one face share its commit.** All publisher views of one face
-  stage through the one port the face holds, so a `commit` publishes every value
-  staged through the publisher and through each of its views. A view of an
-  interface that has a signal has `commit`; the outer publisher has it only when
-  the outer interface declares a signal of its own. Per-instance commit is
-  tracked in [driftsys/ridl#1518][i1518].
+- **A view commits its own instance.** All publisher views of one face stage
+  through the one port the face holds. The `commit` of a view publishes only the
+  values staged through that view, and the `commit` of the outer publisher
+  publishes everything staged on the port, through the publisher and through
+  each of its views. A view of an interface that has a signal has `commit`; the
+  outer publisher has it when the outer interface declares a signal of its own
+  or any nested member's interface does. A runtime keeps the instances apart
+  when it overrides `SignalWriter::commit_interface`; the default publishes
+  everything ([driftsys/ridl#1518][i1518]).
 - **The provider is composed.** When the outer interface or a nested member's
   interface has a command or a query, `screen::Provider` and `screen::serve` are
   generated, and the provider has, for each nested member whose interface has a

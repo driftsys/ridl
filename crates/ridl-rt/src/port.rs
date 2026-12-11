@@ -182,6 +182,23 @@ pub trait SignalWriter: Attached {
     /// `touch`, never from that `commit`. What becomes of the changes staged
     /// before a commit whose runtime has already detached is not fixed here.
     fn commit(&mut self);
+    /// Publishes the changes staged under `iface` and leaves every change
+    /// staged under another interface staged.
+    ///
+    /// It follows the rules of [`commit`](SignalWriter::commit): one
+    /// generation increment and one timestamp for `iface`, and it cannot
+    /// fail.
+    ///
+    /// A conforming runtime overrides this method to publish only the changes
+    /// staged under `iface`. The provided body calls `commit`, which publishes
+    /// everything staged. It exists so that a runtime written before this
+    /// method still compiles, and such a runtime does not conform: the
+    /// conformance test
+    /// `a_commit_of_one_interface_leaves_another_interface_staged` fails for it.
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        let _ = iface;
+        self.commit()
+    }
 }
 
 /// Events, consumer side.
@@ -1320,6 +1337,9 @@ impl<P: SignalWriter + ?Sized> SignalWriter for &mut P {
     fn commit(&mut self) {
         (**self).commit();
     }
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        (**self).commit_interface(iface);
+    }
 }
 
 impl<P: EventSource + ?Sized> EventSource for &mut P {
@@ -1581,11 +1601,13 @@ impl<P: Wakeable + ?Sized> Wakeable for &mut P {
 /// stream of the face that owns the port, which routes it by interface
 /// number. [`Caller::expire_at`] is forwarded.
 ///
-/// [`SignalWriter::commit`] is forwarded too, to the one port the views
-/// share, so the views of one face share its commit: a commit through one
-/// view, or through the face when the face has a `commit` of its own,
-/// publishes every value staged through the face and through each of its
-/// views.
+/// [`SignalWriter::commit`] and [`SignalWriter::commit_interface`] are
+/// forwarded too, to the one port the views share. A generated view of a
+/// nested instance commits through `commit_interface` with the instance's
+/// interface number, so a runtime that overrides it publishes only the
+/// changes staged under that instance. A face that holds the port commits
+/// through `commit`, which publishes every value staged through the face and
+/// through each of its views.
 ///
 /// The view keeps a copy of the port's [`CatalogRef`], read when it is built,
 /// because [`Attached::catalog`] returns a reference that cannot outlive a
@@ -1656,6 +1678,9 @@ impl<P: SignalWriter> SignalWriter for Borrowed<'_, P> {
     }
     fn commit(&mut self) {
         self.cell.borrow_mut().commit();
+    }
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        self.cell.borrow_mut().commit_interface(iface);
     }
 }
 

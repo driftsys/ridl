@@ -7371,9 +7371,17 @@ pub mod cabin {
         super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
         super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface == <super::Cabin as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<
@@ -8472,9 +8480,17 @@ pub mod horn {
         super::Horn: ::ridl_rt::contract::Sizes<W::Encoding>,
         super::Health: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface == <super::Horn as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Invalidate
@@ -11385,9 +11401,17 @@ pub mod wiper {
         super::Wiper: ::ridl_rt::contract::Sizes<W::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface == <super::Wiper as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Invalidate
@@ -12238,9 +12262,17 @@ pub mod zone {
         super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
         super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface == <super::Zone as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Invalidate
@@ -14025,9 +14057,17 @@ pub mod zone_log {
         super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
         super::Tally: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface == <super::ZoneLog as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Invalidate
@@ -16811,9 +16851,17 @@ pub mod panel {
         super::Window: ::ridl_rt::payload::Payload<W::Encoding>,
         super::Average: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface == <super::Panel as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<
