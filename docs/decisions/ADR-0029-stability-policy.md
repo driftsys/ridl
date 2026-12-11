@@ -210,6 +210,12 @@ has no manifest at the baseline, until the row moves to a release that holds it.
 The `msrv` dump gains the two lines of the crate. The row, the Minimum Rust
 version row and the sentences of decisions 1 and 5 are changed in place.
 
+**Amended 2026-12-11 (driftsys/ridl#1521) — decision 6, the gate table has no
+Baseline column.** The column copied the `baseline` values of
+`freeze/surfaces.toml`, and it was not updated when an approved break moved a
+baseline, so most of its cells were out of date. The baselines are now stated
+only in `surfaces.toml`.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first
@@ -434,24 +440,24 @@ design in each:
    that way — and `just compat-check` resolves its lockfiles the same way. This
    restates ADR-0021 decision 10 as a frozen surface and adds the `msrv` check.
 
-6. **The gate table says which gate covers which surface.** The `baseline`
-   column was empty on the day this record was accepted. A blank cell means that
-   the surface has no row yet. `freeze/surfaces.toml` is the authoritative
-   record of every baseline; this table lists the coverage and the work that
-   switches each gate on, and a gate is on when its surface has a row there.
+6. **The gate table says which gate covers which surface.**
+   `freeze/surfaces.toml` is the one record of every baseline, and this table
+   does not repeat them, because an approved break moves a baseline there. The
+   table lists the coverage and the work that switches each gate on, and a gate
+   is on when its surface has a row in `surfaces.toml`.
 
-   | Surface                 | Row names in `surfaces.toml`                                                   | Switched on by                       | Baseline               |
-   | ----------------------- | ------------------------------------------------------------------------------ | ------------------------------------ | ---------------------- |
-   | Language                | `keywords`, `accepted-sources`                                                 | the language lane                    | `ecc2eb0c`, `d4729323` |
-   | Manifest                | `manifest`                                                                     | the language lane                    | `4edf558a`             |
-   | Diagnostics and lints   | `diagnostics`                                                                  | the language lane                    | `2a6a94a8`             |
-   | CLI                     | `cli`                                                                          | the developer-experience lane        | `4edf558a`             |
-   | Generated Rust crate    | `generated-crate` (`cargo semver-checks`)                                      | the codegen lane                     | `2e3a3c9c`             |
-   | Runtime crates          | `runtime-crates` (`cargo semver-checks`)                                       | the wire and runtime lane            | `v0.12.0`              |
-   | Codegen plugin protocol | `codegen-protocol`                                                             | the codegen lane                     | `a3a0ac21`             |
-   | MCP tools               | `mcp`                                                                          | the release and policy lane, at once | `3c3301df`             |
-   | Wire format             | `wire`: encoding names, `.proto` and `.fbs` lines, catalog hash, frame vectors | the wire and runtime lane            | `e5e59bd1`             |
-   | Minimum Rust version    | `msrv`                                                                         | the wire and runtime lane            | `7e83024d`             |
+   | Surface                 | Row names in `surfaces.toml`                                                   | Switched on by                       |
+   | ----------------------- | ------------------------------------------------------------------------------ | ------------------------------------ |
+   | Language                | `keywords`, `accepted-sources`                                                 | the language lane                    |
+   | Manifest                | `manifest`                                                                     | the language lane                    |
+   | Diagnostics and lints   | `diagnostics`                                                                  | the language lane                    |
+   | CLI                     | `cli`                                                                          | the developer-experience lane        |
+   | Generated Rust crate    | `generated-crate` (`cargo semver-checks`)                                      | the codegen lane                     |
+   | Runtime crates          | `runtime-crates` (`cargo semver-checks`)                                       | the wire and runtime lane            |
+   | Codegen plugin protocol | `codegen-protocol`                                                             | the codegen lane                     |
+   | MCP tools               | `mcp`                                                                          | the release and policy lane, at once |
+   | Wire format             | `wire`: encoding names, `.proto` and `.fbs` lines, catalog hash, frame vectors | the wire and runtime lane            |
+   | Minimum Rust version    | `msrv`                                                                         | the wire and runtime lane            |
 
 ## Alternatives considered
 
