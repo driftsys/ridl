@@ -891,6 +891,73 @@ fn a_tolerance_for_one_signal_replaces_the_default_for_that_signal_only() {
         ]
     );
 }
+/// The default configuration holds an allowance of 10 ms. An override that
+/// sets no allowance replaces it for its own signal, so that signal is stale
+/// at once past its factor, while the other signal keeps the default.
+#[test]
+fn a_tolerance_for_one_signal_replaces_a_non_zero_default_allowance() {
+    use ridl_rt::sample::{Duration as Micros, Freshness};
+    let other = Target {
+        ord: Ordinal(9),
+        ..SIGNAL
+    };
+    let factor = Tolerance::EXACT.periodic_factor(1.5).unwrap();
+    let config = Config::default().with_signal_tolerance(SIGNAL.iface, SIGNAL.ord, factor);
+    let mut s = session();
+    let now = Instant::now();
+    for target in [SIGNAL, other] {
+        s.backend.table.insert(
+            target.iface,
+            target.ord,
+            target.kind,
+            Some(std::time::Duration::from_micros(10)),
+        );
+        s.backend.table.set_limit(target.iface, target.ord, 2);
+        s.backend.table.set_strict_period(target.iface, target.ord);
+    }
+    s.backend.ports.advance(Micros(100));
+    send_with(
+        &mut s,
+        Frame::Attached(AttachOutcome::Accepted),
+        now,
+        &config,
+    );
+    for target in [SIGNAL, other] {
+        send_with(
+            &mut s,
+            Frame::Answer {
+                target,
+                outcome: AnswerOutcome::Accepted,
+            },
+            now,
+            &config,
+        );
+    }
+    // Ages 15 and 16 on the overridden signal (bound 15). Ages 20 and 21 on the
+    // other signal, whose default bound is 10,020.
+    for (target, seq, stamp) in [
+        (SIGNAL, 1, 85),
+        (SIGNAL, 2, 84),
+        (other, 1, 80),
+        (other, 2, 79),
+    ] {
+        send_with(
+            &mut s,
+            publish(target, seq, stamp, PublishState::Live(&[1])),
+            now,
+            &config,
+        );
+    }
+    assert_eq!(
+        s.backend.seen.freshness,
+        [
+            Freshness::Fresh,
+            Freshness::Stale { by: Micros(1) },
+            Freshness::Fresh,
+            Freshness::Fresh
+        ]
+    );
+}
 #[test]
 fn timing_uses_consumer_clock_and_event_expiry_is_strict() {
     use ridl_rt::sample::{Duration as Micros, Freshness};
