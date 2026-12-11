@@ -358,29 +358,55 @@ fn read_coherent_fills_freshness() {
 }
 
 #[test]
-fn read_coherent_applies_a_tolerance() {
-    let mut rt = exact_loopback();
-    rt.register::<Timed>();
-    rt.set_tolerance(
+fn read_coherent_applies_the_tolerance_of_each_signal() {
+    let floor = |us| {
         Tolerance::EXACT
-            .allowance_floor(Duration(5_000))
-            .expect("valid floor"),
-    );
+            .allowance_floor(Duration(us))
+            .expect("valid floor")
+    };
+    // The default is EXACT; the interface has 5 ms and the range signal 100 ms.
+    let mut rt = exact_loopback();
+    rt.register_with::<Timed>(floor(5_000));
+    rt.set_signal_tolerance_at(NO, RANGE, floor(100_000));
     publish(&mut rt, STRICT);
     publish(&mut rt, RANGE);
-    rt.advance(Duration(25_000));
     let mut out = [0u8; 8];
     let sentinel = RawSample {
         freshness: Freshness::Unbounded,
         ..read(&rt, STRICT)
     };
     let mut samples = [sentinel; 2];
-    rt.read_coherent(NO, &[STRICT, RANGE], &mut out, &mut samples)
-        .expect("read_coherent");
-    // The strict signal is 20 ms plus 5 ms from fresh.
-    assert_eq!(samples[0].freshness, Freshness::Fresh);
+    let mut coherent = |rt: &Loopback| {
+        rt.read_coherent(NO, &[STRICT, RANGE], &mut out, &mut samples)
+            .expect("read_coherent");
+        [samples[0].freshness, samples[1].freshness]
+    };
+    // The strict bound is 20 ms plus 5 ms, the range bound 500 ms plus 100 ms.
+    rt.advance(Duration(25_000));
+    assert_eq!(coherent(&rt), [Freshness::Fresh, Freshness::Fresh]);
     rt.advance(Duration(1));
-    rt.read_coherent(NO, &[STRICT, RANGE], &mut out, &mut samples)
-        .expect("read_coherent");
-    assert_eq!(samples[0].freshness, Freshness::Stale { by: Duration(1) });
+    assert_eq!(
+        coherent(&rt),
+        [Freshness::Stale { by: Duration(1) }, Freshness::Fresh]
+    );
+    rt.advance(Duration(574_999));
+    assert_eq!(
+        coherent(&rt),
+        [
+            Freshness::Stale {
+                by: Duration(575_000)
+            },
+            Freshness::Fresh
+        ]
+    );
+    rt.advance(Duration(1));
+    assert_eq!(
+        coherent(&rt),
+        [
+            Freshness::Stale {
+                by: Duration(575_001)
+            },
+            Freshness::Stale { by: Duration(1) }
+        ]
+    );
 }

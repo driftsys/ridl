@@ -758,16 +758,21 @@ mod tests {
     #[test]
     fn node_set_signal_tolerance_by_marker_stores_the_value() {
         use ridl_rt::port::SignalReader;
-        let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);
+        let timed = catalog(
+            "timed",
+            9,
+            vec![(7, vec![range(1, "100000"), range(2, "100000")])],
+        );
         let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
         let c = only_catalog(&node);
         node.set_signal_tolerance::<marked::Marker>(floor(50_000))
             .expect("the node holds the catalog");
         let port = node.attach(InstanceNo::new(1).unwrap(), &c).unwrap();
         assert_eq!(port.tolerance(InterfaceNo(7), Ordinal(1)), floor(50_000));
+        assert_eq!(port.tolerance(InterfaceNo(7), Ordinal(2)), Tolerance::EXACT);
         assert_eq!(
-            aged_reads(&mut node, &c, 7, &[1], 150_000),
-            [Freshness::Fresh]
+            aged_reads(&mut node, &c, 7, &[1, 2], 150_000),
+            [Freshness::Fresh, stale(50_000)]
         );
     }
 
