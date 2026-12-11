@@ -120,9 +120,13 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/attach.rs",
-        lines: 4,
-        why: "the reads are of `ComponentInterfaces::interfaces`, the \
-              interfaces a component uses, not of `Package::interfaces`",
+        lines: 8,
+        why: "four reads are of `ComponentInterfaces::interfaces`, the \
+              interfaces a component uses, not of `Package::interfaces`; two \
+              test lines push an entry to a `Region::interfaces` list; and \
+              two test lines write the numbers of the declared interfaces of \
+              a fixture package, whose nested interface and outer interface \
+              are both declared, so no inline shape is missed",
     },
     Allowed {
         path: "crates/ridl-ir/src/codegen/uses.rs",
@@ -151,15 +155,20 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/lib.rs",
-        lines: 2,
-        why: "both reads are of `ridl_ir::codegen::v1::Model::interfaces`, \
+        lines: 5,
+        why: "every read is of `ridl_ir::codegen::v1::Model::interfaces`, \
               for the reason the descriptor layer's is: the pipeline's \
-              per-interface walk, and `generate_face_with` handing every \
+              per-interface walk, `generate_face_with` handing every \
               interface to the claim table, which claims the names of an \
-              inline shape as it does for a declared interface (the encoding alias's collision \
-              check, an earlier read, was retired with the alias on \
-              2026-09-29, and so was the pipeline's separate check that every \
-              shape carries its name, which the walk makes itself)",
+              inline shape as it does for a declared interface, and three \
+              walks for nested members: `generate_pipeline`'s test for a \
+              nested member and its walk for an outer that nests a skipped \
+              interface, and `skipped_interfaces`' walk of each package's \
+              model; the model is lowered from `Package::shapes()`, so an \
+              inline service body is an element of each list (the encoding \
+              alias's collision check, an earlier read, was retired with the \
+              alias on 2026-09-29, and so was the pipeline's separate check \
+              that every shape carries its name, which the walk makes itself)",
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/tests.rs",
@@ -187,10 +196,11 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_generation.rs",
-        lines: 4,
-        why: "a test fixture: each test finds the named `Docs` interface of \
-              a compiled package and sets the limit of one stream member, to \
-              check the stream limit the face emits",
+        lines: 5,
+        why: "a test fixture: each test finds a named, declared interface of \
+              a compiled package (`Docs`, to set the limit of one stream member \
+              and check the stream limit the face emits; `Screen`, to edit the \
+              instance numbers of its nested member), never an inline body",
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/induced_call_refusals.rs",
@@ -278,21 +288,27 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/lower.rs",
-        lines: 7,
+        lines: 17,
         why: "the `vehicle()` helper, and three tests, each reading the catalog \
               descriptor's own `Catalog.interfaces` field back out of a \
               buffer, a test that zeroes the number of the one interface its \
               package declares, a test that sets a limit on the one command \
               of the IR package it lowers, and a test that removes the \
               payload of a fixed member of the one interface its package \
-              declares; the lowering itself walks `shapes()`",
+              declares; for nested members, two helpers that read the catalog \
+              descriptor's own `Catalog.interfaces` field back out of a \
+              buffer, and fixtures that edit the instance numbers of a named \
+              interface's nested member, move a named interface to another \
+              package, retarget its members, or add named interfaces to a \
+              package; the lowering itself walks `shapes()`",
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/round_trip.rs",
-        lines: 3,
-        why: "a test reading the catalog descriptor's own `Catalog.interfaces` \
-              field, once back out of a buffer and twice on the owned builder \
-              it mutates, not a read of `Package::interfaces`",
+        lines: 5,
+        why: "tests reading the catalog descriptor's own `Catalog.interfaces` \
+              field, once back out of a buffer and four times on the owned \
+              builder they mutate (two of them to add the rows of nested \
+              instances), not a read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/verify.rs",
@@ -320,7 +336,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-transport-ws/tests/descriptor.rs",
-        lines: 13,
+        lines: 15,
         why: "a test fixture building and editing the owned descriptor \
               `Catalog.interfaces` field, not a read of `Package::interfaces`",
     },
@@ -345,7 +361,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-ir/src/catalog_hash.rs",
-        lines: 41,
+        lines: 43,
         why: "the reduced unit's own `interfaces` field, which the hash \
               fills from a `shapes()` walk over every package of the unit, \
               sorts and blanks; the rest are test fixtures that build or \
@@ -384,7 +400,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-ir/src/codegen/tests.rs",
-        lines: 9,
+        lines: 13,
         why: "the global-service-name test reads the model interface identity; \
               one test fixture sets a package's named interfaces and reads \
               the lowered model's own `Model.interfaces` field back, to pin \
@@ -400,7 +416,10 @@ const ALLOWED: &[Allowed] = &[
               model's own `Model.interfaces` field, which the lowering filled \
               from a `shapes()` walk, to find the stream fixture's members; \
               an eighth test fixture sets a package's named interface to \
-              build a call with only a stream parameter",
+              build a call with only a stream parameter; three nested-member \
+              tests edit or replace a member of the fixture's second named \
+              interface, and a fourth reads the lowered model's own \
+              `Model.interfaces` field to find the inline service's shape",
     },
     Allowed {
         path: "crates/ridl-ir/src/lib.rs",
@@ -418,10 +437,12 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-loopback/src/node.rs",
-        lines: 1,
+        lines: 2,
         why: "a Node reads the timings of an embedded catalog descriptor's own \
               `Catalog.interfaces` field, which already lists every inline \
-              shape, not a read of `Package::interfaces`",
+              shape, and a test marks a row of an owned descriptor \
+              `Catalog.interfaces` field as a nested instance; neither is a \
+              read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-mcp/src/metrics.rs",
@@ -432,7 +453,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-sem/src/check.rs",
-        lines: 12,
+        lines: 16,
         why: "the lowering that PRODUCES `Package.interfaces` (a service's \
               inline shape is produced by `lower_service_inline` into its \
               `Service.shapes` slot); the numbering fold of `check_package`, \
@@ -441,8 +462,17 @@ const ALLOWED: &[Allowed] = &[
               `Service.shapes` beside it; `interface_member_names`, which \
               walks `SourceFile::interfaces()` to find one interface a \
               resolved symbol already points at — an inline shape has no \
-              symbol, so the RIDL-144 walk cannot need `shapes()`; plus nine \
-              test assertions over the named store",
+              symbol, so the RIDL-144 walk cannot need `shapes()`; plus \
+              thirteen test assertions over the named store (four of them \
+              find a declared interface of a nested-member fixture by name)",
+    },
+    Allowed {
+        path: "crates/ridl-sem/src/check/nested.rs",
+        lines: 1,
+        why: "`nested_targets` finds the body of an interface that a resolved \
+              symbol already points at — the target of a nested member is a \
+              declared interface by construction, and an inline shape has no \
+              symbol, so the RIDL-159 and cycle walks cannot need `shapes()`",
     },
     Allowed {
         path: "crates/ridl-sem/src/rsdl/lower.rs",
@@ -582,6 +612,37 @@ const ALLOWED: &[Allowed] = &[
         path: "crates/ridl-diff/src/classify/classify_tests.rs",
         lines: 21,
         why: "tests mutating fixture interfaces to provoke each category",
+    },
+    Allowed {
+        path: "crates/ridl-backend-rust/tests/face_compile.rs",
+        lines: 3,
+        why: "two tests and one helper edit the lowered model's own \
+              `Model.interfaces` field, which the lowering filled from a \
+              `shapes()` walk, to clear the instances of every nested member \
+              or to add one more instance",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/src/lower.rs",
+        lines: 1,
+        why: "`nested_target` finds the target of a nested member among the \
+              declared interfaces of its package: the checker refuses a \
+              member whose type names a service (RIDL-164), so the target is \
+              never an inline service body; the rows themselves come from a \
+              `shapes()` walk",
+    },
+    Allowed {
+        path: "crates/ridl-ir/src/codegen/resolve.rs",
+        lines: 1,
+        why: "`Scope::resolve_interface` finds the target of a nested member \
+              among the declared interfaces of its package: the checker \
+              refuses a member whose type names a service (RIDL-164), so the \
+              target is never an inline service body",
+    },
+    Allowed {
+        path: "crates/ridl/tests/nested_refusal.rs",
+        lines: 1,
+        why: "a test reads the catalog descriptor's own `Catalog.interfaces` \
+              field back out of the built file, not `Package::interfaces`",
     },
 ];
 

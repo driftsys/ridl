@@ -8871,6 +8871,7 @@ pub mod gauge {
             + ::ridl_rt::port::Wakeable,
     > {
         port: P,
+        iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
         P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
@@ -8884,7 +8885,7 @@ pub mod gauge {
         ///
         /// Sends command `set` and returns its future. The call is sent when this method runs, not when the future is first polled, and the future resolves on the outcome. A `require` clause that fails, or a send failure other than `SendError::Busy`, is a future that is ready with `ClientError::Send` and sends nothing. `SendError::Busy` is a future that waits for a free slot and sends on a later poll.
         ///
-        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The future holds this client's port until it is dropped.
+        /// The call's bound is the member's `max`, measured from the port's clock when this method runs; a member with no `max` waits without a bound. The deadline is handed to the port with `Caller::expire_at` when the call is sent, by this method or by the poll that sends it after `SendError::Busy`, and the port decides when the call is lost and which expired outcome it returns; the future resolves only to what the port returns. The future holds this client's port until it is dropped.
         ///
         /// # Rules
         ///
@@ -8903,16 +8904,38 @@ pub mod gauge {
                 .map(|max| ::ridl_rt::sample::Timestamp(
                     self.port.now().0.saturating_add(max.0),
                 ));
-            let phase = match send_set(&mut self.port, &__arg) {
-                Ok(correlation) => SetPhase::Waiting(correlation),
+            let phase = match send_set(&mut self.port, self.iface, &__arg) {
+                Ok(correlation) => {
+                    if let Some(deadline) = deadline {
+                        ::ridl_rt::port::Caller::expire_at(
+                            &mut self.port,
+                            correlation.0,
+                            deadline,
+                        );
+                    }
+                    SetPhase::Waiting(correlation)
+                }
                 Err(::ridl_rt::port::SendError::Busy) => SetPhase::Unsent(__arg),
                 Err(error) => SetPhase::Failed(error),
             };
             SetCall {
                 port: &mut self.port,
+                iface: self.iface,
                 phase,
                 deadline,
             }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client { port, iface }
         }
     }
     impl<
@@ -8932,7 +8955,10 @@ pub mod gauge {
         #[track_caller]
         fn new(port: P) -> Self {
             check_catalog(::ridl_rt::port::Attached::catalog(&port));
-            Client { port }
+            Client {
+                port,
+                iface: <super::Gauge as ::ridl_rt::contract::Interface>::NUMBER,
+            }
         }
     }
     impl<
@@ -8953,7 +8979,7 @@ pub mod gauge {
         super::Gauge: ::ridl_rt::contract::Sizes<P::Encoding>,
         super::GaugeSetParams: ::ridl_rt::payload::Payload<P::Encoding>,
     {}
-    ///The future of command `set`, returned by `Client::set`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and to the port's own expired outcome when the call was sent and its bound passed. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
+    ///The future of command `set`, returned by `Client::set`. It resolves to the delivery acknowledgment: `Ok(())`, or the outcome the provider settled; to `ClientError::Send` when the call was not sent, including `SendError::Busy` when no slot was free within the call's bound; and, once the call was sent, only to the outcome the port returns. The future hands the call's deadline to the port with `Caller::expire_at` when it sends, and the port decides when the call is lost and which expired outcome it then returns. Each poll registers its interest, reads the port once, and returns. Dropping the future while it waits for its outcome calls `Caller::forget` on the call; a future that has taken its outcome has already done so. Polling it again after it resolved panics.
     #[must_use = "the command was sent, or waits for a slot; its outcome is taken only when the future is polled"]
     pub struct SetCall<
         'a,
@@ -8961,6 +8987,7 @@ pub mod gauge {
             + ::ridl_rt::port::Wakeable,
     > {
         port: &'a mut P,
+        iface: ::ridl_rt::contract::InterfaceNo,
         phase: SetPhase,
         deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
     }
@@ -9019,8 +9046,11 @@ pub mod gauge {
                             );
                         }
                         this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                        match send_set(&mut *this.port, &__arg) {
+                        match send_set(&mut *this.port, this.iface, &__arg) {
                             Ok(correlation) => {
+                                if let Some(deadline) = this.deadline {
+                                    this.port.expire_at(correlation.0, deadline);
+                                }
                                 this.phase = SetPhase::Waiting(correlation);
                             }
                             Err(::ridl_rt::port::SendError::Busy) => {
@@ -9045,17 +9075,8 @@ pub mod gauge {
                                 outcome.map_err(::ridl_rt::error::ClientError::Call)
                             }
                             None => {
-                                if !this.expired() {
-                                    this.phase = SetPhase::Waiting(correlation);
-                                    return ::core::task::Poll::Pending;
-                                }
-                                Err(
-                                    ::ridl_rt::error::ClientError::Call(
-                                        ::ridl_rt::error::CallError::Transport(
-                                            ::ridl_rt::error::Transport::Undelivered,
-                                        ),
-                                    ),
-                                )
+                                this.phase = SetPhase::Waiting(correlation);
+                                return ::core::task::Poll::Pending;
                             }
                         };
                         this.port.forget(correlation.0);
@@ -9077,6 +9098,7 @@ pub mod gauge {
     }
     pub(crate) fn send_set<P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller>(
         __port: &mut P,
+        __iface: ::ridl_rt::contract::InterfaceNo,
         args: &super::GaugeSetParams,
     ) -> ::core::result::Result<SetCorrelation, ::ridl_rt::port::SendError>
     where
@@ -9118,7 +9140,7 @@ pub mod gauge {
         };
         __port
             .command(
-                <super::Gauge as ::ridl_rt::contract::Interface>::NUMBER,
+                __iface,
                 ::ridl_rt::contract::Ordinal(1u32),
                 bytes,
                 ::core::option::Option::None,
@@ -9205,73 +9227,9 @@ pub mod gauge {
                             ),
                         )
                     } else {
-                        match claim.ord {
-                            ::ridl_rt::contract::Ordinal(1u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::GaugeSetParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::GaugeSet as ::ridl_rt::contract::Command>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                let accepted = h.settle(claim.id, Ok(&[]));
-                                                p.set(&__arg);
-                                                accepted
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                h.settle(
-                                    claim.id,
-                                    Err(
-                                        ::ridl_rt::error::CallError::Contract(
-                                            ::ridl_rt::error::Contract::UnknownInteraction,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
+                        <super::Gauge as __ridl_face::__RidlFace<
+                            H::Encoding,
+                        >>::dispatch_claim(h, p, &claim, buf)
                     }
                 }
             };
@@ -9406,6 +9364,99 @@ pub mod gauge {
             }
         }
     }
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            fn dispatch_claim<H, Pr: super::Provider>(
+                h: &mut H,
+                p: &mut Pr,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>;
+        }
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Gauge
+    where
+        super::Gauge: ::ridl_rt::contract::Sizes<E>,
+        super::GaugeSetParams: ::ridl_rt::payload::Payload<E>,
+    {
+        fn dispatch_claim<H, Pr: Provider>(
+            h: &mut H,
+            p: &mut Pr,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>,
+        {
+            match claim.ord {
+                ::ridl_rt::contract::Ordinal(1u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::GaugeSetParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::GaugeSet as ::ridl_rt::contract::Command>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    let accepted = h.settle(claim.id, Ok(&[]));
+                                    p.set(&__arg);
+                                    accepted
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    h.settle(
+                        claim.id,
+                        Err(
+                            ::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     ///The traits a consumer of interface `Gauge`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -9420,7 +9471,7 @@ pub mod gauge {
         ) -> ::core::option::Option<::std::time::Instant> {
             timeout.and_then(|timeout| ::std::time::Instant::now().checked_add(timeout))
         }
-        ///The blocking consumer face of interface `Gauge`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The member's `max` is measured by the future on the port's clock, and read only when the port wakes the call: a runtime that measures the bound and wakes the waiter when it passes ends the call at `max`; one that does not, `ridl-loopback` among them, leaves an unserved call waiting until this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or at `max` on a runtime that wakes at it. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, all in scope through the parent module's `prelude`.
+        ///The blocking consumer face of interface `Gauge`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The port measures the bound of a sent call and ends the call with the expired outcome when it decides that the call is lost; a runtime that also wakes the waiter then ends a blocking call with no client timeout. `ridl-loopback` expires a call only when it is read and wakes nobody when its clock is advanced, so over it a call that no provider serves returns only at this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or with the expired outcome of a port that decides the call is lost and wakes the waiter. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, all in scope through the parent module's `prelude`.
         pub struct Client<
             P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
                 + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
@@ -9438,7 +9489,7 @@ pub mod gauge {
         {
             /// Two parameters: the request type is an induced struct.
             ///
-            ///Sends command `set` and waits for its outcome, as `block_on` over `Client::set`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is the port's expired outcome, `Transport::Undelivered`; either way nothing is left waiting at the port.
+            ///Sends command `set` and waits for its outcome, as `block_on` over `Client::set`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Undelivered`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
             /// # Rules
             ///
@@ -9475,6 +9526,18 @@ pub mod gauge {
                         )
                     }
                 }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock + ::ridl_rt::port::Wakeable,
+        > Client<P> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(
+                inner: super::Client<P>,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) -> Self {
+                Client { inner, timeout }
             }
         }
         impl<
@@ -9529,7 +9592,7 @@ pub mod gauge {
             /// bounded by, and returns the client. A timeout shorter than a
             /// member's `max` is accepted, and ends the call first; a longer
             /// one ends an unserved call at `max` only on a runtime that
-            /// wakes the call when its bound passes.
+            /// expires the call at its deadline and wakes it.
             fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
                 self.timeout = Some(timeout);
                 self

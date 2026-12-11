@@ -5,6 +5,9 @@
 # the standard library, and with clippy. Nothing links it. `generated-shapes`
 # is the crate `ridlc` writes for `crates/ridlc/tests/corpus/rust-shapes`,
 # which `just demo` lints, formats and documents. Nothing links it either.
+# `generated-nested` is the crate `ridlc` writes for
+# `crates/ridlc/tests/corpus/nested-face`, whose interfaces nest interface
+# members, which `just demo` lints, formats and documents. Nothing links it.
 # `server` is a WebSocket provider that links the generated crate and serves
 # cabin's `temperature` signal. `timed` binds the generated `Publisher` over a
 # timed port of `ridl-rt-timed`, runs the timer on a thread of its own, and
@@ -24,12 +27,13 @@ members = [
   "consumer",
   "generated",
   "generated-corpus",
+  "generated-nested",
   "generated-shapes",
   "server",
   "timed",
 ]
 
-# The generated manifest requires `ridl-rt = "0.24"`, which is what a consumer
+# The generated manifest requires `ridl-rt = "0.25"`, which is what a consumer
 # outside this repository would resolve from crates.io. The demo must exercise
 # the `ridl-rt` in this tree — the one the codec is developed against and the
 # one the gate's other proofs build — rather than whatever a registry would

@@ -586,6 +586,7 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
     ("RIDL-144", Showcase),
     ("RIDL-145", Showcase),
     ("RIDL-149", Showcase),
+    ("RIDL-159", Showcase),
     (
         "RIDL-151",
         Elsewhere {
@@ -661,6 +662,55 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
                      other tests in `crates/ridlc/tests/payload_ceiling.rs`",
         },
     ),
+    (
+        "RIDL-160",
+        Elsewhere {
+            fixture: "crates/ridl-sem/src/check/nested.rs",
+            reason: "unreachable at nesting depth 1, because RIDL-159 refuses a nested \
+                     interface that has a nested member before any walk could return to \
+                     its start. Provoked by a unit test of the checker in \
+                     `crates/ridl-sem/src/check/nested.rs`",
+        },
+    ),
+    (
+        "RIDL-166",
+        Elsewhere {
+            fixture: "crates/ridl/tests/nested_refusal.rs",
+            reason: "the target of the member is an interface of another unit, so the \
+                     showcase, which is one unit, cannot hold it. Provoked by \
+                     `ridl_166_cross_unit_nested_member` in \
+                     `crates/ridl/tests/nested_refusal.rs`",
+        },
+    ),
+    (
+        "RIDL-167",
+        Elsewhere {
+            fixture: "crates/ridl/tests/nested_refusal.rs",
+            reason: "the refusal runs at the build entry point, for an emit that does not \
+                     generate nested members or a codegen plugin, and the corpus runner \
+                     assembles its own passes, so the showcase compile never reaches it. \
+                     Provoked by \
+                     `build_refuses_each_emit_that_does_not_generate_nested_members` in \
+                     `crates/ridl/tests/nested_refusal.rs`",
+        },
+    ),
+    (
+        "RIDL-168",
+        Elsewhere {
+            fixture: "crates/ridl/tests/nested_refusal.rs",
+            reason: "the refusal runs at the build entry point, for the Rust emit, and the \
+                     corpus runner assembles its own passes, so the showcase compile never \
+                     reaches it. Provoked by \
+                     `ridl_168_refuses_each_stream_member_of_a_nested_interface` and \
+                     `ridl_168_refuses_a_nested_interface_the_rust_emitter_skips` in \
+                     `crates/ridl/tests/nested_refusal.rs`",
+        },
+    ),
+    ("RIDL-161", Showcase),
+    ("RIDL-162", Showcase),
+    ("RIDL-163", Showcase),
+    ("RIDL-164", Showcase),
+    ("RIDL-165", Showcase),
     ("RIDL-201", Showcase),
     ("RIDL-202", Showcase),
     ("RIDL-301", Showcase),
@@ -755,6 +805,7 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
                      in `crates/ridl-core/src/workspace.rs`",
         },
     ),
+    ("RIDL-418", Showcase),
     // The shared codes the ridl profile added or folded in.
     ("TYPL-005", Showcase),
     ("TYPL-106", Showcase),
@@ -1605,6 +1656,12 @@ fn showcase_pins_every_severity() {
         ("RIDL-144", Severity::Error),
         ("RIDL-145", Severity::Error),
         ("RIDL-149", Severity::Error),
+        ("RIDL-159", Severity::Error),
+        ("RIDL-161", Severity::Error),
+        ("RIDL-162", Severity::Error),
+        ("RIDL-163", Severity::Error),
+        ("RIDL-164", Severity::Error),
+        ("RIDL-165", Severity::Error),
         ("RIDL-201", Severity::Error),
         ("RIDL-202", Severity::Error),
         ("RIDL-301", Severity::Error),
@@ -1624,6 +1681,7 @@ fn showcase_pins_every_severity() {
         ("RIDL-409", Severity::Error),
         ("RIDL-410", Severity::Error),
         ("RIDL-413", Severity::Error),
+        ("RIDL-418", Severity::Error),
         ("TYPL-005", Severity::Error),
         ("TYPL-106", Severity::Error),
         ("TYPL-115", Severity::Info),

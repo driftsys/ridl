@@ -925,6 +925,87 @@ diag_codes! {
         RIDL_157 = "RIDL-157", Error,
             "payload above the default ceiling of its kind or with no finite bound";
 
+        /// A nested member whose interface itself has a nested member (ridl
+        /// §14.1, §16.4). Nesting is one level deep. Error; as an error code
+        /// it has no name and no level. Emitted by the checker, on the nested
+        /// member.
+        RIDL_159 = "RIDL-159", Error,
+            "nested member names an interface that itself has a nested member";
+
+        /// A nested interface that reaches itself through nested members (ridl
+        /// §14.1, §16.4). The depth limit makes it unreachable from source;
+        /// the code exists so that raising the depth finds the check in place.
+        /// Error; as an error code it has no name and no level. Emitted by the
+        /// checker, on the nested member.
+        RIDL_160 = "RIDL-160", Error,
+            "nested interface reaches itself through nested members";
+
+        /// A nested member that carries an `@` timing or an attribute block,
+        /// a contract clause included (ridl §14.1, §16.4). Both belong to the
+        /// interactions of the nested interface. Error; as an error code it
+        /// has no name and no level. Emitted by the checker, on the nested
+        /// member.
+        RIDL_161 = "RIDL-161", Error,
+            "nested member carries an `@` timing or an attribute block, a contract clause included";
+
+        /// A public interface, or an inline service shape, that nests an
+        /// `internal` interface (ridl §14.1, §16.4). The nested instances are
+        /// public contract surface, as for RIDL-143. Error; as an error code
+        /// it has no name and no level. Emitted by the checker, on the nested
+        /// member.
+        RIDL_162 = "RIDL-162", Error,
+            "public interface, or inline service shape, nests an `internal` interface";
+
+        /// A nested member whose name does not start with an ASCII lowercase
+        /// letter (ridl §14.1, §16.4). Error; as an error code it has no name
+        /// and no level. Emitted by the checker, on the nested member.
+        RIDL_163 = "RIDL-163", Error,
+            "nested member name does not start with an ASCII lowercase letter";
+
+        /// A nested member whose type is not an interface name or
+        /// `[Interface; N]` (ridl §14.1, §16.4). Error; as an error code it
+        /// has no name and no level. Emitted by the checker, on the type of
+        /// the nested member.
+        RIDL_164 = "RIDL-164", Error,
+            "nested member type is not an interface name or `[Interface; N]`";
+
+        /// A nested member whose count is 0 or above 255 (ridl §14.1, §16.4).
+        /// Error; as an error code it has no name and no level. Emitted by the
+        /// checker, on the count.
+        RIDL_165 = "RIDL-165", Error,
+            "nested member count is 0 or above 255";
+
+        /// A nested member that names an interface of another unit (ridl
+        /// §14.1, §16.4). `ridl diff` does not compare a remote package, so a
+        /// change there would alter the wire with no row. Error; as an error
+        /// code it has no name and no level. Emitted by the checker, on the
+        /// nested member.
+        RIDL_166 = "RIDL-166", Error,
+            "nested member names an interface of another unit";
+
+        /// A unit or a system that holds a nested member, in a build that
+        /// asks for an emit that does not generate nested members yet, or
+        /// that runs a codegen plugin (ridl §14.1, §16.4). The build writes
+        /// nothing, even for an emit beside it that does generate them, and
+        /// the message names the first refused emit or the plugin. The IR
+        /// emits, `--emit codegen-model`, `--emit catalog` and `--emit rust`
+        /// of a unit or a system, `ridl baseline` and `ridl diff` read the
+        /// member (a `rust` build can still draw RIDL-168)
+        /// (driftsys/ridl#1512). Error; as an error code it has no name and
+        /// no level. Emitted by `ridlc` before any generator runs, on the
+        /// nested member.
+        RIDL_167 = "RIDL-167", Error,
+            "nested interface members are not generated yet";
+
+        /// A stream member or an upload of an interface that a nested member
+        /// names, or a nested member whose interface the Rust emitter skips,
+        /// in a build that emits `rust` (ridl §14.1). The build writes
+        /// nothing. Error; as an error code it has no name and no level.
+        /// Emitted by `ridlc` before any generator runs, on the stream
+        /// member or on the nested member (driftsys/ridl#1516).
+        RIDL_168 = "RIDL-168", Error,
+            "nested member that `--emit rust` cannot generate";
+
         /// Stream `<T>` on a `signal` or `event` payload (ridl §12.3, §16.2).
         /// Emitted by the checker.
         RIDL_201 = "RIDL-201", Error,
@@ -993,12 +1074,12 @@ diag_codes! {
         RIDL_401 = "RIDL-401", Error,
             "interaction re-declared under a `reserved` name";
 
-        /// Duplicate interaction name in one interaction body — an `interface`
-        /// or a service's inline shape (ridl §14.1, §16.4). Emitted by the
-        /// checker; lowering keeps the first declaration only, and
-        /// the diagnostic's secondary label points at it.
+        /// Duplicate interaction or nested member name in one interface body —
+        /// an `interface` or a service's inline shape (ridl §14.1, §16.4).
+        /// Emitted by the checker; lowering keeps the first declaration only,
+        /// and the diagnostic's secondary label points at it.
         RIDL_402 = "RIDL-402", Error,
-            "duplicate interaction name in one interaction body";
+            "duplicate interaction or nested member name in one interface body";
 
         /// Behaviour or architecture declaration in a ridl context
         /// (ridl §16.4): a reserved word of the rmdl/rsdl profiles, or a ridl
@@ -1181,6 +1262,14 @@ diag_codes! {
         /// not compiled.
         RIDL_417 = "RIDL-417", Warning,
             "`.rxdl` or `.rmdl` file is not compiled: its profile is not supported", lint = "unsupported-source-file";
+
+        /// An instance lock key of a nested member equals another lock key of
+        /// the unit: an interface key, an inline shape key or another
+        /// instance key (ridl §11, §14.1). Error; as an error code it has no
+        /// name and no level. Emitted by the checker, on the name of the
+        /// nested member, by the package that declares it.
+        RIDL_418 = "RIDL-418", Error,
+            "an instance lock key of a nested member equals another lock key of the unit";
     }
 
     /// The rsdl catalogue: every `RSDL-` code declared in this module, with the

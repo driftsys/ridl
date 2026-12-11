@@ -119,12 +119,17 @@ struct StreamState {
     /// `true` once the producer ended the stream.
     ended: bool,
     /// The outcome the stream stopped with and the side that stopped it: an
-    /// abort, a settlement with an error of the reply stream, or a forget.
+    /// abort, a settlement with an error of the reply stream, a forget, or
+    /// an expiry.
     stopped: Option<(CallError, Side)>,
     /// The provider's `Interest::ClaimStream` waker.
     claim_waker: Option<Waker>,
     /// `true` once the provider pulled `End` or `Failed` from the stream.
     drained: bool,
+    /// `true` once the caller pulled a chunk, `End` or `Failed` from the
+    /// stream, which is when a deadline given through `Caller::expire_at`
+    /// stops acting on a reply stream.
+    delivered: bool,
 }
 
 impl StreamState {
@@ -289,7 +294,7 @@ struct CallEntry {
     /// `ReadError::ShortClaim` or through `Ok(Some)`, and reused by every
     /// later presentation of the same call, so a provider that received
     /// `ShortClaim` reads or settles the call under the id it was given.
-    /// `None` until then.
+    /// `None` until then, and again once the call expires.
     claim: Option<u64>,
     /// The handler that settled the claim. A settled claim's streams go on
     /// until the call is forgotten — a command is settled at its
@@ -312,6 +317,8 @@ struct CallEntry {
     /// presented again, because another handler would read partial streams.
     /// A pull that answers `Pending` and a registration move nothing.
     provider_used_streams: bool,
+    /// The deadline the caller gave through `Caller::expire_at`.
+    deadline: Option<Timestamp>,
 }
 
 impl CallEntry {
@@ -942,6 +949,7 @@ impl Store {
                 pending_forget: false,
                 parameters_released: false,
                 provider_used_streams: false,
+                deadline: None,
             },
         );
         self.pending.push_back(c);
@@ -974,7 +982,12 @@ impl Store {
             .is_some_and(|entry| entry.correlation == c && entry.pending_forget)
     }
 
-    pub(crate) fn ack(&self, c: Correlation) -> Option<Result<(), CallError>> {
+    pub(crate) fn ack(
+        &mut self,
+        c: Correlation,
+        wake: &mut Vec<Waker>,
+    ) -> Option<Result<(), CallError>> {
+        self.expire_if_due(c, CallKind::Command, wake);
         // The table answers `None` for a call in flight, forgotten, or not
         // held; a correlation it answers for has its entry here.
         let outcome = self.table.outcome(c)?;
@@ -990,10 +1003,12 @@ impl Store {
     }
 
     pub(crate) fn reply(
-        &self,
+        &mut self,
         c: Correlation,
         out: &mut [u8],
+        wake: &mut Vec<Waker>,
     ) -> Result<Option<Result<usize, CallError>>, ReadError> {
+        self.expire_before_reply(c, wake);
         if self.forgotten_pending(c) {
             return Ok(None);
         }
@@ -1009,6 +1024,89 @@ impl Store {
                 }
                 out[..bytes.len()].copy_from_slice(bytes);
                 Ok(Some(Ok(bytes.len())))
+            }
+        }
+    }
+
+    /// Stores the deadline of a call the caller holds and has not had an
+    /// outcome for, replacing an earlier one. A correlation that is unknown,
+    /// forgotten or settled is left as it is.
+    pub(crate) fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        if self.table.outcome(c).is_some() {
+            return;
+        }
+        if let Some(slot) = self.caller_slot(c) {
+            self.calls
+                .get_mut(&slot)
+                .expect("caller_slot found it")
+                .deadline = Some(deadline);
+        }
+    }
+
+    /// Expires a query as [`Store::expire_if_due`] does while its reply
+    /// stream has no chunk queued and the caller has taken no chunk, end or
+    /// failure of that stream. Once one of those is true the deadline has no
+    /// effect on the call, for `reply` as for `pull` on the reply stream. A
+    /// query whose provider pushes no chunk never queues one, so for it this
+    /// is the deadline check of `expire_if_due` until the caller takes an end
+    /// or a failure of the reply stream.
+    pub(crate) fn expire_before_reply(&mut self, c: Correlation, wake: &mut Vec<Waker>) {
+        let started = self
+            .caller_slot(c)
+            .and_then(|slot| self.calls[&slot].streams.get(&REPLY_STREAM.0))
+            .is_some_and(|reply| reply.delivered || !reply.chunks.is_empty());
+        if !started {
+            self.expire_if_due(c, CallKind::Query, wake);
+        }
+    }
+
+    /// Settles a call of `kind` with its expired outcome when the caller holds
+    /// it, no outcome is recorded, and the clock is past the deadline it was
+    /// given. The comparison is strict: at the deadline the call is not
+    /// expired. The outcome is `Transport::Undelivered` for a command and
+    /// `Transport::Timeout` for a query, and it is recorded as a provider's
+    /// settlement with an error is, so a later read returns it.
+    ///
+    /// The claim is withdrawn as [`Store::withdraw`] withdraws one, without the
+    /// caller's forget: the call is no longer waiting, a handler that held it
+    /// answers `SettleError::UnknownClaim` to `settle`, and the slot is
+    /// reclaimed by the caller's `forget`.
+    fn expire_if_due(&mut self, c: Correlation, kind: CallKind, wake: &mut Vec<Waker>) {
+        let Some(slot) = self.caller_slot(c) else {
+            return;
+        };
+        let entry = &self.calls[&slot];
+        let Some(deadline) = entry.deadline else {
+            return;
+        };
+        if entry.kind != kind || self.table.outcome(c).is_some() || self.now() <= deadline {
+            return;
+        }
+        let error = CallError::Transport(match kind {
+            CallKind::Command => Transport::Undelivered,
+            CallKind::Query => Transport::Timeout,
+        });
+        let entry = self.calls.get_mut(&slot).expect("looked up above");
+        wake.extend(entry.claim_forget_waker.take());
+        entry.release_parameters(wake);
+        let reply = entry.stream(REPLY_STREAM);
+        if !reply.finished() {
+            reply.stopped = Some((error, Side::Provider));
+        }
+        wake.extend(reply.claim_waker.take());
+        if let Some(claim) = entry.claim.take() {
+            self.claims.remove(&claim);
+        }
+        if let Some(at) = self.pending.iter().position(|waiting| *waiting == c) {
+            self.pending.remove(at);
+        }
+        match self.table.settle(c, Err(error)) {
+            Settled::Recorded(waker) => {
+                wake.extend(waker);
+                wake.extend(self.table.take_streams(slot));
+            }
+            Settled::Reclaimed | Settled::Unknown => {
+                unreachable!("an expired call is held by the caller and has no outcome")
             }
         }
     }
@@ -1033,7 +1131,9 @@ impl Store {
     /// - **Waiting, claimed by no handler**: it is withdrawn. It leaves the
     ///   waiting calls, so no handler is ever presented it, and its slot is
     ///   reclaimed now. A call to a member no handler serves is never
-    ///   settled, so without this its slot would be lost for the life of the
+    ///   settled by a handler, and a read after the deadline it was given
+    ///   expires it, but a call given no deadline is never settled, so without
+    ///   this its slot would be lost for the life of the
     ///   runtime. This is this runtime's behaviour, not a port contract: a
     ///   transport that has already sent a request cannot recall it (decision
     ///   1 of the pass-1 dispositions on driftsys/ridl#553).
@@ -1045,13 +1145,15 @@ impl Store {
     ///   or that handler's drop, reclaims the slot (driftsys/ridl#569).
     ///
     /// `forget` and the handler side — `serve` and `next_claim` — run under
-    /// the store's one lock, so a call is either claimed first, and held
-    /// until settled, or withdrawn first, and never presented. Either way
-    /// the correlation answers `None` from `ack` and `reply` afterwards. A
-    /// waiter on the outcome of a call still in flight is woken: no outcome
-    /// will be readable for it, so it would otherwise never be. A withdrawal
-    /// wakes every caller's `Slot` waiter, as any reclaim does, and no
-    /// handler's `Claim` waiter, because it adds no call to claim.
+    /// the store's one lock. A call is therefore claimed first and held until
+    /// settled, or withdrawn first and never presented. A read after the
+    /// call's deadline also ends a claim, as [`Store::expire_if_due`] says.
+    /// Either way the correlation answers `None` from `ack` and `reply`
+    /// afterwards. A waiter on the outcome of a call still in flight is woken,
+    /// because no outcome will be readable for it and it would otherwise
+    /// never be woken. A withdrawal wakes every caller's `Slot` waiter, as any
+    /// reclaim does. It wakes no handler's `Claim` waiter, because it adds no
+    /// call to claim.
     pub(crate) fn forget(&mut self, c: Correlation, wake: &mut Vec<Waker>) {
         if self.forgotten_pending(c) {
             return;
@@ -1259,9 +1361,10 @@ impl Store {
     /// is withdrawn instead, taken or offered, as [`Store::forget`] withdraws
     /// a waiting call: its slot is reclaimed now, no handler is presented it
     /// again, and no `Claim` waiter is woken for it (decision 2 of the pass-1
-    /// dispositions on driftsys/ridl#557). The loopback enforces
-    /// no deadline on the returned call: what bounds the caller's wait is the
-    /// generated async client's deadline (ADR-0023 decision 6).
+    /// dispositions on driftsys/ridl#557). The loopback expires a
+    /// call whose deadline it was given through `Caller::expire_at`, when a
+    /// read finds no outcome (`Store::expire_if_due`); it has no timer, so a
+    /// call whose caller never reads it again is not expired.
     ///
     /// Returns the handler's waiters, for the handle to drop after the lock is
     /// released, as `close_source` explains.
@@ -1745,6 +1848,9 @@ impl Store {
             } else {
                 return Ok(Pull::Pending);
             };
+            if side == Side::Caller {
+                stream.delivered = true;
+            }
             if side == Side::Provider {
                 stream.drained = true;
                 entry.provider_used_streams = true;
@@ -1758,6 +1864,9 @@ impl Store {
             });
         }
         let chunk = stream.chunks.pop_front().expect("the front was just read");
+        if side == Side::Caller {
+            stream.delivered = true;
+        }
         if side == Side::Provider {
             entry.provider_used_streams = true;
         }

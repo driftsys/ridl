@@ -13,7 +13,7 @@ use ridl_rt::{
     face::{Bind, Consumer, Interrupted, Source},
     payload::{Payload, Ref},
     port::{Caller, Correlation, SendError, StreamCaller},
-    sample::Duration,
+    sample::{Duration, Timestamp},
 };
 use std::{
     cell::RefCell,
@@ -171,7 +171,7 @@ fn correlation(ops: &doubles::Log) -> Correlation {
     ops.borrow()
         .iter()
         .find_map(|op| {
-            if let Op::Query(Ok(c)) = op {
+            if let Op::Query(_, Ok(c)) = op {
                 Some(*c)
             } else {
                 None
@@ -219,6 +219,84 @@ fn the_reply_bound_starts_at_the_end_of_the_upload() {
         Poll::Ready(Err(ClientError::Call(CallError::Transport(
             Transport::Timeout
         ))))
+    );
+}
+/// driftsys/ridl#1514: a sent upload query polled after its reply bound keeps
+/// waiting for the port's reply.
+#[test]
+fn an_upload_query_polled_after_its_reply_bound_waits_for_the_ports_reply() {
+    let (mut rt, _, mut provider) = setup();
+    let mut serve = generated::log::serve(rt.handler(), &mut provider);
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    ports.hold_expiry().set(true);
+    let mut client = generated::log::Client::new(ports);
+    let (mut call, mut sink) = client.summarize(generated::LogSummarizeParams {});
+    pending(&mut call);
+    assert_eq!(with_cx(|cx| sink.poll_end(cx)), Poll::Ready(Ok(())));
+    rt.advance(Duration(100_001));
+    pending(&mut call);
+    assert!(
+        doubles::forgets(&ops).is_empty(),
+        "the call is not forgotten"
+    );
+    for _ in 0..4 {
+        pending(&mut serve);
+    }
+    assert_eq!(
+        poll(&mut call),
+        Poll::Ready(Ok(generated::Summary { count: 0, total: 0 }))
+    );
+}
+/// driftsys/ridl#1514: a pipe polled after its reply bound, with no element
+/// yet, waits for the port and resolves to the stream when an element arrives.
+#[test]
+fn a_pipe_polled_after_its_reply_bound_waits_for_the_ports_first_element() {
+    let (mut rt, _, mut provider) = setup();
+    let mut serve = generated::log::serve(rt.handler(), &mut provider);
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    ports.hold_expiry().set(true);
+    let mut client = generated::log::Client::new(ports);
+    let (mut call, mut sink) = client.pipe(generated::LogPipeParams {});
+    pending(&mut call);
+    sink.send(&reading(42)).unwrap();
+    assert_eq!(with_cx(|cx| sink.poll_end(cx)), Poll::Ready(Ok(())));
+    rt.advance(Duration(1_000_001));
+    pending(&mut call);
+    assert!(
+        doubles::forgets(&ops).is_empty(),
+        "the call is not forgotten"
+    );
+    for _ in 0..6 {
+        pending(&mut serve);
+    }
+    let mut stream = match poll(&mut call) {
+        Poll::Ready(Ok(stream)) => stream,
+        _ => panic!("the first element must resolve the reply future"),
+    };
+    assert_eq!(
+        with_cx(|cx| stream.poll_next(cx)),
+        Poll::Ready(Some(Ok(reading(42))))
+    );
+}
+/// driftsys/ridl#1514: the sink hands the reply deadline to the port when the
+/// upload ends, and not before.
+#[test]
+fn an_upload_query_hands_its_deadline_over_when_the_upload_ends() {
+    let (rt, _, _) = setup();
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let expirations = ports.expirations();
+    let mut client = generated::log::Client::new(ports);
+    let (mut call, mut sink) = client.summarize(generated::LogSummarizeParams {});
+    pending(&mut call);
+    assert!(expirations.borrow().is_empty(), "nothing before the end");
+    assert_eq!(with_cx(|cx| sink.poll_end(cx)), Poll::Ready(Ok(())));
+    let t1 = ridl_rt::port::Clock::now(&rt.caller()).0;
+    assert_eq!(
+        *expirations.borrow(),
+        vec![(correlation(&ops), Timestamp(t1 + 100_000))]
     );
 }
 #[test]
@@ -356,7 +434,7 @@ macro_rules! cancellation {
             assert_eq!(
                 ops.borrow()
                     .iter()
-                    .filter(|op| matches!(op, Op::Query(_)))
+                    .filter(|op| matches!(op, Op::Query(_, _)))
                     .count(),
                 1
             );
@@ -917,7 +995,7 @@ fn validation_before_admission_cancels_the_query_and_wakes_once() {
     assert_eq!(
         ops.borrow()
             .iter()
-            .filter(|op| matches!(op, Op::Query(_)))
+            .filter(|op| matches!(op, Op::Query(_, _)))
             .count(),
         2
     );
@@ -1479,4 +1557,33 @@ ridl-loopback = {{ path = "{}/ridl-loopback" }}
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
+}
+
+/// A query with an upload that the port answered `SendError::Busy` is sent
+/// again by its future's next poll, under the number of the view that made
+/// the call.
+#[test]
+fn a_busy_upload_query_is_sent_again_under_the_views_number() {
+    const VIEW: ridl_rt::contract::InterfaceNo = ridl_rt::contract::InterfaceNo(42);
+    assert_ne!(VIEW, <generated::Log as Interface>::NUMBER);
+    let (rt, _, _) = setup();
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let faults = ports.faults();
+    let mut client = generated::log::Client::__ridl_view(ports, VIEW);
+
+    faults.send.set(Some(SendError::Busy));
+    let (mut call, sink) = client.summarize(generated::LogSummarizeParams {});
+    let _ = poll(&mut call);
+    drop(sink);
+    drop(call);
+
+    let sends: Vec<Op> = doubles::take(&ops)
+        .into_iter()
+        .filter(|op| matches!(op, Op::Query(..)))
+        .collect();
+    match sends.as_slice() {
+        [Op::Query(VIEW, Err(SendError::Busy)), Op::Query(VIEW, _)] => {}
+        sends => panic!("two sends under the view's number, not {sends:?}"),
+    }
 }

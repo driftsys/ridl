@@ -5,7 +5,8 @@
 
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
-    CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
+    CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, NestedInstance, Ordinal, Timing,
+    TimingMode,
 };
 use ridl_rt::port::{CoherentSignals, RawSample, SignalReader, SignalWriter};
 use ridl_rt::sample::{Duration, Freshness};
@@ -109,6 +110,35 @@ impl Interface for Untimed {
     }];
 }
 
+/// The number of the one instance of `Outer`'s nested member.
+const INSTANCE_NO: InterfaceNo = InterfaceNo(7);
+
+/// The members of the nested interface: one signal bounded by 500 ms.
+const INSTANCE_MEMBERS: &[Member] = &[signal(
+    STRICT,
+    Timing {
+        mode: TimingMode::Range,
+        min: None,
+        max: Some(Duration(500_000)),
+    },
+)];
+
+/// An interface with no member of its own and one nested instance.
+struct Outer;
+
+impl Interface for Outer {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = OTHER_NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Outer";
+    const MEMBERS: &'static [Member] = &[];
+    const NESTED: &'static [NestedInstance] = &[NestedInstance::new(
+        INSTANCE_NO,
+        "Outer.slots.0",
+        INSTANCE_MEMBERS,
+    )];
+}
+
 fn publish_on(rt: &mut Loopback, no: InterfaceNo, ord: Ordinal) {
     rt.set(no, ord, &[1]).expect("set");
     rt.commit();
@@ -138,6 +168,49 @@ fn registered_strict_signal_is_fresh_until_two_periods() {
     assert_eq!(
         read(&rt, STRICT).freshness,
         Freshness::Stale { by: Duration(1) }
+    );
+}
+
+#[test]
+fn register_records_the_timings_of_each_instance() {
+    let mut rt = Loopback::new(CAT);
+    rt.register::<Outer>();
+    publish_on(&mut rt, INSTANCE_NO, STRICT);
+    rt.advance(Duration(500_000));
+    assert_eq!(
+        read_on(&rt, INSTANCE_NO, STRICT).freshness,
+        Freshness::Fresh
+    );
+    rt.advance(Duration(1));
+    assert_eq!(
+        read_on(&rt, INSTANCE_NO, STRICT).freshness,
+        Freshness::Stale { by: Duration(1) }
+    );
+}
+
+#[test]
+fn registering_again_replaces_the_timings_of_each_instance() {
+    let mut rt = Loopback::new(CAT);
+    rt.register::<Timed>();
+    // `Holder`'s one instance has `Timed`'s number, 3, so registering
+    // `Holder` replaces every timing `Timed` recorded under number 3.
+    struct Holder;
+    impl Interface for Holder {
+        const CATALOG: &'static CatalogRef = &CAT;
+        const NUMBER: InterfaceNo = InterfaceNo(9);
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "Holder";
+        const MEMBERS: &'static [Member] = &[];
+        const NESTED: &'static [NestedInstance] =
+            &[NestedInstance::new(NO, "Holder.slots.0", INSTANCE_MEMBERS)];
+    }
+    rt.register::<Holder>();
+    publish(&mut rt, RANGE);
+    rt.advance(Duration(1_000_000));
+    assert_eq!(
+        read(&rt, RANGE).freshness,
+        Freshness::Unbounded,
+        "the instance's entries replaced every entry under its number"
     );
 }
 

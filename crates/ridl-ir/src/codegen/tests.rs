@@ -6002,3 +6002,359 @@ fn match_clauses_lower_all_bodies_and_preserve_legacy_search_input() {
         }
     }
 }
+
+/// One public interaction declaration at `ordinal`, for the nested member
+/// fixtures.
+fn ordinal_decl(ordinal: u32, name: &str, kind: v2::decl::Kind) -> v2::Decl {
+    v2::Decl {
+        name: name.to_string(),
+        ordinal,
+        visibility: v2::Visibility::Public as i32,
+        kind: Some(kind),
+        ..Default::default()
+    }
+}
+
+/// A nested member at `ordinal` that names `target`, with one instance per
+/// number; `count` is the count of the indexed form.
+fn nested_decl(
+    ordinal: u32,
+    name: &str,
+    target: &str,
+    count: Option<u32>,
+    numbers: &[u32],
+) -> v2::Decl {
+    ordinal_decl(
+        ordinal,
+        name,
+        v2::decl::Kind::NestedMember(v2::NestedMember {
+            interface_ref: target.to_string(),
+            count,
+            instances: numbers
+                .iter()
+                .map(|&number| v2::NestedInstance {
+                    number,
+                    provisional: false,
+                })
+                .collect(),
+        }),
+    )
+}
+
+/// Unit and package `app`: the scalar `Level`, the interface `Widget` with a
+/// signal (ordinal 1) and a command (ordinal 2), and the interface `Screen`
+/// with the signal `brightness` (ordinal 1), the member
+/// `slots : [Widget; 2]` (ordinal 2, numbers 7 and 8) and the command `go`
+/// (ordinal 3).
+fn nested_package() -> v2::Package {
+    let signal = |ordinal: u32, name: &str| {
+        ordinal_decl(
+            ordinal,
+            name,
+            v2::decl::Kind::SignalDef(v2::SignalDef {
+                payload: "Level".to_string(),
+                ..Default::default()
+            }),
+        )
+    };
+    let command = |ordinal: u32, name: &str| {
+        ordinal_decl(
+            ordinal,
+            name,
+            v2::decl::Kind::CommandDef(v2::CommandDef::default()),
+        )
+    };
+    let interface = |name: &str, number: u32, interactions: Vec<v2::Decl>| v2::Interface {
+        name: name.to_string(),
+        visibility: v2::Visibility::Public as i32,
+        interactions,
+        number,
+        ..Default::default()
+    };
+    v2::Package {
+        name: "app".to_string(),
+        unit: "app".to_string(),
+        decls: vec![v2::Decl {
+            name: "Level".to_string(),
+            visibility: v2::Visibility::Public as i32,
+            kind: Some(v2::decl::Kind::TypeDef(v2::TypeDef {
+                backing: Some(v2::Backing {
+                    kind: Some(v2::backing::Kind::Primitive(
+                        v2::PrimitiveType::Integer as i32,
+                    )),
+                }),
+                width: Some(v2::type_def::Width::IntWidth(v2::IntWidth::U8 as i32)),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }],
+        interfaces: vec![
+            interface("Widget", 1, vec![signal(1, "value"), command(2, "reset")]),
+            interface(
+                "Screen",
+                2,
+                vec![
+                    signal(1, "brightness"),
+                    nested_decl(2, "slots", "Widget", Some(2), &[7, 8]),
+                    command(3, "go"),
+                ],
+            ),
+        ],
+        ..Default::default()
+    }
+}
+
+fn nested_slot(interface: &v1::Interface, position: usize) -> &v1::NestedSlot {
+    let Some(v1::interaction_slot::Occupant::Nested(slot)) = &interface.slots[position].occupant
+    else {
+        panic!(
+            "slot {} is not nested: {:?}",
+            position + 1,
+            interface.slots[position]
+        );
+    };
+    slot
+}
+
+/// A nested member lowers to a nested slot that names its target, the
+/// target's member kinds, the count and each instance.
+#[test]
+fn a_nested_member_lowers_to_a_nested_slot() {
+    let model = lower(&nested_package(), &[]);
+    let screen = interface_named(&model, "Screen");
+    let slot = nested_slot(screen, 1);
+    assert_eq!(screen.slots[1].ordinal, 2);
+    assert_eq!(slot.name.as_ref().unwrap().snake, "slots");
+    assert_eq!(slot.count, Some(2));
+    let target = slot.target.as_ref().unwrap();
+    assert_eq!(
+        (target.reference.as_str(), target.package.as_str()),
+        ("app.Widget", "app")
+    );
+    assert_eq!(target.name.as_ref().unwrap().declared, "Widget");
+    assert_eq!(
+        target
+            .members
+            .iter()
+            .map(|m| (m.ordinal, m.kind, m.streamed))
+            .collect::<Vec<_>>(),
+        [
+            (1, v1::Kind::Signal as i32, false),
+            (2, v1::Kind::Command as i32, false)
+        ],
+    );
+    let instances: Vec<_> = slot
+        .instances
+        .iter()
+        .map(|i| (i.number, i.key.as_str(), i.catalog_name.as_str()))
+        .collect();
+    assert_eq!(
+        instances,
+        [
+            (7, "slots.0", "Screen.slots.0"),
+            (8, "slots.1", "Screen.slots.1")
+        ]
+    );
+}
+
+/// An instance keeps its `provisional` flag: a number the lock does not hold
+/// yet is provisional, a locked one is not.
+#[test]
+fn a_nested_instance_keeps_its_provisional_flag() {
+    let mut package = nested_package();
+    let Some(v2::decl::Kind::NestedMember(nested)) =
+        package.interfaces[1].interactions[1].kind.as_mut()
+    else {
+        panic!("the nested member");
+    };
+    nested.instances[1].provisional = true;
+    let model = lower(&package, &[]);
+    let slot = nested_slot(interface_named(&model, "Screen"), 1);
+    assert_eq!(
+        slot.instances
+            .iter()
+            .map(|i| (i.number, i.provisional))
+            .collect::<Vec<_>>(),
+        [(7, false), (8, true)]
+    );
+}
+
+/// A nested slot is not a live interaction, so it takes no `MEMBERS` row.
+#[test]
+fn a_nested_slot_takes_no_members_row() {
+    let model = lower(&nested_package(), &[]);
+    let screen = interface_named(&model, "Screen");
+    let rows: Vec<u32> = screen
+        .slots
+        .iter()
+        .filter_map(|s| match &s.occupant {
+            Some(v1::interaction_slot::Occupant::Interaction(i)) => Some(i.row),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rows, [0, 1], "`go` is row 1, not row 2");
+}
+
+/// The named form has one instance and no count; a qualified target that
+/// another package of the scope declares resolves there, with the target's
+/// stream members marked: a stream parameter of a command or a query, and a
+/// stream reply.
+#[test]
+fn a_named_member_resolves_a_qualified_target_in_another_package() {
+    let mut package = nested_package();
+    package.interfaces[1].interactions[1] = nested_decl(2, "main", "lib.Pane", None, &[9]);
+    let stream = || v2::FieldType {
+        optional: false,
+        kind: Some(v2::field_type::Kind::Stream(v2::StreamType {
+            element: Some(v2::stream_type::Element::Primitive(
+                v2::PrimitiveType::Bytes as i32,
+            )),
+        })),
+    };
+    let lib = v2::Package {
+        name: "lib".to_string(),
+        unit: "app".to_string(),
+        interfaces: vec![v2::Interface {
+            name: "Pane".to_string(),
+            visibility: v2::Visibility::Public as i32,
+            interactions: vec![
+                ordinal_decl(
+                    1,
+                    "upload",
+                    v2::decl::Kind::CommandDef(v2::CommandDef {
+                        params: vec![v2::Param {
+                            name: "data".to_string(),
+                            r#type: Some(stream()),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                ),
+                v2::Decl {
+                    ordinal: 2,
+                    kind: Some(v2::decl::Kind::ReservedSlot(v2::Reserved {
+                        ordinal: 2,
+                        name: Some("gone".to_string()),
+                        value: None,
+                    })),
+                    ..Default::default()
+                },
+                ordinal_decl(
+                    3,
+                    "list",
+                    v2::decl::Kind::QueryDef(v2::QueryDef {
+                        return_type: Some(v2::ReturnType {
+                            kind: Some(v2::return_type::Kind::Value(stream())),
+                        }),
+                        ..Default::default()
+                    }),
+                ),
+                ordinal_decl(
+                    4,
+                    "table",
+                    v2::decl::Kind::FixedDef(v2::FixedDef {
+                        payload: Some(named("u8")),
+                    }),
+                ),
+                ordinal_decl(
+                    5,
+                    "send",
+                    v2::decl::Kind::QueryDef(v2::QueryDef {
+                        params: vec![v2::Param {
+                            name: "data".to_string(),
+                            r#type: Some(stream()),
+                            ..Default::default()
+                        }],
+                        return_type: Some(v2::ReturnType {
+                            kind: Some(v2::return_type::Kind::Value(named("u8"))),
+                        }),
+                        ..Default::default()
+                    }),
+                ),
+            ],
+            number: 3,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let model = lower(&package, &[&lib]);
+    let slot = nested_slot(interface_named(&model, "Screen"), 1);
+    assert_eq!(slot.count, None);
+    let target = slot.target.as_ref().unwrap();
+    assert_eq!(
+        (target.reference.as_str(), target.package.as_str()),
+        ("lib.Pane", "lib")
+    );
+    assert_eq!(
+        target
+            .members
+            .iter()
+            .map(|m| (m.ordinal, m.kind, m.streamed))
+            .collect::<Vec<_>>(),
+        [
+            (1, v1::Kind::Command as i32, true),
+            (3, v1::Kind::Query as i32, true),
+            (4, v1::Kind::Fixed as i32, false),
+            (5, v1::Kind::Query as i32, true)
+        ],
+    );
+    let instances: Vec<_> = slot
+        .instances
+        .iter()
+        .map(|i| (i.number, i.key.as_str(), i.catalog_name.as_str()))
+        .collect();
+    assert_eq!(instances, [(9, "main", "Screen.main")]);
+}
+
+/// A target that no package of the scope declares lowers with no members.
+#[test]
+fn an_undeclared_target_lowers_with_no_members() {
+    let mut package = nested_package();
+    package.interfaces[1].interactions[1] = nested_decl(2, "main", "lib.Pane", None, &[9]);
+    let model = lower(&package, &[]);
+    let slot = nested_slot(interface_named(&model, "Screen"), 1);
+    let target = slot.target.as_ref().unwrap();
+    assert_eq!(
+        (target.reference.as_str(), target.package.as_str()),
+        ("lib.Pane", "lib")
+    );
+    assert!(target.members.is_empty(), "{target:?}");
+}
+
+/// The instance of a nested member of a service's inline shape has a
+/// `service:` row name.
+#[test]
+fn an_inline_shape_instance_row_name_is_a_service_key() {
+    let mut package = nested_package();
+    package.services.push(v2::Service {
+        name: "app.Doors".to_string(),
+        visibility: v2::Visibility::Public as i32,
+        shapes: vec![v2::ServiceShape {
+            kind: Some(v2::service_shape::Kind::Inline(v2::Interface {
+                interactions: vec![nested_decl(1, "left", "Widget", None, &[11])],
+                number: 10,
+                ..Default::default()
+            })),
+        }],
+        ..Default::default()
+    });
+    let model = lower(&package, &[]);
+    let doors = model
+        .interfaces
+        .iter()
+        .find(|interface| {
+            matches!(
+                &interface.identity,
+                Some(v1::interface::Identity::Service(_))
+            )
+        })
+        .expect("the inline shape");
+    let slot = nested_slot(doors, 0);
+    assert_eq!(slot.instances[0].key, "left");
+    assert_eq!(slot.instances[0].catalog_name, "service:app.Doors.left");
+    let instance = package.instances().last().expect("the inline instance");
+    assert_eq!(
+        package.instance_row_name(&instance),
+        "service:app.Doors.left"
+    );
+}

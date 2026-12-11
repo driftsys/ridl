@@ -1885,6 +1885,64 @@ service FaultAccess {
         assert_eq!(missing.severity, Severity::Error);
     }
 
+    /// The package `veh.ui`: `Widget`, `Screen` nesting it, and the services
+    /// the nested-member tests list.
+    const UI: &[(&str, &str)] = &[(
+        "veh/ui/ui.ridl",
+        "package veh.ui\n\
+         interface Widget {\n  signal level: boolean @[100ms..1s]\n}\n\
+         interface Screen {\n  signal bright: boolean @[100ms..1s]\n  slots : [Widget; 2]\n}\n\
+         service Display : Screen\n\
+         service Dock {\n  signal ready: boolean @[100ms..1s]\n  slot : Widget\n}\n\
+         service Direct : Widget\n",
+    )];
+
+    /// A service that lists an interface holding a nested member is accepted
+    /// by the rsdl lowering, in the listed and in the inline form: the
+    /// system draws no diagnostic.
+    #[test]
+    fn a_closure_service_that_nests_a_member_is_accepted() {
+        let cases = [
+            "component P { offers veh.ui.Display }\nsystem S { P }",
+            "component P { offers veh.ui.Dock }\nsystem S { P }",
+            "component P { offers veh.ui.Direct }\nsystem S { P }",
+            "component P { offers veh.ui.Direct }\ncomponent Q { offers veh.ui.Display }\nsystem S { P }",
+        ];
+        for decls in cases {
+            let text = format!("package veh.topology\n{decls}\n");
+            let topology: &[(&str, &str)] = &[("veh/topology/x.rsdl", text.as_str())];
+            let system = check(&[("veh.ui", UI), ("veh.topology", topology)]);
+            assert_eq!(codes(&system), [] as [&str; 0], "`{decls}`");
+        }
+    }
+
+    /// A nested instance is not a listed interface: `requires Widget` is not
+    /// satisfied by the `Screen` that nests it.
+    #[test]
+    fn a_nested_instance_does_not_satisfy_requires() {
+        let topology: &[(&str, &str)] = &[(
+            "veh/topology/x.rsdl",
+            "package veh.topology\ncomponent P { offers veh.ui.Display }\n\
+             component U { requires veh.ui.Widget }\nsystem S { P, U }\n",
+        )];
+        let system = check(&[("veh.ui", UI), ("veh.topology", topology)]);
+        assert_eq!(codes(&system), ["RSDL-403"]);
+    }
+
+    /// A nested instance does not count as a listing for RSDL-408: `Widget`
+    /// listed by `Direct` and nested in the `Screen` that `Display` lists has
+    /// one owning service.
+    #[test]
+    fn a_nested_instance_does_not_count_for_rsdl_408() {
+        let topology: &[(&str, &str)] = &[(
+            "veh/topology/x.rsdl",
+            "package veh.topology\ncomponent P { offers veh.ui.Display }\n\
+             component Q { offers veh.ui.Direct }\nsystem S { P, Q }\n",
+        )];
+        let system = check(&[("veh.ui", UI), ("veh.topology", topology)]);
+        assert_eq!(codes(&system), [] as [&str; 0]);
+    }
+
     /// rsdl reference Appendix A, `bench.rsdl`, with the same package.
     pub(super) const BENCH: &str = r#"package veh.topology
 

@@ -59,6 +59,7 @@ pub(super) fn call_items(call: &Call, encoding: &TokenStream) -> TokenStream {
             let result=this.port.borrow_mut().pull(c,::ridl_rt::port::REPLY_STREAM,::core::convert::AsMut::as_mut(&mut this.buffer));
             match result {
                 Ok(::ridl_rt::port::Pull::Pending)=>{},
+                Ok(::ridl_rt::port::Pull::Failed(e@::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Timeout)))=>return this.fail(::ridl_rt::error::ClientError::Call(e)),
                 Ok(pull)=>{
                     let state=match pull {::ridl_rt::port::Pull::Chunk(n)=>StreamState::First(n),::ridl_rt::port::Pull::End=>StreamState::Done,::ridl_rt::port::Pull::Failed(e)=>{this.state.error.set(Some(::ridl_rt::error::ClientError::Call(e)));StreamState::Refused(e)},_=>unreachable!()};
                     this.done=true;this.state.ack.set(true);
@@ -85,10 +86,10 @@ pub(super) fn call_items(call: &Call, encoding: &TokenStream) -> TokenStream {
     };
     let stream_items = call.duplex().then(|| shared_stream(call, encoding));
     quote! {
-        #[doc="The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end. Dropping an uncompleted future cancels the call."]
+        #[doc="The reply future of a query with an upload. The response deadline begins only when the sink successfully sends its end, and the sink hands it to the port with `Caller::expire_at`; the future resolves only to the outcome the port returns. For a query with a reply stream, a call that expired before its first element (the port's `Pull::Failed` with `Transport::Timeout`) resolves the future to `Err`, and any other failure resolves it to `Ok` with a stream that yields the error. Dropping an uncompleted future cancels the call."]
         #[must_use]
         pub struct #future<'a,P:#bounds> where #element_bound {
-            port:&'a ::core::cell::RefCell<P>,state:&'a UploadState,pending:Option<#args>,done:bool,#buffer_field
+            port:&'a ::core::cell::RefCell<P>,state:&'a UploadState,iface: ::ridl_rt::contract::InterfaceNo,pending:Option<#args>,done:bool,#buffer_field
         }
         impl<P:#bounds> ::core::marker::Unpin for #future<'_,P> where #element_bound {}
         impl<'a,P:#bounds> #future<'a,P> where #encoding {
@@ -104,14 +105,13 @@ pub(super) fn call_items(call: &Call, encoding: &TokenStream) -> TokenStream {
                 if this.state.forgotten.get(){return this.fail(this.state.error.get().unwrap_or(::ridl_rt::error::ClientError::Call(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted))));}
                 if let Some(arg)=this.pending.take(){
                     this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot,cx.waker());
-                    let sent=#send(&mut *this.port.borrow_mut(),&arg);
+                    let sent=#send(&mut *this.port.borrow_mut(),this.iface,&arg);
                     match sent {Ok(c)=>this.state.correlation.set(Some(c.0)),Err(::ridl_rt::port::SendError::Busy)=>this.pending=Some(arg),Err(e)=>return this.fail(::ridl_rt::error::ClientError::Send(e))}
                 }
                 if let Some(correlation)=this.state.correlation.get(){
                     this.port.borrow().wake_on(#interest,cx.waker());
                     #response
                 }
-                if this.state.reply_deadline.get().is_some_and(|deadline|this.port.borrow().now()>deadline){return this.fail(::ridl_rt::error::ClientError::Call(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Timeout)));}
                 this.state.call_waker.set(Some(cx.waker().clone()));
                 ::core::task::Poll::Pending
             }

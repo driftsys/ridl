@@ -1,0 +1,81 @@
+---
+source: crates/ridlc/tests/corpus.rs
+expression: compiled.typescript
+input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
+---
+// ===== package lint.nested =====
+import * as $rt from '@driftsys/ridl-runtime';
+
+/**
+ * A level.
+ *
+ * Build a value with `makeLevel`.
+ *
+ * @remarks
+ * Rules:
+ * - range 0 ..= 100
+ *
+ * @range [0..100]
+ */
+export type Level = number & { readonly __ridl: 'lint.nested.Level' };
+
+/** Builds a `Level`. Throws a `ConstraintError` when a checked constraint is broken. */
+export function makeLevel(value: number): Level {
+  if (!globalThis.Number.isSafeInteger(value)) {
+    throw new $rt.ConstraintError('range', 'lint.nested.Level', value, 'a safe integer');
+  }
+  if (value < 0) {
+    throw new $rt.ConstraintError('range', 'lint.nested.Level', value, '[0..100]');
+  }
+  if (value > 100) {
+    throw new $rt.ConstraintError('range', 'lint.nested.Level', value, '[0..100]');
+  }
+  return value as Level;
+}
+
+/** Builds a `Level` without checking a value already known to satisfy its constraints. */
+export function makeLevelUnchecked(value: number): Level {
+  return value as Level;
+}
+
+export function initLevel(): Level {
+  return 0 as Level;
+}
+
+/**
+ * Three levels, larger than any `Screen` payload.
+ */
+export interface Pair {
+  /**
+   * The first level.
+   *
+   * @remarks
+   * Rules:
+   * - range 0 ..= 100
+   */
+  a: Level;
+  /**
+   * The second level.
+   *
+   * @remarks
+   * Rules:
+   * - range 0 ..= 100
+   */
+  b: Level;
+  /**
+   * The third level.
+   *
+   * @remarks
+   * Rules:
+   * - range 0 ..= 100
+   */
+  c: Level;
+}
+
+export function initPair(): Pair {
+  return {
+    a: initLevel(),
+    b: initLevel(),
+    c: initLevel(),
+  };
+}

@@ -210,6 +210,33 @@ declare_categories! {
         InteractionRetired,
         /// A surviving interaction whose kind changed (signal ↔ event, etc.).
         KindChanged,
+        /// The count of an indexed nested member (`[Widget; N]`) was raised.
+        /// Each added index takes a fresh interface number (ADR-0037). The
+        /// path is the member's; the detail is the old and the new count.
+        NestedCountRaised,
+        /// The count of an indexed nested member was lowered and the lock of
+        /// the new side retires every removed index. A removed index the new
+        /// lock does not retire is [`Category::DeclRemoved`], at the index's
+        /// path. The path is the member's; the detail is the old and the new
+        /// count.
+        NestedCountLowered,
+        /// A nested member renamed with `ridl lock --rename`: every instance
+        /// keeps its interface number and the member keeps its ordinal. Listed
+        /// under the heading "compatible on the wire, visible in source"
+        /// ([`heading`]). The path is the new member's; the detail is the old
+        /// and the new name.
+        NestedMemberRenamed,
+        /// A nested member that names another interface than before. The
+        /// instances route to a different interface, so the change is
+        /// breaking. The path is the member's; the detail is the old and the
+        /// new interface.
+        NestedTargetChanged,
+        /// The first nested member of an interface that another interface
+        /// nests: nesting is one level deep (RIDL-159), so the nesting
+        /// interface no longer compiles. Compatible on the wire, listed under
+        /// the heading "compatible on the wire, visible in source"
+        /// ([`heading`]). The path is the new member's.
+        NestedDepthIntroduced,
         /// A signal/event/fixed payload type changed.
         PayloadChanged,
         /// A query return type changed.
@@ -454,7 +481,13 @@ pub(crate) fn emit_old_slot(
 /// before the lock existed. The walk matches by number only when both sides
 /// have one, and the classifier re-finds the old side the same way.
 pub(crate) fn frozen(interface: &ridl_ir::v2::Interface) -> bool {
-    interface.number != 0 && !interface.provisional
+    frozen_number(interface.number, interface.provisional)
+}
+
+/// [`frozen`] over a number and its provisional flag, which a nested
+/// instance carries as an interface does.
+pub(crate) fn frozen_number(number: u32, provisional: bool) -> bool {
+    number != 0 && !provisional
 }
 
 /// Settles the verdict of every change the walk of one package pair produced.
@@ -961,6 +994,11 @@ pub fn category_word(category: Category) -> &'static str {
         Category::InteractionRemoved => "interaction_removed",
         Category::InteractionRetired => "interaction_retired",
         Category::KindChanged => "kind_changed",
+        Category::NestedCountRaised => "nested_count_raised",
+        Category::NestedCountLowered => "nested_count_lowered",
+        Category::NestedMemberRenamed => "nested_member_renamed",
+        Category::NestedTargetChanged => "nested_target_changed",
+        Category::NestedDepthIntroduced => "nested_depth_introduced",
         Category::PayloadChanged => "payload_changed",
         Category::ReturnChanged => "return_changed",
         Category::ParamsChanged => "params_changed",
@@ -1016,9 +1054,10 @@ pub fn category_word(category: Category) -> &'static str {
 )]
 pub fn heading(category: Category) -> Option<&'static str> {
     match category {
-        Category::InterfaceRenamed | Category::ServiceInterfaceRemoved => {
-            Some("compatible on the wire, visible in source")
-        }
+        Category::InterfaceRenamed
+        | Category::ServiceInterfaceRemoved
+        | Category::NestedMemberRenamed
+        | Category::NestedDepthIntroduced => Some("compatible on the wire, visible in source"),
         Category::InterfaceFrozen | Category::EnumReordered => {
             Some("compatible on the wire, may change the catalog hash")
         }
@@ -1039,6 +1078,9 @@ pub fn heading(category: Category) -> Option<&'static str> {
         | Category::InteractionRemoved
         | Category::InteractionRetired
         | Category::KindChanged
+        | Category::NestedCountRaised
+        | Category::NestedCountLowered
+        | Category::NestedTargetChanged
         | Category::PayloadChanged
         | Category::ReturnChanged
         | Category::ParamsChanged

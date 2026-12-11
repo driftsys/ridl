@@ -320,6 +320,16 @@ pub trait EventRaiseAt: EventSink {
 /// - A runtime or transport that does not carry the trace context delivers
 ///   `None`.
 /// - A sender's `None` is delivered as `None`.
+///
+/// # The outcome of a sent call
+///
+/// Once a call is sent, its outcome is what the port returns from
+/// [`ack`](Caller::ack) or [`reply`](Caller::reply). The port reports the
+/// expired outcome, [`Transport::Undelivered`](crate::error::Transport::Undelivered)
+/// for a command and [`Transport::Timeout`](crate::error::Transport::Timeout)
+/// for a query, when the port decides that the call is lost. It never does so
+/// before the deadline given through [`expire_at`](Caller::expire_at), and it
+/// may do so later than that deadline.
 pub trait Caller: Attached {
     /// Sends a command and returns the correlation of its outcome.
     fn command(
@@ -343,8 +353,9 @@ pub trait Caller: Attached {
     /// not read the command's argument bytes,
     /// `Err(CallError::Transport(Transport::Busy))` when the providing runtime
     /// refused the command at admission, and
-    /// `Err(CallError::Transport(Transport::Undelivered))` when no
-    /// acknowledgment came within the bound. `None` while unknown, and always
+    /// `Err(CallError::Transport(Transport::Undelivered))` when the port
+    /// decided that the call is lost, which is never before the deadline given
+    /// through [`expire_at`](Caller::expire_at). `None` while unknown, and always
     /// `None` for a query's correlation.
     ///
     /// `None` has two causes this method does not separate: the acknowledgment
@@ -364,7 +375,9 @@ pub trait Caller: Attached {
     /// `reply` never returns `ReadError::Contract`. The inner [`CallError`] is
     /// the outcome from the peer or the transport, such as a contract error
     /// the provider settled, or [`Transport::Down`](crate::error::Transport::Down) when the connection to the
-    /// peer is lost.
+    /// peer is lost, or [`Transport::Timeout`](crate::error::Transport::Timeout)
+    /// when the port decided that the call is lost, which is never before the
+    /// deadline given through [`expire_at`](Caller::expire_at).
     fn reply(
         &mut self,
         c: Correlation,
@@ -372,6 +385,24 @@ pub trait Caller: Attached {
     ) -> Result<Option<Result<usize, CallError>>, ReadError>;
     /// Releases a correlation whose outcome the caller no longer needs.
     fn forget(&mut self, c: Correlation);
+    /// Tells the port the instant after which the outcome of call `c` is the
+    /// expired one if no other outcome is known.
+    ///
+    /// `deadline` is an instant on this port's clock ([`Clock::now`]). The
+    /// call is expired when the port's clock reads more than `deadline`
+    /// (`now > deadline`), so a call at exactly its deadline is not expired.
+    /// The expired outcome is [`Transport::Undelivered`](crate::error::Transport::Undelivered)
+    /// for a command and [`Transport::Timeout`](crate::error::Transport::Timeout)
+    /// for a query.
+    ///
+    /// A second call for the same correlation replaces the first deadline. A
+    /// call for a correlation that is unknown, forgotten or settled does
+    /// nothing. A port that measures its own bound may ignore this method,
+    /// and the default body does so. A type that forwards `Caller` must
+    /// forward this method, because the default body would drop the deadline.
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        let _ = (c, deadline);
+    }
 }
 
 /// Identifies one sent call to its caller.
@@ -397,8 +428,9 @@ pub const REPLY_STREAM: StreamNo = StreamNo(0);
 /// that id (decision 5, amended 2026-09-28). Calls from two callers are never
 /// merged, even when they carry the same `seq`. A call lost in transport is never presented. The
 /// caller of a lost command sees [`Transport::Undelivered`](crate::error::Transport::Undelivered) from [`Caller::ack`];
-/// the caller of a lost query sees [`Transport::Timeout`](crate::error::Transport::Timeout) from [`Caller::reply`]
-/// once the response bound passes.
+/// the caller of a lost query sees [`Transport::Timeout`](crate::error::Transport::Timeout) from [`Caller::reply`].
+/// The port reports either outcome when it decides that the call is lost,
+/// never before the deadline given through [`Caller::expire_at`].
 ///
 /// Every claim is settled. For a command, the generated dispatch settles
 /// `Ok(&[])` after the arguments and `require` pass, before application code
@@ -557,6 +589,9 @@ pub trait StreamCaller: Caller {
     /// none of whose stream parameters was named, the claim is no longer
     /// known, and a stream operation on it answers
     /// `Contract::UnknownInteraction`.
+    ///
+    /// Before the first chunk of the reply stream, a call that expired
+    /// answers `Pull::Failed(CallError::Transport(Transport::Timeout))`.
     fn pull(&mut self, c: Correlation, s: StreamNo, out: &mut [u8]) -> Result<Pull, ReadError>;
     /// Offers one chunk to stream `s` of call `c`. Answers `chunk.len()` when
     /// the chunk was taken, and 0 when the window is full and a non-empty
@@ -1073,6 +1108,11 @@ pub enum ReadError {
     Contract(Contract),
     /// The runtime behind the port is gone.
     Detached,
+    /// The port is a [`Borrowed`] view of a nested interface instance, which
+    /// takes no occurrence from the event queue: the face that owns the port
+    /// takes every occurrence and routes it by interface number. Nothing was
+    /// consumed.
+    Borrowed,
 }
 
 /// A [`SignalWriter::set`], [`SignalWriter::invalidate`] or
@@ -1351,6 +1391,9 @@ impl<P: Caller + ?Sized> Caller for &mut P {
     fn forget(&mut self, c: Correlation) {
         (**self).forget(c);
     }
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        (**self).expire_at(c, deadline);
+    }
 }
 
 impl<P: Handler + ?Sized> Handler for &mut P {
@@ -1509,5 +1552,170 @@ impl<P: Wakeable + ?Sized> Wakeable for &P {
 impl<P: Wakeable + ?Sized> Wakeable for &mut P {
     fn wake_on(&self, what: Interest, waker: &Waker) {
         (**self).wake_on(what, waker);
+    }
+}
+
+/// A view of a port held in a [`RefCell`](core::cell::RefCell), which several
+/// views share.
+///
+/// A generated `Client`, blocking `Client` or `Publisher` of an interface
+/// that hands out views of nested instances holds its port in a `RefCell`
+/// and gives each view of an instance a `Borrowed` over that cell; `serve`
+/// holds its handler directly and hands each instance's provider no port.
+/// Each method borrows the cell for the length of the one port call it
+/// forwards, so two views over one cell make calls in turn without a borrow
+/// conflict. A call made while another borrow of the cell is held panics, as
+/// [`RefCell::borrow_mut`](core::cell::RefCell::borrow_mut) does.
+///
+/// It implements the port traits a view of an instance calls:
+/// [`Attached`], [`Encoded`], [`Clock`], [`Wakeable`], [`SignalReader`],
+/// [`SignalWriter`], [`EventSource`], [`EventSink`] and [`Caller`]. It does
+/// not implement [`Handler`], [`EventRaiseAt`], [`StreamCaller`],
+/// [`StreamHandler`], [`FixedReader`], [`ScannableSignals`],
+/// [`CoherentSignals`] or [`SignalWake`], which `&mut P` implements for a
+/// port that does.
+///
+/// Every method forwards to the port unchanged, with one exception:
+/// [`EventSource::next`] returns [`ReadError::Borrowed`] and takes nothing,
+/// because every occurrence of an instance's event arrives on the event
+/// stream of the face that owns the port, which routes it by interface
+/// number. [`Caller::expire_at`] is forwarded.
+///
+/// [`SignalWriter::commit`] is forwarded too, to the one port the views
+/// share, so the views of one face share its commit: a commit through one
+/// view, or through the face when the face has a `commit` of its own,
+/// publishes every value staged through the face and through each of its
+/// views.
+///
+/// The view keeps a copy of the port's [`CatalogRef`], read when it is built,
+/// because [`Attached::catalog`] returns a reference that cannot outlive a
+/// borrow of the cell.
+pub struct Borrowed<'a, P> {
+    cell: &'a core::cell::RefCell<P>,
+    catalog: CatalogRef,
+}
+
+impl<'a, P: Attached> Borrowed<'a, P> {
+    /// A view of the port in `cell`.
+    ///
+    /// # Panics
+    ///
+    /// When `cell` is mutably borrowed, because the view reads the port's
+    /// catalog.
+    pub fn new(cell: &'a core::cell::RefCell<P>) -> Self {
+        let catalog = *cell.borrow().catalog();
+        Self { cell, catalog }
+    }
+}
+
+impl<P: Attached> Attached for Borrowed<'_, P> {
+    fn catalog(&self) -> &CatalogRef {
+        &self.catalog
+    }
+}
+
+impl<P: Encoded> Encoded for Borrowed<'_, P> {
+    type Encoding = P::Encoding;
+}
+
+impl<P: Clock> Clock for Borrowed<'_, P> {
+    fn now(&self) -> Timestamp {
+        self.cell.borrow().now()
+    }
+}
+
+impl<P: Wakeable> Wakeable for Borrowed<'_, P> {
+    fn wake_on(&self, what: Interest, waker: &Waker) {
+        self.cell.borrow().wake_on(what, waker);
+    }
+}
+
+impl<P: SignalReader> SignalReader for Borrowed<'_, P> {
+    fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check) {
+        self.cell.borrow().check_with(iface, ord, check);
+    }
+    fn read(
+        &self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        out: &mut [u8],
+    ) -> Result<RawSample, ReadError> {
+        self.cell.borrow().read(iface, ord, out)
+    }
+}
+
+impl<P: SignalWriter> SignalWriter for Borrowed<'_, P> {
+    fn set(&mut self, iface: InterfaceNo, ord: Ordinal, bytes: &[u8]) -> Result<(), WriteError> {
+        self.cell.borrow_mut().set(iface, ord, bytes)
+    }
+    fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.cell.borrow_mut().invalidate(iface, ord)
+    }
+    fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.cell.borrow_mut().touch(iface, ord)
+    }
+    fn commit(&mut self) {
+        self.cell.borrow_mut().commit();
+    }
+}
+
+impl<P: EventSource> EventSource for Borrowed<'_, P> {
+    fn subscribe(&mut self, iface: InterfaceNo, ords: &[Ordinal]) -> Result<(), SubscribeError> {
+        self.cell.borrow_mut().subscribe(iface, ords)
+    }
+    fn unsubscribe(&mut self, iface: InterfaceNo, ords: &[Ordinal]) {
+        self.cell.borrow_mut().unsubscribe(iface, ords);
+    }
+    fn next(&mut self, _out: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError> {
+        Err(ReadError::Borrowed)
+    }
+}
+
+impl<P: EventSink> EventSink for Borrowed<'_, P> {
+    fn raise(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<TraceContext>,
+    ) -> Result<(), RaiseError> {
+        self.cell.borrow_mut().raise(iface, ord, bytes, trace)
+    }
+}
+
+impl<P: Caller> Caller for Borrowed<'_, P> {
+    fn command(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        args: &[u8],
+        trace: Option<TraceContext>,
+    ) -> Result<Correlation, SendError> {
+        self.cell.borrow_mut().command(iface, ord, args, trace)
+    }
+    fn query(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        args: &[u8],
+        trace: Option<TraceContext>,
+    ) -> Result<Correlation, SendError> {
+        self.cell.borrow_mut().query(iface, ord, args, trace)
+    }
+    fn ack(&mut self, c: Correlation) -> Option<Result<(), CallError>> {
+        self.cell.borrow_mut().ack(c)
+    }
+    fn reply(
+        &mut self,
+        c: Correlation,
+        out: &mut [u8],
+    ) -> Result<Option<Result<usize, CallError>>, ReadError> {
+        self.cell.borrow_mut().reply(c, out)
+    }
+    fn forget(&mut self, c: Correlation) {
+        self.cell.borrow_mut().forget(c);
+    }
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+        self.cell.borrow_mut().expire_at(c, deadline);
     }
 }

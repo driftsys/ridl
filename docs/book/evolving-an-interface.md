@@ -88,6 +88,9 @@ compatible
 `ridl diff --explain <category>` prints the rule for one category, and the
 [CLI reference](cli-reference.md#ridl-diff) lists every category.
 
+A nested interface member has its own categories, which
+[Nested interface members](nested-members.md#evolving-a-nested-member) states.
+
 ### Renaming and retiring
 
 A rename and a removal are not edits of the source alone, because the number

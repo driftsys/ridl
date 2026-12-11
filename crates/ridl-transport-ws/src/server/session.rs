@@ -3170,6 +3170,9 @@ mod tests {
         fn forget(&mut self, c: Correlation) {
             self.inner.forget(c);
         }
+        fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+            self.inner.expire_at(c, deadline);
+        }
     }
 
     /// The provenance half of the polling comparison: the same backend
@@ -4755,6 +4758,9 @@ mod tests {
         fn forget(&mut self, c: Correlation) {
             self.forgotten.borrow_mut().push(c);
             self.inner.forget(c);
+        }
+        fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+            self.inner.expire_at(c, deadline);
         }
     }
 
@@ -7061,6 +7067,9 @@ mod tests {
         }
         fn forget(&mut self, c: Correlation) {
             self.inner.forget(c);
+        }
+        fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
+            self.inner.expire_at(c, deadline);
         }
     }
 

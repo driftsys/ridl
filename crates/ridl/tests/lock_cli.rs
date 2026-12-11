@@ -841,3 +841,487 @@ fn two_directories_giving_one_package_name_are_refused_by_check_and_lock() {
     assert!(!stderr.contains("panicked"), "stderr:\n{stderr}");
     assert!(!root.join("interfaces.lock").exists());
 }
+
+// --- nested interface members (ADR-0037): instance keys ----------------------
+
+/// `Widget` and a `Screen` that nests it by name and as a list of two.
+const SCREEN_WITH_SLOTS: &str = "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+interface Screen {
+  slot0 : Widget
+  slots : [Widget; 2]
+}
+";
+
+/// `Widget` and a `Screen` that nests it as a list of three.
+const SCREEN_WITH_THREE: &str = "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+interface Screen {
+  slots : [Widget; 3]
+}
+";
+
+/// A lock for `Screen` with five indexes under `slots`.
+const FIVE_SLOTS_LOCK: &str = "next 8
+Screen 1
+Screen.slots.0 2
+Screen.slots.1 3
+Screen.slots.2 4
+Screen.slots.3 5
+Screen.slots.4 6
+Widget 7
+";
+
+/// Plain `ridl lock` allocates one entry per instance of a nested member,
+/// the named form under `<outer>.<member>` and the indexed form under
+/// `<outer>.<member>.<index>`, in the order the checker showed as provisional.
+#[test]
+fn lock_allocates_instance_keys() {
+    let dir = TempDir::new("instance-allocate");
+    let root = package_workspace(&dir, SCREEN_WITH_SLOTS);
+
+    let (code, stdout, stderr) = lock(&root, &[]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "allocated Screen 1\nallocated Screen.slot0 2\nallocated Screen.slots.0 3\n\
+         allocated Screen.slots.1 4\nallocated Widget 5\n"
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the package checks clean with its lock: {stderr}");
+}
+
+/// A prefix `--retire` retires the entries under it whose declaration is
+/// gone, and leaves the ones the source still declares.
+#[test]
+fn prefix_retire_retires_every_index_under_it() {
+    let dir = TempDir::new("instance-prefix-retire");
+    let root = package_workspace(&dir, SCREEN_WITH_THREE);
+    dir.write("interfaces.lock", &format!("{HEADER}{FIVE_SLOTS_LOCK}"));
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 1, "RIDL-409 before the retire: {stderr}");
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen.slots"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "retired Screen.slots.3 5\nretired Screen.slots.4 6\n"
+    );
+    assert_eq!(
+        read_lock(&root),
+        format!(
+            "{HEADER}next 8\nScreen 1\nScreen.slots.0 2\nScreen.slots.1 3\nScreen.slots.2 4\n\
+             Screen.slots.3 5 retired\nScreen.slots.4 6 retired\nWidget 7\n"
+        )
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the retire is recorded: {stderr}");
+}
+
+/// A prefix `--rename` renames every index and keeps each number.
+#[test]
+fn prefix_rename_renames_every_index() {
+    let dir = TempDir::new("instance-prefix-rename");
+    let source = SCREEN_WITH_SLOTS
+        .replace("  slot0 : Widget\n", "")
+        .replace("slots :", "panels :");
+    let root = package_workspace(&dir, &source);
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 6\nScreen 1\nScreen.slots.0 2\nScreen.slots.1 3\nWidget 5\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "Screen.slots=Screen.panels"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed Screen.slots.0 Screen.panels.0 2\nrenamed Screen.slots.1 Screen.panels.1 3\n"
+    );
+    assert_eq!(
+        read_lock(&root),
+        format!("{HEADER}next 6\nScreen 1\nScreen.panels.0 2\nScreen.panels.1 3\nWidget 5\n")
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
+/// Renaming the outer interface carries its instance keys with it.
+#[test]
+fn renaming_the_outer_interface_carries_its_instance_keys() {
+    let dir = TempDir::new("instance-outer-rename");
+    let source = SCREEN_WITH_SLOTS.replace("Screen", "Display");
+    let root = package_workspace(&dir, &source);
+    dir.write(
+        "interfaces.lock",
+        &format!(
+            "{HEADER}next 6\nScreen 1\nScreen.slot0 2\nScreen.slots.0 3\nScreen.slots.1 4\nWidget 5\n"
+        ),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "Screen=Display"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed Screen Display 1\nrenamed Screen.slot0 Display.slot0 2\n\
+         renamed Screen.slots.0 Display.slots.0 3\nrenamed Screen.slots.1 Display.slots.1 4\n"
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
+/// Retiring an outer interface the source no longer declares carries no key
+/// under it: `ridl lock` has no declaration that shows which keys are its
+/// instances, so each live instance key refuses the edit until it is retired
+/// with its own `--retire`. After that, the outer key retires alone.
+#[test]
+fn retiring_the_outer_interface_refuses_until_its_instance_keys_are_retired() {
+    let dir = TempDir::new("instance-outer-retire");
+    let root = package_workspace(&dir, CABIN);
+    let text = format!("{HEADER}next 5\nCabin 1\nScreen 2\nScreen.slot0 3\nScreen.slots.0 4\n");
+    dir.write("interfaces.lock", &text);
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains("`Screen.slot0`, `Screen.slots.0` are under `Screen`")
+            && stderr.contains("with its own `--retire`"),
+        "stderr:\n{stderr}"
+    );
+    assert_eq!(read_lock(&root), text, "byte-identical");
+
+    let (code, stdout, stderr) = lock(
+        &root,
+        &[
+            "--retire",
+            "Screen.slot0",
+            "--retire",
+            "Screen.slots",
+            "--retire",
+            "Screen",
+        ],
+    );
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "retired Screen.slot0 3\nretired Screen.slots.0 4\nretired Screen 2\n"
+    );
+
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the retire is recorded: {stderr}");
+}
+
+/// An orphaned key with the spelling of an instance key, such as
+/// `Screen.legacy` of a lowercase `interface legacy` of a removed package
+/// `veh.hvac.Screen`, is not retired with the outer key `Screen`: the
+/// retire exits 2, names the key and writes nothing.
+#[test]
+fn retiring_the_outer_interface_refuses_an_orphaned_key_under_it() {
+    let dir = TempDir::new("instance-outer-retire-orphan");
+    let root = package_workspace(&dir, CABIN);
+    let text = format!("{HEADER}next 4\nCabin 1\nScreen 2\nScreen.legacy 3\n");
+    dir.write("interfaces.lock", &text);
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains("--retire Screen: the live key `Screen.legacy` is under `Screen`")
+            && stderr.contains("retire each such key first with its own `--retire`"),
+        "stderr:\n{stderr}"
+    );
+    assert_eq!(read_lock(&root), text, "byte-identical");
+}
+
+/// An outer `--rename` carries only the keys whose new key the source
+/// declares as an instance of the new outer interface. An orphaned key
+/// `Screen.legacy` refuses the rename with exit 2, both when nothing declares
+/// `Display.legacy` and when `Display.legacy` is the interface `legacy` of a
+/// package `veh.hvac.Display` and not an instance of `Display`.
+#[test]
+fn renaming_the_outer_interface_refuses_an_orphaned_key_under_it() {
+    let dir = TempDir::new("instance-outer-rename-orphan");
+    let source = SCREEN_WITH_SLOTS.replace("Screen", "Display");
+    let root = package_workspace(&dir, &source);
+    let text = format!(
+        "{HEADER}next 7\nScreen 1\nScreen.legacy 2\nScreen.slot0 3\nScreen.slots.0 4\n\
+         Screen.slots.1 5\nWidget 6\n"
+    );
+    dir.write("interfaces.lock", &text);
+    let refused = |stderr: &str| {
+        stderr.contains("--rename Screen=Display: the live key `Screen.legacy` is under `Screen`")
+            && stderr.contains("retire each such key first with its own `--retire`")
+    };
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "Screen=Display"]);
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert_eq!(stdout, "");
+    assert!(refused(&stderr), "stderr:\n{stderr}");
+    assert_eq!(read_lock(&root), text, "byte-identical");
+
+    dir.write(
+        "Display/legacy.ridl",
+        "package veh.hvac.Display\ninterface legacy {}\n",
+    );
+    let (code, stdout, stderr) = lock(&root, &["--rename", "Screen=Display"]);
+    assert_eq!(code, 2, "a declared shape is no instance: {stderr}");
+    assert_eq!(stdout, "");
+    assert!(refused(&stderr), "stderr:\n{stderr}");
+    assert_eq!(read_lock(&root), text, "byte-identical");
+}
+
+/// An instance the source still declares cannot be retired.
+#[test]
+fn retiring_a_declared_instance_is_refused() {
+    let dir = TempDir::new("instance-retire-declared");
+    let root = package_workspace(&dir, SCREEN_WITH_SLOTS);
+    let text = format!(
+        "{HEADER}next 6\nScreen 1\nScreen.slot0 2\nScreen.slots.0 3\nScreen.slots.1 4\nWidget 5\n"
+    );
+    dir.write("interfaces.lock", &text);
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen.slot0"]);
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert_eq!(stdout, "");
+    assert!(stderr.contains("is still declared"), "stderr:\n{stderr}");
+
+    let (code, _, stderr) = lock(&root, &["--retire", "Screen.slots"]);
+    assert_eq!(code, 2, "a prefix whose every entry is declared: {stderr}");
+    assert!(stderr.contains("is still declared"), "stderr:\n{stderr}");
+    assert_eq!(read_lock(&root), text, "byte-identical");
+}
+
+/// Retiring an outer key leaves live, and does not refuse over, a key that
+/// shares the dotted prefix but has no instance key spelling, such as an
+/// interface of a package named like the outer interface.
+#[test]
+fn retiring_the_outer_interface_leaves_other_keys_under_its_prefix_live() {
+    let dir = TempDir::new("instance-outer-retire-prefix");
+    let root = package_workspace(&dir, CABIN);
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 4\nCabin 1\nScreen 2\nScreen.Legacy.extra 3\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "retired Screen 2\n");
+    assert_eq!(
+        read_lock(&root),
+        format!("{HEADER}next 4\nCabin 1\nScreen 2 retired\nScreen.Legacy.extra 3\n")
+    );
+}
+
+/// A declared shape key under a prefix stays where it is: `Screen.foo` is the
+/// interface `foo` of the package `veh.hvac.Screen`, not an instance of
+/// `Screen`, although its segment has the spelling of a member name.
+#[test]
+fn a_declared_shape_key_under_a_prefix_is_left_alone() {
+    let dir = TempDir::new("instance-prefix-declared-shape");
+    let root = package_workspace(&dir, CABIN);
+    dir.write(
+        "Screen/foo.ridl",
+        "package veh.hvac.Screen\ninterface foo {}\n",
+    );
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 4\nCabin 1\nScreen 2\nScreen.foo 3\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "retired Screen 2\n");
+    assert_eq!(
+        read_lock(&root),
+        format!("{HEADER}next 4\nCabin 1\nScreen 2 retired\nScreen.foo 3\n")
+    );
+}
+
+/// `--rename` onto a key that already has an entry is refused, and nothing is
+/// written.
+#[test]
+fn rename_onto_a_key_with_an_entry_is_refused() {
+    let dir = TempDir::new("instance-rename-onto-entry");
+    let source = SCREEN_WITH_SLOTS
+        .replace("  slot0 : Widget\n", "")
+        .replace("slots :", "panels :");
+    let root = package_workspace(&dir, &source);
+    let text = format!(
+        "{HEADER}next 7\nScreen 1\nScreen.panels.0 2\nScreen.slots.0 3\nScreen.slots.1 4\nWidget 5\n"
+    );
+    dir.write("interfaces.lock", &text);
+
+    let (code, _, stderr) = lock(&root, &["--rename", "Screen.slots=Screen.panels"]);
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("not a declaration without an entry"),
+        "stderr:\n{stderr}"
+    );
+    assert_eq!(read_lock(&root), text, "byte-identical");
+}
+
+/// A key under the outer key whose segment is not a member name (a nested
+/// member name starts with a lowercase letter), or whose segment after the
+/// member is not a decimal index, is not an instance key, so an outer edit
+/// leaves it alone.
+#[test]
+fn an_outer_edit_leaves_a_key_with_an_uppercase_segment_alone() {
+    let dir = TempDir::new("instance-outer-uppercase");
+    let root = package_workspace(&dir, CABIN);
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 5\nCabin 1\nScreen 2\nScreen.Legacy 3\nScreen.slot0.extra 4\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "retired Screen 2\n");
+}
+
+/// A refused outer `--rename` is cleared in two commands: the orphaned key is
+/// retired first, then the rename runs. In one command the `--retire` does
+/// not clear it, because every `--rename` is applied before any `--retire`.
+#[test]
+fn a_refused_outer_rename_runs_after_the_orphan_is_retired() {
+    let dir = TempDir::new("instance-outer-rename-two-step");
+    let source = SCREEN_WITH_SLOTS.replace("Screen", "Display");
+    let root = package_workspace(&dir, &source);
+    let text = format!(
+        "{HEADER}next 7\nScreen 1\nScreen.legacy 2\nScreen.slot0 3\nScreen.slots.0 4\n\
+         Screen.slots.1 5\nWidget 6\n"
+    );
+    dir.write("interfaces.lock", &text);
+
+    let (code, stdout, stderr) = lock(
+        &root,
+        &["--retire", "Screen.legacy", "--rename", "Screen=Display"],
+    );
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains("--rename Screen=Display: the live key `Screen.legacy` is under `Screen`"),
+        "stderr:\n{stderr}"
+    );
+    assert_eq!(read_lock(&root), text, "byte-identical");
+
+    let (code, stdout, stderr) = lock(&root, &["--retire", "Screen.legacy"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "retired Screen.legacy 2\n");
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "Screen=Display"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed Screen Display 1\nrenamed Screen.slot0 Display.slot0 3\n\
+         renamed Screen.slots.0 Display.slots.0 4\nrenamed Screen.slots.1 Display.slots.1 5\n"
+    );
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
+/// A `service:` key edit carries the instance keys of the inline shape's
+/// nested members, `service:<name>.<member>`, as an interface key edit does.
+#[test]
+fn renaming_a_service_key_carries_its_instance_keys() {
+    let dir = TempDir::new("instance-service-rename");
+    let root = package_workspace(
+        &dir,
+        "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+service Doors {
+  left : Widget
+}
+",
+    );
+    dir.write(
+        "interfaces.lock",
+        &format!(
+            "{HEADER}next 4\nWidget 1\nservice:veh.hvac.doors 2\nservice:veh.hvac.doors.left 3\n"
+        ),
+    );
+
+    let (code, stdout, stderr) = lock(
+        &root,
+        &["--rename", "service:veh.hvac.doors=service:veh.hvac.Doors"],
+    );
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed service:veh.hvac.doors service:veh.hvac.Doors 2\n\
+         renamed service:veh.hvac.doors.left service:veh.hvac.Doors.left 3\n"
+    );
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
+/// An inline shape that becomes a declared interface moves its instance keys
+/// from the `service:` key kind to the interface key kind.
+#[test]
+fn renaming_an_inline_shape_to_an_interface_carries_its_instance_keys() {
+    let dir = TempDir::new("instance-service-to-interface");
+    let root = package_workspace(
+        &dir,
+        "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+interface DoorShape {
+  left : Widget
+}
+service Doors : DoorShape
+",
+    );
+    dir.write(
+        "interfaces.lock",
+        &format!(
+            "{HEADER}next 4\nWidget 1\nservice:veh.hvac.Doors 2\nservice:veh.hvac.Doors.left 3\n"
+        ),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "service:veh.hvac.Doors=DoorShape"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed service:veh.hvac.Doors DoorShape 2\n\
+         renamed service:veh.hvac.Doors.left DoorShape.left 3\n"
+    );
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}
+
+/// A declared interface that becomes an inline shape moves its instance keys
+/// from the interface key kind to the `service:` key kind.
+#[test]
+fn renaming_an_interface_to_an_inline_shape_carries_its_instance_keys() {
+    let dir = TempDir::new("instance-interface-to-service");
+    let root = package_workspace(
+        &dir,
+        "package veh.hvac
+type State: integer [0..1]
+interface Widget { signal w : State @[100ms..1s] }
+service Doors {
+  left : Widget
+}
+",
+    );
+    dir.write(
+        "interfaces.lock",
+        &format!("{HEADER}next 4\nWidget 1\nDoorShape 2\nDoorShape.left 3\n"),
+    );
+
+    let (code, stdout, stderr) = lock(&root, &["--rename", "DoorShape=service:veh.hvac.Doors"]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout,
+        "renamed DoorShape service:veh.hvac.Doors 2\n\
+         renamed DoorShape.left service:veh.hvac.Doors.left 3\n"
+    );
+    let (code, stderr) = check(&root);
+    assert_eq!(code, 0, "the rename is recorded: {stderr}");
+}

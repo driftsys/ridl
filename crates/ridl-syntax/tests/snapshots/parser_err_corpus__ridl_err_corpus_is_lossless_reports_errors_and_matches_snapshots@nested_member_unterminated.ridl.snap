@@ -1,0 +1,51 @@
+---
+source: crates/ridl-syntax/tests/parser_err_corpus.rs
+expression: dump(&parsed)
+input_file: crates/ridl-syntax/test_data/parser/err/nested_member_unterminated.ridl
+---
+SourceFile@0..90
+  PackageDecl@0..27
+    PackageKw@0..7 "package"
+    Whitespace@7..8 " "
+    QualifiedName@8..27
+      Ident@8..14 "nested"
+      Dot@14..15 "."
+      Ident@15..27 "unterminated"
+  Whitespace@27..29 "\n\n"
+  InterfaceDef@29..89
+    InterfaceKw@29..38 "interface"
+    Whitespace@38..39 " "
+    Name@39..45
+      Ident@39..45 "Screen"
+    Whitespace@45..46 " "
+    LBrace@46..47 "{"
+    Whitespace@47..50 "\n  "
+    NestedMemberDef@50..66
+      Name@50..55
+        Ident@50..55 "slots"
+      Whitespace@55..56 " "
+      Colon@56..57 ":"
+      Whitespace@57..58 " "
+      ArrayType@58..66
+        LBracket@58..59 "["
+        PathType@59..65
+          QualifiedName@59..65
+            Ident@59..65 "Widget"
+        Semicolon@65..66 ";"
+    Whitespace@66..69 "\n  "
+    SignalDef@69..87
+      SignalKw@69..75 "signal"
+      Whitespace@75..76 " "
+      Name@76..82
+        Ident@76..82 "active"
+      Whitespace@82..83 " "
+      Colon@83..84 ":"
+      Whitespace@84..85 " "
+      PathType@85..87
+        QualifiedName@85..87
+          Ident@85..87 "u8"
+    Whitespace@87..88 "\n"
+    RBrace@88..89 "}"
+  Whitespace@89..90 "\n"
+errors:
+  FORM-101 69..75 expected a bound

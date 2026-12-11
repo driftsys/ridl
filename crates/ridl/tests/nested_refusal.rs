@@ -1,0 +1,509 @@
+//! Integration tests for the refusal of nested interface members (ADR-0037
+//! decision 7): the build entry point refuses every emit that does not
+//! generate nested members yet, and every codegen plugin, before anything is
+//! written (RIDL-167). The rsdl lowering accepts a service that lists an
+//! interface that nests. A nested member that names an interface of another
+//! unit is RIDL-166. The Rust emit generates a nested member, and refuses a
+//! stream member or an upload of the nested interface, and a nested
+//! interface the Rust emitter skips (RIDL-168).
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// A unique directory under the system temp dir, removed on drop.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(label: &str) -> Self {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let mut path = std::env::temp_dir();
+        path.push(format!(
+            "ridl-nested-refusal-{label}-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::SeqCst),
+        ));
+        std::fs::create_dir_all(&path).expect("create the temp dir");
+        Self(path)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Runs `ridl` with `args`, returning `(exit_code, stdout, stderr)`.
+fn ridl(args: &[&std::ffi::OsStr]) -> (i32, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_ridl"))
+        .args(args)
+        .output()
+        .expect("the ridl binary must run");
+    let code = output.status.code().expect("the process exits with a code");
+    (
+        code,
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// A fixture workspace of `fixtures/nested-members/`.
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/nested-members")
+        .join(name)
+}
+
+/// Copies the fixture `name` into `into`, so a command that writes beside the
+/// sources leaves the repository alone.
+fn copy_fixture(name: &str, into: &Path) -> PathBuf {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).expect("create the copy");
+        for entry in std::fs::read_dir(from).expect("read the fixture") {
+            let entry = entry.expect("read an entry");
+            let target = to.join(entry.file_name());
+            if entry.file_type().expect("a file type").is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).expect("copy a file");
+            }
+        }
+    }
+    let target = into.join(name);
+    copy(&fixture(name), &target);
+    target
+}
+
+/// `ridl build <root> --out-dir <out> --emit <emit>`.
+fn build(root: &Path, out: &Path, emit: &str) -> (i32, String, String) {
+    ridl(&[
+        "build".as_ref(),
+        root.as_os_str(),
+        "--out-dir".as_ref(),
+        out.as_os_str(),
+        "--emit".as_ref(),
+        emit.as_ref(),
+    ])
+}
+
+/// Whether `dir` holds no file: the directory is absent or empty.
+fn holds_nothing(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none()) || !dir.exists()
+}
+
+/// Every code emit that does not generate nested members yet.
+const REFUSED: &[&str] = &[
+    "typescript",
+    "proto",
+    "flatbuffers",
+    "podbuf",
+    "codegen-request",
+];
+
+/// Asserts that a build of the fixture `unit` was refused with RIDL-167 at
+/// the member, that the message names the refused `emit`, and that `out`
+/// holds nothing.
+fn assert_refused(emit: &str, code: i32, stderr: &str, out: &Path) {
+    assert_eq!(code, 1, "{emit} is refused, stderr:\n{stderr}");
+    assert!(stderr.contains("RIDL-167"), "{emit}: stderr:\n{stderr}");
+    assert!(
+        stderr.contains("slots"),
+        "{emit} names the member:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("screen.ridl:11"),
+        "{emit} points at the member:\n{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!("`{emit}`")),
+        "{emit} is named:\n{stderr}"
+    );
+    assert!(holds_nothing(out), "{emit} wrote a file");
+}
+
+#[test]
+fn build_refuses_each_emit_that_does_not_generate_nested_members() {
+    for emit in REFUSED {
+        let out = TempDir::new(emit);
+        let (code, _, stderr) = build(&fixture("unit"), &out.path().join("out"), emit);
+        assert_refused(emit, code, &stderr, &out.path().join("out"));
+    }
+}
+
+#[test]
+fn build_writes_the_codegen_model_of_a_nested_unit() {
+    let out = TempDir::new("codegen-model");
+    let (code, _, stderr) = build(&fixture("unit"), out.path(), "codegen-model");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let json =
+        std::fs::read_to_string(out.path().join("app.codegen.json")).expect("the codegen model");
+    assert!(json.contains("\"nested\""), "{json}");
+}
+
+/// `--emit catalog` of a unit that holds a nested member writes the catalog
+/// descriptor, with one row per instance that names the outer interface.
+#[test]
+fn build_writes_the_catalog_of_a_nested_unit() {
+    let out = TempDir::new("catalog");
+    let (code, _, stderr) = build(&fixture("unit"), out.path(), "catalog");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let bytes =
+        std::fs::read(out.path().join("app.catalog.binfb")).expect("the catalog descriptor");
+    let catalog = ridl_descriptor::verify(&bytes).expect("a valid descriptor");
+    let rows: Vec<_> = catalog
+        .interfaces()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let row = row.unwrap();
+            let outer = row.nested_in().unwrap().map(|of| {
+                (
+                    of.outer().unwrap(),
+                    of.member().unwrap().to_owned(),
+                    of.index().unwrap(),
+                )
+            });
+            (row.name().unwrap().to_owned(), row.number().unwrap(), outer)
+        })
+        .collect();
+    let screen = rows
+        .iter()
+        .find(|row| row.0 == "Screen")
+        .expect("the row of Screen")
+        .1;
+    let instances: Vec<_> = rows
+        .iter()
+        .filter_map(|(name, _, outer)| Some((name.as_str(), outer.clone()?)))
+        .collect();
+    assert_eq!(
+        instances,
+        [
+            ("Screen.slots.0", (screen, "slots".to_owned(), Some(0))),
+            ("Screen.slots.1", (screen, "slots".to_owned(), Some(1))),
+        ]
+    );
+}
+
+/// A build that asks for an emit that generates nested members beside one
+/// that does not is refused as a whole, and names the refused emit, whether
+/// the allowed emit is the codegen model or the Rust crate.
+#[test]
+fn an_allowed_emit_beside_a_refused_one_writes_nothing() {
+    for allowed in ["codegen-model", "rust"] {
+        for emit in REFUSED {
+            let out = TempDir::new(&format!("mixed-{allowed}-{emit}"));
+            let dir = out.path().join("out");
+            let (code, _, stderr) = ridl(&[
+                "build".as_ref(),
+                fixture("unit").as_os_str(),
+                "--out-dir".as_ref(),
+                dir.as_os_str(),
+                "--emit".as_ref(),
+                allowed.as_ref(),
+                "--emit".as_ref(),
+                emit.as_ref(),
+            ]);
+            assert_refused(emit, code, &stderr, &dir);
+        }
+    }
+}
+
+/// `--emit rust` of a unit that holds a nested member writes the crate, with
+/// the outer interface's instance table and the accessor of each view.
+#[test]
+fn build_writes_rust_for_a_nested_unit() {
+    let out = TempDir::new("rust");
+    let (code, _, stderr) = build(&fixture("unit"), out.path(), "rust");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let source = std::fs::read_to_string(out.path().join("app.rs")).expect("the generated crate");
+    assert!(source.contains("const NESTED"), "{source}");
+    assert!(source.contains("pub fn slots("), "{source}");
+    assert!(
+        source.contains("index: ::core::primitive::usize"),
+        "{source}"
+    );
+}
+
+/// RIDL-168 names each stream member and each upload of an interface that a
+/// nested member names, once each although two members nest the interface,
+/// and the build writes nothing.
+#[test]
+fn ridl_168_refuses_each_stream_member_of_a_nested_interface() {
+    let out = TempDir::new("streamed");
+    let dir = out.path().join("out");
+    let (code, _, stderr) = build(&fixture("streamed"), &dir, "rust");
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`Widget.feed` is a stream member of `Widget`"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`Widget.put` is an upload of `Widget`"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("`Screen.slots` nests"), "{stderr}");
+    assert!(stderr.contains("driftsys/ridl#1516"), "{stderr}");
+    assert!(stderr.contains("screen.ridl:7"), "at `feed`:\n{stderr}");
+    assert!(stderr.contains("screen.ridl:8"), "at `put`:\n{stderr}");
+    assert!(holds_nothing(&dir), "the build wrote a file");
+}
+
+/// The catalog descriptor carries a nested interface's stream members, so
+/// RIDL-168 is the Rust emit's alone.
+#[test]
+fn ridl_168_is_not_raised_for_the_catalog() {
+    let out = TempDir::new("streamed-catalog");
+    let (code, _, stderr) = build(&fixture("streamed"), out.path(), "catalog");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+}
+
+/// RIDL-168 refuses a nested member whose interface the Rust emitter skips,
+/// here for a clause it cannot translate, when the nested interface is
+/// declared by another package of the unit, which the backend's request for
+/// the outer package does not show. The message names the member, the
+/// nested interface and the reason, and the build writes nothing.
+#[test]
+fn ridl_168_refuses_a_nested_interface_the_rust_emitter_skips() {
+    let out = TempDir::new("skipped");
+    let dir = out.path().join("out");
+    let (code, _, stderr) = build(&fixture("skipped"), &dir, "rust");
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 1, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`Screen.slots` nests `app.parts.Widget`, which the Rust emitter skips"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("rate == 0.1"), "the reason:\n{stderr}");
+    assert!(stderr.contains("screen.ridl:6"), "at the member:\n{stderr}");
+    assert!(holds_nothing(&dir), "the build wrote a file");
+    let (code, _, stderr) = build(&fixture("skipped"), &out.path().join("catalog"), "catalog");
+    assert_eq!(code, 0, "the catalog is built, stderr:\n{stderr}");
+}
+
+/// Without an encoding in `[backend.rust]` the Rust emitter generates no face,
+/// so it skips no interface for a clause it cannot translate, and the same
+/// unit builds with no RIDL-168.
+#[test]
+fn ridl_168_is_not_raised_without_a_rust_encoding() {
+    let out = TempDir::new("skipped-no-encoding");
+    let root = copy_fixture("skipped", out.path());
+    let manifest = root.join("ridl.toml");
+    let text = std::fs::read_to_string(&manifest).expect("read the manifest");
+    let without = text.replace("[backend.rust]\nencodings = [\"flatbuffers\"]\n", "");
+    assert_ne!(without, text, "the manifest lists a Rust encoding");
+    std::fs::write(&manifest, without).expect("write the manifest");
+    let (code, _, stderr) = build(&root, &out.path().join("out"), "rust");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+}
+
+/// With several refused emits after an allowed one, RIDL-167 names the first
+/// refused emit in request order.
+#[test]
+fn the_refusal_names_the_first_refused_emit() {
+    let out = TempDir::new("first-refused");
+    let dir = out.path().join("out");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        fixture("unit").as_os_str(),
+        "--out-dir".as_ref(),
+        dir.as_os_str(),
+        "--emit".as_ref(),
+        "codegen-model".as_ref(),
+        "--emit".as_ref(),
+        "proto".as_ref(),
+        "--emit".as_ref(),
+        "rust".as_ref(),
+    ]);
+    assert_refused("proto", code, &stderr, &dir);
+    assert!(
+        !stderr.contains("`rust`"),
+        "only the first refused emit is named:\n{stderr}"
+    );
+}
+
+#[test]
+fn build_writes_ir_emits() {
+    let out = TempDir::new("ir");
+    let (code, _, stderr) = build(&fixture("unit"), out.path(), "ir-json");
+    assert_eq!(code, 0, "an IR dump is allowed, stderr:\n{stderr}");
+    let dump = std::fs::read_to_string(out.path().join("app.ir.json")).expect("the IR dump");
+    assert!(dump.contains("nestedMember"), "{dump}");
+}
+
+/// A deployment of a system that lists no nesting interface is built with an
+/// IR emit and with the Rust emit, as any build is, and refused with the
+/// deployment descriptor emit.
+#[test]
+fn a_deployment_follows_the_ir_rule() {
+    let out = TempDir::new("deployment");
+    let run = |emit: &str, dir: &Path| {
+        ridl(&[
+            "build".as_ref(),
+            fixture("deployment").as_os_str(),
+            "--out-dir".as_ref(),
+            dir.as_os_str(),
+            "--emit".as_ref(),
+            emit.as_ref(),
+            "--deployment".as_ref(),
+            "Bench".as_ref(),
+        ])
+    };
+    let (code, _, stderr) = run("ir-json", out.path());
+    assert_eq!(code, 0, "an IR dump is allowed, stderr:\n{stderr}");
+    let (code, _, stderr) = run("rust", &out.path().join("rust"));
+    assert_eq!(code, 0, "the Rust emit is allowed, stderr:\n{stderr}");
+    let refused = out.path().join("refused-deployment");
+    let (code, _, stderr) = run("deployment", &refused);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
+    assert!(holds_nothing(&refused), "the build wrote a file");
+}
+
+#[test]
+fn a_unit_without_nested_members_still_builds() {
+    let out = TempDir::new("plain");
+    let (code, _, stderr) = build(&fixture("plain"), out.path(), "rust");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(out.path().join("app.rs").exists());
+}
+
+/// A codegen plugin is a code emit: the refusal comes before it runs, so the
+/// plugin never sees an interaction of no kind.
+#[cfg(unix)]
+#[test]
+fn a_plugin_is_never_invoked_for_a_nested_unit() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new("plugin");
+    let marker = dir.path().join("ran");
+    let script = dir.path().join("ridlc-gen-probe");
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\ntouch '{}'\nexit 0\n", marker.display()),
+    )
+    .expect("write the plugin");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+        .expect("make the plugin executable");
+    let out = dir.path().join("out");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        fixture("unit").as_os_str(),
+        "--out-dir".as_ref(),
+        out.as_os_str(),
+        "--emit".as_ref(),
+        "ir-json".as_ref(),
+        "--plugin".as_ref(),
+        format!("probe={}", script.display()).as_ref(),
+    ]);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`codegen plugin ridlc-gen-probe`"),
+        "the plugin is named, stderr:\n{stderr}"
+    );
+    assert!(!marker.exists(), "the plugin ran");
+    assert!(holds_nothing(&out), "the build wrote a file");
+}
+
+/// The rsdl lowering accepts a system whose service lists an interface that
+/// nests: `ridl check` of it passes.
+#[test]
+fn check_accepts_a_system_whose_service_nests() {
+    let (code, _, stderr) = ridl(&["check".as_ref(), fixture("system").as_os_str()]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-167"), "stderr:\n{stderr}");
+}
+
+/// A system whose service lists an interface that nests is built with an IR
+/// dump and with the Rust emit, and the attach table of the component that
+/// offers the service lists each instance of the nested member. The
+/// deployment descriptor emit is still refused with RIDL-167 and writes
+/// nothing.
+#[test]
+fn build_writes_a_system_whose_service_nests() {
+    let out = TempDir::new("system");
+    let (code, _, stderr) = build(&fixture("system"), &out.path().join("ir"), "ir-json");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let rust = out.path().join("rust");
+    let (code, _, stderr) = build(&fixture("system"), &rust, "rust");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let instances =
+        std::fs::read_to_string(rust.join("__ridl_instances.rs")).expect("the instances module");
+    // The formatter puts a comma after the last argument of a turbofish it breaks.
+    let flat = instances
+        .split_whitespace()
+        .collect::<String>()
+        .replace(",>", ">");
+    assert_eq!(
+        flat.matches("InterfaceUse::instance::<crate::app::Screen>")
+            .count(),
+        2,
+        "{instances}"
+    );
+    assert_eq!(
+        flat.matches("InterfaceUse::of::<crate::app::Screen>")
+            .count(),
+        1,
+        "{instances}"
+    );
+    let refused = out.path().join("deployment");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        fixture("system").as_os_str(),
+        "--out-dir".as_ref(),
+        refused.as_os_str(),
+        "--emit".as_ref(),
+        "deployment".as_ref(),
+        "--deployment".as_ref(),
+        "Bench".as_ref(),
+    ]);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
+    assert!(holds_nothing(&refused), "the build wrote a file");
+}
+
+/// `ridl diff` lowers a system whose service lists an interface that nests:
+/// the system compared with itself is identical.
+#[test]
+fn diff_compares_a_system_whose_service_nests() {
+    let (code, stdout, stderr) = ridl(&[
+        "diff".as_ref(),
+        fixture("system").as_os_str(),
+        fixture("system").as_os_str(),
+    ]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(stdout.contains("identical"), "stdout:\n{stdout}");
+}
+
+#[test]
+fn ridl_166_cross_unit_nested_member() {
+    let (code, _, stderr) = ridl(&["check".as_ref(), fixture("cross").as_os_str()]);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert!(stderr.contains("RIDL-166"), "stderr:\n{stderr}");
+    assert!(stderr.contains("screen.ridl:6"), "stderr:\n{stderr}");
+}
+
+/// `ridl baseline` reads a nested member: the refusal is the build's.
+#[test]
+fn baseline_reads_a_nested_member() {
+    let dir = TempDir::new("baseline");
+    let root = copy_fixture("unit", dir.path());
+    let (code, _, stderr) = ridl(&["lock".as_ref(), root.as_os_str()]);
+    assert_eq!(code, 0, "lock, stderr:\n{stderr}");
+    let out = dir.path().join("baseline");
+    let (code, _, stderr) = ridl(&[
+        "baseline".as_ref(),
+        root.as_os_str(),
+        "--out".as_ref(),
+        out.as_os_str(),
+    ]);
+    assert_eq!(code, 0, "baseline, stderr:\n{stderr}");
+}

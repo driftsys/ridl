@@ -16,8 +16,8 @@ use ridl_ir::v2;
 
 use crate::instances::{MODULE, Marker, constants_tree, items_of};
 use crate::{
-    Ctx, GenerateError, Generated, WireEncoding, built_interfaces, descriptors, ident, render,
-    type_path,
+    Ctx, GenerateError, Generated, SkippedInterface, WireEncoding, built_interfaces, descriptors,
+    ident, render, skipped_interfaces, type_path,
 };
 
 /// What the attach part of the `instances` module needs.
@@ -95,6 +95,13 @@ pub fn unattachable_components(system: &v2::System, typed: &TypedInterfaces) -> 
 /// module, named `__CATALOG_<NAME>`. The marker type also implements
 /// `::ridl_rt::attach::Requires<I>` for each interface `I` the component
 /// requires and `::ridl_rt::attach::Provides<I>` for each it provides.
+///
+/// An interface with nested members also gets one entry per instance,
+/// `InterfaceUse::instance` over its row of `Interface::NESTED`, with the
+/// role of the interface. Its own entry and the entries of its instances are
+/// in the (number, name) order of the catalog rows. A component provides or
+/// requires the outer interface only, so an instance gets no `Provides` or
+/// `Requires` impl.
 ///
 /// A component with no interface gets no marker type. A component that uses
 /// an interface with no generated Rust type gets none either, and is returned
@@ -263,22 +270,65 @@ fn marker_items(
                 });
             }
         }
-        let entries = group.iter().map(|used| {
-            let path = typed.path_of(&used.key);
+        let mut entries = Vec::new();
+        let mut has_instance = false;
+        for used in &group {
+            let Some(typed) = typed.typed_of(&used.key) else {
+                continue;
+            };
+            let path = &typed.path;
             let role = if used.provided {
                 format_ident!("Provided")
             } else {
                 format_ident!("Required")
             };
+            // The outer row and the rows of its instances, in the (number,
+            // name) order of the catalog rows. `None` is the outer row, and
+            // `Some(k)` is the instance `NESTED[k]`.
+            let mut rows: Vec<(u32, &str, Option<usize>)> =
+                vec![(typed.number, &used.key.name, None)];
+            rows.extend(
+                typed
+                    .nested
+                    .iter()
+                    .enumerate()
+                    .map(|(k, (number, name))| (*number, name.as_str(), Some(k))),
+            );
+            rows.sort();
+            has_instance |= rows.len() > 1;
+            entries.extend(rows.into_iter().map(|(_, _, row)| match row {
+                None => quote! {
+                    ::ridl_rt::attach::InterfaceUse::of::<#path>(::ridl_rt::attach::Role::#role)
+                },
+                Some(k) => {
+                    let k = Literal::usize_unsuffixed(k);
+                    quote! {
+                        ::ridl_rt::attach::InterfaceUse::instance::<#path>(
+                            &<#path as ::ridl_rt::contract::Interface>::NESTED[#k],
+                            ::ridl_rt::attach::Role::#role,
+                        )
+                    }
+                }
+            }));
+        }
+        // An instance row borrows an element of `NESTED`, and an index
+        // expression is not promoted to a `'static` borrow, so a table with
+        // one is a named constant, whose borrow is `'static`.
+        let rows = if has_instance {
             quote! {
-                ::ridl_rt::attach::InterfaceUse::of::<#path>(::ridl_rt::attach::Role::#role)
+                {
+                    const ROWS: &[::ridl_rt::attach::InterfaceUse] = &[#(#entries),*];
+                    ROWS
+                }
             }
-        });
+        } else {
+            quote! { &[#(#entries),*] }
+        };
         uses.push(quote! {
             ::ridl_rt::attach::CatalogUse::new(
                 <#first as ::ridl_rt::contract::Interface>::CATALOG,
                 crate::#module::#constant,
-                &[#(#entries),*],
+                #rows,
             )
         });
     }
@@ -325,7 +375,7 @@ pub struct TypedInterfaces {
     /// flag and the name the shape has in its catalog. A shape that the
     /// pipeline gives no descriptor holds `None`. The first package that holds
     /// a shape of a key decides, as the package order of the build does.
-    paths: BTreeMap<(String, bool, String), Option<TokenStream>>,
+    paths: BTreeMap<(String, bool, String), Option<Typed>>,
 }
 
 impl TypedInterfaces {
@@ -340,8 +390,9 @@ impl TypedInterfaces {
     pub fn new(packages: &[&v2::Package], encodings: &[WireEncoding]) -> Self {
         let mut paths = BTreeMap::new();
         if !encodings.is_empty() {
+            let skipped = skipped_interfaces(packages, encodings);
             for package in packages {
-                let typed = typed_interfaces(package, packages, encodings);
+                let typed = typed_interfaces(package, packages, encodings, &skipped);
                 for shape in package.shapes() {
                     paths
                         .entry((
@@ -364,17 +415,38 @@ impl TypedInterfaces {
     /// inline service whose descriptors the pipeline skipped, and every
     /// interface of a build with no encoding.
     fn path_of(&self, key: &v1::InterfaceKey) -> Option<TokenStream> {
+        self.typed_of(key).map(|typed| typed.path)
+    }
+
+    /// The generated type of `key`, as [`TypedInterfaces::path_of`] finds it,
+    /// with its interface number and its nested instances.
+    fn typed_of(&self, key: &v1::InterfaceKey) -> Option<Typed> {
         self.paths
             .get(&(key.catalog.clone(), key.inline, key.name.clone()))?
             .clone()
     }
 }
 
+/// The generated type of one interface shape, with the numbers its attach
+/// rows need.
+#[derive(Debug, Clone)]
+struct Typed {
+    /// The path of the type that implements `::ridl_rt::contract::Interface`.
+    path: TokenStream,
+    /// The interface number of the shape.
+    number: u32,
+    /// The number and the catalog row name of each instance of a nested
+    /// member of the shape, in the order of the rows of `Interface::NESTED`.
+    nested: Vec<(u32, String)>,
+}
+
 /// The path of each interface shape of `package` that the pipeline emits a
 /// descriptor for, by the name the shape has in the package (see
 /// [`TypedInterfaces`]). It reads the descriptors through
 /// [`built_interfaces`], the function the pipeline builds them with, so an
-/// interface the pipeline skips is absent. A model whose catalog hash is
+/// interface the pipeline skips is absent, and so is an interface that nests
+/// a skipped one, which the pipeline refuses (`skipped` is
+/// [`skipped_interfaces`] over the packages of the crate). A model whose catalog hash is
 /// malformed has no typed interface, where the pipeline refuses it.
 ///
 /// The skip decision depends only on the encodings: the descriptor builder
@@ -384,7 +456,8 @@ fn typed_interfaces(
     package: &v2::Package,
     packages: &[&v2::Package],
     encodings: &[WireEncoding],
-) -> BTreeMap<String, TokenStream> {
+    skipped: &[SkippedInterface],
+) -> BTreeMap<String, Typed> {
     let mut typed = BTreeMap::new();
     let model = ridl_ir::codegen::lower(package, packages);
     let mut ctx = Ctx::over(&model);
@@ -404,9 +477,23 @@ fn typed_interfaces(
             Some(v1::interface::Identity::Service(global)) => global.dotted.as_str(),
             _ => name,
         };
+        if skipped
+            .iter()
+            .any(|skip| skip.package == package.name && skip.name == name)
+        {
+            continue;
+        }
+        let nested = descriptors::nested_rows(interface)
+            .into_iter()
+            .map(|row| (row.instance.number, row.instance.catalog_name.clone()))
+            .collect();
         typed.insert(
             key.to_string(),
-            type_path(&format!("{}.{name}", package.name)),
+            Typed {
+                path: type_path(&format!("{}.{name}", package.name)),
+                number: interface.number,
+                nested,
+            },
         );
     }
     typed
@@ -940,6 +1027,159 @@ type Level : integer [0..100]
             attached(&system, &cabin_catalogs()).unwrap().unattachable
         );
         assert!(unattachable_components(&system, &TypedInterfaces::new(&packages, &[])).is_empty());
+    }
+
+    /// The cabin package with an interface `Screen` of number 3 that nests
+    /// `slots : [Widget; 2]` under the numbers 7 and 2 (the lock gave index 1
+    /// the lower number), and the cabin region with `Screen` listed by the
+    /// service `veh.cabin.Showing`.
+    fn nested_package_and_system(components: Vec<v2::Component>) -> (v2::Package, v2::System) {
+        let source = format!(
+            "{ATTACH_SOURCE}interface Widget {{\n  signal level: Level @10ms\n}}\n\
+             interface Screen {{\n  signal level: Level @10ms\n  slots : [Widget; 2]\n}}\n\
+             service Showing: Screen\n"
+        );
+        let mut package = ridlc::compile("veh.cabin.ridl", &source).package;
+        // Numbers no other interface of the package holds.
+        let mut free = 100;
+        for interface in &mut package.interfaces {
+            match interface.name.as_str() {
+                "Screen" => interface.number = 3,
+                _ => {
+                    interface.number = free;
+                    free += 1;
+                }
+            }
+        }
+        let screen = package
+            .interfaces
+            .iter_mut()
+            .find(|interface| interface.name == "Screen")
+            .unwrap();
+        let Some(v2::decl::Kind::NestedMember(slots)) = &mut screen.interactions[1].kind else {
+            panic!("the second member of Screen is the nested member");
+        };
+        slots.instances[0].number = 7;
+        slots.instances[1].number = 2;
+        let mut system = attach_system(components);
+        system.regions[0]
+            .interfaces
+            .push(entry("Screen", 3, false, "veh.cabin.Showing"));
+        (package, system)
+    }
+
+    #[test]
+    fn a_component_lists_each_instance_in_number_order() {
+        let (package, system) = nested_package_and_system(vec![component(
+            "veh.cabin",
+            "Display",
+            &["veh.cabin.Showing"],
+            vec![],
+        )]);
+        let packages = [&package];
+        let module = generate_instances_module_with(
+            &system,
+            &AttachInputs {
+                typed: &TypedInterfaces::new(&packages, FLATBUFFERS),
+                catalogs: &cabin_catalogs(),
+            },
+        )
+        .unwrap();
+        assert!(module.unattachable.is_empty(), "{:?}", module.unattachable);
+        // The formatter puts a comma after the last argument of a call it breaks.
+        let source = flat(&module.generated.rust_source).replace(",)", ")");
+        let outer = source
+            .find(
+                "InterfaceUse::of::<crate::veh::cabin::Screen>(::ridl_rt::attach::Role::Provided)",
+            )
+            .expect(&source);
+        let instance = |k: usize| {
+            source
+                .find(&format!(
+                    "InterfaceUse::instance::<crate::veh::cabin::Screen>(&<crate::veh::cabin::Screen\
+                     as::ridl_rt::contract::Interface>::NESTED[{k}],::ridl_rt::attach::Role::Provided)"
+                ))
+                .expect(&source)
+        };
+        // NESTED[0] is number 2, the outer row is 3, NESTED[1] is 7.
+        assert!(instance(0) < outer, "{source}");
+        assert!(outer < instance(1), "{source}");
+        assert_eq!(source.matches("InterfaceUse::instance::<").count(), 2);
+        assert_eq!(
+            source
+                .matches("impl::ridl_rt::attach::Provides<crate::veh::cabin::Screen>")
+                .count(),
+            1,
+            "{source}"
+        );
+        assert_eq!(
+            source.matches("impl::ridl_rt::attach::Provides<").count(),
+            1
+        );
+        syn::parse_file(&module.generated.rust_source).expect("the module parses as Rust");
+    }
+
+    #[test]
+    fn a_required_nested_interface_lists_its_instances_with_the_role_required() {
+        let (package, system) = nested_package_and_system(vec![component(
+            "veh.cabin",
+            "Viewer",
+            &[],
+            vec![requires("Screen", false)],
+        )]);
+        let packages = [&package];
+        let module = generate_instances_module_with(
+            &system,
+            &AttachInputs {
+                typed: &TypedInterfaces::new(&packages, FLATBUFFERS),
+                catalogs: &cabin_catalogs(),
+            },
+        )
+        .unwrap();
+        // The formatter puts a comma after the last argument of a call it breaks.
+        let source = flat(&module.generated.rust_source).replace(",)", ")");
+        assert_eq!(
+            source
+                .matches("NESTED[0],::ridl_rt::attach::Role::Required)")
+                .count(),
+            1,
+            "{source}"
+        );
+        assert_eq!(
+            source
+                .matches("NESTED[1],::ridl_rt::attach::Role::Required)")
+                .count(),
+            1,
+            "{source}"
+        );
+        assert_eq!(
+            source.matches("impl::ridl_rt::attach::Requires<").count(),
+            1
+        );
+    }
+
+    #[test]
+    fn an_interface_that_nests_a_skipped_interface_is_not_attachable() {
+        // `Dash` has no reason of its own to be skipped, but it nests `Pump`,
+        // which the pipeline skips, so the pipeline refuses `Dash` and the
+        // table must not name it.
+        let source = format!(
+            "{ATTACH_SOURCE}interface Dash {{\n  signal level: Level @10ms\n  pumps : [Pump; 2]\n}}\n"
+        );
+        let package = ridlc::compile("veh.cabin.ridl", &source).package;
+        let packages = [&package];
+        let mut system = attach_system(vec![
+            component("veh.cabin", "Panel", &[], vec![requires("Dash", false)]),
+            component("veh.cabin", "Gauge", &[], vec![requires("Cabin", false)]),
+        ]);
+        system.regions[0]
+            .interfaces
+            .push(entry("Dash", 6, false, "veh.cabin.Dashing"));
+        let listed =
+            unattachable_components(&system, &TypedInterfaces::new(&packages, FLATBUFFERS));
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].component, "veh.cabin.Panel");
+        assert_eq!(listed[0].interface, "Dash");
     }
 
     #[test]

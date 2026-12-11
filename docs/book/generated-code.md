@@ -313,7 +313,8 @@ stops the build before it writes any artifact, as for every other lint. The
 
 ## The face
 
-Each interface module holds the parts its own interactions need:
+Each interface module holds the parts its own interactions and its nested
+members need:
 
 | Item                | Present when the interface carries                | Used by                                           |
 | ------------------- | ------------------------------------------------- | ------------------------------------------------- |
@@ -323,6 +324,14 @@ Each interface module holds the parts its own interactions need:
 | `serve`             | a command or a query                              | the provider: settles the calls waiting on a port |
 | `Event` (enum)      | an event                                          | the consumer: one variant per event               |
 | `blocking` (module) | an event, a command or a query with a plain reply | a thread that waits: the available blocking calls |
+
+A nested member counts with the interactions of its interface: an outer
+interface whose nested member's interface carries a signal, an event or a call
+gets the items of this table that those interactions give, beside the items of
+its own interactions. So an interface whose only member is a nested member of a
+signal-only interface gets a `Client` and a `Publisher`, and no `blocking`
+module. [Nested interface members](nested-members.md#what-is-generated) shows
+what each item gains for an instance.
 
 An interface that carries only `fixed` declarations gets no face module, and
 neither does an `internal` interface, whose descriptors are crate-visible (the
@@ -668,13 +677,19 @@ A command or query call resolves to `Result<_, ClientError>`:
   `Undelivered`, `Down`, `Corrupt` or `Busy`.
 - **`ClientError::Read`** — the port failed while the reply was read.
 
-When a call's `max` bound passes, a sent command resolves to
-`Transport::Undelivered` and a sent query to `Transport::Timeout`. The bound is
-measured on the port's clock, so it depends on the runtime. The manual clock
-that `Loopback::new` starts with moves only when the program calls
-`Loopback::advance`, so over it a bound passes only after the program advances
-the clock past it; until then, a call that is never served returns only at the
-blocking client's own timeout.
+A sent call resolves only to the outcome its port returns. The future gives the
+port the call's deadline, the member's `max` counted on the port's clock from
+the moment the method ran, and the port reports a lost call as
+`Transport::Undelivered` for a command and `Transport::Timeout` for a query. It
+reports it when it decides that the call is lost, which is never before the
+deadline and can be later, and a call whose outcome the port has is never
+replaced by the expired one. A call that was not sent before its deadline
+resolves to `ClientError::Send(SendError::Busy)`. The manual clock that
+`Loopback::new` starts with moves only when the program calls
+`Loopback::advance`, and `ridl-loopback` expires a call only when the call is
+read after its deadline, so over it a call that is never served resolves only
+when the program advances the clock past the deadline and the call is polled
+again; the blocking client does that only at its own timeout.
 
 A signal read returns `Result<Sample<T>, ReadError>`. `serve` resolves to
 `ProviderError::Serve` when the handler refuses the interface's members, which
@@ -1151,7 +1166,7 @@ This table records, for each kind of rule, the generated item that checks it:
 | pattern          | checked by `new`, `TryFrom` and `verify`, under a feature | checked by `make<Name>`                    |
 | collection bound | checked by `encode` and `verify`                          | not checked                                |
 | timing           | not checked                                               | not checked                                |
-| response bound   | `max` checked by the future of a `Client` call            | not checked                                |
+| response bound   | `max` handed to the port by the future of a `Client` call | not checked                                |
 | errors           | not checked                                               | not checked                                |
 | `require`        | checked by the call methods of `Client` and by `serve`    | not checked                                |
 | `ensure`         | checked by `serve`                                        | not checked                                |
@@ -1180,9 +1195,10 @@ In the Rust column:
   `regex::Regex` per clause uses the
   [pattern engine text](#pattern-engine-texts). The checker uses the same text.
   The first clause that refuses the value returns `Rule::Pattern`.
-- A call's future, in the async and in the blocking `Client`, resolves to a
-  failure when the response bound's `max` passes (see [Failures](#failures)).
-  Its `min` is not checked.
+- A call's future, in the async and in the blocking `Client`, bounds the wait
+  for a free slot by the response bound's `max` and hands the deadline of a sent
+  call to the port, which reports the expired outcome (see
+  [Failures](#failures)). Its `min` is not checked.
 - A query that declares an error type gets no face, so no generated item carries
   the errors rule.
 - A `Client` call method evaluates the `require` clauses before it sends.

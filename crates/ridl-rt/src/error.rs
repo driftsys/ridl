@@ -28,9 +28,14 @@ pub enum Contract {
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transport {
-    /// The response bound passed without a reply.
+    /// The port decided that a query is lost, because no reply came by the
+    /// response bound. The port reports it, never before the deadline given
+    /// through [`Caller::expire_at`](crate::port::Caller::expire_at), and a
+    /// call whose outcome the port delivers is not replaced by it.
     Timeout,
-    /// A command received no delivery acknowledgment within its bound.
+    /// The port decided that a command is lost, because no delivery
+    /// acknowledgment came by its bound. The port reports it under the same
+    /// rule as [`Transport::Timeout`].
     Undelivered,
     /// The connection to the peer is lost.
     Down,

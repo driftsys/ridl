@@ -93,10 +93,13 @@
 //! A call made through the generated async client returns a named future,
 //! and the runtime keeps the call's outcome until the caller releases it. The
 //! future releases it: it calls [`port::Caller::forget`] when it leaves the
-//! waiting phase — in the poll that takes the outcome, at the call's deadline,
-//! and on drop while the call is still waiting — so a program over the
-//! generated face holds one slot per call in flight and forgets nothing by
-//! hand. A program that sends through [`port::Caller`] directly must call
+//! waiting phase — in the poll that takes the outcome, which is the expired
+//! outcome when the port reports it, and on drop while the call is still
+//! waiting — so a program over the generated face holds one slot per call in
+//! flight and forgets nothing by hand. The future does not end a sent call at
+//! its deadline: it hands the deadline to the port with
+//! [`port::Caller::expire_at`], and the port decides when the call is lost.
+//! A program that sends through [`port::Caller`] directly must call
 //! [`port::Caller::forget`] on a correlation once it has read the outcome;
 //! otherwise a runtime that bounds how many calls it holds at once refuses
 //! every call with [`port::SendError::Busy`] once that bound is reached.
@@ -182,6 +185,7 @@ pub mod trace;
 ///         ridl_rt::port::ReadError::TooFewSamples { .. } => {}
 ///         ridl_rt::port::ReadError::Contract(_) => {}
 ///         ridl_rt::port::ReadError::Detached => {}
+///         ridl_rt::port::ReadError::Borrowed => {}
 ///     }
 /// }
 /// ```
@@ -302,6 +306,7 @@ pub mod trace;
 ///         ridl_rt::port::ReadError::TooFewSamples { .. } => {}
 ///         ridl_rt::port::ReadError::Contract(_) => {}
 ///         ridl_rt::port::ReadError::Detached => {}
+///         ridl_rt::port::ReadError::Borrowed => {}
 ///         _ => {}
 ///     }
 /// }

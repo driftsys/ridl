@@ -4,11 +4,55 @@
 //! described in the documentation of the parent module, `face.rs`.
 
 use super::{
-    Call, allow_deprecated, decode_args, encode_into_settled, encoding_bounds, ident,
-    interface_number, stream_buffer,
+    Call, Nested, allow_deprecated, decode_args, encode_into_settled, encoding_bounds,
+    face_trait_path, ident, interface_number, nested_bounds, stream_buffer,
 };
-use proc_macro2::{Ident, TokenStream};
+use proc_macro2::{Ident, Literal, TokenStream};
 use quote::quote;
+
+/// Whether the per-claim step of `dispatch` is the module's `dispatch_claim`
+/// routine: when the interface has a command or a query and no stream member
+/// and no upload. A stream member or an upload keeps its source in the
+/// `Streams` slots, which only `dispatch` itself holds, so such an interface
+/// keeps the per-claim match inside the loop.
+pub(super) fn splits_claims(commands: &[Call], queries: &[Call], streams: &[Call]) -> bool {
+    (!commands.is_empty() || !queries.is_empty())
+        && streams.is_empty()
+        && !commands.iter().chain(queries).any(Call::upload)
+}
+
+/// The module's `dispatch_claim` routine: the per-claim match of `dispatch`,
+/// for an interface [`splits_claims`] accepts. It settles `claim`, whose
+/// interface number the caller has checked, by its ordinal, with the
+/// argument bytes in `buf`, and returns the settlement's result.
+pub(super) fn dispatch_claim(commands: &[Call], queries: &[Call]) -> TokenStream {
+    let arms = claim_arms(commands, queries, &[]);
+    // `dispatch_claim` calls every `Provider` method, so it allows the lint
+    // when one of them is deprecated.
+    let allow = allow_deprecated(commands.iter().chain(queries).map(|call| &call.member));
+    quote! {
+        #allow
+        fn dispatch_claim<H, Pr: Provider>(
+            h: &mut H,
+            p: &mut Pr,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Encoded<Encoding = E>,
+        {
+            match claim.ord {
+                #arms
+                _ => h.settle(
+                    claim.id,
+                    Err(::ridl_rt::error::CallError::Contract(
+                        ::ridl_rt::error::Contract::UnknownInteraction,
+                    )),
+                ),
+            }
+        }
+    }
+}
 
 /// Emits `dispatch`. Each arm binds the claim's decoded argument as `__arg`
 /// and never under the ridl parameter's name, so no ridl parameter name is
@@ -23,13 +67,281 @@ pub(super) fn dispatch(
     commands: &[Call],
     queries: &[Call],
     streams: &[Call],
+    nested: &[Nested],
 ) -> TokenStream {
     let number = interface_number(iface);
     // The handler port states the encoding of the argument bytes this step
     // checks and of the reply bytes it writes.
     let port = ident("H");
-    let encoding = encoding_bounds(&port, iface, payloads);
+    let mut encoding = encoding_bounds(&port, iface, payloads);
+    let callable: Vec<&Nested> = nested.iter().filter(|member| member.call).collect();
+    encoding.extend(nested_bounds(
+        callable.iter().copied(),
+        &quote! { H::Encoding },
+        1,
+    ));
+    let split = splits_claims(commands, queries, streams);
+    let per_claim = if split {
+        let module_trait = face_trait_path(iface, quote! { H::Encoding });
+        quote! { #module_trait::dispatch_claim(h, p, &claim, buf) }
+    } else {
+        let arms = claim_arms(commands, queries, streams);
+        quote! {
+            match claim.ord {
+                #arms
+                _ => h.settle(
+                    claim.id,
+                    Err(::ridl_rt::error::CallError::Contract(
+                        ::ridl_rt::error::Contract::UnknownInteraction,
+                    )),
+                ),
+            }
+        }
+    };
+    // The step `serve` calls on each poll. It is an internal and carries
+    // no doc; what it does, with `<Iface>` for the interface descriptor:
+    //
+    // Settles the claims of interface `<Iface>` that are waiting, up to
+    // `budget` of them, and returns how many were settled or kept as a
+    // running stream, or the handler port's failure. It is the one-pass step `serve` calls on each poll.
+    //
+    // It does not wait: it makes one pass over the claims the handler already
+    // has and returns. `budget` is decreased by one for each claim taken from
+    // `Handler::next_claim`, whether or not its settlement is accepted —
+    // except an oversized claim whose settlement the handler refused, below —
+    // and the pass stops when it reaches 0 without asking for another claim.
+    // With a buffer of at least `<<Iface> as
+    // Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, `Ok` with `budget` above 0
+    // means the handler has no claim waiting, or refused the settlement of an
+    // oversized claim that stays waiting; `Ok` with `budget` at 0 means claims
+    // may still be waiting; `Err` means `Handler::next_claim` failed, and
+    // every claim settled before the failure stays settled.
+    // `ReadError::ShortClaim` is not a failure: the claim's arguments do not
+    // fit `<<Iface> as Sizes<H::Encoding>>::MAX_BUFFER_SIZE`, the interface's
+    // largest argument or reply payload, so they are larger than any valid
+    // encoding of this interface's members, and the claim is settled
+    // `Transport::Corrupt` by its id without being read, whichever interface
+    // or member it names — a claim naming another interface may be validly
+    // larger, and is settled `Corrupt` too, because this step cannot read it;
+    // it counts toward `budget`, and the pass continues. When the handler
+    // refuses that settlement the pass ends at once, returning the count so
+    // far with the budget unspent, as if no claim were waiting, because the
+    // runtime keeps the unsettled claim the next one; the claims behind it
+    // wait until the handler can settle it (driftsys/ridl#569).
+    //
+    // `buf` must be at least `<<Iface> as
+    // Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, because a reply is encoded
+    // into the same buffer as the arguments. A shorter buffer returns `Ok(0)`
+    // without consuming a claim or changing `budget`.
+    //
+    // A claim under the number of an instance of a nested member is settled
+    // by the nested interface's own per-claim step, with the provider the
+    // member's accessor returns (`route_claim`).
+    //
+    // Every claim that is taken is settled, including one whose interface
+    // number or ordinal this interface does not recognise, which settles
+    // `Contract::UnknownInteraction`. The one exception is a query whose
+    // reply is a stream and whose source was kept: `serve` settles it when it
+    // ends or stops the stream, and the pass counts it with the settled
+    // claims although `Handler::settle` was not called for it. Every other
+    // claim is counted only once `Handler::settle` has accepted it. When the
+    // handler refuses a query's reply as `SettleError::TooLarge`, the claim
+    // is settled again with `Transport::Corrupt`, because the claim stays
+    // settleable and no other code settles it (driftsys/ridl#1260). Any
+    // other `SettleError` is left to the handler, which already owns that
+    // claim's settlement. The pass continues with the next claim, except
+    // for an oversized claim, whose refused settlement ends the pass as
+    // stated above.
+    //
+    // A command is settled `Ok(&[])` once its arguments and its `require`
+    // clauses pass and **before** the application's method runs, because a
+    // command's acknowledgment is a delivery acknowledgment and not a
+    // completion one (ridl §6.1, and `Handler`'s own contract). A query is
+    // settled after the application returns, because its settlement carries
+    // the reply.
 
+    // `dispatch` calls every `Provider` method when it holds the per-claim
+    // match, so it then allows the lint when one of them is deprecated;
+    // `dispatch_claim` carries the same allowance otherwise.
+    let allow = if split {
+        TokenStream::new()
+    } else {
+        allow_deprecated(
+            commands
+                .iter()
+                .chain(queries)
+                .chain(streams)
+                .map(|call| &call.member),
+        )
+    };
+    let route = route_claim(
+        iface,
+        &number,
+        own_calls(commands, queries, streams).then_some(per_claim),
+        &callable,
+    );
+    // An interface with a stream member hands `dispatch` the slots its
+    // sources are kept in; any other keeps the four parameters.
+    let has_streams = !streams.is_empty() || commands.iter().chain(queries).any(Call::upload);
+    let stream_bound = commands
+        .iter()
+        .any(Call::upload)
+        .then(|| quote! { + ::ridl_rt::port::StreamHandler });
+    let streams_param = has_streams.then(|| quote! { streams: &mut Streams<H, P>, });
+    quote! {
+        #allow
+        pub(crate) fn dispatch<H, P>(
+            h: &mut H,
+            p: &mut P,
+            buf: &mut [u8],
+            budget: &mut usize,
+            #streams_param
+        ) -> ::core::result::Result<usize, ::ridl_rt::port::ReadError>
+        where
+            H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler #stream_bound,
+            P: Provider,
+            #encoding
+        {
+            if buf.len()
+                < <super::#iface as ::ridl_rt::contract::Sizes<
+                    H::Encoding,
+                >>::MAX_BUFFER_SIZE
+            {
+                return Ok(0);
+            }
+            let mut settled = 0usize;
+            while *budget > 0 {
+                let settlement = match h.next_claim(buf) {
+                    Ok(None) => break,
+                    // The claim's arguments do not fit `MAX_BUFFER_SIZE`, the
+                    // interface's largest argument or reply payload, so they
+                    // are larger than any valid encoding of this interface's
+                    // members and not a well-formed one: the claim is settled
+                    // `Transport::Corrupt` without being read, as argument
+                    // bytes that fail the structure check are, whichever
+                    // interface or member it names — a claim naming another
+                    // interface may be validly larger, and is settled the
+                    // same, because this step cannot read it
+                    // (driftsys/ridl#569). A
+                    // refused settlement ends the pass with the budget
+                    // unspent, as if no claim were waiting: the runtime
+                    // keeps the unsettled claim the next one, so taking it
+                    // again would spend the whole budget on it, and `serve`
+                    // waits for the next claim wake instead.
+                    Err(::ridl_rt::port::ReadError::ShortClaim { claim, .. }) => {
+                        let settlement = h.settle(
+                            claim,
+                            Err(::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Corrupt,
+                            )),
+                        );
+                        if settlement.is_err() {
+                            return Ok(settled);
+                        }
+                        settlement
+                    }
+                    Err(error) => return Err(error),
+                    Ok(Some(claim)) => #route,
+                };
+                *budget -= 1;
+                if settlement.is_ok() {
+                    settled += 1;
+                }
+            }
+            Ok(settled)
+        }
+    }
+}
+
+/// Whether the interface has a command, a query or a stream member of its
+/// own, which `dispatch` serves under the interface's own number.
+fn own_calls(commands: &[Call], queries: &[Call], streams: &[Call]) -> bool {
+    !commands.is_empty() || !queries.is_empty() || !streams.is_empty()
+}
+
+/// What `dispatch` does with one claim it took, by the claim's interface
+/// number: `own`, the per-claim step of the interface's own calls, under the
+/// interface's number when it has any; for each instance of a member of
+/// `nested`, the nested interface's own per-claim step, with the provider the
+/// member's accessor returns, under the instance's number; and
+/// `Contract::UnknownInteraction` for any other number. An indexed member's
+/// index is the position of the claim's number among the member's instance
+/// numbers, so the accessor is called only with an index below the count.
+fn route_claim(
+    iface: &Ident,
+    number: &TokenStream,
+    own: Option<TokenStream>,
+    nested: &[&Nested],
+) -> TokenStream {
+    let unknown = quote! {
+        h.settle(
+            claim.id,
+            Err(::ridl_rt::error::CallError::Contract(
+                ::ridl_rt::error::Contract::UnknownInteraction,
+            )),
+        )
+    };
+    if nested.is_empty() {
+        let own = own.unwrap_or_default();
+        return quote! {
+            {
+                if claim.iface != #number {
+                    #unknown
+                } else {
+                    #own
+                }
+            }
+        };
+    }
+    let instances = quote! { <super::#iface as ::ridl_rt::contract::Interface>::NESTED };
+    let mut route = quote! { { #unknown } };
+    for member in nested.iter().rev() {
+        let method = &member.method;
+        let ty = member.type_path(1);
+        let module = member.module_path(1);
+        let step = quote! {
+            <#ty as #module::__ridl_face::__RidlFace<H::Encoding>>::dispatch_claim
+        };
+        route = match member.count {
+            Some(_) => {
+                let rows = member.rows_literal();
+                quote! {
+                    if let ::core::option::Option::Some(index) = #rows
+                        .iter()
+                        .position(|&row| #instances[row].number == claim.iface)
+                    {
+                        #step(h, <P as Provider>::#method(p, index), &claim, buf)
+                    } else #route
+                }
+            }
+            None => {
+                let row =
+                    Literal::usize_unsuffixed(member.rows.first().copied().unwrap_or_default());
+                quote! {
+                    if claim.iface == #instances[#row].number {
+                        #step(h, <P as Provider>::#method(p), &claim, buf)
+                    } else #route
+                }
+            }
+        };
+    }
+    match own {
+        Some(own) => quote! {
+            {
+                if claim.iface == #number {
+                    #own
+                } else #route
+            }
+        },
+        None => quote! { { #route } },
+    }
+}
+
+/// The arms of the per-claim match, one per command, query and stream member,
+/// each over the handler port `H`, the provider `p`, the claim `claim` and the
+/// argument buffer `buf`.
+fn claim_arms(commands: &[Call], queries: &[Call], streams: &[Call]) -> TokenStream {
+    let port = ident("H");
     let command_arms = commands.iter().map(|call| {
         if call.upload() {
             return super::upload::dispatch(call);
@@ -200,163 +512,9 @@ pub(super) fn dispatch(
         }
     });
 
-    // The step `serve` calls on each poll. It is an internal and carries
-    // no doc; what it does, with `<Iface>` for the interface descriptor:
-    //
-    // Settles the claims of interface `<Iface>` that are waiting, up to
-    // `budget` of them, and returns how many were settled or kept as a
-    // running stream, or the handler port's failure. It is the one-pass step `serve` calls on each poll.
-    //
-    // It does not wait: it makes one pass over the claims the handler already
-    // has and returns. `budget` is decreased by one for each claim taken from
-    // `Handler::next_claim`, whether or not its settlement is accepted —
-    // except an oversized claim whose settlement the handler refused, below —
-    // and the pass stops when it reaches 0 without asking for another claim.
-    // With a buffer of at least `<<Iface> as
-    // Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, `Ok` with `budget` above 0
-    // means the handler has no claim waiting, or refused the settlement of an
-    // oversized claim that stays waiting; `Ok` with `budget` at 0 means claims
-    // may still be waiting; `Err` means `Handler::next_claim` failed, and
-    // every claim settled before the failure stays settled.
-    // `ReadError::ShortClaim` is not a failure: the claim's arguments do not
-    // fit `<<Iface> as Sizes<H::Encoding>>::MAX_BUFFER_SIZE`, the interface's
-    // largest argument or reply payload, so they are larger than any valid
-    // encoding of this interface's members, and the claim is settled
-    // `Transport::Corrupt` by its id without being read, whichever interface
-    // or member it names — a claim naming another interface may be validly
-    // larger, and is settled `Corrupt` too, because this step cannot read it;
-    // it counts toward `budget`, and the pass continues. When the handler
-    // refuses that settlement the pass ends at once, returning the count so
-    // far with the budget unspent, as if no claim were waiting, because the
-    // runtime keeps the unsettled claim the next one; the claims behind it
-    // wait until the handler can settle it (driftsys/ridl#569).
-    //
-    // `buf` must be at least `<<Iface> as
-    // Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, because a reply is encoded
-    // into the same buffer as the arguments. A shorter buffer returns `Ok(0)`
-    // without consuming a claim or changing `budget`.
-    //
-    // Every claim that is taken is settled, including one whose interface
-    // number or ordinal this interface does not recognise, which settles
-    // `Contract::UnknownInteraction`. The one exception is a query whose
-    // reply is a stream and whose source was kept: `serve` settles it when it
-    // ends or stops the stream, and the pass counts it with the settled
-    // claims although `Handler::settle` was not called for it. Every other
-    // claim is counted only once `Handler::settle` has accepted it. When the
-    // handler refuses a query's reply as `SettleError::TooLarge`, the claim
-    // is settled again with `Transport::Corrupt`, because the claim stays
-    // settleable and no other code settles it (driftsys/ridl#1260). Any
-    // other `SettleError` is left to the handler, which already owns that
-    // claim's settlement. The pass continues with the next claim, except
-    // for an oversized claim, whose refused settlement ends the pass as
-    // stated above.
-    //
-    // A command is settled `Ok(&[])` once its arguments and its `require`
-    // clauses pass and **before** the application's method runs, because a
-    // command's acknowledgment is a delivery acknowledgment and not a
-    // completion one (ridl §6.1, and `Handler`'s own contract). A query is
-    // settled after the application returns, because its settlement carries
-    // the reply.
-
-    // `dispatch` calls every `Provider` method, so it allows the lint when
-    // one of them is deprecated.
-    let allow = allow_deprecated(
-        commands
-            .iter()
-            .chain(queries)
-            .chain(streams)
-            .map(|call| &call.member),
-    );
-    // An interface with a stream member hands `dispatch` the slots its
-    // sources are kept in; any other keeps the four parameters.
-    let has_streams = !streams.is_empty() || commands.iter().chain(queries).any(Call::upload);
-    let stream_bound = commands
-        .iter()
-        .any(Call::upload)
-        .then(|| quote! { + ::ridl_rt::port::StreamHandler });
-    let streams_param = has_streams.then(|| quote! { streams: &mut Streams<H, P>, });
     quote! {
-        #allow
-        pub(crate) fn dispatch<H, P>(
-            h: &mut H,
-            p: &mut P,
-            buf: &mut [u8],
-            budget: &mut usize,
-            #streams_param
-        ) -> ::core::result::Result<usize, ::ridl_rt::port::ReadError>
-        where
-            H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler #stream_bound,
-            P: Provider,
-            #encoding
-        {
-            if buf.len()
-                < <super::#iface as ::ridl_rt::contract::Sizes<
-                    H::Encoding,
-                >>::MAX_BUFFER_SIZE
-            {
-                return Ok(0);
-            }
-            let mut settled = 0usize;
-            while *budget > 0 {
-                let settlement = match h.next_claim(buf) {
-                    Ok(None) => break,
-                    // The claim's arguments do not fit `MAX_BUFFER_SIZE`, the
-                    // interface's largest argument or reply payload, so they
-                    // are larger than any valid encoding of this interface's
-                    // members and not a well-formed one: the claim is settled
-                    // `Transport::Corrupt` without being read, as argument
-                    // bytes that fail the structure check are, whichever
-                    // interface or member it names — a claim naming another
-                    // interface may be validly larger, and is settled the
-                    // same, because this step cannot read it
-                    // (driftsys/ridl#569). A
-                    // refused settlement ends the pass with the budget
-                    // unspent, as if no claim were waiting: the runtime
-                    // keeps the unsettled claim the next one, so taking it
-                    // again would spend the whole budget on it, and `serve`
-                    // waits for the next claim wake instead.
-                    Err(::ridl_rt::port::ReadError::ShortClaim { claim, .. }) => {
-                        let settlement = h.settle(
-                            claim,
-                            Err(::ridl_rt::error::CallError::Transport(
-                                ::ridl_rt::error::Transport::Corrupt,
-                            )),
-                        );
-                        if settlement.is_err() {
-                            return Ok(settled);
-                        }
-                        settlement
-                    }
-                    Err(error) => return Err(error),
-                    Ok(Some(claim)) => {
-                        if claim.iface != #number {
-                            h.settle(
-                                claim.id,
-                                Err(::ridl_rt::error::CallError::Contract(
-                                    ::ridl_rt::error::Contract::UnknownInteraction,
-                                )),
-                            )
-                        } else {
-                            match claim.ord {
-                                #(#command_arms)*
-                                #(#query_arms)*
-                                #(#stream_arms)*
-                                _ => h.settle(
-                                    claim.id,
-                                    Err(::ridl_rt::error::CallError::Contract(
-                                        ::ridl_rt::error::Contract::UnknownInteraction,
-                                    )),
-                                ),
-                            }
-                        }
-                    }
-                };
-                *budget -= 1;
-                if settlement.is_ok() {
-                    settled += 1;
-                }
-            }
-            Ok(settled)
-        }
+        #(#command_arms)*
+        #(#query_arms)*
+        #(#stream_arms)*
     }
 }

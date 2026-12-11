@@ -28,22 +28,22 @@ Ten modules, each public item living in exactly one (ADR-0020 decision 5;
 decision 19; `trace` by ADR-0021 decision 21), plus four that a cargo feature
 adds:
 
-| Module        | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `encoding`    | `Encoding` (sealed), `FlatBuffers`, `Proto3`, `Podbuf`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `payload`     | `Payload<E>`, `check`, `Ref`, `View<'a>`, `Encoded`, `EncodeError`, `VerifyError`, `Malformed`, `Violation`, `Rule`, `TranscodeError`, `transcode`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `sample`      | `Timestamp`, `Duration`, `Envelope`, `Provenance`, `Cause`, `Detection`, `Freshness`, `Sample`, `Occurrence`, `EventSeqTracker`, `Continuity`, `TrackerFull`                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule                                                                                                                                                                                                                                                           |
-| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `EventRaiseAt`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, the port errors                                                                                                                                                                                                                                                                                    |
-| `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`, `Face`, `ProviderFace`, `ConsumerFace`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                                                                                                                                                                                                                                            |
-| `trace`       | `TraceContext`, the optional trace context a call or an event carries across a port (ADR-0021 decision 21); under the `std` feature, `Propagation`, `AlreadySet`, `set_propagation` and `propagation`, the application's hook (decision 22)                                                                                                                                                                                                                                                                                                                                                                              |
-| `attach`      | `Role`, `InterfaceUse` with `InterfaceUse::of`, `CatalogUse` with `CatalogUse::new`, the `Component` trait with its `CATALOGS` constant and its provided methods `provide`, `require`, `producer_port` and `consumer_port`, the `PortSource` trait, and the marker traits `Provides` and `Requires`: the table of the interfaces a component of a system provides and requires, which a runtime client reads before it connects, and the binds that give a component typed faces over the ports of a `PortSource`. The structs are `#[non_exhaustive]` with `const` constructors, because a generated crate builds them. |
-| `flatbuffers` | under the feature of the same name, since 2026-09-20: `Builder`, `Pos`, `Field`, `TableField`, `Vector`, the `read_*` scalar reads, `root`, `follow`, `field`, `string`, `vector`; `Builder::push_offset_vector` joined them with the Rust codec emitter                                                                                                                                                                                                                                                                                                                                                                 |
-| `proto3`      | under the feature of the same name, since 2026-10-20: `WireType`, `Value`, `Field`, `Reader`, `Writer`, `Verified`, `varint_len`, `tag_len`, the zigzag functions, `check_capacity`, `read_varint`, `narrow_u32`, `narrow_i32`, `unzigzag32_checked`, `utf8`                                                                                                                                                                                                                                                                                                                                                             |
-| `podbuf`      | under the feature of the same name: `PREAMBLE_SIZE`, `Preamble`, `Region`, `Desc`, `ArrayDesc`, `tail_range`, `text`, `has_nul`, `scalar_count`, `Writer`, `Aligned`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `task`        | under the `std` feature, since 2026-09-25: `block_on`, `noop_waker`; `flag_waker` and `WakeFlag` since 2026-09-28 (driftsys/ridl#568)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Module        | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `encoding`    | `Encoding` (sealed), `FlatBuffers`, `Proto3`, `Podbuf`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `payload`     | `Payload<E>`, `check`, `Ref`, `View<'a>`, `Encoded`, `EncodeError`, `VerifyError`, `Malformed`, `Violation`, `Rule`, `TranscodeError`, `transcode`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `sample`      | `Timestamp`, `Duration`, `Envelope`, `Provenance`, `Cause`, `Detection`, `Freshness`, `Sample`, `Occurrence`, `EventSeqTracker`, `Continuity`, `TrackerFull`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `NestedInstance`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule                                                                                                                                                                                                                                                                      |
+| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `EventRaiseAt`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, `Borrowed`, the port errors                                                                                                                                                                                                                                                                                                     |
+| `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`, `Face`, `ProviderFace`, `ConsumerFace`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                                                                                                                                                                                                                                                                         |
+| `trace`       | `TraceContext`, the optional trace context a call or an event carries across a port (ADR-0021 decision 21); under the `std` feature, `Propagation`, `AlreadySet`, `set_propagation` and `propagation`, the application's hook (decision 22)                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `attach`      | `Role`, `InterfaceUse` with `InterfaceUse::of` and `InterfaceUse::instance`, `CatalogUse` with `CatalogUse::new`, the `Component` trait with its `CATALOGS` constant and its provided methods `provide`, `require`, `producer_port` and `consumer_port`, the `PortSource` trait, and the marker traits `Provides` and `Requires`: the table of the interfaces a component of a system provides and requires, which a runtime client reads before it connects, and the binds that give a component typed faces over the ports of a `PortSource`. The structs are `#[non_exhaustive]` with `const` constructors, because a generated crate builds them. |
+| `flatbuffers` | under the feature of the same name, since 2026-09-20: `Builder`, `Pos`, `Field`, `TableField`, `Vector`, the `read_*` scalar reads, `root`, `follow`, `field`, `string`, `vector`; `Builder::push_offset_vector` joined them with the Rust codec emitter                                                                                                                                                                                                                                                                                                                                                                                              |
+| `proto3`      | under the feature of the same name, since 2026-10-20: `WireType`, `Value`, `Field`, `Reader`, `Writer`, `Verified`, `varint_len`, `tag_len`, the zigzag functions, `check_capacity`, `read_varint`, `narrow_u32`, `narrow_i32`, `unzigzag32_checked`, `utf8`                                                                                                                                                                                                                                                                                                                                                                                          |
+| `podbuf`      | under the feature of the same name: `PREAMBLE_SIZE`, `Preamble`, `Region`, `Desc`, `ArrayDesc`, `tail_range`, `text`, `has_nul`, `scalar_count`, `Writer`, `Aligned`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `task`        | under the `std` feature, since 2026-09-25: `block_on`, `noop_waker`; `flag_waker` and `WakeFlag` since 2026-09-28 (driftsys/ridl#568)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Generated code names every item by its full path and imports none, because
 several names here — `Duration`, `Handler`, `Kind` — are also names in `core` or
@@ -213,7 +213,11 @@ pub trait Interface {
     const PROVISIONAL: bool;
     const NAME: &'static str;
     const MEMBERS: &'static [Member]; // ordinal order; a reserved ordinal has no row
+    const NESTED: &'static [NestedInstance] = &[]; // the instances of nested members, in catalog row order
 }
+#[non_exhaustive]
+pub struct NestedInstance { pub number: InterfaceNo, pub name: &'static str, pub members: &'static [Member] }
+impl NestedInstance { pub const fn new(number: InterfaceNo, name: &'static str, members: &'static [Member]) -> Self; }
 pub trait Interaction { type Iface: Interface; const MEMBER: &'static Member; const ROW: usize; }
 pub trait Signal:  Interaction { type Payload; fn init() -> Self::Payload; }
 pub trait Event:   Interaction { type Payload; }
@@ -283,6 +287,23 @@ Not carried by a descriptor: the toolchain version (not identity), retired
 interfaces and reserved ordinals (a runtime answers
 `Contract::UnknownInteraction` for either), and `default_applied` (no runtime
 behaviour depends on it).
+
+**A nested member's instances are listed in `NESTED`.** Each instance of a
+nested member ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md))
+has its own interface number, and its members are the nested interface's
+`MEMBERS`, so a port reaches a member of an instance by the instance number and
+the member's ordinal. `NestedInstance.name` is the instance's catalog row name,
+and the generated `impl Interface` of an outer interface lists its instances in
+the (number, name) order of the catalog rows. The constant has a default, so it
+was added without a break (ADR-0021 decision 24).
+`attach::InterfaceUse::instance::<I>(instance, role)` builds the attach table
+row of one instance, with the catalog of `I`, and the generated attach table
+holds one such row per instance beside the row of the outer interface. An outer
+interface's `MAX_BUFFER_SIZE` is the largest of its own call payloads and of
+each nested interface's `MAX_BUFFER_SIZE`, and its `EVENT_SOURCE_BUFFER_SIZE`
+the largest of its own event payloads and of each nested interface's
+`EVENT_SOURCE_BUFFER_SIZE`, because the outer face reads an instance's claim and
+occurrence into its own buffer.
 
 ## Time and the envelope
 
@@ -785,6 +806,7 @@ pub trait Caller: Attached {
     fn ack(&mut self, c: Correlation) -> Option<Result<(), CallError>>;
     fn reply(&mut self, c: Correlation, out: &mut [u8]) -> Result<Option<Result<usize, CallError>>, ReadError>;
     fn forget(&mut self, c: Correlation);
+    fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {}  // provided: ignores it
 }
 pub struct Correlation(pub u64);
 
@@ -880,8 +902,11 @@ caller's `forget` stops with it every stream of the call that its producer has
 not ended, and keeps every stream that was ended. The errors have two layers, as
 `Caller::reply`'s do: `ReadError`, and `PushError::Contract` and
 `PushError::Detached`, are the port call itself; `Pull::Failed` and
-`PushError::Failed` are the other side's verdict on the stream. Both traits are
-implemented for `&mut P`, and `ridl-loopback` implements both.
+`PushError::Failed` are the other side's verdict on the stream. Before the first
+chunk of the reply stream, a call that expired answers
+`Pull::Failed(CallError::Transport(Transport::Timeout))`; after the first chunk
+the deadline has no effect on the stream. Both traits are implemented for
+`&mut P`, and `ridl-loopback` implements both.
 
 **A provider can observe a caller's forget without moving a stream.**
 `StreamHandler::claim_forget` consumes no chunk and delivers nothing to the
@@ -1039,25 +1064,49 @@ Semantics each implementation presents:
   read the command's argument bytes,
   `Err(CallError::Transport(Transport::Busy))` when the providing runtime
   refused the command at admission, and
-  `Err(CallError::Transport(Transport::Undelivered))` no acknowledgment within
-  the bound. It returns `None` for a query's correlation; a query's outcome
+  `Err(CallError::Transport(Transport::Undelivered))` when the port decided that
+  the call is lost, which is never before the deadline given through
+  `expire_at`. It returns `None` for a query's correlation; a query's outcome
   comes from `reply`.
 - **`Caller::reply`**'s outer `ReadError` reports the port call itself (`Short`,
   `Detached`, never `Contract`); the inner `CallError` is the outcome from the
-  peer or the transport.
+  peer or the transport, and it is `Transport::Timeout` when the port decided
+  that the call is lost, which is never before the deadline given through
+  `expire_at`.
+- **`Caller::expire_at`** tells the port the instant, on the port's clock
+  (`Clock::now`), after which the outcome of a sent call is the expired one if
+  no other outcome is known: `Transport::Undelivered` for a command and
+  `Transport::Timeout` for a query. The call is expired when the clock reads
+  more than `deadline`, so a call at exactly its deadline is not expired. **The
+  port owns the expired outcome.** Once a call is sent, the generated call
+  future resolves only to what `ack` or `reply` returns, and the port reports
+  the expired outcome when it decides that the call is lost: never before the
+  deadline, and possibly later, as a port over a real transport does because an
+  outcome that the provider produced inside the bound still needs time to reach
+  the caller. A second call for the same correlation replaces the deadline; a
+  call for a correlation that is unknown, forgotten or settled does nothing. The
+  method has a body that ignores the deadline, so a port that measures its own
+  bound, and every `impl Caller` written before the method existed, still
+  compiles; the forwarding impl for `&mut P` forwards it, and a wrapper that
+  forwards `Caller` has to as well. A port that neither implements it nor
+  settles an expired call by itself reports no expired outcome, and a sent call
+  over it ends only with the outcome of its provider, with `forget`, or with a
+  timeout that the caller applies. The generated futures call it once for a
+  member that declares a `max`
+  ([the interaction-face record](interaction-face.md#the-consumer-face)).
 - **`Handler`** presents each delivered call once through `next_claim`: a
   retransmission of an already-presented call is not presented again and
   receives the cached acknowledgment, and two callers are never merged even
   under the same `seq`. Two calls are presented again: a claim a dropped handler
   held and did not settle, which the runtime returns to the waiting calls so
-  that another handler serving the member can take it, the call's deadline still
-  bounding the caller's wait (ADR-0021 decision 5, amended 2026-09-26); and a
-  claim offered through `ReadError::ShortClaim`, which stays the next call under
-  the same id until it is read or settled (decision 5, amended 2026-09-28).
-  Every claim is settled by the handler holding it, or returned by that
-  handler's drop — a command settles `Ok(&[])` after its arguments and `require`
-  pass and before application code runs; a query settles with the reply bytes or
-  the `CallError` outcome. A provider settles
+  that another handler serving the member can take it, the deadline that the
+  caller gave the port still expiring the call (ADR-0021 decision 5, amended
+  2026-09-26); and a claim offered through `ReadError::ShortClaim`, which stays
+  the next call under the same id until it is read or settled (decision 5,
+  amended 2026-09-28). Every claim is settled by the handler holding it, or
+  returned by that handler's drop — a command settles `Ok(&[])` after its
+  arguments and `require` pass and before application code runs; a query settles
+  with the reply bytes or the `CallError` outcome. A provider settles
   `CallError::Transport(Transport::Corrupt)` when the argument bytes fail the
   structure check. A claim whose argument bytes do not fit the buffer passed to
   `next_claim` is reported as `ReadError::ShortClaim { claim, needed, trace }`
@@ -1144,6 +1193,29 @@ face holds its port by value or by `&mut`, and an impl nothing uses is not added
 (ADR-0021 decision 11, amended 2026-09-26).
 [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) decision 11
 records them and the reasoning.
+
+**`Borrowed` lets several views share one port.** `port::Borrowed<'a, P>` holds
+a `&'a RefCell<P>` and a copy of the port's `CatalogRef`, and implements
+`Attached`, `Encoded`, `Clock`, `Wakeable`, `SignalReader`, `SignalWriter`,
+`EventSource`, `EventSink` and `Caller` for a `P` that implements the same
+trait. `Attached::catalog` returns the copy and borrows nothing, and
+`EventSource::next` borrows nothing. Every other method borrows the cell for the
+length of the one call it forwards: a shared borrow for a method that takes
+`&self` (`now`, `wake_on`, `check_with`, `read`), and a mutable borrow for one
+that takes `&mut self`. Two views over one cell therefore make calls in turn
+without a borrow conflict. A call panics, as `RefCell` does, when its borrow
+conflicts with one that is held: a mutable borrow while any borrow is held, or a
+shared borrow while a mutable one is held. A generated `Client`, blocking
+`Client` or `Publisher` of an interface with nested members holds its port in
+such a cell and gives each view of an instance a `Borrowed` over it
+([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
+Every port method forwards unchanged, `Caller::expire_at` and
+`SignalWriter::commit` included, so the views of one face share its commit
+(driftsys/ridl#1518). The exceptions are `Attached::catalog`, which returns the
+copy, and `EventSource::next`, which returns `ReadError::Borrowed` and takes
+nothing from the queue: the face that owns the port takes every occurrence and
+routes it by interface number, so a view never drops an occurrence of another
+instance. `Borrowed` implements no other port trait.
 
 **A runtime presents one handle per port role, and this crate adds no `Send` or
 `Sync` bound.** A port role is one port trait. A runtime crate exposes one
@@ -1325,7 +1397,7 @@ pub enum CallError { Contract(Contract), Transport(Transport) }
 #[non_exhaustive] pub enum ProviderError { Serve(ServeError), Claim(ReadError) }
 
 // port::
-#[non_exhaustive] pub enum ReadError      { Short { needed: usize }, ShortClaim { claim: ClaimId, needed: usize, trace: Option<TraceContext> }, TooFewSamples { needed: usize }, Contract(Contract), Detached }
+#[non_exhaustive] pub enum ReadError      { Short { needed: usize }, ShortClaim { claim: ClaimId, needed: usize, trace: Option<TraceContext> }, TooFewSamples { needed: usize }, Contract(Contract), Detached, Borrowed }
 #[non_exhaustive] pub enum WriteError     { TooLarge { cap: usize }, NotOwner, Contract(Contract), Detached }
 #[non_exhaustive] pub enum RaiseError     { Busy, TooLarge { cap: usize }, NotOwner, Contract(Contract), InvalidStamp, Detached }
 #[non_exhaustive] pub enum SendError      { Busy, TooLarge { cap: usize }, Contract(Contract), Detached }

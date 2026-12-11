@@ -131,7 +131,7 @@ fn a_text_query_refuses_invalid_utf8_before_offering_any_prefix() {
         .borrow()
         .iter()
         .find_map(|op| {
-            if let Op::Query(Ok(c)) = op {
+            if let Op::Query(_, Ok(c)) = op {
                 Some(*c)
             } else {
                 None

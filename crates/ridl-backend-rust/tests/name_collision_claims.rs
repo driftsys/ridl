@@ -1110,3 +1110,185 @@ service Panel {
         );
     }
 }
+
+/// A nested member and an event whose CamelCase is one name: the nested
+/// member's `Event` variant and the event's are both `Slot0`.
+#[test]
+fn a_nested_member_and_an_event_with_one_pascal_name_are_refused() {
+    let message = refusal(
+        "nested_variant",
+        "package probe.nested
+
+type Level : integer [0..100]
+
+interface Widget {
+  event moved : Level @[100ms..1s]
+}
+
+interface Screen {
+  slot_0 : Widget
+  event slot0 : Level @[100ms..1s]
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`Slot0`",
+            "nested member `slot_0`",
+            "member `slot0`",
+            "`Screen`",
+        ],
+    );
+}
+
+/// Two indexed nested members whose snake case is one name: their accessor
+/// methods are one name. The checker refuses the pair with RIDL-149; the
+/// backend's table refuses the IR it still lowers.
+#[test]
+fn two_nested_members_with_one_snake_name_are_refused() {
+    let message = backend_refusal(
+        "nested_accessor",
+        "package probe.nested2
+
+type Level : integer [0..100]
+
+interface Widget {
+  signal level : Level @10ms
+}
+
+interface Screen {
+  fooBar : [Widget; 2]
+  foo_bar : [Widget; 3]
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`foo_bar`",
+            "nested member `fooBar`",
+            "nested member `foo_bar`",
+        ],
+    );
+}
+
+/// An event and a nested member whose snake case is one name, where the
+/// nested interface has a signal and no event: the only Rust name the two
+/// share is the method of `Publisher`, the event's raise and the nested
+/// member's publisher view. The checker refuses the pair with RIDL-149; the
+/// backend's table refuses the IR it still lowers.
+#[test]
+fn an_event_and_a_nested_member_with_one_publisher_method_are_refused() {
+    let message = backend_refusal(
+        "nested_publisher",
+        "package probe.nested3
+
+type Level : integer [0..100]
+
+interface Widget {
+  signal level : Level @10ms
+}
+
+interface Screen {
+  event foo_bar : Level @[100ms..1s]
+  fooBar : Widget
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`foo_bar`",
+            "Publisher",
+            "member `foo_bar`",
+            "nested member `fooBar`",
+        ],
+    );
+}
+
+/// Two named nested members whose CamelCase is one name, where the nested
+/// interface has a call and no event: the only Rust name the two share is the
+/// associated type of `Provider` that provides each instance.
+#[test]
+fn two_nested_members_with_one_provider_type_are_refused() {
+    let message = refusal(
+        "nested_provider_type",
+        "package probe.nested4
+
+type Level : integer [0..100]
+
+interface Widget {
+  command set(level: Level) @[..50ms]
+}
+
+interface Screen {
+  slot_0 : Widget
+  slot0 : Widget
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`Slot0`",
+            "Provider",
+            "nested member `slot_0`",
+            "nested member `slot0`",
+        ],
+    );
+}
+
+/// An upload query `read` and a nested member `readReply` whose interface has
+/// a call: the query's reply provider method and the nested member's provider
+/// accessor are both `read_reply` on `Provider`.
+#[test]
+fn an_upload_query_reply_method_and_a_nested_provider_accessor_are_refused() {
+    let message = refusal(
+        "nested_provider_method",
+        "package probe.nested5
+
+type Level : integer [0..100]
+
+interface Widget {
+  command set(level: Level) @[..50ms]
+}
+
+interface Screen {
+  query read(samples: <Level>): Level @[..50ms]
+  readReply : Widget
+}
+",
+    );
+    names_all(
+        &message,
+        &["`read_reply`", "Provider", "nested member `readReply`"],
+    );
+}
+
+/// An event-only nested interface: a signal `foo_bar` of the outer
+/// interface and the nested member `fooBar` share the method `foo_bar` of
+/// `Publisher`, the signal's setter and the nested member's publisher view.
+#[test]
+fn a_signal_and_an_event_only_nested_member_with_one_publisher_method_are_refused() {
+    let message = backend_refusal(
+        "nested_publisher_event",
+        "package probe.nested6
+
+type Level : integer [0..100]
+
+interface Widget {
+  event moved : Level @[100ms..1s]
+}
+
+interface Screen {
+  signal foo_bar : Level @10ms
+  fooBar : Widget
+}
+",
+    );
+    names_all(
+        &message,
+        &["`foo_bar`", "Publisher", "nested member `fooBar`"],
+    );
+}

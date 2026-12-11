@@ -8649,3 +8649,115 @@ fn member_manifest_events_do_not_reload_the_workspace() {
     shut_down(&client, 911);
     server.join().unwrap().unwrap();
 }
+
+/// A single-member workspace whose `Screen` nests `Widget` by name and by
+/// count (ADR-0037). Returns the URI of the source file.
+const NESTED_SOURCE: &str = "package veh.ui\n\
+\n\
+/// A widget that a screen holds.\n\
+interface Widget {\n\
+\x20 signal level : integer [0..100] @10ms\n\
+}\n\
+\n\
+interface Screen {\n\
+\x20 slot0 : Widget\n\
+\x20 slots : [Widget; 3]\n\
+}\n";
+
+fn write_nested_workspace(dir: &TempDir) -> lt::Uri {
+    dir.write(
+        "ridl.toml",
+        "[package]\nname = \"veh.ui\"\nversion = \"1.0.0\"\n",
+    );
+    uri_of(&dir.write("ui.ridl", NESTED_SOURCE))
+}
+
+/// Hover on the interface a nested member names shows that interface, in the
+/// named and in the indexed form.
+#[test]
+fn hover_on_a_nested_member_target_shows_the_interface() {
+    let dir = TempDir::new("ridl-hover-nested");
+    let ui = write_nested_workspace(&dir);
+    let root = uri_of(dir.path());
+    let (client, server) = start(root);
+
+    for (needle, occurrence) in [("slot0 : Widget", 0), ("[Widget; 3]", 0)] {
+        let start = find_pos(NESTED_SOURCE, needle, occurrence);
+        let offset = needle.find("Widget").expect("the target is in the needle") as u32 + 2;
+        let value = hover_markdown(
+            &client,
+            10,
+            ui.clone(),
+            pos(start.line, start.character + offset),
+        );
+        assert!(value.contains("veh.ui.Widget"), "{needle}: {value}");
+        assert!(
+            value.contains("A widget that a screen holds"),
+            "{needle}: the interface's doc: {value}"
+        );
+    }
+
+    shut_down(&client, 11);
+    server.join().expect("thread joins").expect("clean exit");
+}
+
+/// Hover on a nested member's name shows the member with its target, and the
+/// count of the indexed form in its source spelling.
+#[test]
+fn hover_on_a_nested_member_shows_its_target_and_count() {
+    let dir = TempDir::new("ridl-hover-nested-member");
+    let ui = write_nested_workspace(&dir);
+    let root = uri_of(dir.path());
+    let (client, server) = start(root);
+
+    let value = hover_markdown(&client, 10, ui.clone(), find_pos(NESTED_SOURCE, "slots", 0));
+    assert!(
+        value.contains("nested Screen.slots : [Widget; 3]"),
+        "the member, its target and its count: {value}"
+    );
+    let value = hover_markdown(&client, 11, ui, find_pos(NESTED_SOURCE, "slot0", 0));
+    assert!(
+        value.contains("nested Screen.slot0 : Widget\n"),
+        "the named form has no count: {value}"
+    );
+
+    shut_down(&client, 12);
+    server.join().expect("thread joins").expect("clean exit");
+}
+
+/// Goto-definition on the interface a nested member names jumps to its
+/// declaration.
+#[test]
+fn goto_definition_on_a_nested_member_target() {
+    let dir = TempDir::new("ridl-goto-nested");
+    let ui = write_nested_workspace(&dir);
+    let root = uri_of(dir.path());
+    let (client, server) = start(root);
+
+    let name = find_pos(NESTED_SOURCE, "interface Widget", 0);
+    let name_start = name.character + "interface ".len() as u32;
+    for needle in ["slot0 : Widget", "[Widget; 3]"] {
+        let start = find_pos(NESTED_SOURCE, needle, 0);
+        let offset = needle.find("Widget").expect("the target is in the needle") as u32 + 2;
+        let response = definition_at(
+            &client,
+            10,
+            ui.clone(),
+            pos(start.line, start.character + offset),
+        )
+        .unwrap_or_else(|| panic!("{needle}: the target resolves"));
+        let location = match response {
+            lt::GotoDefinitionResponse::Scalar(location) => location,
+            other => panic!("expected a single location, got {other:?}"),
+        };
+        assert_eq!(location.uri.as_str(), ui.as_str());
+        assert_eq!(
+            location.range,
+            range((name.line, name_start), (name.line, name_start + 6)),
+            "{needle}: the `Widget` name span",
+        );
+    }
+
+    shut_down(&client, 11);
+    server.join().expect("thread joins").expect("clean exit");
+}

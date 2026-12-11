@@ -66,10 +66,11 @@ face"). For each interface shape reached through `Package::shapes()`, the
 emitter writes:
 
 - a unit struct with an `Interface` impl carrying `CATALOG`, `NUMBER`,
-  `PROVISIONAL`, `NAME` and `MEMBERS`, and one `Sizes<E>` impl per encoding the
-  package carries, the interface's size table in that encoding, whose
-  `MAX_BUFFER_SIZE` and `EVENT_SOURCE_BUFFER_SIZE` items size the claim buffer
-  and the next-event buffer;
+  `PROVISIONAL`, `NAME` and `MEMBERS`, and `NESTED` for an interface that has a
+  nested member (see "Nested members" below), and one `Sizes<E>` impl per
+  encoding the package carries, the interface's size table in that encoding,
+  whose `MAX_BUFFER_SIZE` and `EVENT_SOURCE_BUFFER_SIZE` items size the claim
+  buffer and the next-event buffer;
 - a unit struct per interaction with an `Interaction` impl (`type Iface`,
   `const MEMBER`, `const ROW`) and the kind's trait — `Signal`, `Event`,
   `Command`, `Query` or `Fixed`.
@@ -297,23 +298,25 @@ Its consumer side is:
   **`NextEvent<'a, P>`** when the interface declares an event.
 - **For a query whose reply is a stream of named elements, `<Name>Call<'a, P>`
   resolves to `<Name>Stream<'a, P>`.** The method sends the call; the future
-  resolves `Ok(stream)` on the first element or the end, `Err(Timeout)` when the
-  bound passes first, and `Err(e)` when the provider failed the call before any
-  element. The stream holds the first chunk, so the first `poll_next` returns
-  it. `poll_next` is the pull API and needs only `core`; `async fn next` awaits
-  it with `core::future::poll_fn` and is emitted outside `cfg(feature = "std")`.
-  Both register the waker under `Interest::Stream`, and the stream allocates
-  nothing: the buffer for one element is inline. An element that fails its check
-  refuses the stream with `Contract::InvalidValue`, and a chunk that is no
-  well-formed element, or longer than any legal one, refuses it with
-  `Transport::Corrupt`. A refusal aborts the stream, which the provider reads
-  from its next push, and the call is kept until the stream is dropped; a chunk
-  the consumer refuses before any element resolves the call `Ok(stream)`, and
-  the stream yields the error on its first poll. After the end or an error every
-  later `poll_next` is `Ready(None)`. Dropping the stream forgets the call once,
-  which interrupts a stream that has not ended. There is no `blocking` method
-  for a stream. `tests/stream_face.rs` tests these paths over `ridl-loopback`.
-  The veh-cluster corpus carries the form in `FaultLog`, and
+  resolves `Ok(stream)` on the first element or the end, and `Err(e)` when the
+  port reports a failure of the call before any element: the provider's failure,
+  or `Err(Timeout)` when the port decides that the call expired (the port owns
+  that outcome, as the paragraph on the call future below states). The stream
+  holds the first chunk, so the first `poll_next` returns it. `poll_next` is the
+  pull API and needs only `core`; `async fn next` awaits it with
+  `core::future::poll_fn` and is emitted outside `cfg(feature = "std")`. Both
+  register the waker under `Interest::Stream`, and the stream allocates nothing:
+  the buffer for one element is inline. An element that fails its check refuses
+  the stream with `Contract::InvalidValue`, and a chunk that is no well-formed
+  element, or longer than any legal one, refuses it with `Transport::Corrupt`. A
+  refusal aborts the stream, which the provider reads from its next push, and
+  the call is kept until the stream is dropped; a chunk the consumer refuses
+  before any element resolves the call `Ok(stream)`, and the stream yields the
+  error on its first poll. After the end or an error every later `poll_next` is
+  `Ready(None)`. Dropping the stream forgets the call once, which interrupts a
+  stream that has not ended. There is no `blocking` method for a stream.
+  `tests/stream_face.rs` tests these paths over `ridl-loopback`. The veh-cluster
+  corpus carries the form in `FaultLog`, and
   `crates/ridlc/tests/veh_cluster_stream.rs` reads 64 of its elements, about 67
   KB in FlatBuffers, which is more than one call of the interface may carry.
 - **`blocking::Client<P>`**, under the emitted crate's `std` feature — the
@@ -366,15 +369,35 @@ which the first poll reports, and `Done` — and the deadline,
 when the method runs (F-2); a member with no `max` has no deadline. Every poll
 registers its phase's interest — `Interest::Slot` in `Unsent`,
 `Interest::Outcome(c)` in `Waiting` — then reads the port once, then returns
-(F-5). At the deadline, an unsent call resolves to
-`Err(ClientError::Send(SendError::Busy))`; a sent call calls `Caller::forget`
-and resolves to `Transport::Undelivered` for a command and `Transport::Timeout`
-for a query (F-3). A call at exactly `max` is still within its bound: the
-deadline has passed when `now > deadline`, as `Freshness::of` counts an age
-equal to `max` as fresh. Leaving `Waiting` inside `poll` forgets the call there,
-so `Drop` forgets only a future that is still waiting, and a future that took
-its outcome forgets nothing on drop. A resolved call future panics when it is
-polled again.
+(F-5).
+
+**The deadline of a call has two owners, one for each phase.** The future owns
+the deadline of the unsent phase: while the port answers `SendError::Busy`, a
+poll that finds `now > deadline` resolves to
+`Err(ClientError::Send(SendError::Busy))`, and nothing was sent. Once the call
+is sent, the future calls `Caller::expire_at(correlation, deadline)` once, with
+the same deadline, so the deadline still counts from the instant the method ran
+even when the send waited for a slot, and the future resolves only to what the
+port returns. A poll in `Waiting` registers its interest, reads the port once
+and returns `Pending` when the port has no outcome: it does not read the clock,
+does not forget the call, and does not produce `Undelivered` or `Timeout`. A
+member with no `max` has no deadline, and the future does not call `expire_at`.
+The port owns the expired outcome, `Transport::Undelivered` for a command and
+`Transport::Timeout` for a query, and reports it when it decides that the call
+is lost, which is never before the deadline and can be later, so an outcome that
+the provider produced inside the bound and that is still on its way to the
+caller is not replaced by the expired one. The contract of `expire_at` is stated
+in [the `ridl-rt` design record](ridl-rt.md#the-ports), and a port that neither
+implements it nor settles an expired call itself leaves a sent call without an
+expired outcome. The deadline has passed when `now > deadline`, so a call at
+exactly `max` is still within its bound, as `Freshness::of` counts an age equal
+to `max` as fresh. Leaving `Waiting` inside `poll` forgets the call there, so
+`Drop` forgets only a future that is still waiting, and a future that took its
+outcome forgets nothing on drop. A resolved call future panics when it is polled
+again. For a sent call this rule replaces what notes F-2 and F-3 of the async
+face design said: that the future compares the clock with the deadline on every
+poll, and that it forgets a sent call and resolves to the expired variant when
+the deadline passes (driftsys/ridl#1514).
 
 A `require` clause is evaluated before anything is sent, so a failure costs no
 round trip and is `ClientError::Send(SendError::Contract(PreconditionFailed))`:
@@ -586,11 +609,22 @@ length for a nonempty buffer.
 A plain upload query retains ordinary arguments for `Query::ensure`, calls
 `q_reply` after notifying its consumer of end, and settles the reply then. The
 upload query's reply bound starts when `poll_end` successfully sends the end,
-including for a duplex query; before that the call cannot time out. A duplex
-provider is fed and drained within the same `serve` poll and shared budget, so
-its reply can start before its input ends. If its source ends or fails first,
-query settlement releases the upload and the unfinished consumer is notified
-with `Interrupted`; there is no separate half-close protocol.
+including for a duplex query: the sink then hands the port the deadline with
+`Caller::expire_at`, and before that the port holds no deadline, so the call
+cannot expire. A duplex provider is fed and drained within the same `serve` poll
+and shared budget, so its reply can start before its input ends. If its source
+ends or fails first, query settlement releases the upload and the unfinished
+consumer is notified with `Interrupted`; there is no separate half-close
+protocol.
+
+A call future of a stream form follows the same rule as a plain call: after the
+send it resolves only to what the port returns, and the expired outcome is the
+port's. For a streamed query the future resolves to `Err` when the port fails
+the reply stream before the first element, and to `Err(Timeout)` when the call
+expired. A pipe's call future differs by one case: before the first element of
+its reply stream, a call that expired, `Pull::Failed` with `Transport::Timeout`,
+resolves the future to `Err`, and any other failure resolves it to `Ok(stream)`,
+whose first read yields the error.
 
 Dropping an unfinished `PipeSink` immediately interrupts and forgets the whole
 call. Its reply stream yields elements it already received, then `Interrupted`
@@ -818,18 +852,20 @@ of that second settlement; the upload query's reply path does not count.
 
 **The poll face the step and the futures are built over is `pub(crate)`**
 (F-12): the `Copy` correlation newtypes, `<Name>Correlation`;
-`send_<name>(port: &mut P, arg: &T) -> Result<<Name>Correlation, SendError>`;
-`poll_<name>_ack`, `poll_<name>_reply` and `poll_next_event`. They are
-module-level functions over a bare port rather than methods of `Client<P>`,
-because a future holds `&'a mut P` under the narrower bound F-10 fixes, and an
-inherent method of `Client<P>`, whose struct bounds also name `SignalReader` and
-`EventSource`, cannot be called on it. The newtypes stay because inside the face
-they still keep a query's correlation out of an acknowledgment — `Caller::ack`
-returns `None` for a query's correlation always, with no part of the type saying
-so — and cost nothing when private. They are the face's, not the port's:
-`Correlation` and `ClaimId` in `ridl-rt` stay untyped, because a port carries
-identity and bytes and never a payload type, while which interaction a
-correlation belongs to is a payload-shaped fact
+`send_<name>(port: &mut P, iface: InterfaceNo, arg: &T) -> Result<<Name>Correlation, SendError>`;
+`poll_<name>_ack`, `poll_<name>_reply` and `poll_next_event(port, iface)`. The
+send and the event read take the interface number the face holds, which `new`
+sets from the interface's `NUMBER`. They are module-level functions over a bare
+port rather than methods of `Client<P>`, because a future holds `&'a mut P`
+under the narrower bound F-10 fixes, and an inherent method of `Client<P>`,
+whose struct bounds also name `SignalReader` and `EventSource`, cannot be called
+on it. The newtypes stay because inside the face they still keep a query's
+correlation out of an acknowledgment — `Caller::ack` returns `None` for a
+query's correlation always, with no part of the type saying so — and cost
+nothing when private. They are the face's, not the port's: `Correlation` and
+`ClaimId` in `ridl-rt` stay untyped, because a port carries identity and bytes
+and never a payload type, while which interaction a correlation belongs to is a
+payload-shaped fact
 ([ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decisions 3
 and 4). Making the face private closed both items of driftsys/ridl#485: no
 public method returns the three-deep reply shape, and a handler failure is the
@@ -838,12 +874,16 @@ value `serve` resolves to.
 ## The blocking module
 
 Under `#[cfg(feature = "std")]`, an event, a command or a query with a plain
-reply adds `pub mod blocking`. Upload commands and upload queries with plain
-replies add blocking `serve`, with no blocking client method. The module has a
-`Client` when the interface also has a signal, an event or a plain call. A
-signal-only interface gets no blocking module; neither does one with only
-streamed replies, including duplex queries. The following illustration shows the
-module for an interface with plain calls, a signal and an event:
+reply adds `pub mod blocking`, and so does a nested member whose interface has
+an event or a call. Upload commands and upload queries with plain replies add
+blocking `serve`, with no blocking client method; a nested member whose
+interface has a call also adds blocking `serve`. The module has a `Client` when
+the interface also has a signal, an event or a plain call, or a nested member
+whose interface has a signal, an event or a call. A signal-only interface whose
+nested members' interfaces have signals only gets no blocking module; neither
+does one with only streamed replies, including duplex queries. The following
+illustration shows the module for an interface with plain calls, a signal and an
+event:
 
 ```rust,ignore
 pub struct Client<P: /* the async Client's bounds, Encoded first */> {
@@ -885,19 +925,26 @@ module adds the thread's wait and the timeout (F-10, F-11); a signal read and a
 be represented is a wait with no bound, as the call future's own deadline
 saturates rather than panics. The timeout is per client, `None` by default, and
 a timeout shorter than a member's `max` is accepted and ends the call first.
-**What `max` bounds under `block_on`, stated.** The member's `max` is measured
-by the future on the port's clock, and the future reads that clock only when it
-is polled, which under `block_on` is when the port wakes it. On a runtime that
-measures the bound and wakes the `Outcome` waiter when it passes, the woken poll
-finds the bound passed and the call ends at `max`; `ridl-loopback` measures no
-bound and `advance` wakes nobody, so over it an unserved call returns only at
-the client's timeout (F-3 "A limit, stated", F-11's reason). The face is not
-what would change that: it is the runtime's clock and wake. When `block_on`
-returns `None`, the client asks the future whether the call was sent — a private
-`sent()` on each call future, itself under `std` — and answers as the future
-would at its own deadline: unsent is `Err(ClientError::Send(SendError::Busy))`,
-sent is `Transport::Undelivered` for a command and `Transport::Timeout` for a
-query; dropping the future then forgets a sent call. `next_event` returns
+**What `max` bounds under `block_on`, stated.** For a call that is not yet sent,
+the future measures `max` on the port's clock and reads that clock only when it
+is polled, which under `block_on` is when the port wakes it. For a sent call the
+expired outcome is the port's: the future handed it the deadline with
+`Caller::expire_at`, and the port reports the outcome when a read finds the call
+lost. On a runtime that expires the call and wakes the `Outcome` waiter when the
+deadline passes, the woken poll reads the expired outcome and the call ends at
+`max`. `ridl-loopback` expires a call only when a read finds it past its
+deadline, and `advance` wakes nobody, so over it an unserved call returns only
+at the client's timeout (see "The limit, stated" in
+[the loopback design](ridl-loopback.md)). The face is not what would change
+that: it is the runtime's clock and wake. When `block_on` returns `None`, the
+client asks the future whether the call was sent — a private `sent()` on each
+call future, itself under `std` — and answers as the future would for the phase
+the call is in: unsent is `Err(ClientError::Send(SendError::Busy))`, sent is
+`Transport::Undelivered` for a command and `Transport::Timeout` for a query.
+Here the client chose the limit and measures it with its own wall clock, so this
+client, and not the port, produces the expired variant; the blocking client's
+code does not take part in the rule that the port owns the outcome of a sent
+call. Dropping the future then forgets a sent call. `next_event` returns
 `Ok(None)` at the timeout, and `serve` returns `Ok(())` at it, so a loop that
 also does other work can call either repeatedly; with no timeout, a call returns
 only with its outcome, `next_event` only with an occurrence or a read failure,
@@ -909,11 +956,11 @@ the forwarding impls of ADR-0021 decision 11, so the handle outlives each pass.
 make the two clients' signatures differ in more than the future, and an absolute
 `Instant` is computed from a duration by every caller anyway; a caller that
 wants one call bounded differently sets the timeout before it. `None` by default
-because, on a runtime that measures the bound and wakes at it, a member with a
-`max` is bounded by the future, and a member with no `max` waits. Over
-`ridl-loopback` with the manual clock `Loopback::new` starts with, which moves
-only under `advance`, a blocking call whose provider never serves returns only
-at a timeout the caller set, so a test over the loopback sets one (F-11).
+because, on a runtime that expires a call at its deadline and wakes the waiter,
+a member with a `max` is bounded by the port, and a member with no `max` waits.
+Over `ridl-loopback` with the manual clock `Loopback::new` starts with, which
+moves only under `advance`, a blocking call whose provider never serves returns
+only at a timeout the caller set, so a test over the loopback sets one.
 
 **The feature.** The manifest `ridl build` emits declares
 `std = ["ridl-rt/std"]`, on by default, and the `blocking` module is under the
@@ -1022,8 +1069,9 @@ ports were instead a disposable double at `tests/support/loopback.rs`; it was
 deleted and its tests moved into `crates/ridl-loopback/tests/ports.rs`. The
 runtime is in-process, with no I/O and, in these tests, the manual clock the
 test advances by hand, by design and not as a placeholder; its limit is that it
-measures no bound of its own, so a call over it whose provider never serves is
-bounded by the future's deadline or the blocking client's timeout and by nothing
+has no timer: it expires a sent call only when a read finds the call past the
+deadline it was given, so a call over it whose provider never serves is bounded
+by a poll after the deadline or the blocking client's timeout and by nothing
 else.
 
 ## The fixture and the round trip
@@ -1097,30 +1145,33 @@ outcome forgot in that poll and forgets nothing on drop; a future dropped while
 waiting for a slot forgets nothing; a call with every slot taken is `Pending`,
 is woken by a reclaim, sends on the next poll, and resolves; an unsent call at
 its deadline is `Send(Busy)` and is not sent when a slot frees later; a sent
-command and a sent query at their deadline are `Undelivered` and `Timeout` and
-forget once; a settled call delivers its outcome after its deadline passed; a
-send failure other than `Busy` on the retry resolves either kind of call;
-`next_event` waits for a raise and resolves with a read failure; `serve`
-registers the served set, resolves to `ProviderError::Claim` after settling the
-claims before the failure, is ready with a refusal, is woken by a send, and
-panics when polled again after either; the blocking client over `Valve` answers
-`Send(Busy)`, `Undelivered` or `Timeout` at its own timeout, by phase and by
-kind, forgetting a sent call once; a client timeout shorter than `max` is
-accepted; `blocking::next_event` returns `Ok(None)` at the timeout and the
-occurrence when one is raised from another thread; and `blocking::serve` returns
-`Ok(())` at its timeout and a refusal at once; and
-`signal_event_command_query_round_trip_over_a_proto3_loopback` runs a signal, an
-event, a command and a query over `Loopback::<Proto3>::with_encoding`, with the
-same face and no type annotation naming the encoding, which is what shows the
-face generic over its port's encoding. Four test files exercise the layers
-before the round trip: `tests/descriptor_generation.rs`,
-`tests/face_generation.rs`, `tests/dispatch_generation.rs` (source-text
-assertions on the generated code) and `tests/face_compile.rs` (the emitted face
-compiled with a bare `rustc`, the `blocking` module included, over shapes the
-fixture does not hold); the byte-equality guard is
-`tests/interaction_face_regeneration.rs`. `examples/cabin/consumer` runs the
-four round trips through the async client and the command and the query through
-the blocking client, under `just demo` and
+call hands the port its deadline once, measured from the method call and also
+when the send waited for a slot; a sent command and a sent query polled after
+their bound, over a port that has no outcome yet, stay `Pending` and resolve to
+the outcome the port delivers later; over the loopback a sent command and a sent
+query read after their deadline are `Undelivered` and `Timeout` and forget once;
+a settled call delivers its outcome after its deadline passed; a send failure
+other than `Busy` on the retry resolves either kind of call; `next_event` waits
+for a raise and resolves with a read failure; `serve` registers the served set,
+resolves to `ProviderError::Claim` after settling the claims before the failure,
+is ready with a refusal, is woken by a send, and panics when polled again after
+either; the blocking client over `Valve` answers `Send(Busy)`, `Undelivered` or
+`Timeout` at its own timeout, by phase and by kind, forgetting a sent call once;
+a client timeout shorter than `max` is accepted; `blocking::next_event` returns
+`Ok(None)` at the timeout and the occurrence when one is raised from another
+thread; and `blocking::serve` returns `Ok(())` at its timeout and a refusal at
+once; and `signal_event_command_query_round_trip_over_a_proto3_loopback` runs a
+signal, an event, a command and a query over
+`Loopback::<Proto3>::with_encoding`, with the same face and no type annotation
+naming the encoding, which is what shows the face generic over its port's
+encoding. Four test files exercise the layers before the round trip:
+`tests/descriptor_generation.rs`, `tests/face_generation.rs`,
+`tests/dispatch_generation.rs` (source-text assertions on the generated code)
+and `tests/face_compile.rs` (the emitted face compiled with a bare `rustc`, the
+`blocking` module included, over shapes the fixture does not hold); the
+byte-equality guard is `tests/interaction_face_regeneration.rs`.
+`examples/cabin/consumer` runs the four round trips through the async client and
+the command and the query through the blocking client, under `just demo` and
 `crates/ridlc/tests/cabin_example.rs`. The test gaps the reviews of the async
 and blocking clients left are on driftsys/ridl#571.
 
@@ -1207,7 +1258,17 @@ rather than written as prose.
    halves, so an interface whose face cannot be built cannot have its
    descriptors built either. The decision as first written assumed the
    descriptors survive a skip; they cannot, and the note says what a consumer
-   actually gets. No other interface, and no payload type, is affected.
+   actually gets. No payload type is affected, and no other interface. An
+   interface that nests the skipped one, in any package of the build, is refused
+   rather than skipped: its descriptors and its face would name the nested
+   interface's items, which no output holds. `ridl build` refuses it with
+   RIDL-168, which names the nested member, the nested interface and the reason,
+   even when the outer interface has a reason of its own to be skipped. The
+   pipeline called directly returns an error with the same three facts when the
+   outer interface has no reason of its own to be skipped; when it has one, the
+   pipeline skips it for that reason, as it skips any other interface. One
+   function of the backend, `skipped_interfaces`, decides which interfaces are
+   skipped, and both that refusal and the instances module read it.
 
    The note's owner line is chosen by the refusal that was raised, not by
    re-reading the interface. An interface can have a call-shape gap on one
@@ -1378,6 +1439,82 @@ code, its rustdoc, every diagnostic and the frozen surface.
 pins the name transform so that this emitter does not invent names. The cost
 accepted is that such a value is refused when it is encoded rather than when it
 is built.
+
+## Nested members
+
+An interface that declares a nested member
+([ADR-0037](../decisions/ADR-0037-nested-interface-members.md)) lists every
+instance of the member in `Interface::NESTED`, and its face reaches each
+instance of a member whose interface has a signal, an event, a command or a
+query ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)). A member
+whose interface has `fixed` members only gets no accessor. The fixture is
+`crates/ridl-backend-rust/tests/fixtures/nested_face.ridl`, its face is checked
+in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
+`ridl-loopback`.
+
+- **The number is held by value.** Every `Client` and `Publisher` holds its
+  interface number in a private `iface` field that `new` sets from the type's
+  `NUMBER`; every read, subscription, send, re-send, event wait, write and raise
+  uses it. A view of an instance is the nested interface's face built with the
+  instance's number by a crate-private constructor.
+- **Accessors.** For `slots : [Widget; 5]` a face has
+  `pub const SLOTS: usize = 5` and `fn slots(&self, index: usize)`, which
+  returns `None` when `index` is `SLOTS` or more; for `slot0 : Widget` it has
+  `fn slot0(&self)` and no count constant. The `Client` has an accessor for each
+  member whose interface has a signal, an event or a call, and returns
+  `widget::Client<ridl_rt::port::Borrowed<'_, P>>`. The `Publisher` has one for
+  each member whose interface has a signal or an event, and returns
+  `widget::Publisher<Borrowed<'_, W>>`. The blocking module is emitted when the
+  outer interface has an event or a call that has no stream parameter and no
+  streamed reply, or a nested member's interface has one; its `Client` has the
+  async client's accessors and returns
+  `widget::blocking::Client<Borrowed<'_, P>>` with its own timeout when the
+  nested interface has an event or a call, and the async view otherwise. The
+  instance number is read from `Interface::NESTED`, never computed from the
+  index.
+- **A face with views holds its port in a `RefCell`**, as the upload client
+  does, and each view borrows the cell for one port call at a time, so several
+  views of one face are open at the same time. Such a `Client` or `Publisher` is
+  therefore not `Sync`. A view's `commit` commits the one port the views share,
+  so the views of one face share its commit (driftsys/ridl#1518). The outer
+  `Publisher` implements `Publish`, and so has `commit`, only when the outer
+  interface declares a signal of its own.
+- **Events.** The outer `Event` enum gains `Slots(usize, widget::Event)` and
+  `Slot0(widget::Event)` for a member whose interface has an event, and an
+  `Event` enum with such a variant derives `Debug`, `Clone` and `PartialEq`
+  only. The outer event poll routes an occurrence by its interface number, and
+  `next_event` waits on the outer number and on each instance number of such a
+  member. A view's `next_event` fails at once with `ReadError::Borrowed`; a view
+  subscribes an instance's event, and the occurrence arrives on the outer face.
+  `Subscribe` of the outer face covers its own events only.
+- **The provider.** `Provider`, `dispatch` and `serve` are emitted when the
+  outer interface has a command, a query or a stream member, or a nested
+  member's interface has a command or a query. The outer `Provider` gains, for
+  each nested member whose interface has a command or a query, an associated
+  type bounded by the nested `Provider` and an accessor
+  (`fn slots(&mut self, index: usize) -> &mut Self::Slots`,
+  `fn slot0(&mut self) -> &mut Self::Slot0`). `serve` registers the outer number
+  when the outer interface has a call of its own, and each instance number of a
+  member whose interface has a call; `dispatch` routes a claim by `claim.iface`
+  to the outer methods, to the nested dispatch on the provider the accessor
+  returns, or to `UnknownInteraction`.
+- **The private trait.** Each face module declares a crate-private
+  `__RidlFace<E>`, implemented for the interface's marker type, through which
+  the outer face registers an instance's signal checks, decodes its events and
+  dispatches its claims. A generic outer item names one predicate per nested
+  interface and never a nested payload type.
+- **Sizes.** The outer interface's `MAX_BUFFER_SIZE` is the largest of its own
+  call payloads and of each nested interface's `MAX_BUFFER_SIZE`, and its
+  `EVENT_SOURCE_BUFFER_SIZE` the largest of its own event payloads and of each
+  nested interface's `EVENT_SOURCE_BUFFER_SIZE`; a signal counts in neither.
+  `RESERVATIONS` stays parallel to `MEMBERS`.
+- **Refusals.** `ridl build` refuses with RIDL-168 a nested interface with a
+  stream member or an upload, and a nested member whose interface the emitter
+  skips. The backend called directly returns an error for the same two cases,
+  except for an outer interface that it skips for a reason of its own, which it
+  skips with its note (rule 2 of "The face is emitted by `ridl build`" above). A
+  nested member whose instances in the model are not as many as its count is
+  refused by the backend.
 
 ## What is provisional
 

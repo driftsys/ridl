@@ -363,6 +363,7 @@ fn visit_exprs(decl: &Decl, f: &mut dyn FnMut(&str)) {
         | Some(decl::Kind::EventDef(_))
         | Some(decl::Kind::FixedDef(_))
         | Some(decl::Kind::ReservedSlot(_))
+        | Some(decl::Kind::NestedMember(_))
         | None => {}
     }
 }
@@ -453,6 +454,8 @@ fn visit_refs(decl: &mut Decl, f: &mut dyn FnMut(&mut String)) {
             }
         }
         Some(decl::Kind::EnumDef(_)) | Some(decl::Kind::ReservedSlot(_)) | None => {}
+        // The nested interface is named by a reference like a type.
+        Some(decl::Kind::NestedMember(def)) => f(&mut def.interface_ref),
         Some(decl::Kind::EnumSetDef(def)) => {
             if let Some(name) = &mut def.backing_enum {
                 f(name);
@@ -588,6 +591,7 @@ fn blank_docs(decl: &mut Decl) {
         | Some(decl::Kind::EventDef(_))
         | Some(decl::Kind::FixedDef(_))
         | Some(decl::Kind::ReservedSlot(_))
+        | Some(decl::Kind::NestedMember(_))
         | None => {}
     }
 }
@@ -703,6 +707,29 @@ mod tests {
             decl,
             struct_decl("S", &["veh.hmi.Level", "string", "veh.common.Unit"])
         );
+    }
+
+    /// The interface a nested member names is a reference like a type, so
+    /// `canonicalize_refs` qualifies it.
+    #[test]
+    fn canonicalize_refs_qualifies_the_target_of_a_nested_member() {
+        let package = Package {
+            name: "veh.hmi".to_owned(),
+            decls: vec![scalar_decl("Widget")],
+            ..Default::default()
+        };
+        let member = |target: &str| Decl {
+            name: "slot".to_owned(),
+            kind: Some(decl::Kind::NestedMember(crate::v2::NestedMember {
+                interface_ref: target.to_owned(),
+                count: None,
+                instances: Vec::new(),
+            })),
+            ..Default::default()
+        };
+        let mut decl = member("Widget");
+        canonicalize_refs(&mut decl, &package);
+        assert_eq!(decl, member("veh.hmi.Widget"));
     }
 
     /// `p`: interface `I` (number 1, provisional) with a signal of `Point`;
@@ -1123,6 +1150,41 @@ mod tests {
         let (mut p, fw) = fixture();
         let before = hash_of(&p, &fw);
         p.interfaces[0].number = 7;
+        assert_ne!(hash_of(&p, &fw), before);
+    }
+
+    /// Two packages equal but for the number of one instance of a nested
+    /// member hash differently: an instance number is part of the catalog,
+    /// as an interface number is.
+    #[test]
+    fn the_hash_covers_each_instance_number() {
+        let (mut p, fw) = fixture();
+        p.interfaces.push(Interface {
+            name: "Screen".to_owned(),
+            interactions: vec![Decl {
+                name: "slots".to_owned(),
+                ordinal: 1,
+                kind: Some(decl::Kind::NestedMember(crate::v2::NestedMember {
+                    interface_ref: "I".to_owned(),
+                    count: Some(2),
+                    instances: [7, 8]
+                        .map(|number| crate::v2::NestedInstance {
+                            number,
+                            provisional: false,
+                        })
+                        .to_vec(),
+                })),
+                ..Default::default()
+            }],
+            number: 3,
+            ..Default::default()
+        });
+        let before = hash_of(&p, &fw);
+        let Some(decl::Kind::NestedMember(slots)) = &mut p.interfaces[1].interactions[0].kind
+        else {
+            unreachable!("the member was pushed above");
+        };
+        slots.instances[1].number = 9;
         assert_ne!(hash_of(&p, &fw), before);
     }
 

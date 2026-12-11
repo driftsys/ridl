@@ -5,8 +5,8 @@
 //! `face.rs`.
 
 use super::{
-    Call, Member, correlation_type, encoding_bounds, future_type, ident, interface_number,
-    phase_type, read_fn, send_fn, stream_buffer, stream_type, ty,
+    Call, Member, Nested, correlation_type, encoding_bounds, future_type, ident, nested_bounds,
+    nested_events, phase_type, read_fn, send_fn, stream_buffer, stream_type, ty,
 };
 use proc_macro2::{Ident, TokenStream};
 use quote::quote;
@@ -14,6 +14,7 @@ use quote::quote;
 /// The named future of every call — commands, then queries, then the
 /// streamed queries, each with its stream value — and, when the interface
 /// declares an event, `NextEvent` after them.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn futures(
     iface: &Ident,
     subject: &str,
@@ -22,6 +23,7 @@ pub(super) fn futures(
     commands: &[Call],
     queries: &[Call],
     streams: &[Call],
+    nested: &[Nested],
 ) -> Vec<TokenStream> {
     // Each future holds the port and reads the encoding of the bytes it sends
     // or checks from it, so each impl that encodes or decodes carries the
@@ -61,14 +63,19 @@ pub(super) fn futures(
         items.push(stream_call_future(call, &encoding));
         items.push(stream_value(call, &encoding));
     }
-    if !events.is_empty() {
-        items.push(next_event_future(iface, subject, &encoding));
+    if !events.is_empty() || nested_events(nested) {
+        // The event future also decodes the events of the instances of a
+        // nested member, through the nested module's routine.
+        let mut encoding = encoding;
+        encoding.extend(nested_bounds(nested, &quote! { P::Encoding }, 1));
+        items.push(next_event_future(iface, subject, &encoding, nested));
     }
     items
 }
 
-/// One call's future: the state machine of note F-4, with the deadline rule
-/// of notes F-2 and F-3.
+/// One call's future: the state machine of note F-4. The deadline of the
+/// unsent phase is the future's own (note F-2); the deadline of a sent call is
+/// handed to the port, which owns its expired outcome (driftsys/ridl#1514).
 ///
 /// The phases are `Unsent` with the argument, kept for the retry while the
 /// port answers `Busy`; `Waiting` with the correlation; `Failed` with a send
@@ -92,45 +99,33 @@ fn call_future(call: &Call, kind: &str, encoding: &TokenStream) -> TokenStream {
             + ::ridl_rt::port::Wakeable
     };
 
-    // A sent call whose bound passes resolves to the port's own expired
-    // variant for its kind (note F-3).
-    let not_yet = |expired: TokenStream| {
-        quote! {
-            if !this.expired() {
-                this.phase = #phase::Waiting(correlation);
-                return ::core::task::Poll::Pending;
-            }
-            Err(::ridl_rt::error::ClientError::Call(
-                ::ridl_rt::error::CallError::Transport(#expired),
-            ))
-        }
+    // A sent call whose read finds no outcome keeps waiting. The face hands
+    // the call's deadline to the port with `Caller::expire_at` when it sends,
+    // and the port, not the future, decides that the call is lost.
+    let not_yet = quote! {
+        this.phase = #phase::Waiting(correlation);
+        return ::core::task::Poll::Pending;
     };
     let (output, read_outcome) = match call.reply_type {
-        None => {
-            let not_yet = not_yet(quote! { ::ridl_rt::error::Transport::Undelivered });
-            (
-                quote! { () },
-                quote! {
-                    match #read(&mut *this.port, correlation) {
-                        Some(outcome) => outcome.map_err(::ridl_rt::error::ClientError::Call),
-                        None => { #not_yet }
-                    }
-                },
-            )
-        }
-        Some(reply) => {
-            let not_yet = not_yet(quote! { ::ridl_rt::error::Transport::Timeout });
-            (
-                ty(reply),
-                quote! {
-                    match #read(&mut *this.port, correlation) {
-                        Ok(Some(outcome)) => outcome.map_err(::ridl_rt::error::ClientError::Call),
-                        Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
-                        Ok(None) => { #not_yet }
-                    }
-                },
-            )
-        }
+        None => (
+            quote! { () },
+            quote! {
+                match #read(&mut *this.port, correlation) {
+                    Some(outcome) => outcome.map_err(::ridl_rt::error::ClientError::Call),
+                    None => { #not_yet }
+                }
+            },
+        ),
+        Some(reply) => (
+            ty(reply),
+            quote! {
+                match #read(&mut *this.port, correlation) {
+                    Ok(Some(outcome)) => outcome.map_err(::ridl_rt::error::ClientError::Call),
+                    Err(error) => Err(::ridl_rt::error::ClientError::Read(error)),
+                    Ok(None) => { #not_yet }
+                }
+            },
+        ),
     };
 
     let resolves_to = if call.reply_type.is_some() {
@@ -142,9 +137,11 @@ fn call_future(call: &Call, kind: &str, encoding: &TokenStream) -> TokenStream {
         "The future of {kind} `{}`, returned by `Client::{method}`. It \
          resolves to {resolves_to}; to `ClientError::Send` when the call was \
          not sent, including `SendError::Busy` when no slot was free within \
-         the call's bound; and to the port's own expired outcome when the call \
-         was sent and its bound passed. Each poll registers its interest, reads \
-         the port once, and returns. Dropping the future while it waits for its \
+         the call's bound; and, once the call was sent, only to the outcome the \
+         port returns. The future hands the call's deadline to the port with \
+         `Caller::expire_at` when it sends, and the port decides when the call \
+         is lost and which expired outcome it then returns. Each poll registers \
+         its interest, reads the port once, and returns. Dropping the future while it waits for its \
          outcome calls `Caller::forget` on the call; a future that has taken \
          its outcome has already done so. Polling it again after it resolved \
          panics.",
@@ -162,17 +159,20 @@ fn call_future(call: &Call, kind: &str, encoding: &TokenStream) -> TokenStream {
     // under this correlation; `Failed` when the send failed before anything
     // was sent, which the first poll reports; `Done` once the output was
     // taken. `expired` says whether the call's bound has passed on the port's
-    // clock; a call with no bound never expires here. `sent` says whether the
-    // call was sent and waits for its outcome: the blocking client asks this
-    // when `block_on` gives up, to answer as the future would at its own
-    // deadline, and it is under `std` with that client, so a build without
-    // the feature has no unused item.
+    // clock; a call with no bound never expires here. Only the unsent phase
+    // reads it: once the call is sent, the port owns its expired outcome.
+    // `sent` says whether the call was sent and waits for its outcome: the
+    // blocking client asks this when `block_on` gives up, and answers the
+    // expired outcome of the call's kind itself, because its own timeout
+    // ended the wait and not the port. It is under `std` with that client, so
+    // a build without the feature has no unused item.
 
     quote! {
         #[doc = #doc]
         #[must_use = #must_use]
         pub struct #future<'a, P: #bounds> {
             port: &'a mut P,
+            iface: ::ridl_rt::contract::InterfaceNo,
             phase: #phase,
             deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
         }
@@ -229,8 +229,13 @@ fn call_future(call: &Call, kind: &str, encoding: &TokenStream) -> TokenStream {
                                 ));
                             }
                             this.port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                            match #send(&mut *this.port, &__arg) {
-                                Ok(correlation) => this.phase = #phase::Waiting(correlation),
+                            match #send(&mut *this.port, this.iface, &__arg) {
+                                Ok(correlation) => {
+                                    if let Some(deadline) = this.deadline {
+                                        this.port.expire_at(correlation.0, deadline);
+                                    }
+                                    this.phase = #phase::Waiting(correlation);
+                                }
                                 Err(::ridl_rt::port::SendError::Busy) => {
                                     this.phase = #phase::Unsent(__arg);
                                     return ::core::task::Poll::Pending;
@@ -339,10 +344,12 @@ fn stream_call_future(call: &Call, encoding: &TokenStream) -> TokenStream {
         "The future of query `{}`, returned by `Client::{method}`. It resolves \
          to `{stream}`, the reply stream, once its first element or its end \
          arrived; to `ClientError::Send` when the call was not sent, including \
-         `SendError::Busy` when no slot was free within the call's bound; to \
-         `Transport::Timeout` when the call was sent and its bound passed \
-         before the first element or the end; and to the outcome the provider \
-         settled when it failed the call before any element. A first chunk \
+         `SendError::Busy` when no slot was free within the call's bound; and \
+         to the outcome the provider settled when it failed the call before \
+         any element. Once the call was sent, the future resolves only to what \
+         the port returns: it hands the call's deadline to the port with \
+         `Caller::expire_at` when it sends, and the port decides when the call \
+         is lost and which expired outcome it then returns. A first chunk \
          that is no legal element resolves it to the stream, which yields \
          the refusal, `Transport::Corrupt`, as its one error. Each poll \
          registers its interest, reads the port once, and returns. Dropping \
@@ -354,7 +361,7 @@ fn stream_call_future(call: &Call, encoding: &TokenStream) -> TokenStream {
     );
     let doc = if call.raw_stream() {
         format!(
-            "The future of query `{}`, resolving to `{stream}` when its first chunk or end arrives. It yields a send error if admission fails, or Timeout if the bound passes before the stream starts. The first chunk is retained inline. Dropping a waiting future forgets the call and interrupts the stream. A chunk above LIMIT is refused as Corrupt, and the stream yields that error once; text chunks are checked for UTF-8 before the application sees them. Polling a completed future panics.",
+            "The future of query `{}`, resolving to `{stream}` when its first chunk or end arrives. It yields a send error if admission fails. Once the call was sent, it resolves only to what the port returns: the future hands the deadline to the port with `Caller::expire_at`, and the port decides when the call is lost. The first chunk is retained inline. Dropping a waiting future forgets the call and interrupts the stream. A chunk above LIMIT is refused as Corrupt, and the stream yields that error once; text chunks are checked for UTF-8 before the application sees them. Polling a completed future panics.",
             member.declared
         )
     } else {
@@ -374,6 +381,7 @@ fn stream_call_future(call: &Call, encoding: &TokenStream) -> TokenStream {
         #[must_use = #must_use]
         pub struct #future<'a, P: #bounds> {
             port: ::core::option::Option<&'a mut P>,
+            iface: ::ridl_rt::contract::InterfaceNo,
             phase: #phase,
             deadline: ::core::option::Option<::ridl_rt::sample::Timestamp>,
         }
@@ -431,10 +439,17 @@ fn stream_call_future(call: &Call, encoding: &TokenStream) -> TokenStream {
                                     ),
                                 ));
                             }
+                            let deadline = this.deadline;
+                            let iface = this.iface;
                             let port = this.port();
                             port.wake_on(::ridl_rt::port::Interest::Slot, cx.waker());
-                            match #send(port, &__arg) {
-                                Ok(correlation) => this.phase = #phase::Waiting(correlation),
+                            match #send(port, iface, &__arg) {
+                                Ok(correlation) => {
+                                    if let Some(deadline) = deadline {
+                                        port.expire_at(correlation.0, deadline);
+                                    }
+                                    this.phase = #phase::Waiting(correlation);
+                                }
                                 Err(::ridl_rt::port::SendError::Busy) => {
                                     this.phase = #phase::Unsent(__arg);
                                     return ::core::task::Poll::Pending;
@@ -447,7 +462,6 @@ fn stream_call_future(call: &Call, encoding: &TokenStream) -> TokenStream {
                             }
                         }
                         #phase::Waiting(correlation) => {
-                            let expired = this.expired();
                             let port = this.port();
                             port.wake_on(
                                 ::ridl_rt::port::Interest::Stream(
@@ -466,18 +480,8 @@ fn stream_call_future(call: &Call, encoding: &TokenStream) -> TokenStream {
                             ) {
                                 Ok(::ridl_rt::port::Pull::Chunk(len)) => StreamState::First(len),
                                 Ok(::ridl_rt::port::Pull::Pending) => {
-                                    if !expired {
-                                        this.phase = #phase::Waiting(correlation);
-                                        return ::core::task::Poll::Pending;
-                                    }
-                                    port.forget(correlation.0);
-                                    return ::core::task::Poll::Ready(Err(
-                                        ::ridl_rt::error::ClientError::Call(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Timeout,
-                                            ),
-                                        ),
-                                    ));
+                                    this.phase = #phase::Waiting(correlation);
+                                    return ::core::task::Poll::Pending;
                                 }
                                 Ok(::ridl_rt::port::Pull::End) => {
                                     port.forget(correlation.0);
@@ -732,9 +736,33 @@ fn stream_value(call: &Call, encoding: &TokenStream) -> TokenStream {
 }
 
 /// The event future: no deadline, because an event has no response bound,
-/// and no `Drop`, because it holds nothing at the port (note F-10).
-fn next_event_future(iface: &Ident, subject: &str, encoding: &TokenStream) -> TokenStream {
-    let number = interface_number(iface);
+/// and no `Drop`, because it holds nothing at the port (note F-10). It waits
+/// on the interface's own number and on the number of each instance of a
+/// nested member that has an event, because a port keys an event wait by
+/// interface number.
+fn next_event_future(
+    iface: &Ident,
+    subject: &str,
+    encoding: &TokenStream,
+    nested: &[Nested],
+) -> TokenStream {
+    // One statement per instance, not a loop over a literal of rows, which
+    // clippy reports for a member of one instance (`single_element_loop`).
+    let instance_waits = nested
+        .iter()
+        .filter(|member| member.event)
+        .flat_map(|member| member.rows.iter())
+        .map(|row| {
+            let row = proc_macro2::Literal::usize_unsuffixed(*row);
+            quote! {
+                this.port.wake_on(
+                    ::ridl_rt::port::Interest::Event(
+                        <super::#iface as ::ridl_rt::contract::Interface>::NESTED[#row].number,
+                    ),
+                    cx.waker(),
+                );
+            }
+        });
     let bounds = quote! {
         ::ridl_rt::port::Encoded + ::ridl_rt::port::EventSource + ::ridl_rt::port::Wakeable
     };
@@ -751,6 +779,7 @@ fn next_event_future(iface: &Ident, subject: &str, encoding: &TokenStream) -> To
         #[must_use = "an occurrence is taken only when the future is polled"]
         pub struct NextEvent<'a, P: #bounds> {
             port: &'a mut P,
+            iface: ::ridl_rt::contract::InterfaceNo,
         }
 
         impl<P: #bounds> ::core::future::Future for NextEvent<'_, P>
@@ -764,8 +793,9 @@ fn next_event_future(iface: &Ident, subject: &str, encoding: &TokenStream) -> To
                 cx: &mut ::core::task::Context<'_>,
             ) -> ::core::task::Poll<Self::Output> {
                 let this = self.get_mut();
-                this.port.wake_on(::ridl_rt::port::Interest::Event(#number), cx.waker());
-                match poll_next_event(&mut *this.port) {
+                this.port.wake_on(::ridl_rt::port::Interest::Event(this.iface), cx.waker());
+                #(#instance_waits)*
+                match poll_next_event(&mut *this.port, this.iface) {
                     Ok(Some(event)) => ::core::task::Poll::Ready(Ok(event)),
                     Ok(None) => ::core::task::Poll::Pending,
                     Err(error) => ::core::task::Poll::Ready(Err(error)),

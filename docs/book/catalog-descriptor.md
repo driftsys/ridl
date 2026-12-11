@@ -140,6 +140,14 @@ toolchain does not read, makes `ridl describe` exit with code 2. The
   hold. The ridl reference,
   [section 11](reference/ridl.md#11-interaction-identity-and-evolution), is the
   rule for the names and the numbers.
+- **Each instance of a nested member**: an interface row of its own, named by
+  the instance's lock key (`Screen.slots.2`), with its own `number` and
+  `provisional` and the members of the nested interface, and a `nested_in` field
+  with the outer interface's `number`, the `member` name and, for the indexed
+  form, the `index`. Every other row has no `nested_in`. The rows are in number
+  order with every other row, and the outer row lists no member for the nested
+  member's ordinal;
+  [Nested interface members](nested-members.md#what-is-generated) has the rest.
 - **Each member**: its `name`, its `ordinal` (its position in the interface
   body), its `kind`, its `payloads`, its `timing` when the member declares one,
   its `limit`, the payload limit in bytes that a `[limits]` entry of the unit's

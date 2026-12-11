@@ -3718,6 +3718,7 @@ fn every_clean_ridlc_corpus_package_has_a_proto3_layout() {
     // Every directory must be clean or have a deliberate-error reason.
     const CLEAN: &[&str] = &[
         "instance-numbers",
+        "nested-face",
         "rsdl-appendix-a",
         "rust-shapes",
         "services-workspace",

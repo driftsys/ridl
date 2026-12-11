@@ -245,7 +245,7 @@ fn correlation(log: &doubles::Log) -> ridl_rt::port::Correlation {
     log.borrow()
         .iter()
         .find_map(|op| {
-            if let Op::Command(Ok(c)) = op {
+            if let Op::Command(_, Ok(c)) = op {
                 Some(*c)
             } else {
                 None
@@ -534,6 +534,68 @@ fn empty_byte_and_text_writes_make_no_port_call() {
 
 const CATALOG: ridl_rt::contract::CatalogRef = *<generated::Log as Interface>::CATALOG;
 
+/// driftsys/ridl#1514: a sent upload command polled after its bound keeps
+/// waiting for the port's outcome, and resolves to the acknowledgment when the
+/// port has one.
+#[test]
+fn a_sent_upload_command_polled_after_its_bound_waits_for_the_ports_outcome() {
+    let mut rt = docs();
+    let (_s, mut p) = state();
+    let mut serve = generated::docs::serve(rt.handler(), &mut p);
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let expirations = ports.expirations();
+    ports.hold_expiry().set(true);
+    let mut client = generated::docs::Client::new(ports);
+    let (mut call, _sink) = client.put(info());
+    pending(&mut call);
+    let c = correlation(&ops);
+    assert_eq!(expirations.borrow().len(), 1);
+    assert_eq!(expirations.borrow()[0].0, c);
+    rt.advance(ridl_rt::sample::Duration(1_000_001));
+    pending(&mut call);
+    assert!(
+        !ops.borrow().iter().any(|op| matches!(op, Op::Forget(_))),
+        "the call is not forgotten"
+    );
+    pending(&mut serve);
+    assert_eq!(poll(&mut call), Poll::Ready(Ok(())));
+}
+/// driftsys/ridl#1514: an upload command that waited for a slot hands over the
+/// deadline measured from the instant its method ran, not from the retried
+/// send.
+#[test]
+fn an_upload_command_sent_after_busy_hands_over_the_deadline_of_the_method_call() {
+    let mut rt = docs();
+    rt.advance(ridl_rt::sample::Duration(1_000));
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let expirations = ports.expirations();
+    let faults = ports.faults();
+    faults.send.set(Some(ridl_rt::port::SendError::Busy));
+    let mut client = generated::docs::Client::new(ports);
+    let start = ridl_rt::port::Clock::now(&rt.caller()).0;
+    let (mut call, _sink) = client.put(info());
+    assert!(expirations.borrow().is_empty(), "nothing is sent yet");
+    rt.advance(ridl_rt::sample::Duration(500));
+    pending(&mut call);
+    let c = ops
+        .borrow()
+        .iter()
+        .filter_map(|op| {
+            if let Op::Command(_, Ok(c)) = op {
+                Some(*c)
+            } else {
+                None
+            }
+        })
+        .next()
+        .expect("the retried send");
+    assert_eq!(
+        *expirations.borrow(),
+        vec![(c, ridl_rt::sample::Timestamp(start + 1_000_000))]
+    );
+}
 #[test]
 fn an_unsent_upload_does_not_retry_after_its_bound() {
     let mut rt = docs();
@@ -551,7 +613,7 @@ fn an_unsent_upload_does_not_retry_after_its_bound() {
     assert_eq!(
         ops.borrow()
             .iter()
-            .filter(|op| matches!(op, Op::Command(_)))
+            .filter(|op| matches!(op, Op::Command(_, _)))
             .count(),
         1,
         "no retry after expiry"
@@ -658,7 +720,7 @@ macro_rules! cancelled_before_admission {
             let (mut call, sink) = client.$method($args);
             assert!(matches!(
                 ops.borrow().as_slice(),
-                [Op::Command(Err(ridl_rt::port::SendError::Busy))]
+                [Op::Command(_, Err(ridl_rt::port::SendError::Busy))]
             ));
             drop(sink);
             faults.send.set(None);
@@ -671,7 +733,7 @@ macro_rules! cancelled_before_admission {
             assert_eq!(
                 ops.borrow()
                     .iter()
-                    .filter(|op| matches!(op, Op::Command(_)))
+                    .filter(|op| matches!(op, Op::Command(_, _)))
                     .count(),
                 1,
                 "a cancelled request must never be retried"
@@ -779,7 +841,7 @@ fn validation_before_admission_cancels_the_command() {
     assert_eq!(
         ops.borrow()
             .iter()
-            .filter(|op| matches!(op, Op::Command(_)))
+            .filter(|op| matches!(op, Op::Command(_, _)))
             .count(),
         1
     );
@@ -1004,4 +1066,39 @@ fn serve_panics_when_a_byte_consumer_returns_zero_for_nonempty_input() {
 #[should_panic(expected = "ByteConsumer returned invalid length")]
 fn serve_panics_when_a_byte_consumer_returns_more_than_offered() {
     serve_with_invalid_byte_consumer_length(2);
+}
+
+/// A command with an upload that the port answered `SendError::Busy` is sent
+/// again by its future's next poll, under the number of the view that made
+/// the call.
+#[test]
+fn a_busy_upload_command_is_sent_again_under_the_views_number() {
+    const VIEW: ridl_rt::contract::InterfaceNo = ridl_rt::contract::InterfaceNo(42);
+    assert_ne!(
+        VIEW,
+        <generated::Docs as ridl_rt::contract::Interface>::NUMBER
+    );
+    let rt = docs();
+    let ports = RecordingPorts::new(&rt);
+    let ops = ports.log();
+    let faults = ports.faults();
+    let mut client = generated::docs::Client::__ridl_view(ports, VIEW);
+
+    faults.send.set(Some(ridl_rt::port::SendError::Busy));
+    let (mut call, sink) = client.put(info());
+    let _ = poll(&mut call);
+    drop(sink);
+    drop(call);
+
+    let sends: Vec<Op> = doubles::take(&ops)
+        .into_iter()
+        .filter(|op| matches!(op, Op::Command(..)))
+        .collect();
+    match sends.as_slice() {
+        [
+            Op::Command(VIEW, Err(ridl_rt::port::SendError::Busy)),
+            Op::Command(VIEW, _),
+        ] => {}
+        sends => panic!("two sends under the view's number, not {sends:?}"),
+    }
 }

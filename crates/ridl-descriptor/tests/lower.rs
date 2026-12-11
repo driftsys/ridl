@@ -13,10 +13,10 @@ use ridl_ir::projection::flatbuffers::{Packages, max_size};
 use ridl_ir::projection::podbuf;
 use ridl_ir::v2::{
     ArrayType, Backing, CommandDef, Constraint, Decl, EventDef, Field, FieldType, FixedDef,
-    IntWidth, Interface, MapType, Package, Param, PrimitiveType, QueryDef, Reserved,
-    RetiredInterface, ReturnType, Service, ServiceShape, SignalDef, StreamType, StructDef,
-    StructMember, Timing, TimingMode, TupleField, TupleType, TypeDef, backing, decl, field_type,
-    return_type, service_shape, stream_type, struct_member, type_def, unit_of,
+    IntWidth, Interface, MapType, NestedInstance, NestedMember, Package, Param, PrimitiveType,
+    QueryDef, Reserved, RetiredInterface, ReturnType, Service, ServiceShape, SignalDef, StreamType,
+    StructDef, StructMember, Timing, TimingMode, TupleField, TupleType, TypeDef, backing, decl,
+    field_type, return_type, service_shape, stream_type, struct_member, type_def, unit_of,
 };
 
 /// Lowers the unit of `package` when `package` is its only member.
@@ -1675,4 +1675,325 @@ fn a_member_with_no_stream_has_an_empty_list() {
         }
         assert_eq!(streams_of(member), vec![], "{name}");
     }
+}
+
+/// A nested member of `ordinal` and `name` over `target`: the indexed form
+/// `[target; N]` when `count` is `Some(N)`, the named form otherwise, with
+/// one instance per number of `numbers`.
+fn nested(ordinal: u32, name: &str, target: &str, count: Option<u32>, numbers: &[u32]) -> Decl {
+    interaction(
+        name,
+        ordinal,
+        decl::Kind::NestedMember(NestedMember {
+            interface_ref: target.to_owned(),
+            count,
+            instances: numbers
+                .iter()
+                .map(|&number| NestedInstance {
+                    number,
+                    provisional: false,
+                })
+                .collect(),
+        }),
+    )
+}
+
+/// Unit and package `app`: the scalar `Coord`; the interface `Widget`,
+/// number 1, with the signal `level` (ordinal 1), the command `set`
+/// (ordinal 2) and a reserved ordinal 3; the interface `Screen`, number 3,
+/// with the signal `brightness` (ordinal 1), the member `slot0 : Widget`
+/// (ordinal 2, number 5), the member `slots : [Widget; 2]` (ordinal 3,
+/// numbers 7 and 8) and the command `go` (ordinal 4).
+fn nested_packages() -> Vec<Package> {
+    let signal = |name: &str, ordinal: u32| {
+        interaction(
+            name,
+            ordinal,
+            decl::Kind::SignalDef(SignalDef {
+                payload: "Coord".to_owned(),
+                ..Default::default()
+            }),
+        )
+    };
+    let widget = Interface {
+        name: "Widget".to_owned(),
+        number: 1,
+        interactions: vec![
+            signal("level", 1),
+            interaction(
+                "set",
+                2,
+                decl::Kind::CommandDef(CommandDef {
+                    params: vec![param("v", named("Coord"))],
+                    ..Default::default()
+                }),
+            ),
+            interaction(
+                "old",
+                3,
+                decl::Kind::ReservedSlot(Reserved {
+                    ordinal: 3,
+                    ..Default::default()
+                }),
+            ),
+        ],
+        ..Default::default()
+    };
+    let screen = Interface {
+        name: "Screen".to_owned(),
+        number: 3,
+        interactions: vec![
+            signal("brightness", 1),
+            nested(2, "slot0", "Widget", None, &[5]),
+            nested(3, "slots", "Widget", Some(2), &[7, 8]),
+            interaction("go", 4, decl::Kind::CommandDef(CommandDef::default())),
+        ],
+        ..Default::default()
+    };
+    vec![Package {
+        name: "app".to_owned(),
+        unit: "app".to_owned(),
+        decls: vec![Decl {
+            name: "Coord".to_owned(),
+            kind: Some(decl::Kind::TypeDef(i16_def())),
+            ..Default::default()
+        }],
+        interfaces: vec![widget, screen],
+        ..Default::default()
+    }]
+}
+
+/// Lowers the unit `app` of `packages`.
+fn lower_app(packages: &[Package]) -> Result<Vec<u8>, LowerError> {
+    let refs: Vec<&Package> = packages.iter().collect();
+    lower("app", &refs, &[])
+}
+
+type NestedIn = Option<(u32, String, Option<u32>)>;
+
+/// The name, the number and the back reference of every row, in file order.
+fn row_list(catalog: CatalogRef<'_>) -> Vec<(String, u32, NestedIn)> {
+    catalog
+        .interfaces()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let row = row.unwrap();
+            let nested_in = row.nested_in().unwrap().map(|of| {
+                (
+                    of.outer().unwrap(),
+                    of.member().unwrap().to_owned(),
+                    of.index().unwrap(),
+                )
+            });
+            (
+                row.name().unwrap().to_owned(),
+                row.number().unwrap(),
+                nested_in,
+            )
+        })
+        .collect()
+}
+
+/// The row named `name`, as an owned value.
+fn owned_row(catalog: CatalogRef<'_>, name: &str) -> ridl_descriptor::Interface {
+    let row = catalog
+        .interfaces()
+        .unwrap()
+        .iter()
+        .map(Result::unwrap)
+        .find(|row| row.name().unwrap() == name)
+        .unwrap_or_else(|| panic!("no row `{name}`"));
+    ridl_descriptor::Interface::try_from(row).unwrap()
+}
+
+#[test]
+fn each_instance_is_a_row_in_number_order() {
+    let bytes = lower_app(&nested_packages()).unwrap();
+    let catalog = verify(&bytes).unwrap();
+    assert_eq!(
+        row_list(catalog),
+        [
+            ("Widget".to_owned(), 1, None),
+            ("Screen".to_owned(), 3, None),
+            (
+                "Screen.slot0".to_owned(),
+                5,
+                Some((3, "slot0".to_owned(), None))
+            ),
+            (
+                "Screen.slots.0".to_owned(),
+                7,
+                Some((3, "slots".to_owned(), Some(0)))
+            ),
+            (
+                "Screen.slots.1".to_owned(),
+                8,
+                Some((3, "slots".to_owned(), Some(1)))
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_instance_row_keeps_the_provisional_flag_of_its_instance() {
+    let mut packages = nested_packages();
+    let Some(decl::Kind::NestedMember(slots)) = &mut packages[0].interfaces[1].interactions[2].kind
+    else {
+        panic!("ordinal 3 of Screen is the nested member `slots`");
+    };
+    slots.instances[1].provisional = true;
+    let bytes = lower_app(&packages).unwrap();
+    let catalog = verify(&bytes).unwrap();
+    assert!(!owned_row(catalog, "Screen.slots.0").provisional);
+    assert!(owned_row(catalog, "Screen.slots.1").provisional);
+}
+
+#[test]
+fn an_instance_row_has_the_members_of_the_nested_interface() {
+    let bytes = lower_app(&nested_packages()).unwrap();
+    let catalog = verify(&bytes).unwrap();
+    let widget = owned_row(catalog, "Widget");
+    assert_eq!(widget.members.len(), 2);
+    assert_eq!(widget.reserved_ordinals, [3]);
+    for name in ["Screen.slot0", "Screen.slots.0", "Screen.slots.1"] {
+        let instance = owned_row(catalog, name);
+        assert_eq!(instance.members, widget.members, "{name}");
+        assert_eq!(
+            instance.reserved_ordinals, widget.reserved_ordinals,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_outer_row_lists_no_member_for_the_nested_ordinal() {
+    let bytes = lower_app(&nested_packages()).unwrap();
+    let catalog = verify(&bytes).unwrap();
+    let screen = owned_row(catalog, "Screen");
+    let ordinals: Vec<u32> = screen.members.iter().map(|m| m.ordinal).collect();
+    assert_eq!(ordinals, [1, 4]);
+    assert!(screen.reserved_ordinals.is_empty());
+}
+
+#[test]
+fn an_instance_numbered_zero_is_refused() {
+    let mut packages = nested_packages();
+    let Some(decl::Kind::NestedMember(slots)) = &mut packages[0].interfaces[1].interactions[2].kind
+    else {
+        panic!("ordinal 3 of Screen is the nested member `slots`");
+    };
+    slots.instances[0].number = 0;
+    assert_eq!(
+        lower_app(&packages),
+        Err(LowerError::ZeroNumber("Screen.slots.0".to_owned()))
+    );
+}
+
+#[test]
+fn a_nested_target_in_another_package_of_the_unit_is_resolved_there() {
+    let mut packages = nested_packages();
+    // Move `Widget` and `Coord` to the package `app.ui` of the same unit, so
+    // the members of an instance are sized against `app.ui`, where `Coord`
+    // is declared.
+    let mut ui = Package {
+        name: "app.ui".to_owned(),
+        unit: "app".to_owned(),
+        ..Default::default()
+    };
+    ui.decls = std::mem::take(&mut packages[0].decls);
+    ui.interfaces.push(packages[0].interfaces.remove(0));
+    for decl in &mut packages[0].interfaces[0].interactions {
+        if let Some(decl::Kind::NestedMember(member)) = &mut decl.kind {
+            member.interface_ref = "app.ui.Widget".to_owned();
+        }
+    }
+    packages.push(ui);
+    let bytes = lower_app(&packages).unwrap();
+    let catalog = verify(&bytes).unwrap();
+    let widget = owned_row(catalog, "ui.Widget");
+    assert_eq!(owned_row(catalog, "Screen.slots.1").members, widget.members);
+}
+
+#[test]
+fn a_nested_member_that_names_no_interface_is_an_internal_error() {
+    let mut packages = nested_packages();
+    let Some(decl::Kind::NestedMember(slots)) = &mut packages[0].interfaces[1].interactions[2].kind
+    else {
+        panic!("ordinal 3 of Screen is the nested member `slots`");
+    };
+    slots.interface_ref = "Missing".to_owned();
+    let expected = LowerError::MissingNestedTarget {
+        interface: "Screen".to_owned(),
+        member: "slots".to_owned(),
+    };
+    assert_eq!(lower_app(&packages), Err(expected.clone()));
+    assert_eq!(
+        expected.to_string(),
+        "internal error: nested member `slots` of interface `Screen` names no interface"
+    );
+}
+
+#[test]
+fn a_contract_without_nested_members_has_no_back_reference() {
+    let interface = |name: &str, number: u32| Interface {
+        name: name.to_owned(),
+        number,
+        ..Default::default()
+    };
+    let mut root = package();
+    root.name = "u".to_owned();
+    root.interfaces.push(interface("Session", 4));
+    root.interfaces.push(interface("Alpha", 4));
+    let cluster = Package {
+        name: "u.cluster".to_owned(),
+        unit: "u".to_owned(),
+        interfaces: vec![interface("Speed", 2)],
+        ..Default::default()
+    };
+    let bytes = lower("u", &[&root, &cluster], &[]).unwrap();
+    let catalog = verify(&bytes).unwrap();
+    assert_eq!(
+        row_list(catalog),
+        [
+            ("Vehicle".to_owned(), 1, None),
+            ("cluster.Speed".to_owned(), 2, None),
+            ("Alpha".to_owned(), 4, None),
+            ("Session".to_owned(), 4, None),
+        ]
+    );
+}
+
+#[test]
+fn the_hash_of_a_nested_contract_is_the_catalog_hash() {
+    let packages = nested_packages();
+    let bytes = lower_app(&packages).unwrap();
+    let catalog = verify(&bytes).unwrap();
+    assert_eq!(
+        catalog.hash().unwrap(),
+        ridl_descriptor::hash::catalog_hash("app", &[&packages[0]])
+    );
+}
+
+#[test]
+fn an_instance_row_sorts_before_an_interface_of_a_higher_number() {
+    let mut packages = nested_packages();
+    let Some(decl::Kind::NestedMember(slot0)) = &mut packages[0].interfaces[1].interactions[1].kind
+    else {
+        panic!("ordinal 2 of Screen is the nested member `slot0`");
+    };
+    slot0.instances[0].number = 2;
+    let bytes = lower_app(&packages).unwrap();
+    let catalog = verify(&bytes).unwrap();
+    let names: Vec<String> = row_list(catalog).into_iter().map(|row| row.0).collect();
+    assert_eq!(
+        names,
+        [
+            "Widget",
+            "Screen.slot0",
+            "Screen",
+            "Screen.slots.0",
+            "Screen.slots.1"
+        ]
+    );
 }

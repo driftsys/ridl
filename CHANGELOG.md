@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.25.0] (2026-12-10)
+
+### Features
+
+- **ridl:** nested interface members, the language surface ([#1483])
+  ([9ab01d9]), refs [#1084], [#1084]
+
+### Bug Fixes
+
+- **ridl-backend-rust:** a sent call resolves only to the port's outcome
+  ([#1515]) ([a53b431]), closes [#1514]
+
+### BREAKING CHANGES
+
+- **ridl-backend-rust, ridl-rt:** a generated call future no longer ends a sent
+  call when the call's bound passes. It hands the deadline to the port through
+  `Caller::expire_at` and resolves only to the outcome the port returns. A port
+  that does not settle an expired call must implement `expire_at`, and a type
+  that forwards `Caller` must forward it. Over `ridl-loopback` nothing changes
+  ([#1515]).
+- **ridl:** `interfaces.lock` may hold instance keys; a toolchain older than
+  0.25.0 reports RIDL-410 on an indexed key and RIDL-409 on a named-form key
+  ([#1483]).
+
+[0.25.0]: https://github.com/driftsys/ridl/compare/v0.24.0...v0.25.0
+[9ab01d9]: https://github.com/driftsys/ridl/commit/9ab01d9
+[#1483]: https://github.com/driftsys/ridl/issues/1483
+[#1084]: https://github.com/driftsys/ridl/issues/1084
+[a53b431]: https://github.com/driftsys/ridl/commit/a53b431
+[#1515]: https://github.com/driftsys/ridl/issues/1515
+[#1514]: https://github.com/driftsys/ridl/issues/1514
+
 ## [0.24.0] (2026-11-30)
 
 ### Bug Fixes

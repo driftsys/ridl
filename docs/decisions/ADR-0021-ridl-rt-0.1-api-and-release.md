@@ -260,6 +260,29 @@ than the runtime's clock or earlier than the previous stamp of the same event.
 time (driftsys/ridl#1500). The design record is
 [the `ridl-rt` design record](../design/ridl-rt.md).
 
+**Amendment (2026-12-09) — decision 11** adds the provided method
+`Caller::expire_at(c, deadline)`, with a body that does nothing. It gives the
+port the instant, on the port's clock, after which the outcome of a sent call is
+the expired one. The port owns that outcome: a call whose outcome the port
+returns is never replaced by an expired one that the caller computed. It is an
+addition, so an existing `impl Caller` compiles, and the forwarding impl for
+`&mut P` forwards it. A type that forwards `Caller` and does not forward the
+method drops the deadline, and over a port that depends on the deadline the call
+then has no expired outcome. `Factory::expiry_allowance` of
+`ridl-rt-conformance` is an item with a default. The generated call futures that
+use the method are in decision 6 of
+[ADR-0023](ADR-0023-interaction-face-generation.md), and the contract is in
+[the `ridl-rt` design record](../design/ridl-rt.md). The one behaviour change
+for a runtime outside this repository is stated there. Tracked as
+driftsys/ridl#1514.
+
+**Amendment (2026-12-10) — decision 24: nested interface instances.**
+[ADR-0038](ADR-0038-nested-members-rust-face.md) generates a Rust face for a
+nested interface member. `contract` gains `NestedInstance` and the defaulted
+constant `Interface::NESTED`, `attach` gains `InterfaceUse::instance`, and
+`port` gains `Borrowed` and the variant `ReadError::Borrowed`. Every item is
+additive under decision 10. Tracked as driftsys/ridl#1512.
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -383,14 +406,17 @@ with no `unsafe` and no second verification pass.
    the offered claim) is a claim a dropped handler held and did not settle: the
    runtime returns it to the waiting calls, in its place by send order, so
    another handler that serves the member can take it and a call does not wait
-   on a handler that is gone; the call's deadline still bounds the caller's wait
-   (decided on driftsys/ridl#546, landed by driftsys/ridl#551). On a claim,
-   `envelope.seq` is unique per caller, not per channel. The ridl reference
-   finalization pass (story E14.2) receives the corrected sentence: on a call,
-   the sequence number is scoped per (caller instance, channel), and duplicate
-   suppression keys on the caller's identity plus the sequence number. Before a
-   signal's first publication, its envelope reads `seq` 0, stamped when the
-   channel is created — the convention E14.2 confirms rather than changes.
+   on a handler that is gone; the call keeps its deadline (decided on
+   driftsys/ridl#546, landed by driftsys/ridl#551). Since the 2026-12-09
+   amendment to decision 11 above, a runtime that implements `Caller::expire_at`
+   expires the call from the deadline the caller gave it (driftsys/ridl#1514),
+   and `ridl-loopback` does. On a claim, `envelope.seq` is unique per caller,
+   not per channel. The ridl reference finalization pass (story E14.2) receives
+   the corrected sentence: on a call, the sequence number is scoped per (caller
+   instance, channel), and duplicate suppression keys on the caller's identity
+   plus the sequence number. Before a signal's first publication, its envelope
+   reads `seq` 0, stamped when the channel is created — the convention E14.2
+   confirms rather than changes.
 
    **Note (2026-09-26, driftsys/ridl#544).** The ridl reference no longer waits
    on E14.2 for this sentence: ridl §3.1 and §6.1 now match
@@ -858,6 +884,11 @@ with no `unsafe` and no second verification pass.
     change is made before 0.10.0 freezes the runtime crates, and no crate in
     this workspace implements `Encoded` for a reference.
 
+    **Amendment (2026-12-09, driftsys/ridl#1514) — `Caller::expire_at`.** The
+    forwarding impl for `&mut P` forwards `expire_at`, the provided method that
+    hands a sent call's deadline to the port. A wrapper that forwards `Caller`
+    by hand has to do the same; the default body ignores the deadline.
+
 12. **Amendment (2026-09-20) — a runtime presents one handle per port role, it
     may also offer an aggregate handle per face, and `ridl-rt` adds no `Send` or
     `Sync` bound to any port trait.** A **port role** is one port trait. A
@@ -1311,6 +1342,44 @@ with no `unsafe` and no second verification pass.
     removed under [the approved-break procedure](../../freeze/README.md), with
     both surfaces still required for a release. Refs driftsys/ridl#526.
 
+24. **Amendment (2026-12-10) — the descriptors list nested instances, and a port
+    can be borrowed by several views.** Each instance of a nested member
+    ([ADR-0037](ADR-0037-nested-interface-members.md)) has its own interface
+    number, and [ADR-0038](ADR-0038-nested-members-rust-face.md) reaches it
+    through a view of the outer face. The additions:
+    - **`contract::NestedInstance`** — `number`, `name` (the instance's catalog
+      row name) and `members` (the nested interface's `MEMBERS`), with
+      `const fn new`. It is `#[non_exhaustive]`, so a field added later is not a
+      breaking change.
+    - **`Interface::NESTED: &'static [NestedInstance]`**, with the default
+      `&[]`, so an existing `impl Interface` compiles. The generated `impl` of
+      an outer interface lists its instances in the (number, name) order of the
+      catalog rows.
+    - **`attach::InterfaceUse::instance::<I>(instance, role)`**, a `const fn`
+      that builds the attach table row of one instance: the catalog of `I` and
+      the number, name and members of `instance`.
+    - **`port::Borrowed<'a, P>`** — a port over `&'a RefCell<P>` that implements
+      `Attached`, `Encoded`, `Clock`, `Wakeable`, `SignalReader`,
+      `SignalWriter`, `EventSource`, `EventSink` and `Caller`, and no other port
+      trait: not `Handler`, `EventRaiseAt`, `StreamCaller`, `StreamHandler`,
+      `FixedReader`, `ScannableSignals`, `CoherentSignals` or `SignalWake`,
+      which the `&mut P` implementations still forward. A forwarded call borrows
+      the cell for its own length only, so several views over one cell make
+      calls in turn. It keeps a copy of the port's `CatalogRef`, which
+      `Attached::catalog` returns without a borrow. It forwards
+      `Caller::expire_at` and `SignalWriter::commit`, so the views of one face
+      share its commit (driftsys/ridl#1518).
+    - **`ReadError::Borrowed`** — what `Borrowed`'s `EventSource::next` returns.
+      It takes nothing from the queue, because the face that owns the port takes
+      every occurrence and routes it by interface number. `ReadError` is
+      `#[non_exhaustive]` (decision 9), so the variant is additive.
+
+    No port trait changes, the port key stays (interface number, ordinal), and
+    no port type gains a `Clone` bound. `cargo semver-checks` reports no
+    required update for `ridl-rt`. The rustdoc of `Sizes::MAX_BUFFER_SIZE` and
+    `Sizes::EVENT_SOURCE_BUFFER_SIZE` says that an outer interface's sizes
+    include its nested interfaces'. Refs driftsys/ridl#1512.
+
 ## Alternatives considered
 
 | Question                    | Alternative                                                           | Why it was not chosen                                                                                                                                                                                                                      |
@@ -1487,6 +1556,8 @@ with no `unsafe` and no second verification pass.
 | [ridl-loopback.md](../design/ridl-loopback.md)                                                   | Commit calls the shared check; touch preserves detections and invalidate declares invalidity. (2026-11-04, decision 23)                                                                                                                                                                                                          |
 | [ridl-transport-ws.md](../design/ridl-transport-ws.md)                                           | D-13 covers a backend check reporting Detected. (2026-11-04, decision 23)                                                                                                                                                                                                                                                        |
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The signal sketch includes registration and the invalid-value rule. (2026-11-04, decision 23)                                                                                                                                                                                                                                    |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptors, the ports and the errors name `NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`, `Borrowed` and `ReadError::Borrowed`. (2026-12-10, decision 24)                                                                                                                                |
+| [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `Interface` sketch includes `NESTED`. (2026-12-10, decision 24)                                                                                                                                                                                                                                                              |
 
 ## References
 

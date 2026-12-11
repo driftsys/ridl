@@ -98,19 +98,34 @@ table Member {
   streams: [StreamPayload];
 }
 
+// The place of a nested interface instance (ADR-0037, ADR-0038).
+table NestedOf {
+  // The number of the outer interface.
+  outer: uint32;
+  // The nested member's name.
+  member: string (required);
+  // The index of the instance; absent for the named form.
+  index: uint32 = null;
+}
+
 table Interface {
-  // The catalog name: the source package path relative to the unit plus the
-  // interface name, or the service's global name for an inline shape.
+  // The catalog name (package path relative to the unit, then the name; the
+  // service's global name for an inline shape; the lock key of an instance).
   name: string (required);
-  // The interface number, copied from the IR's Interface.number, which
+  // The number of the IR's Interface, or NestedInstance for an instance, which
   // ridl-sem folds from interfaces.lock (rsdl note D-7). Never 0.
   number: uint32;
-  // Copied from the IR's Interface.provisional: the number is not frozen by
-  // a lock yet; `ridl baseline` refuses it, an engine decides (D-9, §3).
+  // The provisional flag of the IR's Interface or NestedInstance: not frozen
+  // by a lock yet; `ridl baseline` refuses it, an engine decides (D-9, §3).
   provisional: bool = false;
   members: [Member] (required);
-  // Ordinals held by a `reserved` tombstone, so the ordinal space is complete.
+  // Ordinals held by a `reserved` tombstone. A nested member's ordinal is
+  // neither listed here nor a member.
   reserved_ordinals: [uint32] (required);
+  // The outer interface, member and index of a row that is an instance of a
+  // nested member; absent for every other row, and in a file written before
+  // the field existed.
+  nested_in: NestedOf;
 }
 
 // A retired interface, copied from the IR's Package.retired: name and number

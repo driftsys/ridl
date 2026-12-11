@@ -114,10 +114,16 @@ const PODBUF_NESTED_UNION_WORKSPACE: [(&str, &str, &str); 2] = [
     ("holder", "pod.holder", "podbuf_nested_union_holder.ridl"),
 ];
 
+/// The two packages of the nested-member unit: the holder nests an interface
+/// of the parts, so `face_compile.rs` reads them as one unit with two source
+/// packages, which a single-file compile cannot resolve.
+const NESTED_UNIT: [&str; 2] = ["nested_parts.ridl", "nested_holder.ridl"];
+
 /// Whether `name` is a member of a workspace fixture, which a single-file
 /// compile cannot read.
 fn is_workspace_member(name: &str) -> bool {
     PROTO3_WORKSPACE.contains(&name)
+        || NESTED_UNIT.contains(&name)
         || PODBUF_WORKSPACE
             .iter()
             .chain(&PODBUF_NESTED_UNION_WORKSPACE)

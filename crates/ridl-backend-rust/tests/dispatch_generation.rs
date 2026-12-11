@@ -33,11 +33,18 @@ fn cabin() -> String {
     dense(&rest[..end])
 }
 
-/// The whitespace-stripped source of `dispatch` alone, so a count is not
-/// satisfied by the same token in the client's own clause evaluation.
+/// The whitespace-stripped source of `dispatch` alone, followed by the
+/// module's `dispatch_claim` routine, which holds the per-claim match
+/// `dispatch` calls, so a count is not satisfied by the same token in the
+/// client's own clause evaluation or in the event decoding.
 fn dispatch_source() -> String {
     let module = cabin();
-    module[at(&module, "pub(crate)fndispatch")..].to_string()
+    let dispatch = &module[at(&module, "pub(crate)fndispatch")..at(&module, "pubfnserve<")];
+    let routine = module
+        .rfind("fndispatch_claim<")
+        .expect("generated module has a `dispatch_claim` routine");
+    let routine = &module[routine..at(&module, "pubmodprelude")];
+    format!("{dispatch}{routine}")
 }
 
 /// The byte offset of `needle`, or a failure naming it.

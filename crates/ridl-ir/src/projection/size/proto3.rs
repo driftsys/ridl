@@ -260,7 +260,8 @@ pub(crate) fn state<'a>(home: &'a Package, type_name: &str, ctx: &Ctx<'a>) -> Si
             | decl::Kind::CommandDef(_)
             | decl::Kind::QueryDef(_)
             | decl::Kind::FixedDef(_)
-            | decl::Kind::ReservedSlot(_),
+            | decl::Kind::ReservedSlot(_)
+            | decl::Kind::NestedMember(_),
         )
         | None => return SizeState::Absent(AbsentCause::Unresolved),
     };

@@ -47,7 +47,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ridl_ir::{projection, v2};
 
 use crate::classify::{struct_slots, union_slots, value_slots};
-use crate::{Category, Change, Verdict, emit, emit_old_slot, frozen};
+use crate::{Category, Change, Verdict, emit, emit_old_slot, frozen, frozen_number};
 
 /// Walks two matched packages, appending every difference to `changes`.
 /// `matching` is the unit-wide pass 1 of the interface walk over the two
@@ -61,6 +61,7 @@ pub(crate) fn walk_packages<'a>(
     let pkg = new.name.as_str();
     diff_decls(pkg, &old.decls, &new.decls, changes);
     diff_interfaces(pkg, old, new, matching, changes);
+    diff_instances(old, matching, changes);
     diff_services(pkg, &old.services, &new.services, changes);
 }
 
@@ -458,6 +459,8 @@ pub(crate) struct Matching<'a> {
     taken: BTreeSet<ShapeAddress<'a>>,
     /// The retired numbers of each unit on the new side.
     retired: BTreeMap<&'a str, BTreeSet<u32>>,
+    /// The nested-member instances, paired in the same run.
+    instances: InstanceMatching<'a>,
 }
 
 impl<'a> Matching<'a> {
@@ -507,6 +510,7 @@ impl<'a> Matching<'a> {
             pairs,
             taken,
             retired,
+            instances: InstanceMatching::new(old, new),
         }
     }
 
@@ -515,6 +519,14 @@ impl<'a> Matching<'a> {
         self.retired
             .get(unit)
             .is_some_and(|numbers| numbers.contains(&number))
+    }
+
+    /// The qualified name on the new side of the declared interface that
+    /// pass 1 paired with the old interface `name` of the package `package`.
+    fn paired_name(&self, package: &str, name: &str) -> Option<String> {
+        self.pairs
+            .get(&(package, (false, name)))
+            .map(|(held_by, shape)| format!("{}.{}", held_by.name, shape.name))
     }
 
     /// Pairs old shapes by frozen number, then unmatched shapes by name and form.
@@ -543,6 +555,123 @@ impl<'a> Matching<'a> {
             }
         }
         pairs
+    }
+}
+
+/// A new-side instance with the package that holds it.
+type HeldInstance<'a> = (&'a v2::Package, v2::InstanceSlot<'a>);
+
+/// Pairs the nested-member instances of two package sets (ADR-0037), run
+/// once before any package pair is walked, as [`Matching`] is for shapes.
+///
+/// An old instance pairs in two steps. First by path: the same package and
+/// the same lock key text ([`v2::Package::instance_name`]). Then, for an old
+/// instance with a frozen number that step left unpaired, by that number: the
+/// new instance of the same unit that carries it and that no path claimed. The
+/// second step is what lets a member renamed with its numbers kept stay one
+/// instance. An old instance that neither step pairs has no counterpart; the
+/// caller reads [`InstanceMatching::retires`] to tell a sanctioned removal
+/// from a lost number.
+///
+/// Both sides are read in package name order, so the result does not depend on
+/// the order of the slices.
+pub(crate) struct InstanceMatching<'a> {
+    /// An old instance, by its package name and lock key text, to the new
+    /// instance paired with it.
+    pairs: BTreeMap<(&'a str, String), HeldInstance<'a>>,
+    /// The retired numbers of each unit on the new side.
+    retired: BTreeMap<&'a str, BTreeSet<u32>>,
+    /// The interfaces some nested member of the new side names.
+    targets: BTreeSet<String>,
+}
+
+impl<'a> InstanceMatching<'a> {
+    /// Pairs the instances of `old` with those of `new`.
+    pub(crate) fn new(old: &[&'a v2::Package], new: &[&'a v2::Package]) -> Self {
+        let mut held: BTreeMap<(&str, String), HeldInstance<'a>> = BTreeMap::new();
+        let mut retired: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
+        let mut targets: BTreeSet<String> = BTreeSet::new();
+        for package in by_name(new) {
+            for shape in package.shapes() {
+                for member in &shape.interface.interactions {
+                    if let Some(v2::decl::Kind::NestedMember(nested)) = &member.kind {
+                        targets.insert(qualified_target(&package.name, &nested.interface_ref));
+                    }
+                }
+            }
+            for slot in package.instances() {
+                held.insert(
+                    (package.name.as_str(), package.instance_name(&slot)),
+                    (package, slot),
+                );
+            }
+            retired
+                .entry(v2::unit_of(package))
+                .or_default()
+                .extend(package.retired.iter().map(|entry| entry.number));
+        }
+
+        let mut pairs = BTreeMap::new();
+        let mut taken: BTreeSet<(&str, String)> = BTreeSet::new();
+        let mut unpaired = Vec::new();
+        for package in by_name(old) {
+            for slot in package.instances() {
+                let name = package.instance_name(&slot);
+                let key = (package.name.as_str(), name);
+                if let Some(&found) = held.get(&key) {
+                    taken.insert(key.clone());
+                    pairs.insert(key, found);
+                } else if frozen_number(slot.instance.number, slot.instance.provisional) {
+                    unpaired.push((package, key, slot.instance.number));
+                }
+            }
+        }
+
+        // Each unit's frozen numbers among the new instances no path claimed.
+        // The checker refuses a lock that gives two instances of a unit one
+        // number (RIDL-410), so the first is kept.
+        let mut by_number: BTreeMap<(&str, u32), (&str, String)> = BTreeMap::new();
+        for (key, (package, slot)) in &held {
+            if !taken.contains(key)
+                && frozen_number(slot.instance.number, slot.instance.provisional)
+            {
+                by_number
+                    .entry((v2::unit_of(package), slot.instance.number))
+                    .or_insert_with(|| key.clone());
+            }
+        }
+        for (package, key, number) in unpaired {
+            let Some(target) = by_number.get(&(v2::unit_of(package), number)) else {
+                continue;
+            };
+            if taken.insert(target.clone()) {
+                pairs.insert(key, held[target]);
+            }
+        }
+        Self {
+            pairs,
+            retired,
+            targets,
+        }
+    }
+
+    /// The new instance paired with the old instance named `name` of the
+    /// package `package`, with the package that holds it.
+    pub(crate) fn pair(&self, package: &str, name: &str) -> Option<HeldInstance<'a>> {
+        self.pairs.get(&(package, name.to_string())).copied()
+    }
+
+    /// Whether some nested member of the new side names the interface with the
+    /// qualified name `name`.
+    pub(crate) fn is_nested_target(&self, name: &str) -> bool {
+        self.targets.contains(name)
+    }
+
+    /// Whether `number` is retired in `unit` on the new side.
+    pub(crate) fn retires(&self, unit: &str, number: u32) -> bool {
+        self.retired
+            .get(unit)
+            .is_some_and(|numbers| numbers.contains(&number))
     }
 }
 
@@ -633,6 +762,18 @@ fn diff_interfaces<'a>(
                     None,
                 );
             }
+            // Each instance of the shape's nested members is an interface of
+            // the unit, whose number is lost unless the lock retires it.
+            for slot in old.instances() {
+                if std::ptr::eq(slot.shape.interface, old_shape.interface)
+                    && is_lost(&matching.instances, old, &slot, None)
+                {
+                    emit_instance_removed(
+                        changes,
+                        &format!("{pkg}/{}/{}", old_shape.name, instance_suffix(&slot)),
+                    );
+                }
+            }
             continue;
         };
         // The path carries the package that holds the new side, which is
@@ -673,11 +814,19 @@ fn diff_interfaces<'a>(
                 new_shape.visibility(),
             );
         }
+        let nested = NestedScope {
+            matching,
+            old,
+            new: new_package,
+            old_shape: *old_shape,
+            new_shape: *new_shape,
+        };
         diff_interface(
             held_by,
             name,
             old_shape.interface,
             new_shape.interface,
+            &nested,
             changes,
         );
     }
@@ -703,12 +852,23 @@ fn diff_interfaces<'a>(
 /// forward from such a snapshot, on the new side for a diff in reverse. Two
 /// frozen numbers are matched by number and never differ here.
 fn emit_number(changes: &mut Vec<Change>, path: String, old: &v2::Interface, new: &v2::Interface) {
-    if old.number == 0 || new.number == 0 {
+    emit_number_pair(
+        changes,
+        path,
+        (old.number, old.provisional),
+        (new.number, new.provisional),
+    );
+}
+
+/// [`emit_number`] over a number and its provisional flag, which an interface
+/// and a nested instance both carry.
+fn emit_number_pair(changes: &mut Vec<Change>, path: String, old: (u32, bool), new: (u32, bool)) {
+    if old.0 == 0 || new.0 == 0 {
         return;
     }
-    let category = if old.number != new.number {
+    let category = if old.0 != new.0 {
         Category::InterfaceNumberChanged
-    } else if old.provisional && !new.provisional {
+    } else if old.1 && !new.1 {
         Category::InterfaceFrozen
     } else {
         return;
@@ -717,17 +877,42 @@ fn emit_number(changes: &mut Vec<Change>, path: String, old: &v2::Interface, new
         changes,
         path,
         category,
-        Some(number_detail(old)),
-        Some(number_detail(new)),
+        Some(number_detail(old.0, old.1)),
+        Some(number_detail(new.0, new.1)),
     );
 }
 
-/// An interface's number as a change detail: `2`, or `2 (provisional)`.
-fn number_detail(interface: &v2::Interface) -> String {
-    if interface.provisional {
-        format!("{} (provisional)", interface.number)
+/// A number as a change detail: `2`, or `2 (provisional)`.
+fn number_detail(number: u32, provisional: bool) -> String {
+    if provisional {
+        format!("{number} (provisional)")
     } else {
-        interface.number.to_string()
+        number.to_string()
+    }
+}
+
+/// The instance walk of one old package: each nested-member instance that
+/// [`InstanceMatching`] paired has its number compared with `emit_number_pair`
+/// as a shape's is. The path is `<package>/<shape>/<member>[.<index>]`, with
+/// the package that holds the new side. An instance with no counterpart is
+/// not reported here.
+fn diff_instances<'a>(old: &'a v2::Package, matching: &Matching<'a>, changes: &mut Vec<Change>) {
+    for slot in old.instances() {
+        let name = old.instance_name(&slot);
+        let Some((held_by, new_slot)) = matching.instances.pair(&old.name, &name) else {
+            continue;
+        };
+        emit_number_pair(
+            changes,
+            format!(
+                "{}/{}/{}",
+                held_by.name,
+                new_slot.shape.name,
+                instance_suffix(&new_slot)
+            ),
+            (slot.instance.number, slot.instance.provisional),
+            (new_slot.instance.number, new_slot.instance.provisional),
+        );
     }
 }
 
@@ -738,6 +923,7 @@ fn diff_interface(
     iface: &str,
     old: &v2::Interface,
     new: &v2::Interface,
+    nested: &NestedScope<'_, '_>,
     changes: &mut Vec<Change>,
 ) {
     let old_live = live_interactions(old);
@@ -753,27 +939,59 @@ fn diff_interface(
 
     // (name, old ordinal, new ordinal) for interactions present on both sides.
     let mut matched: Vec<(&str, u32, u32)> = Vec::new();
+    // The new names of nested members renamed with their numbers kept.
+    let mut renamed_new: BTreeSet<&str> = BTreeSet::new();
 
     for (name, old_ord, old_decl) in &old_live {
         let member_path = format!("{pkg}/{iface}/{name}");
         if let Some((new_ord, new_decl)) = new_live_map.get(name) {
             matched.push((name, *old_ord, *new_ord));
             diff_interaction(iface, &member_path, old_decl, new_decl, changes);
+            diff_nested(nested, &member_path, old_decl, new_decl, changes);
+        } else if let Some((new_name, new_ord, new_decl)) =
+            nested.renamed_to(old_decl, &old_live_names)
+        {
+            // A nested member whose instances all kept their numbers under
+            // another name, in the same slot: the sanctioned rename
+            // (`ridl lock --rename`). It is one row, not a removal and an
+            // addition.
+            renamed_new.insert(new_name);
+            matched.push((name, *old_ord, new_ord));
+            let new_path = format!("{pkg}/{iface}/{new_name}");
+            emit(
+                changes,
+                new_path.clone(),
+                Category::NestedMemberRenamed,
+                Some((*name).to_string()),
+                Some(new_name.to_string()),
+            );
+            diff_interaction(iface, &new_path, old_decl, new_decl, changes);
+            diff_nested(nested, &new_path, old_decl, new_decl, changes);
         } else if let Some(reserved_ord) = new_reserved.get(name) {
             // A tombstone must hold the retired interaction's own ordinal
             // (ridl §11). A tombstone placed elsewhere lets the surviving
             // interactions slide into the freed slot — a wire break that the
             // relative-order check below cannot see.
             if *reserved_ord == *old_ord {
-                emit_old_slot(
-                    changes,
-                    member_path,
-                    Category::InteractionRetired,
-                    Some(interaction_desc(old_decl)),
-                    Some("reserved".to_string()),
-                    *old_ord,
-                    false,
-                );
+                // A nested member's instances are interfaces of the unit: the
+                // tombstone retires the slot, and the lock must retire each
+                // instance number as well (ADR-0037).
+                let live = nested.unretired(old_decl, None);
+                if live.is_empty() {
+                    emit_old_slot(
+                        changes,
+                        member_path,
+                        Category::InteractionRetired,
+                        Some(interaction_desc(old_decl)),
+                        Some("reserved".to_string()),
+                        *old_ord,
+                        false,
+                    );
+                } else {
+                    for suffix in live {
+                        emit_instance_removed(changes, &format!("{member_path}{suffix}"));
+                    }
+                }
             } else {
                 emit_old_slot(
                     changes,
@@ -854,8 +1072,11 @@ fn diff_interface(
         );
     }
 
+    // The first nested member of an interface that another interface nests is
+    // reported once, as the depth it introduces.
+    let mut depth_reported = old_live.iter().any(|(_, _, decl)| is_nested(decl));
     for (name, new_ord, new_decl) in &new_live {
-        if old_live_names.contains(name) {
+        if old_live_names.contains(name) || renamed_new.contains(name) {
             continue;
         }
         let member_path = format!("{pkg}/{iface}/{name}");
@@ -870,11 +1091,32 @@ fn diff_interface(
                 true,
             );
         } else {
-            let category = if anchor_ordinals.iter().any(|&anchor| anchor > *new_ord) {
+            let mut category = if anchor_ordinals.iter().any(|&anchor| anchor > *new_ord) {
                 Category::InteractionInserted
             } else {
                 Category::InteractionAppended
             };
+            if is_nested(new_decl) && !depth_reported {
+                depth_reported = true;
+                let slot_reused = old_live.iter().any(|(_, ord, _)| ord == new_ord)
+                    || old_reserved.values().any(|ord| ord == new_ord);
+                if nested.is_nested_target()
+                    && category == Category::InteractionAppended
+                    && !slot_reused
+                {
+                    category = Category::NestedDepthIntroduced;
+                } else if nested.is_nested_target() {
+                    // An insertion or a reused slot stays the breaking row it
+                    // is; the depth is reported beside it.
+                    emit(
+                        changes,
+                        member_path.clone(),
+                        Category::NestedDepthIntroduced,
+                        None,
+                        Some(interaction_desc(new_decl)),
+                    );
+                }
+            }
             emit(
                 changes,
                 member_path,
@@ -886,6 +1128,241 @@ fn diff_interface(
     }
 
     detect_reorders(pkg, iface, &matched, changes);
+}
+
+// ==========================================================================
+// Nested interface members (ADR-0037).
+// ==========================================================================
+
+/// What the member rows of one matched interface read besides the interface
+/// bodies: the number matching of the whole comparison (the shape pairs, the
+/// retired numbers and the instance pairing), the two packages and the two
+/// shapes whose bodies are walked.
+struct NestedScope<'a, 'm> {
+    matching: &'m Matching<'a>,
+    old: &'a v2::Package,
+    new: &'a v2::Package,
+    old_shape: v2::InterfaceShape<'a>,
+    new_shape: v2::InterfaceShape<'a>,
+}
+
+impl<'a> NestedScope<'a, '_> {
+    /// The instances of the old member `member`, in index order.
+    fn old_instances(&self, member: &str) -> Vec<v2::InstanceSlot<'a>> {
+        self.old
+            .instances()
+            .filter(|slot| {
+                std::ptr::eq(slot.shape.interface, self.old_shape.interface)
+                    && slot.member.name == member
+            })
+            .collect()
+    }
+
+    /// Whether another interface of the new side nests the new shape. The
+    /// nested references are compared as qualified names ([`qualified_target`]);
+    /// an inline shape of a service has none.
+    fn is_nested_target(&self) -> bool {
+        !self.new_shape.is_inline()
+            && self
+                .matching
+                .instances
+                .is_nested_target(&format!("{}.{}", self.new.name, self.new_shape.name))
+    }
+
+    /// The old instances of `member` that are lost ([`is_lost`]) when the
+    /// member's counterpart on the new side is `counterpart`, each as the
+    /// path suffix that names it: empty for the named form, `.<index>` for
+    /// the indexed form.
+    fn unretired(&self, old_decl: &v2::Decl, counterpart: Option<&v2::Decl>) -> Vec<String> {
+        self.old_instances(&old_decl.name)
+            .into_iter()
+            .filter(|slot| is_lost(&self.matching.instances, self.old, slot, counterpart))
+            .map(|slot| {
+                slot.index
+                    .map_or_else(String::new, |index| format!(".{index}"))
+            })
+            .collect()
+    }
+
+    /// Whether the old target `before` and the new target `after`, both
+    /// qualified, name one interface: the same name, or an interface whose
+    /// frozen number pass 1 paired under another name (a target renamed with
+    /// `ridl lock --rename`).
+    fn same_target(&self, before: &str, after: &str) -> bool {
+        before == after
+            || before.rsplit_once('.').is_some_and(|(package, name)| {
+                self.matching.paired_name(package, name).as_deref() == Some(after)
+            })
+    }
+
+    /// The new nested member that the instances of the old member `old_decl`
+    /// moved to with their numbers: the same slot of the new body, the same
+    /// form, another name. An instance with no counterpart is a lowered count
+    /// and is judged by the member row. `None` when no instance has a
+    /// counterpart, when a counterpart lands on another member, shape or
+    /// index, or when the new name was a live name of the old body.
+    fn renamed_to(
+        &self,
+        old_decl: &v2::Decl,
+        old_live_names: &BTreeSet<&str>,
+    ) -> Option<(&'a str, u32, &'a v2::Decl)> {
+        if !is_nested(old_decl) {
+            return None;
+        }
+        let mut target: Option<&'a v2::Decl> = None;
+        for slot in self.old_instances(&old_decl.name) {
+            let name = self.old.instance_name(&slot);
+            let Some((_, found)) = self.matching.instances.pair(&self.old.name, &name) else {
+                continue;
+            };
+            if !std::ptr::eq(found.shape.interface, self.new_shape.interface)
+                || found.index != slot.index
+            {
+                return None;
+            }
+            match target {
+                Some(decl) if !std::ptr::eq(decl, found.member) => return None,
+                _ => target = Some(found.member),
+            }
+        }
+        let decl = target?;
+        (decl.name != old_decl.name
+            && decl.ordinal == old_decl.ordinal
+            && !old_live_names.contains(decl.name.as_str()))
+        .then_some((decl.name.as_str(), decl.ordinal, decl))
+    }
+}
+
+/// The qualified name of the interface a nested member names. The checker
+/// writes a target of the declaring package bare and any other target
+/// qualified; an interface name holds no dot.
+fn qualified_target(package: &str, reference: &str) -> String {
+    if reference.contains('.') {
+        reference.to_string()
+    } else {
+        format!("{package}.{reference}")
+    }
+}
+
+/// Whether the old instance `slot` of `package` lost its number: it is not
+/// kept by an instance of `counterpart`, the new member that stands for its
+/// member, and its number is not retired in the unit. An instance whose
+/// number moved to another member is not kept: the number now serves that
+/// member, and only a retired entry sanctions the removal of an instance.
+fn is_lost(
+    matching: &InstanceMatching<'_>,
+    package: &v2::Package,
+    slot: &v2::InstanceSlot<'_>,
+    counterpart: Option<&v2::Decl>,
+) -> bool {
+    let kept = matching
+        .pair(&package.name, &package.instance_name(slot))
+        .is_some_and(|(_, found)| counterpart.is_some_and(|decl| std::ptr::eq(found.member, decl)));
+    let retired = frozen_number(slot.instance.number, slot.instance.provisional)
+        && matching.retires(v2::unit_of(package), slot.instance.number);
+    !kept && !retired
+}
+
+/// The member name of an instance, with `.<index>` for the indexed form.
+fn instance_suffix(slot: &v2::InstanceSlot<'_>) -> String {
+    match slot.index {
+        Some(index) => format!("{}.{index}", slot.member.name),
+        None => slot.member.name.clone(),
+    }
+}
+
+/// Whether `decl` is a nested member.
+fn is_nested(decl: &v2::Decl) -> bool {
+    matches!(decl.kind, Some(v2::decl::Kind::NestedMember(_)))
+}
+
+/// An instance of a nested member that left the new side with a live number:
+/// an interface removed without a retired entry.
+fn emit_instance_removed(changes: &mut Vec<Change>, path: &str) {
+    emit(
+        changes,
+        path.to_string(),
+        Category::DeclRemoved,
+        Some("interface".to_string()),
+        None,
+    );
+}
+
+/// Compares two nested members of one name, or of one slot under a renamed
+/// name: the target interface, the form, and the count. The instances' own
+/// numbers are compared by [`diff_instances`]. Nothing is reported for a
+/// pair that is not two nested members.
+fn diff_nested(
+    scope: &NestedScope<'_, '_>,
+    path: &str,
+    old: &v2::Decl,
+    new: &v2::Decl,
+    changes: &mut Vec<Change>,
+) {
+    let (Some(v2::decl::Kind::NestedMember(a)), Some(v2::decl::Kind::NestedMember(b))) =
+        (&old.kind, &new.kind)
+    else {
+        return;
+    };
+    // The checker writes a target of the declaring package bare, so the two
+    // references are compared as qualified names of their own packages.
+    let before = qualified_target(&scope.old.name, &a.interface_ref);
+    let after = qualified_target(&scope.new.name, &b.interface_ref);
+    if !scope.same_target(&before, &after) {
+        emit(
+            changes,
+            path.to_string(),
+            Category::NestedTargetChanged,
+            Some(before),
+            Some(after),
+        );
+    }
+    match (a.count, b.count) {
+        (Some(before), Some(after)) if after > before => emit(
+            changes,
+            path.to_string(),
+            Category::NestedCountRaised,
+            Some(before.to_string()),
+            Some(after.to_string()),
+        ),
+        (Some(before), Some(after)) if after < before => {
+            let live = scope.unretired(old, Some(new));
+            if live.is_empty() {
+                emit(
+                    changes,
+                    path.to_string(),
+                    Category::NestedCountLowered,
+                    Some(before.to_string()),
+                    Some(after.to_string()),
+                );
+            }
+            for suffix in live {
+                emit_instance_removed(changes, &format!("{path}{suffix}"));
+            }
+        }
+        // The named and the indexed form are not one member: the instances
+        // sit under other lock keys. A removal and an addition, never a
+        // rename.
+        (None, Some(_)) | (Some(_), None) => {
+            emit_old_slot(
+                changes,
+                path.to_string(),
+                Category::InteractionRemoved,
+                Some(interaction_desc(old)),
+                None,
+                old.ordinal,
+                false,
+            );
+            emit(
+                changes,
+                path.to_string(),
+                Category::InteractionAppended,
+                None,
+                Some(interaction_desc(new)),
+            );
+        }
+        _ => {}
+    }
 }
 
 /// Flags surviving interactions whose relative order within the interface
@@ -1154,6 +1631,10 @@ fn diff_interaction(
                 );
             }
         }
+        // A nested member's target and count are compared by `diff_nested`,
+        // which reads the instance pairing; its doc fields and visibility are
+        // compared above.
+        (Some(Kind::NestedMember(_)), Some(Kind::NestedMember(_))) => {}
         (old_kind, new_kind) => {
             emit(
                 changes,
@@ -1627,6 +2108,7 @@ fn member_docs(kind: &Option<v2::decl::Kind>) -> BTreeMap<&str, MemberDocs<'_>> 
         | Some(Kind::EventDef(_))
         | Some(Kind::FixedDef(_))
         | Some(Kind::ReservedSlot(_))
+        | Some(Kind::NestedMember(_))
         | None => {}
     }
     docs
@@ -1719,6 +2201,7 @@ fn without_member_docs(kind: &Option<v2::decl::Kind>) -> Option<v2::decl::Kind> 
         | Some(Kind::EventDef(_))
         | Some(Kind::FixedDef(_))
         | Some(Kind::ReservedSlot(_))
+        | Some(Kind::NestedMember(_))
         | None => {}
     }
     kind
@@ -1760,6 +2243,14 @@ fn limit_str(limit: Option<u32>) -> String {
     limit.map_or_else(|| "none".to_string(), |bytes| bytes.to_string())
 }
 
+/// `app.Widget` or `[app.Widget; 5]`, the source form of the member type.
+fn nested_desc(nested: &v2::NestedMember) -> String {
+    match nested.count {
+        Some(count) => format!("[{}; {count}]", nested.interface_ref),
+        None => nested.interface_ref.clone(),
+    }
+}
+
 fn kind_name_opt(kind: &Option<v2::decl::Kind>) -> &'static str {
     use v2::decl::Kind;
     match kind {
@@ -1775,6 +2266,7 @@ fn kind_name_opt(kind: &Option<v2::decl::Kind>) -> &'static str {
         Some(Kind::QueryDef(_)) => "query",
         Some(Kind::FixedDef(_)) => "fixed",
         Some(Kind::ReservedSlot(_)) => "reserved",
+        Some(Kind::NestedMember(_)) => "nested",
         None => "declaration",
     }
 }
@@ -1797,10 +2289,14 @@ fn kind_discriminant(kind: &Option<v2::decl::Kind>) -> u8 {
         Some(Kind::QueryDef(_)) => 10,
         Some(Kind::FixedDef(_)) => 11,
         Some(Kind::ReservedSlot(_)) => 12,
+        Some(Kind::NestedMember(_)) => 13,
     }
 }
 
 fn interaction_desc(decl: &v2::Decl) -> String {
+    if let Some(v2::decl::Kind::NestedMember(nested)) = &decl.kind {
+        return format!("nested {}: {}", decl.name, nested_desc(nested));
+    }
     format!("{} {}", kind_name_opt(&decl.kind), decl.name)
 }
 

@@ -66,6 +66,11 @@ for the as-built map.
   - ADR-0009 (toolchain pin and gate parity) and ADR-0010 (CLI conventions) —
     bind every contributor and every subcommand.
   - ADR-0011, ADR-0012 and ADR-0015 — before changing the language surface.
+  - ADR-0037 — before changing the nested interface member: its rules, its lock
+    keys, its diff verdicts or its refusal by a generator.
+  - ADR-0038 — before changing what is generated for a nested member: the emits
+    that accept it, RIDL-168, its catalog rows, its Rust face,
+    `Interface::NESTED` or its attach table rows.
   - ADR-0013 (codegen backend scope, _proposed_), ADR-0014 (the IR's encodings)
     and ADR-0016 (the pinned name transform) — bind every backend.
   - ADR-0017 decision 1 — before writing another wire backend; `generate_with`
@@ -244,9 +249,11 @@ member; rsdl is the apex.
                          rust-version and edition 2021),
                          ridl-ir and ridl-descriptor at that rust-version, and
                          check the crate ridl build emits for examples/cabin
-                         (built with rustc, with only the std feature on) and
-                         for the veh-cluster corpus (built with cargo, every
-                         feature on and default features off) as edition 2021
+                         (built with rustc, with only the std feature on), and
+                         for the veh-cluster corpus and the nested-face corpus
+                         (each built with cargo, every feature on and default
+                         features off; each manifest must set edition 2021
+                         and that rust-version) as edition 2021
                          with the same rust-version, the first cell of the
                          codegen build matrix (ADR-0021 decision 10)
     just demo            generate examples/cabin's crate with ridl build and run
@@ -286,9 +293,18 @@ member; rsdl is the apex.
                          from crates/ridlc/tests/corpus/rust-shapes, is linted
                          the same way and also with only validate-pattern on,
                          and with wasm-exports for wasm32-unknown-unknown;
+                         a fourth crate, lint_nested, generated from
+                         crates/ridlc/tests/corpus/nested-face into
+                         examples/cabin/generated-nested (interfaces and an
+                         inline service that nest interface members, and a
+                         system whose components provide and require them),
+                         is linted with its default features and with them
+                         off for thumbv7em-none-eabihf; nothing links it;
                          every generated crate is
                          also linted as edition 2024 under -D warnings (the
-                         third in each of those configurations), checked
+                         third in each of those configurations, and
+                         lint_nested also with its default features off for
+                         thumbv7em-none-eabihf), checked
                          for the 32-bit and the 64-bit target, and
                          checked with cargo fmt --check, and built with
                          cargo doc, denying

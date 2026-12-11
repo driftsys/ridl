@@ -393,7 +393,11 @@ impl<'a> Lowering<'a> {
             let reference = self.interface_ref(interface);
             let ir = self.interface_ir(&reference);
             for member in &ir.interactions {
-                if matches!(member.kind, None | Some(v2::decl::Kind::ReservedSlot(_))) {
+                // A nested member is no interaction and routes nothing.
+                if matches!(
+                    member.kind,
+                    None | Some(v2::decl::Kind::ReservedSlot(_) | v2::decl::Kind::NestedMember(_))
+                ) {
                     continue;
                 }
                 routes.push(v2::Route {

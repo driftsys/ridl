@@ -1,0 +1,9 @@
+package app
+
+system Vehicle { Panel }
+
+component Panel { offers Display }
+
+deployment Bench for Vehicle {
+  machine Hpc { Panel }
+}

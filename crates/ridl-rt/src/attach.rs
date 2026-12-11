@@ -16,7 +16,7 @@
 //! The structs are `#[non_exhaustive]` and have `const` constructors, because
 //! generated code builds them in a `const` from another crate.
 
-use crate::contract::{CatalogRef, Interface, InterfaceNo, Member};
+use crate::contract::{CatalogRef, Interface, InterfaceNo, Member, NestedInstance};
 use crate::face::{Bind, ConsumerFace, ProviderFace};
 
 /// The role a component has on an interface.
@@ -55,6 +55,19 @@ impl InterfaceUse {
             number: I::NUMBER,
             name: I::NAME,
             members: I::MEMBERS,
+            role,
+        }
+    }
+
+    /// Builds the entry of one instance of a nested member of interface `I`
+    /// for a component with the given `role`: the catalog of `I`, and the
+    /// number, the name and the members of `instance`.
+    pub const fn instance<I: Interface>(instance: &'static NestedInstance, role: Role) -> Self {
+        Self {
+            catalog: I::CATALOG,
+            number: instance.number,
+            name: instance.name,
+            members: instance.members,
             role,
         }
     }
@@ -481,7 +494,8 @@ pub trait Component {
 mod tests {
     use super::{CatalogUse, InterfaceUse, Role};
     use crate::contract::{
-        CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, PayloadInfo,
+        CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, NestedInstance, Ordinal,
+        PayloadInfo,
     };
 
     static CATALOG: CatalogRef = CatalogRef {
@@ -514,6 +528,42 @@ mod tests {
         assert_eq!(u.members.len(), 1);
         assert_eq!(u.catalog.name, "vehicle");
         assert_eq!(u.role, Role::Required);
+    }
+
+    const SLOT_MEMBERS: &[Member] = &[Member {
+        ordinal: Ordinal(1),
+        kind: Kind::Command,
+        name: "open",
+        timing: None,
+        payloads: &[],
+        streams: &[],
+    }];
+
+    /// An interface with one nested instance, numbered apart from the outer
+    /// interface, whose members are not the outer interface's.
+    struct Seats;
+
+    impl Interface for Seats {
+        const CATALOG: &'static CatalogRef = &CATALOG;
+        const NUMBER: InterfaceNo = InterfaceNo(4);
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "S";
+        const MEMBERS: &'static [Member] = &[];
+        const NESTED: &'static [NestedInstance] = &[NestedInstance::new(
+            InterfaceNo(7),
+            "S.slots.0",
+            SLOT_MEMBERS,
+        )];
+    }
+
+    #[test]
+    fn an_instance_use_copies_the_instance() {
+        const U: InterfaceUse = InterfaceUse::instance::<Seats>(&Seats::NESTED[0], Role::Provided);
+        assert_eq!(U.number, InterfaceNo(7));
+        assert_eq!(U.name, "S.slots.0");
+        assert!(core::ptr::eq(U.members, SLOT_MEMBERS));
+        assert!(core::ptr::eq(U.catalog, Seats::CATALOG));
+        assert_eq!(U.role, Role::Provided);
     }
 
     #[test]

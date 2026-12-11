@@ -395,7 +395,12 @@ and was not archived. The reason is stated once per file or group.
   rules are in [`../design/ridl-fmt-layout.md`](../design/ridl-fmt-layout.md).
 - **2026-09-21-nested-interface-design.md** — a design note that had not
   graduated into an amendment of ADR-0015. It was taken on 2026-10-26 as E2.14
-  (driftsys/ridl#1084).
+  (driftsys/ridl#1084). Its language surface landed in pull request
+  driftsys/ridl#1483, recorded by
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md). It stays here
+  because two of its sections still serve open work: §4.6, the Rust face over
+  the per-instance numbers (driftsys/ridl#1512), and §4.8, the bounded form,
+  which has no issue yet.
 
 The streams stage 5b plan (`2026-11-04-streams-stage-5b-plan.md`) was archived
 on 2026-11-04, once the work landed (driftsys/ridl#1241);
@@ -462,3 +467,36 @@ The timed bind plan (`2026-11-30-timed-bind-plan.md`) was archived on
 this is not a merge or release claim.
 [The generated code chapter](../book/generated-code.md) and the crate
 documentation of `ridl-rt-timed` are its durable records.
+
+The nested interface members design and plan
+(`2026-11-26-nested-interface-members-design.md` and
+`2026-11-28-nested-interface-members-plan.md`) were archived on 2026-12-01,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1084, pull request driftsys/ridl#1483); this is not a merge or
+release claim. [ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
+§11, §14 and §16.4 of
+[the ridl language reference](../specification/ridl-language-reference.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records. The 2026-09-21 nested interface design note stays here; see its entry
+above.
+
+The sent-call outcome design and plan
+(`2026-12-09-port-owns-sent-call-outcome-{design,plan}.md`) were archived on
+2026-12-09, after the implementation tests passed on the development branch
+(driftsys/ridl#1514); this is not a merge or release claim. The 2026-12-09
+amendments of [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md)
+and [ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) and
+[the interaction face record](../design/interaction-face.md) are their durable
+records.
+
+The nested members Rust face design and plan
+(`2026-12-01-nested-rust-face-design.md` and
+`2026-12-10-nested-rust-face-plan.md`) were archived on 2026-12-10, after the
+implementation tests passed on the development branch (driftsys/ridl#1512, stage
+1); this is not a merge or release claim.
+[ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md), the 2026-12-10
+amendments of [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+[ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+[the interaction face record](../design/interaction-face.md) and
+[the catalog descriptor record](../design/catalog-descriptor.md) are their
+durable records.

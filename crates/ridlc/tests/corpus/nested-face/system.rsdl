@@ -1,0 +1,18 @@
+// A component that offers `Screen` and the inline service `Doors`, and one
+// that requires `Screen`, so that the generated `instances` module holds an
+// attach table with the rows of every nested instance, under both roles.
+package lint.nested
+
+/// The display that provides the screen, the panel and the doors.
+component Display {
+  offers Showing
+  offers Doors
+}
+
+/// The viewer that reads the screen.
+component Viewer {
+  requires Screen
+}
+
+/// The rig of the corpus.
+system Rig { Display, Viewer }

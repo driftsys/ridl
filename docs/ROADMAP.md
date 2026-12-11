@@ -1173,30 +1173,36 @@ to be cut when all three had landed:
   LIM1 and LIM2 shipped in 0.14.0. LIM3 landed on 2026-10-28
   (driftsys/ridl#1098), and LIM4 gardened the lane the same day
   (driftsys/ridl#1106). LIM3 shipped in 0.15.0.
-- **E2.14, nested interface members** (driftsys/ridl#1084). Not built. Later
-  breaking releases shipped without it. The maintainer decided on 2026-11-25
-  that E2.14 is scheduled for 0.24.0.
+- **E2.14, nested interface members** (driftsys/ridl#1084). The language surface
+  is built and ships in the first release after 0.24.0, which shipped without
+  it. Stage 1 of the Rust face and the catalog rows (driftsys/ridl#1512,
+  ADR-0038) landed on 2026-12-10; streams and uploads of a nested interface
+  (driftsys/ridl#1516), per-instance commit (driftsys/ridl#1518) and the bounded
+  form are not built.
 - **E6.20, a partition under `machine`** (driftsys/ridl#1085). Not built, and no
   release is assigned to it.
 
 The maintainer also decided on 2026-11-25 that the `.rxdl` profile (E7.1,
 driftsys/ridl#68) is scheduled for 0.24.0.
 
-| ID    | Story                                                                                                                                                                                                                                        | Done when                                                                                                                                                                        | Size |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| E2.14 | Nested interface members: an interface member, or a member of an inline service shape, names another interface in a named form (`slot0 : Widget`) or an indexed form (`slots : [Widget; 5]`), and each instance has its own interface number | a contract with a named and an indexed nested member is checked, locked and diffed, and a backend that meets a nested member emits one diagnostic saying it is not generated yet | L    |
-| E6.20 | A partition under `machine`: an optional grouping that carries an assurance level, with one implicit partition when a machine declares none, and a mixed-level placement rejected at check                                                   | a component whose `labels` demand a higher level than its partition is rejected, and a machine that declares no partition lowers with one implicit partition                     | M    |
+| ID    | Story                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Done when                                                                                                                                                                                                                                                                                                                                                             | Size |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| E2.14 | Nested interface members: an interface member, or a member of an inline service shape, names another interface in a named form (`slot0 : Widget`) or an indexed form (`slots : [Widget; 5]`), and each instance has its own interface number. **The language surface landed (driftsys/ridl#1084), and stage 1 of the Rust face over the per-instance numbers and the catalog rows landed (driftsys/ridl#1512, ADR-0038); streams and uploads of a nested interface (driftsys/ridl#1516) and the bounded form, which has no issue yet, are the follow-ups.** | a contract with a named and an indexed nested member is checked, locked and diffed; `ridl build` accepts it for the IR dumps, `--emit codegen-model`, `--emit catalog` and `--emit rust`, and `--emit typescript`, `proto`, `flatbuffers`, `podbuf`, `codegen-request` and `deployment` and every codegen plugin are refused with RIDL-167 before anything is written | L    |
+| E6.20 | A partition under `machine`: an optional grouping that carries an assurance level, with one implicit partition when a machine declares none, and a mixed-level placement rejected at check                                                                                                                                                                                                                                                                                                                                                                  | a component whose `labels` demand a higher level than its partition is rejected, and a machine that declares no partition lowers with one implicit partition                                                                                                                                                                                                          | M    |
 
-**E2.14 starts with its decision record.** The maintainer took the
-nested-interface design note,
+**E2.14 is recorded by ADR-0037.** The maintainer took the nested-interface
+design note,
 [`2026-09-21-nested-interface-design.md`](wip/2026-09-21-nested-interface-design.md),
-on 2026-10-26. The story's first task is the ADR that amends ADR-0015 decisions
-16 and 17 and answers the note's three open questions: the lock key spelling for
-an index, the book's guidance on a per-instance command, and how `ridl diff`
-presents the instances of an indexed member. The row is the note's first step,
-the language and the IR. Its second step, the Rust face over the per-instance
-numbers, and its third, the bounded form, become their own rows when this one
-lands, and they are not in this release.
+on 2026-10-26, and [ADR-0037](decisions/ADR-0037-nested-interface-members.md)
+amends ADR-0015 decisions 16 and 17 and answers the note's three open questions.
+The row is the note's first step, the language and the IR, and it has landed.
+Stage 1 of its second step, the Rust face over the per-instance numbers
+(driftsys/ridl#1512), landed on 2026-12-10 and is recorded by
+[ADR-0038](decisions/ADR-0038-nested-members-rust-face.md): the Rust face, the
+catalog rows, the attach table rows and the rsdl lowering. Streams and uploads
+of a nested interface are driftsys/ridl#1516, per-instance commit is
+driftsys/ridl#1518, and the third step, the bounded form, is not in this
+release; none of the three has a row yet.
 
 **E6.20 reopens decision D-2.** D-2 of
 [`2026-09-12-rsdl-rewrite-decisions.md`](archive/2026-09-12-rsdl-rewrite-decisions.md)

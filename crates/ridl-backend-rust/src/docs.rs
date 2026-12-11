@@ -109,6 +109,16 @@ impl<'a> DocParts<'a> {
         }
     }
 
+    pub(crate) fn nested(slot: &'a v1::NestedSlot) -> Self {
+        DocParts {
+            doc: &slot.doc,
+            links: &slot.links,
+            see: &slot.see,
+            since: &slot.since,
+            rules: &slot.rules,
+        }
+    }
+
     pub(crate) fn param(param: &'a v1::Param) -> Self {
         DocParts {
             doc: &param.doc,

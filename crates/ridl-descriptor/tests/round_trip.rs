@@ -57,6 +57,7 @@ fn sample() -> Catalog {
                 streams: None,
             }],
             reserved_ordinals: vec![5],
+            nested_in: None,
         }],
         retired: vec![RetiredInterface {
             name: "LaneAssist".to_owned(),
@@ -208,4 +209,27 @@ fn a_repeated_byte_vector_is_written_once() {
         .filter(|w| *w == needle.as_slice())
         .count();
     assert_eq!(count, 1, "the 32-byte hash is written once");
+}
+
+/// The back reference of a nested instance row reads back, in the indexed
+/// form and in the named form, and passes `verify`.
+#[test]
+fn the_back_reference_of_an_instance_row_reads_back() {
+    let mut catalog = sample();
+    let row = |name: &str, number: u32, index: Option<u32>| Interface {
+        name: name.to_owned(),
+        number,
+        nested_in: Some(Box::new(ridl_descriptor::NestedOf {
+            outer: 1,
+            member: "slots".to_owned(),
+            index,
+        })),
+        ..catalog.interfaces[0].clone()
+    };
+    let indexed = row("VehicleStatus.slots.0", 7, Some(0));
+    let named = row("VehicleStatus.slots", 8, None);
+    catalog.interfaces.extend([indexed, named]);
+    let bytes = finish(&catalog);
+    let view = ridl_descriptor::verify(&bytes).expect("the buffer verifies");
+    assert_eq!(Catalog::try_from(view).unwrap(), catalog);
 }

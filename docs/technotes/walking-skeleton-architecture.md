@@ -184,7 +184,9 @@ every crate the workspace holds — see `AGENTS.md` for that.
   section"). `codegen/uses.rs` holds `component_interfaces`, which derives the
   interfaces each component of the system provides and requires; the Rust
   backend emits the attach table and the `Provides` and `Requires` impls of each
-  component marker from it.
+  component marker from it. The attach table lists, beside each interface, one
+  row per instance of its nested members, with the same role, in the (number,
+  name) order of the catalog rows; the impls stay one per interface.
 
 - **`crates/ridl-backend-rust`** — one IR v2 package to
   `Generated { rust_source }`. Rust is built as a `quote` token stream and

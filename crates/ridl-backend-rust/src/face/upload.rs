@@ -20,6 +20,9 @@ pub(super) fn method(call: &Call) -> TokenStream {
     } else {
         quote! {let deadline=<#descriptor as ::ridl_rt::contract::Interaction>::MEMBER.call_deadline().map(|max|::ridl_rt::sample::Timestamp(self.port.borrow().now().0.saturating_add(max.0)));}
     };
+    let hand_over = (!call.query_upload()).then(
+        || quote! {if let Some(deadline)=deadline{self.port.borrow_mut().expire_at(c.0,deadline);}},
+    );
     let deadline_field = (!call.query_upload()).then(|| quote! {deadline,});
     let reply_fields = call.duplex().then(|| {
         let buffer = super::payload_buffer(call.reply_type.unwrap(), &ident("P"));
@@ -33,7 +36,7 @@ pub(super) fn method(call: &Call) -> TokenStream {
         if call.query_upload() {
             "Sends the query and returns its reply future and upload sink. SendError::Busy waits for a free slot and sends on a later poll. This wait has no deadline until the sink's poll_end succeeds, when the reply deadline starts. Both values share this client; dropping an unfinished value cancels its call."
         } else {
-            "Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end."
+            "Sends the command and returns its acknowledgment future and parameter sink. The values share this client's port until both are dropped. The deadline of the call is handed to the port with `Caller::expire_at` when the send succeeds, and the acknowledgment resolves only to the outcome the port returns. The acknowledgment reports delivery, independently of later stream refusal. Dropping an unfinished sink interrupts the stream. An empty sink is locally ready; peer refusal is read from the next push or end."
         },
     );
     quote! {
@@ -44,12 +47,13 @@ pub(super) fn method(call: &Call) -> TokenStream {
             #timing
             #streamed
             let mut pending = None;
-            match #send(&mut *self.port.borrow_mut(), &__arg) {
-                Ok(c) => self.upload.correlation.set(Some(c.0)),
+            let sent = #send(&mut *self.port.borrow_mut(), self.iface, &__arg);
+            match sent {
+                Ok(c) => {self.upload.correlation.set(Some(c.0)); #hand_over},
                 Err(::ridl_rt::port::SendError::Busy) => pending=Some(__arg),
                 Err(e) => {self.upload.error.set(Some(::ridl_rt::error::ClientError::Send(e))); self.upload.call_error.set(self.upload.error.get());},
             }
-            (#future {port: &self.port, state: &self.upload, pending, #deadline_field #reply_fields done:false},
+            (#future {port: &self.port, state: &self.upload, iface: self.iface, pending, #deadline_field #reply_fields done:false},
              #sink {port: &self.port, state: &self.upload, #storage})
         }
     }
@@ -85,7 +89,6 @@ pub(super) fn state() -> TokenStream {
             call_waker: ::core::cell::Cell<Option<::core::task::Waker>>,
             sink_waker: ::core::cell::Cell<Option<::core::task::Waker>>,
             reply_bound: ::core::cell::Cell<Option<::ridl_rt::sample::Duration>>,
-            reply_deadline: ::core::cell::Cell<Option<::ridl_rt::sample::Timestamp>>,
             reply_stream: ::core::cell::Cell<bool>,
             correlation: ::core::cell::Cell<Option<::ridl_rt::port::Correlation>>,
             ack: ::core::cell::Cell<bool>,
@@ -95,7 +98,7 @@ pub(super) fn state() -> TokenStream {
             error: ::core::cell::Cell<Option<::ridl_rt::error::ClientError>>,
         }
         impl UploadState {
-            fn new()->Self { Self {call_waker: ::core::cell::Cell::new(None), sink_waker: ::core::cell::Cell::new(None), reply_bound: ::core::cell::Cell::new(None), reply_deadline: ::core::cell::Cell::new(None), reply_stream: ::core::cell::Cell::new(false), call_error: ::core::cell::Cell::new(None), correlation: ::core::cell::Cell::new(None), ack: ::core::cell::Cell::new(false), ended: ::core::cell::Cell::new(false), forgotten: ::core::cell::Cell::new(false), error: ::core::cell::Cell::new(None)} }
+            fn new()->Self { Self {call_waker: ::core::cell::Cell::new(None), sink_waker: ::core::cell::Cell::new(None), reply_bound: ::core::cell::Cell::new(None), reply_stream: ::core::cell::Cell::new(false), call_error: ::core::cell::Cell::new(None), correlation: ::core::cell::Cell::new(None), ack: ::core::cell::Cell::new(false), ended: ::core::cell::Cell::new(false), forgotten: ::core::cell::Cell::new(false), error: ::core::cell::Cell::new(None)} }
             fn wake(&self) {
                 if let Some(waker)=self.call_waker.take(){waker.wake();}
                 if let Some(waker)=self.sink_waker.take(){waker.wake();}
@@ -153,7 +156,7 @@ pub(super) fn items(call: &Call, encoding: &TokenStream) -> TokenStream {
         #[doc="The delivery acknowledgment of a command with a parameter stream. Dropping it before acknowledgment forgets the call. Completion leaves an open sink usable."]
         #[must_use]
         pub struct #future<'a,P:#bounds> {
-            port:&'a ::core::cell::RefCell<P>, state:&'a UploadState,
+            port:&'a ::core::cell::RefCell<P>, state:&'a UploadState, iface: ::ridl_rt::contract::InterfaceNo,
             pending:Option<#path>, deadline:Option<::ridl_rt::sample::Timestamp>, done:bool,
         }
         impl<P:#bounds> ::core::marker::Unpin for #future<'_,P> {}
@@ -172,8 +175,9 @@ pub(super) fn items(call: &Call, encoding: &TokenStream) -> TokenStream {
                 }
                 if let Some(arg)=this.pending.take() {
                     this.port.borrow().wake_on(::ridl_rt::port::Interest::Slot,cx.waker());
-                    match #send(&mut *this.port.borrow_mut(),&arg) {
-                        Ok(c)=>this.state.correlation.set(Some(c.0)),
+                    let sent=#send(&mut *this.port.borrow_mut(),this.iface,&arg);
+                    match sent {
+                        Ok(c)=>{this.state.correlation.set(Some(c.0));if let Some(deadline)=this.deadline{this.port.borrow_mut().expire_at(c.0,deadline);}},
                         Err(::ridl_rt::port::SendError::Busy)=>this.pending=Some(arg),
                         Err(e)=>{this.state.call_error.set(Some(::ridl_rt::error::ClientError::Send(e)));this.state.error.set(this.state.call_error.get());},
                     }
@@ -183,8 +187,8 @@ pub(super) fn items(call: &Call, encoding: &TokenStream) -> TokenStream {
                         this.port.borrow().wake_on(::ridl_rt::port::Interest::Outcome(c),cx.waker());
                         result=#read(&mut *this.port.borrow_mut(),#correlation(c)).map(|v|v.map_err(::ridl_rt::error::ClientError::Call));
                 }
-                if result.is_none() && this.deadline.is_some_and(|deadline|this.port.borrow().now()>deadline) {
-                    result=Some(Err(if this.pending.is_some() {::ridl_rt::error::ClientError::Send(::ridl_rt::port::SendError::Busy)} else {::ridl_rt::error::ClientError::Call(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Undelivered))}));
+                if result.is_none() && this.pending.is_some() && this.deadline.is_some_and(|deadline|this.port.borrow().now()>deadline) {
+                    result=Some(Err(::ridl_rt::error::ClientError::Send(::ridl_rt::port::SendError::Busy)));
                 }
                 if let Some(result)=result {
                     this.done=true; this.state.ack.set(true);
@@ -204,9 +208,9 @@ pub(super) fn items(call: &Call, encoding: &TokenStream) -> TokenStream {
         call_items
     };
     let sink_doc = if call.duplex() {
-        "The query's parameter sink. It shares the call's port and starts the reply deadline after a successful end. Dropping a sink that has not ended cancels the whole call, even while the reply stream is alive. An unresolved call returns the sink's recorded error, or Transport::Interrupted when no error is recorded. Dropping an ended sink does not forget the call: the reply side forgets it when the reply finishes or the reply value is dropped."
+        "The query's parameter sink. It shares the call's port and hands the reply deadline to the port after a successful end; the port decides when the call is lost. Dropping a sink that has not ended cancels the whole call, even while the reply stream is alive. An unresolved call returns the sink's recorded error, or Transport::Interrupted when no error is recorded. Dropping an ended sink does not forget the call: the reply side forgets it when the reply finishes or the reply value is dropped."
     } else if call.query_upload() {
-        "The query's parameter sink. It shares the call's port and starts the reply deadline after a successful end. Dropping an unfinished sink cancels the upload and resolves the call with the sink's recorded error, or Transport::Interrupted when no error is recorded. An ended sink preserves the pending reply."
+        "The query's parameter sink. It shares the call's port and hands the reply deadline to the port after a successful end; the port decides when the call is lost. Dropping an unfinished sink cancels the upload and resolves the call with the sink's recorded error, or Transport::Interrupted when no error is recorded. An ended sink preserves the pending reply."
     } else {
         "The command's parameter sink. It shares the call's port without allocating. Empty writes are local no-ops; peer refusal is learned from a push or end. Dropping it before end interrupts the upload and resolves an unresolved acknowledgment with the sink's recorded error, or Transport::Interrupted when no error is recorded."
     };
@@ -234,7 +238,7 @@ pub(super) fn items(call: &Call, encoding: &TokenStream) -> TokenStream {
                 let Some(c)=self.state.correlation.get() else {self.port.borrow().wake_on(::ridl_rt::port::Interest::Slot,cx.waker());self.state.sink_waker.set(Some(cx.waker().clone()));return ::core::task::Poll::Pending;};
                 let result=self.port.borrow_mut().end(c,::ridl_rt::contract::StreamNo(1)).map_err(upload_push_error);
                 if result.is_ok(){self.state.ended.set(true);
-                    if let Some(bound)=self.state.reply_bound.get(){self.state.reply_deadline.set(Some(::ridl_rt::sample::Timestamp(self.port.borrow().now().0.saturating_add(bound.0))));}
+                    if let Some(bound)=self.state.reply_bound.get(){let deadline=::ridl_rt::sample::Timestamp(self.port.borrow().now().0.saturating_add(bound.0));self.port.borrow_mut().expire_at(c,deadline);}
                     if self.state.ack.get() && !self.state.reply_stream.get(){self.state.forget(self.port);}}
                 else {self.state.error.set(result.err());}
                 ::core::task::Poll::Ready(result)
