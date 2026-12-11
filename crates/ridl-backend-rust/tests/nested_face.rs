@@ -1018,6 +1018,10 @@ impl<P: ridl_rt::port::SignalReader> ridl_rt::port::SignalReader for Admitted<P>
         self.inner.check_with(iface, ord, check);
     }
 
+    fn tolerance(&self, iface: InterfaceNo, ord: Ordinal) -> ridl_rt::contract::Tolerance {
+        self.inner.tolerance(iface, ord)
+    }
+
     fn read(
         &self,
         iface: InterfaceNo,

@@ -516,6 +516,10 @@ impl SignalReader for Spy {
         self.inner.check_with(iface, ord, check);
     }
 
+    fn tolerance(&self, iface: InterfaceNo, ord: Ordinal) -> Tolerance {
+        self.inner.tolerance(iface, ord)
+    }
+
     fn read(
         &self,
         iface: InterfaceNo,
@@ -789,4 +793,30 @@ fn an_owned_port_agrees_with_read_at_the_bound() {
     lb.advance(Duration(1));
     assert_eq!(read_freshness(&lb, Q), Freshness::Stale { by: Duration(1) });
     assert!(matches!(consumer.try_next(), Some(Update::Stale { .. })));
+}
+
+#[test]
+fn the_tolerance_of_the_port_is_read_once_when_the_consumer_is_built() {
+    let mut lb = slack_loopback(slack_50ms());
+    let mut consumer = lb.attach().consume::<Slack>().unwrap();
+    drain_samples(&mut || consumer.try_next());
+    // The runtime changes after the build; the consumer keeps 50 ms.
+    lb.set_tolerance(Tolerance::EXACT);
+    lb.advance(Duration(150_000));
+    assert_eq!(consumer.try_next(), None);
+    lb.advance(Duration(1));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: P }));
+}
+
+#[test]
+fn a_later_signal_entry_for_the_same_signal_replaces_the_earlier_one() {
+    let mut lb = slack_loopback(Tolerance::EXACT);
+    let options = ConsumeOptions::<Slack>::default()
+        .signal::<MarkP>(slack_50ms())
+        .signal::<MarkP>(Tolerance::EXACT);
+    let mut consumer = lb.attach().consume_with::<Slack>(options).unwrap();
+    drain_samples(&mut || consumer.try_next());
+    lb.advance(Duration(100_001));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: P }));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: Q }));
 }
