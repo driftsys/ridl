@@ -800,12 +800,28 @@ fn the_tolerance_of_the_port_is_read_once_when_the_consumer_is_built() {
     let mut lb = slack_loopback(slack_50ms());
     let mut consumer = lb.attach().consume::<Slack>().unwrap();
     drain_samples(&mut || consumer.try_next());
-    // The runtime changes after the build; the consumer keeps 50 ms.
-    lb.set_tolerance(Tolerance::EXACT);
+    // The port answers EXACT for both signals after the build; the consumer
+    // keeps the 50 ms that the port answered when it was built.
+    lb.register_with::<Slack>(Tolerance::EXACT);
+    assert_eq!(lb.attach().tolerance(NO, P), Tolerance::EXACT);
     lb.advance(Duration(150_000));
     assert_eq!(consumer.try_next(), None);
     lb.advance(Duration(1));
     assert_eq!(consumer.try_next(), Some(Update::Stale { ord: P }));
+}
+
+#[test]
+fn a_spy_forwards_the_tolerance_of_its_port() {
+    let lb = slack_loopback(slack_50ms());
+    let (port, _, _) = spy(&lb);
+    assert_eq!(port.tolerance(NO, P), slack_50ms());
+}
+
+#[test]
+fn an_after_read_port_forwards_the_tolerance_of_its_port() {
+    let lb = slack_loopback(slack_50ms());
+    let port = support::AfterRead::new(lb.attach(), B, || {});
+    assert_eq!(port.tolerance(NO, P), slack_50ms());
 }
 
 #[test]
