@@ -432,6 +432,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_signal_tolerance_is_keyed_by_the_interface_and_the_ordinal() {
+        let exact = Tolerance::EXACT;
+        let config = Config::default().with_signal_tolerance(InterfaceNo(1), Ordinal(1), exact);
+        assert_eq!(*config.signal_tolerance(InterfaceNo(1), Ordinal(1)), exact);
+        assert_eq!(
+            *config.signal_tolerance(InterfaceNo(2), Ordinal(1)),
+            Tolerance::DEFAULT
+        );
+        assert_eq!(
+            *config.signal_tolerance(InterfaceNo(1), Ordinal(2)),
+            Tolerance::DEFAULT
+        );
+    }
+
+    #[test]
     fn the_default_durations_keep_the_ping_before_the_liveness_timeout() {
         let config = Config::default();
         assert_eq!(config.poll_interval, Duration::from_millis(20));

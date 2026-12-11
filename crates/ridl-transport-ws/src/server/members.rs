@@ -130,23 +130,28 @@ impl MemberTable {
     }
 
     /// The staleness bound of a signal: its `max`, or twice its `max` for a
-    /// member marked with a strict period, the same bound as
-    /// [`ridl_rt::contract::Timing::staleness_bound`]. `None` for a key the
-    /// catalog does not hold and for a member with no `max`. The bound is
-    /// computed in whole microseconds, so a sub-microsecond part of the
-    /// `Duration` passed to [`insert`](Self::insert) is dropped.
+    /// member marked with a strict period. It is computed on the `Duration`
+    /// given to [`insert`](Self::insert), with no rounding. `None` for a key
+    /// the catalog does not hold and for a member with no `max`.
     pub fn staleness_bound(&self, iface: InterfaceNo, ord: Ordinal) -> Option<Duration> {
-        self.staleness_bound_with(iface, ord, &Tolerance::EXACT)
+        let entry = self.members.get(&(iface, ord))?;
+        let max = entry.max?;
+        if entry.strict_period {
+            Some(max.saturating_mul(2))
+        } else {
+            Some(max)
+        }
     }
 
     /// The staleness bound of a signal with a consumer's `tolerance` added,
-    /// the same bound as
-    /// [`ridl_rt::contract::Timing::staleness_bound_with`]. With
+    /// by the rule of
+    /// [`ridl_rt::contract::Timing::staleness_bound_with`]. That rule works in
+    /// whole microseconds, so a sub-microsecond part of the `Duration` passed
+    /// to [`insert`](Self::insert) is dropped, and a `max` above `i64::MAX`
+    /// microseconds is clamped. For a whole-microsecond `max` and
     /// [`Tolerance::EXACT`] the result is that of
     /// [`staleness_bound`](Self::staleness_bound). `None` for a key the
-    /// catalog does not hold and for a member with no `max`. The bound is
-    /// computed in whole microseconds, so a sub-microsecond part of the
-    /// `Duration` passed to [`insert`](Self::insert) is dropped.
+    /// catalog does not hold and for a member with no `max`.
     pub fn staleness_bound_with(
         &self,
         iface: InterfaceNo,
@@ -276,13 +281,30 @@ mod tests {
     use ridl_rt::contract::Tolerance;
 
     #[test]
-    fn the_exact_tolerance_gives_the_unchanged_staleness_bound() {
+    fn the_staleness_bound_keeps_a_sub_microsecond_max() {
+        let (i, range, strict) = (InterfaceNo(1), Ordinal(1), Ordinal(2));
+        let max = Duration::from_nanos(500);
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.insert(i, range, Kind::Signal, Some(max));
+        t.insert(i, strict, Kind::Signal, Some(max));
+        t.set_strict_period(i, strict);
+        assert_eq!(t.staleness_bound(i, range), Some(Duration::from_nanos(500)));
+        assert_eq!(
+            t.staleness_bound(i, strict),
+            Some(Duration::from_nanos(1000))
+        );
+    }
+
+    #[test]
+    fn the_exact_tolerance_equals_the_staleness_bound_for_whole_microseconds() {
         let (i, range, strict) = (InterfaceNo(1), Ordinal(1), Ordinal(2));
         let period = Duration::from_millis(10);
         let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
         t.insert(i, range, Kind::Signal, Some(period));
         t.insert(i, strict, Kind::Signal, Some(period));
         t.set_strict_period(i, strict);
+        assert_eq!(t.staleness_bound(i, range), Some(period));
+        assert_eq!(t.staleness_bound(i, strict), Some(period * 2));
         for o in [range, strict] {
             assert_eq!(
                 t.staleness_bound_with(i, o, &Tolerance::EXACT),
