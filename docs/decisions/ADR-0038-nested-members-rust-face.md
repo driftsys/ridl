@@ -17,6 +17,15 @@ lowering. It amends the Scope, the Context, decisions 4 and 7, two alternatives
 and the Consequences of ADR-0037, and adds amendment 24 to
 [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md).
 
+**Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives the view of a
+nested instance its own `commit`: it publishes only the changes staged under
+that instance, through the new provided method
+`SignalWriter::commit_interface(iface)` of `ridl-rt`, which defaults to
+`commit`. A top-level publisher, the outer one included, still commits every
+change staged on its port, those staged through its views too. The outer
+`Publisher` has `commit` when its interface declares a signal or any nested
+member's interface does. Decisions 5 and 10 say what changes.
+
 ## Context
 
 ADR-0037 shipped the language surface of a nested member: a contract that
@@ -108,9 +117,12 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    port call, so several views of one face are open at the same time, and no
    port type gains a `Clone` bound. `Borrowed`'s `EventSource::next` returns the
    new `ReadError::Borrowed` and takes nothing, so a view never drops an
-   occurrence of another instance. The views of one face share its commit:
-   per-instance commit is not built (driftsys/ridl#1518). The outer `Publisher`
-   has `commit` only when the outer interface declares a signal of its own.
+   occurrence of another instance. The `commit` of a view publishes only its
+   instance: it calls `SignalWriter::commit_interface` with the instance's
+   interface number, and a top-level publisher calls `commit`, which publishes
+   every change staged on the port (amended 2026-12-12, driftsys/ridl#1518). The
+   outer `Publisher` has `commit` when the outer interface declares a signal of
+   its own or any nested member's interface does.
 
 6. **Events are routed by interface number.** The port's event stream is shared
    by the outer interface and its instances. The outer `Event` enum gains one
@@ -172,14 +184,14 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    succeed. `Loopback::register` records the timings of each entry of `NESTED`.
 
 10. **What stays refused, and where it is tracked.** A stream member or an
-    upload of a nested interface (RIDL-168, driftsys/ridl#1516); per-instance
-    commit (driftsys/ridl#1518); `--emit deployment` (RIDL-167), with routes and
-    regions per instance; TypeScript, proto, FlatBuffers, podbuf, the codegen
-    request and every codegen plugin (RIDL-167); `ridl-rt-timed` over an
-    instance; and the bounded form, nesting deeper than one level, and a target
-    in another unit, which the surface refuses. The Rust face emits no method
-    for a `fixed` member, nested or not; a `fixed` member of a nested interface
-    is listed once in each instance row, keyed by (instance number, ordinal).
+    upload of a nested interface (RIDL-168, driftsys/ridl#1516);
+    `--emit deployment` (RIDL-167), with routes and regions per instance;
+    TypeScript, proto, FlatBuffers, podbuf, the codegen request and every
+    codegen plugin (RIDL-167); `ridl-rt-timed` over an instance; and the bounded
+    form, nesting deeper than one level, and a target in another unit, which the
+    surface refuses. The Rust face emits no method for a `fixed` member, nested
+    or not; a `fixed` member of a nested interface is listed once in each
+    instance row, keyed by (instance number, ordinal).
 
 ## Alternatives considered
 
@@ -233,26 +245,26 @@ ruling (section 2, "Catalog rows keep number order").
 
 ## Documents amended
 
-| Document                                                                                                               | Change                                                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| [ADR-0037](ADR-0037-nested-interface-members.md) Status, Scope, Context, decisions 4 and 7, Alternatives, Consequences | dated amendment paragraphs: the refusal by emit, RIDL-168, the catalog rows, the Rust face, the shared commit and the `ridl-rt` additions |
-| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                                                | amendment 24: the `ridl-rt` additions                                                                                                     |
-| ADR index, family overview §2 and §5                                                                                   | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47                                       |
-| ridl reference §14.1, §16.4                                                                                            | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                                                        |
-| [the book chapter](../book/nested-members.md)                                                                          | "What is generated"                                                                                                                       |
-| [interaction face](../design/interaction-face.md), "Nested members"                                                    | the accessors, the views, the events, the provider and the sizes                                                                          |
-| [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md)                               | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`                                          |
-| [`ridl-loopback`](../design/ridl-loopback.md)                                                                          | the timing registration of each instance in `NESTED`                                                                                      |
-| [the catalog descriptor chapter](../book/catalog-descriptor.md)                                                        | the instance rows                                                                                                                         |
-| [the CLI reference](../book/cli-reference.md)                                                                          | RIDL-168 for an interface that nests a skipped interface; the face parts that a nested member's interface calls for                       |
-| [generated code](../book/generated-code.md), "The face"                                                                | the face items that a nested member's interface calls for                                                                                 |
-| [`ridl-rt` by example](../technotes/ridl-rt-by-example.md)                                                             | the interface number held by the client, and `NESTED`                                                                                     |
+| Document                                                                                                               | Change                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [ADR-0037](ADR-0037-nested-interface-members.md) Status, Scope, Context, decisions 4 and 7, Alternatives, Consequences | dated amendment paragraphs: the refusal by emit, RIDL-168, the catalog rows, the Rust face, the commit of an instance and the `ridl-rt` additions |
+| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                                                | amendment 24: the `ridl-rt` additions                                                                                                             |
+| ADR index, family overview §2 and §5                                                                                   | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47                                               |
+| ridl reference §14.1, §16.4                                                                                            | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                                                                |
+| [the book chapter](../book/nested-members.md)                                                                          | "What is generated"                                                                                                                               |
+| [interaction face](../design/interaction-face.md), "Nested members"                                                    | the accessors, the views, the events, the provider and the sizes                                                                                  |
+| [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md)                               | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`                                                  |
+| [`ridl-loopback`](../design/ridl-loopback.md)                                                                          | the timing registration of each instance in `NESTED`                                                                                              |
+| [the catalog descriptor chapter](../book/catalog-descriptor.md)                                                        | the instance rows                                                                                                                                 |
+| [the CLI reference](../book/cli-reference.md)                                                                          | RIDL-168 for an interface that nests a skipped interface; the face parts that a nested member's interface calls for                               |
+| [generated code](../book/generated-code.md), "The face"                                                                | the face items that a nested member's interface calls for                                                                                         |
+| [`ridl-rt` by example](../technotes/ridl-rt-by-example.md)                                                             | the interface number held by the client, and `NESTED`                                                                                             |
 
 ## References
 
 - driftsys/ridl#1512 — the issue.
 - driftsys/ridl#1516 — streams and uploads of a nested interface.
-- driftsys/ridl#1518 — per-instance commit.
+- driftsys/ridl#1518 — per-instance commit, added 2026-12-12.
 - driftsys/ridl#1519 — the restore of the `runtime-crates` freeze row.
 - [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) decision 10 — what counts
   as a breaking change of `ridl-rt`.

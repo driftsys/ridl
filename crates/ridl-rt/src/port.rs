@@ -1601,11 +1601,13 @@ impl<P: Wakeable + ?Sized> Wakeable for &mut P {
 /// stream of the face that owns the port, which routes it by interface
 /// number. [`Caller::expire_at`] is forwarded.
 ///
-/// [`SignalWriter::commit`] is forwarded too, to the one port the views
-/// share, so the views of one face share its commit: a commit through one
-/// view, or through the face when the face has a `commit` of its own,
-/// publishes every value staged through the face and through each of its
-/// views.
+/// [`SignalWriter::commit`] and [`SignalWriter::commit_interface`] are
+/// forwarded too, to the one port the views share. A generated view of a
+/// nested instance commits through `commit_interface` with the instance's
+/// interface number, so a runtime that overrides it publishes only the
+/// changes staged under that instance. A face that holds the port commits
+/// through `commit`, which publishes every value staged through the face and
+/// through each of its views.
 ///
 /// The view keeps a copy of the port's [`CatalogRef`], read when it is built,
 /// because [`Attached::catalog`] returns a reference that cannot outlive a

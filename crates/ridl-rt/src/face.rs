@@ -188,8 +188,11 @@ pub trait Timeout: Sized {
     fn set_timeout(&mut self, timeout: Option<core::time::Duration>);
 }
 
-/// Publishes every staged signal change: the `commit` of a generated
-/// `Publisher`.
+/// Publishes staged signal changes: the `commit` of a generated `Publisher`.
+///
+/// The publisher of a top-level interface publishes every change staged on its
+/// port, including the changes staged through its views. The view of a nested
+/// instance publishes only the changes staged under that instance.
 ///
 /// ```
 /// use ridl_rt::face::Publish;
@@ -204,7 +207,9 @@ pub trait Timeout: Sized {
 /// assert_eq!(publisher.published, 3);
 /// ```
 pub trait Publish {
-    /// Publishes every staged signal change.
+    /// Publishes staged signal changes: every change staged on the port for a
+    /// top-level publisher, and only the changes of its own instance for the
+    /// view of a nested instance.
     fn commit(&mut self);
 }
 

@@ -1217,7 +1217,8 @@ shared borrow while a mutable one is held. A generated `Client`, blocking
 such a cell and gives each view of an instance a `Borrowed` over it
 ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
 Every port method forwards unchanged, `Caller::expire_at` and
-`SignalWriter::commit` included, so the views of one face share its commit
+`SignalWriter::commit` and `SignalWriter::commit_interface` included, so a view
+of an instance commits through the one port with its interface number
 (driftsys/ridl#1518). The exceptions are `Attached::catalog`, which returns the
 copy, and `EventSource::next`, which returns `ReadError::Borrowed` and takes
 nothing from the queue: the face that owns the port takes every occurrence and
