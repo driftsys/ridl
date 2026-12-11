@@ -16,7 +16,7 @@
 #![forbid(unsafe_code)]
 
 use ridl_rt::contract::StreamNo;
-use ridl_rt::contract::{CatalogHash, CatalogRef, InterfaceNo, Ordinal};
+use ridl_rt::contract::{CatalogHash, CatalogRef, InterfaceNo, Ordinal, Tolerance};
 use ridl_rt::error::{CallError, Contract, Transport};
 use ridl_rt::port::{
     Attached, Caller, Changed, Claim, ClaimForget, ClaimId, Clock, CoherentSignals, Correlation,
@@ -565,4 +565,60 @@ fn claim_forget_methods_forward_through_mut_ref() {
     over(&mut stub, &waker);
     stub.forget_waker.borrow().as_ref().unwrap().wake_by_ref();
     assert_eq!(count.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+/// A double whose `tolerance` is neither `DEFAULT` nor `EXACT`.
+struct Lenient;
+
+impl Attached for Lenient {
+    fn catalog(&self) -> &CatalogRef {
+        &CATALOG
+    }
+}
+
+impl SignalReader for Lenient {
+    fn check_with(&self, _: InterfaceNo, _: Ordinal, _: ridl_rt::port::Check) {}
+    fn read(&self, _: InterfaceNo, _: Ordinal, _: &mut [u8]) -> Result<RawSample, ReadError> {
+        Ok(RAW)
+    }
+    fn tolerance(&self, _: InterfaceNo, _: Ordinal) -> Tolerance {
+        lenient_tolerance()
+    }
+}
+
+fn lenient_tolerance() -> Tolerance {
+    Tolerance::EXACT
+        .allowance_ratio(0.25)
+        .unwrap()
+        .periodic_factor(3.0)
+        .unwrap()
+}
+
+#[test]
+fn tolerance_is_reached_through_a_borrow() {
+    fn over<P: SignalReader>(port: P) -> Tolerance {
+        port.tolerance(IFACE, ORD)
+    }
+    let want = lenient_tolerance();
+    assert_ne!(want, Tolerance::DEFAULT);
+    assert_ne!(want, Tolerance::EXACT);
+    let mut port = Lenient;
+    assert_eq!(over(&port), want);
+    assert_eq!(over(&mut port), want);
+    let cell = std::cell::RefCell::new(port);
+    assert_eq!(over(ridl_rt::port::Borrowed::new(&cell)), want);
+}
+
+#[test]
+fn tolerance_defaults_to_exact() {
+    fn over<P: SignalReader>(port: P) -> Tolerance {
+        port.tolerance(IFACE, ORD)
+    }
+    let mut stub = Stub::default();
+    assert_eq!(over(&stub), Tolerance::EXACT);
+    assert_eq!(over(&mut stub), Tolerance::EXACT);
+    let cell = std::cell::RefCell::new(stub);
+    assert_eq!(over(ridl_rt::port::Borrowed::new(&cell)), Tolerance::EXACT);
+    let dynamic: &dyn SignalReader = &*cell.borrow();
+    assert_eq!(dynamic.tolerance(IFACE, ORD), Tolerance::EXACT);
 }

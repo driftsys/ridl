@@ -451,6 +451,18 @@ impl Member {
             None => None,
         }
     }
+
+    /// The staleness bound of the member's `timing` with a consumer's
+    /// `tolerance` added ([`Timing::staleness_bound_with`]). `None` when the
+    /// member has no timing (see [`Member::timing`]) or when its timing
+    /// declares no `max`. With [`Tolerance::EXACT`] the result is that of
+    /// [`Member::staleness_bound`].
+    pub const fn staleness_bound_with(&self, tolerance: &Tolerance) -> Option<Duration> {
+        match self.timing {
+            Some(timing) => timing.staleness_bound_with(tolerance),
+            None => None,
+        }
+    }
 }
 
 /// The form of a timing annotation (ridl §9).
@@ -512,7 +524,162 @@ impl Timing {
             (_, max) => max,
         }
     }
+
+    /// The staleness bound with a consumer's `tolerance` added.
+    ///
+    /// With `max` the declared upper bound (the period under a strict
+    /// period) and `allowance` the larger of the tolerance's allowance ratio
+    /// times `max` and its allowance floor: under `Range` the bound is
+    /// `max + allowance`, and under `StrictPeriodic` it is the tolerance's
+    /// periodic factor times the period, plus `allowance`. `None` when the
+    /// timing declares no `max`. The products and the sum saturate at the ends
+    /// of the `i64` range. With [`Tolerance::EXACT`] the result is that of
+    /// [`Timing::staleness_bound`].
+    pub const fn staleness_bound_with(&self, tolerance: &Tolerance) -> Option<Duration> {
+        let Some(max) = self.max else {
+            return None;
+        };
+        let max = max.0 as i128;
+        let ratio_part = max * tolerance.ratio_milli as i128 / 1000;
+        let floor = tolerance.floor_us as i128;
+        let allowance = if ratio_part > floor {
+            ratio_part
+        } else {
+            floor
+        };
+        let base = match self.mode {
+            TimingMode::Range => max,
+            TimingMode::StrictPeriodic => max * tolerance.factor_milli as i128 / 1000,
+        };
+        let sum = base + allowance;
+        let clamped = if sum > i64::MAX as i128 {
+            i64::MAX
+        } else if sum < i64::MIN as i128 {
+            i64::MIN
+        } else {
+            sum as i64
+        };
+        Some(Duration(clamped))
+    }
 }
+
+/// What a consumer adds to the staleness bound of a signal.
+///
+/// The allowance is the larger of the allowance ratio times `max` and the
+/// allowance floor, where `max` is the declared upper bound (the period under
+/// a strict period). A range bound becomes `max + allowance`. A strict bound
+/// becomes the periodic factor times the period, plus the allowance. The bound
+/// is read through [`Timing::staleness_bound_with`], [`Member::staleness_bound_with`]
+/// and [`Freshness::of_with`](crate::sample::Freshness::of_with).
+///
+/// The ratio and the factor are stored in thousandths and the floor in
+/// microseconds, so the type is `Eq` and the arithmetic is exact. A setter
+/// refuses an invalid value and never clamps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tolerance {
+    ratio_milli: u32,
+    floor_us: i64,
+    factor_milli: u32,
+}
+
+impl Tolerance {
+    /// Allowance ratio 0.10, allowance floor 10 ms and periodic factor 2.
+    pub const DEFAULT: Tolerance = Tolerance {
+        ratio_milli: 100,
+        floor_us: 10_000,
+        factor_milli: 2000,
+    };
+
+    /// No allowance and periodic factor 2: the bound of the contract alone,
+    /// which [`Timing::staleness_bound`] returns.
+    pub const EXACT: Tolerance = Tolerance {
+        ratio_milli: 0,
+        floor_us: 0,
+        factor_milli: 2000,
+    };
+
+    /// Sets the allowance ratio, rounded to the nearest thousandth.
+    ///
+    /// Refuses a value that is not a number or is infinite
+    /// ([`ToleranceError::NotFinite`]), and a negative value
+    /// ([`ToleranceError::NegativeRatio`]).
+    pub fn allowance_ratio(self, ratio: f32) -> Result<Self, ToleranceError> {
+        if !ratio.is_finite() {
+            return Err(ToleranceError::NotFinite);
+        }
+        if ratio < 0.0 {
+            return Err(ToleranceError::NegativeRatio);
+        }
+        Ok(Self {
+            ratio_milli: (ratio * 1000.0 + 0.5) as u32,
+            ..self
+        })
+    }
+
+    /// Sets the allowance floor.
+    ///
+    /// Refuses a negative duration ([`ToleranceError::NegativeFloor`]).
+    pub fn allowance_floor(self, floor: Duration) -> Result<Self, ToleranceError> {
+        if floor.0 < 0 {
+            return Err(ToleranceError::NegativeFloor);
+        }
+        Ok(Self {
+            floor_us: floor.0,
+            ..self
+        })
+    }
+
+    /// Sets the periodic factor, rounded to the nearest thousandth.
+    ///
+    /// Refuses a value that is not a number or is infinite
+    /// ([`ToleranceError::NotFinite`]), and a value whose rounded form is
+    /// below 1 ([`ToleranceError::FactorBelowOne`]), because a healthy
+    /// periodic signal would then be stale before each sample.
+    pub fn periodic_factor(self, factor: f32) -> Result<Self, ToleranceError> {
+        if !factor.is_finite() {
+            return Err(ToleranceError::NotFinite);
+        }
+        if factor < 0.0 {
+            return Err(ToleranceError::FactorBelowOne);
+        }
+        let milli = (factor * 1000.0 + 0.5) as u32;
+        if milli < 1000 {
+            return Err(ToleranceError::FactorBelowOne);
+        }
+        Ok(Self {
+            factor_milli: milli,
+            ..self
+        })
+    }
+}
+
+/// Why a [`Tolerance`] setter refused a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ToleranceError {
+    /// The allowance ratio is negative.
+    NegativeRatio,
+    /// The allowance floor is negative.
+    NegativeFloor,
+    /// The periodic factor, rounded to the nearest thousandth, is below 1.
+    FactorBelowOne,
+    /// The ratio or the factor is not a number, or is infinite.
+    NotFinite,
+}
+
+impl core::fmt::Display for ToleranceError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            ToleranceError::NegativeRatio => "the allowance ratio is negative",
+            ToleranceError::NegativeFloor => "the allowance floor is negative",
+            ToleranceError::FactorBelowOne => "the periodic factor is below 1",
+            ToleranceError::NotFinite => "the value is not a finite number",
+        })
+    }
+}
+
+#[cfg(feature = "std")]
+impl std::error::Error for ToleranceError {}
 
 /// One payload of a member.
 ///
