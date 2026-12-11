@@ -1203,3 +1203,28 @@ provenance. Nothing here is normative — the current references live in
   [the catalog descriptor record](../design/catalog-descriptor.md),
   [the `ridl-rt` record](../design/ridl-rt.md) and
   [the nested members chapter](../book/nested-members.md).
+
+- **2026-10-03-devex-and-agent-tracks-brief.md** — the agreed scope of two
+  tracks, an AI design assistant (MCP tools, design lints, skill) and code
+  documentation (doc lints, language server, rules in generated facade docs),
+  split into four specs over a shared lint foundation. Archived verbatim on
+  2026-12-11, once all of its work shipped. The durable records are
+  [ADR-0025](../decisions/ADR-0025-workspace-aware-mcp-tools.md),
+  [ADR-0026](../decisions/ADR-0026-doc-comments.md),
+  [ADR-0028](../decisions/ADR-0028-docs-in-generated-code.md),
+  [ADR-0035](../decisions/ADR-0035-authoring-skill-and-evals.md) and
+  [the MCP workspace tools record](../design/mcp-workspace-tools.md).
+
+- **2026-11-29-inline-service-faces-design.md** and
+  **2026-11-29-inline-service-faces-plan.md** — the generated faces of inline
+  services (driftsys/ridl#1485). Archived verbatim on 2026-12-11, once the work
+  landed in pull request driftsys/ridl#1487 (commit 6b90506a9). The plan's tasks
+  and code listings are not a description of the as-built code. The durable
+  record is [the interaction face record](../design/interaction-face.md).
+
+- **2026-10-28-payload-ceilings-postponed.md** — three points raised on
+  2026-10-28 while the ADR-0030 amendment of that day was drafted. Sections 2
+  and 3 were done in that amendment. Section 1, the platform configuration of
+  the page size and the ceilings, stays deferred; the "Alternatives considered"
+  section of [ADR-0030](../decisions/ADR-0030-transfer-and-bound-limits.md)
+  records it with what reopens it. Archived verbatim on 2026-12-11.

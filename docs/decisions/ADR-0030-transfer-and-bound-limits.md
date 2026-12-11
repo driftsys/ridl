@@ -1184,6 +1184,16 @@ When accepted, these records gain a dated note or are changed in place:
   allocate and carry payloads in different ways.
 - **One lint on single bounds only.** Rejected: a struct of two strings at the
   advised bound, or a large array, passes it and fails only at run time.
+- **A `[platform]` table in the workspace root `ridl.toml`** (proposed on
+  2026-10-28). Deferred: it would set the page size, the reserved bytes per cell
+  and the pages for each kind, with the numbers of decision 16 as defaults, and
+  the effective ceilings would be recorded in the IR and covered by the catalog
+  hash, so that peers built for different platforms do not attach. There is one
+  platform today, and a workspace without the table keeps the numbers of
+  decision 16, so the table can be added later without a break. A second
+  platform that needs different numbers reopens it, as does driftsys/ridl#1085
+  (the partition under `machine`), because a system that mixes targets needs a
+  check that every payload fits every platform it reaches.
 
 ## Consequences
 
