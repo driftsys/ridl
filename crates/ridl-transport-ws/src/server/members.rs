@@ -150,7 +150,9 @@ impl MemberTable {
     /// to [`insert`](Self::insert) is dropped, and a `max` above `i64::MAX`
     /// microseconds is clamped. For a whole-microsecond `max` and
     /// [`Tolerance::EXACT`] the result is that of
-    /// [`staleness_bound`](Self::staleness_bound). `None` for a key the
+    /// [`staleness_bound`](Self::staleness_bound), except that the result
+    /// saturates at `i64::MAX` microseconds, which a strict entry whose doubled
+    /// `max` is above that limit reaches. `None` for a key the
     /// catalog does not hold and for a member with no `max`.
     pub fn staleness_bound_with(
         &self,
@@ -292,6 +294,22 @@ mod tests {
         assert_eq!(
             t.staleness_bound(i, strict),
             Some(Duration::from_nanos(1000))
+        );
+    }
+
+    #[test]
+    fn the_bound_with_a_tolerance_rounds_down_and_clamps() {
+        let (i, o) = (InterfaceNo(1), Ordinal(1));
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.insert(i, o, Kind::Signal, Some(Duration::from_nanos(1500)));
+        assert_eq!(
+            t.staleness_bound_with(i, o, &Tolerance::EXACT),
+            Some(Duration::from_micros(1))
+        );
+        t.insert(i, o, Kind::Signal, Some(Duration::MAX));
+        assert_eq!(
+            t.staleness_bound_with(i, o, &Tolerance::EXACT),
+            Some(Duration::from_micros(i64::MAX as u64))
         );
     }
 
