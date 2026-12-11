@@ -41,6 +41,7 @@ enum Call {
     Invalidate(InterfaceNo, Ordinal),
     Touch(InterfaceNo, Ordinal),
     Commit,
+    CommitInterface(InterfaceNo),
     Subscribe(InterfaceNo),
     Unsubscribe(InterfaceNo),
     Next,
@@ -157,6 +158,9 @@ impl SignalWriter for Recorder {
     }
     fn commit(&mut self) {
         self.push(Call::Commit);
+    }
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        self.push(Call::CommitInterface(iface));
     }
 }
 
@@ -296,6 +300,17 @@ fn borrowed_forwards_each_call_with_its_interface_number() {
             Call::ExpireAt(query, Timestamp(99)),
             Call::Forget(command),
         ]
+    );
+}
+
+#[test]
+fn borrowed_forwards_commit_interface_not_commit() {
+    let cell = RefCell::new(Recorder::default());
+    let mut view = Borrowed::new(&cell);
+    SignalWriter::commit_interface(&mut view, InterfaceNo(7));
+    assert_eq!(
+        cell.borrow().log(),
+        vec![Call::CommitInterface(InterfaceNo(7))]
     );
 }
 
