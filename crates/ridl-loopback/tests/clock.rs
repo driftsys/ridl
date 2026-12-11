@@ -7,6 +7,7 @@ use std::time::{Duration as StdDuration, SystemTime, UNIX_EPOCH};
 use ridl_loopback::{ClockSource, Loopback, TAI_MINUS_UTC};
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
+    Tolerance,
 };
 use ridl_rt::port::{
     Caller, Clock, CoherentSignals, EventRaiseAt, EventSink, EventSource, Handler, RaiseError,
@@ -77,6 +78,7 @@ fn a_system_clock_reads_tai() {
 #[test]
 fn a_system_clock_loopback_ages_a_signal_in_real_time() {
     let mut rt = Loopback::with_clock(CAT, ClockSource::System);
+    rt.set_tolerance(Tolerance::EXACT);
     rt.register::<Fast>();
     rt.set(NO, FAST, &[1]).unwrap();
     rt.commit();
@@ -139,6 +141,7 @@ impl Clock for Shared {
 fn shared_at(value: i64) -> (Loopback, Arc<AtomicI64>) {
     let cell = Arc::new(AtomicI64::new(value));
     let rt = Loopback::with_clock(CAT, ClockSource::Supplied(Box::new(Shared(cell.clone()))));
+    rt.set_tolerance(Tolerance::EXACT);
     (rt, cell)
 }
 

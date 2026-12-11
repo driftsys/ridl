@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use ridl_descriptor::deployment;
 use ridl_rt::attach::PortSource;
-use ridl_rt::contract::{CatalogHash, CatalogRef, InstanceNo, Interface};
+use ridl_rt::contract::{
+    CatalogHash, CatalogRef, InstanceNo, Interface, InterfaceNo, Ordinal, Signal, Tolerance,
+};
 
 use crate::{ClockSource, Loopback};
 mod attachment;
@@ -38,6 +40,8 @@ pub enum NodeError {
     UnknownMachine,
     /// An offer or map names a catalog not embedded in the descriptor.
     MissingCatalog,
+    /// A tolerance names a catalog that this node holds no store for.
+    UnknownCatalog,
 }
 impl fmt::Display for NodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -45,6 +49,7 @@ impl fmt::Display for NodeError {
             Self::InvalidDescriptor(e) => write!(f, "invalid deployment descriptor: {e}"),
             Self::UnknownMachine => f.write_str("unknown machine"),
             Self::MissingCatalog => f.write_str("an offer or map names a missing catalog"),
+            Self::UnknownCatalog => f.write_str("the node holds no store for the catalog"),
         }
     }
 }
@@ -96,7 +101,7 @@ impl std::error::Error for AttachError {}
 /// `Unbounded`.
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
-    use ridl_rt::contract::{InterfaceNo, Ordinal, Timing, TimingMode};
+    use ridl_rt::contract::{Timing, TimingMode};
     use ridl_rt::sample::Duration;
     let micros = |text: Option<&str>| -> Option<Option<Duration>> {
         let Some(t) = text else {
@@ -247,6 +252,51 @@ impl Node {
     pub fn catalogs(&self) -> impl Iterator<Item = &CatalogRef> {
         use ridl_rt::port::Attached;
         self.stores.values().map(|store| store.catalog())
+    }
+
+    /// Sets the tolerance of every signal of every store of this node that has
+    /// no tolerance of its own. It starts as [`Tolerance::DEFAULT`].
+    ///
+    /// The change applies to every attachment, made before or after.
+    pub fn set_tolerance(&self, tolerance: Tolerance) {
+        for store in self.stores.values() {
+            store.set_tolerance(tolerance);
+        }
+    }
+
+    /// Sets the tolerance of the signal `M`, in the store of the catalog
+    /// `M::Iface::CATALOG`, under the interface number `M::Iface::NUMBER`.
+    ///
+    /// It returns [`NodeError::UnknownCatalog`] when the node holds no store
+    /// for that catalog.
+    pub fn set_signal_tolerance<M: Signal>(&self, tolerance: Tolerance) -> Result<(), NodeError> {
+        self.set_signal_tolerance_at(
+            <M::Iface as Interface>::CATALOG,
+            <M::Iface as Interface>::NUMBER,
+            M::MEMBER.ordinal,
+            tolerance,
+        )
+    }
+
+    /// Sets the tolerance of the signal `ordinal` under the interface number
+    /// `iface`, in the store of `catalog`. It names one instance of a nested
+    /// interface, which a marker type does not.
+    ///
+    /// It returns [`NodeError::UnknownCatalog`] when the node holds no store
+    /// for `catalog`.
+    pub fn set_signal_tolerance_at(
+        &self,
+        catalog: &CatalogRef,
+        iface: InterfaceNo,
+        ordinal: Ordinal,
+        tolerance: Tolerance,
+    ) -> Result<(), NodeError> {
+        let store = self
+            .stores
+            .get(&(catalog.name, catalog.hash))
+            .ok_or(NodeError::UnknownCatalog)?;
+        store.set_signal_tolerance_at(iface, ordinal, tolerance);
+        Ok(())
     }
 
     /// Attaches with the instance's grant and reserves its identity across catalogs.
@@ -585,6 +635,14 @@ mod tests {
             .collect()
     }
 
+    /// A node over `bytes` that applies no tolerance, so a test measures the
+    /// staleness bound of the contract alone.
+    fn exact_node(bytes: &'static [u8]) -> Node {
+        let node = Node::from_descriptor(bytes, "Local").unwrap();
+        node.set_tolerance(Tolerance::EXACT);
+        node
+    }
+
     fn stale(us: i64) -> Freshness {
         Freshness::Stale { by: Duration(us) }
     }
@@ -600,8 +658,7 @@ mod tests {
             9,
             vec![(7, vec![strict(1, "100000"), untimed(2), range(3, "300000")])],
         );
-        let mut node =
-            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
         let c = only_catalog(&node);
         assert_eq!(
             aged_reads(&mut node, &c, 7, &[1, 2, 3], 150_000),
@@ -623,6 +680,56 @@ mod tests {
         assert_eq!(read(3), Freshness::Fresh);
     }
 
+    fn floor(us: i64) -> Tolerance {
+        Tolerance::EXACT
+            .allowance_floor(Duration(us))
+            .expect("valid floor")
+    }
+
+    #[test]
+    fn attachment_forwards_tolerance() {
+        use ridl_rt::port::SignalReader;
+        let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);
+        let mut node =
+            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let c = only_catalog(&node);
+        node.set_tolerance(floor(50_000));
+        let port = node.attach(InstanceNo::new(1).unwrap(), &c).unwrap();
+        assert_eq!(port.tolerance(InterfaceNo(7), Ordinal(1)), floor(50_000));
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1], 150_000),
+            [Freshness::Fresh]
+        );
+        node.stores
+            .get_mut(&(c.name, c.hash))
+            .unwrap()
+            .advance(Duration(1));
+        assert_eq!(
+            port.read(InterfaceNo(7), Ordinal(1), &mut [0; 4])
+                .unwrap()
+                .freshness,
+            stale(1)
+        );
+    }
+
+    #[test]
+    fn node_override_needs_a_store() {
+        let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);
+        let node = exact_node(descriptor(&[timed], &["timed"], &[]));
+        let c = only_catalog(&node);
+        assert!(node
+            .set_signal_tolerance_at(&c, InterfaceNo(7), Ordinal(1), floor(1))
+            .is_ok());
+        let absent = CatalogRef {
+            name: "absent",
+            hash: CatalogHash([0; 32]),
+        };
+        assert!(matches!(
+            node.set_signal_tolerance_at(&absent, InterfaceNo(7), Ordinal(1), floor(1)),
+            Err(NodeError::UnknownCatalog)
+        ));
+    }
+
     #[test]
     fn range_and_unspecified_modes_use_max_as_the_bound() {
         let timed = catalog(
@@ -636,8 +743,7 @@ mod tests {
                 ],
             )],
         );
-        let mut node =
-            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
         let c = only_catalog(&node);
         assert_eq!(
             aged_reads(&mut node, &c, 7, &[1, 2], 150_000),
@@ -664,8 +770,7 @@ mod tests {
                 ],
             )],
         );
-        let mut node =
-            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
         let c = only_catalog(&node);
         assert_eq!(
             aged_reads(&mut node, &c, 7, &[1, 2, 3, 4, 5, 6, 7, 8], 150_000),
@@ -709,8 +814,7 @@ mod tests {
                 ],
             )],
         );
-        let mut node =
-            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
         let c = only_catalog(&node);
         assert_eq!(
             aged_reads(
@@ -745,8 +849,7 @@ mod tests {
         let mut event = strict(2, "100000");
         event.kind = Kind::Event;
         let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000"), event])]);
-        let mut node =
-            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
         let c = only_catalog(&node);
         // An event has no signal read on the port, so this pins only that the
         // timing of the event is keyed by its own ordinal and does not replace
@@ -762,8 +865,7 @@ mod tests {
         let mut untimed = untimed(2);
         untimed.kind = Kind::Event;
         let catalog = catalog("timed", 9, vec![(7, vec![timed, untimed])]);
-        let mut node =
-            Node::from_descriptor(descriptor(&[catalog], &["timed"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[catalog], &["timed"], &[]));
         let c = only_catalog(&node);
         let mut source = node.attach(InstanceNo::new(1).unwrap(), &c).unwrap();
         source
@@ -807,8 +909,7 @@ mod tests {
             9,
             vec![(7, vec![signal(1, WireMode::Range, Some("100000"), None)])],
         );
-        let mut node =
-            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
         let c = only_catalog(&node);
         assert_eq!(
             aged_reads(&mut node, &c, 7, &[1], 150_000),
@@ -859,8 +960,7 @@ mod tests {
                 (8, vec![range(1, "300000")]),
             ],
         );
-        let mut node =
-            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
         let c = only_catalog(&node);
         assert_eq!(aged_reads(&mut node, &c, 7, &[1], 250_000), [stale(50_000)]);
         assert_eq!(aged_reads(&mut node, &c, 8, &[1], 0), [Freshness::Fresh]);
@@ -875,8 +975,7 @@ mod tests {
             catalog("a", 2, vec![(7, vec![range(1, "300000")])]),
             catalog("b", 3, vec![(7, vec![range(1, "1000000")])]),
         ];
-        let mut node =
-            Node::from_descriptor(descriptor(&catalogs, &["a", "b"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&catalogs, &["a", "b"], &[]));
         let refs: Vec<CatalogRef> = node.catalogs().copied().collect();
         assert_eq!(refs.len(), 3);
         // Each catalog has a different result at 500 ms.
@@ -907,8 +1006,7 @@ mod tests {
             member: "slots".into(),
             index: Some(0),
         }));
-        let mut node =
-            Node::from_descriptor(descriptor(&[timed], &["timed"], &[]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
         let c = only_catalog(&node);
         assert_eq!(aged_reads(&mut node, &c, 7, &[1], 150_000), [stale(50_000)]);
         assert_eq!(
@@ -920,8 +1018,7 @@ mod tests {
     #[test]
     fn an_offered_catalog_gets_timings_too() {
         let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);
-        let mut node =
-            Node::from_descriptor(descriptor(&[timed], &[], &[("timed", 7)]), "Local").unwrap();
+        let mut node = exact_node(descriptor(&[timed], &[], &[("timed", 7)]));
         let c = only_catalog(&node);
         assert_eq!(aged_reads(&mut node, &c, 7, &[1], 150_000), [stale(50_000)]);
     }
