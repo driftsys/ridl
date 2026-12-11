@@ -801,7 +801,7 @@ other entry below is Accepted.
   nested member, the rsdl lowering accepts a system that holds one, RIDL-167 is
   raised only for the emits that do not generate it yet, RIDL-168 refuses a
   stream member or an upload of a nested interface in a `rust` build, and the
-  Rust face does not give an instance its own `commit` yet (driftsys/ridl#1518).
+  Rust face gives a view of an instance its own `commit` (driftsys/ridl#1518).
 
 - **[ADR-0038 — The Rust face and the catalog of nested interface members](ADR-0038-nested-members-rust-face.md).**
   _Accepted 2026-12-10._ `ridl build` of a unit or a system that holds a nested

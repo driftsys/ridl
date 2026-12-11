@@ -1336,8 +1336,9 @@ an inline shape. The lock keeps one textual key kind: the interface key grammar
 accepts a trailing decimal segment, only after an identifier segment, and
 whether a key names an instance is read from the declarations. The instance has
 the ordinal space of the nested interface, and its sequence counter and its
-`commit` are its own. The Rust face does not give an instance its own `commit`
-yet: the views of one face share its commit (driftsys/ridl#1518).
+`commit` are its own. The Rust face gives the view of an instance its own
+`commit`, which publishes only that instance; the `commit` of a top-level
+publisher publishes everything staged on its port (driftsys/ridl#1518).
 
 - **Provisional order.** The instance keys of one member take provisional
   numbers in numeric index order, so `slots.2` comes before `slots.10`; byte

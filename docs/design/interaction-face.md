@@ -1475,10 +1475,13 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
 - **A face with views holds its port in a `RefCell`**, as the upload client
   does, and each view borrows the cell for one port call at a time, so several
   views of one face are open at the same time. Such a `Client` or `Publisher` is
-  therefore not `Sync`. A view's `commit` commits the one port the views share,
-  so the views of one face share its commit (driftsys/ridl#1518). The outer
-  `Publisher` implements `Publish`, and so has `commit`, only when the outer
-  interface declares a signal of its own.
+  therefore not `Sync`. A view's `commit` calls `SignalWriter::commit_interface`
+  with the instance's interface number, so it publishes only that instance's
+  staged changes. A top-level publisher's `commit` calls `SignalWriter::commit`,
+  which publishes everything staged on the port, through the publisher and
+  through each of its views (driftsys/ridl#1518). The outer `Publisher`
+  implements `Publish`, and so has `commit`, when the outer interface declares a
+  signal of its own or any nested member's interface does.
 - **Events.** The outer `Event` enum gains `Slots(usize, widget::Event)` and
   `Slot0(widget::Event)` for a member whose interface has an event, and an
   `Event` enum with such a variant derives `Debug`, `Clone` and `PartialEq`
