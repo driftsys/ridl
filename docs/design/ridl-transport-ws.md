@@ -360,10 +360,11 @@ limit, and whether the member has a strict period. `insert` keeps a replaced
 entry's limit; an entry under a new key has no limit. `insert` clears the strict
 period mark, `set_strict_period` sets it on an existing entry and
 `strict_period` reads it; `staleness_bound` is `max`, or twice `max` for a
-marked entry, and `staleness_bound_with` adds a `Tolerance` to it. Both compute
-in whole microseconds, so a sub-microsecond part of the `Duration` given to
-`insert` is dropped. `set_limit` sets the limit of an existing entry and `limit`
-reads it. A retired interface and a reserved ordinal have no entry (§6.4). The
+marked entry, computed on the `Duration` given to `insert` with no rounding.
+`staleness_bound_with` adds a `Tolerance` to it by the rule of `ridl-rt`, which
+works in whole microseconds, so a sub-microsecond part of that `Duration` is
+dropped there. `set_limit` sets the limit of an existing entry and `limit` reads
+it. A retired interface and a reserved ordinal have no entry (§6.4). The
 embedder builds it through `new` and `insert`, or, with the `descriptor`
 feature, with `MemberTable::from_descriptor` from the bytes of a
 `<unit>.catalog.binfb` file. `from_descriptor` verifies the buffer with

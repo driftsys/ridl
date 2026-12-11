@@ -384,7 +384,7 @@ cycle between modules of one crate. `contract` also imports `Encoding` from
 ```rust
 impl Freshness {
     pub fn of(envelope: &Envelope, now: Timestamp, timing: Option<Timing>) -> Freshness;
-    pub fn of_with(
+    pub const fn of_with(
         envelope: &Envelope, now: Timestamp, timing: Option<Timing>, tolerance: &Tolerance,
     ) -> Freshness;
 }

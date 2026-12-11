@@ -1231,11 +1231,17 @@ provenance. Nothing here is normative — the current references live in
 
 - **2026-12-11-timing-slack-design.md** and **2026-12-12-timing-slack-plan.md**
   — the consumer tolerance of the staleness bound (an allowance and a periodic
-  factor, set per runtime and per signal) and its plan. Archived verbatim on
-  2026-12-12 after the consumer side was implemented on a development branch;
-  this archival does not claim a merge or a release. The design's part 5, a
-  producer margin for one signal, is not built, and the plan's tasks and code
-  listings are not a description of the as-built code. The durable records are
+  factor, set per runtime and per signal) and its plan. Archived on 2026-12-12
+  after the consumer side was implemented on a development branch; this archival
+  does not claim a merge or a release. The plan is verbatim. The design was
+  corrected at archiving where the code differs from it: a ratio or a factor
+  above 4 294 967.295 is stored as that limit and not refused, the
+  `Freshness::of_with` function is a `const fn` and `Freshness::of` is not,
+  `register` clears no interface tolerance, and `Node` has no setter for the
+  tolerance of one interface. The design's part 5, a producer margin for one
+  signal, is on a separate development branch (driftsys/ridl#1532). The plan's
+  tasks and code listings are not a description of the as-built code. The
+  durable records are
   [the `ridl-rt` design](../design/ridl-rt.md#the-consumer-tolerance),
   [the `ridl-loopback` design](../design/ridl-loopback.md#the-tolerance-of-a-read),
   [the `ridl-transport-ws` design](../design/ridl-transport-ws.md) and

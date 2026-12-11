@@ -209,6 +209,8 @@ pub trait SignalReader: Attached {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check);
     fn read(&self, iface: InterfaceNo, ord: Ordinal, out: &mut [u8])
         -> Result<RawSample, ReadError>;
+    // A provided method: the tolerance the runtime adds to a staleness bound.
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance { Tolerance::EXACT }
 }
 ```
 
