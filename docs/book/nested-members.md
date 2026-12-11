@@ -172,7 +172,7 @@ let level = second.data()?;
 - **The attach table lists each instance.** A system component that provides or
   requires `Screen` lists, beside `Screen`, one row per instance with the same
   role, and `Screen`'s `Interface::NESTED` lists the instances in the order of
-  the catalog rows. The component still provides and requires `Screen` only.
+  the catalog rows. The component still provides or requires `Screen` only.
 
 The Rust face does not generate a stream member or an upload of a nested
 interface yet. A build that emits `rust` refuses each one with RIDL-168, and

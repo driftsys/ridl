@@ -620,9 +620,10 @@ fn cabin_package_with_an_inline_service() -> tempfile::TempDir {
 /// differ from the accepted one in one assertion, which the role of the
 /// component does not allow.
 ///
-/// The role `Both` is not reachable from a source: rsdl refuses a component
-/// that requires an interface its own service lists, so the impls of that role
-/// are pinned by the emitter's unit tests alone.
+/// A component that both provides and requires one interface is not reachable
+/// from a source: rsdl refuses a component that requires an interface its own
+/// service lists, and the emitter refuses such a component in a system built by
+/// hand when the component gets a marker type.
 #[test]
 fn the_markers_of_an_inline_service_carry_the_impls_of_their_roles() {
     let package = cabin_package_with_an_inline_service();

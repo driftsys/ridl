@@ -1126,38 +1126,38 @@ impl<P: Handler> Handler for Admitted<P> {
     }
 }
 
-/// The attach table of a component that provides and requires `Screen`,
+/// The attach table of a component that provides `Screen`,
 /// written by hand in the shape the `instances` module emits: the rows of
 /// `Screen` and of its six instances. The fixture's lock-free numbers put
 /// `Screen` (3) before every instance (4 to 9). That the generated module
 /// writes its rows in (number, name) order is pinned by
-/// `a_component_lists_each_instance_in_number_order` in `src/instances.rs`,
+/// `a_component_lists_each_instance_in_number_order` in `src/attach.rs`,
 /// not by this table.
 const TABLE: &[InterfaceUse] = &[
-    InterfaceUse::of::<generated::Screen>(Role::Both),
+    InterfaceUse::of::<generated::Screen>(Role::Provided),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[0],
-        Role::Both,
+        Role::Provided,
     ),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[1],
-        Role::Both,
+        Role::Provided,
     ),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[2],
-        Role::Both,
+        Role::Provided,
     ),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[3],
-        Role::Both,
+        Role::Provided,
     ),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[4],
-        Role::Both,
+        Role::Provided,
     ),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[5],
-        Role::Both,
+        Role::Provided,
     ),
 ];
 
@@ -1219,23 +1219,23 @@ fn a_port_that_admits_the_attach_table_refuses_an_unlisted_number() {
 const ALL_BUT_SECOND: &[InterfaceUse] = &[
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[0],
-        Role::Both,
+        Role::Provided,
     ),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[1],
-        Role::Both,
+        Role::Provided,
     ),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[3],
-        Role::Both,
+        Role::Provided,
     ),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[4],
-        Role::Both,
+        Role::Provided,
     ),
     InterfaceUse::instance::<generated::Screen>(
         &<generated::Screen as Interface>::NESTED[5],
-        Role::Both,
+        Role::Provided,
     ),
 ];
 

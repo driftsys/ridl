@@ -30,6 +30,7 @@ use ridl_ir::v2;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 
+mod attach;
 mod claims;
 mod clauses;
 mod codec;
@@ -46,13 +47,14 @@ mod scalar_step;
 mod transcode;
 mod wasm;
 
+pub use attach::{
+    AttachInputs, InstancesModule, TypedInterfaces, Unattachable, generate_instances_module_with,
+    unattachable_components,
+};
 pub use codec_podbuf::HeadLayout as PodbufHeadLayout;
 pub use codec_proto3::{Label as Proto3Label, MessageLayout as Proto3MessageLayout};
 pub use contract::{Backend, ENCODINGS_OPTION, TRANSCODE_OPTION, WASM_OPTION};
-pub use instances::{
-    AttachInputs, InstancesModule, Unattachable, generate_instances_module,
-    generate_instances_module_with, unattachable_components,
-};
+pub use instances::generate_instances_module;
 pub use wasm::{PAYLOAD_TYPES_CONST, RULES_CONST, generate_wasm_module};
 
 /// The generated artifact for one package: Rust source.
@@ -461,23 +463,12 @@ pub(crate) fn generate_pipeline_over(
         return render(package_items(&ctx, &[], encodings, transcode)?);
     }
     ctx.encodings = encodings.to_vec();
-    // A malformed catalog hash refuses the whole model here; inside the
-    // per-interface walk below it would only skip each interface.
-    descriptors::catalog_hash(&ctx)?;
     // Each interface's descriptors are built before the package's own items,
     // so that the claim table, which runs before the codec, knows which
     // interfaces are emitted and which are skipped: a skipped one claims
     // nothing (the `docs/technotes/rust-backend-name-collisions.md`,
     // decision 13).
-    let built: Vec<_> = model
-        .interfaces
-        .iter()
-        .enumerate()
-        .map(|(index, interface)| {
-            let produced = descriptors::one_interface_items(&ctx, interface);
-            (index, interface, produced)
-        })
-        .collect();
+    let built = built_interfaces(&ctx)?;
     // An interface that nests a skipped interface of this package refuses
     // the package: its descriptor, its sizes and its face name the nested
     // interface's items, which the output does not hold. The model shows the
@@ -542,6 +533,39 @@ pub(crate) fn generate_pipeline_over(
     let mut items = package_items(&ctx, &faced, encodings, transcode)?;
     items.extend(interface_items);
     render(items)
+}
+
+/// One interface of a model with the result of building its descriptors, by its
+/// position in `model.interfaces`.
+pub(crate) type BuiltInterface<'m> = (
+    usize,
+    &'m v1::Interface,
+    Result<Vec<TokenStream>, GenerateError>,
+);
+
+/// The descriptors of every interface of the model of `ctx`, in model order.
+/// An interface whose descriptors the emitter refuses carries that error: it
+/// is the one that gets no generated type. `ctx.encodings` must hold the
+/// encodings of the build. This function does not test the list for emptiness,
+/// so the caller decides what an empty list means.
+///
+/// A malformed catalog hash refuses the whole model; inside the per-interface
+/// walk it would only skip each interface. The pipeline returns that error and
+/// the attach tables treat it as no typed interface.
+pub(crate) fn built_interfaces<'m>(
+    ctx: &Ctx<'m>,
+) -> Result<Vec<BuiltInterface<'m>>, GenerateError> {
+    descriptors::catalog_hash(ctx)?;
+    Ok(ctx
+        .model
+        .interfaces
+        .iter()
+        .enumerate()
+        .map(|(index, interface)| {
+            let produced = descriptors::one_interface_items(ctx, interface);
+            (index, interface, produced)
+        })
+        .collect())
 }
 
 /// Whether `encodings` asks for the descriptors and the face beside the

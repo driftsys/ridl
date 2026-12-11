@@ -43,6 +43,7 @@ one file per deployment.
 | The numbering step, and the `RSDL-314` and `RSDL-315` diagnostics                                            | `crates/ridl-sem/src/rsdl/numbering.rs`                      |
 | `ridl lock` for instances, and the merge driver                                                              | `crates/ridl/src/lock.rs`                                    |
 | The `instances` module of the generated Rust crate                                                           | `crates/ridl-backend-rust/src/instances.rs`                  |
+| The marker types and attach tables in that module                                                            | `crates/ridl-backend-rust/src/attach.rs`                     |
 | The `instances` object of the generated TypeScript module                                                    | `crates/ridl-backend-ts/src/instances.rs`                    |
 | The `instance number changed` heading of `ridl diff`                                                         | `crates/ridl-diff/src/system.rs`                             |
 
