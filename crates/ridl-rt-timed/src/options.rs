@@ -42,7 +42,9 @@ impl TimingOptions {
         self
     }
 
-    /// Sets the least margin, which is capped at half of `max`.
+    /// Sets the least margin, which is capped at half of `max`. The floor is
+    /// also the longest delay of an event's retry after the inner port answered
+    /// `Busy`, which is shortened to `min` and is at least 1 ms.
     pub fn margin_floor(mut self, floor: Duration) -> Self {
         self.margin_floor = Micros::from_duration(floor);
         self
@@ -101,7 +103,9 @@ impl Margin {
 /// The margins of single members of interface `I`, which replace the margin of
 /// the [`TimingOptions`] for those members.
 ///
-/// An entry applies to a range signal and to an event that has a `max`. An
+/// An entry applies to a range signal and to an event. For a signal, and for
+/// an event that has a `max`, it sets the margin. For every event it also sets
+/// the floor of the delay of a retry after the inner port answered `Busy`. An
 /// entry for a strict signal, a command, a query or a fixed member has no
 /// effect. A second entry for one member replaces the first.
 /// `TimingOptions::max_queue` and `TimingOptions::drain_limit` are not per

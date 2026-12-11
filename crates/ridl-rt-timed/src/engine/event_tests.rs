@@ -442,8 +442,9 @@ fn refused_immediate_raise_opens_no_window_and_queues_nothing() {
     assert_eq!(count(&core.report().send_failed), 0);
 }
 
-/// An event `@[4ms..7ms]` with a member floor of 1 ms under options with a
-/// floor of 10 ms: the retry after `Busy` waits 1 ms, not 4 ms.
+/// An event `@[4ms..7ms]` with a margin of 2 ms and a member floor of 3 ms
+/// under options with a floor of 10 ms: the retry after `Busy` waits 3 ms, not
+/// 4 ms.
 #[test]
 fn busy_retry_uses_the_floor_of_the_member() {
     let opts = TimingOptions::default();
@@ -453,15 +454,15 @@ fn busy_retry_uses_the_floor_of_the_member() {
             MemberPlan::Event {
                 min: Some(ms(4)),
                 ttl: Some(ms(7)),
-                margin: ms(1),
-                floor: ms(1),
+                margin: ms(2),
+                floor: ms(3),
             },
         )],
         &opts,
     );
     assert_eq!(raise(&mut core, 0, 0), Ok(Admit::SendNow));
     core.on_inner_busy(A, sent(0), ms(0));
-    assert_eq!(core.next_deadline(), Some(ms(1)));
-    assert_eq!(due(&mut core, 1), [sent(0)]);
+    assert_eq!(core.next_deadline(), Some(ms(3)));
+    assert_eq!(due(&mut core, 3), [sent(0)]);
     assert_eq!(count(&core.report().ttl_dropped), 0);
 }

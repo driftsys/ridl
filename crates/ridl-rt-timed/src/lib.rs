@@ -6,11 +6,11 @@
 //! descriptors of the interface and derives one timing plan per member. It
 //! compiles with `no_std` and `alloc`. Without `std` the crate exports
 //! `TimingOptions`, `Margin`, `MemberMargins`, `TimedError`, `DeferredError`
-//! and `DrainReport`. The `std`
-//! feature links the standard library and adds the producer side (`Timed`,
-//! `TimedExt`, `TimedPairExt`, `Timer` and `ThreadTimer`), the consumer side
-//! (`ConsumeExt`, `TimedConsumer` and `Update`) and the timed bind of a
-//! component (`TimedComponent` and `TimedBindError`). The `tokio` feature adds
+//! and `DrainReport`. The `std` feature links the standard library and adds the
+//! producer side (`Timed`, `TimedExt`, `TimedPairExt`, `Timer` and
+//! `ThreadTimer`), the consumer side (`ConsumeExt`, `TimedConsumer` and
+//! `Update`) and the timed bind of a component (`TimedComponent` and
+//! `TimedBindError`). The `tokio` feature adds
 //! `Timer::run`, `TimedPairExt::spawn` and `TaskTimer`, the
 //! `futures_sink::Sink` adapters of one signal or one event (`SignalSink`,
 //! `OccurrenceSink` and `SinkError`), and the `futures_core::Stream`

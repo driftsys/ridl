@@ -272,6 +272,38 @@ mod tests {
     }
 
     #[test]
+    fn entries_for_two_members_are_both_kept_and_applied() {
+        let margins = MemberMargins::<Probe>::default()
+            .member::<ProbeA>(Margin::new(0.5, Duration::ZERO))
+            .member::<ProbeB>(Margin::new(0.25, Duration::ZERO));
+        assert_eq!(margins.entries().len(), 2);
+        let (plans, _) = plan_with(Probe::MEMBERS, margins.entries()).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(500_000));
+        assert_eq!(margin(plans[1].1), Micros(250_000));
+    }
+
+    /// The member floor reaches the plan of an event, where it sets the retry
+    /// delay after a `Busy`; an event with no entry keeps the options floor.
+    #[test]
+    fn an_event_plan_carries_the_floor_of_its_margin() {
+        let members = [
+            member(Kind::Event, TimingMode::Range, None, Some(500_000)),
+            at(
+                2,
+                member(Kind::Event, TimingMode::Range, None, Some(500_000)),
+            ),
+        ];
+        let margins = [(Ordinal(1), Margin::new(0.0, Duration::from_millis(3)))];
+        let (plans, _) = plan_with(&members, &margins).unwrap();
+        let floor = |plan: MemberPlan| match plan {
+            MemberPlan::Event { floor, .. } => floor,
+            other => panic!("not an event: {other:?}"),
+        };
+        assert_eq!(floor(plans[0].1), Micros(3_000));
+        assert_eq!(floor(plans[1].1), Micros(10_000));
+    }
+
+    #[test]
     fn a_clone_of_member_margins_carries_the_entries() {
         let margins =
             MemberMargins::<Probe>::default().member::<ProbeA>(Margin::new(0.5, Duration::ZERO));
@@ -306,7 +338,7 @@ mod tests {
         name: "plan-test",
         hash: ridl_rt::contract::CatalogHash([0; 32]),
     };
-    static PROBE_A: Member = Member {
+    const PROBE_A: Member = Member {
         ordinal: Ordinal(1),
         kind: Kind::Signal,
         name: "a",
@@ -318,17 +350,28 @@ mod tests {
         payloads: &[],
         streams: &[],
     };
+    const PROBE_B: Member = Member {
+        ordinal: Ordinal(2),
+        name: "b",
+        ..PROBE_A
+    };
+    struct ProbeB;
     impl ridl_rt::contract::Interface for Probe {
         const CATALOG: &'static ridl_rt::contract::CatalogRef = &CAT;
         const NUMBER: ridl_rt::contract::InterfaceNo = ridl_rt::contract::InterfaceNo(1);
         const PROVISIONAL: bool = false;
         const NAME: &'static str = "Probe";
-        const MEMBERS: &'static [Member] = core::slice::from_ref(&PROBE_A);
+        const MEMBERS: &'static [Member] = &[PROBE_A, PROBE_B];
     }
     impl ridl_rt::contract::Interaction for ProbeA {
         type Iface = Probe;
         const MEMBER: &'static Member = &PROBE_A;
         const ROW: usize = 0;
+    }
+    impl ridl_rt::contract::Interaction for ProbeB {
+        type Iface = Probe;
+        const MEMBER: &'static Member = &PROBE_B;
+        const ROW: usize = 1;
     }
 
     #[test]
