@@ -1052,8 +1052,9 @@ order, and takes the first that is set:
 - **`Loopback::register_with::<I>(tolerance)`** records the timings of `I` as
   `register` does and sets the tolerance of the interface, for the signals under
   `I::NUMBER` and for those of each instance in `I::NESTED`. `register::<I>()`
-  records the timings only, so the signals of `I` follow the default of the
-  runtime.
+  records the timings and clears no tolerance, so the interface tolerance that
+  an earlier `register_with::<I>` set remains; the signals of an interface that
+  was never given one follow the default of the runtime.
 - **`Loopback::set_signal_tolerance::<M>(tolerance)`** sets the override of the
   signal that the generated marker type `M` names, under `M::Iface::NUMBER`.
 - **`Loopback::set_signal_tolerance_at(iface, ordinal, tolerance)`** sets the

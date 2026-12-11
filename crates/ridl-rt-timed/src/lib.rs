@@ -8,7 +8,7 @@
 //! `TimingOptions`, `TimedError`, `DeferredError` and `DrainReport`. The `std`
 //! feature links the standard library and adds the producer side (`Timed`,
 //! `TimedExt`, `TimedPairExt`, `Timer` and `ThreadTimer`), the consumer side
-//! (`ConsumeExt`, `TimedConsumer` and `Update`) and the timed bind of a
+//! (`ConsumeExt`, `ConsumeOptions`, `TimedConsumer` and `Update`) and the timed bind of a
 //! component (`TimedComponent` and `TimedBindError`). The `tokio` feature adds
 //! `Timer::run`, `TimedPairExt::spawn` and `TaskTimer`, the
 //! `futures_sink::Sink` adapters of one signal or one event (`SignalSink`,
@@ -168,7 +168,8 @@
 //! newer sample, and `Update::Fresh` before the next newer sample. The bound is
 //! `Member::staleness_bound_with` of the tolerance of the signal: the exact
 //! bound of the contract (`Timing::staleness_bound`: `max`, or twice the period
-//! under a strict period) plus an allowance. The consumer takes the tolerance
+//! under a strict period) plus an allowance; under a strict period the
+//! tolerance's periodic factor replaces the 2. The consumer takes the tolerance
 //! from the port (`SignalReader::tolerance`), so it applies the rule that a
 //! read of the same port applies; `ConsumeExt::consume_with` and
 //! `ConsumeOptions` replace it for one consumer. It subscribes every event of

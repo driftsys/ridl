@@ -988,10 +988,10 @@ call in flight, or names it with another target; discarded).
 
 `Config` (`server/config.rs`) has four public durations — `poll_interval` (20
 ms), `ping_interval` (5 s), `liveness_timeout` (15 s) and `call_abandon_after`
-(60 s) — and four settings behind methods: `with_max_message_bytes` (16,164
-bytes by default, `DEFAULT_MESSAGE_LIMIT`; the limit can be lowered, or raised
-to carry a member whose limit is above 16,128 bytes, and a value outside the
-range 294 to 65,316, `MAX_MESSAGE_LIMIT`, the largest data-plane message, is
+(60 s) — and settings behind methods, among them: `with_max_message_bytes`
+(16,164 bytes by default, `DEFAULT_MESSAGE_LIMIT`; the limit can be lowered, or
+raised to carry a member whose limit is above 16,128 bytes, and a value outside
+the range 294 to 65,316, `MAX_MESSAGE_LIMIT`, the largest data-plane message, is
 refused with `LimitOutOfRange`), `with_max_retained_bytes` (16 MiB; a value
 below 16,164, `DEFAULT_MESSAGE_LIMIT`, is refused with `RetainedTooSmall`, and a
 cap below the configured message limit is refused where the configuration is
@@ -1520,15 +1520,15 @@ result:
   and 19), and the last good value stays. Any other live payload is `Live` and
   becomes the last good value. Freshness is computed against the local clock and
   the member's staleness bound from the remote stamp: the `max` of its timing,
-  or twice the `max` under a strict period, plus the allowance of the tolerance
-  of `Config` (`Config::with_tolerance`, `Config::with_signal_tolerance`;
-  `Tolerance::DEFAULT` unless set; `MemberTable::staleness_bound_with`).
-  `MemberTable::staleness_bound` is the bound with nothing added. The tolerance
-  of `Config` applies to the signals that a client publishes to a provided
-  session only, with the lookup order signal, then the default of `Config`. On
-  the path where the server reads through the ports of its backend, the runtime
-  behind those ports applies its own tolerance. The time to live of an event
-  does not change.
+  or the periodic factor times the `max` under a strict period, plus the
+  allowance of the tolerance of `Config` (`Config::with_tolerance`,
+  `Config::with_signal_tolerance`; `Tolerance::DEFAULT` unless set;
+  `MemberTable::staleness_bound_with`). `MemberTable::staleness_bound` is the
+  bound with nothing added. The tolerance of `Config` applies to the signals
+  that a client publishes to a provided session only, with the lookup order
+  signal, then the default of `Config`. On the path where the server reads
+  through the ports of its backend, the runtime behind those ports applies its
+  own tolerance. The time to live of an event does not change.
 - **Events.** A gap in the `seq` is counted and delivered with the next
   occurrence, and recorded as `Note::EventGap`. An occurrence older than the
   member's bound is not delivered, and its gap is still recorded, because the

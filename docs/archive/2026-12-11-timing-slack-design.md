@@ -222,12 +222,16 @@ With the defaults (ratio 0.10, floor 10 ms, factor 2):
   thousandths), so that the type is `Eq` and the arithmetic is exact. Every
   operation saturates, as `staleness_bound` does today.
 - A factor below 1 is refused, because a healthy periodic signal would then be
-  stale before each sample. A value is refused when it is set, never clamped.
+  stale before each sample. A value is refused when it is set and not adjusted,
+  with one exception: a ratio or a factor above 4 294 967.295 (`u32::MAX`
+  thousandths) is stored as that limit.
 - A runtime outside this repository takes a `Tolerance` in its own configuration
   and calls `Freshness::of_with`, so it applies the same rule.
 
-- The `_with` functions are `const fn`, as the existing ones are; the stored
-  integers allow it. The three setters need not be.
+- The three `_with` functions (`Timing::staleness_bound_with`,
+  `Member::staleness_bound_with` and `Freshness::of_with`) are `const fn`, as
+  the existing bound functions are; the stored integers allow it.
+  `Freshness::of` is not a `const fn`. The three setters need not be.
 - `ridl-rt` is `no_std`, and `f32::round` is not in `core` at the crate's
   `rust-version`. The rounding is a multiplication, an added 0.5 and a cast.
 - The factor is rounded to the nearest thousandth, and the check uses the
@@ -239,14 +243,16 @@ With the defaults (ratio 0.10, floor 10 ms, factor 2):
 - Every runtime holds one default for all of its signals, which starts as
   `Tolerance::DEFAULT`: `Loopback::set_tolerance(tolerance)`.
 - `Loopback::register_with::<I>(tolerance)` records the timings of `I` and a
-  tolerance for the signals of `I`. `register::<I>()` records the timings only,
-  and the signals of `I` follow the default of the runtime.
+  tolerance for the signals of `I`. `register::<I>()` records the timings and
+  clears no tolerance, so a tolerance that an earlier `register_with::<I>` set
+  remains, and the signals of an interface that was never given one follow the
+  default of the runtime.
 - An override for one signal, named by its generated marker type (`M: Signal`
   gives `M::Iface::NUMBER` and `M::MEMBER.ordinal`):
   `loopback.set_signal_tolerance::<climate::Temperature>(tolerance)`.
 - A `Node` records timings from its descriptor with no call, so it takes a
   default for every store (`Node::set_tolerance(tolerance)`) and the same
-  override for one signal.
+  override for one signal. It has no setter for the tolerance of one interface.
 - The store keeps tolerances apart from timings. A read uses the override of the
   member, else the tolerance of its interface, else the default of the runtime.
   Registering an interface again does not remove an override.

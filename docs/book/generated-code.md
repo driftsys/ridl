@@ -309,21 +309,12 @@ number of periods. A larger margin sends refreshes more often.
 **The consumer tolerance** is a `ridl_rt::contract::Tolerance`: an allowance
 ratio, an allowance floor and a periodic factor. With `max` the upper bound of
 the timing, or the period `X` of a strict signal, the allowance is
-`max(allowance_ratio × max, allowance_floor)` and a signal is stale after:
-
-| Timing        | Bound of the contract | Bound with a tolerance   |
-| ------------- | --------------------- | ------------------------ |
-| `@[min..max]` | `max`                 | `max + allowance`        |
-| strict `@X`   | `2 × X`               | `factor × X + allowance` |
-| `@[min..]`    | none                  | none                     |
-
-The default tolerance has a ratio of 0.10, a floor of 10 ms and a factor of 2,
-so a `@[100ms..1s]` signal is stale after 1.1 s and a strict `@10ms` signal
-after 30 ms. `Tolerance::EXACT` has no allowance and a factor of 2: it gives the
-bound of the contract alone. A larger allowance or factor reports a dead
-producer later: the report comes after `max + allowance`, or after
-`factor × X + allowance`, from the last stamp. The design of `ridl-rt` gives the
-exact formula and the rounding in
+`max(allowance_ratio × max, allowance_floor)`. A signal is stale after
+`max + allowance`, or after `factor × X + allowance` under a strict period. The
+default tolerance has a ratio of 0.10, a floor of 10 ms and a factor of 2, and
+`Tolerance::EXACT` has no allowance: it gives the bound of the contract alone. A
+larger allowance or factor reports a dead producer later. The design of
+`ridl-rt` owns the bound table and the rounding, in
 [the consumer tolerance](../design/ridl-rt.md#the-consumer-tolerance).
 
 Let `J` be the largest lateness of the producer's timer and `D` the largest
@@ -365,7 +356,7 @@ use ridl_rt::contract::Tolerance;
 use ridl_rt::sample::Duration;
 use ridl_rt_timed::{ConsumeExt, ConsumeOptions, TimingOptions};
 
-// The producer sends at least 20 ms before `max`.
+// The margin floor is 20 ms, capped at half of `max`.
 let options = TimingOptions::default().margin_floor(std::time::Duration::from_millis(20));
 
 // The loopback applies an allowance of at least 15 ms to every signal it reads.
@@ -383,15 +374,16 @@ let consumer = port
     .expect("the port accepts the subscriptions of the interface");
 ```
 
-As built: `Loopback` and `Node` of `ridl-loopback` hold a default tolerance, a
-tolerance for one interface and an override for one signal, and apply them to a
-read; [their design](../design/ridl-loopback.md#the-tolerance-of-a-read) gives
-the lookup order. The consumer of `ridl-rt-timed` takes the tolerance from the
-port. The WebSocket server of `ridl-transport-ws` takes a tolerance in its
-`Config` for the signals it provides. The producer margin is one value per
-interface; there is no margin for one member. The time to live of an event does
-not change with a tolerance. The language has no syntax for these values, and
-neither `ridl.toml` nor the deployment descriptor holds them.
+As built: `Loopback` of `ridl-loopback` holds a default tolerance, a tolerance
+for one interface and an override for one signal; `Node` holds a default
+tolerance and an override for one signal. Both apply them to a read;
+[their design](../design/ridl-loopback.md#the-tolerance-of-a-read) gives the
+lookup order. The consumer of `ridl-rt-timed` takes the tolerance from the port.
+The WebSocket server of `ridl-transport-ws` takes a tolerance in its `Config`
+for the signals it provides. The producer margin is one value per interface;
+there is no margin for one member. The time to live of an event does not change
+with a tolerance. The language has no syntax for these values, and neither
+`ridl.toml` nor the deployment descriptor holds them.
 
 ### When a component has no attach table
 

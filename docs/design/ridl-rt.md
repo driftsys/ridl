@@ -852,7 +852,7 @@ pub type Check = fn(&[u8]) -> Result<(), Detection>;
 pub trait SignalReader: Attached {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check);
     fn read(&self, iface: InterfaceNo, ord: Ordinal, out: &mut [u8]) -> Result<RawSample, ReadError>;
-    fn tolerance(&self, iface: InterfaceNo, ord: Ordinal) -> Tolerance { Tolerance::EXACT }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance { Tolerance::EXACT }
 }
 pub struct RawSample { pub provenance: Provenance, pub freshness: Freshness, pub envelope: Envelope, pub len: usize }
 
@@ -1293,13 +1293,13 @@ a `&'a RefCell<P>` and a copy of the port's `CatalogRef`, and implements
 trait. `Attached::catalog` returns the copy and borrows nothing, and
 `EventSource::next` borrows nothing. Every other method borrows the cell for the
 length of the one call it forwards: a shared borrow for a method that takes
-`&self` (`now`, `wake_on`, `check_with`, `read`), and a mutable borrow for one
-that takes `&mut self`. Two views over one cell therefore make calls in turn
-without a borrow conflict. A call panics, as `RefCell` does, when its borrow
-conflicts with one that is held: a mutable borrow while any borrow is held, or a
-shared borrow while a mutable one is held. A generated `Client`, blocking
-`Client` or `Publisher` of an interface with nested members holds its port in
-such a cell and gives each view of an instance a `Borrowed` over it
+`&self` (`now`, `wake_on`, `check_with`, `read`, `tolerance`), and a mutable
+borrow for one that takes `&mut self`. Two views over one cell therefore make
+calls in turn without a borrow conflict. A call panics, as `RefCell` does, when
+its borrow conflicts with one that is held: a mutable borrow while any borrow is
+held, or a shared borrow while a mutable one is held. A generated `Client`,
+blocking `Client` or `Publisher` of an interface with nested members holds its
+port in such a cell and gives each view of an instance a `Borrowed` over it
 ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
 Every port method forwards unchanged, `Caller::expire_at` and
 `SignalWriter::commit` included, so the views of one face share its commit

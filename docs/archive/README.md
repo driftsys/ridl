@@ -1228,3 +1228,15 @@ provenance. Nothing here is normative — the current references live in
   the page size and the ceilings, stays deferred; the "Alternatives considered"
   section of [ADR-0030](../decisions/ADR-0030-transfer-and-bound-limits.md)
   records it with what reopens it. Archived verbatim on 2026-12-11.
+
+- **2026-12-11-timing-slack-design.md** and **2026-12-12-timing-slack-plan.md**
+  — the consumer tolerance of the staleness bound (an allowance and a periodic
+  factor, set per runtime and per signal) and its plan. Archived verbatim on
+  2026-12-12 after the consumer side was implemented on a development branch;
+  this archival does not claim a merge or a release. The design's part 5, a
+  producer margin for one signal, is not built, and the plan's tasks and code
+  listings are not a description of the as-built code. The durable records are
+  [the `ridl-rt` design](../design/ridl-rt.md#the-consumer-tolerance),
+  [the `ridl-loopback` design](../design/ridl-loopback.md#the-tolerance-of-a-read),
+  [the `ridl-transport-ws` design](../design/ridl-transport-ws.md) and
+  [the book chapter on the generated Rust code](../book/generated-code.md#choosing-the-slack).
