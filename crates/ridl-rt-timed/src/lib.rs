@@ -115,7 +115,10 @@
 //! # }
 //! ```
 //!
-//! `TimedExt::timed_with` takes `TimingOptions`, and `Timer::run` or
+//! `TimedExt::timed_with` takes `TimingOptions`. `TimedExt::timed_with_margins`
+//! also takes `MemberMargins`, which set a `Margin` for single range signals
+//! and events in place of the margin of the options; the cap at half of `max`
+//! and the checks of the plan apply to such a member unchanged. `Timer::run` or
 //! `Timer::run_blocking` run a timer that the application spawns itself.
 //!
 //! `TimedComponent::timed_publisher` binds a provider face of a component over
@@ -268,7 +271,7 @@ pub use bind::{TimedBindError, TimedComponent};
 #[cfg(feature = "std")]
 pub use consumer::{ConsumeExt, TimedConsumer, Update};
 pub use error::TimedError;
-pub use options::TimingOptions;
+pub use options::{Margin, MemberMargins, TimingOptions};
 #[cfg(feature = "tokio")]
 pub use sink::{OccurrenceSink, SignalSink, SinkError};
 #[cfg(feature = "tokio")]

@@ -276,7 +276,7 @@ fn build_warns_when_max_minus_margin_below_min() {
         payloads: &[],
         streams: &[],
     };
-    let (_, warnings) = build_plan(&[member], &TimingOptions::default()).unwrap();
+    let (_, warnings) = build_plan(&[member], &TimingOptions::default(), &[]).unwrap();
     assert_eq!(warnings, [TimedWarning::MinBeyondRefresh { ordinal: A }]);
 }
 

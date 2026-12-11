@@ -227,6 +227,31 @@ later write on the face return `Detached`. `timed_publisher_with(&source, opts)`
 takes a `ridl_rt_timed::TimingOptions` in place of the default options. The call
 returns `TimedBindError::Source` when the source hands out no port and
 `TimedBindError::Timing` when the wrapper cannot meet a timing of the interface.
+The margin of a range signal and of an event with a `max` is the same for every
+member of the interface by default. `timed_publisher_with_margins` takes a
+`MemberMargins` as well, which sets a `ridl_rt_timed::Margin` for one member in
+place of the `margin_ratio` and `margin_floor` of the options. The member is
+named by its descriptor struct, which the generated crate names after the
+interface and the member (`CabinWarning` for `warning` of `Cabin`). The cap of
+the floor at half of `max` and the checks of the plan apply to the member
+unchanged. An entry for a strict signal, a command, a query or a fixed member
+has no effect, and a second entry for one member replaces the first.
+`TimedExt::timed_with_margins` does the same for a port that the application
+wraps itself:
+
+```rust,noplayground
+use core::time::Duration;
+use ridl_rt_timed::{Margin, MemberMargins, TimingOptions};
+
+let margins = MemberMargins::<Cabin>::default()
+    .member::<CabinWarning>(Margin::new(0.25, Duration::from_millis(20)));
+let bound = Climate::timed_publisher_with_margins::<Publisher<_>, _>(
+    &source,
+    TimingOptions::default(),
+    margins,
+);
+```
+
 The crate documentation of `ridl-rt-timed` states the remaining limits of the
 timer.
 

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration as Wall, Instant};
 
 use ridl_loopback::Loopback;
+use ridl_rt::contract::Interaction;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
 };
@@ -16,7 +17,7 @@ use ridl_rt::port::{
     SignalWriter, WriteError,
 };
 use ridl_rt::sample::{Duration, Provenance, Timestamp};
-use ridl_rt_timed::{TimedExt, TimedPairExt, TimingOptions};
+use ridl_rt_timed::{Margin, MemberMargins, TimedExt, TimedPairExt, TimingOptions};
 
 const CAT: CatalogRef = CatalogRef {
     name: "blocking-test",
@@ -397,4 +398,66 @@ fn a_queued_occurrence_arrives_with_its_raise_time_past_max() {
     );
     drop(port);
     timer.join().expect("the timer returns");
+}
+
+/// `signal x @[..1s]` and `signal y @[..1s]`
+const X: Ordinal = Ordinal(1);
+const Y: Ordinal = Ordinal(2);
+
+static X_MEMBER: Member = member(X, Kind::Signal, 0, Some(1_000_000));
+
+struct Pair;
+
+impl Interface for Pair {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Pair";
+    const MEMBERS: &'static [Member] = &[
+        member(X, Kind::Signal, 0, Some(1_000_000)),
+        member(Y, Kind::Signal, 0, Some(1_000_000)),
+    ];
+}
+
+struct XSignal;
+
+impl Interaction for XSignal {
+    type Iface = Pair;
+    const MEMBER: &'static Member = &X_MEMBER;
+    const ROW: usize = 0;
+}
+
+fn seq_of(lb: &Loopback<FlatBuffers>, ordinal: Ordinal) -> u64 {
+    let mut out = [0u8; 16];
+    lb.reader()
+        .read(NO, ordinal, &mut out)
+        .expect("a read")
+        .envelope
+        .seq
+}
+
+#[test]
+fn member_margin_sets_the_refresh_of_one_signal() {
+    let lb = Loopback::new(CAT);
+    let margins = MemberMargins::<Pair>::default().member::<XSignal>(Margin::new(0.5, Wall::ZERO));
+    let (mut port, timer) = lb
+        .attach()
+        .timed_with_margins::<Pair>(TimingOptions::default(), margins)
+        .expect("a valid timing")
+        .spawn_thread();
+    port.set(NO, X, &[1]).unwrap();
+    port.set(NO, Y, &[1]).unwrap();
+    port.commit();
+    let (x0, y0) = (seq_of(&lb, X), seq_of(&lb, Y));
+    let started = Instant::now();
+    // x refreshes at 500 ms, y at 900 ms (the default margin of 100 ms).
+    wait_until("refresh of x", || seq_of(&lb, X) > x0);
+    let x_at = started.elapsed();
+    assert_eq!(seq_of(&lb, Y), y0, "y is not refreshed with x");
+    wait_until("refresh of y", || seq_of(&lb, Y) > y0);
+    let y_at = started.elapsed();
+    assert!(x_at >= Wall::from_millis(450), "x refreshed at {x_at:?}");
+    assert!(y_at >= Wall::from_millis(850), "y refreshed at {y_at:?}");
+    drop(port);
+    timer.join().expect("the timer does not panic");
 }

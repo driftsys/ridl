@@ -7,7 +7,7 @@ use ridl_rt::face::{Bind, Face, ProviderFace};
 use ridl_rt::port::{Attached, Encoded};
 
 use crate::error::TimedError;
-use crate::options::TimingOptions;
+use crate::options::{MemberMargins, TimingOptions};
 use crate::timed::{Timed, TimedExt};
 use crate::timer::Timer;
 
@@ -236,9 +236,34 @@ pub trait TimedComponent: Component {
         F: Bind<Port = Timed<<F as Face>::Interface, S::Port>> + ProviderFace,
         Self: Provides<F::Interface>,
     {
+        Self::timed_publisher_with_margins::<F, S>(source, opts, MemberMargins::default())
+    }
+
+    /// The same as
+    /// [`timed_publisher_with`](TimedComponent::timed_publisher_with), with
+    /// the margins of single members. A member with an entry in `margins`
+    /// uses it in place of `margin_ratio` and `margin_floor` of `opts`.
+    ///
+    /// # Errors
+    ///
+    /// [`TimedBindError::Source`] when the source returns no producer port,
+    /// and [`TimedBindError::Timing`] when a timing of the interface cannot be
+    /// met with `opts` and `margins`.
+    #[allow(clippy::type_complexity)]
+    fn timed_publisher_with_margins<F, S>(
+        source: &S,
+        opts: TimingOptions,
+        margins: MemberMargins<F::Interface>,
+    ) -> Result<(F, Timed<F::Interface, S::Port>, Timer<S::Port>), TimedBindError<S::Error>>
+    where
+        S: PortSource,
+        S::Port: Attached + Encoded,
+        F: Bind<Port = Timed<<F as Face>::Interface, S::Port>> + ProviderFace,
+        Self: Provides<F::Interface>,
+    {
         let port =
             Self::producer_port::<F::Interface, S>(source).map_err(TimedBindError::Source)?;
-        let (timed, timer) = port.timed_with::<F::Interface>(opts)?;
+        let (timed, timer) = port.timed_with_margins::<F::Interface>(opts, margins)?;
         let clone = timed.clone();
         Ok((F::new(timed), clone, timer))
     }
