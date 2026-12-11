@@ -1,6 +1,10 @@
 //! The options of the wrapper.
 
+use alloc::vec::Vec;
+use core::marker::PhantomData;
 use core::time::Duration;
+
+use ridl_rt::contract::{Interaction, Interface, Ordinal};
 
 use crate::plan::Micros;
 
@@ -38,7 +42,9 @@ impl TimingOptions {
         self
     }
 
-    /// Sets the least margin, which is capped at half of `max`.
+    /// Sets the least margin, which is capped at half of `max`. The floor is
+    /// also the longest delay of an event's retry after the inner port answered
+    /// `Busy`, which is shortened to `min` and is at least 1 ms.
     pub fn margin_floor(mut self, floor: Duration) -> Self {
         self.margin_floor = Micros::from_duration(floor);
         self
@@ -59,5 +65,95 @@ impl TimingOptions {
     pub fn drain_limit(mut self, limit: Duration) -> Self {
         self.drain_limit = Micros::from_duration(limit);
         self
+    }
+}
+
+impl TimingOptions {
+    /// The margin of the interface: the ratio and the floor of the options.
+    pub(crate) fn margin(&self) -> Margin {
+        Margin {
+            ratio: self.margin_ratio,
+            floor: self.margin_floor,
+        }
+    }
+}
+
+/// The margin of one member: the share of `max` that it takes at least, and
+/// the least margin, which is capped at half of `max`.
+///
+/// It has the meaning of `TimingOptions::margin_ratio` and
+/// `TimingOptions::margin_floor` for the one member that it is set for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Margin {
+    pub(crate) ratio: f32,
+    pub(crate) floor: Micros,
+}
+
+impl Margin {
+    /// A margin of `ratio` times `max`, and at least `floor`, which is capped
+    /// at half of `max`.
+    pub fn new(ratio: f32, floor: Duration) -> Self {
+        Margin {
+            ratio,
+            floor: Micros::from_duration(floor),
+        }
+    }
+}
+
+/// The margins of single members of interface `I`, which replace the margin of
+/// the [`TimingOptions`] for those members.
+///
+/// An entry applies to a range signal and to an event. For a signal, and for
+/// an event that has a `max`, it sets the margin. For every event it also sets
+/// the floor of the delay of a retry after the inner port answered `Busy`. An
+/// entry for a strict signal, a command, a query or a fixed member has no
+/// effect. A second entry for one member replaces the first.
+/// `TimingOptions::max_queue` and `TimingOptions::drain_limit` are not per
+/// member.
+pub struct MemberMargins<I: Interface> {
+    entries: Vec<(Ordinal, Margin)>,
+    interface: PhantomData<fn() -> I>,
+}
+
+impl<I: Interface> Default for MemberMargins<I> {
+    /// No entry: every member keeps the margin of the options.
+    fn default() -> Self {
+        MemberMargins {
+            entries: Vec::new(),
+            interface: PhantomData,
+        }
+    }
+}
+
+impl<I: Interface> Clone for MemberMargins<I> {
+    fn clone(&self) -> Self {
+        MemberMargins {
+            entries: self.entries.clone(),
+            interface: PhantomData,
+        }
+    }
+}
+
+impl<I: Interface> core::fmt::Debug for MemberMargins<I> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("MemberMargins")
+            .field("entries", &self.entries)
+            .finish()
+    }
+}
+
+impl<I: Interface> MemberMargins<I> {
+    /// Sets the margin of the member `M` of the interface.
+    pub fn member<M: Interaction<Iface = I>>(mut self, margin: Margin) -> Self {
+        let ordinal = M::MEMBER.ordinal;
+        self.entries.retain(|(o, _)| *o != ordinal);
+        self.entries.push((ordinal, margin));
+        self
+    }
+
+    /// The entries, one per member.
+    #[cfg(any(feature = "std", test))]
+    pub(crate) fn entries(&self) -> &[(Ordinal, Margin)] {
+        &self.entries
     }
 }

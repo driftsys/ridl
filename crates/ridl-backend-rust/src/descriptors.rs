@@ -806,9 +806,10 @@ fn interaction_item(
     };
     sizes.rows.push(row);
 
-    // A member descriptor is an internal: a user's code names the interface
-    // descriptor and the face, not this. It stays `pub`, under
-    // `#[doc(hidden)]`, because it implements the `ridl_rt::contract`
+    // A member descriptor is named only by code that sets the timing margin of
+    // that member (`MemberMargins::member` of `ridl-rt-timed`); a user's code
+    // otherwise names the interface descriptor and the face. It stays `pub`,
+    // under `#[doc(hidden)]`, because it implements the `ridl_rt::contract`
     // traits whose `MEMBER` a runtime or a test outside the crate reads, and
     // because an event's descriptor is named by nothing in the crate, so
     // `pub(crate)` would draw `dead_code`. The descriptors of an `internal`

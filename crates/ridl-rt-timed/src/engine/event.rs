@@ -55,6 +55,7 @@ impl EventState {
         min: Option<Micros>,
         ttl: Option<Micros>,
         margin: Micros,
+        floor: Micros,
         opts: &TimingOptions,
     ) -> Self {
         let min = min.unwrap_or(Micros(0));
@@ -62,10 +63,10 @@ impl EventState {
             min,
             ttl,
             margin,
-            // max(1 ms, min(margin_floor, min)); no `min` leaves the floor.
+            // max(1 ms, min(floor, min)); no `min` leaves the floor.
             retry: match min {
-                Micros(0) => opts.margin_floor,
-                min => opts.margin_floor.min(min),
+                Micros(0) => floor,
+                min => floor.min(min),
             }
             .max(ONE_MS),
             max_queue: opts.max_queue,
