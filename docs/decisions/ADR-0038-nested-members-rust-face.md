@@ -216,6 +216,30 @@ Number in the face (picked: uniform).
 - A field only in faces that can be nested: two code shapes for the same module,
   and a `Widget` used both at top level and nested needs both.
 
+Per-instance commit (amended 2026-12-12, picked: A, owner 2026-12-11).
+
+- **A. A provided trait method.** `SignalWriter::commit_interface(iface)` has a
+  default body that calls `commit`, so a runtime that does not override it still
+  compiles and loses no value. The runtimes in this repository override it.
+  Additive: no freeze break and no breaking release.
+- B. The same method, required. The compiler enforces the promise, but it is a
+  breaking change of `ridl-rt` and breaks every runtime outside this repository.
+  Rejected for the cost.
+- C. Buffer in the generated views, with no runtime change. Rejected: a `set`
+  error would move to `commit`, which cannot fail; the generated crate would
+  need allocated buffers in its no-standard-library configuration; and a value
+  staged directly on the shared port would still be published by the commit of
+  another view.
+
+The commit of the outer `Publisher` (owner ruling 2026-12-11, option (a)):
+
+- **Publish everything staged on the face**, the outer interface's own signals
+  and every instance's, in one commit with one stamp. A provider can update
+  several instances in one coherent publication.
+- Publishing only the outer interface's own signals would leave a value staged
+  through a view unpublished until the view commits, and a provider could not
+  publish several instances coherently.
+
 An earlier draft of the design (section 5.3) placed instance rows after their
 outer row. The owner ruled on 2026-12-10 to keep the (number, name) order of
 every row, so that the catalog's row order rule does not change; `nested_in`
