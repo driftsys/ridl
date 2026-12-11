@@ -569,14 +569,15 @@ impl Timing {
 /// allowance floor, where `max` is the declared upper bound (the period under
 /// a strict period). A range bound becomes `max + allowance`. A strict bound
 /// becomes the periodic factor times the period, plus the allowance. The bound
-/// is read through [`Timing::staleness_bound_with`], [`Member::staleness_bound_with`]
-/// and [`Freshness::of_with`](crate::sample::Freshness::of_with).
+/// is read through [`Timing::staleness_bound_with`],
+/// [`Member::staleness_bound_with`] and
+/// [`Freshness::of_with`](crate::sample::Freshness::of_with).
 ///
 /// The ratio and the factor are stored in thousandths and the floor in
 /// microseconds, so the type is `Eq` and the arithmetic is exact. A setter
 /// refuses a negative ratio, a negative floor, a value that is not finite, and
-/// a factor below 1. A ratio or a factor above 4 294 967.295 is stored as that limit, the largest value of
-/// `u32` thousandths.
+/// a factor below 1. A ratio or a factor above 4 294 967.295 is stored as that
+/// limit, the largest value of `u32` thousandths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tolerance {
     ratio_milli: u32,

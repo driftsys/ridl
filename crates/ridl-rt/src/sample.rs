@@ -116,15 +116,20 @@ impl Freshness {
     /// staleness bound with a consumer's `tolerance` added
     /// ([`Timing::staleness_bound_with`]).
     ///
-    /// With [`Tolerance::EXACT`] the result is that of [`Freshness::of`].
-    pub fn of_with(
+    /// With [`Tolerance::EXACT`] the result is that of [`Freshness::of`]. The
+    /// function is a `const fn`.
+    pub const fn of_with(
         envelope: &Envelope,
         now: Timestamp,
         timing: Option<Timing>,
         tolerance: &Tolerance,
     ) -> Freshness {
-        let Some(bound) = timing.and_then(|timing| timing.staleness_bound_with(tolerance)) else {
-            return Freshness::Unbounded;
+        let bound = match timing {
+            Some(timing) => match timing.staleness_bound_with(tolerance) {
+                Some(bound) => bound,
+                None => return Freshness::Unbounded,
+            },
+            None => return Freshness::Unbounded,
         };
         let age = now.0.saturating_sub(envelope.stamp.0);
         if age <= bound.0 {

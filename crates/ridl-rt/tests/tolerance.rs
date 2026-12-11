@@ -172,7 +172,94 @@ fn bound_is_const() {
 }
 
 #[test]
-fn the_error_displays() {
-    use std::string::ToString;
-    assert!(!ToleranceError::NotFinite.to_string().is_empty());
+fn freshness_of_with_is_const() {
+    const ENVELOPE: Envelope = Envelope {
+        stamp: Timestamp(0),
+        seq: 0,
+    };
+    const FRESH: Freshness = Freshness::of_with(
+        &ENVELOPE,
+        Timestamp(60_000),
+        Some(RANGE_SHORT),
+        &Tolerance::DEFAULT,
+    );
+    const STALE: Freshness = Freshness::of_with(
+        &ENVELOPE,
+        Timestamp(60_001),
+        Some(RANGE_SHORT),
+        &Tolerance::DEFAULT,
+    );
+    assert_eq!(FRESH, Freshness::Fresh);
+    assert_eq!(STALE, Freshness::Stale { by: Duration(1) });
+}
+
+#[test]
+fn the_ratio_is_rounded_to_the_nearest_thousandth() {
+    // Max 1e9 us: one thousandth of the ratio is 1,000,000 us of allowance.
+    let max = range(None, Some(1_000_000_000));
+    let bound = |ratio: f32| {
+        let t = Tolerance::EXACT.allowance_ratio(ratio).unwrap();
+        max.staleness_bound_with(&t)
+    };
+    assert_eq!(bound(0.0006), Some(Duration(1_001_000_000)));
+    assert_eq!(bound(0.0004), Some(Duration(1_000_000_000)));
+}
+
+#[test]
+fn a_floor_of_exactly_zero_is_accepted() {
+    assert!(Tolerance::DEFAULT.allowance_floor(Duration(0)).is_ok());
+    let t = Tolerance::DEFAULT.allowance_floor(Duration(0)).unwrap();
+    assert_eq!(
+        range(None, Some(50_000)).staleness_bound_with(&t),
+        Some(Duration(55_000))
+    );
+}
+
+#[test]
+fn a_ratio_or_a_factor_above_the_limit_is_stored_as_the_limit() {
+    // 4,294,967.295 is `u32::MAX` thousandths.
+    let huge_ratio = Tolerance::EXACT.allowance_ratio(1.0e10).unwrap();
+    assert_eq!(
+        range(None, Some(1_000)).staleness_bound_with(&huge_ratio),
+        Some(Duration(4_294_967_295 + 1_000))
+    );
+    let huge_factor = Tolerance::EXACT.periodic_factor(1.0e10).unwrap();
+    assert_eq!(
+        strict(1_000).staleness_bound_with(&huge_factor),
+        Some(Duration(4_294_967_295))
+    );
+}
+
+#[test]
+fn a_sum_below_the_smallest_i64_saturates_at_it() {
+    assert_eq!(
+        strict(i64::MIN).staleness_bound_with(&Tolerance::EXACT),
+        Some(Duration(i64::MIN))
+    );
+}
+
+#[test]
+fn each_error_has_its_own_message() {
+    use std::string::{String, ToString};
+    use std::vec::Vec;
+    let all = [
+        ToleranceError::NegativeRatio,
+        ToleranceError::NegativeFloor,
+        ToleranceError::FactorBelowOne,
+        ToleranceError::NotFinite,
+    ];
+    let messages: Vec<String> = all.iter().map(ToString::to_string).collect();
+    for (i, m) in messages.iter().enumerate() {
+        assert!(!m.is_empty());
+        for other in &messages[i + 1..] {
+            assert_ne!(m, other);
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+#[test]
+fn the_error_is_a_std_error() {
+    fn takes<E: std::error::Error>(_: E) {}
+    takes(ToleranceError::NotFinite);
 }
