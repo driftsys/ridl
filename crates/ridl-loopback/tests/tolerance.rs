@@ -4,8 +4,8 @@
 
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
-    CatalogHash, CatalogRef, Interaction, Interface, InterfaceNo, Kind, Member, Ordinal, Signal,
-    Timing, TimingMode, Tolerance,
+    CatalogHash, CatalogRef, Interaction, Interface, InterfaceNo, Kind, Member, NestedInstance,
+    Ordinal, Signal, Timing, TimingMode, Tolerance,
 };
 use ridl_rt::port::{RawSample, SignalReader, SignalWriter};
 use ridl_rt::sample::{Duration, Freshness};
@@ -61,6 +61,39 @@ impl Interface for Second {
     const PROVISIONAL: bool = false;
     const NAME: &'static str = "Second";
     const MEMBERS: &'static [Member] = &[range_at(A)];
+}
+
+/// The number of the one instance of `Outer`'s nested member.
+const INSTANCE_NO: InterfaceNo = InterfaceNo(7);
+
+/// The members of the nested interface: one signal bounded by 500 ms.
+const INSTANCE_MEMBERS: &[Member] = &[Member {
+    ordinal: A,
+    kind: Kind::Signal,
+    name: "n",
+    timing: Some(Timing {
+        mode: TimingMode::Range,
+        min: None,
+        max: Some(Duration(500_000)),
+    }),
+    payloads: &[],
+    streams: &[],
+}];
+
+/// An interface with no member of its own and one nested instance.
+struct Outer;
+
+impl Interface for Outer {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = OTHER_NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Outer";
+    const MEMBERS: &'static [Member] = &[];
+    const NESTED: &'static [NestedInstance] = &[NestedInstance::new(
+        INSTANCE_NO,
+        "Outer.slots.0",
+        INSTANCE_MEMBERS,
+    )];
 }
 
 /// The marker type of `First`'s signal `a`.
@@ -138,6 +171,21 @@ fn lookup_order() {
     rt.advance(Duration(150_000));
     assert_eq!(
         read(&rt, NO, A).freshness,
+        Freshness::Stale { by: Duration(1) }
+    );
+}
+
+#[test]
+fn register_with_applies_the_tolerance_to_a_nested_instance() {
+    let mut rt = Loopback::new(CAT);
+    rt.set_tolerance(Tolerance::EXACT);
+    rt.register_with::<Outer>(exact_with_floor(200_000));
+    publish(&mut rt, INSTANCE_NO, A);
+    rt.advance(Duration(500_000 + 200_000));
+    assert_eq!(read(&rt, INSTANCE_NO, A).freshness, Freshness::Fresh);
+    rt.advance(Duration(1));
+    assert_eq!(
+        read(&rt, INSTANCE_NO, A).freshness,
         Freshness::Stale { by: Duration(1) }
     );
 }
