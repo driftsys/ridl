@@ -1023,8 +1023,11 @@ Semantics each implementation presents:
   names no member and `WriteError::NotOwner` when it names a member this
   provider does not own. The provided method `commit_interface(iface)` publishes
   only the changes staged under `iface`, with the rules of `commit`, and leaves
-  the changes staged under other interfaces staged; a runtime that does not
-  override it publishes everything staged, as `commit` does.
+  the changes staged under other interfaces staged. A conforming runtime
+  overrides it. The default body calls `commit` and publishes everything staged,
+  so a runtime written before the method still compiles, but it does not
+  conform: the conformance test
+  `a_commit_of_one_interface_leaves_another_interface_staged` fails for it.
 - **`EventSource::next`** returns occurrences in order; a gap in `seq` is a
   loss. The time-to-live rule of ridl §5.2 discards an occurrence older than the
   `max` of its member (the frame specification, "What the consumer does"). The

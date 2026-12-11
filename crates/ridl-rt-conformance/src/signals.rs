@@ -58,7 +58,9 @@ pub fn a_staged_value_is_not_visible_until_commit<F: Factory>() {
 
 /// `commit_interface` publishes the changes staged under its interface and
 /// leaves the changes staged under another interface staged, so a later
-/// `commit` publishes them.
+/// `commit` publishes them. A runtime that keeps the default body of
+/// `commit_interface`, which calls `commit`, does not conform and fails this
+/// test.
 pub fn a_commit_of_one_interface_leaves_another_interface_staged<F: Factory>() {
     let mut rt = runtime::<F>();
     rt.set(IFACE, ORD, &[1]).expect("set staged");
