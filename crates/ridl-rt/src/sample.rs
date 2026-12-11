@@ -109,17 +109,7 @@ impl Freshness {
     /// Pass the member's `timing` as the descriptor holds it:
     /// `Freshness::of(&envelope, now, member.timing)`.
     pub fn of(envelope: &Envelope, now: Timestamp, timing: Option<Timing>) -> Freshness {
-        let Some(bound) = timing.and_then(|timing| timing.staleness_bound()) else {
-            return Freshness::Unbounded;
-        };
-        let age = now.0.saturating_sub(envelope.stamp.0);
-        if age <= bound.0 {
-            Freshness::Fresh
-        } else {
-            Freshness::Stale {
-                by: Duration(age.saturating_sub(bound.0)),
-            }
-        }
+        Freshness::of_with(envelope, now, timing, &Tolerance::EXACT)
     }
 
     /// The freshness of a value as [`Freshness::of`] computes it, against the
