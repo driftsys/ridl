@@ -926,7 +926,7 @@ fn the_publisher_writes_signals_and_raises_events() {
         d.contains(&format!(
             "::ridl_rt::face::PublishforPublisher<W>where{}{{",
             cabin_where("W", "super::")
-        )) && d.contains("fncommit(&mutself){self.port.commit()}"),
+        )) && d.contains("fncommit(&mutself){ifself.iface==<super::Cabinas::ridl_rt::contract::Interface>::NUMBER{self.port.commit()}else{self.port.commit_interface(self.iface)}}"),
         "the publisher commits through Publish, and commit calls SignalWriter::commit"
     );
 }
@@ -2086,39 +2086,51 @@ fn each_nested_index_maps_to_its_own_instance_when_the_numbers_do_not_rise_with_
     assert!(!screen.contains("[0,1]"), "{screen}");
 }
 
-/// The rustdoc of a publisher view names a commit through the outer publisher
-/// only when the outer `Publisher` has one: `Screen` has a signal of its own,
-/// so its `Publisher` implements `Publish`; `Panel` has none, so its views
-/// are the only way to commit.
+/// The rustdoc of a publisher view says what a commit through a view and a
+/// commit through the outer publisher publish, and both `Screen` (a signal of
+/// its own) and `Panel` (none, but a nested member with a signal) have a
+/// `Publish` impl on their `Publisher`.
 #[test]
-fn a_publisher_views_doc_names_the_outer_commit_only_when_there_is_one() {
+fn a_publisher_views_doc_names_what_each_commit_publishes() {
     let src = nested_face_source();
-    let screen = module(&src, "screen");
-    let screen_publisher = between(
-        &screen,
-        "Returns a view of nested member `slot0`. The view is the nested interface's publisher",
-        "pub fn slot0(",
-    );
+    for (name, member, method) in [
+        ("screen", "slot0", "pub fn slot0("),
+        ("panel", "widget", "pub fn widget("),
+    ] {
+        let face = module(&src, name);
+        let doc = between(
+            &face,
+            &format!(
+                "Returns a view of nested member `{member}`. The view is the nested interface's publisher"
+            ),
+            method,
+        );
+        assert!(
+            doc.contains(
+                "A commit through a view publishes the values staged under that instance; \
+                 the commit of this publisher publishes every value staged through it and \
+                 through each of its views."
+            ),
+            "{doc}"
+        );
+        assert!(!doc.contains("share its commit"), "{doc}");
+        assert!(dense(&face).contains("::ridl_rt::face::PublishforPublisher<W>"));
+    }
+}
+
+/// A nested view commits only the changes staged under its own interface
+/// number: the body of `commit` narrows to `commit_interface` unless the
+/// publisher is the one of its interface.
+#[test]
+fn a_publisher_commit_narrows_to_its_instance_unless_it_is_top_level() {
+    let src = nested_face_source();
+    let screen = dense(&module(&src, "screen"));
     assert!(
-        screen_publisher.contains("a commit through a view or through this publisher"),
-        "{screen_publisher}"
+        screen.contains("fncommit(&mutself){ifself.iface==<super::Screenas::ridl_rt::contract::Interface>::NUMBER{self.port.get_mut().commit()}else{self.port.get_mut().commit_interface(self.iface)}}"),
+        "{screen}"
     );
-    assert!(dense(&screen).contains("::ridl_rt::face::PublishforPublisher<W>"));
-    let panel = module(&src, "panel");
-    let panel_publisher = between(
-        &panel,
-        "Returns a view of nested member `widget`. The view is the nested interface's publisher",
-        "pub fn widget(",
-    );
-    assert!(
-        panel_publisher.contains("this publisher has no `commit` of its own"),
-        "{panel_publisher}"
-    );
-    assert!(
-        !panel_publisher.contains("through this publisher publishes"),
-        "{panel_publisher}"
-    );
-    assert!(!dense(&panel).contains("::ridl_rt::face::PublishforPublisher<W>"));
+    let panel = dense(&module(&src, "panel"));
+    assert!(panel.contains("self.port.get_mut().commit_interface(self.iface)"));
 }
 
 /// The generated face of `source`, a package that compiles with no error.
