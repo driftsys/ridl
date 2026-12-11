@@ -356,3 +356,31 @@ fn read_coherent_fills_freshness() {
     assert_eq!(samples[0].freshness, Freshness::Stale { by: Duration(1) });
     assert_eq!(samples[1].freshness, Freshness::Fresh);
 }
+
+#[test]
+fn read_coherent_applies_a_tolerance() {
+    let mut rt = exact_loopback();
+    rt.register::<Timed>();
+    rt.set_tolerance(
+        Tolerance::EXACT
+            .allowance_floor(Duration(5_000))
+            .expect("valid floor"),
+    );
+    publish(&mut rt, STRICT);
+    publish(&mut rt, RANGE);
+    rt.advance(Duration(25_000));
+    let mut out = [0u8; 8];
+    let sentinel = RawSample {
+        freshness: Freshness::Unbounded,
+        ..read(&rt, STRICT)
+    };
+    let mut samples = [sentinel; 2];
+    rt.read_coherent(NO, &[STRICT, RANGE], &mut out, &mut samples)
+        .expect("read_coherent");
+    // The strict signal is 20 ms plus 5 ms from fresh.
+    assert_eq!(samples[0].freshness, Freshness::Fresh);
+    rt.advance(Duration(1));
+    rt.read_coherent(NO, &[STRICT, RANGE], &mut out, &mut samples)
+        .expect("read_coherent");
+    assert_eq!(samples[0].freshness, Freshness::Stale { by: Duration(1) });
+}

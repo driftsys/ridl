@@ -191,6 +191,22 @@ fn register_with_applies_the_tolerance_to_a_nested_instance() {
 }
 
 #[test]
+fn an_interface_tolerance_survives_a_second_register() {
+    let mut rt = Loopback::new(CAT);
+    rt.set_tolerance(Tolerance::EXACT);
+    rt.register_with::<First>(exact_with_floor(200_000));
+    rt.register::<First>();
+    publish(&mut rt, NO, A);
+    rt.advance(Duration(1_200_000));
+    assert_eq!(read(&rt, NO, A).freshness, Freshness::Fresh);
+    rt.advance(Duration(1));
+    assert_eq!(
+        read(&rt, NO, A).freshness,
+        Freshness::Stale { by: Duration(1) }
+    );
+}
+
+#[test]
 fn override_survives_register() {
     let mut rt = Loopback::new(CAT);
     rt.set_tolerance(Tolerance::EXACT);

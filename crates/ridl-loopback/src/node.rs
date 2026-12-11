@@ -712,6 +712,88 @@ mod tests {
         );
     }
 
+    /// A marker for signal 1 of interface 7 of the catalog `timed`, hash 9.
+    mod marked {
+        use ridl_rt::contract as c;
+
+        pub(super) const CAT: c::CatalogRef = c::CatalogRef {
+            name: "timed",
+            hash: c::CatalogHash([9; 32]),
+        };
+        const MEMBERS: &[c::Member] = &[c::Member {
+            ordinal: c::Ordinal(1),
+            kind: c::Kind::Signal,
+            name: "s",
+            timing: None,
+            payloads: &[],
+            streams: &[],
+        }];
+
+        pub(super) struct Iface;
+
+        impl c::Interface for Iface {
+            const CATALOG: &'static c::CatalogRef = &CAT;
+            const NUMBER: c::InterfaceNo = c::InterfaceNo(7);
+            const PROVISIONAL: bool = false;
+            const NAME: &'static str = "I7";
+            const MEMBERS: &'static [c::Member] = MEMBERS;
+        }
+
+        pub(super) struct Marker;
+
+        impl c::Interaction for Marker {
+            type Iface = Iface;
+            const MEMBER: &'static c::Member = &MEMBERS[0];
+            const ROW: usize = 0;
+        }
+
+        impl c::Signal for Marker {
+            type Payload = u8;
+            fn init() -> u8 {
+                0
+            }
+        }
+    }
+
+    #[test]
+    fn node_set_signal_tolerance_by_marker_stores_the_value() {
+        use ridl_rt::port::SignalReader;
+        let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);
+        let mut node = exact_node(descriptor(&[timed], &["timed"], &[]));
+        let c = only_catalog(&node);
+        node.set_signal_tolerance::<marked::Marker>(floor(50_000))
+            .expect("the node holds the catalog");
+        let port = node.attach(InstanceNo::new(1).unwrap(), &c).unwrap();
+        assert_eq!(port.tolerance(InterfaceNo(7), Ordinal(1)), floor(50_000));
+        assert_eq!(
+            aged_reads(&mut node, &c, 7, &[1], 150_000),
+            [Freshness::Fresh]
+        );
+    }
+
+    #[test]
+    fn node_set_signal_tolerance_at_stores_the_value() {
+        use ridl_rt::port::SignalReader;
+        let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);
+        let node = exact_node(descriptor(&[timed], &["timed"], &[]));
+        let c = only_catalog(&node);
+        node.set_signal_tolerance_at(&c, InterfaceNo(7), Ordinal(1), floor(1))
+            .unwrap();
+        let port = node.attach(InstanceNo::new(1).unwrap(), &c).unwrap();
+        assert_eq!(port.tolerance(InterfaceNo(7), Ordinal(1)), floor(1));
+        assert_eq!(port.tolerance(InterfaceNo(7), Ordinal(2)), Tolerance::EXACT);
+    }
+
+    #[test]
+    fn node_set_signal_tolerance_by_marker_needs_a_store() {
+        let timed = catalog("other", 4, vec![(7, vec![range(1, "100000")])]);
+        let node = exact_node(descriptor(&[timed], &["other"], &[]));
+        assert!(matches!(
+            node.set_signal_tolerance::<marked::Marker>(floor(1)),
+            Err(NodeError::UnknownCatalog)
+        ));
+    }
+
     #[test]
     fn node_override_needs_a_store() {
         let timed = catalog("timed", 9, vec![(7, vec![range(1, "100000")])]);
