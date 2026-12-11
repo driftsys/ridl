@@ -118,6 +118,12 @@ impl SignalWriter for Attachment {
             self.ports.commit();
         }
     }
+
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        if !self.listener {
+            self.ports.commit_interface(iface);
+        }
+    }
 }
 
 impl EventSource for Attachment {

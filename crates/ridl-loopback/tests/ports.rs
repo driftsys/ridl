@@ -4503,3 +4503,74 @@ fn a_second_expire_at_can_shorten_the_first() {
         Some(Err(CallError::Transport(Transport::Undelivered)))
     );
 }
+
+// ---------------------------------------------------------------------------
+// Committing one interface.
+// ---------------------------------------------------------------------------
+
+const OTHER_IFACE: InterfaceNo = InterfaceNo(2);
+
+#[test]
+fn commit_interface_publishes_only_that_interface() {
+    let mut rt = runtime();
+    rt.set(IFACE, ORD, &[1]).expect("staged");
+    rt.set(OTHER_IFACE, ORD, &[2]).expect("staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    let published = rt.read(IFACE, ORD, &mut out).expect("read");
+    assert_eq!(published.provenance, Provenance::Live);
+    assert_eq!(&out[..published.len], &[1]);
+    assert_eq!(
+        rt.read(OTHER_IFACE, ORD, &mut out)
+            .expect("read")
+            .provenance,
+        Provenance::Init,
+        "the other interface stays staged"
+    );
+
+    rt.commit();
+    let rest = rt.read(OTHER_IFACE, ORD, &mut out).expect("read");
+    assert_eq!(rest.provenance, Provenance::Live);
+    assert_eq!(&out[..rest.len], &[2]);
+}
+
+#[test]
+fn commit_interface_with_nothing_staged_changes_nothing() {
+    use ridl_rt::port::ScannableSignals;
+    let mut rt = runtime();
+    rt.set(OTHER_IFACE, ORD, &[2]).expect("staged");
+    let before = rt.generation(IFACE);
+    rt.commit_interface(IFACE);
+    assert_eq!(
+        rt.generation(IFACE),
+        before,
+        "an interface with nothing staged keeps its generation"
+    );
+    assert_eq!(rt.generation(OTHER_IFACE), 0, "the other stays unpublished");
+}
+
+#[test]
+fn commit_interface_leaves_a_touch_of_another_interface_staged() {
+    let mut rt = runtime();
+    rt.set(IFACE, ORD, &[1]).expect("staged");
+    rt.set(OTHER_IFACE, ORD, &[2]).expect("staged");
+    rt.commit();
+
+    rt.touch(IFACE, ORD).expect("staged");
+    rt.set(OTHER_IFACE, ORD, &[3]).expect("staged");
+    rt.commit_interface(OTHER_IFACE);
+
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq,
+        1,
+        "a touch of another interface is not published"
+    );
+    rt.commit();
+    assert_eq!(
+        rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq,
+        2,
+        "the touch is published by the next commit"
+    );
+}
