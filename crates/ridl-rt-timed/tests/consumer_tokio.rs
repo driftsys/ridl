@@ -9,6 +9,7 @@ use futures::StreamExt;
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
+    Tolerance,
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::port::SignalWriter;
@@ -71,6 +72,14 @@ impl Interface for Disp {
     ];
 }
 
+/// A loopback that applies the exact rule, so a test can assert the contract
+/// bound itself.
+fn exact_loopback() -> Loopback<FlatBuffers> {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    lb.set_tolerance(Tolerance::EXACT);
+    lb
+}
+
 fn publish(port: &mut impl SignalWriter, ord: Ordinal, value: &[u8]) {
     port.set(NO, ord, value).unwrap();
     port.commit();
@@ -78,7 +87,7 @@ fn publish(port: &mut impl SignalWriter, ord: Ordinal, value: &[u8]) {
 
 #[tokio::test(start_paused = true)]
 async fn stream_yields_samples_from_a_provider_task() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     let provider = tokio::spawn(async move {
@@ -108,7 +117,7 @@ async fn stream_yields_samples_from_a_provider_task() {
 
 #[tokio::test(start_paused = true)]
 async fn stream_goes_stale_when_the_port_clock_passes_the_bound() {
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -137,7 +146,7 @@ async fn stream_wakes_at_the_deadline_with_no_other_wake() {
     // Nothing wakes the stream but its own sleep: the task that advances the
     // port clock does not touch the port. A regression that drops the sleep,
     // or its wake after the deadline, fails at the 5 s bound.
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -170,7 +179,7 @@ fn a_dropped_stream_is_not_woken_by_a_later_publication() {
             self.0.fetch_add(1, Ordering::SeqCst);
         }
     }
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     let count = Arc::new(Count(AtomicUsize::new(0)));
@@ -201,7 +210,7 @@ async fn a_poll_after_the_deadline_wakes_the_task_to_decide_again() {
             self.0.fetch_add(1, Ordering::SeqCst);
         }
     }
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -244,7 +253,7 @@ fn a_publication_after_the_read_of_a_poll_wakes_the_task() {
             self.0.fetch_add(1, Ordering::SeqCst);
         }
     }
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let port = support::AfterRead::new(lb.attach(), B, move || publish(&mut producer, B, &[9]));
     let mut consumer = port.consume::<Disp>().unwrap();

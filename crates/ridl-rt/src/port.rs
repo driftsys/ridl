@@ -37,7 +37,7 @@
 use core::task::Waker;
 
 pub use crate::contract::StreamNo;
-use crate::contract::{CatalogRef, InterfaceNo, Ordinal};
+use crate::contract::{CatalogRef, InterfaceNo, Ordinal, Tolerance};
 use crate::encoding::Encoding;
 use crate::error::{CallError, Contract};
 use crate::sample::{Duration, Envelope, Freshness, Provenance, Timestamp};
@@ -123,6 +123,17 @@ pub trait SignalReader: Attached {
     /// The check is a plain function and calls no port, so the runtime may call
     /// it while holding its own lock.
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check);
+
+    /// The tolerance the runtime adds to the staleness bound of one signal
+    /// when it resolves the freshness of a read.
+    ///
+    /// A runtime that holds a tolerance returns it, so that a consumer built
+    /// over the port applies the same bound. The default is
+    /// [`Tolerance::EXACT`], the bound of the contract alone.
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        let _ = (iface, ordinal);
+        Tolerance::EXACT
+    }
 
     /// Copies the signal's current value into the front of `out` and returns
     /// its provenance, its freshness and its envelope. The runtime resolves
@@ -1283,6 +1294,9 @@ impl<P: SignalReader + ?Sized> SignalReader for &P {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check) {
         (**self).check_with(iface, ord, check);
     }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        (**self).tolerance(iface, ordinal)
+    }
     fn read(
         &self,
         iface: InterfaceNo,
@@ -1296,6 +1310,9 @@ impl<P: SignalReader + ?Sized> SignalReader for &P {
 impl<P: SignalReader + ?Sized> SignalReader for &mut P {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check) {
         (**self).check_with(iface, ord, check);
+    }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        (**self).tolerance(iface, ordinal)
     }
     fn read(
         &self,
@@ -1633,6 +1650,9 @@ impl<P: Wakeable> Wakeable for Borrowed<'_, P> {
 impl<P: SignalReader> SignalReader for Borrowed<'_, P> {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check) {
         self.cell.borrow().check_with(iface, ord, check);
+    }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        self.cell.borrow().tolerance(iface, ordinal)
     }
     fn read(
         &self,

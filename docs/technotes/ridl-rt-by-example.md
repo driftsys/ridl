@@ -36,14 +36,14 @@ clock, by default, is a counter a test advances by hand. It carries no frame and
 opens no socket, so everything in this note that describes delivery over a
 transport, timing or staleness is still describing what the specification
 requires of a runtime rather than behaviour `ridl-loopback` produces — it
-measures a signal against a staleness bound only for an interface a program
-registered with `Loopback::register`, or for a catalog a `Node` read from its
-deployment descriptor, and it applies the time to live of an event only through
-a recorded timing (see "Two more properties of the port" below). The other
-implementations of the ports in the tree are test doubles, not runtimes:
-`MinimalSignalOnlyPort` in `crates/ridl-backend-rust/tests/interaction_face.rs`,
-and `Stub` and `Memory` inside `ridl-rt`'s own `tests/ports.rs` and
-`examples/read_sample.rs`.
+measures a signal against a staleness bound (plus a tolerance of the runtime)
+only for an interface a program registered with `Loopback::register`, or for a
+catalog a `Node` read from its deployment descriptor, and it applies the time to
+live of an event only through a recorded timing (see "Two more properties of the
+port" below). The other implementations of the ports in the tree are test
+doubles, not runtimes: `MinimalSignalOnlyPort` in
+`crates/ridl-backend-rust/tests/interaction_face.rs`, and `Stub` and `Memory`
+inside `ridl-rt`'s own `tests/ports.rs` and `examples/read_sample.rs`.
 
 **One `use` line for the prelude.** The fixed methods of a generated face —
 `new`, `next_event`, `commit`, and the blocking client's `with_timeout` and
@@ -178,9 +178,11 @@ binding registered on the runtime. The runtime keeps the last good bytes;
 receipt, including the case with no good value yet.
 
 **Is the value too old?** That is `Freshness`, measured against the staleness
-bound the `@` annotation sets (ridl §9): `Fresh`, `Stale { by: Duration }`, or
-`Unbounded` when the member's timing has no upper bound. A signal with no `@`
-annotation is not unbounded — it receives the default range.
+bound the `@` annotation sets (ridl §9), plus the tolerance that a runtime adds
+([the consumer tolerance](../design/ridl-rt.md#the-consumer-tolerance)):
+`Fresh`, `Stale { by: Duration }`, or `Unbounded` when the member's timing has
+no upper bound. A signal with no `@` annotation is not unbounded — it receives
+the default range.
 
 **When was it published, and how many publications have there been?** That is
 `Envelope { stamp: Timestamp, seq: u64 }`, stamped by the sender's runtime and
@@ -207,6 +209,8 @@ pub trait SignalReader: Attached {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check);
     fn read(&self, iface: InterfaceNo, ord: Ordinal, out: &mut [u8])
         -> Result<RawSample, ReadError>;
+    // A provided method: the tolerance the runtime adds to a staleness bound.
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance { Tolerance::EXACT }
 }
 ```
 

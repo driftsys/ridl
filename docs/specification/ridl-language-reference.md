@@ -973,9 +973,12 @@ that has not seen a publication within the bound may treat the value as stale �
 generated bindings expose staleness, and the observability conventions map the
 bound to an OTel attribute. For `@[..max]` the bound is `max`. For a strict
 period `@X` the bound is `2 × X`: a signal is stale once its age passes `2 × X`,
-so that one lost sample is tolerated. Every timing bound — the rate floor, the
-staleness bound, and the derived debounce, refresh, throttle and TTL behaviour —
-is evaluated on **envelope timestamps** (§3.1), never on payload content.
+so that one lost sample is tolerated. The bound is the contract's; a consumer
+runtime may add a tolerance of its own to it, which is not part of the contract
+([the `ridl-rt` design](../design/ridl-rt.md) states the rule of the runtimes of
+this repository). Every timing bound — the rate floor, the staleness bound, and
+the derived debounce, refresh, throttle and TTL behaviour — is evaluated on
+**envelope timestamps** (§3.1), never on payload content.
 
 _DDS students will recognise `max` as the DEADLINE QoS and staleness as
 LIVELINESS — ridl puts them in the contract instead of a QoS profile; see

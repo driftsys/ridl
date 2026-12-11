@@ -1,7 +1,7 @@
 use super::*;
 use crate::frame::{AnswerOutcome, PublishState, Target};
 use ridl_loopback::Loopback;
-use ridl_rt::contract::{CatalogHash, CatalogRef, InterfaceNo, Kind, Ordinal};
+use ridl_rt::contract::{CatalogHash, CatalogRef, InterfaceNo, Kind, Ordinal, Tolerance};
 use ridl_rt::sample::{Cause, Detection, Envelope, Provenance, Sample, Timestamp};
 
 const SIGNAL: Target = Target {
@@ -91,10 +91,18 @@ fn send<B: ProvidedBackend>(
     f: Frame<'_>,
     now: Instant,
 ) -> (Step, Vec<Vec<u8>>) {
+    send_with(s, f, now, &Config::default())
+}
+fn send_with<B: ProvidedBackend>(
+    s: &mut Provided<B>,
+    f: Frame<'_>,
+    now: Instant,
+    config: &Config,
+) -> (Step, Vec<Vec<u8>>) {
     let mut bytes = vec![0; f.encoded_len()];
     f.encode(&mut bytes).unwrap();
     let mut out = vec![];
-    let step = s.on_message(&bytes, now, &mut out, &Config::default());
+    let step = s.on_message(&bytes, now, &mut out, config);
     (step, out)
 }
 fn ready(s: &mut Provided<Capture>, now: Instant) {
@@ -762,6 +770,7 @@ fn default_payload_ceiling_is_enforced_without_schema_verification() {
 #[test]
 fn a_strict_signal_is_fresh_at_two_periods_and_stale_one_microsecond_later() {
     use ridl_rt::sample::{Duration as Micros, Freshness};
+    let config = Config::default().with_tolerance(Tolerance::EXACT);
     let mut s = session();
     let now = Instant::now();
     s.backend.table.insert(
@@ -775,6 +784,36 @@ fn a_strict_signal_is_fresh_at_two_periods_and_stale_one_microsecond_later() {
     ready(&mut s, now);
     // Ages 20 (two periods) and 21 (one microsecond more).
     for (seq, stamp) in [(1, 80), (2, 79)] {
+        send_with(
+            &mut s,
+            publish(SIGNAL, seq, stamp, PublishState::Live(&[1])),
+            now,
+            &config,
+        );
+    }
+    assert_eq!(
+        s.backend.seen.freshness,
+        [Freshness::Fresh, Freshness::Stale { by: Micros(1) }]
+    );
+}
+/// A strict signal of period 10 us under the default tolerance: the bound is
+/// twice the period plus the floor of 10 ms, 10,020 us.
+#[test]
+fn the_default_config_adds_the_default_allowance_to_a_strict_signal() {
+    use ridl_rt::sample::{Duration as Micros, Freshness};
+    let mut s = session();
+    let now = Instant::now();
+    s.backend.table.insert(
+        SIGNAL.iface,
+        SIGNAL.ord,
+        SIGNAL.kind,
+        Some(std::time::Duration::from_micros(10)),
+    );
+    s.backend.table.set_strict_period(SIGNAL.iface, SIGNAL.ord);
+    s.backend.ports.advance(Micros(20_000));
+    ready(&mut s, now);
+    // Ages 10,020 and 10,021.
+    for (seq, stamp) in [(1, 9_980), (2, 9_979)] {
         send(
             &mut s,
             publish(SIGNAL, seq, stamp, PublishState::Live(&[1])),
@@ -787,8 +826,142 @@ fn a_strict_signal_is_fresh_at_two_periods_and_stale_one_microsecond_later() {
     );
 }
 #[test]
+fn a_tolerance_for_one_signal_replaces_the_default_for_that_signal_only() {
+    use ridl_rt::sample::{Duration as Micros, Freshness};
+    let other = Target {
+        ord: Ordinal(9),
+        ..SIGNAL
+    };
+    let factor = Tolerance::EXACT.periodic_factor(1.5).unwrap();
+    let config = Config::default()
+        .with_tolerance(Tolerance::EXACT)
+        .with_signal_tolerance(SIGNAL.iface, SIGNAL.ord, factor);
+    let mut s = session();
+    let now = Instant::now();
+    for target in [SIGNAL, other] {
+        s.backend.table.insert(
+            target.iface,
+            target.ord,
+            target.kind,
+            Some(std::time::Duration::from_micros(10)),
+        );
+        s.backend.table.set_limit(target.iface, target.ord, 2);
+        s.backend.table.set_strict_period(target.iface, target.ord);
+    }
+    s.backend.ports.advance(Micros(100));
+    send_with(
+        &mut s,
+        Frame::Attached(AttachOutcome::Accepted),
+        now,
+        &config,
+    );
+    for target in [SIGNAL, other] {
+        send_with(
+            &mut s,
+            Frame::Answer {
+                target,
+                outcome: AnswerOutcome::Accepted,
+            },
+            now,
+            &config,
+        );
+    }
+    // Ages 15 and 16 on the overridden signal; 20 and 21 on the other one,
+    // which follows the exact default of the configuration.
+    for (target, seq, stamp) in [
+        (SIGNAL, 1, 85),
+        (SIGNAL, 2, 84),
+        (other, 1, 80),
+        (other, 2, 79),
+    ] {
+        send_with(
+            &mut s,
+            publish(target, seq, stamp, PublishState::Live(&[1])),
+            now,
+            &config,
+        );
+    }
+    assert_eq!(
+        s.backend.seen.freshness,
+        [
+            Freshness::Fresh,
+            Freshness::Stale { by: Micros(1) },
+            Freshness::Fresh,
+            Freshness::Stale { by: Micros(1) }
+        ]
+    );
+}
+/// The default configuration holds an allowance of 10 ms. An override that
+/// sets no allowance replaces it for its own signal, so that signal is stale
+/// at once past its factor, while the other signal keeps the default.
+#[test]
+fn a_tolerance_for_one_signal_replaces_a_non_zero_default_allowance() {
+    use ridl_rt::sample::{Duration as Micros, Freshness};
+    let other = Target {
+        ord: Ordinal(9),
+        ..SIGNAL
+    };
+    let factor = Tolerance::EXACT.periodic_factor(1.5).unwrap();
+    let config = Config::default().with_signal_tolerance(SIGNAL.iface, SIGNAL.ord, factor);
+    let mut s = session();
+    let now = Instant::now();
+    for target in [SIGNAL, other] {
+        s.backend.table.insert(
+            target.iface,
+            target.ord,
+            target.kind,
+            Some(std::time::Duration::from_micros(10)),
+        );
+        s.backend.table.set_limit(target.iface, target.ord, 2);
+        s.backend.table.set_strict_period(target.iface, target.ord);
+    }
+    s.backend.ports.advance(Micros(100));
+    send_with(
+        &mut s,
+        Frame::Attached(AttachOutcome::Accepted),
+        now,
+        &config,
+    );
+    for target in [SIGNAL, other] {
+        send_with(
+            &mut s,
+            Frame::Answer {
+                target,
+                outcome: AnswerOutcome::Accepted,
+            },
+            now,
+            &config,
+        );
+    }
+    // Ages 15 and 16 on the overridden signal (bound 15). Ages 20 and 21 on the
+    // other signal, whose default bound is 10,020.
+    for (target, seq, stamp) in [
+        (SIGNAL, 1, 85),
+        (SIGNAL, 2, 84),
+        (other, 1, 80),
+        (other, 2, 79),
+    ] {
+        send_with(
+            &mut s,
+            publish(target, seq, stamp, PublishState::Live(&[1])),
+            now,
+            &config,
+        );
+    }
+    assert_eq!(
+        s.backend.seen.freshness,
+        [
+            Freshness::Fresh,
+            Freshness::Stale { by: Micros(1) },
+            Freshness::Fresh,
+            Freshness::Fresh
+        ]
+    );
+}
+#[test]
 fn timing_uses_consumer_clock_and_event_expiry_is_strict() {
     use ridl_rt::sample::{Duration as Micros, Freshness};
+    let config = Config::default().with_tolerance(Tolerance::EXACT);
     let mut s = session();
     let now = Instant::now();
     for target in [SIGNAL, EVENT] {
@@ -802,10 +975,11 @@ fn timing_uses_consumer_clock_and_event_expiry_is_strict() {
     s.backend.ports.advance(Micros(100));
     ready(&mut s, now);
     for (seq, stamp) in [(1, 90), (2, 89), (3, 101)] {
-        send(
+        send_with(
             &mut s,
             publish(SIGNAL, seq, stamp, PublishState::Live(&[1])),
             now,
+            &config,
         );
         send(
             &mut s,

@@ -2,7 +2,7 @@
 //! with the two computations a consuming runtime makes on an envelope: a
 //! value's freshness ([`Freshness::of`]) and event loss ([`EventSeqTracker`]).
 
-use crate::contract::{InterfaceNo, Ordinal, Timing};
+use crate::contract::{InterfaceNo, Ordinal, Timing, Tolerance};
 use crate::payload::Violation;
 
 /// A point in time, in microseconds since the PTP epoch, on the TAI time scale
@@ -109,8 +109,27 @@ impl Freshness {
     /// Pass the member's `timing` as the descriptor holds it:
     /// `Freshness::of(&envelope, now, member.timing)`.
     pub fn of(envelope: &Envelope, now: Timestamp, timing: Option<Timing>) -> Freshness {
-        let Some(bound) = timing.and_then(|timing| timing.staleness_bound()) else {
-            return Freshness::Unbounded;
+        Freshness::of_with(envelope, now, timing, &Tolerance::EXACT)
+    }
+
+    /// The freshness of a value as [`Freshness::of`] computes it, against the
+    /// staleness bound with a consumer's `tolerance` added
+    /// ([`Timing::staleness_bound_with`]).
+    ///
+    /// With [`Tolerance::EXACT`] the result is that of [`Freshness::of`]. The
+    /// function is a `const fn`.
+    pub const fn of_with(
+        envelope: &Envelope,
+        now: Timestamp,
+        timing: Option<Timing>,
+        tolerance: &Tolerance,
+    ) -> Freshness {
+        let bound = match timing {
+            Some(timing) => match timing.staleness_bound_with(tolerance) {
+                Some(bound) => bound,
+                None => return Freshness::Unbounded,
+            },
+            None => return Freshness::Unbounded,
         };
         let age = now.0.saturating_sub(envelope.stamp.0);
         if age <= bound.0 {

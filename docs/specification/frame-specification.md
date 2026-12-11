@@ -959,10 +959,10 @@ stamp is in the platform's synchronized time base (ridl §3.1), so a receiver's
 clock and a sender's stamp are comparable. Loss of synchronization is a system
 failure outside this document (ridl §10.4).
 
-| Bound                  | On a signal                                                                                                                                                                                                                             | On an event                                                                                          | On a command or a query                                                                                                                                                                                                                                                                   |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `max`, staleness bound | the **consuming** runtime computes `Freshness` on every read: `Fresh` while `now − stamp ≤ bound`, else `Stale { by: now − stamp − bound }`, where `bound` is `max`, or `2 × X` under a strict period `@Xms`; `Unbounded` with no `max` | the **consuming** runtime discards an occurrence with `now − stamp > max` inside `EventSource::next` | the **calling** runtime reports `Transport::Undelivered` (command) or `Transport::Timeout` (query) through `ack` or `reply` once `now − request stamp > max` with no `response`; the **providing** runtime presents `Claim.remaining = max − (now − request stamp)`, `None` with no `max` |
-| `min`, rate floor      | the **providing** runtime coalesces a faster `set` into the next publication                                                                                                                                                            | the **providing** runtime refuses a faster `raise` with `RaiseError::Busy`, or delays it             | the **providing** runtime may refuse a faster call at admission, and answers with `busy`                                                                                                                                                                                                  |
+| Bound                  | On a signal                                                                                                                                                                                                                                                                                                     | On an event                                                                                          | On a command or a query                                                                                                                                                                                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `max`, staleness bound | the **consuming** runtime computes `Freshness` on every read: `Fresh` while `now − stamp ≤ bound`, else `Stale { by: now − stamp − bound }`, where `bound` is `max`, or `2 × X` under a strict period `@Xms`, plus any tolerance the runtime adds, which is not part of the contract; `Unbounded` with no `max` | the **consuming** runtime discards an occurrence with `now − stamp > max` inside `EventSource::next` | the **calling** runtime reports `Transport::Undelivered` (command) or `Transport::Timeout` (query) through `ack` or `reply` once `now − request stamp > max` with no `response`; the **providing** runtime presents `Claim.remaining = max − (now − request stamp)`, `None` with no `max` |
+| `min`, rate floor      | the **providing** runtime coalesces a faster `set` into the next publication                                                                                                                                                                                                                                    | the **providing** runtime refuses a faster `raise` with `RaiseError::Busy`, or delays it             | the **providing** runtime may refuse a faster call at admission, and answers with `busy`                                                                                                                                                                                                  |
 
 The plain-reply upload exception is in [§5.4](#54-query).
 
@@ -982,15 +982,16 @@ every `X` whether or not it changed, which is a `touch` when nothing changed
 
 **What is built.** `ridl-loopback` reports a published signal `Fresh` or `Stale`
 against a timing that `Loopback::register` recorded (a `Node` built from a
-deployment descriptor records them from the embedded catalogs), and every other
-sample `Unbounded`. It reports every claim `remaining: None`, drops an event
-occurrence older than its member's `max` inside `EventSource::next`, and
-enforces no rate floor ([its design record](../design/ridl-loopback.md), "What
-it cannot report"); its stamps come from its clock, which a test advances by
-hand unless the runtime was made with the system clock or a supplied clock. The
-provided session of `ridl-transport-ws` computes the freshness of every signal
-sample whose member has a staleness bound in its member table, and discards an
-event occurrence older than its member's `max`
+deployment descriptor records them from the embedded catalogs), with the
+tolerance of the runtime added to the bound, and every other sample `Unbounded`.
+It reports every claim `remaining: None`, drops an event occurrence older than
+its member's `max` inside `EventSource::next`, and enforces no rate floor
+([its design record](../design/ridl-loopback.md), "What it cannot report"); its
+stamps come from its clock, which a test advances by hand unless the runtime was
+made with the system clock or a supplied clock. The provided session of
+`ridl-transport-ws` computes the freshness of every signal sample whose member
+has a staleness bound in its member table, with the tolerance of its `Config`
+added, and discards an event occurrence older than its member's `max`
 ([its design record](../design/ridl-transport-ws.md)).
 
 ## 9. Invalid Payloads
