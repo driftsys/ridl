@@ -618,6 +618,10 @@ impl<E: Encoding> SignalWriter for Loopback<E> {
     fn commit(&mut self) {
         self.handles.writer.commit();
     }
+
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        self.handles.writer.commit_interface(iface);
+    }
 }
 
 impl<E: Encoding> EventSource for Loopback<E> {

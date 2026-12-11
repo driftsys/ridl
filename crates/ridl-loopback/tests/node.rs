@@ -259,6 +259,14 @@ mod debug {
         unchanged(&p);
     }
     #[test]
+    fn listener_commit_interface_publishes_nothing() {
+        let (_, p, mut l) = listener();
+        let before = p.generation(IFACE);
+        l.commit_interface(IFACE);
+        unchanged(&p);
+        assert_eq!(p.generation(IFACE), before);
+    }
+    #[test]
     fn listener_refuses_touch_without_side_effects() {
         let (_, p, mut l) = listener();
         let before = p.generation(IFACE);

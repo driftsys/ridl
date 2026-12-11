@@ -302,6 +302,7 @@ macro_rules! suite {
             signals::a_signal_publish_and_read_round_trips,
             signals::a_signal_with_no_publication_reads_as_init_and_copies_nothing,
             signals::a_staged_value_is_not_visible_until_commit,
+            signals::a_commit_of_one_interface_leaves_another_interface_staged,
             signals::one_commit_publishes_every_staged_signal_under_one_timestamp,
             signals::a_channel_sequence_number_counts_that_channel_publications,
             signals::invalidate_keeps_the_last_good_value_and_reports_the_declared_cause,
@@ -495,6 +496,8 @@ macro_rules! suite {
 // ---------------------------------------------------------------------------
 
 const IFACE: InterfaceNo = InterfaceNo(1);
+/// A second interface, which a runtime under test must accept for a signal.
+const OTHER_IFACE: InterfaceNo = InterfaceNo(2);
 const ORD: Ordinal = Ordinal(1);
 const OTHER: Ordinal = Ordinal(2);
 
