@@ -240,16 +240,20 @@ has no effect, and a second entry for one member replaces the first.
 wraps itself:
 
 ```rust,noplayground
+use api::cabin::{Cabin, CabinWarning, Publisher};
 use core::time::Duration;
-use ridl_rt_timed::{Margin, MemberMargins, TimingOptions};
+use ridl_rt_timed::{Margin, MemberMargins, TimedComponent, TimingOptions};
+use veh_cabin::instances::veh::cabin::climate::Climate;
+use veh_cabin::veh::cabin as api;
 
 let margins = MemberMargins::<Cabin>::default()
     .member::<CabinWarning>(Margin::new(0.25, Duration::from_millis(20)));
-let bound = Climate::timed_publisher_with_margins::<Publisher<_>, _>(
+let (face, port, timer) = Climate::timed_publisher_with_margins::<Publisher<_>, _>(
     &source,
     TimingOptions::default(),
     margins,
-);
+)
+.expect("the source hands out a port, and the timing can be met");
 ```
 
 The crate documentation of `ridl-rt-timed` states the remaining limits of the

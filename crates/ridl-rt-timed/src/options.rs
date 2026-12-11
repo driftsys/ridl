@@ -121,6 +121,23 @@ impl<I: Interface> Default for MemberMargins<I> {
     }
 }
 
+impl<I: Interface> Clone for MemberMargins<I> {
+    fn clone(&self) -> Self {
+        MemberMargins {
+            entries: self.entries.clone(),
+            interface: PhantomData,
+        }
+    }
+}
+
+impl<I: Interface> core::fmt::Debug for MemberMargins<I> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("MemberMargins")
+            .field("entries", &self.entries)
+            .finish()
+    }
+}
+
 impl<I: Interface> MemberMargins<I> {
     /// Sets the margin of the member `M` of the interface.
     pub fn member<M: Interaction<Iface = I>>(mut self, margin: Margin) -> Self {

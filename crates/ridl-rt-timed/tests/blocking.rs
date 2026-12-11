@@ -458,6 +458,11 @@ fn member_margin_sets_the_refresh_of_one_signal() {
     let y_at = started.elapsed();
     assert!(x_at >= Wall::from_millis(450), "x refreshed at {x_at:?}");
     assert!(y_at >= Wall::from_millis(850), "y refreshed at {y_at:?}");
+    assert!(
+        y_at - x_at >= Wall::from_millis(200),
+        "the refreshes are {:?} apart, x at {x_at:?} and y at {y_at:?}",
+        y_at - x_at
+    );
     drop(port);
     timer.join().expect("the timer does not panic");
 }
