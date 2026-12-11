@@ -13054,9 +13054,19 @@ pub mod wheel_history {
         crate::veh::common::Temperature: ::ridl_rt::payload::Payload<W::Encoding>,
         crate::veh::common::Ratio: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface
+                == <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER
+            {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Invalidate
@@ -13510,9 +13520,19 @@ pub mod wheel_summary {
         super::WheelSummary: ::ridl_rt::contract::Sizes<W::Encoding>,
         super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface
+                == <super::WheelSummary as ::ridl_rt::contract::Interface>::NUMBER
+            {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Invalidate
@@ -15491,9 +15511,17 @@ pub mod wheels {
         super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
         super::FilterState: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface == <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<
