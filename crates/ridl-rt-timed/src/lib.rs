@@ -164,10 +164,14 @@
 //!
 //! `ConsumeExt::consume::<I>()` takes a port and returns a `TimedConsumer`, which
 //! yields `Update` items: the samples and occurrences of the port,
-//! `Update::Stale` once when the staleness bound of a signal
-//! (`Timing::staleness_bound`: `max`, or twice the period under a strict
-//! period) passes with no newer sample, and `Update::Fresh` before the next
-//! newer sample. It subscribes every event of the interface and watches every
+//! `Update::Stale` once when the staleness bound of a signal passes with no
+//! newer sample, and `Update::Fresh` before the next newer sample. The bound is
+//! `Member::staleness_bound_with` of the tolerance of the signal: the exact
+//! bound of the contract (`Timing::staleness_bound`: `max`, or twice the period
+//! under a strict period) plus an allowance. The consumer takes the tolerance
+//! from the port (`SignalReader::tolerance`), so it applies the rule that a
+//! read of the same port applies; `ConsumeExt::consume_with` and
+//! `ConsumeOptions` replace it for one consumer. It subscribes every event of the interface and watches every
 //! signal. `try_next` does not wait, `next_blocking` waits on a thread, and
 //! with the `tokio` feature the consumer is a `futures_core::Stream`, which
 //! needs a tokio runtime when a poll arms a staleness deadline. The first scan yields the
@@ -217,7 +221,9 @@
 //! port.set(InterfaceNo(1), A, &[7]).unwrap();
 //! port.commit();
 //! assert!(matches!(consumer.try_next(), Some(Update::Sample { .. })));
-//! loopback.advance(Duration(100_001));
+//! // The loopback applies `Tolerance::DEFAULT`: 100 ms plus an allowance of
+//! // 10 ms.
+//! loopback.advance(Duration(110_001));
 //! assert_eq!(consumer.try_next(), Some(Update::Stale { ord: A }));
 //! ```
 //!
@@ -266,7 +272,7 @@ pub use crate::engine::{DeferredError, DrainReport};
 #[cfg(feature = "std")]
 pub use bind::{TimedBindError, TimedComponent};
 #[cfg(feature = "std")]
-pub use consumer::{ConsumeExt, TimedConsumer, Update};
+pub use consumer::{ConsumeExt, ConsumeOptions, TimedConsumer, Update};
 pub use error::TimedError;
 pub use options::TimingOptions;
 #[cfg(feature = "tokio")]

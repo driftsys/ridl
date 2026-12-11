@@ -8,7 +8,7 @@
 //! and the held values of a `Timed`, and a consumer has neither. The consumer
 //! needs only a wake and the distance to one deadline, so the two sides share
 //! the member descriptors of the interface and nothing else; only the
-//! consumer reads `Member::staleness_bound`.
+//! consumer reads `Member::staleness_bound_with`.
 
 mod blocking;
 mod core;
@@ -22,7 +22,7 @@ use std::marker::PhantomData;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Wake, Waker};
 
-use ridl_rt::contract::{Interface, InterfaceNo, Kind, Ordinal};
+use ridl_rt::contract::{Interface, InterfaceNo, Kind, Ordinal, Signal, Tolerance};
 use ridl_rt::port::Interest;
 use ridl_rt::port::{
     Clock, EventSource, RawOccurrence, RawSample, ReadError, SignalReader, SignalWake,
@@ -52,7 +52,8 @@ pub enum Update {
         /// The payload bytes.
         bytes: Vec<u8>,
     },
-    /// The staleness bound of a signal passed with no new sample.
+    /// The staleness bound of a signal, with the tolerance of the consumer,
+    /// passed with no new sample.
     Stale {
         /// The ordinal of the signal.
         ord: Ordinal,
@@ -64,15 +65,112 @@ pub enum Update {
     },
 }
 
+/// The tolerance a consumer applies to the staleness bound of the signals of
+/// the interface `I`, in place of the tolerance of the port.
+///
+/// A consumer takes the tolerance of each signal from the first of these that
+/// is set: the entry that [`signal`](Self::signal) names for that signal, the
+/// value of [`tolerance`](Self::tolerance), and the value that
+/// `SignalReader::tolerance` of the port returns, read once when the consumer
+/// is built. A consumer that has an entry here applies a different rule from a
+/// read of the same port: `SignalReader::read` always applies the tolerance of
+/// the port, so the verdict of the read and the `Update::Stale` of the consumer
+/// can differ for that signal. With the default options the two agree.
+pub struct ConsumeOptions<I: Interface> {
+    all: Option<Tolerance>,
+    signals: Vec<(Ordinal, Tolerance)>,
+    _interface: PhantomData<fn() -> I>,
+}
+
+impl<I: Interface> Default for ConsumeOptions<I> {
+    /// Options with no entry: every signal takes the tolerance of the port.
+    fn default() -> Self {
+        ConsumeOptions {
+            all: None,
+            signals: Vec::new(),
+            _interface: PhantomData,
+        }
+    }
+}
+
+impl<I: Interface> Clone for ConsumeOptions<I> {
+    fn clone(&self) -> Self {
+        ConsumeOptions {
+            all: self.all,
+            signals: self.signals.clone(),
+            _interface: PhantomData,
+        }
+    }
+}
+
+impl<I: Interface> std::fmt::Debug for ConsumeOptions<I> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConsumeOptions")
+            .field("all", &self.all)
+            .field("signals", &self.signals)
+            .finish()
+    }
+}
+
+impl<I: Interface> ConsumeOptions<I> {
+    /// Sets the tolerance of every signal of `I` that has no entry of its own
+    /// from [`signal`](Self::signal). A later call replaces this value.
+    #[must_use]
+    pub fn tolerance(mut self, tolerance: Tolerance) -> Self {
+        self.all = Some(tolerance);
+        self
+    }
+
+    /// Sets the tolerance of the signal `M`. A later call for the same signal
+    /// replaces the earlier one. The entry takes precedence over the value of
+    /// [`tolerance`](Self::tolerance), whatever the order of the two calls.
+    #[must_use]
+    pub fn signal<M: Signal<Iface = I>>(mut self, tolerance: Tolerance) -> Self {
+        let ord = M::MEMBER.ordinal;
+        match self.signals.iter_mut().find(|(o, _)| *o == ord) {
+            Some(entry) => entry.1 = tolerance,
+            None => self.signals.push((ord, tolerance)),
+        }
+        self
+    }
+
+    /// The tolerance these options set for `ord`, or `None` when the port
+    /// decides.
+    fn resolve(&self, ord: Ordinal) -> Option<Tolerance> {
+        self.signals
+            .iter()
+            .find(|(o, _)| *o == ord)
+            .map(|(_, t)| *t)
+            .or(self.all)
+    }
+}
+
 /// Wraps a port in a [`TimedConsumer`] of the interface `I`.
 pub trait ConsumeExt: SignalReader + SignalWake + EventSource + Wakeable + Clock + Sized {
     /// Subscribes every event of `I` and returns the consumer. The consumer
-    /// watches every signal and every event of `I`.
+    /// watches every signal and every event of `I`, and takes the tolerance of
+    /// each signal from the port (`SignalReader::tolerance`). It is
+    /// [`consume_with`](Self::consume_with) with the default options.
     ///
     /// # Errors
     ///
     /// The [`SubscribeError`] that the port returns for the events.
-    fn consume<I: Interface>(mut self) -> Result<TimedConsumer<I, Self>, SubscribeError> {
+    fn consume<I: Interface>(self) -> Result<TimedConsumer<I, Self>, SubscribeError> {
+        self.consume_with(ConsumeOptions::default())
+    }
+
+    /// Subscribes every event of `I` and returns the consumer, with the
+    /// tolerance of the signals that `options` sets in place of the one that
+    /// the port returns. The staleness deadline of a signal is its stamp plus
+    /// `Member::staleness_bound_with` of that tolerance.
+    ///
+    /// # Errors
+    ///
+    /// The [`SubscribeError`] that the port returns for the events.
+    fn consume_with<I: Interface>(
+        mut self,
+        options: ConsumeOptions<I>,
+    ) -> Result<TimedConsumer<I, Self>, SubscribeError> {
         let events: Vec<Ordinal> = I::MEMBERS
             .iter()
             .filter(|m| m.kind == Kind::Event)
@@ -81,7 +179,7 @@ pub trait ConsumeExt: SignalReader + SignalWake + EventSource + Wakeable + Clock
         if !events.is_empty() {
             self.subscribe(I::NUMBER, &events)?;
         }
-        Ok(TimedConsumer::<I, Self>::new(self))
+        Ok(TimedConsumer::<I, Self>::new(self, &options))
     }
 }
 
@@ -175,7 +273,7 @@ impl<I: Interface, P> TimedConsumer<I, P>
 where
     P: SignalReader + SignalWake + EventSource + Wakeable + Clock,
 {
-    fn new(port: P) -> Self {
+    fn new(port: P, options: &ConsumeOptions<I>) -> Self {
         let watched = I::MEMBERS
             .iter()
             .filter(|m| m.kind == Kind::Signal)
@@ -184,10 +282,15 @@ where
                 seen: None,
             })
             .collect();
+        let core = Core::new(I::MEMBERS, |ord| {
+            options
+                .resolve(ord)
+                .unwrap_or_else(|| port.tolerance(I::NUMBER, ord))
+        });
         TimedConsumer {
             port,
             iface: I::NUMBER,
-            core: Core::new(I::MEMBERS),
+            core,
             watched,
             queue: VecDeque::new(),
             buf: vec![0; 64],
@@ -337,6 +440,7 @@ mod tests {
     #[test]
     fn the_wait_is_the_distance_to_the_deadline_plus_one_and_at_least_one() {
         let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+        lb.set_tolerance(ridl_rt::contract::Tolerance::EXACT);
         let mut producer = lb.attach();
         let mut consumer = lb.attach().consume::<One>().unwrap();
         assert_eq!(consumer.next_wait(), None, "no sample, no deadline");
