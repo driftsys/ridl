@@ -1573,6 +1573,11 @@ fn run_build_inner<E: From<std::io::Error>>(
     // packages and the Rust encodings only. A compile error stops the build
     // anyway, and the packages are not lowered over error-bearing IR.
     let mut attach_check_ran = false;
+    // What the check computed, for the `instances` module to reuse: the system
+    // lowered without its catalog hashes, and the typed interfaces. Both stay
+    // `None` in a build where the check does not run.
+    let mut attach_system: Option<ridl_ir::v2::System> = None;
+    let mut attach_typed: Option<ridl_backend_rust::TypedInterfaces> = None;
     let writes_crate = !(entry.is_file() && manifest_root_of(entry).is_none());
     if writes_crate
         && emits.contains(&Emit::Rust)
@@ -1596,8 +1601,8 @@ fn run_build_inner<E: From<std::io::Error>>(
             let std_ir =
                 references_std(&packages).then(|| check_package(&db, workspace, std, std).ir);
             let others = catalog_scope(&packages, std_ir.as_ref());
-            let unattachable =
-                ridl_backend_rust::unattachable_components(&lowered, &others, &encodings);
+            let typed = ridl_backend_rust::TypedInterfaces::new(&others, &encodings);
+            let unattachable = ridl_backend_rust::unattachable_components(&lowered, &typed);
             for report in
                 attach_lint::component_not_attachable(&db, &system, &unattachable, &mut sources)
             {
@@ -1607,6 +1612,8 @@ fn run_build_inner<E: From<std::io::Error>>(
                     outside_scope.push(report);
                 }
             }
+            attach_system = Some(lowered);
+            attach_typed = Some(typed);
         }
     }
 
@@ -1819,10 +1826,21 @@ fn run_build_inner<E: From<std::io::Error>>(
             None => None,
         };
         let lowered_system = if wants_system {
-            lower_system(&system, &packages, &instances).map(|mut lowered| {
-                embed_catalog_hashes(&mut lowered, &packages, &catalog_scope(&packages, hash_std));
-                lowered
-            })
+            // The attach check lowered the system already when it ran. It
+            // reads only the interfaces the components use, which the catalog
+            // hashes do not change, so the hashes are embedded in that same
+            // lowering here.
+            attach_system
+                .take()
+                .or_else(|| lower_system(&system, &packages, &instances))
+                .map(|mut lowered| {
+                    embed_catalog_hashes(
+                        &mut lowered,
+                        &packages,
+                        &catalog_scope(&packages, hash_std),
+                    );
+                    lowered
+                })
         } else {
             None
         };
@@ -2106,14 +2124,18 @@ fn run_build_inner<E: From<std::io::Error>>(
             // The `instances` module is one per crate, over the system of the
             // root workspace.
             let instances_source = lowered_system.as_ref().and_then(|lowered| {
-                let encodings: Vec<ridl_backend_rust::WireEncoding> = rust_encodings
-                    .iter()
-                    .filter_map(|name| ridl_backend_rust::WireEncoding::parse(name))
-                    .collect();
+                // The attach check built the typed interfaces over the same
+                // packages and encodings when it ran.
+                let typed = attach_typed.take().unwrap_or_else(|| {
+                    let encodings: Vec<ridl_backend_rust::WireEncoding> = rust_encodings
+                        .iter()
+                        .filter_map(|name| ridl_backend_rust::WireEncoding::parse(name))
+                        .collect();
+                    ridl_backend_rust::TypedInterfaces::new(&others, &encodings)
+                });
                 let attach = ridl_backend_rust::AttachInputs {
-                    packages: &others,
+                    typed: &typed,
                     catalogs: &catalogs,
-                    encodings: &encodings,
                 };
                 let module =
                     instances_module_source(lowered, &package_names, &attach, &mut diagnostics)?;
@@ -2689,8 +2711,8 @@ fn write_typescript_instances(
 /// The `instances` module for the lowered `system`, with the components that
 /// got no attach table, or `None` with an error diagnostic pushed when the
 /// build cannot have one: a package whose first segment is `instances` already
-/// uses the module name, two instances can map to one constant, and two
-/// components can map to one marker type.
+/// uses the module name, or `generate_instances_module_with` refuses the system
+/// (its documentation lists the causes).
 fn instances_module_source(
     system: &ridl_ir::v2::System,
     package_names: &[String],

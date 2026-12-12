@@ -2951,3 +2951,52 @@ fn a_system_built_with_no_encodings_draws_no_untyped_interface_lint() {
     let instances = std::fs::read_to_string(silent.path().join("__ridl_instances.rs")).unwrap();
     assert!(!instances.contains("pub struct"), "{instances}");
 }
+
+/// The system dump of a build that also emits Rust holds the hash of each
+/// region's catalog. The build reuses the lowering of the attach check for the
+/// dump, and the hashes are embedded in that lowering, so each hash equals the
+/// hash in the catalog descriptor of the same build.
+#[test]
+fn the_system_dump_of_a_build_that_emits_rust_holds_each_region_hash() {
+    let out = tempfile::tempdir().unwrap();
+    let run = ridlc::run_build(
+        Path::new("../../examples/cabin"),
+        out.path(),
+        &[Emit::Rust, Emit::IrJson, Emit::Catalog],
+        false.into(),
+    )
+    .expect("build runs");
+    assert!(
+        !run.has_error(),
+        "expected no error, got: {:?}",
+        run.diagnostics
+    );
+    let dump = std::fs::read_dir(out.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.to_string_lossy().ends_with(".system.json"))
+        .expect("the build writes a system dump");
+    let system = ridl_ir::v2::system_from_json(&std::fs::read_to_string(dump).unwrap())
+        .expect("the system dump parses");
+    assert!(!system.regions.is_empty(), "{system:?}");
+    for region in &system.regions {
+        let bytes = std::fs::read(out.path().join(format!(
+            "{}{}",
+            region.catalog,
+            ridl_descriptor::FILE_SUFFIX
+        )))
+        .expect("the build writes the catalog descriptor of the region");
+        let descriptor = ridl_descriptor::verify(&bytes).expect("the descriptor verifies");
+        let expected = descriptor.hash().expect("the hash reads");
+        assert!(
+            !region.hash.is_empty(),
+            "a region without a hash: {region:?}"
+        );
+        assert_eq!(
+            region.hash.as_slice(),
+            expected,
+            "the hash of region `{}` differs from its descriptor",
+            region.catalog
+        );
+    }
+}

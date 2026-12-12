@@ -27,8 +27,6 @@ pub enum Role {
     Provided,
     /// The component requires the interface.
     Required,
-    /// The component both provides and requires the interface.
-    Both,
 }
 
 /// One interface a component uses, with the constants of its descriptor and
@@ -573,11 +571,11 @@ mod tests {
         const T: &[CatalogUse] = &[CatalogUse::new(
             Speed::CATALOG,
             b"x",
-            &[InterfaceUse::of::<Speed>(Role::Both)],
+            &[InterfaceUse::of::<Speed>(Role::Provided)],
         )];
         assert_eq!(T[0].catalog.name, "vehicle");
         assert_eq!(T[0].descriptor, b"x");
-        assert_eq!(T[0].interfaces[0].role, Role::Both);
+        assert_eq!(T[0].interfaces[0].role, Role::Provided);
     }
 
     mod binds {
