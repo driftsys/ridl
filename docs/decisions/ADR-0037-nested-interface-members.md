@@ -25,9 +25,9 @@ Consequences. The IR dumps, `ridl build --emit rust`, `catalog` and
 `codegen-model` accept a nested member, the rsdl lowering accepts a system whose
 service lists an interface that nests, and RIDL-167 is raised only for the emits
 that do not generate the member yet. RIDL-168 refuses a stream member or an
-upload of a nested interface in a `rust` build. The Rust face does not give an
-instance its own `commit` yet (driftsys/ridl#1518) — until the 2026-12-12
-amendment below. Each amended place carries a dated paragraph.
+upload of a nested interface in a `rust` build. The Rust face gives a view of an
+instance its own `commit` (2026-12-12, below). Each amended place carries a
+dated paragraph.
 
 **Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives a view of an
 instance its own `commit`, which publishes only that instance (decision 4).
@@ -163,7 +163,8 @@ narrows it, and this record states what the two decided.
    items: `Interface::NESTED`, `NestedInstance`, `InterfaceUse::instance`,
    `port::Borrowed` and `ReadError::Borrowed`
    ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24), and the
-   provided method `SignalWriter::commit_interface` (amendment 25).
+   provided method `SignalWriter::commit_interface` (the 2026-12-12 amendment of
+   ADR-0021 decision 11).
 
 5. **The lock keys are one namespace, and the member name is lowercase.** A key
    such as `cluster.Screen.slot0` can also be the catalog name of an interface
@@ -284,7 +285,9 @@ narrows it, and this record states what the two decided.
   change, but the Rust face of an instance adds items to `ridl-rt`
   (`Interface::NESTED`, `NestedInstance`, `InterfaceUse::instance`,
   `port::Borrowed` and `ReadError::Borrowed`), each of them additive
-  ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24).
+  ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24), and the
+  provided method `SignalWriter::commit_interface` of the 2026-12-12 amendment
+  of ADR-0021 decision 11.
 - **A keyed or named instance list in the service**
   (`service ui.Screen : Screen, slots : [Widget; 5]`). It changes rsdl, where
   `requires Widget` would need an instance path and RSDL-403 and RSDL-408 a new

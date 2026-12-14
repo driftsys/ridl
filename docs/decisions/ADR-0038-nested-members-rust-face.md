@@ -14,7 +14,8 @@ interface member ([ADR-0037](ADR-0037-nested-interface-members.md)): the emits
 that accept the member, the codegen model, the catalog descriptor, the Rust
 interaction face, the additions to `ridl-rt`, the attach table and the rsdl
 lowering. It amends the Scope, the Context, decisions 4 and 7, two alternatives
-and the Consequences of ADR-0037, and adds amendments 24 and 25 to
+and the Consequences of ADR-0037, and adds amendment 24, and the 2026-12-12
+amendment of decision 11, to
 [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md).
 
 **Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives the view of a
@@ -24,7 +25,7 @@ that instance, through the new provided method
 `commit`. A top-level publisher, the outer one included, still commits every
 change staged on its port, those staged through its views too. The outer
 `Publisher` has `commit` when its interface declares a signal or any nested
-member's interface does. Decisions 5 and 10 say what changes.
+member's interface does. Decision 5 says what changes.
 
 ## Context
 
@@ -118,7 +119,9 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    port type gains a `Clone` bound. `Borrowed`'s `EventSource::next` returns the
    new `ReadError::Borrowed` and takes nothing, so a view never drops an
    occurrence of another instance. The `commit` of a view publishes only its
-   instance: it calls `SignalWriter::commit_interface` with the instance's
+   instance when the port overrides `commit_interface` (the default body calls
+   `commit`; the loopback overrides it and `ridl_rt_timed::Timed` keeps the
+   default): the view calls `SignalWriter::commit_interface` with the instance's
    interface number, and a top-level publisher calls `commit`, which publishes
    every change staged on the port (amended 2026-12-12, driftsys/ridl#1518). The
    outer `Publisher` has `commit` when the outer interface declares a signal of
@@ -260,9 +263,9 @@ ruling (section 2, "Catalog rows keep number order").
   before the field existed verifies and reads as before.
 - **`ridl-rt` gains items only.** `NestedInstance`, `Interface::NESTED`,
   `InterfaceUse::instance`, `port::Borrowed` and `ReadError::Borrowed` (ADR-0021
-  amendment 24), and the provided method `SignalWriter::commit_interface`
-  (ADR-0021 amendment 25). `ReadError` is `#[non_exhaustive]`, so the variant is
-  additive.
+  amendment 24), and the provided method `SignalWriter::commit_interface` (the
+  2026-12-12 amendment of ADR-0021 decision 11). `ReadError` is
+  `#[non_exhaustive]`, so the variant is additive.
 - **A face without nested members changes in private items only**, and its
   catalog bytes and hash are unchanged.
 - **The nested corpus is a gate.** `just demo` generates

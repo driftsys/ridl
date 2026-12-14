@@ -399,9 +399,9 @@ other entry below is Accepted.
   (driftsys/ridl#1514). Its 2026-12-10 amendment, decision 24, adds
   `contract::NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`,
   `port::Borrowed` and `ReadError::Borrowed` for nested interface instances
-  (ADR-0038). Its 2026-12-12 amendment 25, on decision 11, adds the provided
-  method `SignalWriter::commit_interface`, which publishes the changes staged
-  under one interface and leaves the rest staged (driftsys/ridl#1518).
+  (ADR-0038). Its 2026-12-12 amendment of decision 11 adds the provided method
+  `SignalWriter::commit_interface`, which publishes the changes staged under one
+  interface and leaves the rest staged (driftsys/ridl#1518).
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact

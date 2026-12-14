@@ -283,7 +283,7 @@ constant `Interface::NESTED`, `attach` gains `InterfaceUse::instance`, and
 `port` gains `Borrowed` and the variant `ReadError::Borrowed`. Every item is
 additive under decision 10. Tracked as driftsys/ridl#1512.
 
-**Amendment 25 (2026-12-12) — decision 11** adds the provided method
+**Amended 2026-12-12 — decision 11** adds the provided method
 `SignalWriter::commit_interface(iface)`. It publishes the changes staged under
 one interface, with the rules of `commit`, and leaves the changes staged under
 every other interface staged. A conforming runtime overrides it to publish only
@@ -292,7 +292,10 @@ everything staged. It exists so that a runtime written before the method still
 compiles, and such a runtime does not conform: the conformance test
 `a_commit_of_one_interface_leaves_another_interface_staged` fails for it. It is
 an addition, so an existing `impl SignalWriter` compiles, and the forwarding
-impls for `&mut P` and `Borrowed` forward it. Tracked as driftsys/ridl#1518.
+impls for `&mut P` and `Borrowed` forward it. `ridl_rt_timed::Timed` is the
+documented exception: it keeps the default by design, because it stages only
+under the number of its own interface (ADR-0038). This amendment supersedes "No
+port trait changes" in decision 24. Tracked as driftsys/ridl#1518.
 
 ## Context
 
@@ -1386,11 +1389,13 @@ with no `unsafe` and no second verification pass.
       every occurrence and routes it by interface number. `ReadError` is
       `#[non_exhaustive]` (decision 9), so the variant is additive.
 
-    No port trait changes, the port key stays (interface number, ordinal), and
-    no port type gains a `Clone` bound. `cargo semver-checks` reports no
-    required update for `ridl-rt`. The rustdoc of `Sizes::MAX_BUFFER_SIZE` and
-    `Sizes::EVENT_SOURCE_BUFFER_SIZE` says that an outer interface's sizes
-    include its nested interfaces'. Refs driftsys/ridl#1512.
+    No port trait changes (superseded for `SignalWriter` by the 2026-12-12
+    amendment of decision 11, which adds the provided `commit_interface`), the
+    port key stays (interface number, ordinal), and no port type gains a `Clone`
+    bound. `cargo semver-checks` reports no required update for `ridl-rt`. The
+    rustdoc of `Sizes::MAX_BUFFER_SIZE` and `Sizes::EVENT_SOURCE_BUFFER_SIZE`
+    says that an outer interface's sizes include its nested interfaces'. Refs
+    driftsys/ridl#1512.
 
 ## Alternatives considered
 
@@ -1570,8 +1575,8 @@ with no `unsafe` and no second verification pass.
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The signal sketch includes registration and the invalid-value rule. (2026-11-04, decision 23)                                                                                                                                                                                                                                    |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptors, the ports and the errors name `NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`, `Borrowed` and `ReadError::Borrowed`. (2026-12-10, decision 24)                                                                                                                                |
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `Interface` sketch includes `NESTED`. (2026-12-10, decision 24)                                                                                                                                                                                                                                                              |
-| [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalWriter` listing includes the provided `commit_interface`, and the ports section states its contract. (2026-12-12, amendment 25)                                                                                                                                                                                       |
-| [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `SignalWriter` sketch includes `commit_interface`. (2026-12-12, amendment 25)                                                                                                                                                                                                                                                |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalWriter` listing includes the provided `commit_interface`, and the ports section states its contract. (2026-12-12, decision 11)                                                                                                                                                                                        |
+| [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `SignalWriter` sketch includes `commit_interface`. (2026-12-12, decision 11)                                                                                                                                                                                                                                                 |
 
 ## References
 
