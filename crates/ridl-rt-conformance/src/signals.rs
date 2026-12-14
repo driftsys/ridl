@@ -85,6 +85,45 @@ pub fn a_commit_of_one_interface_leaves_another_interface_staged<F: Factory>() {
     assert_eq!(&out[..rest.len], &[2]);
 }
 
+/// `commit_interface` and `commit` number one channel from one counter: a
+/// channel published by `commit` and then by `commit_interface` carries
+/// sequence number 2, not 1.
+pub fn a_commit_of_one_interface_continues_the_channel_sequence_number<F: Factory>() {
+    let mut rt = runtime::<F>();
+    rt.set(IFACE, ORD, &[1]).expect("set staged");
+    rt.commit();
+    rt.set(IFACE, ORD, &[2]).expect("set staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq,
+        2,
+        "commit_interface continues the sequence that commit started"
+    );
+}
+
+/// `commit_interface` stamps every signal it publishes under one interface
+/// with one time, read from the runtime's clock at the commit.
+pub fn a_commit_of_one_interface_publishes_its_signals_under_one_timestamp<F: Factory>() {
+    let mut rt = runtime::<F>();
+    let start = rt.now();
+    F::advance(&mut rt, Duration(500));
+    rt.set(IFACE, ORD, &[1]).expect("set staged");
+    rt.set(IFACE, OTHER, &[2]).expect("set staged");
+    rt.set(OTHER_IFACE, ORD, &[3]).expect("set staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    let first = rt.read(IFACE, ORD, &mut out).expect("read");
+    let second = rt.read(IFACE, OTHER, &mut out).expect("read");
+    assert_eq!(first.envelope.stamp, later(start, 500));
+    assert_eq!(
+        first.envelope.stamp, second.envelope.stamp,
+        "one commit_interface stamps every signal it publishes with one time"
+    );
+}
+
 /// One commit stamps every signal it publishes with one time, read from the
 /// runtime's clock.
 pub fn one_commit_publishes_every_staged_signal_under_one_timestamp<F: Factory>() {

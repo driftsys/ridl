@@ -4574,3 +4574,22 @@ fn commit_interface_leaves_a_touch_of_another_interface_staged() {
         "the touch is published by the next commit"
     );
 }
+
+#[test]
+fn commit_interface_continues_the_sequence_number_of_commit() {
+    let mut rt = runtime();
+    rt.set(IFACE, ORD, &[1]).expect("staged");
+    rt.commit();
+    rt.set(IFACE, ORD, &[2]).expect("staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq,
+        2,
+        "commit and commit_interface share the per-channel counters"
+    );
+    rt.set(IFACE, ORD, &[3]).expect("staged");
+    rt.commit();
+    assert_eq!(rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq, 3);
+}

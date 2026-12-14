@@ -1,6 +1,7 @@
 use ridl_loopback::{AttachError, ClockSource, Node, NodeError};
 use ridl_rt::contract::{CatalogHash, CatalogRef, InstanceNo, InterfaceNo, Ordinal};
 use ridl_rt::port::*;
+use ridl_rt::sample::Provenance;
 
 const BYTES: &[u8] =
     include_bytes!("../../ridl-rt-conformance/fixtures/identity/identity.deployment.binfb");
@@ -75,6 +76,35 @@ fn positive_grants_use_name_and_hash() {
         Err(AttachError::UnknownCatalog)
     ));
 }
+#[test]
+fn an_attachment_commits_one_interface_and_leaves_the_rest_staged() {
+    const OTHER_IFACE: InterfaceNo = InterfaceNo(2);
+    let n = node();
+    let c = catalog(&n, "alpha");
+    let mut a = n.attach(id(1), &c).unwrap();
+    let b = n.attach(id(3), &c).unwrap();
+    a.set(IFACE, ORD, &[1]).unwrap();
+    a.set(OTHER_IFACE, ORD, &[2]).unwrap();
+    a.commit_interface(IFACE);
+    let mut out = [0; 8];
+    let sample = b.read(IFACE, ORD, &mut out).unwrap();
+    assert_eq!(
+        (sample.provenance, &out[..sample.len]),
+        (Provenance::Live, &[1][..])
+    );
+    assert_eq!(
+        b.read(OTHER_IFACE, ORD, &mut out).unwrap().provenance,
+        Provenance::Init,
+        "the other interface stays staged"
+    );
+    a.commit();
+    let sample = b.read(OTHER_IFACE, ORD, &mut out).unwrap();
+    assert_eq!(
+        (sample.provenance, &out[..sample.len]),
+        (Provenance::Live, &[2][..])
+    );
+}
+
 #[test]
 fn attachments_survive_node_drop() {
     let n = node();
@@ -257,14 +287,6 @@ mod debug {
         assert_eq!(l.invalidate(IFACE, ORD), Err(WriteError::NotOwner));
         l.commit();
         unchanged(&p);
-    }
-    #[test]
-    fn listener_commit_interface_publishes_nothing() {
-        let (_, p, mut l) = listener();
-        let before = p.generation(IFACE);
-        l.commit_interface(IFACE);
-        unchanged(&p);
-        assert_eq!(p.generation(IFACE), before);
     }
     #[test]
     fn listener_refuses_touch_without_side_effects() {

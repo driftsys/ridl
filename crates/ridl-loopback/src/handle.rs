@@ -298,9 +298,10 @@ impl<E: Encoding> SignalWriter for WriterHandle<E> {
     }
 
     fn commit_interface(&mut self, iface: InterfaceNo) {
-        // Move the entries of `iface` out under the same lock the commit
-        // takes, so the store sees them as one commit. The entries of every
-        // other interface stay staged, a `touch` among them.
+        // Split the staged entries before the lock is taken: the entries of
+        // `iface` move out, and the entries of every other interface stay
+        // staged, a `touch` among them. The publication itself is one locked
+        // commit, so the store sees the entries of `iface` as one commit.
         let mut own: BTreeMap<Key, Staged> = {
             let (own, rest) = std::mem::take(&mut self.staged)
                 .into_iter()

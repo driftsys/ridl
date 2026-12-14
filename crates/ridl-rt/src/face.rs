@@ -192,7 +192,9 @@ pub trait Timeout: Sized {
 ///
 /// The publisher of a top-level interface publishes every change staged on its
 /// port, including the changes staged through its views. The view of a nested
-/// instance publishes only the changes staged under that instance.
+/// instance publishes only the changes staged under that instance, on a port
+/// that implements `SignalWriter::commit_interface` as a conforming runtime
+/// does; a port that keeps the default body publishes every staged change.
 ///
 /// ```
 /// use ridl_rt::face::Publish;
@@ -209,7 +211,8 @@ pub trait Timeout: Sized {
 pub trait Publish {
     /// Publishes staged signal changes: every change staged on the port for a
     /// top-level publisher, and only the changes of its own instance for the
-    /// view of a nested instance.
+    /// view of a nested instance on a port that implements
+    /// `SignalWriter::commit_interface`.
     fn commit(&mut self);
 }
 

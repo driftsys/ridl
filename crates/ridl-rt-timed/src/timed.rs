@@ -36,6 +36,11 @@ use crate::timer::Timer;
 /// its window waits for the end of the window while another signal of the same
 /// commit is sent at once. Values that must stay consistent belong in one
 /// signal with a struct payload.
+///
+/// `Timed` keeps the default `SignalWriter::commit_interface`, which calls
+/// `commit`. That is correct while everything the wrapper stages is under the
+/// number of its own interface `I`. A nested instance under a timed bind is
+/// not supported yet (driftsys/ridl#1528).
 pub struct Timed<I, W> {
     shared: Arc<Shared<W>>,
     staged: Vec<(Ordinal, Write)>,
