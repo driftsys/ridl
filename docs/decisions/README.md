@@ -399,7 +399,9 @@ other entry below is Accepted.
   (driftsys/ridl#1514). Its 2026-12-10 amendment, decision 24, adds
   `contract::NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`,
   `port::Borrowed` and `ReadError::Borrowed` for nested interface instances
-  (ADR-0038).
+  (ADR-0038). Its 2026-12-12 amendment 25, on decision 11, adds the provided
+  method `SignalWriter::commit_interface`, which publishes the changes staged
+  under one interface and leaves the rest staged (driftsys/ridl#1518).
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact
@@ -822,8 +824,8 @@ other entry below is Accepted.
   nested member whose interface has a command or a query. `Interface::NESTED`
   and the attach table list each instance. Records the approved break of
   `ridl-descriptor`'s Rust API. Amends the Scope, the Context, decisions 4 and
-  7, two alternatives and the Consequences of ADR-0037, and adds amendment 24 to
-  ADR-0021.
+  7, two alternatives and the Consequences of ADR-0037, and adds amendments 24
+  and 25 to ADR-0021.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

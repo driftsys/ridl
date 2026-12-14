@@ -283,7 +283,7 @@ constant `Interface::NESTED`, `attach` gains `InterfaceUse::instance`, and
 `port` gains `Borrowed` and the variant `ReadError::Borrowed`. Every item is
 additive under decision 10. Tracked as driftsys/ridl#1512.
 
-**Amendment (2026-12-12) — decision 11** adds the provided method
+**Amendment 25 (2026-12-12) — decision 11** adds the provided method
 `SignalWriter::commit_interface(iface)`. It publishes the changes staged under
 one interface, with the rules of `commit`, and leaves the changes staged under
 every other interface staged. A conforming runtime overrides it to publish only
@@ -1570,6 +1570,8 @@ with no `unsafe` and no second verification pass.
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The signal sketch includes registration and the invalid-value rule. (2026-11-04, decision 23)                                                                                                                                                                                                                                    |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptors, the ports and the errors name `NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`, `Borrowed` and `ReadError::Borrowed`. (2026-12-10, decision 24)                                                                                                                                |
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `Interface` sketch includes `NESTED`. (2026-12-10, decision 24)                                                                                                                                                                                                                                                              |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalWriter` listing includes the provided `commit_interface`, and the ports section states its contract. (2026-12-12, amendment 25)                                                                                                                                                                                       |
+| [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `SignalWriter` sketch includes `commit_interface`. (2026-12-12, amendment 25)                                                                                                                                                                                                                                                |
 
 ## References
 

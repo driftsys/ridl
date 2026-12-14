@@ -26,11 +26,11 @@ Consequences. The IR dumps, `ridl build --emit rust`, `catalog` and
 service lists an interface that nests, and RIDL-167 is raised only for the emits
 that do not generate the member yet. RIDL-168 refuses a stream member or an
 upload of a nested interface in a `rust` build. The Rust face does not give an
-instance its own `commit` yet (driftsys/ridl#1518). Each amended place carries a
-dated paragraph.
+instance its own `commit` yet (driftsys/ridl#1518) — until the 2026-12-12
+amendment below. Each amended place carries a dated paragraph.
 
 **Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives a view of an
-instance its own `commit`, which publishes only that instance (decision 3).
+instance its own `commit`, which publishes only that instance (decision 4).
 
 ## Context
 
@@ -162,7 +162,8 @@ narrows it, and this record states what the two decided.
    key and the port traits, whose signatures do not change, but `ridl-rt` gains
    items: `Interface::NESTED`, `NestedInstance`, `InterfaceUse::instance`,
    `port::Borrowed` and `ReadError::Borrowed`
-   ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24).
+   ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24), and the
+   provided method `SignalWriter::commit_interface` (amendment 25).
 
 5. **The lock keys are one namespace, and the member name is lowercase.** A key
    such as `cluster.Screen.slot0` can also be the catalog name of an interface

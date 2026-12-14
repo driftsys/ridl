@@ -14,7 +14,7 @@ interface member ([ADR-0037](ADR-0037-nested-interface-members.md)): the emits
 that accept the member, the codegen model, the catalog descriptor, the Rust
 interaction face, the additions to `ridl-rt`, the attach table and the rsdl
 lowering. It amends the Scope, the Context, decisions 4 and 7, two alternatives
-and the Consequences of ADR-0037, and adds amendment 24 to
+and the Consequences of ADR-0037, and adds amendments 24 and 25 to
 [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md).
 
 **Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives the view of a
@@ -220,8 +220,10 @@ Per-instance commit (amended 2026-12-12, picked: A, owner 2026-12-11).
 
 - **A. A provided trait method.** `SignalWriter::commit_interface(iface)` has a
   default body that calls `commit`, so a runtime that does not override it still
-  compiles and loses no value. The runtimes in this repository override it.
-  Additive: no freeze break and no breaking release.
+  compiles and loses no value. The runtimes in this repository override it,
+  except `ridl_rt_timed::Timed`, which keeps the default by design: everything
+  it stages is under its own interface's number. Additive: no freeze break and
+  no breaking release.
 - B. The same method, required. The compiler enforces the promise, but it is a
   breaking change of `ridl-rt` and breaks every runtime outside this repository.
   Rejected for the cost.
@@ -258,7 +260,9 @@ ruling (section 2, "Catalog rows keep number order").
   before the field existed verifies and reads as before.
 - **`ridl-rt` gains items only.** `NestedInstance`, `Interface::NESTED`,
   `InterfaceUse::instance`, `port::Borrowed` and `ReadError::Borrowed` (ADR-0021
-  amendment 24). `ReadError` is `#[non_exhaustive]`, so the variant is additive.
+  amendment 24), and the provided method `SignalWriter::commit_interface`
+  (ADR-0021 amendment 25). `ReadError` is `#[non_exhaustive]`, so the variant is
+  additive.
 - **A face without nested members changes in private items only**, and its
   catalog bytes and hash are unchanged.
 - **The nested corpus is a gate.** `just demo` generates
@@ -272,7 +276,7 @@ ruling (section 2, "Catalog rows keep number order").
 | Document                                                                                                               | Change                                                                                                                                            |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [ADR-0037](ADR-0037-nested-interface-members.md) Status, Scope, Context, decisions 4 and 7, Alternatives, Consequences | dated amendment paragraphs: the refusal by emit, RIDL-168, the catalog rows, the Rust face, the commit of an instance and the `ridl-rt` additions |
-| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                                                | amendment 24: the `ridl-rt` additions                                                                                                             |
+| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                                                | amendments 24 and 25: the `ridl-rt` additions                                                                                                     |
 | ADR index, family overview §2 and §5                                                                                   | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47                                               |
 | ridl reference §14.1, §16.4                                                                                            | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                                                                |
 | [the book chapter](../book/nested-members.md)                                                                          | "What is generated"                                                                                                                               |

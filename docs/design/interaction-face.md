@@ -326,11 +326,12 @@ Its consumer side is:
   (rustc reports a prelude as an unused import when the other imported preludes
   already bring every item it would add): it re-exports by name the
   `ridl_rt::face` traits the module's types implement (`Bind`; `Events` with an
-  event; `Publish` with a signal; `Timeout` under `cfg(feature = "std")` where
-  the `blocking` module is emitted), except the marker traits `Face`,
-  `ProviderFace` and `ConsumerFace`, which are reachable only by their paths and
-  carry no method, and the module's own `Subscribe` and `Invalidate` as `_`, so
-  two interfaces' preludes share one scope without conflict.
+  event; `Publish` with a signal of its own or of a nested member; `Timeout`
+  under `cfg(feature = "std")` where the `blocking` module is emitted), except
+  the marker traits `Face`, `ProviderFace` and `ConsumerFace`, which are
+  reachable only by their paths and carry no method, and the module's own
+  `Subscribe` and `Invalidate` as `_`, so two interfaces' preludes share one
+  scope without conflict.
 
 **A face holds its port by value and has no lifetime parameter.** `Client<P>`
 and `Publisher<W>` hold `P` and `W`, and `new` takes the port by value. A
@@ -650,7 +651,8 @@ integration test run the emitted crate and compare every byte.
   clients. The sets and the raises are inherent; `new` is
   `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s, and
   `invalidate_<signal>` is a method of the module's generated `Invalidate`
-  trait, emitted with `Publish`'s impl only when the interface declares a signal
+  trait, emitted only when the interface declares a signal of its own, while
+  `Publish`'s impl is emitted also when only a nested member declares one
   (ADR-0023 decision 7).
 - **`trait Provider`** — one method per command and query, generated only when
   the interface declares one. **A method takes its argument by reference**

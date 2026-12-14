@@ -154,7 +154,7 @@ let level = second.data()?;
   `moved`.
 - **A view commits its own instance.** All publisher views of one face stage
   through the one port the face holds. The `commit` of a view publishes only the
-  values staged through that view, and the `commit` of the outer publisher
+  values staged under that instance, and the `commit` of the outer publisher
   publishes everything staged on the port, through the publisher and through
   each of its views. A view of an interface that has a signal has `commit`; the
   outer publisher has it when the outer interface declares a signal of its own
