@@ -21,7 +21,7 @@ use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::error::Contract;
 use ridl_rt::payload::Ref;
 use ridl_rt::port::{Clock, EventSink, Handler, Interest, ReadError, SignalWriter};
-use ridl_rt::sample::Duration;
+use ridl_rt::sample::{Duration, Timestamp};
 
 use support::doubles::{Op, RecordingPorts};
 
@@ -46,6 +46,11 @@ mod generated {
 
 use generated::screen::prelude::*;
 use generated::{Level, Pair};
+
+/// `start` moved forward by `by`.
+fn later(start: Timestamp, by: i64) -> Timestamp {
+    Timestamp(start.0 + by)
+}
 
 /// The catalog the runtime is built with: the generated `CATALOG` of the
 /// fixture's package. `support::doubles` reads it as `crate::CATALOG`.
@@ -778,10 +783,52 @@ fn the_outer_commit_publishes_every_instance_with_one_stamp() {
         one.envelope.stamp, three.envelope.stamp,
         "one commit, one stamp"
     );
-    assert_ne!(
-        one.envelope.stamp, staged_at,
+    assert_eq!(
+        one.envelope.stamp,
+        later(staged_at, 500),
         "the stamp is the time of the commit, not of the staging"
     );
+}
+
+/// A view commit stamps the values it publishes with the time of the
+/// commit, not of the staging.
+#[test]
+fn a_view_commit_stamps_at_commit_time() {
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::screen::Publisher::new(&mut provider);
+    {
+        let mut zero = publisher.slots(0).expect("index 0");
+        zero.level(level(10)).expect("set");
+        let staged_at = rt.now();
+        rt.advance(Duration(500));
+        zero.commit();
+        let screen = generated::screen::Client::new(&mut rt);
+        let read = screen.slots(0).expect("index 0").level().expect("read");
+        assert_eq!(read.envelope.stamp, later(staged_at, 500));
+    }
+}
+
+/// A view commit through a publisher over `RecordingPublisher` still
+/// publishes only that instance: the recorder forwards `commit_interface`.
+#[test]
+fn a_view_commit_through_a_recording_publisher_publishes_only_its_instance() {
+    use ridl_rt::sample::Provenance;
+    let rt = loopback();
+    let mut publisher =
+        generated::screen::Publisher::new(support::doubles::RecordingPublisher::new(&rt));
+    {
+        let mut zero = publisher.slots(0).expect("index 0");
+        let mut two = publisher.slots(2).expect("index 2");
+        zero.level(level(10)).expect("set");
+        two.level(level(30)).expect("set");
+        zero.commit();
+    }
+    let screen = generated::screen::Client::new(RecordingPorts::new(&rt));
+    let zero = screen.slots(0).expect("index 0").level().expect("read");
+    assert_eq!((zero.value.get(), zero.provenance), (10, Provenance::Live));
+    let two = screen.slots(2).expect("index 2").level().expect("read");
+    assert_eq!(two.provenance, Provenance::Init);
 }
 
 /// A publisher of one interface keeps the commit of the whole port: a value

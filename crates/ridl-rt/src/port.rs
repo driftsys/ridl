@@ -195,6 +195,9 @@ pub trait SignalWriter: Attached {
     /// method still compiles, and such a runtime does not conform: the
     /// conformance test
     /// `a_commit_of_one_interface_leaves_another_interface_staged` fails for it.
+    /// `ridl_rt_timed::Timed` is the documented exception: it keeps the default
+    /// by design, because it stages only under the number of its own
+    /// interface.
     fn commit_interface(&mut self, iface: InterfaceNo) {
         let _ = iface;
         self.commit()
