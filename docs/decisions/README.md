@@ -399,7 +399,9 @@ other entry below is Accepted.
   (driftsys/ridl#1514). Its 2026-12-10 amendment, decision 24, adds
   `contract::NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`,
   `port::Borrowed` and `ReadError::Borrowed` for nested interface instances
-  (ADR-0038).
+  (ADR-0038). Its 2026-12-12 amendment of decision 11 adds the provided method
+  `SignalWriter::commit_interface`, which publishes the changes staged under one
+  interface and leaves the rest staged (driftsys/ridl#1518).
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact
@@ -801,7 +803,7 @@ other entry below is Accepted.
   nested member, the rsdl lowering accepts a system that holds one, RIDL-167 is
   raised only for the emits that do not generate it yet, RIDL-168 refuses a
   stream member or an upload of a nested interface in a `rust` build, and the
-  Rust face does not give an instance its own `commit` yet (driftsys/ridl#1518).
+  Rust face gives a view of an instance its own `commit` (driftsys/ridl#1518).
 
 - **[ADR-0038 — The Rust face and the catalog of nested interface members](ADR-0038-nested-members-rust-face.md).**
   _Accepted 2026-12-10._ `ridl build` of a unit or a system that holds a nested
@@ -814,14 +816,16 @@ other entry below is Accepted.
   reference, in (number, name) order with every other row, and the catalog hash
   does not change. Every face holds its interface number by value; an outer
   client or publisher hands out views of an instance over
-  `ridl_rt::port::Borrowed`, which borrow its port one call at a time and share
-  its commit (driftsys/ridl#1518); events are routed by interface number into
-  variants of the outer `Event`; the outer `Provider` composes one nested
-  provider for each nested member whose interface has a command or a query.
-  `Interface::NESTED` and the attach table list each instance. Records the
-  approved break of `ridl-descriptor`'s Rust API. Amends the Scope, the Context,
-  decisions 4 and 7, two alternatives and the Consequences of ADR-0037, and adds
-  amendment 24 to ADR-0021.
+  `ridl_rt::port::Borrowed`, which borrow its port one call at a time; the
+  `commit` of a view publishes only its instance, and the `commit` of the outer
+  publisher publishes everything staged on the face (amended 2026-12-12,
+  driftsys/ridl#1518); events are routed by interface number into variants of
+  the outer `Event`; the outer `Provider` composes one nested provider for each
+  nested member whose interface has a command or a query. `Interface::NESTED`
+  and the attach table list each instance. Records the approved break of
+  `ridl-descriptor`'s Rust API. Amends the Scope, the Context, decisions 4 and
+  7, two alternatives and the Consequences of ADR-0037, and adds amendments 24
+  and 25 to ADR-0021.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

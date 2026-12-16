@@ -296,7 +296,7 @@ publisher.commit();
 ```
 
 The second line is not optional, and it is the reason `SignalWriter` has four
-methods rather than one:
+required methods rather than one:
 
 ```rust
 pub trait SignalWriter: Attached {
@@ -304,6 +304,7 @@ pub trait SignalWriter: Attached {
     fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError>;
     fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError>;
     fn commit(&mut self);
+    fn commit_interface(&mut self, iface: InterfaceNo) { self.commit() } // provided
 }
 ```
 

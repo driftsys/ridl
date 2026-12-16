@@ -812,6 +812,7 @@ pub(crate) fn one_interface(
         &signals,
         &events,
         nested_events(&nested),
+        nested.iter().any(|member| member.signal),
         blocking.is_some()
             && (!signals.is_empty()
                 || !events.is_empty()
@@ -1262,13 +1263,11 @@ fn client(
 }
 
 /// The face a nested member's accessor is emitted on, and the view it
-/// returns: the nested module's type of the same name. `commit` is whether
-/// the outer `Publisher` implements `ridl_rt::face::Publish`, which it does
-/// only when the outer interface has a signal of its own.
+/// returns: the nested module's type of the same name.
 #[derive(Clone, Copy)]
 enum ViewOf {
     Client,
-    Publisher { commit: bool },
+    Publisher,
 }
 
 /// The accessor of one nested member on `Client` or on `Publisher`: a view of
@@ -1290,7 +1289,7 @@ fn accessor(iface: &Ident, member: &Nested, of: ViewOf) -> TokenStream {
              instance's interface number"
                 .to_string(),
         ),
-        ViewOf::Publisher { .. } => {
+        ViewOf::Publisher => {
             let verbs = match (member.signal, member.event) {
                 (true, true) => "stages signals and raises events",
                 (true, false) => "stages signals",
@@ -1315,16 +1314,10 @@ fn accessor(iface: &Ident, member: &Nested, of: ViewOf) -> TokenStream {
              `Event::{}`.",
             member.camel
         ),
-        ViewOf::Publisher { commit: true } if member.signal => " The views of one \
-             face share its commit: a commit through a view or through this \
-             publisher publishes every value staged through this publisher and \
+        ViewOf::Publisher if member.signal => " A commit through a view \
+             publishes the values staged under that instance; the commit of \
+             this publisher publishes every value staged through it and \
              through each of its views."
-            .to_string(),
-        ViewOf::Publisher { commit: false } if member.signal => " The views of one \
-             face share its commit: this publisher has no `commit` of its own, \
-             because its interface has no signal of its own, and a commit \
-             through a view publishes every value staged through each view of \
-             this publisher."
             .to_string(),
         _ => String::new(),
     };
@@ -1464,13 +1457,15 @@ fn invalidate_trait(subject: &str, signals: &[(Member, &str)]) -> TokenStream {
 /// module's own `Subscribe` and `Invalidate` re-exported as `_`, so that two
 /// interfaces' preludes glob-imported into one scope do not conflict. Nothing
 /// is re-exported that no type of the module implements: no `Events` with no
-/// event, no `Publish` and no `Invalidate` with no signal, no `Subscribe`
+/// event, no `Publish` with no signal of its own and no nested signal, no
+/// `Invalidate` with no signal of its own, no `Subscribe`
 /// with no event, and `Timeout` only where the `blocking` module is emitted.
 fn prelude(
     subject: &str,
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
     nested_events: bool,
+    nested_signals: bool,
     has_blocking: bool,
 ) -> TokenStream {
     let mut uses: Vec<TokenStream> = vec![quote! { pub use ::ridl_rt::face::Bind; }];
@@ -1480,8 +1475,10 @@ fn prelude(
     if !events.is_empty() {
         uses.push(quote! { pub use super::Subscribe as _; });
     }
-    if !signals.is_empty() {
+    if !signals.is_empty() || nested_signals {
         uses.push(quote! { pub use ::ridl_rt::face::Publish; });
+    }
+    if !signals.is_empty() {
         uses.push(quote! { pub use super::Invalidate as _; });
     }
     if has_blocking {
@@ -1499,8 +1496,11 @@ fn prelude(
     } else if nested_events {
         methods.push("`next_event`");
     }
+    if !signals.is_empty() || nested_signals {
+        methods.push("`commit`");
+    }
     if !signals.is_empty() {
-        methods.extend(["`commit`", "`invalidate_<signal>`"]);
+        methods.push("`invalidate_<signal>`");
     }
     if has_blocking {
         methods.extend(["`with_timeout`", "`set_timeout`"]);
@@ -1914,17 +1914,35 @@ fn publisher(
     }
 
     for member in &views {
-        methods.push(accessor(
-            iface,
-            member,
-            ViewOf::Publisher {
-                commit: !signals.is_empty(),
-            },
-        ));
+        methods.push(accessor(iface, member, ViewOf::Publisher));
     }
 
     // The member methods above are inherent; `new` and `commit` and the
     // derived `invalidate_<signal>` are trait methods (ADR-0023 decision 7).
+    // `commit` exists when the interface or a nested member has a signal;
+    // `invalidate_<signal>` only for the interface's own signals.
+    let has_commit = !signals.is_empty() || views.iter().any(|member| member.signal);
+    let publish = has_commit.then(|| {
+        quote! {
+            impl<W: #(#bounds)+*> ::ridl_rt::face::Publish for Publisher<W>
+            where
+                #encoding
+            {
+                /// Publishes the staged signal changes: every change staged
+                /// through this publisher and through each of its views when
+                /// this is the publisher of its interface, and only the
+                /// changes staged under this instance's interface number
+                /// when this is the view of one instance.
+                fn commit(&mut self) {
+                    if self.iface == #number {
+                        #loan.commit()
+                    } else {
+                        #loan.commit_interface(self.iface)
+                    }
+                }
+            }
+        }
+    });
     let fixed = (!signals.is_empty()).then(|| {
         let invalidates = signals.iter().map(|(member, _)| {
             let invalidate = format_ident!("invalidate_{}", member.method);
@@ -1938,16 +1956,6 @@ fn publisher(
             }
         });
         quote! {
-            impl<W: #(#bounds)+*> ::ridl_rt::face::Publish for Publisher<W>
-            where
-                #encoding
-            {
-                /// Publishes every staged signal change.
-                fn commit(&mut self) {
-                    #loan.commit()
-                }
-            }
-
             impl<W: #(#bounds)+*> Invalidate for Publisher<W>
             where
                 #encoding
@@ -1958,10 +1966,14 @@ fn publisher(
     });
 
     // The rustdoc names only the traits this interface's publisher
-    // implements: `Publish` and `Invalidate` exist on it only when the
-    // interface declares a signal.
-    let traits = if signals.is_empty() {
+    // implements: `Publish` exists on it when the interface or a nested
+    // member declares a signal, and `Invalidate` only when the interface
+    // declares one.
+    let traits = if !has_commit {
         "`new` is `ridl_rt::face::Bind`'s, in scope through `prelude`."
+    } else if signals.is_empty() {
+        "`new` is `ridl_rt::face::Bind`'s and `commit` is \
+         `ridl_rt::face::Publish`'s, both in scope through `prelude`."
     } else {
         "`new` is `ridl_rt::face::Bind`'s, `commit` is \
          `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this \
@@ -1982,10 +1994,11 @@ fn publisher(
     } else {
         quote! { port, }
     };
-    // A publisher whose interface has no signal and no event of its own only
-    // hands out views, and no method reads its number: the field is kept, so
-    // every face has one shape, and allowed as dead code.
-    let unread = (signals.is_empty() && events.is_empty()).then(|| quote! { #[allow(dead_code)] });
+    // A publisher whose interface has no signal and no event of its own and
+    // no `commit` only hands out views, and no method reads its number: the
+    // field is kept, so every face has one shape, and allowed as dead code.
+    let unread = (signals.is_empty() && events.is_empty() && !has_commit)
+        .then(|| quote! { #[allow(dead_code)] });
     quote! {
         #[doc = #doc]
         pub struct Publisher<W: #(#bounds)+*> {
@@ -2036,6 +2049,8 @@ fn publisher(
             #encoding
         {
         }
+
+        #publish
 
         #fixed
     }

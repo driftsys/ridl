@@ -418,6 +418,10 @@ impl SignalWriter for RecordingPublisher {
     fn commit(&mut self) {
         self.writer.commit();
     }
+
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        self.writer.commit_interface(iface);
+    }
 }
 
 impl EventSink for RecordingPublisher {
