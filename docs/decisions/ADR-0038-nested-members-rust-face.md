@@ -48,7 +48,14 @@ instance: one `Timed` times the outer interface and every number in
 lists it as refused. `Timed` keeps the default `commit_interface` because it is
 a timing wrapper that commits its whole port, not because it stages under one
 number; decision 5 and the Alternatives say so. The sinks and `MemberMargins`
-cover members of the outer interface only (driftsys/ridl#1538).
+cover members of the outer interface only (driftsys/ridl#1538). The consumer
+takes the tolerance of a signal in this order: an entry of
+`ConsumeOptions::signal::<M>`, which applies to a signal of the outer interface
+only; else `ConsumeOptions::tolerance`, which applies to every watched signal,
+those of instances included; else the port's tolerance
+(`SignalReader::tolerance`) for the interface number of the signal. A `NESTED`
+table that repeats a number or lists the outer number keeps the first entry for
+that number.
 
 ## Context
 
@@ -270,6 +277,20 @@ Per-instance commit (amended 2026-12-12, picked: A, owner 2026-12-11).
   need allocated buffers in its no-standard-library configuration; and a value
   staged directly on the shared port would still be published by the commit of
   another view.
+
+Timing state of `ridl-rt-timed` over instances (amended 2026-12-16, picked: B).
+
+- **A. One flat core keyed by (number, ordinal).** Every engine type and every
+  engine test changes its key, and the drain report has to split the pairs back
+  into the outer and the instance counts. Rejected for the cost.
+- **B. One unchanged core per interface number**, in subtree order, behind one
+  wrapper. The engine and its tests do not change, and each instance's drain
+  report and deferred errors stay in its own core, which the additive report
+  needs. The walk of the subtree is one level deep, because the language refuses
+  deeper nesting (ADR-0037); a deeper walk needs a new field on `NestedInstance`
+  first.
+- **C. One `Timed` per instance over a shared inner port.** Each view would need
+  a wrapper and a timer of its own, and the outer face holds one port. Rejected.
 
 The commit of the outer `Publisher` (owner ruling 2026-12-11, option (a)):
 
