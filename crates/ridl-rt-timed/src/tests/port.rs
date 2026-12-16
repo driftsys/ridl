@@ -806,7 +806,7 @@ fn room_waiter_is_not_woken_without_a_send() {
     use crate::shared::{lock, Shared};
 
     let opts = TimingOptions::default();
-    let (plan, _) = build_plan(T::MEMBERS, &opts).unwrap();
+    let (plan, _) = build_plan(T::MEMBERS, &opts, &[]).unwrap();
     let shared = Shared::new(Core::new(plan, &opts), (), NO, vec![E]);
     let count = Arc::new(Count(Default::default()));
     let waker = Waker::from(Arc::clone(&count));
