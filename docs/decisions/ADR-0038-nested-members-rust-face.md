@@ -9,6 +9,19 @@ table lists, several views at once, the member kinds of stage 1, a `fixed`
 member per instance, the approved `ridl-descriptor` Rust API break, and the
 (number, name) order of the catalog rows).
 
+**Amended 2026-12-12 (driftsys/ridl#1523, #1524, #1525).** `ridl build` also
+accepts a nested member for `--emit proto`, `flatbuffers` and `podbuf`. The
+proto3 and FlatBuffers outputs write the `<Interface>Ordinal` table of the
+nested interface once, the podbuf output writes the heads of its payload types,
+and none of the three writes anything for the member or for an instance of it,
+because an instance has the ordinal space of the nested interface (ADR-0037) and
+no payload of its own. Decisions 1 and 10 list the emits that stay refused after
+this amendment.
+
+`ridl diff` needs no change: its nested categories are independent of the
+encoding, and its podbuf rules act only on payload layouts, which a nested
+member does not have.
+
 Scope: what `ridl build` generates for a unit or a system that holds a nested
 interface member ([ADR-0037](ADR-0037-nested-interface-members.md)): the emits
 that accept the member, the codegen model, the catalog descriptor, the Rust
@@ -48,12 +61,13 @@ table, the rsdl lowering and the Rust face. The design for the stage is
 
 1. **The refusal is decided per emit.** RIDL-167 is raised at the build entry
    point only when the unit or the system holds a nested member and the build
-   asks for an emit that does not generate one: `typescript`, `proto`,
-   `flatbuffers`, `podbuf`, `codegen-request`, `deployment` or a codegen plugin.
-   The message names the first such emit in request order, or the plugin, and
-   still links driftsys/ridl#1512. The IR dumps, `codegen-model`, `catalog` and
-   `rust` accept the member. A build that asks for an accepted and a refused
-   emit at once writes nothing. A build that emits `rust` raises the new
+   asks for an emit that does not generate one: `typescript`, `codegen-request`,
+   `deployment` or a codegen plugin (amended 2026-12-12: `proto`, `flatbuffers`
+   and `podbuf` accept the member). The message names the first such emit in
+   request order, or the plugin, and still links driftsys/ridl#1512. The IR
+   dumps, `codegen-model`, `catalog` and `rust` accept the member, and so do
+   `proto`, `flatbuffers` and `podbuf`. A build that asks for an accepted and a
+   refused emit at once writes nothing. A build that emits `rust` raises the new
    **RIDL-168** for a stream member or an upload of a nested interface, one
    diagnostic at each such member that names the member, the nested interface
    and driftsys/ridl#1516, and for a nested member whose interface the Rust
@@ -189,14 +203,22 @@ table, the rsdl lowering and the Rust face. The design for the stage is
 10. **What stays refused, and where it is tracked.** A stream member or an
     upload of a nested interface (RIDL-168, driftsys/ridl#1516);
     `--emit deployment` (RIDL-167), with routes and regions per instance;
-    TypeScript, proto, FlatBuffers, podbuf, the codegen request and every
-    codegen plugin (RIDL-167); `ridl-rt-timed` over an instance; and the bounded
-    form, nesting deeper than one level, and a target in another unit, which the
-    surface refuses. The Rust face emits no method for a `fixed` member, nested
-    or not; a `fixed` member of a nested interface is listed once in each
-    instance row, keyed by (instance number, ordinal).
+    TypeScript, the codegen request and every codegen plugin (RIDL-167; proto,
+    FlatBuffers and podbuf accept the member since 2026-12-12, see the Status);
+    `ridl-rt-timed` over an instance; and the bounded form, nesting deeper than
+    one level, and a target in another unit, which the surface refuses. The Rust
+    face emits no method for a `fixed` member, nested or not; a `fixed` member
+    of a nested interface is listed once in each instance row, keyed by
+    (instance number, ordinal).
 
 ## Alternatives considered
+
+Wire schemas of a nested member, amendment of 2026-12-12 (picked: write nothing
+for the member). Rejected: an `Ordinal` table or a message per instance. An
+instance is addressed by its own interface number and shares the ordinal table
+of the nested interface, so a table per instance would repeat the table of
+`Widget` once for each instance and give a reader a second name for one
+interaction.
 
 Catalog (picked: A).
 

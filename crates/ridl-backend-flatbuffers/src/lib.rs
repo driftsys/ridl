@@ -1543,8 +1543,9 @@ fn emit_identity_tables(
         let mut values = Namespace::values(&enum_name);
         out.push_str(&format!("\nenum {enum_name} : uint {{\n"));
         for decl in &shape.interface.interactions {
-            // A nested member is no interaction. The build refuses a unit that
-            // holds one.
+            // A nested member is no interaction: it has no wire identity. The
+            // nested interface is written once, as its own interface, and its
+            // instances share its ordinal space (ADR-0037).
             if matches!(
                 decl.kind,
                 Some(v2::decl::Kind::ReservedSlot(_) | v2::decl::Kind::NestedMember(_))

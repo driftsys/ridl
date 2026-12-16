@@ -10,14 +10,16 @@ the acceptance of this record, in the pull request that builds it.
 
 Scope: the language surface of an interface member that names another interface,
 its rules, its identity on the wire, its lock keys, its evolution verdicts and
-its refusal by every generator. It amends
-[ADR-0015](ADR-0015-qos-absorption-and-rpc-bounds.md) decisions 16 and 17. No
-output is generated from a nested member in the release that carries this
-record.
+its refusal by the generators that do not generate it. It amends
+[ADR-0015](ADR-0015-qos-absorption-and-rpc-bounds.md) decisions 16 and 17. A
+nested member is generated for the Rust face and the catalog; the proto3,
+FlatBuffers and podbuf emits accept it and write nothing for it. The next
+paragraph says which emits refuse it.
 
-**Amended 2026-12-10 (ADR-0038).** Not every generator refuses the member: the
-IR dumps, `codegen-model`, `catalog` and `rust` accept it, and the other emits
-and every codegen plugin refuse it (decision 7).
+Not every generator refuses the member: the IR dumps, `codegen-model`,
+`catalog`, `rust`, `proto`, `flatbuffers` and `podbuf` accept it, and the other
+emits and every codegen plugin refuse it (decision 7; amended by
+[ADR-0038](ADR-0038-nested-members-rust-face.md)).
 
 **Amended 2026-12-10 by [ADR-0038](ADR-0038-nested-members-rust-face.md):** the
 Scope, the Context, decisions 4 and 7, two alternatives and three bullets of the
@@ -26,8 +28,9 @@ Consequences. The IR dumps, `ridl build --emit rust`, `catalog` and
 service lists an interface that nests, and RIDL-167 is raised only for the emits
 that do not generate the member yet. RIDL-168 refuses a stream member or an
 upload of a nested interface in a `rust` build. The Rust face gives a view of an
-instance its own `commit` (2026-12-12, below). Each amended place carries a
-dated paragraph.
+instance its own `commit` (2026-12-12, below). Each place amended by ADR-0038
+carries a dated paragraph, except the Scope and the first bullet of the
+Consequences, which are rewritten in place to state the current behaviour.
 
 **Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives a view of an
 instance its own `commit`, which publishes only that instance (decision 4).
@@ -212,11 +215,12 @@ narrows it, and this record states what the two decided.
    the member, because the build stops before a plugin runs.
 
    **Amended 2026-12-10 (ADR-0038).** RIDL-167 is raised only for an emit that
-   does not generate a nested member yet: `typescript`, `proto`, `flatbuffers`,
-   `podbuf`, `codegen-request`, `deployment` and every codegen plugin. The
-   message names the first such emit and still links driftsys/ridl#1512. The IR
-   dumps, `codegen-model`, `catalog` and `rust` accept the member, and a build
-   that asks for an accepted and a refused emit at once writes nothing. A `rust`
+   does not generate a nested member yet: `typescript`, `codegen-request`,
+   `deployment` and every codegen plugin (amended 2026-12-12 by ADR-0038:
+   `proto`, `flatbuffers` and `podbuf` accept the member). The message names the
+   first such emit and still links driftsys/ridl#1512. The IR dumps,
+   `codegen-model`, `catalog` and `rust` accept the member, and a build that
+   asks for an accepted and a refused emit at once writes nothing. A `rust`
    build raises RIDL-168 for a stream member or an upload of a nested interface,
    and for a nested member whose interface the Rust emitter skips. The rsdl
    lowering no longer refuses: `ridl check`, `ridl diff` and `ridl build` accept
@@ -334,19 +338,18 @@ narrows it, and this record states what the two decided.
   number. A lowered count whose removed indexes keep live lock entries is
   RIDL-409, at which `ridl baseline` stops; when their lock lines were deleted
   instead, the lost numbers are RIDL-412.
-- **A contract with a nested member cannot be built in this release.** Every
-  generator refuses it (decision 7). The Rust face, the bounded form
-  `[Interface; 0..N]`, nesting deeper than one level, the listing of instances
-  in the catalog and deployment descriptors, and a nested member that names an
-  interface of another unit are later records. Each is additive.
-
-  **Amended 2026-12-10 (ADR-0038).** A contract with a nested member is built
-  for `rust`, `catalog` and `codegen-model`: the Rust face reaches each instance
-  of a nested member whose interface has a signal, an event, a command or a
-  query, and the descriptors and the catalog descriptor list every instance. The
-  bounded form, nesting deeper than one level, a target in another unit, the
-  deployment descriptor, streams and uploads of a nested interface
-  (driftsys/ridl#1516) and the other generators stay later records.
+- **A contract with a nested member is built for some emits.** The IR dumps,
+  `codegen-model`, `catalog`, `rust`, `proto`, `flatbuffers` and `podbuf` accept
+  it; `typescript`, `codegen-request`, `deployment` and every codegen plugin
+  refuse it (decision 7). The Rust face reaches each instance of a nested member
+  whose interface has a signal, an event, a command or a query, and the
+  descriptors and the catalog descriptor list every instance
+  ([ADR-0038](ADR-0038-nested-members-rust-face.md)). The proto3, FlatBuffers
+  and podbuf outputs write nothing for the member. The bounded form
+  `[Interface; 0..N]`, nesting deeper than one level, the deployment descriptor,
+  streams and uploads of a nested interface (driftsys/ridl#1516) and a nested
+  member that names an interface of another unit are later records. Each is
+  additive.
 - **The Rust face follows option C of driftsys/ridl#1512.** A component provides
   and requires the outer interface only, as rsdl wires it. The outer face holds
   one inner face per instance, and each inner face reads its interface number
