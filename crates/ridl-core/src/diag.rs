@@ -988,9 +988,10 @@ diag_codes! {
         /// that runs a codegen plugin (ridl §14.1, §16.4). The build writes
         /// nothing, even for an emit beside it that does generate them, and
         /// the message names the first refused emit or the plugin. The IR
-        /// emits, `--emit codegen-model`, `--emit catalog` and `--emit rust`
-        /// of a unit or a system, `ridl baseline` and `ridl diff` read the
-        /// member (a `rust` build can still draw RIDL-168)
+        /// emits, `--emit codegen-model`, `--emit catalog`, `--emit rust`,
+        /// `--emit proto`, `--emit flatbuffers` and `--emit podbuf` of a unit
+        /// or a system, `ridl baseline` and `ridl diff` read the member (a
+        /// `rust` build can still draw RIDL-168)
         /// (driftsys/ridl#1512). Error; as an error code it has no name and
         /// no level. Emitted by `ridlc` before any generator runs, on the
         /// nested member.

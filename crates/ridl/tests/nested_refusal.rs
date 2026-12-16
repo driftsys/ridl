@@ -1,10 +1,12 @@
 //! Integration tests for the refusal of nested interface members (ADR-0037
 //! decision 7): the build entry point refuses every emit that does not
-//! generate nested members yet, and every codegen plugin, before anything is
-//! written (RIDL-167). The rsdl lowering accepts a service that lists an
-//! interface that nests. A nested member that names an interface of another
-//! unit is RIDL-166. The Rust emit generates a nested member, and refuses a
-//! stream member or an upload of the nested interface, and a nested
+//! generate nested members yet (`typescript`, `codegen-request` and
+//! `deployment`), and every codegen plugin, before anything is written
+//! (RIDL-167). The proto3, FlatBuffers and podbuf emits accept a nested
+//! member and write nothing for it. The rsdl lowering accepts a service that
+//! lists an interface that nests. A nested member that names an interface of
+//! another unit is RIDL-166. The Rust emit generates a nested member, and
+//! refuses a stream member or an upload of the nested interface, and a nested
 //! interface the Rust emitter skips (RIDL-168).
 
 use std::path::{Path, PathBuf};
@@ -97,13 +99,7 @@ fn holds_nothing(dir: &Path) -> bool {
 }
 
 /// Every code emit that does not generate nested members yet.
-const REFUSED: &[&str] = &[
-    "typescript",
-    "proto",
-    "flatbuffers",
-    "podbuf",
-    "codegen-request",
-];
+const REFUSED: &[&str] = &["typescript", "codegen-request"];
 
 /// Asserts that a build of the fixture `unit` was refused with RIDL-167 at
 /// the member, that the message names the refused `emit`, and that `out`
@@ -318,15 +314,181 @@ fn the_refusal_names_the_first_refused_emit() {
         "--emit".as_ref(),
         "codegen-model".as_ref(),
         "--emit".as_ref(),
-        "proto".as_ref(),
+        "typescript".as_ref(),
         "--emit".as_ref(),
-        "rust".as_ref(),
+        "codegen-request".as_ref(),
     ]);
-    assert_refused("proto", code, &stderr, &dir);
+    assert_refused("typescript", code, &stderr, &dir);
     assert!(
-        !stderr.contains("`rust`"),
+        !stderr.contains("`codegen-request`"),
         "only the first refused emit is named:\n{stderr}"
     );
+}
+
+/// The proto3, FlatBuffers and podbuf emits accept a nested member. The
+/// proto3 and FlatBuffers outputs hold the `WidgetOrdinal` table of the nested
+/// interface once, the podbuf output holds the head of its payload type
+/// `Level`, and none holds anything for the member `slots`.
+#[test]
+fn build_writes_the_wire_emits_of_a_nested_unit() {
+    for (emit, file) in [
+        ("proto", "app.proto"),
+        ("flatbuffers", "app.fbs"),
+        ("podbuf", "app.h"),
+    ] {
+        let out = TempDir::new(emit);
+        let (code, _, stderr) = build(&fixture("unit"), out.path(), emit);
+        assert_eq!(code, 0, "{emit}, stderr:\n{stderr}");
+        assert!(!stderr.contains("RIDL-167"), "{emit}: {stderr}");
+        let text = std::fs::read_to_string(out.path().join(file)).expect("the output");
+        assert!(
+            !text.to_lowercase().contains("slots"),
+            "{emit} names the member:\n{text}"
+        );
+        assert_wire_output(emit, &text, &[("level", 1)], &[("brightness", 1)]);
+    }
+}
+
+/// The exact identity table of the interface `name` for the wire `emit`, from
+/// its interactions as (name, ordinal) pairs: a nested member takes no row,
+/// so an ordinal that follows it leaves a gap, and no `reserved` is written.
+fn ordinal_table(emit: &str, name: &str, rows: &[(&str, u32)]) -> String {
+    let screaming = |text: &str| {
+        let mut out = String::new();
+        for (i, c) in text.chars().enumerate() {
+            if c.is_uppercase() && i > 0 {
+                out.push('_');
+            }
+            out.push(c.to_ascii_uppercase());
+        }
+        out
+    };
+    let mut table = String::new();
+    if emit == "proto" {
+        table.push_str(&format!("enum {name}Ordinal {{\n"));
+        let prefix = format!("{}_ORDINAL", screaming(name));
+        table.push_str(&format!("  {prefix}_UNSPECIFIED = 0;\n"));
+        for (row, ordinal) in rows {
+            table.push_str(&format!("  {prefix}_{} = {ordinal};\n", screaming(row)));
+        }
+    } else {
+        table.push_str(&format!("enum {name}Ordinal : uint {{\n"));
+        for (row, ordinal) in rows {
+            table.push_str(&format!("  {} = {ordinal},\n", screaming(row)));
+        }
+    }
+    table.push_str("}\n");
+    table
+}
+
+/// Asserts that the proto3 or FlatBuffers `text` holds the exact identity
+/// tables of `Widget` and `Screen`, once each, and no `reserved` slot; the
+/// podbuf `text` holds the head of the payload type `Level`.
+fn assert_wire_output(emit: &str, text: &str, widget: &[(&str, u32)], screen: &[(&str, u32)]) {
+    if emit == "podbuf" {
+        assert!(text.contains("app_level_head"), "{emit}:\n{text}");
+        return;
+    }
+    for (name, rows) in [("Widget", widget), ("Screen", screen)] {
+        let table = ordinal_table(emit, name, rows);
+        assert_eq!(text.matches(&table).count(), 1, "{emit}:\n{text}");
+        assert_eq!(
+            text.matches(&format!("enum {name}Ordinal")).count(),
+            1,
+            "{emit}:\n{text}"
+        );
+    }
+    assert!(!text.contains("reserved"), "{emit}:\n{text}");
+}
+
+/// The wire emits also accept a unit whose nested interface declares a
+/// stream member and an upload, whose outer interface has a signal after its
+/// nested members, and a system whose service lists an interface that nests.
+/// Each writes the exact tables, with a gap in the ordinals of `Screen`
+/// where the members are, and nothing for the members.
+#[test]
+fn the_wire_emits_accept_a_streamed_unit_and_a_system() {
+    type Table<'a> = &'a [(&'a str, u32)];
+    let cases: [(&str, Table, Table); 2] = [
+        (
+            "streamed",
+            &[("level", 1), ("feed", 2), ("put", 3)],
+            &[("brightness", 1), ("contrast", 4)],
+        ),
+        ("system", &[("level", 1)], &[("brightness", 1)]),
+    ];
+    for (name, widget, screen) in cases {
+        for (emit, file) in [
+            ("proto", "app.proto"),
+            ("flatbuffers", "app.fbs"),
+            ("podbuf", "app.h"),
+        ] {
+            let out = TempDir::new(&format!("{name}-{emit}"));
+            let (code, _, stderr) = build(&fixture(name), out.path(), emit);
+            assert_eq!(code, 0, "{name} {emit}, stderr:\n{stderr}");
+            let text = std::fs::read_to_string(out.path().join(file)).expect("the output");
+            let lower = text.to_lowercase();
+            assert!(
+                !lower.contains("slots") && !lower.contains("other"),
+                "{name} {emit} names a member:\n{text}"
+            );
+            assert_wire_output(emit, &text, widget, screen);
+        }
+    }
+}
+
+/// An accepted wire emit beside a refused one writes nothing.
+#[test]
+fn a_wire_emit_beside_a_refused_one_writes_nothing() {
+    for allowed in ["proto", "flatbuffers", "podbuf"] {
+        let out = TempDir::new(&format!("wire-mixed-{allowed}"));
+        let dir = out.path().join("out");
+        let (code, _, stderr) = ridl(&[
+            "build".as_ref(),
+            fixture("unit").as_os_str(),
+            "--out-dir".as_ref(),
+            dir.as_os_str(),
+            "--emit".as_ref(),
+            allowed.as_ref(),
+            "--emit".as_ref(),
+            "typescript".as_ref(),
+        ]);
+        assert_refused("typescript", code, &stderr, &dir);
+    }
+}
+
+/// A nested interface declared by another package of the unit is written by
+/// the package that declares it, and the package of the member names nothing
+/// of it.
+#[test]
+fn the_wire_emits_write_a_nested_interface_of_another_package_once() {
+    for (emit, ext) in [("proto", "proto"), ("flatbuffers", "fbs"), ("podbuf", "h")] {
+        let out = TempDir::new(&format!("skipped-{emit}"));
+        let (code, _, stderr) = build(&fixture("skipped"), out.path(), emit);
+        assert_eq!(code, 0, "{emit}, stderr:\n{stderr}");
+        let holder = std::fs::read_to_string(out.path().join(format!("app.holder.{ext}")))
+            .expect("the holder output");
+        assert!(
+            !holder.contains("Widget") && !holder.to_lowercase().contains("slots"),
+            "{emit}:\n{holder}"
+        );
+        let parts = std::fs::read_to_string(out.path().join(format!("app.parts.{ext}")))
+            .expect("the parts output");
+        if emit == "podbuf" {
+            assert!(!holder.contains("app_parts_"), "{emit}:\n{holder}");
+            assert_eq!(
+                parts.matches("typedef struct app_parts_rate_head").count(),
+                1,
+                "{emit}:\n{parts}"
+            );
+        } else {
+            assert_eq!(
+                parts.matches("WidgetOrdinal").count(),
+                1,
+                "{emit}:\n{parts}"
+            );
+        }
+    }
 }
 
 #[test]

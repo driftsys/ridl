@@ -798,27 +798,31 @@ other entry below is Accepted.
   RIDL-166. Prefix `--rename` and `--retire` need no new flag. `ridl diff`
   reports a change of a member as one row with its count, and a change to the
   number of one instance, or the loss of an unretired instance number, at that
-  instance's path. Every generator, the catalog emit and the rsdl lowering
-  refuse a nested member with RIDL-167, and IR emits are not refused. Amends
-  ADR-0015 decisions 16 and 17. Amended 2026-12-10 by ADR-0038: the Scope, the
-  Context, decisions 4 and 7, two alternatives and three bullets of the
-  Consequences; the IR dumps, `rust`, `catalog` and `codegen-model` accept a
-  nested member, the rsdl lowering accepts a system that holds one, RIDL-167 is
-  raised only for the emits that do not generate it yet, RIDL-168 refuses a
-  stream member or an upload of a nested interface in a `rust` build, and the
-  Rust face gives a view of an instance its own `commit` (driftsys/ridl#1518).
+  instance's path. A nested member is refused with RIDL-167 only by the emits
+  that do not generate it (`typescript`, `codegen-request`, `deployment` and
+  every codegen plugin); the IR dumps, `codegen-model`, `catalog`, `rust`,
+  `proto`, `flatbuffers` and `podbuf` accept it, and the rsdl lowering accepts a
+  system that holds one. Amends ADR-0015 decisions 16 and 17. Amended 2026-12-10
+  by ADR-0038: the Scope, the Context, decisions 4 and 7, two alternatives and
+  three bullets of the Consequences; the IR dumps, `rust`, `catalog` and
+  `codegen-model` accept a nested member, the rsdl lowering accepts a system
+  that holds one, RIDL-167 is raised only for the emits that do not generate it
+  yet, RIDL-168 refuses a stream member or an upload of a nested interface in a
+  `rust` build, and the Rust face gives a view of an instance its own `commit`
+  (driftsys/ridl#1518).
 
 - **[ADR-0038 — The Rust face and the catalog of nested interface members](ADR-0038-nested-members-rust-face.md).**
   _Accepted 2026-12-10._ `ridl build` of a unit or a system that holds a nested
   member succeeds for the IR dumps, `--emit codegen-model`, `catalog` and `rust`
-  (driftsys/ridl#1512); `typescript`, `proto`, `flatbuffers`, `podbuf`,
-  `codegen-request`, `deployment` and every codegen plugin refuse it with
-  RIDL-167, and a stream member or an upload of a nested interface draws
-  RIDL-168 (driftsys/ridl#1516). The codegen model carries a `NestedSlot`. The
-  catalog lists one ordinary interface row per instance, with a `nested_in` back
-  reference, in (number, name) order with every other row, and the catalog hash
-  does not change. Every face holds its interface number by value; an outer
-  client or publisher hands out views of an instance over
+  (driftsys/ridl#1512), and, amended 2026-12-12, for `proto`, `flatbuffers` and
+  `podbuf` (driftsys/ridl#1523, #1524, #1525), which write nothing for the
+  member; `typescript`, `codegen-request`, `deployment` and every codegen plugin
+  refuse it with RIDL-167, and a stream member or an upload of a nested
+  interface draws RIDL-168 (driftsys/ridl#1516). The codegen model carries a
+  `NestedSlot`. The catalog lists one ordinary interface row per instance, with
+  a `nested_in` back reference, in (number, name) order with every other row,
+  and the catalog hash does not change. Every face holds its interface number by
+  value; an outer client or publisher hands out views of an instance over
   `ridl_rt::port::Borrowed`, which borrow its port one call at a time; the
   `commit` of a view publishes only its instance, and the `commit` of the outer
   publisher publishes everything staged on the face (amended 2026-12-12,
@@ -827,8 +831,8 @@ other entry below is Accepted.
   nested member whose interface has a command or a query. `Interface::NESTED`
   and the attach table list each instance. Records the approved break of
   `ridl-descriptor`'s Rust API. Amends the Scope, the Context, decisions 4 and
-  7, two alternatives and the Consequences of ADR-0037, and adds amendments 24
-  and 25 to ADR-0021.
+  7, two alternatives and the Consequences of ADR-0037, and adds amendment 24
+  and the 2026-12-12 amendment of decision 11 to ADR-0021.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

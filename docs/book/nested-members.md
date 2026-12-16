@@ -9,9 +9,10 @@ interface, instead of a signal, an event, a command or a query. This chapter
 shows how to write one, what the lock records for it, how a consumer addresses
 an instance, what `ridl build` generates for one, and how to evolve one.
 
-`ridl build` writes the IR dumps, the codegen model, the catalog descriptor and
-the Rust face of a unit or a system that holds a nested member, and refuses the
-other emits; [What is generated](#what-is-generated) lists both.
+`ridl build` writes the IR dumps, the codegen model, the catalog descriptor, the
+Rust face and the proto3, FlatBuffers and podbuf outputs of a unit or a system
+that holds a nested member, and refuses the other emits;
+[What is generated](#what-is-generated) lists both.
 
 ## Declaring a nested member
 
@@ -100,13 +101,15 @@ one-owner rule of the closure.
 
 `ridl build` accepts a unit or a system that holds a nested member for the IR
 dumps (`--emit ir-json`, `ir-text`, `ir-binary`), `--emit codegen-model`,
-`--emit catalog` and `--emit rust`. Every other emit (`typescript`, `proto`,
-`flatbuffers`, `podbuf`, `codegen-request`, `deployment`) and every codegen
-plugin refuse it with RIDL-167, which names the first refused emit, and the
-build writes nothing, also when it asks for an accepted emit beside the refused
-one. The rsdl lowering accepts a system whose service lists an interface that
-nests: routes and regions stay at the outer interface, and an instance is never
-wired alone.
+`--emit catalog`, `--emit rust`, `--emit proto`, `--emit flatbuffers` and
+`--emit podbuf`. Every other emit (`typescript`, `codegen-request`,
+`deployment`) and every codegen plugin refuse it with RIDL-167, which names the
+first refused emit, and the build writes nothing, also when it asks for an
+accepted emit beside the refused one. The proto3, FlatBuffers and podbuf outputs
+write nothing for the member or its instances: the nested interface is written
+as an interface of its own. The rsdl lowering accepts a system whose service
+lists an interface that nests: routes and regions stay at the outer interface,
+and an instance is never wired alone.
 
 **The catalog** lists each instance as an interface row of its own, with a
 `nested_in` field that names the outer interface;

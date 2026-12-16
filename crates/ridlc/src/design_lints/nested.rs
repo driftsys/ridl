@@ -1,13 +1,13 @@
 //! The build refusal of nested interface members (ADR-0037 decision 7).
 //!
 //! The IR dumps and the codegen model carry a nested member, the catalog
-//! descriptor lists each of its instances as a row, and the Rust emit
-//! generates its views; no other emit and no codegen plugin generates one
-//! yet. The build entry point refuses a unit that holds one when the build
-//! asks for such an emit or runs a plugin (RIDL-167), and refuses, for the
-//! Rust emit, a nested member whose interface the Rust face cannot reach
-//! (RIDL-168), before any generator runs and before any artifact is
-//! written.
+//! descriptor lists each of its instances as a row, the Rust emit generates
+//! its views, and the proto3, FlatBuffers and podbuf emits write nothing for
+//! the member; no other emit and no codegen plugin generates one yet. The
+//! build entry point refuses a unit that holds one when the build asks for
+//! such an emit or runs a plugin (RIDL-167), and refuses, for the Rust emit, a
+//! nested member whose interface the Rust face cannot reach (RIDL-168), before
+//! any generator runs and before any artifact is written.
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_ir::v2;
