@@ -6,7 +6,7 @@
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, NestedInstance, Ordinal, Timing,
-    TimingMode,
+    TimingMode, Tolerance,
 };
 use ridl_rt::port::{CoherentSignals, RawSample, SignalReader, SignalWriter};
 use ridl_rt::sample::{Duration, Freshness};
@@ -139,6 +139,14 @@ impl Interface for Outer {
     )];
 }
 
+/// A runtime that applies no tolerance, so each test measures the staleness
+/// bound of the contract alone.
+fn exact_loopback() -> Loopback {
+    let rt = Loopback::new(CAT);
+    rt.set_tolerance(Tolerance::EXACT);
+    rt
+}
+
 fn publish_on(rt: &mut Loopback, no: InterfaceNo, ord: Ordinal) {
     rt.set(no, ord, &[1]).expect("set");
     rt.commit();
@@ -159,7 +167,7 @@ fn read(rt: &Loopback, ord: Ordinal) -> RawSample {
 
 #[test]
 fn registered_strict_signal_is_fresh_until_two_periods() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     publish(&mut rt, STRICT);
     rt.advance(Duration(20_000));
@@ -173,7 +181,7 @@ fn registered_strict_signal_is_fresh_until_two_periods() {
 
 #[test]
 fn register_records_the_timings_of_each_instance() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Outer>();
     publish_on(&mut rt, INSTANCE_NO, STRICT);
     rt.advance(Duration(500_000));
@@ -190,7 +198,7 @@ fn register_records_the_timings_of_each_instance() {
 
 #[test]
 fn registering_again_replaces_the_timings_of_each_instance() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     // `Holder`'s one instance has `Timed`'s number, 3, so registering
     // `Holder` replaces every timing `Timed` recorded under number 3.
@@ -216,7 +224,7 @@ fn registering_again_replaces_the_timings_of_each_instance() {
 
 #[test]
 fn registered_range_signal_is_stale_past_max() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     publish(&mut rt, RANGE);
     rt.advance(Duration(500_000));
@@ -230,7 +238,7 @@ fn registered_range_signal_is_stale_past_max() {
 
 #[test]
 fn unregistered_member_stays_unbounded() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     publish(&mut rt, RANGE);
     rt.advance(Duration(900_000));
     assert_eq!(read(&rt, RANGE).freshness, Freshness::Unbounded);
@@ -238,7 +246,7 @@ fn unregistered_member_stays_unbounded() {
 
 #[test]
 fn a_timing_with_no_max_stays_unbounded() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     publish(&mut rt, OPEN);
     rt.advance(Duration(900_000));
@@ -247,7 +255,7 @@ fn a_timing_with_no_max_stays_unbounded() {
 
 #[test]
 fn an_unpublished_channel_stays_unbounded() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     rt.advance(Duration(900_000));
     assert_eq!(read(&rt, RANGE).freshness, Freshness::Unbounded);
@@ -255,7 +263,7 @@ fn an_unpublished_channel_stays_unbounded() {
 
 #[test]
 fn registering_again_replaces_the_timings() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     rt.register::<Timed>();
     publish(&mut rt, RANGE);
@@ -268,7 +276,7 @@ fn registering_again_replaces_the_timings() {
 
 #[test]
 fn registering_a_second_type_with_the_same_number_replaces_the_first() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     rt.register::<SameNumber>();
     publish(&mut rt, STRICT);
@@ -286,7 +294,7 @@ fn registering_a_second_type_with_the_same_number_replaces_the_first() {
 
 #[test]
 fn registering_one_interface_leaves_another_interface_number_alone() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     rt.register::<Untimed>();
     publish(&mut rt, STRICT);
@@ -304,7 +312,7 @@ fn registering_one_interface_leaves_another_interface_number_alone() {
 
 #[test]
 fn registering_through_one_aggregate_reaches_another_on_the_same_store() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     let other = rt.attach();
     other.register::<Timed>();
     publish(&mut rt, RANGE);
@@ -317,7 +325,7 @@ fn registering_through_one_aggregate_reaches_another_on_the_same_store() {
 
 #[test]
 fn touch_refreshes_freshness() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     publish(&mut rt, RANGE);
     rt.advance(Duration(600_000));
@@ -332,7 +340,7 @@ fn touch_refreshes_freshness() {
 
 #[test]
 fn read_coherent_fills_freshness() {
-    let mut rt = Loopback::new(CAT);
+    let mut rt = exact_loopback();
     rt.register::<Timed>();
     publish(&mut rt, STRICT);
     publish(&mut rt, RANGE);
@@ -347,4 +355,58 @@ fn read_coherent_fills_freshness() {
         .expect("read_coherent");
     assert_eq!(samples[0].freshness, Freshness::Stale { by: Duration(1) });
     assert_eq!(samples[1].freshness, Freshness::Fresh);
+}
+
+#[test]
+fn read_coherent_applies_the_tolerance_of_each_signal() {
+    let floor = |us| {
+        Tolerance::EXACT
+            .allowance_floor(Duration(us))
+            .expect("valid floor")
+    };
+    // The default is EXACT; the interface has 5 ms and the range signal 100 ms.
+    let mut rt = exact_loopback();
+    rt.register_with::<Timed>(floor(5_000));
+    rt.set_signal_tolerance_at(NO, RANGE, floor(100_000));
+    publish(&mut rt, STRICT);
+    publish(&mut rt, RANGE);
+    let mut out = [0u8; 8];
+    let sentinel = RawSample {
+        freshness: Freshness::Unbounded,
+        ..read(&rt, STRICT)
+    };
+    let mut samples = [sentinel; 2];
+    let mut coherent = |rt: &Loopback| {
+        rt.read_coherent(NO, &[STRICT, RANGE], &mut out, &mut samples)
+            .expect("read_coherent");
+        [samples[0].freshness, samples[1].freshness]
+    };
+    // The strict bound is 20 ms plus 5 ms, the range bound 500 ms plus 100 ms.
+    rt.advance(Duration(25_000));
+    assert_eq!(coherent(&rt), [Freshness::Fresh, Freshness::Fresh]);
+    rt.advance(Duration(1));
+    assert_eq!(
+        coherent(&rt),
+        [Freshness::Stale { by: Duration(1) }, Freshness::Fresh]
+    );
+    rt.advance(Duration(574_999));
+    assert_eq!(
+        coherent(&rt),
+        [
+            Freshness::Stale {
+                by: Duration(575_000)
+            },
+            Freshness::Fresh
+        ]
+    );
+    rt.advance(Duration(1));
+    assert_eq!(
+        coherent(&rt),
+        [
+            Freshness::Stale {
+                by: Duration(575_001)
+            },
+            Freshness::Stale { by: Duration(1) }
+        ]
+    );
 }

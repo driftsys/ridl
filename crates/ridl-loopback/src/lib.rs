@@ -74,7 +74,12 @@
 //! `RaiseError::NotOwner` and `ServeError::NotOwner`. `Node` records the
 //! timings of each catalog that an instance on its machine offers or maps,
 //! when it is built, so a signal read through a `Node` attachment reports
-//! `Fresh` or `Stale` as a registered interface does. `Node::source` hands out
+//! `Fresh` or `Stale` as a registered interface does. A read measures a
+//! signal against its staleness bound plus the tolerance the runtime resolves
+//! for it (`Tolerance::DEFAULT` unless set; see [`Loopback::set_tolerance`],
+//! [`Loopback::register_with`] and [`Loopback::set_signal_tolerance`], and
+//! `Node::set_tolerance` with `node`); `Tolerance::EXACT` gives the bound of
+//! the contract alone. `Node::source` hands out
 //! the ports of one instance as a `ridl_rt::attach::PortSource`, with the two
 //! limits that `NodeSource` states. A `Loopback::new` store
 //! holds no table of members. It has no ordinal it can call unknown, no member
@@ -154,7 +159,7 @@
 use std::sync::{Arc, Mutex};
 use std::task::Waker;
 
-use ridl_rt::contract::{CatalogRef, InterfaceNo, Ordinal, StreamNo};
+use ridl_rt::contract::{CatalogRef, InterfaceNo, Ordinal, StreamNo, Tolerance};
 use ridl_rt::encoding::{Encoding, FlatBuffers};
 use ridl_rt::error::CallError;
 use ridl_rt::port::{
@@ -485,8 +490,8 @@ impl<E: Encoding> Loopback<E> {
     /// Records the timing of every member of `I` that has one, and of every
     /// member of each instance in `I::NESTED` under the instance's number, so
     /// that a read of a signal of `I` or of one of its instances reports
-    /// `Fresh` or `Stale` against the member's staleness bound instead of
-    /// `Unbounded`.
+    /// `Fresh` or `Stale` against the member's staleness bound plus the
+    /// tolerance the runtime resolves for it, instead of `Unbounded`.
     ///
     /// The call first removes every entry recorded under `I::NUMBER`, and
     /// under each instance's number before it records that instance, so
@@ -499,6 +504,63 @@ impl<E: Encoding> Loopback<E> {
     /// attached aggregate affects every aggregate on that store.
     pub fn register<I: ridl_rt::contract::Interface>(&self) {
         let mut store = lock(&self.shared);
+        Self::record_interface::<I>(&mut store);
+    }
+
+    /// Records the timings of `I` as [`Loopback::register`] does, and sets
+    /// `tolerance` for the signals of `I`. The tolerance applies to the
+    /// signals recorded under `I::NUMBER` and to those of each instance in
+    /// `I::NESTED`, under the number of the instance.
+    ///
+    /// A tolerance that [`Loopback::set_signal_tolerance`] set for one signal
+    /// still applies to that signal.
+    pub fn register_with<I: ridl_rt::contract::Interface>(&self, tolerance: Tolerance) {
+        let mut store = lock(&self.shared);
+        Self::record_interface::<I>(&mut store);
+        let instances = I::NESTED.iter().map(|n| n.number);
+        for number in core::iter::once(I::NUMBER).chain(instances) {
+            store.set_interface_tolerance(number, tolerance);
+        }
+    }
+
+    /// Sets the tolerance of every signal of this runtime that has no
+    /// tolerance of its own and whose interface was not registered with
+    /// [`Loopback::register_with`]. It starts as [`Tolerance::DEFAULT`].
+    ///
+    /// The store is shared, so the change applies to every handle and
+    /// aggregate of this runtime, whether it was made before or after.
+    pub fn set_tolerance(&self, tolerance: Tolerance) {
+        lock(&self.shared).set_default_tolerance(tolerance);
+    }
+
+    /// Sets the tolerance of the signal `M`, named by its generated marker
+    /// type, under the interface number `M::Iface::NUMBER`.
+    ///
+    /// It takes precedence over the tolerance of the interface and over the
+    /// default, and a later call of [`Loopback::register`] does not remove it.
+    /// A signal of a nested interface is recorded under the number of its
+    /// instance, which a marker type does not name; use
+    /// [`Loopback::set_signal_tolerance_at`] for it.
+    pub fn set_signal_tolerance<M: ridl_rt::contract::Signal>(&self, tolerance: Tolerance) {
+        self.set_signal_tolerance_at(
+            <M::Iface as ridl_rt::contract::Interface>::NUMBER,
+            M::MEMBER.ordinal,
+            tolerance,
+        );
+    }
+
+    /// Sets the tolerance of the signal `ordinal` under the interface number
+    /// `iface`, as [`Loopback::set_signal_tolerance`] does for a marker type.
+    pub fn set_signal_tolerance_at(
+        &self,
+        iface: InterfaceNo,
+        ordinal: Ordinal,
+        tolerance: Tolerance,
+    ) {
+        lock(&self.shared).set_signal_tolerance((iface, ordinal), tolerance);
+    }
+
+    fn record_interface<I: ridl_rt::contract::Interface>(store: &mut crate::store::Store) {
         let instances = I::NESTED.iter().map(|n| (n.number, n.members));
         for (number, members) in core::iter::once((I::NUMBER, I::MEMBERS)).chain(instances) {
             store.clear_timings(number);
@@ -548,6 +610,9 @@ impl<E: Encoding> Clock for Loopback<E> {
 impl<E: Encoding> SignalReader for Loopback<E> {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: ridl_rt::port::Check) {
         self.handles.reader.check_with(iface, ord, check);
+    }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        self.handles.reader.tolerance(iface, ordinal)
     }
     fn read(
         &self,

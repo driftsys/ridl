@@ -316,6 +316,110 @@ let consumer = port
 needs a port that implements `SignalReader`, `SignalWake`, `EventSource`,
 `Wakeable` and `Clock`.
 
+The consumer applies the tolerance that the port reports through
+`SignalReader::tolerance`, so a program sets the tolerance once, on the runtime,
+and a read and the consumer give the same verdict. The consumer reads the
+tolerance when it is built, so set it on the runtime first: a later change
+applies to the reads and not to that consumer. `consume_with` takes a
+`ridl_rt_timed::ConsumeOptions` that replaces it for one consumer; the section
+below describes the values.
+
+### Choosing the slack
+
+A timing contract (`@[min..max]` or `@X`) states what a producer promises. Two
+things stand between that promise and what a consumer observes: the scheduling
+error of the producer's timer, and the delay of the transport. The program keeps
+slack for both. Each side has its own setting, and the values depend on the
+platform, so a program sets them in code, not in the interface.
+
+**The producer margin** belongs to `TimingOptions`. A quiet range signal is
+refreshed at `max − margin`, with
+`margin = max(margin_ratio × max, min(margin_floor, max / 2))`. The defaults are
+a ratio of 0.10 and a floor of 10 ms. The options apply to every member of the
+wrapped interface, and `MemberMargins` replaces the two values for one member. A
+periodic signal has no margin: its first write is sent at once, and every later
+send is on a tick anchored at the first send plus a whole number of periods. A
+larger margin sends refreshes more often.
+
+**The consumer tolerance** is a `ridl_rt::contract::Tolerance`: an allowance
+ratio, an allowance floor and a periodic factor. With `max` the upper bound of
+the timing, or the period `X` of a strict signal, the allowance is
+`max(allowance_ratio × max, allowance_floor)`. A signal is stale after
+`max + allowance`, or after `factor × X + allowance` under a strict period. The
+default tolerance has a ratio of 0.10, a floor of 10 ms and a factor of 2, and
+`Tolerance::EXACT` has no allowance: it gives the bound of the contract alone. A
+larger allowance or factor reports a dead producer later. The design of
+`ridl-rt` owns the bound table and the rounding, in
+[the consumer tolerance](../design/ridl-rt.md#the-consumer-tolerance).
+
+Let `J` be the largest lateness of the producer's timer and `D` the largest
+delay from the producer's stamp to the consumer's read, which includes any
+offset between the two clocks when the sides do not share one. Each rule below
+is a sufficient condition for a healthy signal to stay fresh:
+
+- **Range.** `J + D ≤ producer margin + consumer allowance`. This holds when
+  `max − margin ≥ min`. Otherwise `min` wins and the refresh waits for the end
+  of the `min` window (the `MinBeyondRefresh` warning), so `max − min` takes the
+  place of the producer margin, and it can be negative.
+- **Periodic.** Ticks are anchored, so lateness does not add up: two stamps are
+  at most `X + J` apart, for a lateness below one period. The rule is
+  `J + D ≤ (factor − 1) × X + consumer allowance`. Each sample that may be
+  missed with no `Stale` report costs one more period of factor.
+
+To choose the values:
+
+1. Measure the scheduling error `J` of the producer's timer on the target
+   platform. Give it to the producer margin for a range signal, or to the factor
+   for a periodic signal.
+2. Measure the delay `D` from the producer's stamp to the consumer's read. Give
+   it to the consumer allowance.
+3. Prefer the floor for a short bound, because delay and scheduling error do not
+   grow with the bound, and the ratio for a long bound.
+
+A single factor is the wrong shape for a periodic signal: `@10ms` gives 20 ms,
+which one 10 ms scheduling error plus a transport delay passes, while `@1s`
+reports a dead producer after 2 s. The factor is slack that scales with the
+period, and the allowance has a floor that does not, so a program may need both.
+
+The next snippet is an illustration, not compiled. It relaxes the consumer on a
+slow platform: the producer takes a larger margin, the runtime takes a larger
+allowance, and one consumer takes a larger factor. `signal::<M>` replaces the
+tolerance for the one signal that the generated marker type `M` names:
+
+```rust,ignore
+use ridl_rt::contract::Tolerance;
+use ridl_rt::sample::Duration;
+use ridl_rt_timed::{ConsumeExt, ConsumeOptions, TimingOptions};
+
+// The margin floor is 20 ms, capped at half of `max`.
+let options = TimingOptions::default().margin_floor(std::time::Duration::from_millis(20));
+
+// The loopback applies an allowance of at least 15 ms to every signal it reads.
+let platform = Tolerance::DEFAULT
+    .allowance_floor(Duration(15_000))
+    .expect("a floor that is not negative");
+loopback.set_tolerance(platform);
+
+// One consumer waits for three periods of a strict signal, plus the allowance.
+let slow_link = Tolerance::DEFAULT
+    .periodic_factor(3.0)
+    .expect("a factor of at least 1");
+let consumer = port
+    .consume_with::<api::Cabin>(ConsumeOptions::default().tolerance(slow_link))
+    .expect("the port accepts the subscriptions of the interface");
+```
+
+As built: `Loopback` of `ridl-loopback` holds a default tolerance, a tolerance
+for one interface and an override for one signal; `Node` holds a default
+tolerance and an override for one signal. Both apply them to a read;
+[their design](../design/ridl-loopback.md#the-tolerance-of-a-read) gives the
+lookup order. The consumer of `ridl-rt-timed` takes the tolerance from the port.
+The WebSocket server of `ridl-transport-ws` takes a tolerance in its `Config`
+for the signals it provides. The producer side takes its margin from
+`TimingOptions`, and from `MemberMargins` for one member. The time to live of an
+event does not change with a tolerance. The language has no syntax for these
+values, and neither `ridl.toml` nor the deployment descriptor holds them.
+
 ### When a component has no attach table
 
 A component has a marker type and an attach table only when every interface that
@@ -1326,12 +1430,12 @@ An item that the generated code needs but a program rarely names carries no doc.
 In Rust it is `pub(crate)`, such as the constraint check behind `new` and the
 codec's functions for each table, or `pub` under `#[doc(hidden)]` where code
 outside the crate must reach it, such as the descriptor of each interaction,
-which a runtime reads and a program names only to set the margin of that member.
-Two private Rust constants are notes rather than such items:
-`__RIDL_NO_FACE_<NAME>`, left where an interface's face was not emitted, and
-`__RIDL_FB_NO_CODEC_<Name>`, left where a declaration's FlatBuffers codec was
-not emitted. Each carries a doc that says what was not emitted and why, for a
-reader of the generated source; rustdoc does not show them.
+which a runtime reads and a program names only to set the margin or the
+tolerance of that member. Two private Rust constants are notes rather than such
+items: `__RIDL_NO_FACE_<NAME>`, left where an interface's face was not emitted,
+and `__RIDL_FB_NO_CODEC_<Name>`, left where a declaration's FlatBuffers codec
+was not emitted. Each carries a doc that says what was not emitted and why, for
+a reader of the generated source; rustdoc does not show them.
 
 ## Further reading
 

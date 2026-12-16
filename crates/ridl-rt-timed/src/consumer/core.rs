@@ -2,7 +2,7 @@
 //! passes the timestamps of the port.
 
 use alloc::vec::Vec;
-use ridl_rt::contract::{Kind, Member, Ordinal};
+use ridl_rt::contract::{Kind, Member, Ordinal, Tolerance};
 use ridl_rt::sample::Timestamp;
 
 use super::Update;
@@ -25,17 +25,23 @@ pub(crate) struct Core {
 
 impl Core {
     /// A core over the signals of `members` that declare a staleness bound.
-    pub(crate) fn new(members: &'static [Member]) -> Core {
+    /// `tolerance_of` gives the tolerance of each signal, which the core reads
+    /// once when it builds the slot of that signal.
+    pub(crate) fn new(
+        members: &'static [Member],
+        mut tolerance_of: impl FnMut(Ordinal) -> Tolerance,
+    ) -> Core {
         let slots = members
             .iter()
             .filter(|m| m.kind == Kind::Signal)
             .filter_map(|m| {
-                m.staleness_bound().map(|bound| Slot {
-                    ord: m.ordinal,
-                    bound: bound.0,
-                    deadline: None,
-                    stale: false,
-                })
+                m.staleness_bound_with(&tolerance_of(m.ordinal))
+                    .map(|bound| Slot {
+                        ord: m.ordinal,
+                        bound: bound.0,
+                        deadline: None,
+                        stale: false,
+                    })
             })
             .collect();
         Core { slots }
@@ -87,7 +93,7 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ridl_rt::contract::{Timing, TimingMode};
+    use ridl_rt::contract::{Timing, TimingMode, Tolerance};
     use ridl_rt::sample::Duration;
 
     const A: Ordinal = Ordinal(1);
@@ -138,14 +144,14 @@ mod tests {
 
     #[test]
     fn no_deadline_before_first_sample() {
-        let mut core = Core::new(&MEMBERS);
+        let mut core = Core::new(&MEMBERS, |_| Tolerance::EXACT);
         assert_eq!(core.next_deadline(), None);
         assert!(due(&mut core, i64::MAX).is_empty());
     }
 
     #[test]
     fn stale_once_past_deadline() {
-        let mut core = Core::new(&MEMBERS);
+        let mut core = Core::new(&MEMBERS, |_| Tolerance::EXACT);
         assert_eq!(core.on_sample(A, Timestamp(1000)), None);
         assert_eq!(core.next_deadline(), Some(Timestamp(1100)));
         assert!(due(&mut core, 1100).is_empty());
@@ -156,7 +162,7 @@ mod tests {
 
     #[test]
     fn sample_after_stale_yields_fresh() {
-        let mut core = Core::new(&MEMBERS);
+        let mut core = Core::new(&MEMBERS, |_| Tolerance::EXACT);
         core.on_sample(A, Timestamp(0));
         due(&mut core, 101);
         assert_eq!(
@@ -169,7 +175,7 @@ mod tests {
 
     #[test]
     fn newer_stamp_moves_deadline() {
-        let mut core = Core::new(&MEMBERS);
+        let mut core = Core::new(&MEMBERS, |_| Tolerance::EXACT);
         core.on_sample(A, Timestamp(0));
         assert_eq!(core.next_deadline(), Some(Timestamp(100)));
         core.on_sample(A, Timestamp(50));
@@ -179,7 +185,7 @@ mod tests {
 
     #[test]
     fn older_stamp_keeps_later_deadline() {
-        let mut core = Core::new(&MEMBERS);
+        let mut core = Core::new(&MEMBERS, |_| Tolerance::EXACT);
         core.on_sample(A, Timestamp(100));
         assert_eq!(core.on_sample(A, Timestamp(50)), None);
         assert_eq!(core.next_deadline(), Some(Timestamp(200)));
@@ -187,7 +193,7 @@ mod tests {
 
     #[test]
     fn older_stamp_after_stale_yields_nothing() {
-        let mut core = Core::new(&MEMBERS);
+        let mut core = Core::new(&MEMBERS, |_| Tolerance::EXACT);
         core.on_sample(A, Timestamp(100));
         assert_eq!(due(&mut core, 201), [Update::Stale { ord: A }]);
         assert_eq!(core.on_sample(A, Timestamp(50)), None);
@@ -197,7 +203,7 @@ mod tests {
 
     #[test]
     fn an_equal_stamp_after_stale_yields_nothing() {
-        let mut core = Core::new(&MEMBERS);
+        let mut core = Core::new(&MEMBERS, |_| Tolerance::EXACT);
         core.on_sample(A, Timestamp(100));
         assert_eq!(due(&mut core, 201), [Update::Stale { ord: A }]);
         assert_eq!(
@@ -211,7 +217,7 @@ mod tests {
 
     #[test]
     fn already_late_sample_yields_fresh_then_stale() {
-        let mut core = Core::new(&MEMBERS);
+        let mut core = Core::new(&MEMBERS, |_| Tolerance::EXACT);
         core.on_sample(A, Timestamp(0));
         due(&mut core, 101);
         assert_eq!(
@@ -223,7 +229,7 @@ mod tests {
 
     #[test]
     fn event_member_has_no_deadline() {
-        let mut core = Core::new(&WITH_EVENT);
+        let mut core = Core::new(&WITH_EVENT, |_| Tolerance::EXACT);
         assert_eq!(core.on_sample(A, Timestamp(0)), None);
         assert_eq!(core.next_deadline(), None);
         assert!(due(&mut core, i64::MAX).is_empty());
@@ -231,25 +237,25 @@ mod tests {
 
     #[test]
     fn strict_uses_two_periods() {
-        let mut core = Core::new(&STRICT_MEMBERS);
+        let mut core = Core::new(&STRICT_MEMBERS, |_| Tolerance::EXACT);
         core.on_sample(A, Timestamp(0));
         assert_eq!(core.next_deadline(), Some(Timestamp(200)));
     }
 
     #[test]
     fn unbounded_member_never_stale() {
-        let mut core = Core::new(&UNBOUNDED);
+        let mut core = Core::new(&UNBOUNDED, |_| Tolerance::EXACT);
         assert_eq!(core.on_sample(A, Timestamp(0)), None);
         assert_eq!(core.next_deadline(), None);
         assert!(due(&mut core, i64::MAX).is_empty());
-        let mut core = Core::new(&TWO);
+        let mut core = Core::new(&TWO, |_| Tolerance::EXACT);
         core.on_sample(B, Timestamp(0));
         assert_eq!(core.next_deadline(), None);
     }
 
     #[test]
     fn deadline_saturates() {
-        let mut core = Core::new(&MEMBERS);
+        let mut core = Core::new(&MEMBERS, |_| Tolerance::EXACT);
         core.on_sample(A, Timestamp(i64::MAX));
         assert_eq!(core.next_deadline(), Some(Timestamp(i64::MAX)));
         assert!(due(&mut core, i64::MAX).is_empty());
@@ -258,11 +264,54 @@ mod tests {
     #[test]
     fn earliest_deadline_of_several_signals() {
         static BOTH: [Member; 2] = [signal(A, Some(RANGE)), signal(B, Some(STRICT))];
-        let mut core = Core::new(&BOTH);
+        let mut core = Core::new(&BOTH, |_| Tolerance::EXACT);
         core.on_sample(A, Timestamp(0));
         core.on_sample(B, Timestamp(0));
         assert_eq!(core.next_deadline(), Some(Timestamp(100)));
         assert_eq!(due(&mut core, 101), [Update::Stale { ord: A }]);
         assert_eq!(core.next_deadline(), Some(Timestamp(200)));
+    }
+
+    const RANGE_1S: Timing = Timing {
+        mode: TimingMode::Range,
+        min: Some(Duration(100_000)),
+        max: Some(Duration(1_000_000)),
+    };
+    const STRICT_100MS: Timing = Timing {
+        mode: TimingMode::StrictPeriodic,
+        min: Some(Duration(100_000)),
+        max: Some(Duration(100_000)),
+    };
+
+    #[test]
+    fn a_range_signal_takes_its_allowance() {
+        static M: [Member; 1] = [signal(A, Some(RANGE_1S))];
+        let tolerance = Tolerance::EXACT.allowance_floor(Duration(50_000)).unwrap();
+        let mut core = Core::new(&M, |_| tolerance);
+        core.on_sample(A, Timestamp(0));
+        assert_eq!(core.next_deadline(), Some(Timestamp(1_050_000)));
+        assert!(due(&mut core, 1_050_000).is_empty());
+        assert_eq!(due(&mut core, 1_050_001), [Update::Stale { ord: A }]);
+    }
+
+    #[test]
+    fn a_strict_signal_takes_its_factor() {
+        static M: [Member; 1] = [signal(A, Some(STRICT_100MS))];
+        let tolerance = Tolerance::EXACT.periodic_factor(1.5).unwrap();
+        let mut core = Core::new(&M, |_| tolerance);
+        core.on_sample(A, Timestamp(0));
+        assert!(due(&mut core, 150_000).is_empty());
+        assert_eq!(due(&mut core, 150_001), [Update::Stale { ord: A }]);
+    }
+
+    #[test]
+    fn each_ordinal_takes_its_own_tolerance() {
+        static M: [Member; 2] = [signal(A, Some(RANGE)), signal(B, Some(RANGE))];
+        let wide = Tolerance::EXACT.allowance_floor(Duration(50)).unwrap();
+        let mut core = Core::new(&M, |ord| if ord == B { wide } else { Tolerance::EXACT });
+        core.on_sample(A, Timestamp(0));
+        core.on_sample(B, Timestamp(0));
+        assert_eq!(due(&mut core, 101), [Update::Stale { ord: A }]);
+        assert_eq!(due(&mut core, 151), [Update::Stale { ord: B }]);
     }
 }
