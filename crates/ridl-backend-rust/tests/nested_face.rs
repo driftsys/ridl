@@ -20,7 +20,8 @@ use ridl_rt::contract::{CatalogRef, Interaction, Interface, InterfaceNo, Ordinal
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::error::Contract;
 use ridl_rt::payload::Ref;
-use ridl_rt::port::{EventSink, Handler, Interest, ReadError, SignalWriter};
+use ridl_rt::port::{Clock, EventSink, Handler, Interest, ReadError, SignalWriter};
+use ridl_rt::sample::{Duration, Timestamp};
 
 use support::doubles::{Op, RecordingPorts};
 
@@ -45,6 +46,11 @@ mod generated {
 
 use generated::screen::prelude::*;
 use generated::{Level, Pair};
+
+/// `start` moved forward by `by`.
+fn later(start: Timestamp, by: i64) -> Timestamp {
+    Timestamp(start.0 + by)
+}
 
 /// The catalog the runtime is built with: the generated `CATALOG` of the
 /// fixture's package. `support::doubles` reads it as `crate::CATALOG`.
@@ -648,6 +654,227 @@ fn a_signal_and_an_event_of_an_instance_reach_only_that_instance() {
         poll_once(&mut next).is_pending(),
         "nothing was raised under instance 0"
     );
+}
+
+/// A commit through one view publishes the values staged under that
+/// instance and no others; the outer commit then publishes the rest.
+#[test]
+fn a_view_commit_publishes_only_its_instance() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::screen::Publisher::new(&mut provider);
+    {
+        let mut zero = publisher.slots(0).expect("index 0");
+        let mut two = publisher.slots(2).expect("index 2");
+        zero.level(level(10)).expect("set");
+        two.level(level(30)).expect("set");
+        zero.commit();
+    }
+    {
+        let screen = generated::screen::Client::new(&mut rt);
+        let zero = screen.slots(0).expect("index 0").level().expect("read");
+        assert_eq!((zero.value.get(), zero.provenance), (10, Provenance::Live));
+        let two = screen.slots(2).expect("index 2").level().expect("read");
+        assert_eq!(
+            two.provenance,
+            Provenance::Init,
+            "the instance that was not committed still reads its init value"
+        );
+    }
+    publisher.commit();
+    let screen = generated::screen::Client::new(&mut rt);
+    let two = screen.slots(2).expect("index 2").level().expect("read");
+    assert_eq!((two.value.get(), two.provenance), (30, Provenance::Live));
+}
+
+/// A view commit does not publish a signal that the outer interface itself
+/// has staged: that one waits for the outer commit.
+#[test]
+fn a_view_commit_leaves_the_outer_interfaces_own_signal_staged() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::screen::Publisher::new(&mut provider);
+    publisher.brightness(level(70)).expect("set");
+    {
+        let mut zero = publisher.slots(0).expect("index 0");
+        zero.level(level(10)).expect("set");
+        zero.commit();
+    }
+    {
+        let screen = generated::screen::Client::new(&mut rt);
+        assert_eq!(
+            screen.brightness().expect("read").provenance,
+            Provenance::Init,
+            "the view commit leaves the outer signal staged"
+        );
+    }
+    publisher.commit();
+    let screen = generated::screen::Client::new(&mut rt);
+    let read = screen.brightness().expect("read");
+    assert_eq!((read.value.get(), read.provenance), (70, Provenance::Live));
+}
+
+/// An invalidation that the outer interface staged stays staged through a
+/// view commit, and the outer commit publishes it.
+#[test]
+fn a_view_commit_leaves_an_invalidation_of_another_interface_staged() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::screen::Publisher::new(&mut provider);
+    publisher.brightness(level(70)).expect("set");
+    publisher.commit();
+    publisher.invalidate_brightness().expect("staged");
+    {
+        let mut zero = publisher.slots(0).expect("index 0");
+        zero.level(level(10)).expect("set");
+        zero.commit();
+    }
+    {
+        let screen = generated::screen::Client::new(&mut rt);
+        assert_eq!(
+            screen.brightness().expect("read").provenance,
+            Provenance::Live,
+            "the view commit does not publish the invalidation"
+        );
+    }
+    publisher.commit();
+    let screen = generated::screen::Client::new(&mut rt);
+    assert!(matches!(
+        screen.brightness().expect("read").provenance,
+        Provenance::Invalid(_)
+    ));
+}
+
+/// The outer commit publishes every staged instance, and the instances
+/// carry the same stamp.
+#[test]
+fn the_outer_commit_publishes_every_instance_with_one_stamp() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::screen::Publisher::new(&mut provider);
+    publisher
+        .slots(1)
+        .expect("index 1")
+        .level(level(11))
+        .expect("set");
+    publisher
+        .slots(3)
+        .expect("index 3")
+        .level(level(33))
+        .expect("set");
+    // The clock moves after the values are staged, so a stamp read at the
+    // staging would differ from the stamp of the commit.
+    let staged_at = rt.now();
+    rt.advance(Duration(500));
+    publisher.commit();
+    let screen = generated::screen::Client::new(&mut rt);
+    let one = screen.slots(1).expect("index 1").level().expect("read");
+    let three = screen.slots(3).expect("index 3").level().expect("read");
+    assert_eq!((one.value.get(), one.provenance), (11, Provenance::Live));
+    assert_eq!(
+        (three.value.get(), three.provenance),
+        (33, Provenance::Live)
+    );
+    assert_eq!(
+        one.envelope.stamp, three.envelope.stamp,
+        "one commit, one stamp"
+    );
+    assert_eq!(
+        one.envelope.stamp,
+        later(staged_at, 500),
+        "the stamp is the time of the commit, not of the staging"
+    );
+}
+
+/// A view commit stamps the values it publishes with the time of the
+/// commit, not of the staging.
+#[test]
+fn a_view_commit_stamps_at_commit_time() {
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let publisher = generated::screen::Publisher::new(&mut provider);
+    {
+        let mut zero = publisher.slots(0).expect("index 0");
+        zero.level(level(10)).expect("set");
+        let staged_at = rt.now();
+        rt.advance(Duration(500));
+        zero.commit();
+        let screen = generated::screen::Client::new(&mut rt);
+        let read = screen.slots(0).expect("index 0").level().expect("read");
+        assert_eq!(read.envelope.stamp, later(staged_at, 500));
+    }
+}
+
+/// A view commit through a publisher over `RecordingPublisher` still
+/// publishes only that instance: the recorder forwards `commit_interface`.
+#[test]
+fn a_view_commit_through_a_recording_publisher_publishes_only_its_instance() {
+    use ridl_rt::sample::Provenance;
+    let rt = loopback();
+    let publisher =
+        generated::screen::Publisher::new(support::doubles::RecordingPublisher::new(&rt));
+    {
+        let mut zero = publisher.slots(0).expect("index 0");
+        let mut two = publisher.slots(2).expect("index 2");
+        zero.level(level(10)).expect("set");
+        two.level(level(30)).expect("set");
+        zero.commit();
+    }
+    let screen = generated::screen::Client::new(RecordingPorts::new(&rt));
+    let zero = screen.slots(0).expect("index 0").level().expect("read");
+    assert_eq!((zero.value.get(), zero.provenance), (10, Provenance::Live));
+    let two = screen.slots(2).expect("index 2").level().expect("read");
+    assert_eq!(two.provenance, Provenance::Init);
+}
+
+/// A publisher of one interface keeps the commit of the whole port: a value
+/// staged directly under a second interface of the same port is published
+/// by it too.
+#[test]
+fn a_top_level_publisher_commit_publishes_every_interface_of_its_port() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut buf = [0u8; 64];
+    let encoded = Ref::<Level, FlatBuffers>::encode(&level(44), &mut buf).expect("encode");
+    SignalWriter::set(
+        &mut provider,
+        slot(0),
+        <generated::WidgetLevel as Interaction>::MEMBER.ordinal,
+        encoded.bytes(),
+    )
+    .expect("set");
+    let mut publisher = generated::widget::Publisher::new(&mut provider);
+    publisher.level(level(55)).expect("set");
+    publisher.commit();
+    let widget = generated::widget::Client::new(&mut rt);
+    let own = widget.level().expect("read");
+    assert_eq!((own.value.get(), own.provenance), (55, Provenance::Live));
+    let screen = generated::screen::Client::new(&mut rt);
+    let other = screen.slots(0).expect("index 0").level().expect("read");
+    assert_eq!(
+        (other.value.get(), other.provenance),
+        (44, Provenance::Live)
+    );
+}
+
+/// An outer interface with no signal of its own, whose nested member has a
+/// signal, has `commit`, and it publishes the instance's value.
+#[test]
+fn an_outer_publisher_without_own_signals_has_commit() {
+    use ridl_rt::sample::Provenance;
+    let mut rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::panel::Publisher::new(&mut provider);
+    publisher.widget().level(level(66)).expect("set");
+    publisher.commit();
+    let panel = generated::panel::Client::new(&mut rt);
+    let read = panel.widget().level().expect("read");
+    assert_eq!((read.value.get(), read.provenance), (66, Provenance::Live));
 }
 
 /// The publisher view of the named member `slot0` writes and raises under
@@ -1285,4 +1512,22 @@ fn a_refusal_of_a_later_instance_serve_leaves_the_earlier_numbers_registered() {
             ridl_rt::port::ServeError::NotOwner
         )))
     ));
+}
+
+/// The prelude of an outer interface whose only signals are nested re-exports
+/// `Publish`, so `commit` is in scope through the module's own prelude.
+#[test]
+fn the_prelude_of_an_outer_interface_with_nested_signals_exports_publish() {
+    mod only_panel_prelude {
+        use super::generated::panel::prelude::*;
+        pub fn commit_through_the_prelude(
+            publisher: &mut super::generated::panel::Publisher<&mut ridl_loopback::Loopback>,
+        ) {
+            publisher.commit();
+        }
+    }
+    let rt = loopback();
+    let mut provider = rt.attach();
+    let mut publisher = generated::panel::Publisher::new(&mut provider);
+    only_panel_prelude::commit_through_the_prelude(&mut publisher);
 }

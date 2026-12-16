@@ -4,7 +4,7 @@
 use ridl_rt::port::{Clock, ReadError, SignalReader, SignalWriter, WriteError};
 use ridl_rt::sample::{Cause, Duration, Envelope, Provenance};
 
-use crate::{later, runtime, Factory, IFACE, ORD, OTHER};
+use crate::{later, runtime, Factory, IFACE, ORD, OTHER, OTHER_IFACE};
 
 /// A committed value reads back, live.
 pub fn a_signal_publish_and_read_round_trips<F: Factory>() {
@@ -56,14 +56,122 @@ pub fn a_staged_value_is_not_visible_until_commit<F: Factory>() {
     );
 }
 
+/// `commit_interface` publishes the changes staged under its interface and
+/// leaves the changes staged under another interface staged, so a later
+/// `commit` publishes them. A runtime that keeps the default body of
+/// `commit_interface`, which calls `commit`, does not conform and fails this
+/// test.
+pub fn a_commit_of_one_interface_leaves_another_interface_staged<F: Factory>() {
+    let mut rt = runtime::<F>();
+    rt.set(IFACE, ORD, &[1]).expect("set staged");
+    rt.set(OTHER_IFACE, ORD, &[2]).expect("set staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    let published = rt.read(IFACE, ORD, &mut out).expect("read");
+    assert_eq!(published.provenance, Provenance::Live);
+    assert_eq!(&out[..published.len], &[1]);
+    assert_eq!(
+        rt.read(OTHER_IFACE, ORD, &mut out)
+            .expect("read")
+            .provenance,
+        Provenance::Init,
+        "a commit of one interface leaves another interface staged"
+    );
+
+    rt.commit();
+    let rest = rt.read(OTHER_IFACE, ORD, &mut out).expect("read");
+    assert_eq!(rest.provenance, Provenance::Live);
+    assert_eq!(&out[..rest.len], &[2]);
+}
+
+/// A commit of one interface leaves an invalidation staged under another
+/// interface staged, so a later `commit` publishes it.
+pub fn a_commit_of_one_interface_leaves_an_invalidation_of_another_staged<F: Factory>() {
+    let mut rt = runtime::<F>();
+    rt.set(OTHER_IFACE, ORD, &[2]).expect("set staged");
+    rt.commit();
+    rt.invalidate(OTHER_IFACE, ORD).expect("invalidate staged");
+    rt.set(IFACE, ORD, &[1]).expect("set staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.read(OTHER_IFACE, ORD, &mut out)
+            .expect("read")
+            .provenance,
+        Provenance::Live,
+        "a commit of one interface does not publish an invalidation of another"
+    );
+
+    rt.commit();
+    assert!(matches!(
+        rt.read(OTHER_IFACE, ORD, &mut out)
+            .expect("read")
+            .provenance,
+        Provenance::Invalid(_)
+    ));
+}
+
+/// `commit_interface` and `commit` number one channel from one counter: a
+/// channel published by `commit`, then by `commit_interface`, then by `commit`
+/// carries sequence number 3.
+pub fn a_commit_of_one_interface_continues_the_channel_sequence_number<F: Factory>() {
+    let mut rt = runtime::<F>();
+    rt.set(IFACE, ORD, &[1]).expect("set staged");
+    rt.commit();
+    rt.set(IFACE, ORD, &[2]).expect("set staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq,
+        2,
+        "commit_interface continues the sequence that commit started"
+    );
+
+    rt.set(IFACE, ORD, &[3]).expect("set staged");
+    rt.commit();
+    assert_eq!(
+        rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq,
+        3,
+        "commit continues the sequence that commit_interface advanced"
+    );
+}
+
+/// `commit_interface` stamps every signal it publishes under one interface
+/// with one time, read from the runtime's clock at the commit.
+pub fn a_commit_of_one_interface_publishes_its_signals_under_one_timestamp<F: Factory>() {
+    let mut rt = runtime::<F>();
+    let start = rt.now();
+    rt.set(IFACE, ORD, &[1]).expect("set staged");
+    rt.set(IFACE, OTHER, &[2]).expect("set staged");
+    rt.set(OTHER_IFACE, ORD, &[3]).expect("set staged");
+    // The clock moves after the values are staged, so a stamp read at the
+    // staging would differ from the stamp of the commit.
+    F::advance(&mut rt, Duration(500));
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    let first = rt.read(IFACE, ORD, &mut out).expect("read");
+    let second = rt.read(IFACE, OTHER, &mut out).expect("read");
+    assert_eq!(first.envelope.stamp, later(start, 500));
+    assert_eq!(
+        first.envelope.stamp, second.envelope.stamp,
+        "one commit_interface stamps every signal it publishes with one time"
+    );
+}
+
 /// One commit stamps every signal it publishes with one time, read from the
 /// runtime's clock.
 pub fn one_commit_publishes_every_staged_signal_under_one_timestamp<F: Factory>() {
     let mut rt = runtime::<F>();
     let start = rt.now();
-    F::advance(&mut rt, Duration(500));
     rt.set(IFACE, ORD, &[1]).expect("set");
     rt.set(IFACE, OTHER, &[2]).expect("set");
+    // The clock moves after the values are staged, so a stamp read at the
+    // staging would differ from the stamp of the commit.
+    F::advance(&mut rt, Duration(500));
     rt.commit();
 
     let mut out = [0u8; 8];

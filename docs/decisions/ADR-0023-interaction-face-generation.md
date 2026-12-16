@@ -613,11 +613,11 @@ argument for it in the command case.
      event on `Publisher`.
    - **A `prelude` module per interface module**, which re-exports by name the
      `ridl-rt` traits the module's types implement — `Bind` always, `Events`
-     with an event, `Publish` with a signal, `Timeout` under
-     `cfg(feature = "std")` where the `blocking` module is emitted — and the
-     module's own `Subscribe` and `Invalidate` as `_`, so that two interfaces'
-     preludes glob-imported into one scope do not conflict (importing two
-     `Subscribe` traits by name is E0252). A consumer writes
+     with an event, `Publish` with a signal of the interface or of a nested
+     member, `Timeout` under `cfg(feature = "std")` where the `blocking` module
+     is emitted — and the module's own `Subscribe` and `Invalidate` as `_`, so
+     that two interfaces' preludes glob-imported into one scope do not conflict
+     (importing two `Subscribe` traits by name is E0252). A consumer writes
      `use <crate>::<iface>::prelude::*;` for each interface whose face it uses —
      each prelude brings the `ridl-rt` traits that interface's types implement
      and that interface's own `Subscribe` and `Invalidate`, so a signal-only

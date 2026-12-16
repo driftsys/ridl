@@ -1,5 +1,6 @@
 ---
 source: crates/ridlc/tests/corpus.rs
+assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
 ---
@@ -1618,9 +1619,17 @@ pub mod widget {
         super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
         super::Pair: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface == <super::Widget as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<
@@ -3136,7 +3145,7 @@ pub mod screen {
         pub const SLOTS: ::core::primitive::usize = 5;
         /// The five indexed widgets.
         ///
-        ///Returns a view of instance `index` of nested member `slots`, or `None` when `index` is `Self::SLOTS` or more. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. The views of one face share its commit: a commit through a view or through this publisher publishes every value staged through this publisher and through each of its views.
+        ///Returns a view of instance `index` of nested member `slots`, or `None` when `index` is `Self::SLOTS` or more. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance; the commit of this publisher publishes every value staged through it and through each of its views.
         pub fn slots(
             &self,
             index: ::core::primitive::usize,
@@ -3158,7 +3167,7 @@ pub mod screen {
         }
         /// The named widget.
         ///
-        ///Returns a view of nested member `slot0`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. The views of one face share its commit: a commit through a view or through this publisher publishes every value staged through this publisher and through each of its views.
+        ///Returns a view of nested member `slot0`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance; the commit of this publisher publishes every value staged through it and through each of its views.
         pub fn slot0(
             &self,
         ) -> super::widget::Publisher<::ridl_rt::port::Borrowed<'_, W>> {
@@ -3234,9 +3243,17 @@ pub mod screen {
         super::Screen: ::ridl_rt::contract::Sizes<W::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.get_mut().commit()
+            if self.iface == <super::Screen as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.get_mut().commit()
+            } else {
+                self.port.get_mut().commit_interface(self.iface)
+            }
         }
     }
     impl<
@@ -4784,13 +4801,12 @@ pub mod panel {
             ),
         )
     }
-    ///The provider face of interface `Panel`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, in scope through `prelude`.
+    ///The provider face of interface `Panel`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s and `commit` is `ridl_rt::face::Publish`'s, both in scope through `prelude`.
     pub struct Publisher<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
             + ::ridl_rt::port::EventSink,
     > {
         port: ::core::cell::RefCell<W>,
-        #[allow(dead_code)]
         iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
@@ -4803,7 +4819,7 @@ pub mod panel {
     {
         /// The panel's widget.
         ///
-        ///Returns a view of nested member `widget`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. The views of one face share its commit: this publisher has no `commit` of its own, because its interface has no signal of its own, and a commit through a view publishes every value staged through each view of this publisher.
+        ///Returns a view of nested member `widget`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance; the commit of this publisher publishes every value staged through it and through each of its views.
         pub fn widget(
             &self,
         ) -> super::widget::Publisher<::ridl_rt::port::Borrowed<'_, W>> {
@@ -4871,6 +4887,27 @@ pub mod panel {
         super::Panel: ::ridl_rt::contract::Sizes<W::Encoding>,
         super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
     {}
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Publish for Publisher<W>
+    where
+        super::Panel: ::ridl_rt::contract::Sizes<W::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<W::Encoding>,
+    {
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
+        fn commit(&mut self) {
+            if self.iface == <super::Panel as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.get_mut().commit()
+            } else {
+                self.port.get_mut().commit_interface(self.iface)
+            }
+        }
+    }
     /// What an application implements to serve interface `Panel`'s calls.
     ///
     /// An argument is taken by reference because `serve` reads it again when it evaluates a query's `ensure` clauses.
@@ -5337,10 +5374,11 @@ pub mod panel {
             }
         }
     }
-    ///The traits a consumer of interface `Panel`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
+    ///The traits a consumer of interface `Panel`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `commit`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
         pub use ::ridl_rt::face::Events;
+        pub use ::ridl_rt::face::Publish;
         #[cfg(feature = "std")]
         pub use ::ridl_rt::face::Timeout;
     }
@@ -5914,13 +5952,12 @@ pub mod doors {
             ),
         )
     }
-    ///The provider face of service `Doors`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, in scope through `prelude`.
+    ///The provider face of service `Doors`'s signals and events. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s and `commit` is `ridl_rt::face::Publish`'s, both in scope through `prelude`.
     pub struct Publisher<
         W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
             + ::ridl_rt::port::EventSink,
     > {
         port: ::core::cell::RefCell<W>,
-        #[allow(dead_code)]
         iface: ::ridl_rt::contract::InterfaceNo,
     }
     impl<
@@ -5932,7 +5969,7 @@ pub mod doors {
     {
         /// The left door's widget.
         ///
-        ///Returns a view of nested member `left`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. The views of one face share its commit: this publisher has no `commit` of its own, because its interface has no signal of its own, and a commit through a view publishes every value staged through each view of this publisher.
+        ///Returns a view of nested member `left`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance; the commit of this publisher publishes every value staged through it and through each of its views.
         pub fn left(
             &self,
         ) -> super::widget::Publisher<::ridl_rt::port::Borrowed<'_, W>> {
@@ -5997,6 +6034,26 @@ pub mod doors {
     where
         super::Doors: ::ridl_rt::contract::Sizes<W::Encoding>,
     {}
+    impl<
+        W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter
+            + ::ridl_rt::port::EventSink,
+    > ::ridl_rt::face::Publish for Publisher<W>
+    where
+        super::Doors: ::ridl_rt::contract::Sizes<W::Encoding>,
+    {
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
+        fn commit(&mut self) {
+            if self.iface == <super::Doors as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.get_mut().commit()
+            } else {
+                self.port.get_mut().commit_interface(self.iface)
+            }
+        }
+    }
     /// What an application implements to serve service `Doors`'s calls.
     ///
     /// The calls of an instance of a nested member are served by the provider the member's accessor returns, which implements the nested interface's own `Provider`.
@@ -6208,10 +6265,11 @@ pub mod doors {
     where
         super::Doors: ::ridl_rt::contract::Sizes<E>,
     {}
-    ///The traits a consumer of service `Doors`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
+    ///The traits a consumer of service `Doors`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `next_event`, `commit`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
         pub use ::ridl_rt::face::Events;
+        pub use ::ridl_rt::face::Publish;
         #[cfg(feature = "std")]
         pub use ::ridl_rt::face::Timeout;
     }

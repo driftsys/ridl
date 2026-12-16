@@ -1228,3 +1228,17 @@ provenance. Nothing here is normative — the current references live in
   the page size and the ceilings, stays deferred; the "Alternatives considered"
   section of [ADR-0030](../decisions/ADR-0030-transfer-and-bound-limits.md)
   records it with what reopens it. Archived verbatim on 2026-12-11.
+
+- **2026-12-12-per-instance-commit-design.md** and
+  **2026-12-12-per-instance-commit-plan.md** — the commit of a nested instance's
+  publisher view (driftsys/ridl#1518). Archived verbatim on 2026-12-12, after
+  the implementation tests passed on the development branch; this is not a merge
+  or release claim. The plan's tasks and code listings are not a description of
+  the as-built code. The durable records are the 2026-12-12 amendment of
+  [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) (decisions 5 and
+  10, and the alternatives considered, with the owner ruling on the commit of
+  the outer publisher), the 2026-12-12 amendments of
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+  [the `ridl-rt` record](../design/ridl-rt.md) and
+  [the interaction face record](../design/interaction-face.md).

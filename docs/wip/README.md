@@ -533,3 +533,15 @@ amendments of [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
 [the interaction face record](../design/interaction-face.md) and
 [the catalog descriptor record](../design/catalog-descriptor.md) are their
 durable records.
+
+The per-instance commit design and plan
+(`2026-12-12-per-instance-commit-{design,plan}.md`) were archived on 2026-12-12,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1518); this is not a merge or release claim. The 2026-12-12
+amendment of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)
+(decisions 5 and 10, and the alternatives considered), the 2026-12-12 amendments
+of [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+[ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+[the `ridl-rt` record](../design/ridl-rt.md) and
+[the interaction face record](../design/interaction-face.md) are their durable
+records.

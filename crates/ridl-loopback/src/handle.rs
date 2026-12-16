@@ -296,6 +296,23 @@ impl<E: Encoding> SignalWriter for WriterHandle<E> {
             store.commit(&mut self.staged, &mut self.seqs, wake);
         });
     }
+
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        // Split the staged entries before the lock is taken: the entries of
+        // `iface` move out, and the entries of every other interface stay
+        // staged, a `touch` among them. The publication itself is one locked
+        // commit, so the store sees the entries of `iface` as one commit.
+        let mut own: BTreeMap<Key, Staged> = {
+            let (own, rest) = std::mem::take(&mut self.staged)
+                .into_iter()
+                .partition(|(key, _)| key.0 == iface);
+            self.staged = rest;
+            own
+        };
+        locked(&self.shared, |store, wake| {
+            store.commit(&mut own, &mut self.seqs, wake);
+        });
+    }
 }
 
 impl<E: Encoding> Wakeable for WriterHandle<E> {

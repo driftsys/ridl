@@ -326,11 +326,12 @@ Its consumer side is:
   (rustc reports a prelude as an unused import when the other imported preludes
   already bring every item it would add): it re-exports by name the
   `ridl_rt::face` traits the module's types implement (`Bind`; `Events` with an
-  event; `Publish` with a signal; `Timeout` under `cfg(feature = "std")` where
-  the `blocking` module is emitted), except the marker traits `Face`,
-  `ProviderFace` and `ConsumerFace`, which are reachable only by their paths and
-  carry no method, and the module's own `Subscribe` and `Invalidate` as `_`, so
-  two interfaces' preludes share one scope without conflict.
+  event; `Publish` with a signal of its own or of a nested member; `Timeout`
+  under `cfg(feature = "std")` where the `blocking` module is emitted), except
+  the marker traits `Face`, `ProviderFace` and `ConsumerFace`, which are
+  reachable only by their paths and carry no method, and the module's own
+  `Subscribe` and `Invalidate` as `_`, so two interfaces' preludes share one
+  scope without conflict.
 
 **A face holds its port by value and has no lifetime parameter.** `Client<P>`
 and `Publisher<W>` hold `P` and `W`, and `new` takes the port by value. A
@@ -650,7 +651,8 @@ integration test run the emitted crate and compare every byte.
   clients. The sets and the raises are inherent; `new` is
   `ridl_rt::face::Bind`'s, `commit` is `ridl_rt::face::Publish`'s, and
   `invalidate_<signal>` is a method of the module's generated `Invalidate`
-  trait, emitted with `Publish`'s impl only when the interface declares a signal
+  trait, emitted only when the interface declares a signal of its own, while
+  `Publish`'s impl is emitted also when only a nested member declares one
   (ADR-0023 decision 7).
 - **`trait Provider`** — one method per command and query, generated only when
   the interface declares one. **A method takes its argument by reference**
@@ -1475,10 +1477,15 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
 - **A face with views holds its port in a `RefCell`**, as the upload client
   does, and each view borrows the cell for one port call at a time, so several
   views of one face are open at the same time. Such a `Client` or `Publisher` is
-  therefore not `Sync`. A view's `commit` commits the one port the views share,
-  so the views of one face share its commit (driftsys/ridl#1518). The outer
-  `Publisher` implements `Publish`, and so has `commit`, only when the outer
-  interface declares a signal of its own.
+  therefore not `Sync`. A view's `commit` calls `SignalWriter::commit_interface`
+  with the instance's interface number, so it publishes only that instance's
+  staged changes when the port overrides `commit_interface` (the default body
+  calls `commit` and publishes everything staged). A top-level publisher's
+  `commit` calls `SignalWriter::commit`, which publishes everything staged on
+  the port, through the publisher and through each of its views
+  (driftsys/ridl#1518). The outer `Publisher` implements `Publish`, and so has
+  `commit`, when the outer interface declares a signal of its own or any nested
+  member's interface does.
 - **Events.** The outer `Event` enum gains `Slots(usize, widget::Event)` and
   `Slot0(widget::Event)` for a member whose interface has an event, and an
   `Event` enum with such a variant derives `Debug`, `Clone` and `PartialEq`

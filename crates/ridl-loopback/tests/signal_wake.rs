@@ -149,3 +149,23 @@ fn a_cancelled_waker_is_not_held_or_woken() {
         "a cancel on another interface or a repeated cancel removes nothing else"
     );
 }
+
+#[test]
+fn commit_interface_wakes_only_the_wakers_of_its_interface() {
+    let mut rt = Loopback::new(CAT);
+    let (own, own_waker) = counting();
+    let (other, other_waker) = counting();
+    rt.wake_on_publish(NO, &own_waker);
+    rt.wake_on_publish(OTHER_NO, &other_waker);
+    rt.set(NO, ORD, &[1]).unwrap();
+    rt.set(OTHER_NO, ORD, &[2]).unwrap();
+    rt.commit_interface(NO);
+    assert_eq!(woken(&own), 1);
+    assert_eq!(
+        woken(&other),
+        0,
+        "the interface that stays staged is not woken"
+    );
+    rt.commit();
+    assert_eq!(woken(&other), 1);
+}
