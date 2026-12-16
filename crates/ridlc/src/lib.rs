@@ -842,8 +842,11 @@ impl Emit {
     /// model carry the member, the catalog descriptor lists each of its
     /// instances as a row, and the Rust emit generates a view of each
     /// instance (a stream member or an upload of the nested interface, and a
-    /// nested interface the Rust emitter skips, draw RIDL-168); every other
-    /// emit does not generate it yet, and the build refuses it with RIDL-167.
+    /// nested interface the Rust emitter skips, draw RIDL-168); the proto3,
+    /// FlatBuffers and podbuf emits write nothing for the member, because
+    /// the nested interface is written as an interface of its own; every
+    /// other emit does not generate it yet, and the build refuses it with
+    /// RIDL-167.
     ///
     /// The same wildcard-free `match` and the same two lints as
     /// [`Emit::ir_dump_suffix`], so a new emit must be classified here.
@@ -858,13 +861,11 @@ impl Emit {
             | Emit::IrBinary
             | Emit::CodegenModel
             | Emit::Catalog
-            | Emit::Rust => true,
-            Emit::TypeScript
+            | Emit::Rust
             | Emit::Proto
             | Emit::Flatbuffers
-            | Emit::Podbuf
-            | Emit::CodegenRequest
-            | Emit::Deployment => false,
+            | Emit::Podbuf => true,
+            Emit::TypeScript | Emit::CodegenRequest | Emit::Deployment => false,
         }
     }
 

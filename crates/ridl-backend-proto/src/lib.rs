@@ -1428,7 +1428,8 @@ fn emit_identity_tables(
                     out.push_str(&format!("  reserved {};\n", reserved.ordinal));
                 }
                 // A nested member is no interaction: it has no wire identity.
-                // The build refuses a unit that holds one.
+                // The nested interface is written once, as its own interface,
+                // and its instances share its ordinal space (ADR-0037).
                 Some(v2::decl::Kind::NestedMember(_)) => {}
                 _ => {
                     check_field_number(shape.name, &decl.name, decl.ordinal)?;
