@@ -796,7 +796,7 @@ fn the_outer_commit_publishes_every_instance_with_one_stamp() {
 fn a_view_commit_stamps_at_commit_time() {
     let mut rt = loopback();
     let mut provider = rt.attach();
-    let mut publisher = generated::screen::Publisher::new(&mut provider);
+    let publisher = generated::screen::Publisher::new(&mut provider);
     {
         let mut zero = publisher.slots(0).expect("index 0");
         zero.level(level(10)).expect("set");
@@ -815,7 +815,7 @@ fn a_view_commit_stamps_at_commit_time() {
 fn a_view_commit_through_a_recording_publisher_publishes_only_its_instance() {
     use ridl_rt::sample::Provenance;
     let rt = loopback();
-    let mut publisher =
+    let publisher =
         generated::screen::Publisher::new(support::doubles::RecordingPublisher::new(&rt));
     {
         let mut zero = publisher.slots(0).expect("index 0");
