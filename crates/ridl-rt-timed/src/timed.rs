@@ -14,7 +14,7 @@ use ridl_rt::trace::TraceContext;
 
 use crate::engine::{Admit, Core, DeferredError, DrainReport, Staged, Write};
 use crate::error::TimedError;
-use crate::options::TimingOptions;
+use crate::options::{MemberMargins, TimingOptions};
 use crate::plan::build_plan;
 #[cfg(test)]
 use crate::plan::Micros;
@@ -64,7 +64,22 @@ pub trait TimedExt: Attached + Encoded + Sized {
         self,
         opts: TimingOptions,
     ) -> Result<(Timed<I, Self>, Timer<Self>), TimedError> {
-        let (plan, warnings) = build_plan(I::MEMBERS, &opts)?;
+        self.timed_with_margins::<I>(opts, MemberMargins::default())
+    }
+
+    /// Wraps the port with `opts` and the margins of single members. A member
+    /// with an entry in `margins` uses it in place of `margin_ratio` and
+    /// `margin_floor` of `opts`.
+    ///
+    /// # Errors
+    ///
+    /// A [`TimedError`] when a member's timing cannot be met.
+    fn timed_with_margins<I: Interface>(
+        self,
+        opts: TimingOptions,
+        margins: MemberMargins<I>,
+    ) -> Result<(Timed<I, Self>, Timer<Self>), TimedError> {
+        let (plan, warnings) = build_plan(I::MEMBERS, &opts, margins.entries())?;
         for warning in warnings {
             let member = I::MEMBERS.iter().find(|m| m.ordinal == warning.ordinal());
             tracing::warn!(

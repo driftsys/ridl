@@ -5,11 +5,12 @@
 //! The crate reads the timing of every signal and event from the member
 //! descriptors of the interface and derives one timing plan per member. It
 //! compiles with `no_std` and `alloc`. Without `std` the crate exports
-//! `TimingOptions`, `TimedError`, `DeferredError` and `DrainReport`. The `std`
-//! feature links the standard library and adds the producer side (`Timed`,
-//! `TimedExt`, `TimedPairExt`, `Timer` and `ThreadTimer`), the consumer side
-//! (`ConsumeExt`, `TimedConsumer` and `Update`) and the timed bind of a
-//! component (`TimedComponent` and `TimedBindError`). The `tokio` feature adds
+//! `TimingOptions`, `Margin`, `MemberMargins`, `TimedError`, `DeferredError`
+//! and `DrainReport`. The `std` feature links the standard library and adds the
+//! producer side (`Timed`, `TimedExt`, `TimedPairExt`, `Timer` and
+//! `ThreadTimer`), the consumer side (`ConsumeExt`, `TimedConsumer` and
+//! `Update`) and the timed bind of a component (`TimedComponent` and
+//! `TimedBindError`). The `tokio` feature adds
 //! `Timer::run`, `TimedPairExt::spawn` and `TaskTimer`, the
 //! `futures_sink::Sink` adapters of one signal or one event (`SignalSink`,
 //! `OccurrenceSink` and `SinkError`), and the `futures_core::Stream`
@@ -115,7 +116,10 @@
 //! # }
 //! ```
 //!
-//! `TimedExt::timed_with` takes `TimingOptions`, and `Timer::run` or
+//! `TimedExt::timed_with` takes `TimingOptions`. `TimedExt::timed_with_margins`
+//! also takes `MemberMargins`, which set a `Margin` for single range signals
+//! and events in place of the margin of the options; the cap at half of `max`
+//! and the checks of the plan apply to such a member unchanged. `Timer::run` or
 //! `Timer::run_blocking` run a timer that the application spawns itself.
 //!
 //! `TimedComponent::timed_publisher` binds a provider face of a component over
@@ -268,7 +272,7 @@ pub use bind::{TimedBindError, TimedComponent};
 #[cfg(feature = "std")]
 pub use consumer::{ConsumeExt, TimedConsumer, Update};
 pub use error::TimedError;
-pub use options::TimingOptions;
+pub use options::{Margin, MemberMargins, TimingOptions};
 #[cfg(feature = "tokio")]
 pub use sink::{OccurrenceSink, SignalSink, SinkError};
 #[cfg(feature = "tokio")]

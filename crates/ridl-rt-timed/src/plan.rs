@@ -6,7 +6,7 @@ use core::ops::{Add, Sub};
 use ridl_rt::contract::{Kind, Member, Ordinal, TimingMode};
 
 use crate::error::{TimedError, TimedWarning};
-use crate::options::TimingOptions;
+use crate::options::{Margin, TimingOptions};
 
 /// Monotonic microseconds. The operators saturate instead of overflowing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -50,6 +50,9 @@ pub(crate) enum MemberPlan {
         min: Option<Micros>,
         ttl: Option<Micros>,
         margin: Micros,
+        /// The margin floor of the member, which also sets the delay of a
+        /// retry after an inner `Busy`.
+        floor: Micros,
     },
 }
 
@@ -60,10 +63,10 @@ fn bound(duration: Option<ridl_rt::sample::Duration>) -> Option<Micros> {
     duration.map(|d| Micros(u64::try_from(d.0).unwrap_or(0)))
 }
 
-/// `max(margin_ratio * max, min(margin_floor, max / 2))`.
-fn margin_of(max: Micros, opts: &TimingOptions) -> Micros {
-    let by_ratio = Micros((max.0 as f64 * f64::from(opts.margin_ratio)) as u64);
-    let floor = opts.margin_floor.min(Micros(max.0 / 2));
+/// `max(ratio * max, min(floor, max / 2))`.
+fn margin_of(max: Micros, margin: Margin) -> Micros {
+    let by_ratio = Micros((max.0 as f64 * f64::from(margin.ratio)) as u64);
+    let floor = margin.floor.min(Micros(max.0 / 2));
     by_ratio.max(floor)
 }
 
@@ -71,10 +74,12 @@ fn margin_of(max: Micros, opts: &TimingOptions) -> Micros {
 pub(crate) type BuiltPlan = (Vec<(Ordinal, MemberPlan)>, Vec<TimedWarning>);
 
 /// Derives the plan of every member, and the warnings for timings that the
-/// wrapper meets only in part.
+/// wrapper meets only in part. A member with an entry in `margins` uses that
+/// margin in place of the one of `opts`. `margins` holds one entry per member.
 pub(crate) fn build_plan(
     members: &[Member],
     opts: &TimingOptions,
+    margins: &[(Ordinal, Margin)],
 ) -> Result<BuiltPlan, TimedError> {
     let mut plans = Vec::with_capacity(members.len());
     let mut warnings = Vec::new();
@@ -94,8 +99,12 @@ pub(crate) fn build_plan(
                     }
                     MemberPlan::Strict { period }
                 } else {
+                    let own = margins
+                        .iter()
+                        .find(|(o, _)| *o == ordinal)
+                        .map_or_else(|| opts.margin(), |(_, m)| *m);
                     let margin = match max {
-                        Some(max) => margin_of(max, opts),
+                        Some(max) => margin_of(max, own),
                         None => Micros(0),
                     };
                     if let Some(max) = max {
@@ -103,7 +112,7 @@ pub(crate) fn build_plan(
                         if member.kind == Kind::Signal && refresh < ONE_MS {
                             return Err(TimedError::RefreshUnmeetable { ordinal });
                         }
-                        if margin < opts.margin_floor {
+                        if margin < own.floor {
                             warnings.push(TimedWarning::MarginBelowFloor { ordinal });
                         }
                         if min.is_some_and(|min| refresh < min) {
@@ -117,6 +126,7 @@ pub(crate) fn build_plan(
                             min,
                             ttl: max,
                             margin,
+                            floor: own.floor,
                         }
                     }
                 }
@@ -130,7 +140,9 @@ pub(crate) fn build_plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::options::MemberMargins;
     use core::time::Duration;
+    use ridl_rt::contract::Interface;
     use ridl_rt::contract::Timing;
     use ridl_rt::sample::Duration as Us;
 
@@ -157,7 +169,7 @@ mod tests {
         m: Member,
         opts: &TimingOptions,
     ) -> Result<(MemberPlan, Vec<TimedWarning>), TimedError> {
-        let (plans, warnings) = build_plan(&[m], opts)?;
+        let (plans, warnings) = build_plan(&[m], opts, &[])?;
         Ok((plans[0].1, warnings))
     }
 
@@ -174,6 +186,192 @@ mod tests {
             plan_of(signal(None, Some(1_000_000)), &TimingOptions::default()).unwrap();
         assert_eq!(margin(plan), Micros(100_000));
         assert!(warnings.is_empty());
+    }
+
+    /// A plan of the members with `margins` and default options.
+    fn plan_with(
+        members: &[Member],
+        margins: &[(Ordinal, Margin)],
+    ) -> Result<BuiltPlan, TimedError> {
+        build_plan(members, &TimingOptions::default(), margins)
+    }
+
+    fn at(ordinal: u32, mut m: Member) -> Member {
+        m.ordinal = Ordinal(ordinal);
+        m
+    }
+
+    #[test]
+    fn member_margin_replaces_the_interface_margin() {
+        let members = [
+            at(1, signal(None, Some(1_000_000))),
+            at(2, signal(None, Some(1_000_000))),
+        ];
+        let margins = [(Ordinal(1), Margin::new(0.25, Duration::from_millis(10)))];
+        let (plans, _) = plan_with(&members, &margins).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(250_000));
+        assert_eq!(margin(plans[1].1), Micros(100_000));
+    }
+
+    #[test]
+    fn member_margin_floor_is_capped_at_half_max() {
+        let members = [signal(None, Some(8_000))];
+        let margins = [(Ordinal(1), Margin::new(0.0, Duration::from_millis(10)))];
+        let (plans, warnings) = plan_with(&members, &margins).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(4_000));
+        assert_eq!(
+            warnings,
+            [TimedWarning::MarginBelowFloor {
+                ordinal: Ordinal(1)
+            }]
+        );
+    }
+
+    #[test]
+    fn member_margin_can_make_a_refresh_unmeetable() {
+        let members = [signal(None, Some(1_000_000))];
+        let margins = [(Ordinal(1), Margin::new(0.9995, Duration::ZERO))];
+        assert_eq!(
+            plan_with(&members, &margins).map(|_| ()),
+            Err(TimedError::RefreshUnmeetable {
+                ordinal: Ordinal(1)
+            })
+        );
+    }
+
+    #[test]
+    fn member_margin_applies_to_an_event() {
+        let members = [member(Kind::Event, TimingMode::Range, None, Some(500_000))];
+        let margins = [(Ordinal(1), Margin::new(0.2, Duration::ZERO))];
+        let (plans, _) = plan_with(&members, &margins).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(100_000));
+    }
+
+    #[test]
+    fn member_margin_on_a_strict_signal_has_no_effect() {
+        let strict = member(
+            Kind::Signal,
+            TimingMode::StrictPeriodic,
+            Some(10_000),
+            Some(10_000),
+        );
+        let margins = [(Ordinal(1), Margin::new(0.9, Duration::from_secs(1)))];
+        let (with, _) = plan_with(&[strict], &margins).unwrap();
+        let (without, _) = plan_with(&[strict], &[]).unwrap();
+        assert_eq!(with, without);
+    }
+
+    #[test]
+    fn a_second_member_margin_replaces_the_first() {
+        let margins = MemberMargins::<Probe>::default()
+            .member::<ProbeA>(Margin::new(0.5, Duration::ZERO))
+            .member::<ProbeA>(Margin::new(0.25, Duration::ZERO));
+        assert_eq!(margins.entries().len(), 1, "one entry per member");
+        let (plans, _) = plan_with(Probe::MEMBERS, margins.entries()).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(250_000));
+    }
+
+    #[test]
+    fn entries_for_two_members_are_both_kept_and_applied() {
+        let margins = MemberMargins::<Probe>::default()
+            .member::<ProbeA>(Margin::new(0.5, Duration::ZERO))
+            .member::<ProbeB>(Margin::new(0.25, Duration::ZERO));
+        assert_eq!(margins.entries().len(), 2);
+        let (plans, _) = plan_with(Probe::MEMBERS, margins.entries()).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(500_000));
+        assert_eq!(margin(plans[1].1), Micros(250_000));
+    }
+
+    /// The member floor reaches the plan of an event, where it sets the retry
+    /// delay after a `Busy`; an event with no entry keeps the options floor.
+    #[test]
+    fn an_event_plan_carries_the_floor_of_its_margin() {
+        let members = [
+            member(Kind::Event, TimingMode::Range, None, Some(500_000)),
+            at(
+                2,
+                member(Kind::Event, TimingMode::Range, None, Some(500_000)),
+            ),
+        ];
+        let margins = [(Ordinal(1), Margin::new(0.0, Duration::from_millis(3)))];
+        let (plans, _) = plan_with(&members, &margins).unwrap();
+        let floor = |plan: MemberPlan| match plan {
+            MemberPlan::Event { floor, .. } => floor,
+            other => panic!("not an event: {other:?}"),
+        };
+        assert_eq!(floor(plans[0].1), Micros(3_000));
+        assert_eq!(floor(plans[1].1), Micros(10_000));
+    }
+
+    #[test]
+    fn a_clone_of_member_margins_carries_the_entries() {
+        let margins =
+            MemberMargins::<Probe>::default().member::<ProbeA>(Margin::new(0.5, Duration::ZERO));
+        let copy = margins.clone();
+        assert_eq!(copy.entries(), margins.entries());
+        assert_eq!(copy.entries().len(), 1);
+    }
+
+    /// The warning compares the margin with the floor of the member, not with
+    /// the floor of the options (10 ms by default).
+    #[test]
+    fn member_margin_below_floor_warns_against_the_member_floor() {
+        let warns = [TimedWarning::MarginBelowFloor {
+            ordinal: Ordinal(1),
+        }];
+        // A member floor below the options floor: a margin of 1 ms meets it.
+        let low = [(Ordinal(1), Margin::new(0.0, Duration::from_millis(1)))];
+        let (plans, warnings) = plan_with(&[signal(None, Some(1_000_000))], &low).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(1_000));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        // A member floor above the options floor, capped at half of max: a
+        // margin of 15 ms is above 10 ms and below the 20 ms of the member.
+        let high = [(Ordinal(1), Margin::new(0.0, Duration::from_millis(20)))];
+        let (plans, warnings) = plan_with(&[signal(None, Some(30_000))], &high).unwrap();
+        assert_eq!(margin(plans[0].1), Micros(15_000));
+        assert_eq!(warnings, warns);
+    }
+
+    struct Probe;
+    struct ProbeA;
+    static CAT: ridl_rt::contract::CatalogRef = ridl_rt::contract::CatalogRef {
+        name: "plan-test",
+        hash: ridl_rt::contract::CatalogHash([0; 32]),
+    };
+    const PROBE_A: Member = Member {
+        ordinal: Ordinal(1),
+        kind: Kind::Signal,
+        name: "a",
+        timing: Some(Timing {
+            mode: TimingMode::Range,
+            min: None,
+            max: Some(Us(1_000_000)),
+        }),
+        payloads: &[],
+        streams: &[],
+    };
+    const PROBE_B: Member = Member {
+        ordinal: Ordinal(2),
+        name: "b",
+        ..PROBE_A
+    };
+    struct ProbeB;
+    impl ridl_rt::contract::Interface for Probe {
+        const CATALOG: &'static ridl_rt::contract::CatalogRef = &CAT;
+        const NUMBER: ridl_rt::contract::InterfaceNo = ridl_rt::contract::InterfaceNo(1);
+        const PROVISIONAL: bool = false;
+        const NAME: &'static str = "Probe";
+        const MEMBERS: &'static [Member] = &[PROBE_A, PROBE_B];
+    }
+    impl ridl_rt::contract::Interaction for ProbeA {
+        type Iface = Probe;
+        const MEMBER: &'static Member = &PROBE_A;
+        const ROW: usize = 0;
+    }
+    impl ridl_rt::contract::Interaction for ProbeB {
+        type Iface = Probe;
+        const MEMBER: &'static Member = &PROBE_B;
+        const ROW: usize = 1;
     }
 
     #[test]
@@ -307,6 +505,7 @@ mod tests {
                 min: Some(Micros(50_000)),
                 ttl: Some(Micros(500_000)),
                 margin: Micros(50_000),
+                floor: Micros(10_000),
             }
         );
     }

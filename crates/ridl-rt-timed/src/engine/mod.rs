@@ -124,9 +124,12 @@ impl Core {
                         Slot::Range(RangeState::new(min, max, margin))
                     }
                     MemberPlan::Strict { period } => Slot::Strict(StrictState::new(period)),
-                    MemberPlan::Event { min, ttl, margin } => {
-                        Slot::Event(EventState::new(min, ttl, margin, opts))
-                    }
+                    MemberPlan::Event {
+                        min,
+                        ttl,
+                        margin,
+                        floor,
+                    } => Slot::Event(EventState::new(min, ttl, margin, floor, opts)),
                     MemberPlan::Untimed => Slot::Passive,
                 };
                 (ordinal, slot)
@@ -232,7 +235,8 @@ impl Core {
     /// `Send::Raise` that the core or `on_raise` produced. Nothing was
     /// published, so the occurrence returns to the head of its queue, no
     /// window applies, and `due` tries again after
-    /// `max(1 ms, min(margin_floor, min))`.
+    /// `max(1 ms, min(floor, min))`, where `floor` is the margin floor of the
+    /// member.
     pub(crate) fn on_inner_busy(&mut self, ordinal: Ordinal, send: Send, now: Micros) {
         if let Some((_, Slot::Event(state))) = self.members.iter_mut().find(|(o, _)| *o == ordinal)
         {

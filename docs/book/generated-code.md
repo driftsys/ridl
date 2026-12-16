@@ -227,6 +227,38 @@ later write on the face return `Detached`. `timed_publisher_with(&source, opts)`
 takes a `ridl_rt_timed::TimingOptions` in place of the default options. The call
 returns `TimedBindError::Source` when the source hands out no port and
 `TimedBindError::Timing` when the wrapper cannot meet a timing of the interface.
+The margin of a range signal and of an event with a `max` is the same for every
+member of the interface by default. `timed_publisher_with_margins` takes a
+`MemberMargins` as well, which sets a `ridl_rt_timed::Margin` for one member in
+place of the `margin_ratio` and `margin_floor` of the options. The member is
+named by its descriptor struct, which the generated crate names after the
+interface and the member (`CabinWarning` for `warning` of `Cabin`). The cap of
+the floor at half of `max` and the checks of the plan apply to the member
+unchanged. An entry for a strict signal, a command, a query or a fixed member
+has no effect, and a second entry for one member replaces the first. The
+descriptors of an `internal` interface are visible only inside the generated
+crate, so only code in that crate can set a margin for its members.
+`TimedExt::timed_with_margins` does the same for a port that the application
+wraps itself:
+
+```rust,noplayground
+use api::cabin::Publisher;
+use api::{Cabin, CabinWarning};
+use core::time::Duration;
+use ridl_rt_timed::{Margin, MemberMargins, TimedComponent, TimingOptions};
+use veh_cabin::instances::veh::cabin::climate::Climate;
+use veh_cabin::veh::cabin as api;
+
+let margins = MemberMargins::<Cabin>::default()
+    .member::<CabinWarning>(Margin::new(0.25, Duration::from_millis(20)));
+let (face, port, timer) = Climate::timed_publisher_with_margins::<Publisher<_>, _>(
+    &source,
+    TimingOptions::default(),
+    margins,
+)
+.expect("the source hands out a port, and the timing can be met");
+```
+
 The crate documentation of `ridl-rt-timed` states the remaining limits of the
 timer.
 
@@ -1290,15 +1322,16 @@ that holds an unpaired surrogate, which is not a Unicode scalar value and which
 throw a `ConstraintError` with rule `utf8`, whose `type` is the qualified name
 of the payload type and the path of the field.
 
-An item that the generated code needs but a program does not name carries no
-doc. In Rust it is `pub(crate)`, such as the constraint check behind `new` and
-the codec's functions for each table, or `pub` under `#[doc(hidden)]` where code
+An item that the generated code needs but a program rarely names carries no doc.
+In Rust it is `pub(crate)`, such as the constraint check behind `new` and the
+codec's functions for each table, or `pub` under `#[doc(hidden)]` where code
 outside the crate must reach it, such as the descriptor of each interaction,
-which a runtime reads. Two private Rust constants are notes rather than such
-items: `__RIDL_NO_FACE_<NAME>`, left where an interface's face was not emitted,
-and `__RIDL_FB_NO_CODEC_<Name>`, left where a declaration's FlatBuffers codec
-was not emitted. Each carries a doc that says what was not emitted and why, for
-a reader of the generated source; rustdoc does not show them.
+which a runtime reads and a program names only to set the margin of that member.
+Two private Rust constants are notes rather than such items:
+`__RIDL_NO_FACE_<NAME>`, left where an interface's face was not emitted, and
+`__RIDL_FB_NO_CODEC_<Name>`, left where a declaration's FlatBuffers codec was
+not emitted. Each carries a doc that says what was not emitted and why, for a
+reader of the generated source; rustdoc does not show them.
 
 ## Further reading
 
