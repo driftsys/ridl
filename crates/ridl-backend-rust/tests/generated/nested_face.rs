@@ -3841,7 +3841,7 @@ pub mod screen {
         pub const SLOTS: ::core::primitive::usize = 5;
         /// The five indexed widgets.
         ///
-        ///Returns a view of instance `index` of nested member `slots`, or `None` when `index` is `Self::SLOTS` or more. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance; the commit of this publisher publishes every value staged through it and through each of its views.
+        ///Returns a view of instance `index` of nested member `slots`, or `None` when `index` is `Self::SLOTS` or more. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance on a port that has a commit of its own for each interface (`SignalWriter::commit_interface`); a port that keeps the default of that method commits every staged value. The commit of this publisher commits every value staged through it and through each of its views.
         pub fn slots(
             &self,
             index: ::core::primitive::usize,
@@ -3863,7 +3863,7 @@ pub mod screen {
         }
         /// The named widget.
         ///
-        ///Returns a view of nested member `slot0`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance; the commit of this publisher publishes every value staged through it and through each of its views.
+        ///Returns a view of nested member `slot0`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance on a port that has a commit of its own for each interface (`SignalWriter::commit_interface`); a port that keeps the default of that method commits every staged value. The commit of this publisher commits every value staged through it and through each of its views.
         pub fn slot0(
             &self,
         ) -> super::widget::Publisher<::ridl_rt::port::Borrowed<'_, W>> {
@@ -5356,7 +5356,7 @@ pub mod panel {
     {
         /// The panel's widget.
         ///
-        ///Returns a view of nested member `widget`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance; the commit of this publisher publishes every value staged through it and through each of its views.
+        ///Returns a view of nested member `widget`. The view is the nested interface's publisher over this publisher's port, which it borrows for the length of each port call, and it stages signals and raises events under the instance's interface number. Several views may be open at the same time. A commit through a view publishes the values staged under that instance on a port that has a commit of its own for each interface (`SignalWriter::commit_interface`); a port that keeps the default of that method commits every staged value. The commit of this publisher commits every value staged through it and through each of its views.
         pub fn widget(
             &self,
         ) -> super::widget::Publisher<::ridl_rt::port::Borrowed<'_, W>> {
