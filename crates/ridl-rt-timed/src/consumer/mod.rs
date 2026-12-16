@@ -476,7 +476,7 @@ where
 
     /// The next deadline and the wait until it in microseconds of the port's
     /// clock (at least 1), or `None` when no signal has a deadline.
-    fn next_wait(&self) -> Option<(i64, u64)> {
+    pub(crate) fn next_wait(&self) -> Option<(i64, u64)> {
         let deadline = self.core.next_deadline()?.0;
         let now = self.port.now();
         let wait =

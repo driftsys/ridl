@@ -73,6 +73,20 @@ pub(crate) fn subtree<I: Interface>() -> Vec<(InterfaceNo, &'static str, &'stati
     entries
 }
 
+/// The members of the interface numbered `number` in the subtree of `I`, or
+/// `None` when the subtree has no such number. It gives the answer of
+/// [`subtree`] for that number without building the list: the outer number
+/// first, then the first entry of `NESTED` that has the number.
+pub(crate) fn members_of<I: Interface>(number: InterfaceNo) -> Option<&'static [Member]> {
+    if number == I::NUMBER {
+        return Some(I::MEMBERS);
+    }
+    I::NESTED
+        .iter()
+        .find(|instance| instance.number == number)
+        .map(|instance| instance.members)
+}
+
 /// The shortest refresh interval and strict period the timer resolves.
 const ONE_MS: Micros = Micros(1_000);
 

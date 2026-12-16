@@ -718,7 +718,7 @@ fn partial_timing_warning_names_the_member_and_its_bounds() {
 }
 
 /// A subscriber that keeps the fields of every event as one line.
-struct Collect(Arc<Mutex<Vec<String>>>);
+pub(super) struct Collect(pub(super) Arc<Mutex<Vec<String>>>);
 
 struct Fields(String);
 

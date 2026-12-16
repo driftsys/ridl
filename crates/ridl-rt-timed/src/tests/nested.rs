@@ -135,6 +135,70 @@ impl Interface for Repeating {
     ];
 }
 
+/// A widget whose event has no TTL, so the drain limit bounds the drain.
+const NO_TTL_WIDGET: &[Member] = &[member(WE, Kind::Event, Some(50_000), None)];
+
+/// A widget whose signal has a strict period below 1 ms.
+const SHORT_WIDGET: &[Member] = &[Member {
+    ordinal: W,
+    kind: Kind::Signal,
+    name: "m",
+    timing: Some(Timing {
+        mode: TimingMode::StrictPeriodic,
+        min: Some(Duration(500)),
+        max: Some(Duration(500)),
+    }),
+    payloads: &[],
+    streams: &[],
+}];
+
+/// A widget whose signal meets its timing in part: the margin floor of 10 ms
+/// is capped at half of `max`.
+const LOW_WIDGET: &[Member] = &[member(W, Kind::Signal, None, Some(8_000))];
+
+/// An outer interface whose instances have an event with no TTL.
+struct NoTtlOuter;
+
+impl Interface for NoTtlOuter {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = OUTER;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "NoTtlOuter";
+    const MEMBERS: &'static [Member] = OUTER_MEMBERS;
+    const NESTED: &'static [NestedInstance] = &[
+        NestedInstance::new(SLOT0, "NoTtlOuter.slots.0", NO_TTL_WIDGET),
+        NestedInstance::new(SLOT1, "NoTtlOuter.slots.1", NO_TTL_WIDGET),
+    ];
+}
+
+/// An outer interface whose second instance has a strict period below 1 ms.
+struct ShortOuter;
+
+impl Interface for ShortOuter {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = OUTER;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "ShortOuter";
+    const MEMBERS: &'static [Member] = OUTER_MEMBERS;
+    const NESTED: &'static [NestedInstance] = &[
+        NestedInstance::new(SLOT0, "ShortOuter.slots.0", WIDGET),
+        NestedInstance::new(SLOT1, "ShortOuter.slots.1", SHORT_WIDGET),
+    ];
+}
+
+/// An outer interface whose only instance draws a build warning.
+struct LowOuter;
+
+impl Interface for LowOuter {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = OUTER;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "LowOuter";
+    const MEMBERS: &'static [Member] = OUTER_MEMBERS;
+    const NESTED: &'static [NestedInstance] =
+        &[NestedInstance::new(SLOT0, "LowOuter.slots.0", LOW_WIDGET)];
+}
+
 type Port = Timed<Outer, Loopback<FlatBuffers>>;
 
 fn wrap(lb: &Loopback<FlatBuffers>) -> (Port, Timer<Loopback<FlatBuffers>>) {
@@ -158,6 +222,15 @@ fn read(lb: &Loopback<FlatBuffers>, iface: InterfaceNo, ord: Ordinal) -> Option<
 struct Log {
     sent: Vec<(InterfaceNo, Ordinal)>,
     commits: usize,
+    /// The `invalidate` and `touch` calls, by name, in order.
+    marks: Vec<(&'static str, InterfaceNo, Ordinal)>,
+    /// Every call of `raise_at`, whether the port accepted it or not.
+    attempts: Vec<(InterfaceNo, Ordinal)>,
+    /// The answers of the next calls of `raise_at`, in order.
+    answers: std::collections::VecDeque<Result<(), RaiseError>>,
+    /// The answer of every call of `raise_at` after `answers` is empty, when
+    /// it is set. Otherwise the port accepts the occurrence.
+    refuse_all: Option<RaiseError>,
 }
 
 /// A port that records the number and the ordinal of each send.
@@ -197,10 +270,16 @@ impl SignalWriter for Probe {
         }
         Ok(())
     }
-    fn invalidate(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+    fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.log
+            .lock()
+            .unwrap()
+            .marks
+            .push(("invalidate", iface, ord));
         Ok(())
     }
-    fn touch(&mut self, _: InterfaceNo, _: Ordinal) -> Result<(), WriteError> {
+    fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
+        self.log.lock().unwrap().marks.push(("touch", iface, ord));
         Ok(())
     }
     fn commit(&mut self) {
@@ -236,15 +315,37 @@ impl EventRaiseAt for Probe {
         trace: Option<ridl_rt::trace::TraceContext>,
         _: Timestamp,
     ) -> Result<(), RaiseError> {
+        let answer = {
+            let mut log = self.log.lock().unwrap();
+            log.attempts.push((iface, ord));
+            let fallback = log.refuse_all.map_or(Ok(()), Err);
+            log.answers.pop_front().unwrap_or(fallback)
+        };
+        answer?;
         EventSink::raise(self, iface, ord, bytes, trace)
     }
 }
 
-fn probe_wrap(cap: usize) -> (Timed<Outer, Probe>, Timer<Probe>, Arc<Mutex<Log>>) {
+/// A wrapper of interface `I` over a `Probe`, on the real clock.
+fn probe_timed<I: Interface>(
+    cap: usize,
+    opts: TimingOptions,
+) -> (Timed<I, Probe>, Timer<Probe>, Arc<Mutex<Log>>) {
     let (probe, log) = Probe::new(cap);
-    let (port, timer) = probe.timed::<Outer>().expect("a valid timing");
+    let (port, timer) = probe.timed_with::<I>(opts).expect("a valid timing");
+    (port, timer, log)
+}
+
+/// A wrapper of interface `I` over a `Probe`, on a clock that the test sets,
+/// at 0.
+fn probe_wrap_for<I: Interface>(cap: usize) -> (Timed<I, Probe>, Timer<Probe>, Arc<Mutex<Log>>) {
+    let (port, timer, log) = probe_timed::<I>(cap, TimingOptions::default());
     port.set_now(Micros(0));
     (port, timer, log)
+}
+
+fn probe_wrap(cap: usize) -> (Timed<Outer, Probe>, Timer<Probe>, Arc<Mutex<Log>>) {
+    probe_wrap_for::<Outer>(cap)
 }
 
 #[test]
@@ -368,7 +469,11 @@ fn instance_timing_error_names_the_instance() {
         Err(err) => std::format!("{err}"),
         Ok(_) => unreachable!(),
     };
-    assert!(message.contains('3') && message.contains('1'), "{message}");
+    assert_eq!(
+        message,
+        "interface 3 member 1: the refresh would fall due less than 1 ms after the last \
+         publication"
+    );
 }
 
 #[test]
@@ -414,10 +519,15 @@ fn cores_follow_subtree_order() {
 /// The cores of an outer interface and one instance, both planned from
 /// `WIDGET`, so that the two numbers have the same ordinals.
 fn twin_cores(opts: &TimingOptions) -> crate::engine::Cores {
+    twin_cores_of(WIDGET, opts)
+}
+
+/// Like `twin_cores`, planned from `members`.
+fn twin_cores_of(members: &[Member], opts: &TimingOptions) -> crate::engine::Cores {
     use crate::plan::build_plan;
     let planned = [OUTER, SLOT0]
         .into_iter()
-        .map(|number| (number, build_plan(WIDGET, opts, &[]).unwrap().0))
+        .map(|number| (number, build_plan(members, opts, &[]).unwrap().0))
         .collect();
     crate::engine::Cores::new(planned, opts)
 }
@@ -1183,4 +1293,477 @@ fn the_port_tolerance_is_read_for_the_ordinal_of_each_signal() {
         drain(&mut || consumer.try_next()),
         [Update::Stale { ord: Ordinal(2) }]
     );
+}
+
+// The tests that follow pin the wiring of the cores: each routes a call to the
+// core of the right number, or keeps a key whole, and fails if it does not.
+
+/// The deadline of the cores is the earliest one, whichever core holds it.
+#[test]
+fn the_deadline_is_the_earliest_of_the_cores_in_either_order() {
+    use crate::engine::Write;
+    for (holder, other) in [(OUTER, SLOT0), (SLOT0, OUTER)] {
+        let mut cores = twin_cores(&TimingOptions::default());
+        // `other` sends one value at 0 ms: its refresh falls due at 900 ms.
+        cores.on_commit(vec![((other, W), Write::Set(vec![1]))], Micros(0));
+        // `holder` sends one value at 0 ms and holds a second one: its
+        // deadline is the end of the window, 100 ms.
+        cores.on_commit(vec![((holder, W), Write::Set(vec![1]))], Micros(0));
+        cores.on_commit(vec![((holder, W), Write::Set(vec![2]))], Micros(10 * MS));
+        assert_eq!(
+            cores.next_deadline(),
+            Some(Micros(100 * MS)),
+            "the deadline of {holder:?}, the earlier one"
+        );
+    }
+}
+
+/// An outer number that `NESTED` lists is not an instance: the subtree has
+/// one entry for it, and one outer write reaches the inner port once.
+#[test]
+fn an_outer_number_listed_in_nested_is_timed_once() {
+    let numbers: Vec<InterfaceNo> = crate::plan::subtree::<Repeating>()
+        .iter()
+        .map(|(number, ..)| *number)
+        .collect();
+    assert_eq!(numbers, vec![OUTER, SLOT0]);
+    let (mut port, _timer, log) = probe_wrap_for::<Repeating>(16);
+    port.set(OUTER, A, &[1]).unwrap();
+    port.commit();
+    assert_eq!(log.lock().unwrap().sent, vec![(OUTER, A)]);
+}
+
+/// The lookup that `admit` uses gives the answer of `subtree` for each
+/// number, on a table that repeats a number and lists the outer number.
+#[test]
+fn members_of_agrees_with_subtree() {
+    use crate::plan::{members_of, subtree};
+    let entries = subtree::<Repeating>();
+    for number in (0..=5).map(InterfaceNo) {
+        let expected = entries
+            .iter()
+            .find(|(n, ..)| *n == number)
+            .map(|(.., members)| *members);
+        let found = members_of::<Repeating>(number);
+        assert_eq!(
+            found.map(|members| members.as_ptr()),
+            expected.map(|members| members.as_ptr()),
+            "{number:?}"
+        );
+    }
+    // The first entry of `SLOT0` has two members; the repeated one has one. The
+    // outer number has the one member of the outer interface, not the two of
+    // the entry that lists it.
+    assert_eq!(members_of::<Repeating>(SLOT0).unwrap().len(), WIDGET.len());
+    assert_eq!(members_of::<Repeating>(OUTER).unwrap().len(), 1);
+}
+
+/// An admitted `touch` and `invalidate` of an instance reach the inner port
+/// under the number of the instance.
+#[test]
+fn an_instance_touch_and_invalidate_keep_their_number() {
+    let (mut port, _timer, log) = probe_wrap(16);
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.commit();
+    port.set_now(Micros(150 * MS));
+    port.touch(SLOT0, W).unwrap();
+    port.commit();
+    port.set_now(Micros(300 * MS));
+    port.invalidate(SLOT0, W).unwrap();
+    port.commit();
+    assert_eq!(
+        log.lock().unwrap().marks,
+        vec![("touch", SLOT0, W), ("invalidate", SLOT0, W)]
+    );
+}
+
+/// A staged `set` of the outer signal does not replace the staged `touch` of
+/// an instance signal that has the same ordinal.
+#[test]
+fn a_staged_outer_set_keeps_the_touch_of_an_instance_member() {
+    let (mut port, _timer, log) = probe_wrap(16);
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.commit();
+    port.set_now(Micros(150 * MS));
+    port.set(OUTER, A, &[2]).unwrap();
+    port.touch(SLOT0, W).unwrap();
+    port.commit();
+    let log = log.lock().unwrap();
+    assert_eq!(log.sent, vec![(SLOT0, W), (OUTER, A)]);
+    assert_eq!(log.marks, vec![("touch", SLOT0, W)]);
+}
+
+/// The inner port refuses the send of an instance signal, and the inner
+/// `commit` is still called.
+#[test]
+fn the_inner_commit_follows_a_refused_instance_send() {
+    let (mut port, _timer, log) = probe_wrap(1);
+    port.set(SLOT0, W, &[1, 2]).unwrap();
+    port.commit();
+    let log = log.lock().unwrap();
+    assert_eq!(log.sent, vec![(SLOT0, W)]);
+    assert_eq!(log.commits, 1);
+}
+
+// The events of an instance, over an inner port that refuses.
+
+/// The inner port refuses an occurrence that is sent at once: it opens no
+/// window of `min`, so the next occurrence is sent at once as well.
+#[test]
+fn a_refused_instance_raise_opens_no_window() {
+    let (mut port, _timer, log) = probe_wrap(16);
+    log.lock().unwrap().answers.push_back(Err(RaiseError::Busy));
+    assert_eq!(port.raise(SLOT0, WE, &[1], None), Err(RaiseError::Busy));
+    port.set_now(Micros(10 * MS));
+    assert_eq!(port.raise(SLOT0, WE, &[2], None), Ok(()));
+    let log = log.lock().unwrap();
+    assert_eq!(log.attempts, vec![(SLOT0, WE), (SLOT0, WE)]);
+    assert_eq!(
+        log.sent,
+        vec![(SLOT0, WE)],
+        "the second one is sent at once"
+    );
+}
+
+/// A queued occurrence that the inner port answers with `Busy` returns to the
+/// queue of its own instance, and is sent after the retry delay of 10 ms.
+#[test]
+fn a_busy_instance_send_is_retried_by_its_own_core() {
+    let (mut port, timer, log) = probe_wrap(16);
+    log.lock()
+        .unwrap()
+        .answers
+        .extend([Ok(()), Err(RaiseError::Busy)]);
+    assert_eq!(port.raise(SLOT0, WE, &[1], None), Ok(()));
+    port.set_now(Micros(10 * MS));
+    assert_eq!(port.raise(SLOT0, WE, &[2], None), Ok(()));
+    timer.step(Micros(50 * MS)); // refused with `Busy`
+    assert_eq!(log.lock().unwrap().attempts.len(), 2);
+    timer.step(Micros(55 * MS)); // before the retry delay ends
+    assert_eq!(log.lock().unwrap().attempts.len(), 2);
+    timer.step(Micros(60 * MS));
+    let log = log.lock().unwrap();
+    assert_eq!(log.attempts.len(), 3);
+    assert_eq!(log.sent, vec![(SLOT0, WE), (SLOT0, WE)]);
+}
+
+/// An accepted send of an instance ends its run of refusals, so the drain
+/// limit counts from the first refusal of the next run. The numbers are those
+/// of the same test of an interface without instances.
+#[test]
+fn an_accepted_instance_send_ends_its_run_of_refusals() {
+    let opts = TimingOptions::default().drain_limit(core::time::Duration::from_secs(1));
+    let (mut port, timer, log) = probe_timed::<NoTtlOuter>(16, opts);
+    port.set_now(Micros(0));
+    {
+        let mut log = log.lock().unwrap();
+        log.answers.extend([Ok(()), Err(RaiseError::Busy), Ok(())]);
+        log.refuse_all = Some(RaiseError::Busy);
+    }
+    for tag in 1..=3 {
+        assert_eq!(port.raise(SLOT0, WE, &[tag], None), Ok(()));
+    }
+    timer.begin_drain(Micros(0));
+    timer.step(Micros(50 * MS)); // the second occurrence: refused, retried
+    timer.step(Micros(60 * MS)); // accepted: the run of refusals ends
+    timer.step(Micros(110 * MS)); // the third occurrence: refused again
+                                  // The limit of the first run would be 1,050 ms; the second run began at
+                                  // 110 ms, so the limit is 1,110 ms.
+    timer.step(Micros(1_050 * MS));
+    assert_eq!(port.report().nested, vec![], "not dropped yet");
+    timer.step(Micros(1_110 * MS));
+    assert_eq!(
+        port.report().nested,
+        vec![(
+            SLOT0,
+            DrainReport {
+                drain_dropped: vec![(WE, 1)],
+                ..Default::default()
+            }
+        )]
+    );
+}
+
+/// The cap that the inner port reports for an event of an instance is kept for
+/// that instance and that ordinal.
+#[test]
+fn an_instance_event_cap_is_kept_for_its_number() {
+    let (mut port, _timer, log) = probe_wrap(16);
+    let too_large = RaiseError::TooLarge { cap: 1 };
+    log.lock().unwrap().answers.push_back(Err(too_large));
+    assert_eq!(port.raise(SLOT0, WE, &[1, 2], None), Err(too_large));
+    assert_eq!(
+        port.raise(SLOT0, WE, &[1, 2], None),
+        Err(too_large),
+        "the wrapper refuses it without a call of the inner port"
+    );
+    assert_eq!(log.lock().unwrap().attempts, vec![(SLOT0, WE)]);
+    assert_eq!(
+        port.raise(SLOT1, WE, &[1, 2], None),
+        Ok(()),
+        "the other instance has no cap"
+    );
+    assert_eq!(log.lock().unwrap().sent, vec![(SLOT1, WE)]);
+}
+
+// The staleness bound of an instance signal wakes the consumer.
+
+/// A loopback that holds one sample of the signal of `SLOT1`, stamped 0. The
+/// outer signal has no sample, so a deadline can come from the instance only.
+fn instance_only_loopback() -> Loopback<FlatBuffers> {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    lb.set_tolerance(Tolerance::EXACT);
+    let mut producer = lb.attach();
+    producer.set(SLOT1, W, &[4]).unwrap();
+    producer.commit();
+    lb
+}
+
+const STALE: Update = Update::InstanceStale {
+    iface: SLOT1,
+    ord: W,
+};
+
+#[test]
+fn next_wait_counts_down_to_the_bound_of_an_instance_signal() {
+    let mut lb = instance_only_loopback();
+    let mut consumer = lb.attach().consume::<Outer>().unwrap();
+    assert_eq!(consumer.next_wait(), None, "no sample, no deadline");
+    assert!(matches!(
+        consumer.try_next(),
+        Some(Update::InstanceSample { .. })
+    ));
+    assert_eq!(consumer.next_wait(), Some((1_000_000, 1_000_001)));
+    lb.advance(Duration(999_990));
+    assert_eq!(consumer.next_wait(), Some((1_000_000, 11)));
+}
+
+#[test]
+fn next_blocking_wakes_for_the_bound_of_an_instance_signal() {
+    let mut lb = instance_only_loopback();
+    let mut consumer = lb.attach().consume::<Outer>().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        for _ in 0..2 {
+            tx.send(consumer.next_blocking()).unwrap();
+        }
+    });
+    let limit = std::time::Duration::from_secs(5);
+    let first = rx.recv_timeout(limit).expect("the sample arrives");
+    assert!(matches!(first, Update::InstanceSample { .. }), "{first:?}");
+    // The bound passes 11 microseconds from now, on the clock of the port. The
+    // consumer is waiting for it, and nothing else wakes it.
+    lb.advance(Duration(999_990));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    lb.advance(Duration(20));
+    let second = rx
+        .recv_timeout(limit)
+        .expect("the wait ends at the bound of the instance signal");
+    assert_eq!(second, STALE);
+    waiter.join().unwrap();
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test(start_paused = true)]
+async fn the_stream_wakes_for_the_bound_of_an_instance_signal() {
+    use futures::StreamExt;
+    use std::time::Duration as Wall;
+    let mut lb = instance_only_loopback();
+    let mut consumer = lb.attach().consume::<Outer>().unwrap();
+    let first = consumer.next().await;
+    assert!(matches!(first, Some(Update::InstanceSample { .. })));
+    lb.advance(Duration(999_990));
+    // The clock of the test is paused, so the time that passes is the time of
+    // the timers that the stream and the test arm. The stream runs in a task
+    // of its own, so that only its own sleep wakes it. `timeout` polls the
+    // stream once more when it expires, so the time of the answer tells a wake
+    // at the bound from a late poll.
+    let stream = tokio::spawn(async move {
+        let start = tokio::time::Instant::now();
+        let update = tokio::time::timeout(Wall::from_secs(5), consumer.next()).await;
+        (update, start.elapsed())
+    });
+    tokio::time::sleep(Wall::from_millis(1)).await;
+    lb.advance(Duration(20));
+    let (update, waited) = stream.await.unwrap();
+    assert_eq!(update.expect("the stream answers"), Some(STALE));
+    assert!(
+        waited < Wall::from_millis(100),
+        "the stream woke for the bound after {waited:?}"
+    );
+}
+
+// The drain of a wrapper that has several cores.
+
+/// Runs the timer on a thread and waits at most 5 s for its report, so that a
+/// drain that does not end fails the test.
+fn report_within(timer: Timer<Probe>) -> Option<DrainReport> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(timer.run_blocking());
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(5)).ok()
+}
+
+/// The drain begins in every core: the event of the last instance drops its
+/// queue at the drain limit, which counts from the start of the drain.
+#[test]
+fn the_drain_begins_in_every_core() {
+    let opts = TimingOptions::default().drain_limit(core::time::Duration::from_millis(100));
+    let (mut port, timer, log) = probe_timed::<NoTtlOuter>(16, opts);
+    assert_eq!(port.raise(SLOT1, WE, &[1], None), Ok(()), "sent at once");
+    log.lock().unwrap().refuse_all = Some(RaiseError::Busy);
+    assert_eq!(port.raise(SLOT1, WE, &[2], None), Ok(()), "queued");
+    drop(port);
+    let report = report_within(timer).expect("the drain ends");
+    assert_eq!(
+        report.nested,
+        vec![(
+            SLOT1,
+            DrainReport {
+                drain_dropped: vec![(WE, 1)],
+                ..Default::default()
+            }
+        )]
+    );
+}
+
+/// Work that waits in one core keeps the drain open, whichever core it is:
+/// the queued occurrence of the first instance is sent before the timer
+/// returns, although the last core has nothing pending.
+#[test]
+fn pending_work_in_any_core_keeps_the_drain_open() {
+    let (mut port, timer, log) = probe_timed::<Outer>(16, TimingOptions::default());
+    assert_eq!(port.raise(SLOT0, WE, &[1], None), Ok(()), "sent at once");
+    assert_eq!(port.raise(SLOT0, WE, &[2], None), Ok(()), "queued");
+    assert_eq!(
+        log.lock().unwrap().sent.len(),
+        1,
+        "a window of 50 ms is open"
+    );
+    drop(port);
+    report_within(timer).expect("the drain ends");
+    assert_eq!(log.lock().unwrap().sent, vec![(SLOT0, WE), (SLOT0, WE)]);
+}
+
+// The report of a wrapper that has several cores.
+
+/// The report of the cores after the outer one lists an instance for each of
+/// the counts.
+#[test]
+fn an_instance_with_only_refused_counts_is_reported() {
+    let opts = TimingOptions::default().max_queue(1);
+    let mut cores = twin_cores(&opts);
+    let stamp = Timestamp(0);
+    let mut raise = |at: u64| cores.on_raise(SLOT0, WE, &[0], None, stamp, Micros(at * MS));
+    assert_eq!(raise(0), Ok(crate::engine::Admit::SendNow));
+    assert_eq!(raise(1), Ok(crate::engine::Admit::Queued));
+    assert_eq!(raise(2), Err(RaiseError::Busy), "the queue is full");
+    assert_eq!(
+        cores.report().nested,
+        vec![(
+            SLOT0,
+            DrainReport {
+                refused: vec![(WE, 1)],
+                ..Default::default()
+            }
+        )]
+    );
+}
+
+#[test]
+fn an_instance_with_only_ttl_dropped_counts_is_reported() {
+    let mut cores = twin_cores(&TimingOptions::default());
+    let stamp = Timestamp(0);
+    cores
+        .on_raise(SLOT0, WE, &[0], None, stamp, Micros(0))
+        .unwrap();
+    cores
+        .on_raise(SLOT0, WE, &[1], None, stamp, Micros(MS))
+        .unwrap();
+    // The occurrence has waited 599 ms, and the TTL is 500 ms.
+    assert_eq!(cores.due(Micros(600 * MS)), vec![]);
+    assert_eq!(
+        cores.report().nested,
+        vec![(
+            SLOT0,
+            DrainReport {
+                ttl_dropped: vec![(WE, 1)],
+                ..Default::default()
+            }
+        )]
+    );
+}
+
+#[test]
+fn an_instance_with_only_drain_dropped_counts_is_reported() {
+    let opts = TimingOptions::default().drain_limit(core::time::Duration::from_secs(1));
+    let mut cores = twin_cores_of(NO_TTL_WIDGET, &opts);
+    let stamp = Timestamp(0);
+    for _ in 0..2 {
+        cores
+            .on_raise(SLOT0, WE, &[0], None, stamp, Micros(0))
+            .unwrap();
+    }
+    let sends = cores.due(Micros(50 * MS));
+    let [(SLOT0, send)] = sends.as_slice() else {
+        panic!("one send of the first instance: {sends:?}");
+    };
+    cores.on_inner_busy(SLOT0, WE, send.clone(), Micros(50 * MS));
+    cores.begin_drain(Micros(50 * MS));
+    cores.due(Micros(1_050 * MS));
+    assert_eq!(
+        cores.report().nested,
+        vec![(
+            SLOT0,
+            DrainReport {
+                drain_dropped: vec![(WE, 1)],
+                ..Default::default()
+            }
+        )]
+    );
+}
+
+// The errors and the warnings of building the wrapper.
+
+#[test]
+fn a_short_strict_period_of_an_instance_names_the_instance() {
+    let lb = Loopback::new(CAT);
+    let Err(err) = lb.attach().timed::<ShortOuter>() else {
+        panic!("a strict period of 0.5 ms is refused");
+    };
+    assert_eq!(
+        err,
+        TimedError::InstancePeriodTooShort {
+            iface: SLOT1,
+            ordinal: W
+        }
+    );
+    assert_eq!(
+        std::format!("{err}"),
+        "interface 3 member 1: the strict period is below 1 ms"
+    );
+}
+
+/// The warning of a member of an instance names the instance by the name of
+/// its catalog row, and the member by its own name and bounds. The warning
+/// carries no interface number.
+#[test]
+fn the_build_warning_of_an_instance_names_the_instance() {
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let lb = Loopback::new(CAT);
+    tracing::subscriber::with_default(super::port::Collect(Arc::clone(&lines)), || {
+        let _ = lb.attach().timed::<LowOuter>().expect("a valid timing");
+    });
+    let lines = lines.lock().unwrap();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    for part in [
+        "interface=\"LowOuter.slots.0\"",
+        "member=\"m\"",
+        "min=None",
+        "max=Some(Duration(8000))",
+        "MarginBelowFloor {",
+    ] {
+        assert!(lines[0].contains(part), "{part} is not in {}", lines[0]);
+    }
 }

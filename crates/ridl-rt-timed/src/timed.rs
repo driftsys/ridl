@@ -17,7 +17,7 @@ use crate::error::TimedError;
 use crate::options::{MemberMargins, TimingOptions};
 #[cfg(test)]
 use crate::plan::Micros;
-use crate::plan::{build_plan, subtree};
+use crate::plan::{build_plan, members_of, subtree};
 use crate::shared::{lock, EventOps, Shared, SignalOps};
 #[cfg(feature = "tokio")]
 use crate::spawn::TaskTimer;
@@ -229,10 +229,8 @@ impl<I: Interface, W> Timed<I, W> {
     /// `I` or of one of its nested instances. The callers check attachment
     /// themselves.
     fn admit(&self, iface: InterfaceNo, ord: Ordinal, kind: Kind) -> bool {
-        subtree::<I>()
-            .into_iter()
-            .find(|(number, ..)| *number == iface)
-            .is_some_and(|(.., members)| members.iter().any(|m| m.ordinal == ord && m.kind == kind))
+        members_of::<I>(iface)
+            .is_some_and(|members| members.iter().any(|m| m.ordinal == ord && m.kind == kind))
     }
 
     /// Stages a write on this clone, as a `SignalWriter` handle does: a `set`
