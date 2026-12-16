@@ -330,7 +330,9 @@ and a read and the consumer give the same verdict. The consumer reads the
 tolerance when it is built, so set it on the runtime first: a later change
 applies to the reads and not to that consumer. `consume_with` takes a
 `ridl_rt_timed::ConsumeOptions` that replaces it for one consumer; the section
-below describes the values.
+below describes the values. `ConsumeOptions::tolerance` covers the signals of
+nested instances too, and `signal::<M>` names a signal of the outer interface
+only.
 
 ### Choosing the slack
 

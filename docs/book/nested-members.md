@@ -3,11 +3,14 @@
 A screen that holds five widgets is five instances of one interface, and each
 instance has its own channels and its own sequence counter. The language also
 gives each instance its own `commit`, and so does the Rust face: the view of an
-instance publishes only that instance ([driftsys/ridl#1518][i1518]). A nested
-member declares them once: a member of an interface body that names another
-interface, instead of a signal, an event, a command or a query. This chapter
-shows how to write one, what the lock records for it, how a consumer addresses
-an instance, what `ridl build` generates for one, and how to evolve one.
+instance publishes only that instance on a runtime that overrides
+`SignalWriter::commit_interface`, which a timed port does not
+([driftsys/ridl#1518][i1518], and [What is generated](#what-is-generated) for
+the timed bind). A nested member declares them once: a member of an interface
+body that names another interface, instead of a signal, an event, a command or a
+query. This chapter shows how to write one, what the lock records for it, how a
+consumer addresses an instance, what `ridl build` generates for one, and how to
+evolve one.
 
 `ridl build` writes the IR dumps, the codegen model, the catalog descriptor, the
 Rust face and the proto3, FlatBuffers and podbuf outputs of a unit or a system

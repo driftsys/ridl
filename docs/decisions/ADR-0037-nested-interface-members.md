@@ -33,7 +33,8 @@ carries a dated paragraph, except the Scope and the first bullet of the
 Consequences, which are rewritten in place to state the current behaviour.
 
 **Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives a view of an
-instance its own `commit`, which publishes only that instance (decision 4).
+instance its own `commit`, which publishes only that instance on a runtime that
+overrides `commit_interface` (decision 4; `ridl_rt_timed::Timed` does not).
 
 ## Context
 
@@ -160,11 +161,12 @@ narrows it, and this record states what the two decided.
 
    **Amended 2026-12-10 (ADR-0038).** The rule stands for the language. The Rust
    face shares one port among the views of one face, and gives a view its own
-   `commit`, which publishes only that instance (driftsys/ridl#1518, amended
-   2026-12-12 in ADR-0038). "Nothing in the runtime changes" holds for the port
-   key and the port traits, whose signatures do not change, but `ridl-rt` gains
-   items: `Interface::NESTED`, `NestedInstance`, `InterfaceUse::instance`,
-   `port::Borrowed` and `ReadError::Borrowed`
+   `commit`, which publishes only that instance on a runtime that overrides
+   `commit_interface` (driftsys/ridl#1518, amended 2026-12-12 in ADR-0038;
+   `ridl_rt_timed::Timed` does not). "Nothing in the runtime changes" holds for
+   the port key and the port traits, whose signatures do not change, but
+   `ridl-rt` gains items: `Interface::NESTED`, `NestedInstance`,
+   `InterfaceUse::instance`, `port::Borrowed` and `ReadError::Borrowed`
    ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24), and the
    provided method `SignalWriter::commit_interface` (the 2026-12-12 amendment of
    ADR-0021 decision 11).

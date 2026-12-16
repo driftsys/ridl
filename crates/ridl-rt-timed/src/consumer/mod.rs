@@ -104,11 +104,12 @@ pub enum Update {
 /// the signal, read once when the consumer is built. An entry of `signal`
 /// applies to a signal of `I` itself: a signal of a nested instance never takes
 /// it, even when its ordinal equals that of the named signal, and it cannot
-/// have an entry of its own (driftsys/ridl#1538). A consumer that has an entry here applies a different rule from a
-/// read of the same port: `SignalReader::read` always applies the tolerance of
-/// the port, so the verdict of the read and the `Update::Stale` of the consumer
-/// can differ for that signal. With the default options the two agree, unless
-/// the tolerance of the port changes after the consumer is built.
+/// have an entry of its own (driftsys/ridl#1538). A consumer that has an entry
+/// here applies a different rule from a read of the same port:
+/// `SignalReader::read` always applies the tolerance of the port, so the
+/// verdict of the read and the `Update::Stale` of the consumer can differ for
+/// that signal. With the default options the two agree, unless the tolerance of
+/// the port changes after the consumer is built.
 pub struct ConsumeOptions<I: Interface> {
     all: Option<Tolerance>,
     signals: Vec<(Ordinal, Tolerance)>,

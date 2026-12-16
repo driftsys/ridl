@@ -144,18 +144,18 @@
 //!
 //! `Timed::take_error` returns the deferred error of a member of the outer
 //! interface, and `Timed::take_error_of` takes the number as well, so it also
-//! returns the error of a member of an instance. The four lists of `DrainReport`
-//! count the outer interface only; `DrainReport::nested` holds one report for
-//! each instance that has something to report. The consumer yields the
-//! `Update::Instance*` variants for a signal of an instance, as
+//! returns the error of a member of an instance. The four lists of
+//! `DrainReport` count the outer interface only; `DrainReport::nested` holds
+//! one report for each instance that has something to report. The consumer
+//! yields the `Update::Instance*` variants for a signal of an instance, as
 //! [Consumer side](#consumer-side) describes.
 //!
 //! A commit through a view of an instance hands every write that the clone
 //! staged, under every number of the interface, to the timing state, which
 //! decides when each one is sent, because `Timed` keeps the default
-//! `SignalWriter::commit_interface`. The signal sinks
-//! (`Timed::signal_sink` and `Timed::event_sink`) and `MemberMargins` cover
-//! members of the outer interface only (driftsys/ridl#1538).
+//! `SignalWriter::commit_interface`. The signal sinks (`Timed::signal_sink` and
+//! `Timed::event_sink`) cover members of the outer interface only, as
+//! `MemberMargins` do (driftsys/ridl#1538).
 //!
 //! `TimedComponent::timed_publisher` over an outer face times its views with no
 //! change of call.

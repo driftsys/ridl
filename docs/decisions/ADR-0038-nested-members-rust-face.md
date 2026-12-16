@@ -35,10 +35,12 @@ amendment of decision 11, to
 nested instance its own `commit`: it publishes only the changes staged under
 that instance, through the new provided method
 `SignalWriter::commit_interface(iface)` of `ridl-rt`, which defaults to
-`commit`. A top-level publisher, the outer one included, still commits every
-change staged on its port, those staged through its views too. The outer
-`Publisher` has `commit` when its interface declares a signal or any nested
-member's interface does. Decision 5 says what changes.
+`commit`; a port that keeps the default, as `ridl_rt_timed::Timed` does, hands
+every staged change to its timing state (amended 2026-12-16 below). A top-level
+publisher, the outer one included, still commits every change staged on its
+port, those staged through its views too. The outer `Publisher` has `commit`
+when its interface declares a signal or any nested member's interface does.
+Decision 5 says what changes.
 
 **Amended 2026-12-16 (driftsys/ridl#1528).** `ridl-rt-timed` covers a nested
 instance: one `Timed` times the outer interface and every number in
@@ -272,8 +274,13 @@ Per-instance commit (amended 2026-12-12, picked: A, owner 2026-12-11).
 The commit of the outer `Publisher` (owner ruling 2026-12-11, option (a)):
 
 - **Publish everything staged on the face**, the outer interface's own signals
-  and every instance's, in one commit with one stamp. A provider can update
-  several instances in one coherent publication.
+  and every instance's, in one commit. On a port that stamps at its commit, as
+  the loopback does, the publication has one stamp, and a provider can update
+  several instances in one coherent publication. Over `ridl_rt_timed::Timed` the
+  commit hands every write to the timing state, and each signal is sent when its
+  own timing allows: the sends of one commit that go out at once share one inner
+  commit and one stamp, and a write that a `min` window or a strict period holds
+  is sent later, with a stamp of its own.
 - Publishing only the outer interface's own signals would leave a value staged
   through a view unpublished until the view commits, and a provider could not
   publish several instances coherently.

@@ -74,9 +74,10 @@ impl<E> From<TimedError> for TimedBindError<E> {
 /// The port of the source must implement `Attached` and `Encoded`. A face
 /// that needs an `EventSink`, as a generated `Publisher` does for an interface
 /// that has an event of its own or of a nested interface, also needs the port
-/// to implement `EventRaiseAt` and `Clock`, because the wrapper is an `EventSink` only over such a port (see
-/// "Event timestamps" in the crate documentation). A face of an interface that
-/// has signals and no such event needs neither trait.
+/// to implement `EventRaiseAt` and `Clock`, because the wrapper is an
+/// `EventSink` only over such a port (see "Event timestamps" in the crate
+/// documentation). A face of an interface that has signals and no such event
+/// needs neither trait.
 ///
 /// The face must be a [`ProviderFace`] of an interface for which the
 /// component implements [`Provides`]. In the examples, `Cruise` provides

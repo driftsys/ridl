@@ -1127,3 +1127,60 @@ fn the_port_tolerance_is_read_for_the_number_of_each_signal() {
     lb.advance(Duration(300_000));
     assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT1]);
 }
+
+#[test]
+fn a_later_interface_tolerance_replaces_the_earlier_one() {
+    let mut lb = outer_loopback();
+    let options = ConsumeOptions::<Outer>::default()
+        .tolerance(allowance(100_000))
+        .tolerance(allowance(500_000));
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_100_001));
+    assert!(drain(&mut || consumer.try_next()).is_empty());
+    lb.advance(Duration(400_000));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_OUTER, STALE_SLOT0, STALE_SLOT1]
+    );
+}
+
+/// An interface with two signals, `a` (ordinal 1) and `b` (ordinal 2).
+struct Pair;
+
+const PAIR_MEMBERS: &[Member] = &[
+    member(Ordinal(1), Kind::Signal, Some(100_000), Some(1_000_000)),
+    member(Ordinal(2), Kind::Signal, Some(100_000), Some(1_000_000)),
+];
+
+impl Interface for Pair {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = OUTER;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Pair";
+    const MEMBERS: &'static [Member] = PAIR_MEMBERS;
+}
+
+#[test]
+fn the_port_tolerance_is_read_for_the_ordinal_of_each_signal() {
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    lb.set_tolerance(Tolerance::EXACT);
+    let mut producer = lb.attach();
+    producer.set(OUTER, Ordinal(1), &[1]).unwrap();
+    producer.set(OUTER, Ordinal(2), &[2]).unwrap();
+    producer.commit();
+    lb.set_signal_tolerance_at(OUTER, Ordinal(1), allowance(100_000));
+    lb.set_signal_tolerance_at(OUTER, Ordinal(2), allowance(300_000));
+    let mut consumer = lb.attach().consume::<Pair>().unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 2);
+    lb.advance(Duration(1_100_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [Update::Stale { ord: Ordinal(1) }]
+    );
+    lb.advance(Duration(200_000));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [Update::Stale { ord: Ordinal(2) }]
+    );
+}

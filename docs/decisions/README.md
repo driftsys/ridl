@@ -824,8 +824,9 @@ other entry below is Accepted.
   and the catalog hash does not change. Every face holds its interface number by
   value; an outer client or publisher hands out views of an instance over
   `ridl_rt::port::Borrowed`, which borrow its port one call at a time; the
-  `commit` of a view publishes only its instance, and the `commit` of the outer
-  publisher publishes everything staged on the face (amended 2026-12-12,
+  `commit` of a view publishes only its instance on a port that overrides
+  `commit_interface` (`ridl_rt_timed::Timed` does not), and the `commit` of the
+  outer publisher publishes everything staged on the face (amended 2026-12-12,
   driftsys/ridl#1518); events are routed by interface number into variants of
   the outer `Event`; the outer `Provider` composes one nested provider for each
   nested member whose interface has a command or a query. `Interface::NESTED`
