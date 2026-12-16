@@ -75,7 +75,8 @@ pub enum Update {
 /// is built. A consumer that has an entry here applies a different rule from a
 /// read of the same port: `SignalReader::read` always applies the tolerance of
 /// the port, so the verdict of the read and the `Update::Stale` of the consumer
-/// can differ for that signal. With the default options the two agree.
+/// can differ for that signal. With the default options the two agree, unless
+/// the tolerance of the port changes after the consumer is built.
 pub struct ConsumeOptions<I: Interface> {
     all: Option<Tolerance>,
     signals: Vec<(Ordinal, Tolerance)>,

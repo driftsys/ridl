@@ -401,7 +401,10 @@ other entry below is Accepted.
   `port::Borrowed` and `ReadError::Borrowed` for nested interface instances
   (ADR-0038). Its 2026-12-12 amendment of decision 11 adds the provided method
   `SignalWriter::commit_interface`, which publishes the changes staged under one
-  interface and leaves the rest staged (driftsys/ridl#1518).
+  interface and leaves the rest staged (driftsys/ridl#1518). Its 2026-12-16
+  amendment of decision 11 adds the provided method `SignalReader::tolerance`,
+  which reports the tolerance a port applies to the staleness bound of a signal
+  (driftsys/ridl#1533).
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact

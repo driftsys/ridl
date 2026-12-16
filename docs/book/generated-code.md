@@ -318,7 +318,9 @@ needs a port that implements `SignalReader`, `SignalWake`, `EventSource`,
 
 The consumer applies the tolerance that the port reports through
 `SignalReader::tolerance`, so a program sets the tolerance once, on the runtime,
-and a read and the consumer give the same verdict. `consume_with` takes a
+and a read and the consumer give the same verdict. The consumer reads the
+tolerance when it is built, so set it on the runtime first: a later change
+applies to the reads and not to that consumer. `consume_with` takes a
 `ridl_rt_timed::ConsumeOptions` that replaces it for one consumer; the section
 below describes the values.
 
@@ -398,7 +400,7 @@ let platform = Tolerance::DEFAULT
     .expect("a floor that is not negative");
 loopback.set_tolerance(platform);
 
-// One consumer waits for three periods of a strict signal.
+// One consumer waits for three periods of a strict signal, plus the allowance.
 let slow_link = Tolerance::DEFAULT
     .periodic_factor(3.0)
     .expect("a factor of at least 1");
@@ -1428,12 +1430,12 @@ An item that the generated code needs but a program rarely names carries no doc.
 In Rust it is `pub(crate)`, such as the constraint check behind `new` and the
 codec's functions for each table, or `pub` under `#[doc(hidden)]` where code
 outside the crate must reach it, such as the descriptor of each interaction,
-which a runtime reads and a program names only to set the margin of that member.
-Two private Rust constants are notes rather than such items:
-`__RIDL_NO_FACE_<NAME>`, left where an interface's face was not emitted, and
-`__RIDL_FB_NO_CODEC_<Name>`, left where a declaration's FlatBuffers codec was
-not emitted. Each carries a doc that says what was not emitted and why, for a
-reader of the generated source; rustdoc does not show them.
+which a runtime reads and a program names only to set the margin or the
+tolerance of that member. Two private Rust constants are notes rather than such
+items: `__RIDL_NO_FACE_<NAME>`, left where an interface's face was not emitted,
+and `__RIDL_FB_NO_CODEC_<Name>`, left where a declaration's FlatBuffers codec
+was not emitted. Each carries a doc that says what was not emitted and why, for
+a reader of the generated source; rustdoc does not show them.
 
 ## Further reading
 
