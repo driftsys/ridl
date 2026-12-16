@@ -40,6 +40,14 @@ change staged on its port, those staged through its views too. The outer
 `Publisher` has `commit` when its interface declares a signal or any nested
 member's interface does. Decision 5 says what changes.
 
+**Amended 2026-12-16 (driftsys/ridl#1528).** `ridl-rt-timed` covers a nested
+instance: one `Timed` times the outer interface and every number in
+`Interface::NESTED`, and `TimedConsumer` watches them. Decision 10 no longer
+lists it as refused. `Timed` keeps the default `commit_interface` because it is
+a timing wrapper that commits its whole port, not because it stages under one
+number; decision 5 and the Alternatives say so. The sinks and `MemberMargins`
+cover members of the outer interface only (driftsys/ridl#1538).
+
 ## Context
 
 ADR-0037 shipped the language surface of a nested member: a contract that
@@ -135,11 +143,12 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    occurrence of another instance. The `commit` of a view publishes only its
    instance when the port overrides `commit_interface` (the default body calls
    `commit`; the loopback overrides it and `ridl_rt_timed::Timed` keeps the
-   default): the view calls `SignalWriter::commit_interface` with the instance's
-   interface number, and a top-level publisher calls `commit`, which publishes
-   every change staged on the port (amended 2026-12-12, driftsys/ridl#1518). The
-   outer `Publisher` has `commit` when the outer interface declares a signal of
-   its own or any nested member's interface does.
+   default, as a timing wrapper that commits its whole port): the view calls
+   `SignalWriter::commit_interface` with the instance's interface number, and a
+   top-level publisher calls `commit`, which publishes every change staged on
+   the port (amended 2026-12-12, driftsys/ridl#1518). The outer `Publisher` has
+   `commit` when the outer interface declares a signal of its own or any nested
+   member's interface does.
 
 6. **Events are routed by interface number.** The port's event stream is shared
    by the outer interface and its instances. The outer `Event` enum gains one
@@ -205,8 +214,9 @@ table, the rsdl lowering and the Rust face. The design for the stage is
     `--emit deployment` (RIDL-167), with routes and regions per instance;
     TypeScript, the codegen request and every codegen plugin (RIDL-167; proto,
     FlatBuffers and podbuf accept the member since 2026-12-12, see the Status);
-    `ridl-rt-timed` over an instance; and the bounded form, nesting deeper than
-    one level, and a target in another unit, which the surface refuses. The Rust
+    the signal sinks and `MemberMargins` of `ridl-rt-timed` for a member of an
+    instance (driftsys/ridl#1538); and the bounded form, nesting deeper than one
+    level, and a target in another unit, which the surface refuses. The Rust
     face emits no method for a `fixed` member, nested or not; a `fixed` member
     of a nested interface is listed once in each instance row, keyed by
     (instance number, ordinal).
@@ -246,9 +256,10 @@ Per-instance commit (amended 2026-12-12, picked: A, owner 2026-12-11).
 - **A. A provided trait method.** `SignalWriter::commit_interface(iface)` has a
   default body that calls `commit`, so a runtime that does not override it still
   compiles and loses no value. The runtimes in this repository override it,
-  except `ridl_rt_timed::Timed`, which keeps the default by design: everything
-  it stages is under its own interface's number. Additive: no freeze break and
-  no breaking release.
+  except `ridl_rt_timed::Timed`, which keeps the default by design: it is a
+  timing wrapper that commits its whole port, so a commit through any number
+  hands every write that the clone staged to the timing state, which decides
+  when each one is sent. Additive: no freeze break and no breaking release.
 - B. The same method, required. The compiler enforces the promise, but it is a
   breaking change of `ridl-rt` and breaks every runtime outside this repository.
   Rejected for the cost.
@@ -288,6 +299,12 @@ ruling (section 2, "Catalog rows keep number order").
   amendment 24), and the provided method `SignalWriter::commit_interface` (the
   2026-12-12 amendment of ADR-0021 decision 11). `ReadError` is
   `#[non_exhaustive]`, so the variant is additive.
+- **`ridl-rt-timed` gains items only.** `Timed::take_error_of`,
+  `DrainReport::nested`, the `TimedError` variants `InstanceRefreshUnmeetable`
+  and `InstancePeriodTooShort`, and the `Update` variants `InstanceSample`,
+  `InstanceStale` and `InstanceFresh`. The struct and the two enums are
+  `#[non_exhaustive]`, so the additions pass `cargo semver-checks` against the
+  baseline of the `runtime-crates` row.
 - **A face without nested members changes in private items only**, and its
   catalog bytes and hash are unchanged.
 - **The nested corpus is a gate.** `just demo` generates
@@ -308,6 +325,7 @@ ruling (section 2, "Catalog rows keep number order").
 | [interaction face](../design/interaction-face.md), "Nested members"                                                    | the accessors, the views, the events, the provider and the sizes                                                                                  |
 | [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md)                               | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`                                                  |
 | [`ridl-loopback`](../design/ridl-loopback.md)                                                                          | the timing registration of each instance in `NESTED`                                                                                              |
+| [generated code](../book/generated-code.md), the timed bind                                                            | the timed bind of an outer face times its views (2026-12-16)                                                                                      |
 | [the catalog descriptor chapter](../book/catalog-descriptor.md)                                                        | the instance rows                                                                                                                                 |
 | [the CLI reference](../book/cli-reference.md)                                                                          | RIDL-168 for an interface that nests a skipped interface; the face parts that a nested member's interface calls for                               |
 | [generated code](../book/generated-code.md), "The face"                                                                | the face items that a nested member's interface calls for                                                                                         |
@@ -319,6 +337,9 @@ ruling (section 2, "Catalog rows keep number order").
 - driftsys/ridl#1516 — streams and uploads of a nested interface.
 - driftsys/ridl#1518 — per-instance commit, added 2026-12-12.
 - driftsys/ridl#1519 — the restore of the `runtime-crates` freeze row.
+- driftsys/ridl#1528 — `ridl-rt-timed` over an instance, added 2026-12-16.
+- driftsys/ridl#1538 — the sinks and `MemberMargins` for a member of an
+  instance.
 - [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) decision 10 — what counts
   as a breaking change of `ridl-rt`.
 - [ADR-0023](ADR-0023-interaction-face-generation.md) — the interaction face.

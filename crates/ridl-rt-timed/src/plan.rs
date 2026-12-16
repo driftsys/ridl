@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use core::ops::{Add, Sub};
 
-use ridl_rt::contract::{Kind, Member, Ordinal, TimingMode};
+use ridl_rt::contract::{Interface, InterfaceNo, Kind, Member, Ordinal, TimingMode};
 
 use crate::error::{TimedError, TimedWarning};
 use crate::options::{Margin, TimingOptions};
@@ -54,6 +54,23 @@ pub(crate) enum MemberPlan {
         /// retry after an inner `Busy`.
         floor: Micros,
     },
+}
+
+/// The interfaces that one wrapper of `I` times: the outer interface first,
+/// then the instances of `I::NESTED` in order. An instance whose number was
+/// listed before, the outer number included, is skipped, so the first entry
+/// of a number wins.
+pub(crate) fn subtree<I: Interface>() -> Vec<(InterfaceNo, &'static str, &'static [Member])> {
+    let mut entries = alloc::vec![(I::NUMBER, I::NAME, I::MEMBERS)];
+    for instance in I::NESTED {
+        if !entries
+            .iter()
+            .any(|(number, ..)| *number == instance.number)
+        {
+            entries.push((instance.number, instance.name, instance.members));
+        }
+    }
+    entries
 }
 
 /// The shortest refresh interval and strict period the timer resolves.

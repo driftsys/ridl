@@ -293,8 +293,8 @@ compiles, and such a runtime does not conform: the conformance test
 `a_commit_of_one_interface_leaves_another_interface_staged` fails for it. It is
 an addition, so an existing `impl SignalWriter` compiles, and the forwarding
 impls for `&mut P` and `Borrowed` forward it. `ridl_rt_timed::Timed` is the
-documented exception: it keeps the default by design, because it stages only
-under the number of its own interface (ADR-0038). This amendment supersedes "No
+documented exception: it keeps the default by design, because it is a timing
+wrapper that commits its whole port (ADR-0038). This amendment supersedes "No
 port trait changes" in decision 24. Tracked as driftsys/ridl#1518.
 
 **Amended 2026-12-16 — decision 11** adds the provided method

@@ -110,6 +110,9 @@ impl Margin {
 /// effect. A second entry for one member replaces the first.
 /// `TimingOptions::max_queue` and `TimingOptions::drain_limit` are not per
 /// member.
+///
+/// It has no entry for a member of a nested instance: those members use the
+/// margin and the floor of the options (driftsys/ridl#1538).
 pub struct MemberMargins<I: Interface> {
     entries: Vec<(Ordinal, Margin)>,
     interface: PhantomData<fn() -> I>,

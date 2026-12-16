@@ -164,6 +164,12 @@ let level = second.data()?;
   or any nested member's interface does. A runtime keeps the instances apart
   when it overrides `SignalWriter::commit_interface`; the default publishes
   everything ([driftsys/ridl#1518][i1518]).
+- **The timed bind covers the views.** `ridl_rt_timed::Timed`, and the
+  `timed_publisher` of a component that provides `Screen`, time the outer
+  interface and every instance of `Interface::NESTED` with one wrapper, and
+  `ridl_rt_timed::ConsumeExt::consume` watches all of them. A commit of a view
+  through a `Timed` hands every write that its clone of the wrapper staged to
+  the timing state, which decides when each one is sent.
 - **The provider is composed.** When the outer interface or a nested member's
   interface has a command or a query, `screen::Provider` and `screen::serve` are
   generated, and the provider has, for each nested member whose interface has a

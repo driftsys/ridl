@@ -829,10 +829,12 @@ other entry below is Accepted.
   driftsys/ridl#1518); events are routed by interface number into variants of
   the outer `Event`; the outer `Provider` composes one nested provider for each
   nested member whose interface has a command or a query. `Interface::NESTED`
-  and the attach table list each instance. Records the approved break of
-  `ridl-descriptor`'s Rust API. Amends the Scope, the Context, decisions 4 and
-  7, two alternatives and the Consequences of ADR-0037, and adds amendment 24
-  and the 2026-12-12 amendment of decision 11 to ADR-0021.
+  and the attach table list each instance. `ridl-rt-timed` times the outer
+  interface and its instances with one `Timed` and one `TimedConsumer`, with
+  additive items only (amended 2026-12-16, driftsys/ridl#1528). Records the
+  approved break of `ridl-descriptor`'s Rust API. Amends the Scope, the Context,
+  decisions 4 and 7, two alternatives and the Consequences of ADR-0037, and adds
+  amendment 24 and the 2026-12-12 amendment of decision 11 to ADR-0021.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

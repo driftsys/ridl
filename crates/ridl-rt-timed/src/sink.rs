@@ -70,7 +70,8 @@ pub struct OccurrenceSink<I, W, M> {
 
 impl<I: Interface, W> Timed<I, W> {
     /// A sink for signal `M`, built from this clone. The signal has to be a
-    /// member of the interface `I`.
+    /// member of the interface `I` itself: a member of a nested instance has no
+    /// sink (driftsys/ridl#1538).
     pub fn signal_sink<M>(self) -> SignalSink<I, W, M>
     where
         M: Signal + Interaction<Iface = I>,
@@ -82,7 +83,8 @@ impl<I: Interface, W> Timed<I, W> {
     }
 
     /// A sink for event `M`, built from this clone. The event has to be a
-    /// member of the interface `I`.
+    /// member of the interface `I` itself: a member of a nested instance has no
+    /// sink (driftsys/ridl#1538).
     pub fn event_sink<M>(self) -> OccurrenceSink<I, W, M>
     where
         M: Event + Interaction<Iface = I>,

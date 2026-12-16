@@ -613,6 +613,7 @@ fn report_counts_a_refused_send() {
     port.set(NO, A, &[0; 8]).unwrap();
     port.commit(); // the inner port refuses the value
     assert_eq!(port.report().send_failed, vec![(A, 1)]);
+    assert!(port.report().nested.is_empty());
 }
 
 /// A strict signal through the wrapper and the timer: the first value goes at
@@ -801,17 +802,17 @@ fn room_waiter_is_woken_when_a_queue_shrinks() {
 /// nothing, although the queue has room: no send can change its refusal.
 #[test]
 fn room_waiter_is_not_woken_without_a_send() {
-    use crate::engine::Core;
+    use crate::engine::Cores;
     use crate::plan::build_plan;
     use crate::shared::{lock, Shared};
 
     let opts = TimingOptions::default();
     let (plan, _) = build_plan(T::MEMBERS, &opts, &[]).unwrap();
-    let shared = Shared::new(Core::new(plan, &opts), (), NO, vec![E]);
+    let shared = Shared::new(Cores::new(vec![(NO, plan)], &opts), (), NO, vec![(NO, E)]);
     let count = Arc::new(Count(Default::default()));
     let waker = Waker::from(Arc::clone(&count));
     let mut state = lock(&shared.state);
-    state.wait_for_room(E, &waker);
+    state.wait_for_room((NO, E), &waker);
     assert!(state.due_wakers(Micros(MS), false).is_empty());
     let woken = state.due_wakers(Micros(MS), true);
     assert_eq!(woken.len(), 1, "a queue shrank and has room");

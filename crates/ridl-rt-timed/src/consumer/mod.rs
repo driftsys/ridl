@@ -31,6 +31,7 @@ use ridl_rt::port::{
 use ridl_rt::sample::Provenance;
 
 use self::core::Core;
+use crate::plan::subtree;
 
 /// One item that a consumer of an interface receives.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,16 +64,47 @@ pub enum Update {
         /// The ordinal of the signal.
         ord: Ordinal,
     },
+    /// A sample of a signal of a nested instance and its payload bytes.
+    InstanceSample {
+        /// The interface number of the instance.
+        iface: InterfaceNo,
+        /// The ordinal of the signal in the instance.
+        ord: Ordinal,
+        /// The envelope of the sample.
+        sample: RawSample,
+        /// The payload bytes.
+        bytes: Vec<u8>,
+    },
+    /// The staleness bound of a signal of a nested instance passed with no
+    /// new sample.
+    InstanceStale {
+        /// The interface number of the instance.
+        iface: InterfaceNo,
+        /// The ordinal of the signal in the instance.
+        ord: Ordinal,
+    },
+    /// A sample arrived for a signal of a nested instance that was reported
+    /// stale.
+    InstanceFresh {
+        /// The interface number of the instance.
+        iface: InterfaceNo,
+        /// The ordinal of the signal in the instance.
+        ord: Ordinal,
+    },
 }
 
 /// The tolerance a consumer applies to the staleness bound of the signals of
-/// the interface `I`, in place of the tolerance of the port.
+/// the interface `I` and of its nested instances, in place of the tolerance of
+/// the port.
 ///
 /// A consumer takes the tolerance of each signal from the first of these that
 /// is set: the entry that [`signal`](Self::signal) names for that signal, the
 /// value of [`tolerance`](Self::tolerance), and the value that
-/// `SignalReader::tolerance` of the port returns, read once when the consumer
-/// is built. A consumer that has an entry here applies a different rule from a
+/// `SignalReader::tolerance` of the port returns for the interface number of
+/// the signal, read once when the consumer is built. An entry of `signal`
+/// applies to a signal of `I` itself: a signal of a nested instance never takes
+/// it, even when its ordinal equals that of the named signal, and it cannot
+/// have an entry of its own (driftsys/ridl#1538). A consumer that has an entry here applies a different rule from a
 /// read of the same port: `SignalReader::read` always applies the tolerance of
 /// the port, so the verdict of the read and the `Update::Stale` of the consumer
 /// can differ for that signal. With the default options the two agree, unless
@@ -114,17 +146,21 @@ impl<I: Interface> std::fmt::Debug for ConsumeOptions<I> {
 }
 
 impl<I: Interface> ConsumeOptions<I> {
-    /// Sets the tolerance of every signal of `I` that has no entry of its own
-    /// from [`signal`](Self::signal). A later call replaces this value.
+    /// Sets the tolerance of every signal that the consumer watches, those of
+    /// the nested instances included, that has no entry of its own from
+    /// [`signal`](Self::signal). A later call replaces this value.
     #[must_use]
     pub fn tolerance(mut self, tolerance: Tolerance) -> Self {
         self.all = Some(tolerance);
         self
     }
 
-    /// Sets the tolerance of the signal `M`. A later call for the same signal
-    /// replaces the earlier one. The entry takes precedence over the value of
-    /// [`tolerance`](Self::tolerance), whatever the order of the two calls.
+    /// Sets the tolerance of the signal `M` of `I`. A later call for the same
+    /// signal replaces the earlier one. The entry takes precedence over the
+    /// value of [`tolerance`](Self::tolerance), whatever the order of the two
+    /// calls. It does not apply to a signal of a nested instance that has the
+    /// same ordinal, and `M` cannot name a signal of an instance
+    /// (driftsys/ridl#1538).
     #[must_use]
     pub fn signal<M: Signal<Iface = I>>(mut self, tolerance: Tolerance) -> Self {
         let ord = M::MEMBER.ordinal;
@@ -135,50 +171,68 @@ impl<I: Interface> ConsumeOptions<I> {
         self
     }
 
-    /// The tolerance these options set for `ord`, or `None` when the port
-    /// decides.
-    fn resolve(&self, ord: Ordinal) -> Option<Tolerance> {
-        self.signals
-            .iter()
-            .find(|(o, _)| *o == ord)
-            .map(|(_, t)| *t)
-            .or(self.all)
+    /// The tolerance these options set for signal `ord` of the interface
+    /// numbered `iface`, or `None` when the port decides. An entry of
+    /// `signal` applies to the outer interface only.
+    fn resolve(&self, iface: InterfaceNo, ord: Ordinal) -> Option<Tolerance> {
+        let own = if iface == I::NUMBER {
+            self.signals
+                .iter()
+                .find(|(o, _)| *o == ord)
+                .map(|(_, t)| *t)
+        } else {
+            None
+        };
+        own.or(self.all)
     }
 }
 
 /// Wraps a port in a [`TimedConsumer`] of the interface `I`.
 pub trait ConsumeExt: SignalReader + SignalWake + EventSource + Wakeable + Clock + Sized {
-    /// Subscribes every event of `I` and returns the consumer. The consumer
-    /// watches every signal and every event of `I`, and takes the tolerance of
-    /// each signal from the port (`SignalReader::tolerance`). It is
+    /// Subscribes every event of `I` and of its nested instances and returns
+    /// the consumer. The consumer watches every signal and every event of `I`
+    /// and of each instance in `I::NESTED`, and takes the tolerance of each
+    /// signal from the port (`SignalReader::tolerance`) under the number of
+    /// the interface that has the signal. It is
     /// [`consume_with`](Self::consume_with) with the default options.
     ///
     /// # Errors
     ///
-    /// The [`SubscribeError`] that the port returns for the events.
+    /// The [`SubscribeError`] that the port returns for the events. The events
+    /// of the numbers that were subscribed before the failure stay subscribed
+    /// on a port that the caller keeps (a borrowed port): the port contract
+    /// cannot tell them from a subscription that the caller made earlier, so
+    /// `consume` does not unsubscribe them.
     fn consume<I: Interface>(self) -> Result<TimedConsumer<I, Self>, SubscribeError> {
         self.consume_with(ConsumeOptions::default())
     }
 
-    /// Subscribes every event of `I` and returns the consumer, with the
-    /// tolerance of the signals that `options` sets in place of the one that
-    /// the port returns. The staleness deadline of a signal is its stamp plus
-    /// `Member::staleness_bound_with` of that tolerance.
+    /// Subscribes every event of `I` and of its nested instances and returns
+    /// the consumer, with the tolerance of the signals that `options` sets in
+    /// place of the one that the port returns. The staleness deadline of a
+    /// signal is its stamp plus `Member::staleness_bound_with` of that
+    /// tolerance.
     ///
     /// # Errors
     ///
-    /// The [`SubscribeError`] that the port returns for the events.
+    /// The [`SubscribeError`] that the port returns for the events. The events
+    /// of the numbers that were subscribed before the failure stay subscribed
+    /// on a port that the caller keeps (a borrowed port): the port contract
+    /// cannot tell them from a subscription that the caller made earlier, so
+    /// `consume_with` does not unsubscribe them.
     fn consume_with<I: Interface>(
         mut self,
         options: ConsumeOptions<I>,
     ) -> Result<TimedConsumer<I, Self>, SubscribeError> {
-        let events: Vec<Ordinal> = I::MEMBERS
-            .iter()
-            .filter(|m| m.kind == Kind::Event)
-            .map(|m| m.ordinal)
-            .collect();
-        if !events.is_empty() {
-            self.subscribe(I::NUMBER, &events)?;
+        for (number, _, members) in subtree::<I>() {
+            let events: Vec<Ordinal> = members
+                .iter()
+                .filter(|m| m.kind == Kind::Event)
+                .map(|m| m.ordinal)
+                .collect();
+            if !events.is_empty() {
+                self.subscribe(number, &events)?;
+            }
         }
         Ok(TimedConsumer::<I, Self>::new(self, &options))
     }
@@ -225,20 +279,30 @@ impl Wake for Gate {
 
 /// The last publication of a signal that the consumer yielded.
 struct Watched {
+    iface: InterfaceNo,
     ord: Ordinal,
     seen: Option<(u64, i64)>,
 }
 
-/// A consumer of the signals and events of the interface `I` over the port `P`.
+/// A consumer of the signals and events of the interface `I` and of its nested
+/// instances (`Interface::NESTED`) over the port `P`.
+///
+/// A signal of an instance yields `Update::InstanceSample`,
+/// `Update::InstanceStale` and `Update::InstanceFresh`, which carry the
+/// interface number of the instance, because an instance may reuse the
+/// ordinals of the outer interface. An occurrence of an instance is an
+/// `Update::Occurrence` whose `RawOccurrence` has that number.
 ///
 /// It yields the samples and occurrences of the port, `Update::Stale` once
-/// when the staleness bound of a signal passes with no newer sample, and
-/// `Update::Fresh` before the next sample. Deadlines are in the clock of the
+/// when the staleness bound of a signal of `I` passes with no newer sample, and
+/// `Update::Fresh` before the next sample; a signal of an instance has the
+/// `Instance` variants of the same names. Deadlines are in the clock of the
 /// port: the real-time wait is the distance to the deadline in microseconds,
 /// and each wake decides again from `Clock::now`.
 ///
 /// The first scan yields the occurrences that the port holds, in order, and
-/// then one `Sample` for each signal that the port holds; a held occurrence
+/// then one `Sample` (`InstanceSample` for a signal of an instance) for each
+/// signal that the port holds; a held occurrence
 /// therefore comes before a held sample. Each later scan yields its
 /// occurrences before its samples in the same way. A signal with no
 /// publication yields nothing.
@@ -252,14 +316,18 @@ struct Watched {
 /// that a remote provider sent over the WebSocket server is stamped when the
 /// frame arrives (driftsys/ridl#1504).
 ///
-/// The consumer registers two wakers with the port. Its `Drop` cancels the
-/// publish waker with `SignalWake::cancel_publish_wake`. It cannot cancel the
+/// The consumer registers two kinds of waker with the port, each for the outer
+/// interface and for each instance. Its `Drop` cancels the publish waker of
+/// each number with `SignalWake::cancel_publish_wake`. It cannot cancel the
 /// waker of the caller that `Wakeable::wake_on(Interest::Event(..))` stores,
 /// because `Wakeable` has no cancel: on a port that the caller keeps (a
-/// borrowed port), that waker stays until an event wakes it.
+/// borrowed port), that waker stays until an event wakes it. `Drop` does not
+/// unsubscribe the events either, so on a port that the caller keeps they stay
+/// subscribed.
 pub struct TimedConsumer<I, P: SignalWake> {
     port: P,
-    iface: InterfaceNo,
+    /// The interface numbers of the subtree: the outer interface first.
+    numbers: Vec<InterfaceNo>,
     core: Core,
     watched: Vec<Watched>,
     queue: VecDeque<Update>,
@@ -275,22 +343,33 @@ where
     P: SignalReader + SignalWake + EventSource + Wakeable + Clock,
 {
     fn new(port: P, options: &ConsumeOptions<I>) -> Self {
-        let watched = I::MEMBERS
+        let entries = subtree::<I>();
+        let watched = entries
             .iter()
-            .filter(|m| m.kind == Kind::Signal)
-            .map(|m| Watched {
-                ord: m.ordinal,
-                seen: None,
+            .flat_map(|&(iface, _, members)| {
+                members
+                    .iter()
+                    .filter(|m| m.kind == Kind::Signal)
+                    .map(move |m| Watched {
+                        iface,
+                        ord: m.ordinal,
+                        seen: None,
+                    })
             })
             .collect();
-        let core = Core::new(I::MEMBERS, |ord| {
+        let numbers = entries.iter().map(|(number, ..)| *number).collect();
+        let timed: Vec<_> = entries
+            .iter()
+            .map(|&(number, _, members)| (number, members))
+            .collect();
+        let core = Core::new(I::NUMBER, &timed, |iface, ord| {
             options
-                .resolve(ord)
-                .unwrap_or_else(|| port.tolerance(I::NUMBER, ord))
+                .resolve(iface, ord)
+                .unwrap_or_else(|| port.tolerance(iface, ord))
         });
         TimedConsumer {
             port,
-            iface: I::NUMBER,
+            numbers,
             core,
             watched,
             queue: VecDeque::new(),
@@ -332,9 +411,9 @@ where
             }
         }
         for i in 0..self.watched.len() {
-            let ord = self.watched[i].ord;
+            let (iface, ord) = (self.watched[i].iface, self.watched[i].ord);
             let sample = loop {
-                match self.port.read(self.iface, ord, &mut self.buf) {
+                match self.port.read(iface, ord, &mut self.buf) {
                     Err(ReadError::Short { needed }) => self.buf.resize(needed, 0),
                     other => break other,
                 }
@@ -350,11 +429,20 @@ where
                 continue;
             }
             self.watched[i].seen = Some(stamp);
-            if let Some(fresh) = self.core.on_sample(ord, sample.envelope.stamp) {
+            if let Some(fresh) = self.core.on_sample(iface, ord, sample.envelope.stamp) {
                 self.queue.push_back(fresh);
             }
             let bytes = self.buf[..sample.len].to_vec();
-            self.queue.push_back(Update::Sample { ord, sample, bytes });
+            self.queue.push_back(if iface == self.numbers[0] {
+                Update::Sample { ord, sample, bytes }
+            } else {
+                Update::InstanceSample {
+                    iface,
+                    ord,
+                    sample,
+                    bytes,
+                }
+            });
         }
         let mut stale = Vec::new();
         self.core.due(self.port.now(), &mut stale);
@@ -370,14 +458,18 @@ where
             .target
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(target.clone());
-        self.port.wake_on(Interest::Event(self.iface), target);
+        for &number in &self.numbers {
+            self.port.wake_on(Interest::Event(number), target);
+        }
         if !self
             .gate
             .armed
             .swap(true, std::sync::atomic::Ordering::SeqCst)
         {
             let gate = Waker::from(Arc::clone(&self.gate));
-            self.port.wake_on_publish(self.iface, &gate);
+            for &number in &self.numbers {
+                self.port.wake_on_publish(number, &gate);
+            }
         }
     }
 
@@ -395,7 +487,9 @@ where
 impl<I, P: SignalWake> Drop for TimedConsumer<I, P> {
     fn drop(&mut self) {
         let gate = Waker::from(Arc::clone(&self.gate));
-        self.port.cancel_publish_wake(self.iface, &gate);
+        for &number in &self.numbers {
+            self.port.cancel_publish_wake(number, &gate);
+        }
     }
 }
 

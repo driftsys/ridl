@@ -358,9 +358,9 @@ narrows it, and this record states what the two decided.
   that lists the instance numbers; `cargo semver-checks` in the freeze gate
   accepts that addition. The attach binds are unchanged, and the attach table
   and the catalog descriptor list each instance number as generated data.
-  `ridl_rt_timed::Timed` and `TimedConsumer` compare a write with the interface
-  number of their type, so they must also admit the instance numbers. The issue
-  holds the comparison with the two rejected options.
+  `ridl_rt_timed::Timed` and `TimedConsumer` compared a write with the interface
+  number of their type, so they had to also admit the instance numbers. The
+  issue holds the comparison with the two rejected options.
 
   **Amended 2026-12-10 (ADR-0038).** Built as described, with these specifics:
   the outer face holds no inner face, and each accessor builds a view of an
@@ -370,7 +370,12 @@ narrows it, and this record states what the two decided.
   face's port for one port call at a time; the catalog lists one ordinary
   interface row per instance, with a `nested_in` back reference, and not the
   grouped form; the attach table lists one row per instance with the outer
-  interface's role. `ridl-rt-timed` does not cover instances yet.
+  interface's role. `ridl-rt-timed` did not cover instances yet.
+
+  **Amended 2026-12-16 (ADR-0038, driftsys/ridl#1528).** `ridl_rt_timed::Timed`
+  and `TimedConsumer` cover the instances that `Interface::NESTED` lists: one
+  `Timed` admits and times the outer number and every instance number, and the
+  consumer watches the signals and subscribes the events of every number.
 - **Shipped documents state the limit.** The book chapter on nested members says
   that nested members are not generated yet and links driftsys/ridl#1512.
 
