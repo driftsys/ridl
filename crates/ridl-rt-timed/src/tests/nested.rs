@@ -12,13 +12,14 @@ use std::{vec, vec::Vec};
 use crate::engine::{DeferredError, DrainReport};
 use crate::plan::Micros;
 use crate::{
-    ConsumeExt, Timed, TimedComponent, TimedError, TimedExt, Timer, TimingOptions, Update,
+    ConsumeExt, ConsumeOptions, Timed, TimedComponent, TimedError, TimedExt, Timer, TimingOptions,
+    Update,
 };
 use ridl_loopback::Loopback;
 use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides};
 use ridl_rt::contract::{
-    CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, NestedInstance, Ordinal, Timing,
-    TimingMode, Tolerance,
+    CatalogHash, CatalogRef, Interaction, Interface, InterfaceNo, Kind, Member, NestedInstance,
+    Ordinal, Signal, Timing, TimingMode, Tolerance,
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::error::Contract;
@@ -1029,4 +1030,100 @@ fn commit_interface_commits_every_staged_number() {
     let log = log.lock().unwrap();
     assert_eq!(log.sent, vec![(OUTER, A), (SLOT0, W)]);
     assert_eq!(log.commits, 1);
+}
+
+// The tolerance of a signal of a nested instance.
+
+/// The marker of signal `a` of `Outer`. A signal of an instance has no marker
+/// that `ConsumeOptions::signal` accepts.
+struct MarkA;
+
+impl Interaction for MarkA {
+    type Iface = Outer;
+    const MEMBER: &'static Member = &OUTER_MEMBERS[0];
+    const ROW: usize = 0;
+}
+
+impl Signal for MarkA {
+    type Payload = ();
+    fn init() {}
+}
+
+/// A tolerance with an allowance of `micros` and no ratio.
+fn allowance(micros: i64) -> Tolerance {
+    Tolerance::EXACT.allowance_floor(Duration(micros)).unwrap()
+}
+
+/// A loopback with one sample of each signal of `Outer`, all stamped 0, whose
+/// default tolerance is exact.
+fn outer_loopback() -> Loopback<FlatBuffers> {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    lb.set_tolerance(Tolerance::EXACT);
+    let mut producer = lb.attach();
+    producer.set(OUTER, A, &[1]).unwrap();
+    producer.set(SLOT0, W, &[2]).unwrap();
+    producer.set(SLOT1, W, &[3]).unwrap();
+    producer.commit();
+    lb
+}
+
+fn drain<F: FnMut() -> Option<Update>>(next: &mut F) -> Vec<Update> {
+    core::iter::from_fn(next).collect()
+}
+
+const STALE_OUTER: Update = Update::Stale { ord: A };
+const STALE_SLOT0: Update = Update::InstanceStale {
+    iface: SLOT0,
+    ord: W,
+};
+const STALE_SLOT1: Update = Update::InstanceStale {
+    iface: SLOT1,
+    ord: W,
+};
+
+#[test]
+fn a_signal_entry_applies_to_the_outer_signal_only() {
+    let mut lb = outer_loopback();
+    let options = ConsumeOptions::<Outer>::default().signal::<MarkA>(allowance(500_000));
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_000_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_SLOT0, STALE_SLOT1],
+        "the instance signals have the ordinal of `a` and take no entry"
+    );
+    lb.advance(Duration(500_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_OUTER]);
+}
+
+#[test]
+fn the_interface_tolerance_applies_to_every_signal_of_the_subtree() {
+    let mut lb = outer_loopback();
+    let options = ConsumeOptions::<Outer>::default().tolerance(allowance(500_000));
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_500_000));
+    assert!(drain(&mut || consumer.try_next()).is_empty());
+    lb.advance(Duration(1));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_OUTER, STALE_SLOT0, STALE_SLOT1]
+    );
+}
+
+#[test]
+fn the_port_tolerance_is_read_for_the_number_of_each_signal() {
+    let mut lb = outer_loopback();
+    lb.set_signal_tolerance_at(OUTER, A, allowance(100_000));
+    lb.set_signal_tolerance_at(SLOT0, W, allowance(300_000));
+    lb.set_signal_tolerance_at(SLOT1, W, allowance(600_000));
+    let mut consumer = lb.attach().consume::<Outer>().unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_100_001));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_OUTER]);
+    lb.advance(Duration(200_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT0]);
+    lb.advance(Duration(300_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT1]);
 }
