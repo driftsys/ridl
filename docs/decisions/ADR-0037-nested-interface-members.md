@@ -377,7 +377,8 @@ narrows it, and this record states what the two decided.
   **Amended 2026-12-16 (ADR-0038, driftsys/ridl#1528).** `ridl_rt_timed::Timed`
   and `TimedConsumer` cover the instances that `Interface::NESTED` lists: one
   `Timed` admits and times the outer number and every instance number, and the
-  consumer watches the signals and subscribes the events of every number.
+  consumer watches the signals of every number and subscribes the events of each
+  number that has an event.
 - **Shipped documents state the limit.** The book chapter on nested members says
   that nested members are not generated yet and links driftsys/ridl#1512.
 

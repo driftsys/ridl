@@ -1177,8 +1177,10 @@ to be cut when all three had landed:
   is built and ships in the first release after 0.24.0, which shipped without
   it. Stage 1 of the Rust face and the catalog rows (driftsys/ridl#1512,
   ADR-0038) landed on 2026-12-10, and per-instance commit (driftsys/ridl#1518)
-  gives a view of an instance its own `commit`; streams and uploads of a nested
-  interface (driftsys/ridl#1516) and the bounded form are not built.
+  gives a view of an instance its own `commit` on a runtime that overrides
+  `commit_interface` (over a timed port the view commits the whole port);
+  streams and uploads of a nested interface (driftsys/ridl#1516) and the bounded
+  form are not built.
 - **E6.20, a partition under `machine`** (driftsys/ridl#1085). Not built, and no
   release is assigned to it.
 
@@ -1202,7 +1204,9 @@ Stage 1 of its second step, the Rust face over the per-instance numbers
 catalog rows, the attach table rows and the rsdl lowering. Streams and uploads
 of a nested interface are driftsys/ridl#1516, and the next step, the bounded
 form, is not in this release; neither has a row yet. Per-instance commit
-(driftsys/ridl#1518) gives a view of an instance its own `commit`.
+(driftsys/ridl#1518) gives a view of an instance its own `commit` on a runtime
+that overrides `commit_interface`; over a timed port the view commits the whole
+port.
 
 **E6.20 reopens decision D-2.** D-2 of
 [`2026-09-12-rsdl-rewrite-decisions.md`](archive/2026-09-12-rsdl-rewrite-decisions.md)

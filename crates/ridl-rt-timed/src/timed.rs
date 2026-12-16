@@ -24,8 +24,10 @@ use crate::spawn::TaskTimer;
 use crate::spawn::ThreadTimer;
 use crate::timer::Timer;
 
-/// A port that sends the signals and events of interface `I` through the
-/// inner port `W` at the times the timing contract allows.
+/// A port that sends the signals and events of interface `I`, and those of
+/// each nested instance in `I::NESTED`, through the inner port `W` at the times
+/// the timing contract allows. The wrapper keeps one timing core for each
+/// interface number, the outer number and the number of each instance.
 ///
 /// A clone shares the core and the timer of the wrapper it came from, and
 /// keeps its own staged values. `commit` hands the staged values of that clone
@@ -45,7 +47,9 @@ use crate::timer::Timer;
 /// `min` window is held, and a write of a strict-period signal after the first
 /// is held for the next tick. The inner `commit` is called once when the
 /// commit sent at least one signal, whether or not the inner port accepted
-/// that send. This is the shared commit of ADR-0038 decision 5.
+/// that send. This is the shared commit of ADR-0038 decision 5. The order in
+/// which the sends of different interface numbers reach the inner port is not
+/// specified.
 pub struct Timed<I, W> {
     shared: Arc<Shared<W>>,
     staged: Vec<((InterfaceNo, Ordinal), Write)>,
