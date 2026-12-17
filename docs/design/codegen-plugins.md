@@ -226,16 +226,16 @@ key of the table. The book chapter
 [Writing a codegen plugin](../book/codegen-plugins.md#nested-members) lists the
 request field that gives each field of a catalog instance row.
 
-The build entry point raises RIDL-167, before any plugin runs and before
-anything is written, for the first plugin in command-line order whose table does
-not set the key (`<language>` is the name in `--plugin <language>[=<path>]`; the
-file name of the executable does not name the table). The emit `codegen-request`
-accepts a nested member and writes the nested slots, and an in-tree emit's
-support is decided by `Emit::accepts_nested_members`, so the key has no effect
-on an emit of the same name and draws no diagnostic there; one table name serves
-both, as `[backend.rust]` serves `--emit rust` and `--plugin rust`. RIDL-168
-stays bound to `--emit rust`: a plugin that cannot generate a part of a nested
-member answers with an error diagnostic of its own.
+The build entry point raises RIDL-167 before any plugin runs and before anything
+is written; the [CLI reference](../book/cli-reference.md#ridl-build) states
+when, and what the message names. `<language>` is the name in
+`--plugin <language>[=<path>]`; the file name of the executable does not name
+the table. The emit `codegen-request` accepts a nested member and writes the
+nested slots, and an in-tree emit's support is decided by
+`Emit::accepts_nested_members`, so the key has no effect on an emit of the same
+name; one table name serves both, as `[backend.rust]` serves `--emit rust` and
+`--plugin rust`. RIDL-168 stays bound to `--emit rust`: a plugin that cannot
+generate a part of a nested member answers with an error diagnostic of its own.
 
 The deployment section is unchanged. A `Region` lists the outer interface and no
 instance, and a plugin finds the instance numbers of that interface in the
@@ -421,7 +421,8 @@ answers an error diagnostic and no file. **Known limit.** When a nested member
 names an interface of another package of the unit that the Rust emitter skips,
 `ridlc-gen-rust` writes Rust that does not compile and gives no diagnostic,
 because finding the skip needs the IR of the whole scope, which a plugin does
-not receive. `--emit rust` refuses that member with RIDL-168.
+not receive. `--emit rust` refuses that member with RIDL-168. The gap is tracked
+in driftsys/ridl#1545.
 
 Both are test-only: `publish = false`, not installed by any release, never on a
 user's `PATH`. The test suite reaches each as `CARGO_BIN_EXE_<name>`, which

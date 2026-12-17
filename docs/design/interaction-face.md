@@ -1263,12 +1263,12 @@ rather than written as prose.
    actually gets. No payload type is affected, and no other interface. An
    interface that nests the skipped one, in any package of the build, is refused
    rather than skipped: its descriptors and its face would name the nested
-   interface's items, which no output holds. `ridl build` refuses it with
-   RIDL-168, which names the nested member, the nested interface and the reason,
-   even when the outer interface has a reason of its own to be skipped. The
-   pipeline called directly returns an error with the same three facts when the
-   outer interface has no reason of its own to be skipped; when it has one, the
-   pipeline skips it for that reason, as it skips any other interface. One
+   interface's items, which no output holds. `ridl build --emit rust` refuses it
+   with RIDL-168, which names the nested member, the nested interface and the
+   reason, even when the outer interface has a reason of its own to be skipped.
+   The pipeline called directly returns an error with the same three facts when
+   the outer interface has no reason of its own to be skipped; when it has one,
+   the pipeline skips it for that reason, as it skips any other interface. One
    function of the backend, `skipped_interfaces`, decides which interfaces are
    skipped, and both that refusal and the instances module read it.
 
@@ -1520,11 +1520,13 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   interface the emitter skips. The backend called directly returns an error for
   the same two cases, except for an outer interface that it skips for a reason
   of its own, which it skips with its note (rule 2 of "The face is emitted by
-  `ridl build`" above), and except for a nested interface of another package
-  that the emitter skips, which the backend cannot see because it receives one
-  package. A nested member whose instances in the model are not as many as its
-  count is refused by the backend. The codegen plugin `ridlc-gen-rust` calls the
-  backend, so it answers the same errors as diagnostics; its limit is in
+  `ridl build`" above). `generate_pipeline` also takes the other packages of the
+  unit and refuses a nested interface of another package that the emitter skips;
+  the plugin path (`generate_pipeline_over`) receives the model of one package
+  and cannot see such an interface. A nested member whose instances in the model
+  are not as many as its count is refused by the backend. The codegen plugin
+  `ridlc-gen-rust` calls the backend, so it answers the same errors as
+  diagnostics; its limit is in
   [the codegen plugin record](codegen-plugins.md#nested-interface-members).
 
 ## What is provisional

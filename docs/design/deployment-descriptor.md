@@ -460,10 +460,10 @@ reason. They bind later changes to the artifact.
     system IR, which changes the IR, `ridl diff` of a system and the rule that
     an instance is never wired alone, for no reader that exists.
   - Rejected for `offers`: adding the keys in `lower_deployment`, which would
-    decide the codegen section's content while `codegen-request` refuses a
-    nested member; and leaving `offers` as it was and expanding through
-    `nested_in` in each reader, which changes the debug gateway and makes the
-    descriptor disagree with the attach table.
+    put the instance keys in the codegen section, where a `Region` lists the
+    outer interface and no instance; and leaving `offers` as it was and
+    expanding through `nested_in` in each reader, which changes the debug
+    gateway and makes the descriptor disagree with the attach table.
 
 ## Differences from the design
 

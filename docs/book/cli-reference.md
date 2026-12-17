@@ -1069,16 +1069,16 @@ the
 constant naming the interface (the service, for an inline service body) and the
 reason, and, when an issue tracks the limit, that issue. An interface that nests
 a skipped interface, in any package of the build, is not skipped with it: the
-build fails with RIDL-168, which names the nested member, the nested interface
-and the reason it is skipped, and writes nothing. This holds even when the outer
-interface has a reason of its own to be skipped. A query whose reply is a stream
-of named elements, bytes or text is on the face, as are commands with one stream
-parameter and queries with one stream parameter and a plain or named-element
-streamed reply. These forms run over `ridl-loopback`. The WebSocket server's
-upload support is recorded in [D-30](../design/ridl-transport-ws.md); the
-TypeScript transport methods and their limits are recorded in
-[D-23](../design/ridl-transport-ws-ts.md). Typed TypeScript stream methods are
-also emitted by the optional codec module; see
+build fails with RIDL-168 when it asks for `--emit rust`, which names the nested
+member, the nested interface and the reason it is skipped, and writes nothing.
+This holds even when the outer interface has a reason of its own to be skipped.
+A query whose reply is a stream of named elements, bytes or text is on the face,
+as are commands with one stream parameter and queries with one stream parameter
+and a plain or named-element streamed reply. These forms run over
+`ridl-loopback`. The WebSocket server's upload support is recorded in
+[D-30](../design/ridl-transport-ws.md); the TypeScript transport methods and
+their limits are recorded in [D-23](../design/ridl-transport-ws-ts.md). Typed
+TypeScript stream methods are also emitted by the optional codec module; see
 [Calling generated streams](generated-code.md#calling-generated-streams). A call
 with two or more stream parameters is left out of an otherwise emitted face
 without a note, while its descriptor row is still written (driftsys/ridl#1224).
@@ -1177,9 +1177,12 @@ table, and no `transcode` option otherwise.
 
 `nested-members = true` in `[backend.<language>]` declares that the codegen
 plugin of that name reads nested interface members (`InteractionSlot.nested` of
-its request). It is a boolean that defaults to `false`; `ridl build` refuses a
-unit that holds a nested member with RIDL-167, naming the plugin, when a
-`--plugin` of the build has a table that does not set it. The key is never an
+its request). It is a boolean that defaults to `false`. `ridl build` refuses a
+unit that holds a nested member with RIDL-167 and writes nothing when a
+`--plugin` of the build has no `[backend.<language>]` table, or has a table that
+does not set the key; the message names the first such plugin in command-line
+order. When the same build also asks for an emit that does not generate nested
+members yet, the message names that emit and not the plugin. The key is never an
 `options` entry of the request. It has no effect on an in-tree emit of the same
 name and draws no diagnostic there, because one table name serves both the emit
 and the plugin of that name. [Nested members](nested-members.md) and
