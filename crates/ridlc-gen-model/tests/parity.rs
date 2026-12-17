@@ -233,30 +233,6 @@ fn a_build_through_the_plugin_writes_what_a_build_through_the_emit_writes() {
         )
         .expect("the build runs");
 
-        // A unit with a nested interface member is accepted by the
-        // `codegen-model` emit and refused for a codegen plugin whose table
-        // does not set `nested-members = true` with RIDL-167, before the
-        // plugin runs; the two builds differ on purpose.
-        if label == "nested-face" {
-            assert!(!emit_run.has_error(), "{label}: the emit must build");
-            assert!(
-                !files_under(in_process.path()).is_empty(),
-                "{label}: the emit must write the model"
-            );
-            assert!(
-                plugin_run
-                    .diagnostics
-                    .iter()
-                    .any(|diagnostic| diagnostic.code.as_str() == "RIDL-167"),
-                "{label}: the plugin build must be refused with RIDL-167"
-            );
-            assert!(
-                files_under(through_the_host.path()).is_empty(),
-                "{label}: the refused plugin build must write nothing"
-            );
-            continue;
-        }
-
         assert_eq!(
             emit_run.has_error(),
             plugin_run.has_error(),
@@ -289,6 +265,56 @@ fn a_build_through_the_plugin_writes_what_a_build_through_the_emit_writes() {
         wrote += expected.len();
     }
     assert!(wrote > 0, "no corpus entry wrote a model");
+}
+
+#[test]
+fn a_plugin_without_the_key_is_refused_for_a_nested_unit() {
+    let entry = corpus_entries()
+        .into_iter()
+        .find(|entry| entry.ends_with("nested-face"))
+        .expect("the corpus holds nested-face");
+    let source = tempfile::tempdir().expect("a temp dir");
+    for file in std::fs::read_dir(&entry).expect("the entry is readable") {
+        let path = file.expect("a directory entry").path();
+        let name = path.file_name().expect("a file name");
+        let text = std::fs::read_to_string(&path).expect("the file is text");
+        let text: String = if name == "ridl.toml" {
+            text.lines()
+                .filter(|line| !line.starts_with("nested-members"))
+                .map(|line| format!("{line}\n"))
+                .collect()
+        } else {
+            text
+        };
+        std::fs::write(source.path().join(name), text).expect("the copy is written");
+    }
+    let output = tempfile::tempdir().expect("a temp dir");
+    let run = ridlc::run_build_with(
+        source.path(),
+        output.path(),
+        &[],
+        &[spec()],
+        TIMEOUT,
+        ridl_core::Frozen::No,
+        ridlc::ApplyLints::Yes,
+        None,
+        &std::collections::BTreeMap::new(),
+    )
+    .expect("the build runs");
+    assert!(
+        run.diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code.as_str() == "RIDL-167"),
+        "the build must be refused with RIDL-167: {:?}",
+        run.diagnostics
+    );
+    assert!(
+        std::fs::read_dir(output.path())
+            .expect("the output directory is readable")
+            .next()
+            .is_none(),
+        "a refused build must write nothing"
+    );
 }
 
 #[test]
