@@ -3,9 +3,9 @@
 //!
 //! Most lists are a direct projection of a field of the system IR, in the
 //! order the IR holds it. The interface rows of a region are its region
-//! interfaces, then the instance rows of its embedded catalog whose outer
-//! interface the region lists, in (number, name) order. The `maps` of an
-//! instance is the list of the codegen deployment section
+//! interfaces and the instance rows of its embedded catalog whose outer
+//! interface the region lists, together in (number, name) order. The `maps`
+//! of an instance is the list of the codegen deployment section
 //! ([`ridl_ir::codegen::lower_deployment`]). Its `offers` is the section's
 //! list plus the keys of the instances of each offered outer key, in region
 //! order and then number order.

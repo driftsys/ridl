@@ -6,6 +6,10 @@ use std::process::Command;
 
 use ridl_descriptor::deployment;
 
+fn nested_system() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ridl/tests/fixtures/nested-members/system")
+}
+
 fn cabin() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/cabin")
 }
@@ -368,5 +372,66 @@ fn a_device_name_package_in_a_single_file_writes_no_artifact() {
     assert_eq!(
         files_ending(control.path(), ".binfb"),
         ["x.con.catalog.binfb"]
+    );
+}
+
+#[test]
+fn a_system_whose_service_nests_writes_a_deployment_descriptor() {
+    let out = tempfile::tempdir().unwrap();
+    let (code, stderr) = build(&nested_system(), out.path(), "deployment");
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        files_ending(out.path(), deployment::FILE_SUFFIX),
+        ["app.bench.deployment.binfb"]
+    );
+
+    let bytes = std::fs::read(out.path().join("app.bench.deployment.binfb")).unwrap();
+    let view = deployment::verify(&bytes).expect("the descriptor verifies");
+    let json = deployment::to_json(view).expect("the descriptor prints");
+    let interfaces = json["interfaces"].as_array().unwrap();
+    let outer = interfaces
+        .iter()
+        .find(|interface| interface["name"] == "Screen")
+        .expect("the outer interface is deployed");
+    let rows: Vec<&serde_json::Value> = interfaces
+        .iter()
+        .filter(|interface| interface["nested_in"]["member"] == "slots")
+        .collect();
+    assert_eq!(rows.len(), 2, "{interfaces:?}");
+    assert_eq!(rows[0]["name"], "Screen.slots.0");
+    assert_eq!(rows[1]["name"], "Screen.slots.1");
+    for row in &rows {
+        assert_eq!(row["nested_in"]["outer"], outer["number"], "{row}");
+    }
+
+    let panel = json["instances"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|instance| instance["component"] == "app.Panel")
+        .expect("the Panel instance is described");
+    let offered: Vec<&serde_json::Value> = panel["offers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|key| &key["number"])
+        .collect();
+    assert!(offered.contains(&&outer["number"]), "{offered:?}");
+    for row in &rows {
+        assert!(offered.contains(&&row["number"]), "{offered:?}");
+    }
+}
+
+#[test]
+fn a_codegen_request_beside_a_deployment_is_still_refused() {
+    let out = tempfile::tempdir().unwrap();
+    let target = out.path().join("out");
+    let (code, stderr) = build(&nested_system(), &target, "deployment,codegen-request");
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stderr.contains("RIDL-167"), "{stderr}");
+    assert!(stderr.contains("`codegen-request`"), "{stderr}");
+    assert!(
+        !target.exists() || std::fs::read_dir(&target).unwrap().next().is_none(),
+        "the build wrote a file"
     );
 }
