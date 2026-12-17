@@ -142,10 +142,6 @@ pub fn valid() -> Deployment {
     deployment(SCHEMA_VERSION, catalog_bytes())
 }
 
-#[allow(
-    dead_code,
-    reason = "not every test binary that includes this module uses it"
-)]
 /// `valid()` with two instance rows of the outer interface of number 3: the
 /// member `slots[0]` as number 7 and the named member `door` as number 8.
 pub fn with_nested_instances() -> Deployment {

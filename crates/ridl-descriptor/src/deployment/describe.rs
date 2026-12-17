@@ -1,6 +1,7 @@
 //! The JSON view of a deployment descriptor, in the conventions of
 //! [`crate::describe`]: the schema's field names as keys, enums by member
-//! name, a hash as an array of bytes, an absent field as `null`. An embedded
+//! name, a hash as an array of bytes, an absent field as `null` (except `nested_in`
+//! and its `index`, which are omitted). An embedded
 //! catalog prints `bytes_len` and `catalog` in place of `bytes` (see
 //! [`to_json`]). The
 //! serialized object prints its keys in alphabetical order, as

@@ -3,10 +3,10 @@
 
 mod deployment_common;
 
-use deployment_common::{catalog_bytes, deployment, valid};
+use deployment_common::{catalog_bytes, deployment, valid, with_nested_instances};
 use ridl_descriptor::deployment::{
-    Attribute, AttributeValue, FILE_IDENTIFIER, MAX_ATTRIBUTE_DEPTH, NestedOf, SCHEMA_VERSION,
-    VerifyError, finish, verify,
+    Attribute, AttributeValue, Deployment, FILE_IDENTIFIER, MAX_ATTRIBUTE_DEPTH, NestedOf,
+    SCHEMA_VERSION, VerifyError, finish, verify,
 };
 
 #[test]
@@ -266,15 +266,26 @@ fn an_unknown_surface_direction_is_refused_by_verify() {
 /// buffer that converts to the owned form.
 #[test]
 fn a_verified_buffer_reads_in_full_whatever_byte_was_damaged() {
-    let bytes = finish(&valid());
-    for value in [0x00, 0x01, 0x7f, 0xff] {
-        for at in 8..bytes.len() {
-            let mut damaged = bytes.clone();
-            damaged[at] = value;
-            if let Ok(view) = verify(&damaged) {
-                ridl_descriptor::deployment::Deployment::try_from(view).unwrap_or_else(|error| {
-                    panic!("byte {at} set to {value:#x} verified but does not read: {error}")
-                });
+    // The third buffer has no table that shares the vtable of a `NestedOf`.
+    for input in [
+        valid(),
+        with_nested_instances(),
+        only_interface_rows(with_nested_instances()),
+    ] {
+        let bytes = finish(&input);
+        for value in [0x00, 0x01, 0x7f, 0xff] {
+            for at in 8..bytes.len() {
+                let mut damaged = bytes.clone();
+                damaged[at] = value;
+                if let Ok(view) = verify(&damaged) {
+                    ridl_descriptor::deployment::Deployment::try_from(view).unwrap_or_else(
+                        |error| {
+                            panic!(
+                                "byte {at} set to {value:#x} verified but does not read: {error}"
+                            )
+                        },
+                    );
+                }
             }
         }
     }
@@ -407,17 +418,10 @@ fn the_verifier_refuses_a_surface_link_past_the_last_link() {
     );
 }
 
-/// A deployment with one nested instance row, whose `NestedOf` has the
-/// `member` entry of its vtable cleared.
-fn without_member() -> Vec<u8> {
-    // Only the interface rows remain, so that no other table has the vtable
-    // of the `NestedOf`: a table that shares it would lose its entry too.
-    let mut input = valid();
-    input.interfaces[0].nested_in = Some(Box::new(NestedOf {
-        outer: 1,
-        member: "slots".to_owned(),
-        index: Some(0),
-    }));
+/// `input` with every list but its interface rows emptied, so that no other
+/// table has the vtable of a `NestedOf`: a damaged entry of a shared vtable
+/// is read through every table that shares it, which hides a missing read.
+fn only_interface_rows(mut input: Deployment) -> Deployment {
     input.catalogs.clear();
     input.machines.clear();
     input.components.clear();
@@ -427,6 +431,19 @@ fn without_member() -> Vec<u8> {
     input.surface.clear();
     input.system_attributes.clear();
     input.attributes.clear();
+    input
+}
+
+/// A deployment with one nested instance row, whose `NestedOf` has the
+/// `member` entry of its vtable cleared.
+fn without_member() -> Vec<u8> {
+    let mut input = valid();
+    input.interfaces[0].nested_in = Some(Box::new(NestedOf {
+        outer: 1,
+        member: "slots".to_owned(),
+        index: Some(0),
+    }));
+    let input = only_interface_rows(input);
     let mut bytes = finish(&input);
     assert!(verify(&bytes).is_ok(), "the intact buffer verifies");
 
@@ -470,6 +487,11 @@ fn a_descriptor_without_nested_in_verifies() {
             .join("tests/fixtures/deployment-v1-no-nested.binfb"),
     )
     .expect("the fixture is checked in");
+    assert_eq!(
+        finish(&valid()),
+        bytes,
+        "a descriptor without nested members keeps its bytes"
+    );
     let view = verify(&bytes).expect("a file written before the field verifies");
     let rows = view.interfaces().unwrap();
     assert!(!rows.is_empty());
