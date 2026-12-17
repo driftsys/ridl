@@ -985,10 +985,12 @@ diag_codes! {
 
         /// A unit or a system that holds a nested member, in a build that
         /// asks for an emit that does not generate nested members yet, or
-        /// that runs a codegen plugin (ridl §14.1, §16.4). The build writes
+        /// that runs a codegen plugin whose `[backend.<name>]` table does not
+        /// set `nested-members = true` (ridl §14.1, §16.4). The build writes
         /// nothing, even for an emit beside it that does generate them, and
-        /// the message names the first refused emit or the plugin. The IR
-        /// emits, `--emit codegen-model`, `--emit catalog`, `--emit rust`,
+        /// the message names the first refused emit, or else the first such
+        /// plugin. The IR emits, `--emit codegen-model`,
+        /// `--emit codegen-request`, `--emit catalog`, `--emit rust`,
         /// `--emit proto`, `--emit flatbuffers` and `--emit podbuf` of a
         /// unit or a system, `--emit deployment` of a system, `ridl
         /// baseline` and `ridl diff` read the member (a `rust` build can

@@ -483,13 +483,13 @@ fn an_inline_service_that_nests_keeps_the_catalog_names_of_its_rows() {
 }
 
 #[test]
-fn a_codegen_request_beside_a_deployment_is_still_refused() {
+fn a_typescript_emit_beside_a_deployment_is_still_refused() {
     let out = tempfile::tempdir().unwrap();
     let target = out.path().join("out");
-    let (code, stderr) = build(&nested_system(), &target, "deployment,codegen-request");
+    let (code, stderr) = build(&nested_system(), &target, "deployment,typescript");
     assert_eq!(code, 1, "{stderr}");
     assert!(stderr.contains("RIDL-167"), "{stderr}");
-    assert!(stderr.contains("`codegen-request`"), "{stderr}");
+    assert!(stderr.contains("`typescript`"), "{stderr}");
     assert!(
         !target.exists() || std::fs::read_dir(&target).unwrap().next().is_none(),
         "the build wrote a file"

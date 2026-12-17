@@ -1,7 +1,9 @@
 //! Integration tests for the refusal of nested interface members (ADR-0037
 //! decision 7): the build entry point refuses every emit that does not
-//! generate nested members yet (`typescript` and `codegen-request`), and
-//! every codegen plugin, before anything is written (RIDL-167). The proto3,
+//! generate nested members yet (`typescript`), and every codegen plugin whose
+//! `[backend.<name>]` table does not set `nested-members = true`, before
+//! anything is written (RIDL-167). The codegen request carries a nested
+//! member, and a plugin whose table sets the key receives it. The proto3,
 //! FlatBuffers and podbuf emits accept a nested member and write nothing for
 //! it. The deployment emit accepts it and lists each instance. The rsdl
 //! lowering accepts a service that lists an interface that nests. A nested
@@ -99,7 +101,7 @@ fn holds_nothing(dir: &Path) -> bool {
 }
 
 /// Every code emit that does not generate nested members yet.
-const REFUSED: &[&str] = &["typescript", "codegen-request"];
+const REFUSED: &[&str] = &["typescript"];
 
 /// Asserts that a build of the fixture `unit` was refused with RIDL-167 at
 /// the member, that the message names the refused `emit`, and that `out`
@@ -324,10 +326,10 @@ fn ridl_168_is_not_raised_without_a_rust_encoding() {
     assert!(!stderr.contains("RIDL-168"), "{stderr}");
 }
 
-/// With several refused emits after an allowed one, RIDL-167 names the first
-/// refused emit in request order.
+/// A refused emit and a refused plugin in one build: RIDL-167 names the
+/// emit, not the plugin.
 #[test]
-fn the_refusal_names_the_first_refused_emit() {
+fn the_refusal_names_a_refused_emit_before_a_plugin() {
     let out = TempDir::new("first-refused");
     let dir = out.path().join("out");
     let (code, _, stderr) = ridl(&[
@@ -339,13 +341,13 @@ fn the_refusal_names_the_first_refused_emit() {
         "codegen-model".as_ref(),
         "--emit".as_ref(),
         "typescript".as_ref(),
-        "--emit".as_ref(),
-        "codegen-request".as_ref(),
+        "--plugin".as_ref(),
+        "probe=/nonexistent/ridlc-gen-probe".as_ref(),
     ]);
     assert_refused("typescript", code, &stderr, &dir);
     assert!(
-        !stderr.contains("`codegen-request`"),
-        "only the first refused emit is named:\n{stderr}"
+        !stderr.contains("ridlc-gen-probe"),
+        "only the refused emit is named:\n{stderr}"
     );
 }
 
@@ -578,23 +580,41 @@ fn a_unit_without_nested_members_still_builds() {
     assert!(out.path().join("app.rs").exists());
 }
 
-/// A codegen plugin is a code emit: the refusal comes before it runs, so the
-/// plugin never sees an interaction of no kind.
+/// Writes an executable plugin script `ridlc-gen-<language>` that writes its
+/// standard input to `marker` when it runs, and returns its path.
 #[cfg(unix)]
-#[test]
-fn a_plugin_is_never_invoked_for_a_nested_unit() {
+fn probe_plugin(dir: &Path, language: &str, marker: &Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
 
-    let dir = TempDir::new("plugin");
-    let marker = dir.path().join("ran");
-    let script = dir.path().join("ridlc-gen-probe");
+    let script = dir.join(format!("ridlc-gen-{language}"));
     std::fs::write(
         &script,
-        format!("#!/bin/sh\ntouch '{}'\nexit 0\n", marker.display()),
+        format!("#!/bin/sh\ncat > '{}'\nexit 0\n", marker.display()),
     )
     .expect("write the plugin");
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
         .expect("make the plugin executable");
+    script
+}
+
+/// Copies the fixture `unit` and appends `manifest` to its root manifest.
+fn unit_with_manifest(into: &Path, manifest: &str) -> PathBuf {
+    let root = copy_fixture("unit", into);
+    let path = root.join("ridl.toml");
+    let mut text = std::fs::read_to_string(&path).expect("read the manifest");
+    text.push_str(manifest);
+    std::fs::write(&path, text).expect("write the manifest");
+    root
+}
+
+/// A plugin whose table does not set `nested-members = true` is refused
+/// before it runs, and the message names the plugin and the table.
+#[cfg(unix)]
+#[test]
+fn build_refuses_a_plugin_whose_table_does_not_declare_nested_members() {
+    let dir = TempDir::new("plugin");
+    let marker = dir.path().join("ran");
+    let script = probe_plugin(dir.path(), "probe", &marker);
     let out = dir.path().join("out");
     let (code, _, stderr) = ridl(&[
         "build".as_ref(),
@@ -609,11 +629,110 @@ fn a_plugin_is_never_invoked_for_a_nested_unit() {
     assert_eq!(code, 1, "stderr:\n{stderr}");
     assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
     assert!(
-        stderr.contains("`codegen plugin ridlc-gen-probe`"),
+        stderr.contains("`ridlc-gen-probe`"),
         "the plugin is named, stderr:\n{stderr}"
     );
+    assert!(stderr.contains("[backend.probe]"), "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("nested-members = true"),
+        "stderr:\n{stderr}"
+    );
+    assert!(stderr.contains("screen.ridl:11"), "stderr:\n{stderr}");
     assert!(!marker.exists(), "the plugin ran");
     assert!(holds_nothing(&out), "the build wrote a file");
+}
+
+/// The refusal names the first plugin, in command-line order, whose table
+/// does not set the key.
+#[cfg(unix)]
+#[test]
+fn the_refusal_names_the_first_plugin_without_the_key() {
+    let dir = TempDir::new("plugin-first");
+    let marker = dir.path().join("ran");
+    let a = probe_plugin(dir.path(), "a", &marker);
+    let b = probe_plugin(dir.path(), "b", &marker);
+    let root = unit_with_manifest(dir.path(), "\n[backend.a]\nnested-members = true\n");
+    let out = dir.path().join("out");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        root.as_os_str(),
+        "--out-dir".as_ref(),
+        out.as_os_str(),
+        "--plugin".as_ref(),
+        format!("a={}", a.display()).as_ref(),
+        "--plugin".as_ref(),
+        format!("b={}", b.display()).as_ref(),
+    ]);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert!(stderr.contains("`ridlc-gen-b`"), "stderr:\n{stderr}");
+    assert!(!stderr.contains("`ridlc-gen-a`"), "stderr:\n{stderr}");
+    assert!(!marker.exists(), "a plugin ran");
+    assert!(holds_nothing(&out), "the build wrote a file");
+}
+
+/// The table is the one of the language of `--plugin <language>=<path>`, not
+/// one named after the file, and a plugin whose table sets the key is built.
+#[cfg(unix)]
+#[test]
+fn a_plugin_whose_table_sets_the_key_is_run() {
+    let dir = TempDir::new("plugin-key");
+    let marker = dir.path().join("ran");
+    let script = probe_plugin(dir.path(), "other", &marker);
+    let renamed = dir.path().join("renamed-plugin");
+    std::fs::rename(&script, &renamed).expect("rename the plugin");
+    let root = unit_with_manifest(dir.path(), "\n[backend.probe]\nnested-members = true\n");
+    let out = dir.path().join("out");
+    let (_, _, stderr) = ridl(&[
+        "build".as_ref(),
+        root.as_os_str(),
+        "--out-dir".as_ref(),
+        out.as_os_str(),
+        "--plugin".as_ref(),
+        format!("probe={}", renamed.display()).as_ref(),
+    ]);
+    assert!(!stderr.contains("RIDL-167"), "stderr:\n{stderr}");
+    let request = std::fs::read(&marker)
+        .unwrap_or_else(|_| panic!("the plugin did not run, stderr:\n{stderr}"));
+    let request = String::from_utf8_lossy(&request);
+    assert!(request.contains("Screen.slots.1"), "no nested slot");
+    assert!(
+        !request.contains("nested-members"),
+        "the key reached the plugin as an option"
+    );
+}
+
+/// The key of an in-tree backend's table has no effect: the emit is refused
+/// as before.
+#[test]
+fn the_key_does_not_admit_an_in_tree_emit() {
+    let dir = TempDir::new("key-in-tree");
+    let root = unit_with_manifest(
+        dir.path(),
+        "\n[backend.typescript]\nnested-members = true\n",
+    );
+    let out = dir.path().join("out");
+    let (code, _, stderr) = build(&root, &out, "typescript");
+    assert_refused("typescript", code, &stderr, &out);
+}
+
+/// The codegen request of a nested unit is written, with the nested slots.
+#[test]
+fn build_writes_the_codegen_request_of_a_nested_unit() {
+    let out = TempDir::new("codegen-request");
+    let (code, _, stderr) = build(&fixture("unit"), out.path(), "codegen-request");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-167"), "{stderr}");
+    let entry = std::fs::read_dir(out.path())
+        .expect("the output directory")
+        .map(|entry| entry.expect("an entry").path())
+        .find(|path| path.to_string_lossy().contains("codegen"))
+        .expect("a codegen request file");
+    let json = std::fs::read_to_string(entry).expect("the codegen request");
+    assert!(json.contains("\"ridl.codegen.v1\""), "{json}");
+    assert!(json.contains("\"nested\""), "{json}");
+    for index in 0..2 {
+        assert!(json.contains(&format!("Screen.slots.{index}")), "{json}");
+    }
 }
 
 /// The rsdl lowering accepts a system whose service lists an interface that

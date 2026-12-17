@@ -234,8 +234,9 @@ fn a_build_through_the_plugin_writes_what_a_build_through_the_emit_writes() {
         .expect("the build runs");
 
         // A unit with a nested interface member is accepted by the
-        // `codegen-model` emit and refused for every codegen plugin with
-        // RIDL-167, before the plugin runs; the two builds differ on purpose.
+        // `codegen-model` emit and refused for a codegen plugin whose table
+        // does not set `nested-members = true` with RIDL-167, before the
+        // plugin runs; the two builds differ on purpose.
         if label == "nested-face" {
             assert!(!emit_run.has_error(), "{label}: the emit must build");
             assert!(
