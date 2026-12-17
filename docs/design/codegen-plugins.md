@@ -111,16 +111,18 @@ flagged this for this stage; this is the decision.
 canonical order (IR specification §3 item 3). The host builds one request per
 package and backend, and each backend receives only the options of its own
 `[backend.<name>]` table in the root manifest. The host sends the key
-`encodings` (the keys `wasm`, `codec` and `transcode` also reach a backend as
-options); its value is the table's encoding names joined by `,` in manifest
-order, with no spaces. A backend with no table, or a table with no encoding,
-receives an empty list. The host also reads the boolean key `nested-members` of
-the table, which decides whether a plugin is sent a nested interface member (see
-"Nested interface members" below), and does not send it as an option. A plugin
-run from the command line receives the table named after its `<language>`. What
-a backend does with a key it does not know, or a value it cannot honour, is its
-own contract: every in-tree backend and the reference plugin refuse it with an
-error diagnostic. The `wire-encoding` key is retired and no host sends it.
+`encodings`, whose value is the table's encoding names joined by `,` in manifest
+order, with no spaces. The keys `wasm`, `codec` and `transcode` also reach a
+backend as options. A backend with no table, or with a table that sets none of
+these keys, receives an empty list, except that the `rust` backend receives a
+`wasm` option when the key `codec` of another table implies it. The host also
+reads the boolean key `nested-members` of the table, which decides whether a
+plugin is sent a nested interface member (see "Nested interface members" below),
+and does not send it as an option. A plugin run from the command line receives
+the table named after its `<language>`. What a backend does with a key it does
+not know, or a value it cannot honour, is its own contract: every in-tree
+backend and the reference plugin refuse it with an error diagnostic. The
+`wire-encoding` key is retired and no host sends it.
 
 **A diagnostic** is a severity and a message and nothing else: a backend has no
 source span, because the model carries none. An unset severity is an error, so a
@@ -227,8 +229,7 @@ request field that gives each field of a catalog instance row.
 The build entry point raises RIDL-167, before any plugin runs and before
 anything is written, for the first plugin in command-line order whose table does
 not set the key (`<language>` is the name in `--plugin <language>[=<path>]`; the
-file name of the executable does not name the table). `--emit
-codegen-request`
+file name of the executable does not name the table). The emit `codegen-request`
 accepts a nested member and writes the nested slots, and an in-tree emit's
 support is decided by `Emit::accepts_nested_members`, so the key has no effect
 on an emit of the same name and draws no diagnostic there; one table name serves

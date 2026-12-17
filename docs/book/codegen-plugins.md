@@ -172,12 +172,14 @@ jq '{schema, toolchain, options, artifactBase, generatedMarker, header}' request
   its catalog. It is the same JSON value that `ridl build --emit codegen-model`
   writes to `<base>.codegen.json`, one indentation level deeper, so that file is
   a fixture for a plugin's tests.
-- **`options`** is a list of `{key, value}` pairs sorted by key. It holds one
-  `encodings` option, the names joined by `,` in manifest order, when the root
-  manifest's `[backend.<language>]` table names an encoding (the
-  [CLI reference](cli-reference.md#ridl-build) describes the table), and is
-  empty otherwise. No flag sets an option. The key `nested-members` of the table
-  is not an option: the host reads it and does not send it.
+- **`options`** is a list of `{key, value}` pairs sorted by key, from the root
+  manifest's `[backend.<language>]` table (the
+  [CLI reference](cli-reference.md#ridl-build) describes the table). It holds an
+  `encodings` option, the names joined by `,` in manifest order, when the table
+  names an encoding, and a `codec`, `transcode` or `wasm` option when the table
+  turns that key on. It is empty when none of these applies. No flag sets an
+  option. The key `nested-members` of the table is not an option: the host reads
+  it and does not send it.
 - **`artifactBase`** is the name `ridl` gives this package's files: the package
   name, or the file stem in single-file mode. A plugin that lays its output out
   another way can ignore it.
@@ -490,18 +492,20 @@ An interface can hold a member that names another interface
 ([Nested interface members](nested-members.md)). `ridl build` writes such a unit
 to a plugin only when the root manifest's `[backend.<language>]` table for that
 plugin sets `nested-members = true`, a boolean that defaults to `false`. The
-project sets it on the word of the plugin's documentation, which says whether
-the plugin reads `InteractionSlot.nested`. For the first plugin of the command
-line whose table does not set it, the build raises RIDL-167, which names the
-plugin and the member, writes nothing and runs no plugin. A plugin that does not
-read the member is therefore never sent a request that has a slot it does not
-know. The key is read for a plugin only: it has no effect on an in-tree emit of
-the same name.
+project sets it when the plugin's documentation says that the plugin reads
+`InteractionSlot.nested`. For the first plugin of the command line whose table
+does not set it, the build raises RIDL-167, which names the plugin and the
+member, writes nothing and runs no plugin. A plugin that does not read the
+member is therefore never sent a request that has a slot it does not know. The
+key is read for a plugin only: it has no effect on an in-tree emit of the same
+name.
 
 The request has no new field and its `schema` stays `ridl.codegen.v1`. The
 member is an `InteractionSlot` whose `nested` field is set, and the `model` of
-the request is the value that `--emit codegen-model` writes. Each field of a row
-of the catalog descriptor has one source in the request:
+the request is the value that `--emit codegen-model` writes. The fields of an
+instance row of the catalog descriptor come from these places. The last two are
+in the request only when the package of the request declares the nested
+interface:
 
 | Catalog instance row | Request field                                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -515,12 +519,18 @@ of the catalog descriptor has one source in the request:
 | `reserved_ordinals`  | the retired slots of the nested interface                                                                                                         |
 
 `NestedInstanceSlot.key` is the lock key of the instance below its outer
-interface and has no catalog field. The nested interface is in the model of the
-package that declares it, which is in the same unit; a plugin reaches it by
-`NestedTarget.package` and `NestedTarget.name`, as it reaches a type of another
-package. The deployment section is unchanged: a `Region` lists the outer
-interface and no instance, so a plugin finds the instance numbers of that
-interface in its nested slot.
+interface and has no catalog field.
+
+A request holds the model of one package. When another package declares the
+nested interface, the request does not hold that interface: the plugin has
+`NestedTarget.package`, `NestedTarget.name` and the ordinal, kind and `streamed`
+flag of each live member, and not the members in full or the retired ordinals.
+Those are in the request that the host sends for the package that declares the
+interface.
+
+The deployment section is unchanged: a `Region` lists the outer interface and no
+instance, so a plugin finds the instance numbers of that interface in its nested
+slot.
 
 A plugin that cannot generate a part of a nested member answers with an error
 diagnostic of its own. RIDL-168 is raised for `--emit rust` only.

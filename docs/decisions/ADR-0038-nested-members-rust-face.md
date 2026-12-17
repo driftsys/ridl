@@ -129,7 +129,10 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    name serves both the emit and the plugin of that name (`[backend.rust]`
    serves `--emit rust` and `--plugin rust`). RIDL-168 stays bound to
    `--emit rust`: a plugin that cannot generate a part of a nested member
-   answers with an error diagnostic of its own, and the build writes nothing.
+   answers with an error diagnostic of its own, and the host writes no file of
+   that response. Files of another emit or plugin of the same build can already
+   be written. The key is one line of the `manifest` surface of the stability
+   freeze (`freeze/manifest.txt`), and the line is an addition.
 
 2. **The codegen model carries the member as a third occupant of a slot.**
    `InteractionSlot.nested = 12` is a `NestedSlot` message: the member's name
