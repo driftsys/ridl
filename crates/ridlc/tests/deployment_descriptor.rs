@@ -483,7 +483,8 @@ fn an_inline_service_that_nests_keeps_the_catalog_names_of_its_rows() {
 }
 
 /// The codegen request of a nested unit that has a deployment lists the outer
-/// interface in its `Region` and no instance of the nested member.
+/// interface in its `Region` and in the `offers` of its provider, and no
+/// instance of the nested member in either.
 #[test]
 fn the_request_of_a_nested_system_lists_the_outer_interface_in_its_region() {
     let out = tempfile::tempdir().unwrap();
@@ -500,6 +501,15 @@ fn the_request_of_a_nested_system_lists_the_outer_interface_in_its_region() {
         .map(|interface| interface["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["Screen"]);
+    let offers: Vec<&serde_json::Value> = request["deployment"]["instances"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|instance| instance["offers"].as_array().unwrap())
+        .collect();
+    assert_eq!(offers.len(), 1, "{offers:?}");
+    assert_eq!(offers[0]["number"], 1, "{offers:?}");
+    assert_eq!(offers[0]["name"], "Screen", "{offers:?}");
 }
 
 #[test]

@@ -111,9 +111,10 @@ fn a_streamed_target_of_a_later_interface_is_refused() {
     assert_refused_at(&answer(&request), &member);
 }
 
-/// An upload is a command with a stream parameter, and the corpus declares it
-/// before the last member of its target, so a refusal restricted to the last
-/// member or to a query does not refuse it.
+/// The corpus declares a command without a stream parameter before the last
+/// member of the target, and the test marks it as streamed in the request, as
+/// an upload is. A refusal restricted to the last member or to a query does not
+/// refuse it.
 #[test]
 fn a_streamed_command_that_is_not_the_last_member_is_refused() {
     let (request, member) = request_with_a_streamed_target(

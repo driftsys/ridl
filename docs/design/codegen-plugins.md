@@ -115,14 +115,14 @@ package and backend, and each backend receives only the options of its own
 order, with no spaces. The keys `wasm`, `codec` and `transcode` also reach a
 backend as options. A backend with no table, or with a table that sets none of
 these keys, receives an empty list, except that the `rust` backend receives a
-`wasm` option when the key `codec` of another table implies it. The host also
-reads the boolean key `nested-members` of the table, which decides whether a
-plugin is sent a nested interface member (see "Nested interface members" below),
-and does not send it as an option. A plugin run from the command line receives
-the table named after its `<language>`. What a backend does with a key it does
-not know, or a value it cannot honour, is its own contract: every in-tree
-backend and the reference plugin refuse it with an error diagnostic. The
-`wire-encoding` key is retired and no host sends it.
+`wasm` option when the key `codec` of a table implies it. The host also reads
+the boolean key `nested-members` of the table, which decides whether a plugin is
+sent a nested interface member (see "Nested interface members" below), and does
+not send it as an option. A plugin run from the command line receives the table
+named after its `<language>`. What a backend does with a key it does not know,
+or a value it cannot honour, is its own contract: every in-tree backend and the
+reference plugin refuse it with an error diagnostic. The `wire-encoding` key is
+retired and no host sends it.
 
 **A diagnostic** is a severity and a message and nothing else: a backend has no
 source span, because the model carries none. An unset severity is an error, so a

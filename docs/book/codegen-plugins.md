@@ -177,10 +177,10 @@ jq '{schema, toolchain, options, artifactBase, generatedMarker, header}' request
   `encodings` option, the names joined by `,` in manifest order, when the table
   names an encoding, and a `codec`, `transcode` or `wasm` option when the table
   turns that key on. The `rust` plugin also receives a `wasm` option, with the
-  value `implied`, when the `codec` key of another table implies it and the
-  `rust` table writes no `wasm` key. The list is empty when none of these
-  applies. No flag sets an option. The key `nested-members` of the table is not
-  an option: the host reads it and does not send it.
+  value `implied`, when the `codec` key of a table implies it and the `rust`
+  table writes no `wasm` key. The list is empty when none of these applies. No
+  flag sets an option. The key `nested-members` of the table is not an option:
+  the host reads it and does not send it.
 - **`artifactBase`** is the name `ridl` gives this package's files: the package
   name, or the file stem in single-file mode. A plugin that lays its output out
   another way can ignore it.

@@ -618,6 +618,20 @@ fn fixture_with_manifest(name: &str, into: &Path, manifest: &str) -> PathBuf {
     root
 }
 
+/// Copies the fixture `name` and sets the key in its `[backend.rust]` table.
+fn fixture_with_the_key_for_rust(name: &str, into: &Path) -> PathBuf {
+    let root = copy_fixture(name, into);
+    let path = root.join("ridl.toml");
+    let text = std::fs::read_to_string(&path).expect("read the manifest");
+    let keyed = text.replace(
+        "encodings = [\"flatbuffers\"]\n",
+        "encodings = [\"flatbuffers\"]\nnested-members = true\n",
+    );
+    assert_ne!(keyed, text, "the manifest lists a Rust encoding");
+    std::fs::write(&path, keyed).expect("write the manifest");
+    root
+}
+
 /// A plugin whose table does not set `nested-members = true` is refused
 /// before it runs, and the message names the plugin and the table.
 #[cfg(unix)]
@@ -657,7 +671,7 @@ fn build_refuses_a_plugin_whose_table_does_not_declare_nested_members() {
 }
 
 /// The refusal names the first plugin, in command-line order, whose table
-/// does not set the key.
+/// does not set the key. The order `a`, `c`, `b` is not alphabetical.
 #[cfg(unix)]
 #[test]
 fn the_refusal_names_the_first_plugin_without_the_key() {
@@ -676,14 +690,14 @@ fn the_refusal_names_the_first_plugin_without_the_key() {
         "--plugin".as_ref(),
         format!("a={}", a.display()).as_ref(),
         "--plugin".as_ref(),
-        format!("b={}", b.display()).as_ref(),
-        "--plugin".as_ref(),
         format!("c={}", c.display()).as_ref(),
+        "--plugin".as_ref(),
+        format!("b={}", b.display()).as_ref(),
     ]);
     assert_eq!(code, 1, "stderr:\n{stderr}");
-    assert!(stderr.contains("`ridlc-gen-b`"), "stderr:\n{stderr}");
+    assert!(stderr.contains("`ridlc-gen-c`"), "stderr:\n{stderr}");
     assert!(!stderr.contains("`ridlc-gen-a`"), "stderr:\n{stderr}");
-    assert!(!stderr.contains("`ridlc-gen-c`"), "stderr:\n{stderr}");
+    assert!(!stderr.contains("`ridlc-gen-b`"), "stderr:\n{stderr}");
     assert!(!marker.exists(), "a plugin ran");
     assert!(holds_nothing(&out), "the build wrote a file");
 }
@@ -736,6 +750,7 @@ fn the_key_does_not_admit_an_in_tree_emit() {
     let out = dir.path().join("out");
     let (code, _, stderr) = build(&root, &out, "typescript");
     assert_refused("typescript", code, &stderr, &out);
+    assert!(!stderr.contains("nested-members"), "stderr:\n{stderr}");
 }
 
 /// The key of an in-tree emit's table is accepted without a diagnostic: the
@@ -744,56 +759,63 @@ fn the_key_does_not_admit_an_in_tree_emit() {
 #[test]
 fn the_key_on_an_in_tree_emit_that_generates_nested_members_draws_nothing() {
     let dir = TempDir::new("key-rust");
-    let root = copy_fixture("unit", dir.path());
-    let path = root.join("ridl.toml");
-    let text = std::fs::read_to_string(&path).expect("read the manifest");
-    let keyed = text.replace(
-        "encodings = [\"flatbuffers\"]\n",
-        "encodings = [\"flatbuffers\"]\nnested-members = true\n",
-    );
-    assert_ne!(keyed, text, "the manifest lists a Rust encoding");
-    std::fs::write(&path, keyed).expect("write the manifest");
+    let root = fixture_with_the_key_for_rust("unit", dir.path());
     let out = dir.path().join("out");
     let (code, _, stderr) = build(&root, &out, "rust");
     assert_eq!(code, 0, "stderr:\n{stderr}");
     assert!(!stderr.contains("nested-members"), "stderr:\n{stderr}");
 }
 
-/// RIDL-168 belongs to `--emit rust` alone: the `streamed` unit, whose nested
-/// interface has a stream member and an upload, builds with
-/// `--emit codegen-request`, and with a plugin whose table sets the key, and
-/// neither build raises it.
+/// RIDL-168 belongs to `--emit rust` alone. The nested interface of the
+/// `streamed` unit has a stream member and an upload, and the Rust emitter
+/// skips the one of the `skipped` unit: each unit builds with
+/// `--emit codegen-request`, and with a plugin whose table sets the key, also
+/// one for the language `rust`, and no build raises it.
 #[cfg(unix)]
 #[test]
 fn ridl_168_is_not_raised_for_the_codegen_request_or_a_plugin() {
-    let out = TempDir::new("streamed-request");
-    let (code, _, stderr) = build(&fixture("streamed"), out.path(), "codegen-request");
-    assert_eq!(code, 0, "stderr:\n{stderr}");
-    assert!(!stderr.contains("RIDL-168"), "stderr:\n{stderr}");
-    assert!(!holds_nothing(out.path()), "the build wrote the request");
+    for unit in ["streamed", "skipped"] {
+        let out = TempDir::new("no-168-request");
+        let (code, _, stderr) = build(&fixture(unit), out.path(), "codegen-request");
+        assert_eq!(code, 0, "{unit}: stderr:\n{stderr}");
+        assert!(!stderr.contains("RIDL-168"), "{unit}: stderr:\n{stderr}");
+        assert!(!holds_nothing(out.path()), "{unit}: no request is written");
 
-    let dir = TempDir::new("streamed-plugin");
-    let marker = dir.path().join("ran");
-    let script = probe_plugin(dir.path(), "probe", &marker);
-    let root = fixture_with_manifest(
-        "streamed",
-        dir.path(),
-        "\n[backend.probe]\nnested-members = true\n",
-    );
-    let out = dir.path().join("out");
-    let (code, _, stderr) = ridl(&[
-        "build".as_ref(),
-        root.as_os_str(),
-        "--out-dir".as_ref(),
-        out.as_os_str(),
-        "--emit".as_ref(),
-        "codegen-model".as_ref(),
-        "--plugin".as_ref(),
-        format!("probe={}", script.display()).as_ref(),
-    ]);
-    assert_eq!(code, 0, "stderr:\n{stderr}");
-    assert!(!stderr.contains("RIDL-168"), "stderr:\n{stderr}");
-    assert!(marker.exists(), "the plugin did not run");
+        for language in ["probe", "rust"] {
+            let dir = TempDir::new("no-168-plugin");
+            let marker = dir.path().join("ran");
+            let script = probe_plugin(dir.path(), language, &marker);
+            let root = if language == "rust" {
+                fixture_with_the_key_for_rust(unit, dir.path())
+            } else {
+                fixture_with_manifest(
+                    unit,
+                    dir.path(),
+                    "\n[backend.probe]\nnested-members = true\n",
+                )
+            };
+            let out = dir.path().join("out");
+            let (code, _, stderr) = ridl(&[
+                "build".as_ref(),
+                root.as_os_str(),
+                "--out-dir".as_ref(),
+                out.as_os_str(),
+                "--emit".as_ref(),
+                "codegen-model".as_ref(),
+                "--plugin".as_ref(),
+                format!("{language}={}", script.display()).as_ref(),
+            ]);
+            assert_eq!(code, 0, "{unit}, {language}: stderr:\n{stderr}");
+            assert!(
+                !stderr.contains("RIDL-168"),
+                "{unit}, {language}: stderr:\n{stderr}"
+            );
+            assert!(
+                marker.exists(),
+                "{unit}, {language}: the plugin did not run"
+            );
+        }
+    }
 }
 
 /// The codegen request of a nested unit is written, with the nested slots.
