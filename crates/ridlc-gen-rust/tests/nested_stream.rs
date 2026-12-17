@@ -14,9 +14,11 @@ use ridlc::plugin::{Plugin, run};
 /// so that the backend emits the face, and with the last member of the target
 /// of one nested slot marked as streamed. `pick` chooses the slot from the
 /// pairs of interface index and slot index of every nested slot, in model
-/// order. The result holds the name of the chosen nested member.
+/// order, and `mark` chooses the target member to mark from the members of
+/// that target. The result holds the name of the chosen nested member.
 fn request_with_a_streamed_target(
     pick: impl Fn(&[(usize, usize)]) -> (usize, usize),
+    mark: impl Fn(&[v1::NestedTargetMember]) -> usize,
 ) -> (v1::CodegenRequest, String) {
     let entry = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -54,8 +56,14 @@ fn request_with_a_streamed_target(
     };
     let member = slot.name.as_ref().expect("a name").declared.clone();
     let members = &mut slot.target.as_mut().expect("a target").members;
-    members.last_mut().expect("a target member").streamed = true;
+    let at = mark(members);
+    members[at].streamed = true;
     (request, member)
+}
+
+/// The index of the last target member, a query in the corpus.
+fn last(members: &[v1::NestedTargetMember]) -> usize {
+    members.len() - 1
 }
 
 fn answer(request: &v1::CodegenRequest) -> v1::CodegenResponse {
@@ -77,25 +85,47 @@ fn assert_refused_at(response: &v1::CodegenResponse, member: &str) {
 
 #[test]
 fn a_nested_target_with_a_streamed_member_is_refused() {
-    let (request, member) = request_with_a_streamed_target(|nested| nested[0]);
+    let (request, member) = request_with_a_streamed_target(|nested| nested[0], last);
     assert_refused_at(&answer(&request), &member);
 }
 
 #[test]
 fn a_streamed_target_of_a_later_slot_of_an_interface_is_refused() {
-    let (request, member) = request_with_a_streamed_target(|nested| {
-        let first = nested[0].0;
-        *nested
-            .iter()
-            .rfind(|(interface, _)| *interface == first)
-            .expect("a slot")
-    });
+    let (request, member) = request_with_a_streamed_target(
+        |nested| {
+            let first = nested[0].0;
+            *nested
+                .iter()
+                .rfind(|(interface, _)| *interface == first)
+                .expect("a slot")
+        },
+        last,
+    );
     assert_refused_at(&answer(&request), &member);
 }
 
 #[test]
 fn a_streamed_target_of_a_later_interface_is_refused() {
     let (request, member) =
-        request_with_a_streamed_target(|nested| *nested.last().expect("a nested slot"));
+        request_with_a_streamed_target(|nested| *nested.last().expect("a nested slot"), last);
+    assert_refused_at(&answer(&request), &member);
+}
+
+/// An upload is a command with a stream parameter, and the corpus declares it
+/// before the last member of its target, so a refusal restricted to the last
+/// member or to a query does not refuse it.
+#[test]
+fn a_streamed_command_that_is_not_the_last_member_is_refused() {
+    let (request, member) = request_with_a_streamed_target(
+        |nested| nested[0],
+        |members| {
+            let at = members
+                .iter()
+                .position(|member| member.kind == v1::Kind::Command as i32)
+                .expect("a command member");
+            assert!(at + 1 < members.len(), "the command is not the last member");
+            at
+        },
+    );
     assert_refused_at(&answer(&request), &member);
 }
