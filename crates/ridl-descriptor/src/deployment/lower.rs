@@ -7,15 +7,15 @@
 //! ([`ridl_ir::codegen::lower_deployment`]), so that the two emitters cannot
 //! disagree.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use ridl_ir::v2;
 
 use super::{
     Attribute, AttributeValue, Component, Crossing, DeployedInterface, Deployment, EmbeddedCatalog,
-    Endpoint, Instance, InterfaceKey, Link, MAX_ATTRIBUTE_DEPTH, Machine, Route, SCHEMA_VERSION,
-    Surface, SurfaceDirection, finish, verify,
+    Endpoint, Instance, InterfaceKey, Link, MAX_ATTRIBUTE_DEPTH, Machine, NestedOf, Route,
+    SCHEMA_VERSION, Surface, SurfaceDirection, finish, verify,
 };
 
 /// Why a deployment cannot be lowered.
@@ -98,6 +98,8 @@ pub fn lower(
 
     let mut embedded = Vec::new();
     let mut interfaces = Vec::new();
+    // The instance numbers of each outer interface, by (catalog, outer number).
+    let mut nested: BTreeMap<(String, u32), Vec<u32>> = BTreeMap::new();
     for region in &system.regions {
         let bytes = catalogs
             .get(&region.catalog)
@@ -117,6 +119,17 @@ pub fn lower(
             hash: region.hash.clone(),
             bytes: bytes.clone(),
         });
+        let outer: BTreeSet<u32> = region
+            .interfaces
+            .iter()
+            .map(|interface| interface.number)
+            .collect();
+        let rows =
+            instance_rows(view, &outer).map_err(|source| DeploymentLowerError::InvalidCatalog {
+                catalog: region.catalog.clone(),
+                source,
+            })?;
+        let start = interfaces.len();
         for interface in &region.interfaces {
             interfaces.push(DeployedInterface {
                 catalog: region.catalog.clone(),
@@ -127,6 +140,36 @@ pub fn lower(
                 service: interface.service.clone(),
                 nested_in: None,
             });
+        }
+        let has_rows = !rows.is_empty();
+        for (name, number, provisional, of) in rows {
+            let owner = region
+                .interfaces
+                .iter()
+                .find(|interface| interface.number == of.outer)
+                .ok_or_else(|| {
+                    DeploymentLowerError::Internal(format!(
+                        "the instance row `{name}` of catalog `{}` names outer number {}, \
+                         which no region interface holds",
+                        region.catalog, of.outer
+                    ))
+                })?;
+            nested
+                .entry((region.catalog.clone(), of.outer))
+                .or_default()
+                .push(number);
+            interfaces.push(DeployedInterface {
+                catalog: region.catalog.clone(),
+                number,
+                name,
+                inline: owner.inline,
+                provisional,
+                service: owner.service.clone(),
+                nested_in: Some(Box::new(of)),
+            });
+        }
+        if has_rows {
+            interfaces[start..].sort_by(|a, b| (a.number, &a.name).cmp(&(b.number, &b.name)));
         }
     }
 
@@ -147,14 +190,7 @@ pub fn lower(
                 machine: instance.machine.clone(),
                 external: instance.external,
                 attributes: attributes(&placement.attributes)?,
-                offers: instance
-                    .offers
-                    .iter()
-                    .map(|key| InterfaceKey {
-                        catalog: key.catalog.clone(),
-                        number: key.number,
-                    })
-                    .collect(),
+                offers: offers_with_instances(system, &nested, &instance.offers),
                 maps: instance.maps.clone(),
                 number: instance.number,
                 provisional: instance.provisional,
@@ -227,6 +263,73 @@ pub fn lower(
     // here would be written and then be unreadable.
     verify(&bytes).map_err(|error| DeploymentLowerError::Internal(error.to_string()))?;
     Ok(bytes)
+}
+
+/// One row of a nested instance: name, number, provisional flag and owner.
+type InstanceRow = (String, u32, bool, NestedOf);
+
+/// The instance rows of one verified catalog whose outer number is in
+/// `outer`, in catalog order.
+fn instance_rows(
+    view: crate::CatalogRef<'_>,
+    outer: &BTreeSet<u32>,
+) -> Result<Vec<InstanceRow>, crate::VerifyError> {
+    let invalid = crate::VerifyError::Invalid;
+    let mut rows = Vec::new();
+    for interface in view.interfaces().map_err(invalid)? {
+        let interface = interface.map_err(invalid)?;
+        let Some(of) = interface.nested_in().map_err(invalid)? else {
+            continue;
+        };
+        let of = NestedOf {
+            outer: of.outer().map_err(invalid)?,
+            member: of.member().map_err(invalid)?.to_owned(),
+            index: of.index().map_err(invalid)?,
+        };
+        if outer.contains(&of.outer) {
+            rows.push((
+                interface.name().map_err(invalid)?.to_owned(),
+                interface.number().map_err(invalid)?,
+                interface.provisional().map_err(invalid)?,
+                of,
+            ));
+        }
+    }
+    Ok(rows)
+}
+
+/// The keys the codegen section lists, and the instance keys of each offered
+/// outer interface, in region order and then number order.
+fn offers_with_instances(
+    system: &v2::System,
+    nested: &BTreeMap<(String, u32), Vec<u32>>,
+    section: &[ridl_ir::codegen::v1::InterfaceKey],
+) -> Vec<InterfaceKey> {
+    let mut offers: Vec<InterfaceKey> = section
+        .iter()
+        .flat_map(|key| {
+            let instances = nested
+                .get(&(key.catalog.clone(), key.number))
+                .into_iter()
+                .flatten();
+            std::iter::once(key.number)
+                .chain(instances.copied())
+                .map(|number| InterfaceKey {
+                    catalog: key.catalog.clone(),
+                    number,
+                })
+        })
+        .collect();
+    if offers.len() != section.len() {
+        let region = |key: &InterfaceKey| {
+            system
+                .regions
+                .iter()
+                .position(|region| region.catalog == key.catalog)
+        };
+        offers.sort_by_key(|key| (region(key), key.number));
+    }
+    offers
 }
 
 fn endpoint(endpoint: &v2::Endpoint) -> Endpoint {

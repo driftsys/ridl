@@ -255,8 +255,8 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/src/deployment/lower.rs",
-        lines: 2,
-        why: "`lower` reading the interface lists of the codegen `v1::Deployment` regions, which are already resolved, not a read of `Package::interfaces`",
+        lines: 5,
+        why: "`lower` reading the interface lists of the regions of the system IR, which are already resolved, and `instance_rows` reading the `interfaces` vector of a verified catalog descriptor; neither is a read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/deployment_lower.rs",
@@ -265,8 +265,8 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/deployment_lower_content.rs",
-        lines: 2,
-        why: "a test fixture adding interfaces to the regions of a hand-built system, not a read of `Package::interfaces`",
+        lines: 8,
+        why: "test fixtures adding or editing interfaces of the regions of a hand-built system, and tests reading the `interfaces` rows of a lowered deployment descriptor, not a read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/deployment_common.rs",

@@ -1,12 +1,12 @@
 //! The JSON view of a deployment descriptor, in the conventions of
 //! [`crate::describe`]: the schema's field names as keys, enums by member
-//! name, a hash as an array of bytes, an absent field as `null` (except `nested_in`
-//! and its `index`, which are omitted). An embedded
-//! catalog prints `bytes_len` and `catalog` in place of `bytes` (see
-//! [`to_json`]). The
+//! name, a hash as an array of bytes, an absent field as `null` (except
+//! `nested_in` and its `index`, which are omitted). An embedded catalog prints
+//! `bytes_len` and `catalog` in place of `bytes` (see [`to_json`]). The
 //! serialized object prints its keys in alphabetical order, as
-//! [`crate::describe`] does. A deployed interface prints `nested_in` only on the
-//! row of a nested instance, and its `index` only when the member is an array.
+//! [`crate::describe`] does. A deployed interface prints `nested_in` only on
+//! the row of a nested instance, and its `index` only when the member is an
+//! array.
 
 use serde_json::{Value, json};
 
