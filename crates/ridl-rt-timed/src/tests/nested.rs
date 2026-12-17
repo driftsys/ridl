@@ -1662,8 +1662,7 @@ fn pending_work_in_any_core_keeps_the_drain_open() {
     }
 }
 
-/// The queue count covers every core, and the count of a core that shrinks
-/// wakes the sink that waits for room in that core.
+/// The queue count is the sum over every core.
 #[test]
 fn queued_counts_every_core() {
     for holder in [OUTER, SLOT0] {
@@ -1674,8 +1673,17 @@ fn queued_counts_every_core() {
         }
         assert_eq!(cores.queued(), 1, "one occurrence waits in {holder:?}");
     }
+    let mut cores = twin_cores(&TimingOptions::default());
+    for holder in [OUTER, SLOT0] {
+        for at in [0, 1] {
+            let _ = cores.on_raise(holder, WE, &[0], None, Timestamp(0), Micros(at * MS));
+        }
+    }
+    assert_eq!(cores.queued(), 2, "one occurrence waits in each core");
 }
 
+/// When the queue of a core shrinks, the sink that waits for room in that core
+/// is woken.
 #[test]
 fn a_send_from_any_core_wakes_its_room_waiter() {
     use crate::shared::{lock, Shared};
@@ -1689,8 +1697,9 @@ fn a_send_from_any_core_wakes_its_room_waiter() {
         let shared = Arc::new(Shared::new(cores, (), OUTER, vec![]));
         let (count, waker) = Count::waker();
         lock(&shared.state).wait_for_room((holder, WE), &waker);
-        // The queue is full. The wake-up at 50 ms sends the queued occurrence,
-        // which frees the place.
+        // The queue is full. The wake-up at 50 ms takes the occurrence out of
+        // the queue, which frees the place. The port is `()`, so nothing is
+        // sent to a port.
         // The timer stays alive: dropping it stops the wrapper and wakes every
         // waiter, which the test must not see.
         let timer = Timer::new(Arc::clone(&shared));
