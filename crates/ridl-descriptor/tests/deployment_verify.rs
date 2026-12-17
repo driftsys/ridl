@@ -495,8 +495,8 @@ fn a_descriptor_without_nested_in_verifies() {
     }
 }
 
-/// The fixture was written with the builder's string and byte-vector caches,
-/// which the `dedup` feature turns on. Without that feature the same
+/// The fixture was written with the builder's vtable, string and byte-vector
+/// caches, which the `dedup` feature turns on. Without that feature the same
 /// descriptor has other bytes, so the comparison runs only with it.
 #[test]
 #[cfg(feature = "dedup")]

@@ -1012,10 +1012,11 @@ fn an_instance_row_follows_the_catalog_row() {
     }
 }
 
-/// The catalog names the rows of an inline service `service:{name}` and
-/// `service:{name}.{member}[.{index}]`, which differs from the name that the
-/// outer row has in the region (`Screen` here). The descriptor copies the
-/// catalog name of an instance row.
+/// The descriptor copies the catalog name of an instance row and does not
+/// build it from the name of the outer row. The rows of this fixture make the
+/// two differ: the instance names have the form that the catalog gives to an
+/// inline service, under an outer row that is not inline. A compiled system
+/// has no such pair.
 #[test]
 fn an_instance_row_keeps_the_name_the_catalog_wrote() {
     let rows = [
@@ -1086,6 +1087,40 @@ fn the_provider_offers_each_instance_key_of_its_own_catalog() {
         rows_of(&descriptor, "lib"),
         [(1, "Aux".to_owned()), (5, "Aux.slots.0".to_owned())]
     );
+}
+
+/// Two outer interfaces of one catalog have instances, and the provider
+/// offers one of the two: it offers no instance key of the other one.
+#[test]
+fn a_provider_offers_no_instance_key_of_an_interface_it_does_not_offer() {
+    let rows = [
+        Row("Screen", 1, None),
+        Row("Screen.slots.0", 2, Some((1, "slots", Some(0)))),
+        Row("Gauge", 4, None),
+        Row("Gauge.dial", 5, Some((4, "dial", None))),
+    ];
+    let (system, catalogs) = nested_fixture(
+        &[("Screen", 1, "app.Display"), ("Gauge", 4, "app.Gauges")],
+        &rows,
+        &["app.Display"],
+    );
+    let descriptor = owned_of(&lower(&system, "Prod", &[], &catalogs).expect("lowers"));
+    assert_eq!(
+        rows_of(&descriptor, "app").len(),
+        4,
+        "the descriptor lists both outer interfaces and their instances"
+    );
+    let panel = descriptor
+        .instances
+        .iter()
+        .find(|instance| instance.component == "app.Panel")
+        .expect("placed");
+    let offered: Vec<(&str, u32)> = panel
+        .offers
+        .iter()
+        .map(|key| (key.catalog.as_str(), key.number))
+        .collect();
+    assert_eq!(offered, [("app", 1), ("app", 2)]);
 }
 
 /// One provider offers a service in each catalog, and the instance key 5 of

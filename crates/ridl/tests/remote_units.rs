@@ -322,19 +322,51 @@ fn a_remote_unit_nested_member_is_a_row_of_the_deployment() {
     let bytes = std::fs::read(out.path().join("app.bench.deployment.binfb")).unwrap();
     let view = ridl_descriptor::deployment::verify(&bytes).expect("the descriptor verifies");
     let json = ridl_descriptor::deployment::to_json(view).unwrap();
-    let rows: Vec<(&str, Option<u64>)> = json["interfaces"]
-        .as_array()
-        .unwrap()
+    let interfaces = json["interfaces"].as_array().unwrap();
+    let probe = interfaces
+        .iter()
+        .find(|row| row["catalog"] == "veh.common" && row["name"] == "Probe")
+        .expect("the outer interface has a row");
+    let instances: Vec<&serde_json::Value> = interfaces
         .iter()
         .filter(|row| row["catalog"] == "veh.common" && row["nested_in"].is_object())
+        .collect();
+    let rows: Vec<(&str, &str, Option<u64>)> = instances
+        .iter()
         .map(|row| {
+            assert_eq!(row["nested_in"]["outer"], probe["number"], "{row}");
+            assert_eq!(row["service"], "veh.common.Probes", "{row}");
             (
+                row["name"].as_str().unwrap(),
                 row["nested_in"]["member"].as_str().unwrap(),
                 row["nested_in"]["index"].as_u64(),
             )
         })
         .collect();
-    assert_eq!(rows, [("slots", Some(0)), ("slots", Some(1))]);
+    assert_eq!(
+        rows,
+        [
+            ("Probe.slots.0", "slots", Some(0)),
+            ("Probe.slots.1", "slots", Some(1)),
+        ]
+    );
+    let source = json["instances"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|instance| instance["component"] == "app.Source")
+        .expect("placed");
+    for row in std::iter::once(&probe).chain(&instances) {
+        assert!(
+            source["offers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|key| key["catalog"] == "veh.common" && key["number"] == row["number"]),
+            "the provider offers {row}: {}",
+            source["offers"]
+        );
+    }
 }
 
 /// `ridl lock` numbers the instances of a remote unit's component in the
