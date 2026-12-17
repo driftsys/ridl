@@ -36,6 +36,11 @@ Consequences, which are rewritten in place to state the current behaviour.
 instance its own `commit`, which publishes only that instance on a runtime that
 overrides `commit_interface` (decision 4; `ridl_rt_timed::Timed` does not).
 
+**Amended 2026-12-17 (driftsys/ridl#1527).** `ridl build --emit deployment`
+accepts a nested member and lists each instance in the deployment descriptor
+(decision 7; ADR-0038 decisions 1 and 10, and
+[the deployment descriptor record](../design/deployment-descriptor.md)).
+
 ## Context
 
 A contract sometimes needs the same interface several times under one service: a
