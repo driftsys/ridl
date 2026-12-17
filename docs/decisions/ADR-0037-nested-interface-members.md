@@ -37,8 +37,8 @@ instance its own `commit`, which publishes only that instance on a runtime that
 overrides `commit_interface` (decision 4; `ridl_rt_timed::Timed` does not).
 
 **Amended 2026-12-17 (driftsys/ridl#1527).** `ridl build --emit deployment`
-accepts a nested member and lists each instance in the deployment descriptor
-(decision 7; ADR-0038 decisions 1 and 10, and
+accepts a nested member and lists each instance of a deployed interface in the
+deployment descriptor (decision 7; ADR-0038 decisions 1 and 10, and
 [the deployment descriptor record](../design/deployment-descriptor.md)).
 
 ## Context
@@ -236,8 +236,8 @@ narrows it, and this record states what the two decided.
    is still not satisfied by `requires` and does not count as listed.
 
    **Amended 2026-12-17 (driftsys/ridl#1527).** `ridl build --emit deployment`
-   accepts a nested member and lists each instance in the deployment descriptor
-   (ADR-0038 decisions 1 and 10, and
+   accepts a nested member and lists each instance of a deployed interface in
+   the deployment descriptor (ADR-0038 decisions 1 and 10, and
    [the deployment descriptor record](../design/deployment-descriptor.md)); the
    emits that stay refused are `typescript`, `codegen-request` and every codegen
    plugin.
@@ -357,9 +357,10 @@ narrows it, and this record states what the two decided.
   `deployment` accept it; `typescript`, `codegen-request` and every codegen
   plugin refuse it (decision 7). The Rust face reaches each instance of a nested
   member whose interface has a signal, an event, a command or a query, and the
-  descriptors, the catalog descriptor and the deployment descriptor list every
-  instance ([ADR-0038](ADR-0038-nested-members-rust-face.md)). The proto3,
-  FlatBuffers and podbuf outputs write nothing for the member. The bounded form
+  descriptors and the catalog descriptor list every instance, and the deployment
+  descriptor lists each instance of a deployed interface
+  ([ADR-0038](ADR-0038-nested-members-rust-face.md)). The proto3, FlatBuffers
+  and podbuf outputs write nothing for the member. The bounded form
   `[Interface; 0..N]`, nesting deeper than one level, streams and uploads of a
   nested interface (driftsys/ridl#1516) and a nested member that names an
   interface of another unit are later records. Each is additive.

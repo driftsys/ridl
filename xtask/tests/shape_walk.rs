@@ -344,7 +344,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-transport-ws/tests/debug_gateway.rs",
-        lines: 3,
+        lines: 5,
         why: "tests edit the owned catalog descriptor's `Catalog.interfaces` field, not `Package::interfaces`",
     },
     Allowed {

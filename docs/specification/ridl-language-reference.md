@@ -1738,18 +1738,19 @@ service Display : Screen
   `flatbuffers` and `podbuf` accept it and write nothing for the member or its
   instances (the nested interface is written as an interface of its own),
   `ridl build --emit catalog` lists each instance as a row, `--emit deployment`
-  lists each instance as a row of the descriptor's interfaces and in the offers
-  of an instance that offers the outer interface, and `--emit rust`, when
-  `[backend.rust]` lists an encoding (without one it writes the types only),
-  lists each instance in the descriptors, generates a view of each instance of a
-  member whose interface has a signal, an event, a command or a query, and an
-  attach table row of each instance for a system component that uses the outer
-  interface. A stream member or an upload of the nested interface draws RIDL-168
-  and the build writes nothing, and so does a nested interface the Rust emitter
-  skips, which happens only when an encoding is listed; `ridl baseline` and
-  `ridl diff` read the member, and the rsdl lowering accepts a system whose
-  service lists an interface that nests (driftsys/ridl#1512). An rsdl
-  component's `requires Widget` is not satisfied by an instance.
+  lists each instance of a deployed interface as a row of the descriptor's
+  interfaces and in the offers of an instance that offers the outer interface,
+  and `--emit rust`, when `[backend.rust]` lists an encoding (without one it
+  writes the types only), lists each instance in the descriptors, generates a
+  view of each instance of a member whose interface has a signal, an event, a
+  command or a query, and an attach table row of each instance for a system
+  component that uses the outer interface. A stream member or an upload of the
+  nested interface draws RIDL-168 and the build writes nothing, and so does a
+  nested interface the Rust emitter skips, which happens only when an encoding
+  is listed; `ridl baseline` and `ridl diff` read the member, and the rsdl
+  lowering accepts a system whose service lists an interface that nests
+  (driftsys/ridl#1512). An rsdl component's `requires Widget` is not satisfied
+  by an instance.
 - **Not inheritance.** The member is composition by value, one level up from a
   struct that holds a struct. The nested interface keeps its own ordinal space,
   so an insertion in `Widget` renumbers nothing in `Screen`, and a service may

@@ -118,10 +118,10 @@ and an instance is never wired alone.
 `nested_in` field that names the outer interface;
 [The catalog descriptor](catalog-descriptor.md#what-it-contains) states the row.
 
-**The deployment descriptor** lists each instance as an `interfaces` row of its
-own, with the same `nested_in` field, and lists the instance keys in the
-`offers` of a component instance that offers the outer interface. Its `links`
-and `routes` stay at the outer interface.
+**The deployment descriptor** lists each instance of a deployed interface as an
+`interfaces` row of its own, with the same `nested_in` field, and lists the
+instance keys in the `offers` of a component instance that offers the outer
+interface. Its `links` and `routes` stay at the outer interface.
 [The deployment descriptor](../design/deployment-descriptor.md#what-a-deployment-descriptor-contains)
 states the rows.
 

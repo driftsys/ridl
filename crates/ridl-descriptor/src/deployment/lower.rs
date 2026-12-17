@@ -144,7 +144,14 @@ pub fn lower(
                 nested_in: None,
             });
         }
-        for (name, number, provisional, of, owner) in rows {
+        for InstanceRow {
+            name,
+            number,
+            provisional,
+            of,
+            owner,
+        } in rows
+        {
             nested
                 .entry((region.catalog.clone(), of.outer))
                 .or_default()
@@ -159,6 +166,9 @@ pub fn lower(
                 nested_in: Some(Box::new(of)),
             });
         }
+        // The interfaces of a region are already in number order, so this sort
+        // moves no row of a system without nested members. It places each
+        // instance row at its own number between the outer interfaces.
         interfaces[start..].sort_by(|a, b| (a.number, &a.name).cmp(&(b.number, &b.name)));
     }
 
@@ -254,9 +264,16 @@ pub fn lower(
     Ok(bytes)
 }
 
-/// One row of a nested instance: name, number, provisional flag, owner
-/// reference and the region interface of the outer interface.
-type InstanceRow<'a> = (String, u32, bool, NestedOf, &'a v2::RegionInterface);
+/// One row of a nested instance.
+struct InstanceRow<'a> {
+    name: String,
+    number: u32,
+    provisional: bool,
+    /// The reference to the outer interface, the member and the index.
+    of: NestedOf,
+    /// The region interface of the outer interface.
+    owner: &'a v2::RegionInterface,
+}
 
 /// The instance rows of one verified catalog whose outer number is a key of
 /// `outer`, each with its outer interface, in catalog order.
@@ -277,13 +294,13 @@ fn instance_rows<'a>(
             index: of.index().map_err(invalid)?,
         };
         if let Some(owner) = outer.get(&of.outer) {
-            rows.push((
-                interface.name().map_err(invalid)?.to_owned(),
-                interface.number().map_err(invalid)?,
-                interface.provisional().map_err(invalid)?,
+            rows.push(InstanceRow {
+                name: interface.name().map_err(invalid)?.to_owned(),
+                number: interface.number().map_err(invalid)?,
+                provisional: interface.provisional().map_err(invalid)?,
                 of,
-                *owner,
-            ));
+                owner,
+            });
         }
     }
     Ok(rows)
@@ -317,6 +334,9 @@ fn offers_with_instances(
             .iter()
             .position(|region| region.catalog == key.catalog)
     };
+    // The section lists the keys in region order and then number order, so
+    // this sort moves no key of a system without nested members. It places
+    // each instance key at its own number.
     offers.sort_by_key(|key| (region(key), key.number));
     offers
 }

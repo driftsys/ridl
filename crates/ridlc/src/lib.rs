@@ -845,7 +845,8 @@ impl Emit {
     /// nested interface the Rust emitter skips, draw RIDL-168); the proto3,
     /// FlatBuffers and podbuf emits write nothing for the member, because
     /// the nested interface is written as an interface of its own; the
-    /// deployment descriptor lists each instance as a row of its interfaces;
+    /// deployment descriptor lists each instance of a deployed interface as a
+    /// row of its interfaces;
     /// every other emit does not generate it yet, and the build refuses it with
     /// RIDL-167.
     ///

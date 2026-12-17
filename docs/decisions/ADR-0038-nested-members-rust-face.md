@@ -59,11 +59,11 @@ that number.
 
 **Amended 2026-12-17 (driftsys/ridl#1527).** `ridl build --emit deployment`
 accepts a nested member. The deployment descriptor lists one `interfaces` row
-per instance, with a `nested_in` back reference as the catalog has, and the
-`offers` of an instance that offers an outer interface also lists the key of
-each instance of it. `routes` and `links` stay at the outer interface: the
-sentence of decision 10 that named routes and regions per instance is replaced.
-Decisions 1, 9 and 10 carry the dated change, and
+per instance of a deployed interface, with a `nested_in` back reference as the
+catalog has, and the `offers` of an instance that offers an outer interface also
+lists the key of each instance of it. `routes` and `links` stay at the outer
+interface: the sentence of decision 10 that named routes and regions per
+instance is replaced. Decisions 1, 9 and 10 carry the dated change, and
 [the deployment descriptor record](../design/deployment-descriptor.md) states
 the content of the descriptor. The change adds a field to the Rust struct
 `ridl_descriptor::deployment::DeployedInterface`, a break of the
@@ -233,14 +233,14 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    succeed. `Loopback::register` records the timings of each entry of `NESTED`.
 
    **Amended 2026-12-17 (driftsys/ridl#1527).** The deployment descriptor lists
-   the instances in the same way: `interfaces` has one row per instance in
-   (number, name) order with the rows of its catalog, with the `inline` and
-   `service` of the outer row and the `nested_in` of the catalog row, and
-   `offers` of an instance that offers an outer interface lists each instance
-   key of it. The attach table's rule, that the provider of an outer interface
-   provides each instance, is the rule for `offers`. `links` and `routes` stay
-   at the outer interface, as `Provides` and `Requires` stay one impl per outer
-   interface.
+   the instances in the same way: `interfaces` has one row per instance of a
+   deployed interface in (number, name) order with the rows of its catalog, with
+   the `inline` and `service` of the outer row and the `nested_in` of the
+   catalog row, and `offers` of an instance that offers an outer interface lists
+   each instance key of it. The attach table's rule, that the provider of an
+   outer interface provides each instance, is the rule for `offers`. `links` and
+   `routes` stay at the outer interface, as `Provides` and `Requires` stay one
+   impl per outer interface.
 
 10. **What stays refused, and where it is tracked.** A stream member or an
     upload of a nested interface (RIDL-168, driftsys/ridl#1516); TypeScript, the
