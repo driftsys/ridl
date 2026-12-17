@@ -1515,13 +1515,17 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   `EVENT_SOURCE_BUFFER_SIZE` the largest of its own event payloads and of each
   nested interface's `EVENT_SOURCE_BUFFER_SIZE`; a signal counts in neither.
   `RESERVATIONS` stays parallel to `MEMBERS`.
-- **Refusals.** `ridl build` refuses with RIDL-168 a nested interface with a
-  stream member or an upload, and a nested member whose interface the emitter
-  skips. The backend called directly returns an error for the same two cases,
-  except for an outer interface that it skips for a reason of its own, which it
-  skips with its note (rule 2 of "The face is emitted by `ridl build`" above). A
-  nested member whose instances in the model are not as many as its count is
-  refused by the backend.
+- **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested
+  interface with a stream member or an upload, and a nested member whose
+  interface the emitter skips. The backend called directly returns an error for
+  the same two cases, except for an outer interface that it skips for a reason
+  of its own, which it skips with its note (rule 2 of "The face is emitted by
+  `ridl build`" above), and except for a nested interface of another package
+  that the emitter skips, which the backend cannot see because it receives one
+  package. A nested member whose instances in the model are not as many as its
+  count is refused by the backend. The codegen plugin `ridlc-gen-rust` calls the
+  backend, so it answers the same errors as diagnostics; its limit is in
+  [the codegen plugin record](codegen-plugins.md#nested-interface-members).
 
 ## What is provisional
 

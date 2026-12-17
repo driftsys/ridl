@@ -1654,8 +1654,9 @@ diag_codes! {
         /// `[backend.<name>]` is not a table, `encodings` is not an array of
         /// strings, an element is not one of `flatbuffers`, `proto3` and
         /// `podbuf`, or an element repeats. The message names the offending
-        /// value and lists the known names. A `wasm` that is not a boolean is
-        /// MANI-015 too, and its message names the value. So is a `[limits]`
+        /// value and lists the known names. A `wasm`, `codec`, `transcode` or
+        /// `nested-members` that is not a boolean is MANI-015 too, and its
+        /// message names the value. So is a `[limits]`
         /// value that is not a table where a table is expected, or not an
         /// integer of 0 or more where a limit is expected.
         MANI_015 = "MANI-015", Error,

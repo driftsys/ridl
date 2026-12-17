@@ -18,8 +18,10 @@ for it. The next paragraph says which emits refuse it.
 
 Not every generator refuses the member: the IR dumps, `codegen-model`,
 `catalog`, `rust`, `proto`, `flatbuffers`, `podbuf` and `deployment` accept it,
-and the other emits and every codegen plugin refuse it (decision 7; amended by
-[ADR-0038](ADR-0038-nested-members-rust-face.md)).
+and `typescript` and every codegen plugin whose table does not set
+`nested-members = true` refuse it (decision 7; amended by
+[ADR-0038](ADR-0038-nested-members-rust-face.md)); `codegen-request` accepts it
+too.
 
 **Amended 2026-12-10 by [ADR-0038](ADR-0038-nested-members-rust-face.md):** the
 Scope, the Context, decisions 4 and 7, two alternatives and three bullets of the
@@ -40,6 +42,10 @@ overrides `commit_interface` (decision 4; `ridl_rt_timed::Timed` does not).
 accepts a nested member and lists each instance of a deployed interface in the
 deployment descriptor (decision 7; ADR-0038 decisions 1 and 10, and
 [the deployment descriptor record](../design/deployment-descriptor.md)).
+
+**Amended 2026-12-17 (driftsys/ridl#1526).** `--emit codegen-request` accepts a
+nested member, and a codegen plugin is sent one when its table sets
+`nested-members = true` (decision 7; ADR-0038 decisions 1, 2 and 10).
 
 ## Context
 
@@ -63,7 +69,8 @@ descriptors are later records.
 **Amended 2026-12-10 (ADR-0038).** That later record is ADR-0038: the Rust face
 and the instance listing in the descriptors are built, and only the emits that
 do not generate the member yet and the codegen plugins refuse it. The bounded
-form is still a later record.
+form is still a later record. Amended 2026-12-17 (driftsys/ridl#1526): a codegen
+plugin refuses it only when its table does not set `nested-members = true`.
 
 The pre-ADR note
 [2026-09-21-nested-interface-design.md](../wip/2026-09-21-nested-interface-design.md)
@@ -242,6 +249,14 @@ narrows it, and this record states what the two decided.
    emits that stay refused are `typescript`, `codegen-request` and every codegen
    plugin.
 
+   **Amended 2026-12-17 (driftsys/ridl#1526).** `codegen-request` accepts a
+   nested member, and a codegen plugin is refused only when its
+   `[backend.<language>]` table does not set `nested-members = true`, so
+   `typescript` is the only emit that stays refused (ADR-0038 decisions 1 and
+   10). A request written for a plugin whose table sets the key carries the
+   nested slots of the model; the sentence of decision 7 that the request does
+   not carry the member held until then.
+
 8. **A nested member names an interface of its own unit.** A reference to an
    interface of another unit draws **RIDL-166**. `ridl diff` treats a remote
    package as context and does not compare it, so a breaking change in a remote
@@ -354,11 +369,12 @@ narrows it, and this record states what the two decided.
   instead, the lost numbers are RIDL-412.
 - **A contract with a nested member is built for some emits.** The IR dumps,
   `codegen-model`, `catalog`, `rust`, `proto`, `flatbuffers`, `podbuf` and
-  `deployment` accept it; `typescript`, `codegen-request` and every codegen
-  plugin refuse it (decision 7). The Rust face reaches each instance of a nested
-  member whose interface has a signal, an event, a command or a query, and the
-  descriptors and the catalog descriptor list every instance, and the deployment
-  descriptor lists each instance of a deployed interface
+  `deployment` accept it, and so does `codegen-request`; `typescript` and every
+  codegen plugin whose table does not set `nested-members = true` refuse it
+  (decision 7). The Rust face reaches each instance of a nested member whose
+  interface has a signal, an event, a command or a query, and the descriptors
+  and the catalog descriptor list every instance, and the deployment descriptor
+  lists each instance of a deployed interface
   ([ADR-0038](ADR-0038-nested-members-rust-face.md)). The proto3, FlatBuffers
   and podbuf outputs write nothing for the member. The bounded form
   `[Interface; 0..N]`, nesting deeper than one level, streams and uploads of a

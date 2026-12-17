@@ -1175,26 +1175,36 @@ MANI-015. An `encodings` value that is not an array is MANI-015 only. The
 `ridlc` request carries a `transcode` option with the value `true` for that
 table, and no `transcode` option otherwise.
 
+`nested-members = true` in `[backend.<language>]` declares that the codegen
+plugin of that name reads nested interface members (`InteractionSlot.nested` of
+its request). It is a boolean that defaults to `false`; `ridl build` refuses a
+unit that holds a nested member with RIDL-167, naming the plugin, when a
+`--plugin` of the build has a table that does not set it. The key is never an
+`options` entry of the request. It has no effect on an in-tree emit of the same
+name and draws no diagnostic there, because one table name serves both the emit
+and the plugin of that name. [Nested members](nested-members.md) and
+[Codegen plugins](codegen-plugins.md#nested-members) describe the request.
+
 MANI-015 is an error when the `encodings` value is not an array of the known
-names or repeats a name, when `wasm`, `codec` or `transcode` is not a boolean,
-when a `[limits]` value is not an integer of 0 or more, or when `[limits]`,
-`[limits.kind]` or `[limits.interaction]` is not a table, and MANI-016 is an
-error when the manifest of a workspace member holds a `backend` key or
-`[backend.<name>]` table: only the workspace root, or a standalone package, sets
-it. Any other key under `[backend.<name>]` is MANI-005. The table is not the
-`backend.` attribute namespace of an rsdl declaration. The lint RSDL-807
-`link-encoding-not-emitted` warns when a link of the selected deployment carries
-an encoding that the emitted backend's list does not name. It is compared once
-per emitted backend that can carry a codec: the `rust` emit and each `--plugin`,
-and a backend named by both an `--emit` and a `--plugin` is compared once. A
-schema emit (`proto`, `flatbuffers`), the `podbuf` emit, the `typescript` emit
-and `codegen-model` are not compared, because their backends take no `encodings`
-option, and `codegen-request` is not compared either, because it writes its
-options into the request rather than emitting a codec from them. A
-`[backend.<name>]` table whose `encodings` list is empty declares that the
-backend emits no codec, and it is not compared either; a table written with no
-`encodings` key at all is the same declaration, as the manifest records the two
-forms alike. A backend with no table at all is compared, so a build that
+names or repeats a name, when `wasm`, `codec`, `transcode` or `nested-members`
+is not a boolean, when a `[limits]` value is not an integer of 0 or more, or
+when `[limits]`, `[limits.kind]` or `[limits.interaction]` is not a table, and
+MANI-016 is an error when the manifest of a workspace member holds a `backend`
+key or `[backend.<name>]` table: only the workspace root, or a standalone
+package, sets it. Any other key under `[backend.<name>]` is MANI-005. The table
+is not the `backend.` attribute namespace of an rsdl declaration. The lint
+RSDL-807 `link-encoding-not-emitted` warns when a link of the selected
+deployment carries an encoding that the emitted backend's list does not name. It
+is compared once per emitted backend that can carry a codec: the `rust` emit and
+each `--plugin`, and a backend named by both an `--emit` and a `--plugin` is
+compared once. A schema emit (`proto`, `flatbuffers`), the `podbuf` emit, the
+`typescript` emit and `codegen-model` are not compared, because their backends
+take no `encodings` option, and `codegen-request` is not compared either,
+because it writes its options into the request rather than emitting a codec from
+them. A `[backend.<name>]` table whose `encodings` list is empty declares that
+the backend emits no codec, and it is not compared either; a table written with
+no `encodings` key at all is the same declaration, as the manifest records the
+two forms alike. A backend with no table at all is compared, so a build that
 declared no encodings is still reported. An empty list is how a schema-only
 plugin silences the lint for its own backend, where the `[lints]` level silences
 it for every backend at once.

@@ -110,14 +110,17 @@ flagged this for this stage; this is the decision.
 **Options** are `{key, value}` pairs, not a `map<>`, because a `map<>` has no
 canonical order (IR specification §3 item 3). The host builds one request per
 package and backend, and each backend receives only the options of its own
-`[backend.<name>]` table in the root manifest. The one key the host sends is
-`encodings`; its value is the table's encoding names joined by `,` in manifest
+`[backend.<name>]` table in the root manifest. The host sends the key
+`encodings` (the keys `wasm`, `codec` and `transcode` also reach a backend as
+options); its value is the table's encoding names joined by `,` in manifest
 order, with no spaces. A backend with no table, or a table with no encoding,
-receives an empty list. A plugin run from the command line receives the table
-named after its `<language>`. What a backend does with a key it does not know,
-or a value it cannot honour, is its own contract: every in-tree backend and the
-reference plugin refuse it with an error diagnostic. The `wire-encoding` key is
-retired and no host sends it.
+receives an empty list. The host also reads the boolean key `nested-members` of
+the table, which decides whether a plugin is sent a nested interface member (see
+"Nested interface members" below), and does not send it as an option. A plugin
+run from the command line receives the table named after its `<language>`. What
+a backend does with a key it does not know, or a value it cannot honour, is its
+own contract: every in-tree backend and the reference plugin refuse it with an
+error diagnostic. The `wire-encoding` key is retired and no host sends it.
 
 **A diagnostic** is a severity and a message and nothing else: a backend has no
 source span, because the model carries none. An unset severity is an error, so a
@@ -199,6 +202,43 @@ of the `Service` in `Model.services`.
 or `..`, no leading `/`, no drive letter, no backslash, no NUL. A response with
 one path that breaks it writes nothing, and the refusal names the backend or the
 plugin and the path.
+
+### Nested interface members
+
+The nested member of the model (`InteractionSlot.nested = 12` and the messages
+`NestedSlot`, `NestedTarget`, `NestedTargetMember` and `NestedInstanceSlot`) was
+added to the model by ADR-0038 decision 2. The request carries it unchanged:
+`schema` stays `ridl.codegen.v1`, because the IR specification §6 counts a new
+`oneof` member, and a message reached only through it, as additive, and §7
+reserves a new package for a breaking change. A reader built before the member
+sees the `oneof` unset, and a strict JSON reader would reject the unknown key,
+so the host does not send the member unless the project says the plugin reads
+it.
+
+The declaration is the boolean key `nested-members` of the plugin's
+`[backend.<language>]` table in the root manifest, with the default `false`. A
+plugin is an executable found on `PATH` and has no manifest of its own, so the
+project's manifest is the only place the host reads. A non-boolean value is
+MANI-015, and a member manifest that sets the table is MANI-016, as for every
+key of the table. The book chapter
+[Writing a codegen plugin](../book/codegen-plugins.md#nested-members) lists the
+request field that gives each field of a catalog instance row.
+
+The build entry point raises RIDL-167, before any plugin runs and before
+anything is written, for the first plugin in command-line order whose table does
+not set the key (`<language>` is the name in `--plugin <language>[=<path>]`; the
+file name of the executable does not name the table). `--emit
+codegen-request`
+accepts a nested member and writes the nested slots, and an in-tree emit's
+support is decided by `Emit::accepts_nested_members`, so the key has no effect
+on an emit of the same name and draws no diagnostic there; one table name serves
+both, as `[backend.rust]` serves `--emit rust` and `--plugin rust`. RIDL-168
+stays bound to `--emit rust`: a plugin that cannot generate a part of a nested
+member answers with an error diagnostic of its own.
+
+The deployment section is unchanged. A `Region` lists the outer interface and no
+instance, and a plugin finds the instance numbers of that interface in the
+nested slot of the model.
 
 ## 3. The in-process host
 
@@ -344,6 +384,19 @@ unknown `schema` the same way, generates through the same
 writes the response to its standard output. It opens no file. It depends on
 `ridl-ir` and `ridl-backend-rust`. It exists because the Rust backend reads the
 model: before that the backend read the raw IR, and a plugin has none.
+
+Both read nested members. The `nested-face` corpus entry sets
+`nested-members = true` in `[backend.model]` and `[backend.rust]`, and each
+parity test compares that entry like every other; a copy of it without the key
+is refused with RIDL-167 and writes nothing. `ridlc-gen-rust` generates the face
+of a nested member through the same `Backend` as `--emit rust`. A nested target
+with a stream member or an upload is refused by that backend (`nested_refusal`,
+with the backend's own text, which cites driftsys/ridl#1516), so the plugin
+answers an error diagnostic and no file. **Known limit.** When a nested member
+names an interface of another package of the unit that the Rust emitter skips,
+`ridlc-gen-rust` writes Rust that does not compile and gives no diagnostic,
+because finding the skip needs the IR of the whole scope, which a plugin does
+not receive. `--emit rust` refuses that member with RIDL-168.
 
 Both are test-only: `publish = false`, not installed by any release, never on a
 user's `PATH`. The test suite reaches each as `CARGO_BIN_EXE_<name>`, which
