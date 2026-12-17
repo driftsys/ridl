@@ -651,6 +651,7 @@ fn the_refusal_names_the_first_plugin_without_the_key() {
     let marker = dir.path().join("ran");
     let a = probe_plugin(dir.path(), "a", &marker);
     let b = probe_plugin(dir.path(), "b", &marker);
+    let c = probe_plugin(dir.path(), "c", &marker);
     let root = unit_with_manifest(dir.path(), "\n[backend.a]\nnested-members = true\n");
     let out = dir.path().join("out");
     let (code, _, stderr) = ridl(&[
@@ -662,10 +663,13 @@ fn the_refusal_names_the_first_plugin_without_the_key() {
         format!("a={}", a.display()).as_ref(),
         "--plugin".as_ref(),
         format!("b={}", b.display()).as_ref(),
+        "--plugin".as_ref(),
+        format!("c={}", c.display()).as_ref(),
     ]);
     assert_eq!(code, 1, "stderr:\n{stderr}");
     assert!(stderr.contains("`ridlc-gen-b`"), "stderr:\n{stderr}");
     assert!(!stderr.contains("`ridlc-gen-a`"), "stderr:\n{stderr}");
+    assert!(!stderr.contains("`ridlc-gen-c`"), "stderr:\n{stderr}");
     assert!(!marker.exists(), "a plugin ran");
     assert!(holds_nothing(&out), "the build wrote a file");
 }

@@ -8,10 +8,9 @@
 //! plugin is sent one only when its `[backend.<name>]` table sets
 //! `nested-members = true`. The build entry point refuses a unit that holds one
 //! when the build asks for such an emit or runs a plugin whose table does not
-//! set the key (RIDL-167), and
-//! refuses, for the Rust emit, a nested member whose interface the Rust face
-//! cannot reach (RIDL-168), before any generator runs and before any artifact
-//! is written.
+//! set the key (RIDL-167), and refuses, for the Rust emit, a nested member
+//! whose interface the Rust face cannot reach (RIDL-168), before any generator
+//! runs and before any artifact is written.
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_ir::v2;

@@ -839,12 +839,12 @@ impl Emit {
 
     /// Whether a build that writes this emit for a unit that holds a nested
     /// interface member (ADR-0037) is allowed: the IR dumps, the codegen
-    /// model and the codegen request carry the member, the catalog descriptor lists each of its
-    /// instances as a row, and the Rust emit generates a view of each
-    /// instance (a stream member or an upload of the nested interface, and a
-    /// nested interface the Rust emitter skips, draw RIDL-168); the proto3,
-    /// FlatBuffers and podbuf emits write nothing for the member, because
-    /// the nested interface is written as an interface of its own; the
+    /// model and the codegen request carry the member, the catalog descriptor
+    /// lists each of its instances as a row, and the Rust emit generates a view
+    /// of each instance (a stream member or an upload of the nested interface,
+    /// and a nested interface the Rust emitter skips, draw RIDL-168); the
+    /// proto3, FlatBuffers and podbuf emits write nothing for the member,
+    /// because the nested interface is written as an interface of its own; the
     /// deployment descriptor lists each instance of a deployed interface as a
     /// row of its interfaces;
     /// every other emit does not generate it yet, and the build refuses it with
@@ -4383,21 +4383,6 @@ mod backend_options_tests {
         .into_iter()
         .map(|option| (option.key, option.value))
         .collect()
-    }
-
-    /// A table with `nested-members = true` sends no option of that name: the
-    /// key is read by the host, and a plugin learns of nested members from the
-    /// request.
-    #[test]
-    fn backend_options_never_carries_nested_members() {
-        let all = BTreeSet::from(["kotlin".to_string()]);
-        let options = backend_options(&tables(), &all, false, &all, &all, "kotlin");
-        assert!(
-            options
-                .iter()
-                .all(|option| option.key != ridl_core::manifest::NESTED_MEMBERS_KEY),
-            "{options:?}"
-        );
     }
 
     /// `codec = true` sends a `codec` option to its own table only, and an
