@@ -558,3 +558,13 @@ instances" decision of
 [ADR-0022](../decisions/ADR-0022-rsdl-system-in-the-ir.md) and
 [the nested members chapter](../book/nested-members.md) are their durable
 records.
+
+The plugin nested members design and plan
+(`2026-12-14-plugin-nested-{design,plan}.md`) were archived on 2026-12-17, after
+the implementation tests passed on the development branch (driftsys/ridl#1526);
+this is not a merge or release claim. The section "Nested interface members" of
+[the codegen plugin record](../design/codegen-plugins.md), the 2026-12-17
+amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+[ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+[the plugin chapter](../book/codegen-plugins.md#nested-members) are their
+durable records.

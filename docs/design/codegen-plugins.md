@@ -241,6 +241,30 @@ The deployment section is unchanged. A `Region` lists the outer interface and no
 instance, and a plugin finds the instance numbers of that interface in the
 nested slot of the model.
 
+The alternatives that were rejected:
+
+- **A new protocol package (`ridl.codegen.v2`).** The IR specification §7
+  reserves a new package for a breaking change, and this change breaks nothing
+  for a reader that is not sent the fields. A new package would make every
+  plugin move to a new schema for a feature most of them do not use.
+- **Send the fields always, with no declaration.** A plugin that does not read
+  `InteractionSlot.nested` would either reject the request (a strict JSON
+  reader) or see a slot with no occupant and generate an interface without its
+  nested member, with no diagnostic. The refusal is what stops that silent loss.
+- **A declaration made by the plugin itself**, as a field of its response or as
+  a probe run before the request. A response field arrives after the plugin has
+  read the request, so an old strict plugin fails with a parse error and not
+  with RIDL-167. A probe adds a second process run and a second document to the
+  protocol, against the rule of one document in and one document out (ADR-0020
+  decision 9).
+- **A file that the plugin ships.** A plugin is an executable found on `PATH`,
+  so a manifest of its own would be a new protocol artifact. The project's
+  `[backend.<language>]` table is the one place the host already reads.
+- **A field `NestedInstanceSlot.index`**, to mirror `nested_in.index` of the
+  catalog row. The index is the position in `NestedSlot.instances` when
+  `NestedSlot.count` is present, so the field would repeat a fact the request
+  already states.
+
 ## 3. The in-process host
 
 `ridlc::codegen_request(base, package, others, options, deployment)` builds the
