@@ -1,7 +1,7 @@
 //! Integration tests for the refusal of nested interface members (ADR-0037
 //! decision 7): the build entry point refuses every emit that does not
-//! generate nested members yet (`typescript` and `codegen-request`), and every codegen plugin, before anything is written
-//! (RIDL-167). The proto3, FlatBuffers and podbuf emits accept a nested
+//! generate nested members yet (`typescript` and `codegen-request`), and
+//! every codegen plugin, before anything is written (RIDL-167). The proto3, FlatBuffers and podbuf emits accept a nested
 //! member and write nothing for it. The rsdl lowering accepts a service that
 //! lists an interface that nests. A nested member that names an interface of
 //! another unit is RIDL-166. The Rust emit generates a nested member, and
@@ -499,8 +499,12 @@ fn build_writes_ir_emits() {
     assert!(dump.contains("nestedMember"), "{dump}");
 }
 
-/// A deployment of a system that lists a nesting interface is built with an
-/// IR emit, with the Rust emit and with the deployment descriptor emit.
+/// A unit that holds a nesting interface (`Screen`) is built with an IR emit,
+/// with the Rust emit and with the deployment descriptor emit, when the
+/// deployed component (`Panel`) offers only an interface that does not nest.
+/// The descriptor holds no row for `Screen` or for its instances; the rows of
+/// a deployed nesting interface are checked by
+/// `build_writes_a_system_whose_service_nests`.
 #[test]
 fn a_deployment_follows_the_ir_rule() {
     let out = TempDir::new("deployment");
@@ -527,6 +531,17 @@ fn a_deployment_follows_the_ir_rule() {
         written.join("app.bench.deployment.binfb").exists(),
         "the build wrote no descriptor"
     );
+    let descriptor = written.join("app.bench.deployment.binfb");
+    let (code, stdout, stderr) = ridl(&["describe".as_ref(), descriptor.as_os_str()]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let json: serde_json::Value = serde_json::from_str(&stdout).expect("strict JSON");
+    let names: Vec<&str> = json["interfaces"]
+        .as_array()
+        .expect("the interface rows")
+        .iter()
+        .map(|row| row["name"].as_str().expect("a row name"))
+        .collect();
+    assert_eq!(names, ["Widget"]);
 }
 
 #[test]

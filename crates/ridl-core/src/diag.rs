@@ -989,13 +989,12 @@ diag_codes! {
         /// nothing, even for an emit beside it that does generate them, and
         /// the message names the first refused emit or the plugin. The IR
         /// emits, `--emit codegen-model`, `--emit catalog`, `--emit rust`,
-        /// `--emit proto`, `--emit flatbuffers`, `--emit podbuf` and
-        /// `--emit deployment` of a unit or a system, `ridl baseline` and
-        /// `ridl diff` read the member (a
-        /// `rust` build can still draw RIDL-168)
-        /// (driftsys/ridl#1512). Error; as an error code it has no name and
-        /// no level. Emitted by `ridlc` before any generator runs, on the
-        /// nested member.
+        /// `--emit proto`, `--emit flatbuffers` and `--emit podbuf` of a
+        /// unit or a system, `--emit deployment` of a system, `ridl
+        /// baseline` and `ridl diff` read the member (a `rust` build can
+        /// still draw RIDL-168) (driftsys/ridl#1512). Error; as an error
+        /// code it has no name and no level. Emitted by `ridlc` before any
+        /// generator runs, on the nested member.
         RIDL_167 = "RIDL-167", Error,
             "nested interface members are not generated yet";
 

@@ -388,21 +388,35 @@ fn a_system_whose_service_nests_writes_a_deployment_descriptor() {
     let bytes = std::fs::read(out.path().join("app.bench.deployment.binfb")).unwrap();
     let view = deployment::verify(&bytes).expect("the descriptor verifies");
     let json = deployment::to_json(view).expect("the descriptor prints");
-    let interfaces = json["interfaces"].as_array().unwrap();
-    let outer = interfaces
+    // (outer, member, index) of the instance rows.
+    type Nested<'a> = (u64, &'a str, u64);
+    let rows: Vec<(u64, &str, Option<Nested>)> = json["interfaces"]
+        .as_array()
+        .unwrap()
         .iter()
-        .find(|interface| interface["name"] == "Screen")
-        .expect("the outer interface is deployed");
-    let rows: Vec<&serde_json::Value> = interfaces
-        .iter()
-        .filter(|interface| interface["nested_in"]["member"] == "slots")
+        .map(|interface| {
+            let nested = &interface["nested_in"];
+            (
+                interface["number"].as_u64().unwrap(),
+                interface["name"].as_str().unwrap(),
+                nested.is_object().then(|| {
+                    (
+                        nested["outer"].as_u64().unwrap(),
+                        nested["member"].as_str().unwrap(),
+                        nested["index"].as_u64().unwrap(),
+                    )
+                }),
+            )
+        })
         .collect();
-    assert_eq!(rows.len(), 2, "{interfaces:?}");
-    assert_eq!(rows[0]["name"], "Screen.slots.0");
-    assert_eq!(rows[1]["name"], "Screen.slots.1");
-    for row in &rows {
-        assert_eq!(row["nested_in"]["outer"], outer["number"], "{row}");
-    }
+    assert_eq!(
+        rows,
+        [
+            (1, "Screen", None),
+            (2, "Screen.slots.0", Some((1, "slots", 0))),
+            (3, "Screen.slots.1", Some((1, "slots", 1))),
+        ]
+    );
 
     let panel = json["instances"]
         .as_array()
@@ -410,16 +424,13 @@ fn a_system_whose_service_nests_writes_a_deployment_descriptor() {
         .iter()
         .find(|instance| instance["component"] == "app.Panel")
         .expect("the Panel instance is described");
-    let offered: Vec<&serde_json::Value> = panel["offers"]
+    let offered: Vec<u64> = panel["offers"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|key| &key["number"])
+        .map(|key| key["number"].as_u64().unwrap())
         .collect();
-    assert!(offered.contains(&&outer["number"]), "{offered:?}");
-    for row in &rows {
-        assert!(offered.contains(&&row["number"]), "{offered:?}");
-    }
+    assert_eq!(offered, [1, 2, 3]);
 }
 
 #[test]
