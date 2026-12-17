@@ -923,6 +923,10 @@ fn nested_fixture(
 /// The fixture of the brief: `Screen` is listed, `Other` is not, and its
 /// instance numbers 2, 3 and 4 follow the outer number 1.
 fn nested() -> Deployment {
+    nested_offering(&["app.Display"])
+}
+
+fn nested_offering(offered: &[&str]) -> Deployment {
     let rows = [
         Row("Screen", 1, None),
         Row("Screen.slots.0", 3, Some((1, "slots", Some(0)))),
@@ -931,8 +935,7 @@ fn nested() -> Deployment {
         Row("Other", 5, None),
         Row("Other.slots.0", 6, Some((5, "slots", Some(0)))),
     ];
-    let (system, catalogs) =
-        nested_fixture(&[("Screen", 1, "app.Display")], &rows, &["app.Display"]);
+    let (system, catalogs) = nested_fixture(&[("Screen", 1, "app.Display")], &rows, offered);
     owned_of(&lower(&system, "Prod", &[], &catalogs).expect("lowers"))
 }
 
@@ -986,12 +989,16 @@ fn an_instance_row_follows_the_catalog_row() {
 #[test]
 fn an_instance_of_an_unlisted_outer_interface_is_not_written() {
     let descriptor = nested();
-    assert!(
-        descriptor
-            .interfaces
-            .iter()
-            .all(|row| row.catalog != "app" || row.number < 5)
-    );
+    // The unlisted outer interface is number 5 and its instance number 6.
+    for number in [5, 6] {
+        assert!(
+            descriptor
+                .interfaces
+                .iter()
+                .all(|row| row.catalog != "app" || row.number != number),
+            "{number}"
+        );
+    }
 }
 
 #[test]
@@ -1024,6 +1031,35 @@ fn the_provider_offers_each_instance_key_of_its_own_catalog() {
     assert_eq!(
         rows_of(&descriptor, "lib"),
         [(1, "Aux".to_owned()), (5, "Aux.slots.0".to_owned())]
+    );
+}
+
+/// One provider offers a service in each catalog, and the instance key 5 of
+/// `lib` falls after keys of `app`: the list is every key of the first region
+/// by number, then every key of the second.
+#[test]
+fn offers_are_ordered_by_region_and_then_by_number() {
+    let descriptor = nested_offering(&["app.Display", "lib.AuxService"]);
+    let panel = descriptor
+        .instances
+        .iter()
+        .find(|instance| instance.component == "app.Panel")
+        .expect("placed");
+    let offered: Vec<(&str, u32)> = panel
+        .offers
+        .iter()
+        .map(|key| (key.catalog.as_str(), key.number))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ("app", 1),
+            ("app", 2),
+            ("app", 3),
+            ("app", 4),
+            ("lib", 1),
+            ("lib", 5)
+        ]
     );
 }
 

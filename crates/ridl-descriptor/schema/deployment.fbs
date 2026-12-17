@@ -88,7 +88,8 @@ table Component {
 }
 
 // One placement of a component on a machine. `offers` lists the interfaces
-// whose slots the instance writes; `maps` lists the catalogs its component's
+// whose slots the instance writes, including the key of each instance of an
+// offered outer interface; `maps` lists the catalogs its component's
 // `requires` lines reach.
 table Instance {
   component: string (required);

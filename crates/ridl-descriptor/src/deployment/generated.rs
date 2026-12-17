@@ -3492,7 +3492,7 @@ mod root {
             /// The table `Instance` in the namespace `ridl.deployment`
             ///
             /// Generated from these locations:
-            /// * Table `Instance` in the file `crates/ridl-descriptor/schema/deployment.fbs:93`
+            /// * Table `Instance` in the file `crates/ridl-descriptor/schema/deployment.fbs:94`
             #[derive(
                 Clone,
                 Debug,
@@ -4084,7 +4084,7 @@ mod root {
             /// The table `Endpoint` in the namespace `ridl.deployment`
             ///
             /// Generated from these locations:
-            /// * Table `Endpoint` in the file `crates/ridl-descriptor/schema/deployment.fbs:105`
+            /// * Table `Endpoint` in the file `crates/ridl-descriptor/schema/deployment.fbs:106`
             #[derive(
                 Clone,
                 Debug,
@@ -4403,7 +4403,7 @@ mod root {
             /// The table `Link` in the namespace `ridl.deployment`
             ///
             /// Generated from these locations:
-            /// * Table `Link` in the file `crates/ridl-descriptor/schema/deployment.fbs:111`
+            /// * Table `Link` in the file `crates/ridl-descriptor/schema/deployment.fbs:112`
             #[derive(
                 Clone,
                 Debug,
@@ -4893,7 +4893,7 @@ mod root {
             /// The table `Route` in the namespace `ridl.deployment`
             ///
             /// Generated from these locations:
-            /// * Table `Route` in the file `crates/ridl-descriptor/schema/deployment.fbs:121`
+            /// * Table `Route` in the file `crates/ridl-descriptor/schema/deployment.fbs:122`
             #[derive(
                 Clone,
                 Debug,
@@ -5375,7 +5375,7 @@ mod root {
             /// The table `Surface` in the namespace `ridl.deployment`
             ///
             /// Generated from these locations:
-            /// * Table `Surface` in the file `crates/ridl-descriptor/schema/deployment.fbs:133`
+            /// * Table `Surface` in the file `crates/ridl-descriptor/schema/deployment.fbs:134`
             #[derive(
                 Clone,
                 Debug,
@@ -5694,7 +5694,7 @@ mod root {
             /// The table `Deployment` in the namespace `ridl.deployment`
             ///
             /// Generated from these locations:
-            /// * Table `Deployment` in the file `crates/ridl-descriptor/schema/deployment.fbs:138`
+            /// * Table `Deployment` in the file `crates/ridl-descriptor/schema/deployment.fbs:139`
             #[derive(
                 Clone,
                 Debug,

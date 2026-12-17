@@ -1,13 +1,16 @@
 //! Lowers one deployment of a system, and the catalog descriptors of its
 //! closure, into a deployment descriptor buffer.
 //!
-//! Every list is a direct projection of a field of the system IR, in the
-//! order the IR holds it. The two lists of an instance that need a rule,
-//! `offers` and `maps`, are read from the codegen deployment section
-//! ([`ridl_ir::codegen::lower_deployment`]), so that the two emitters cannot
-//! disagree.
+//! Most lists are a direct projection of a field of the system IR, in the
+//! order the IR holds it. The interface rows of a region are its region
+//! interfaces, then the instance rows of its embedded catalog whose outer
+//! interface the region lists, in (number, name) order. The `maps` of an
+//! instance is the list of the codegen deployment section
+//! ([`ridl_ir::codegen::lower_deployment`]). Its `offers` is the section's
+//! list plus the keys of the instances of each offered outer key, in region
+//! order and then number order.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
 use ridl_ir::v2;
@@ -119,10 +122,10 @@ pub fn lower(
             hash: region.hash.clone(),
             bytes: bytes.clone(),
         });
-        let outer: BTreeSet<u32> = region
+        let outer: BTreeMap<u32, &v2::RegionInterface> = region
             .interfaces
             .iter()
-            .map(|interface| interface.number)
+            .map(|interface| (interface.number, interface))
             .collect();
         let rows =
             instance_rows(view, &outer).map_err(|source| DeploymentLowerError::InvalidCatalog {
@@ -141,19 +144,7 @@ pub fn lower(
                 nested_in: None,
             });
         }
-        let has_rows = !rows.is_empty();
-        for (name, number, provisional, of) in rows {
-            let owner = region
-                .interfaces
-                .iter()
-                .find(|interface| interface.number == of.outer)
-                .ok_or_else(|| {
-                    DeploymentLowerError::Internal(format!(
-                        "the instance row `{name}` of catalog `{}` names outer number {}, \
-                         which no region interface holds",
-                        region.catalog, of.outer
-                    ))
-                })?;
+        for (name, number, provisional, of, owner) in rows {
             nested
                 .entry((region.catalog.clone(), of.outer))
                 .or_default()
@@ -168,9 +159,7 @@ pub fn lower(
                 nested_in: Some(Box::new(of)),
             });
         }
-        if has_rows {
-            interfaces[start..].sort_by(|a, b| (a.number, &a.name).cmp(&(b.number, &b.name)));
-        }
+        interfaces[start..].sort_by(|a, b| (a.number, &a.name).cmp(&(b.number, &b.name)));
     }
 
     let instances = section
@@ -265,15 +254,16 @@ pub fn lower(
     Ok(bytes)
 }
 
-/// One row of a nested instance: name, number, provisional flag and owner.
-type InstanceRow = (String, u32, bool, NestedOf);
+/// One row of a nested instance: name, number, provisional flag, owner
+/// reference and the region interface of the outer interface.
+type InstanceRow<'a> = (String, u32, bool, NestedOf, &'a v2::RegionInterface);
 
-/// The instance rows of one verified catalog whose outer number is in
-/// `outer`, in catalog order.
-fn instance_rows(
+/// The instance rows of one verified catalog whose outer number is a key of
+/// `outer`, each with its outer interface, in catalog order.
+fn instance_rows<'a>(
     view: crate::CatalogRef<'_>,
-    outer: &BTreeSet<u32>,
-) -> Result<Vec<InstanceRow>, crate::VerifyError> {
+    outer: &BTreeMap<u32, &'a v2::RegionInterface>,
+) -> Result<Vec<InstanceRow<'a>>, crate::VerifyError> {
     let invalid = crate::VerifyError::Invalid;
     let mut rows = Vec::new();
     for interface in view.interfaces().map_err(invalid)? {
@@ -286,12 +276,13 @@ fn instance_rows(
             member: of.member().map_err(invalid)?.to_owned(),
             index: of.index().map_err(invalid)?,
         };
-        if outer.contains(&of.outer) {
+        if let Some(owner) = outer.get(&of.outer) {
             rows.push((
                 interface.name().map_err(invalid)?.to_owned(),
                 interface.number().map_err(invalid)?,
                 interface.provisional().map_err(invalid)?,
                 of,
+                *owner,
             ));
         }
     }
@@ -320,15 +311,13 @@ fn offers_with_instances(
                 })
         })
         .collect();
-    if offers.len() != section.len() {
-        let region = |key: &InterfaceKey| {
-            system
-                .regions
-                .iter()
-                .position(|region| region.catalog == key.catalog)
-        };
-        offers.sort_by_key(|key| (region(key), key.number));
-    }
+    let region = |key: &InterfaceKey| {
+        system
+            .regions
+            .iter()
+            .position(|region| region.catalog == key.catalog)
+    };
+    offers.sort_by_key(|key| (region(key), key.number));
     offers
 }
 

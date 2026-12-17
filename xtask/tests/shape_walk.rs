@@ -255,7 +255,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/src/deployment/lower.rs",
-        lines: 5,
+        lines: 4,
         why: "`lower` reading the interface lists of the regions of the system IR, which are already resolved, and `instance_rows` reading the `interfaces` vector of a verified catalog descriptor; neither is a read of `Package::interfaces`",
     },
     Allowed {
