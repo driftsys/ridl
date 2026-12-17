@@ -104,10 +104,10 @@ one-owner rule of the closure.
 
 `ridl build` accepts a unit or a system that holds a nested member for the IR
 dumps (`--emit ir-json`, `ir-text`, `ir-binary`), `--emit codegen-model`,
-`--emit catalog`, `--emit rust`, `--emit proto`, `--emit flatbuffers` and
-`--emit podbuf`. Every other emit (`typescript`, `codegen-request`,
-`deployment`) and every codegen plugin refuse it with RIDL-167, which names the
-first refused emit, and the build writes nothing, also when it asks for an
+`--emit catalog`, `--emit deployment`, `--emit rust`, `--emit proto`,
+`--emit flatbuffers` and `--emit podbuf`. Every other emit (`typescript`,
+`codegen-request`) and every codegen plugin refuse it with RIDL-167, which names
+the first refused emit, and the build writes nothing, also when it asks for an
 accepted emit beside the refused one. The proto3, FlatBuffers and podbuf outputs
 write nothing for the member or its instances: the nested interface is written
 as an interface of its own. The rsdl lowering accepts a system whose service
@@ -117,6 +117,13 @@ and an instance is never wired alone.
 **The catalog** lists each instance as an interface row of its own, with a
 `nested_in` field that names the outer interface;
 [The catalog descriptor](catalog-descriptor.md#what-it-contains) states the row.
+
+**The deployment descriptor** lists each instance as an `interfaces` row of its
+own, with the same `nested_in` field, and lists the instance keys in the
+`offers` of a component instance that offers the outer interface. Its `links`
+and `routes` stay at the outer interface.
+[The deployment descriptor](../design/deployment-descriptor.md#what-a-deployment-descriptor-contains)
+states the rows.
 
 **The Rust face** is generated when `[backend.rust]` lists an encoding (without
 one, `--emit rust` writes the types only). The `Client` of `Screen` reaches an
