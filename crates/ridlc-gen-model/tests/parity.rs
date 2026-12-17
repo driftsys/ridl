@@ -262,6 +262,11 @@ fn a_build_through_the_plugin_writes_what_a_build_through_the_emit_writes() {
                 "{label}: `{path}` differs between the emit and the plugin"
             );
         }
+        // Two failed builds write two equal, empty directories.
+        assert!(
+            label != "nested-face" || !expected.is_empty(),
+            "{label}: neither build wrote a file"
+        );
         wrote += expected.len();
     }
     assert!(wrote > 0, "no corpus entry wrote a model");
