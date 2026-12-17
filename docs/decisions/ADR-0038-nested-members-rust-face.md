@@ -227,9 +227,10 @@ table, the rsdl lowering and the Rust face. The design for the stage is
     unit, which the surface refuses. The Rust face emits no method for a `fixed`
     member, nested or not; a `fixed` member of a nested interface is listed once
     in each instance row, keyed by (instance number, ordinal). One limit is not
-    a refusal: the signal sinks and `MemberMargins` of `ridl-rt-timed` do not
-    cover a member of an instance, and no diagnostic reports it
-    (driftsys/ridl#1538).
+    a refusal by `ridl`: the signal sinks and `MemberMargins` of `ridl-rt-timed`
+    do not cover a member of an instance, and no diagnostic of `ridl` reports
+    it. Rust rejects such a call at compile time, because the sink and the
+    margin functions require `Interaction<Iface = I>` (driftsys/ridl#1538).
 
 ## Alternatives considered
 

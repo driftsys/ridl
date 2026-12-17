@@ -154,7 +154,11 @@ const SHORT_WIDGET: &[Member] = &[Member {
 
 /// A widget whose signal meets its timing in part: the margin floor of 10 ms
 /// is capped at half of `max`.
-const LOW_WIDGET: &[Member] = &[member(W, Kind::Signal, None, Some(8_000))];
+/// Its member has a name of its own, which the outer interface does not use.
+const LOW_WIDGET: &[Member] = &[Member {
+    name: "low",
+    ..member(W, Kind::Signal, None, Some(8_000))
+}];
 
 /// An outer interface whose instances have an event with no TTL.
 struct NoTtlOuter;
@@ -1538,6 +1542,25 @@ fn next_wait_counts_down_to_the_bound_of_an_instance_signal() {
     assert_eq!(consumer.next_wait(), Some((1_000_000, 11)));
 }
 
+/// The earliest deadline is the one of the signal that was sampled first, not
+/// the one of the first signal in the list.
+#[test]
+fn next_wait_takes_the_earliest_deadline_of_the_signals() {
+    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    lb.set_tolerance(Tolerance::EXACT);
+    let mut producer = lb.attach();
+    producer.set(SLOT1, W, &[1]).unwrap();
+    producer.commit();
+    lb.advance(Duration(100_000));
+    producer.set(OUTER, A, &[2]).unwrap();
+    producer.commit();
+    let mut consumer = lb.attach().consume::<Outer>().unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 2);
+    // The signal of the outer interface comes first in the list and falls due
+    // at 1,100,000; the instance signal falls due at 1,000,000.
+    assert_eq!(consumer.next_wait(), Some((1_000_000, 900_001)));
+}
+
 #[test]
 fn next_blocking_wakes_for_the_bound_of_an_instance_signal() {
     let mut lb = instance_only_loopback();
@@ -1595,29 +1618,26 @@ async fn the_stream_wakes_for_the_bound_of_an_instance_signal() {
 
 // The drain of a wrapper that has several cores.
 
-/// Runs the timer on a thread and waits at most 5 s for its report, so that a
-/// drain that does not end fails the test.
-fn report_within(timer: Timer<Probe>) -> Option<DrainReport> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(timer.run_blocking());
-    });
-    rx.recv_timeout(std::time::Duration::from_secs(5)).ok()
-}
-
-/// The drain begins in every core: the event of the last instance drops its
-/// queue at the drain limit, which counts from the start of the drain.
+/// The drain begins in every core: the queue of the event of the last instance
+/// is dropped at the drain limit, which counts from the later of the start of
+/// the drain and the first refusal of the inner port, here the refusal. The
+/// test steps the timer on the clock of the test, so that no delay of the
+/// thread changes the result.
 #[test]
 fn the_drain_begins_in_every_core() {
     let opts = TimingOptions::default().drain_limit(core::time::Duration::from_millis(100));
     let (mut port, timer, log) = probe_timed::<NoTtlOuter>(16, opts);
+    port.set_now(Micros(0));
     assert_eq!(port.raise(SLOT1, WE, &[1], None), Ok(()), "sent at once");
     log.lock().unwrap().refuse_all = Some(RaiseError::Busy);
     assert_eq!(port.raise(SLOT1, WE, &[2], None), Ok(()), "queued");
-    drop(port);
-    let report = report_within(timer).expect("the drain ends");
+    timer.begin_drain(Micros(0));
+    timer.step(Micros(50 * MS)); // refused with `Busy`: the run of refusals begins
+    timer.step(Micros(149 * MS));
+    assert_eq!(port.report().nested, vec![], "the limit ends at 150 ms");
+    timer.step(Micros(150 * MS));
     assert_eq!(
-        report.nested,
+        port.report().nested,
         vec![(
             SLOT1,
             DrainReport {
@@ -1628,22 +1648,56 @@ fn the_drain_begins_in_every_core() {
     );
 }
 
-/// Work that waits in one core keeps the drain open, whichever core it is:
-/// the queued occurrence of the first instance is sent before the timer
-/// returns, although the last core has nothing pending.
+/// Work that waits in one core keeps the drain open, whichever core it is.
 #[test]
 fn pending_work_in_any_core_keeps_the_drain_open() {
-    let (mut port, timer, log) = probe_timed::<Outer>(16, TimingOptions::default());
-    assert_eq!(port.raise(SLOT0, WE, &[1], None), Ok(()), "sent at once");
-    assert_eq!(port.raise(SLOT0, WE, &[2], None), Ok(()), "queued");
-    assert_eq!(
-        log.lock().unwrap().sent.len(),
-        1,
-        "a window of 50 ms is open"
-    );
-    drop(port);
-    report_within(timer).expect("the drain ends");
-    assert_eq!(log.lock().unwrap().sent, vec![(SLOT0, WE), (SLOT0, WE)]);
+    for holder in [OUTER, SLOT0] {
+        let mut cores = twin_cores(&TimingOptions::default());
+        assert!(!cores.has_pending());
+        let stamp = Timestamp(0);
+        for at in [0, 1] {
+            let _ = cores.on_raise(holder, WE, &[0], None, stamp, Micros(at * MS));
+        }
+        assert!(cores.has_pending(), "an occurrence waits in {holder:?}");
+    }
+}
+
+/// The queue count covers every core, and the count of a core that shrinks
+/// wakes the sink that waits for room in that core.
+#[test]
+fn queued_counts_every_core() {
+    for holder in [OUTER, SLOT0] {
+        let mut cores = twin_cores(&TimingOptions::default());
+        let stamp = Timestamp(0);
+        for at in [0, 1] {
+            let _ = cores.on_raise(holder, WE, &[0], None, stamp, Micros(at * MS));
+        }
+        assert_eq!(cores.queued(), 1, "one occurrence waits in {holder:?}");
+    }
+}
+
+#[test]
+fn a_send_from_any_core_wakes_its_room_waiter() {
+    use crate::shared::{lock, Shared};
+    for holder in [OUTER, SLOT0] {
+        let opts = TimingOptions::default().max_queue(1);
+        let mut cores = twin_cores(&opts);
+        let stamp = Timestamp(0);
+        for at in [0, 1] {
+            let _ = cores.on_raise(holder, WE, &[0], None, stamp, Micros(at * MS));
+        }
+        let shared = Arc::new(Shared::new(cores, (), OUTER, vec![]));
+        let (count, waker) = Count::waker();
+        lock(&shared.state).wait_for_room((holder, WE), &waker);
+        // The queue is full. The wake-up at 50 ms sends the queued occurrence,
+        // which frees the place.
+        // The timer stays alive: dropping it stops the wrapper and wakes every
+        // waiter, which the test must not see.
+        let timer = Timer::new(Arc::clone(&shared));
+        timer.wake_at(Micros(50 * MS));
+        assert_eq!(count.woken(), 1, "the waiter of {holder:?}");
+        drop(timer);
+    }
 }
 
 // The report of a wrapper that has several cores.
@@ -1746,7 +1800,8 @@ fn a_short_strict_period_of_an_instance_names_the_instance() {
 }
 
 /// The warning of a member of an instance names the instance by the name of
-/// its catalog row, and the member by its own name and bounds. The warning
+/// its catalog row, and the member by its own name, not by the outer member of
+/// the same ordinal. The line holds these fields and no other, so the warning
 /// carries no interface number.
 #[test]
 fn the_build_warning_of_an_instance_names_the_instance() {
@@ -1756,14 +1811,12 @@ fn the_build_warning_of_an_instance_names_the_instance() {
         let _ = lb.attach().timed::<LowOuter>().expect("a valid timing");
     });
     let lines = lines.lock().unwrap();
-    assert_eq!(lines.len(), 1, "{lines:?}");
-    for part in [
-        "interface=\"LowOuter.slots.0\"",
-        "member=\"m\"",
-        "min=None",
-        "max=Some(Duration(8000))",
-        "MarginBelowFloor {",
-    ] {
-        assert!(lines[0].contains(part), "{part} is not in {}", lines[0]);
-    }
+    assert_eq!(
+        lines.as_slice(),
+        [
+            "message=a timing is met only in part interface=\"LowOuter.slots.0\" \
+          member=\"low\" min=None max=Some(Duration(8000)) \
+          warning=MarginBelowFloor { ordinal: Ordinal(1) } "
+        ]
+    );
 }
