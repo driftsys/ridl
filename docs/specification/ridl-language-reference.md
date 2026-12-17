@@ -1730,13 +1730,13 @@ service Display : Screen
 - **One unit.** The nested interface is an interface of the same unit
   (RIDL-166); a reference across a unit would let a remote change alter the wire
   with no `ridl diff` row.
-- **Generated for Rust and the catalog, accepted by the wire emits.**
-  `ridl build` refuses a unit or a system that holds a nested member with
-  RIDL-167 for `--emit typescript` and `codegen-request` and for every codegen
-  plugin, and writes nothing, also beside an emit that accepts the member; the
-  IR dumps and `--emit codegen-model` accept it, `--emit proto`, `flatbuffers`
-  and `podbuf` accept it and write nothing for the member or its instances (the
-  nested interface is written as an interface of its own),
+- **Generated for Rust, the catalog and the deployment descriptor, accepted by
+  the wire emits.** `ridl build` refuses a unit or a system that holds a nested
+  member with RIDL-167 for `--emit typescript` and `codegen-request` and for
+  every codegen plugin, and writes nothing, also beside an emit that accepts the
+  member; the IR dumps and `--emit codegen-model` accept it, `--emit proto`,
+  `flatbuffers` and `podbuf` accept it and write nothing for the member or its
+  instances (the nested interface is written as an interface of its own),
   `ridl build --emit catalog` lists each instance as a row, `--emit deployment`
   lists each instance as a row of the descriptor's interfaces and in the offers
   of an instance that offers the outer interface, and `--emit rust`, when

@@ -97,18 +97,18 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    2026-12-17: `deployment` accepts the member, so the emits that stay refused
    are `typescript`, `codegen-request` and every codegen plugin). The IR dumps,
    `codegen-model`, `catalog` and `rust` accept the member, and so do `proto`,
-   `flatbuffers` and `podbuf`. A build that asks for an accepted and a refused
-   emit at once writes nothing. A build that emits `rust` raises the new
-   **RIDL-168** for a stream member or an upload of a nested interface, one
-   diagnostic at each such member that names the member, the nested interface
-   and driftsys/ridl#1516, and for a nested member whose interface the Rust
-   emitter skips, at the nested member with the reason of the skip. The build
-   then writes nothing. The refusal of a stream member or an upload is raised
-   for a `rust` build whatever the encodings of `[backend.rust]`. The refusal of
-   a skipped nested interface is raised only when `[backend.rust]` lists an
-   encoding, because without one the emitter writes the types only and skips no
-   interface; it is also raised when the outer interface has a reason of its own
-   to be skipped.
+   `flatbuffers` and `podbuf`, and, from 2026-12-17, `deployment`. A build that
+   asks for an accepted and a refused emit at once writes nothing. A build that
+   emits `rust` raises the new **RIDL-168** for a stream member or an upload of
+   a nested interface, one diagnostic at each such member that names the member,
+   the nested interface and driftsys/ridl#1516, and for a nested member whose
+   interface the Rust emitter skips, at the nested member with the reason of the
+   skip. The build then writes nothing. The refusal of a stream member or an
+   upload is raised for a `rust` build whatever the encodings of
+   `[backend.rust]`. The refusal of a skipped nested interface is raised only
+   when `[backend.rust]` lists an encoding, because without one the emitter
+   writes the types only and skips no interface; it is also raised when the
+   outer interface has a reason of its own to be skipped.
 
 2. **The codegen model carries the member as a third occupant of a slot.**
    `InteractionSlot.nested = 12` is a `NestedSlot` message: the member's name
@@ -374,6 +374,7 @@ ruling (section 2, "Catalog rows keep number order").
 | Document                                                                                                               | Change                                                                                                                                                                       |
 | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [ADR-0037](ADR-0037-nested-interface-members.md) Status, Scope, Context, decisions 4 and 7, Alternatives, Consequences | dated amendment paragraphs: the refusal by emit, RIDL-168, the catalog rows, the Rust face, the commit of an instance, the `ridl-rt` additions and `deployment` (2026-12-17) |
+| [ADR-0022](ADR-0022-rsdl-system-in-the-ir.md) Status, decision 12                                                      | the descriptor's rows of nested instances and their keys in `offers` (2026-12-17)                                                                                            |
 | [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 24                                                | amendments 24 and 25: the `ridl-rt` additions                                                                                                                                |
 | ADR index, family overview §2 and §5                                                                                   | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47                                                                          |
 | ridl reference §14.1, §16.4                                                                                            | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                                                                                           |

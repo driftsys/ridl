@@ -3,11 +3,11 @@
 //! generate nested members yet (`typescript` and `codegen-request`), and
 //! every codegen plugin, before anything is written (RIDL-167). The proto3,
 //! FlatBuffers and podbuf emits accept a nested member and write nothing for
-//! it. The deployment emit accepts it and lists each instance. The rsdl lowering accepts a service that
-//! lists an interface that nests. A nested member that names an interface of
-//! another unit is RIDL-166. The Rust emit generates a nested member, and
-//! refuses a stream member or an upload of the nested interface, and a nested
-//! interface the Rust emitter skips (RIDL-168).
+//! it. The deployment emit accepts it and lists each instance. The rsdl
+//! lowering accepts a service that lists an interface that nests. A nested
+//! member that names an interface of another unit is RIDL-166. The Rust emit
+//! generates a nested member, and refuses a stream member or an upload of the
+//! nested interface, and a nested interface the Rust emitter skips (RIDL-168).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

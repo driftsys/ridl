@@ -77,6 +77,14 @@ absent. Two deployments whose file names are equal when case is ignored are
 RSDL-711. The old mixed-case name is not written as well: on a case-insensitive
 file system it is the same file.
 
+Amended 2026-12-17 (driftsys/ridl#1527): decision 12 no longer says that the
+descriptor adds only the `offers` and `maps` lists. The descriptor lists the
+instances of nested interface members as `interfaces` rows read from the
+embedded catalog, and adds their keys to `offers`; `routes` and `links` stay at
+the outer interface, and the codegen deployment section does not change. The
+record is
+[`docs/design/deployment-descriptor.md`](../design/deployment-descriptor.md).
+
 ## Context
 
 rsdl §13 states the lowering as facts and leaves their carrier open: "a
@@ -270,13 +278,16 @@ nothing.
     file per lowered deployment, `<package>.<Name>.deployment.binfb` (amended
     2026-11-14: the name is lowercase and the `file` attribute can replace the
     stem; see the amendment above), file identifier `RDLD`, with the catalog
-    descriptor of every region embedded unchanged. It is a direct projection of
-    `System`; the only rules it adds are the `offers` and `maps` lists of an
-    instance, which it takes from the codegen deployment section so that the two
-    emitters agree. The instance number comes from `instances.lock`, which
-    replaces the hand-typed placement key an earlier wording of this decision
-    left to a runtime: `Instance` carries `number` and `provisional` in the
-    codegen deployment section and in the descriptor, and `System` gains
+    descriptor of every region embedded unchanged. It is a projection of
+    `System`; the rules it adds are the `offers` and `maps` lists of an
+    instance, whose outer keys it takes from the codegen deployment section so
+    that the two emitters agree on them, and, amended 2026-12-17, the rows of
+    the instances of nested interface members, which it reads from the embedded
+    catalog, and the keys of those instances in `offers`, which the section does
+    not hold. The instance number comes from `instances.lock`, which replaces
+    the hand-typed placement key an earlier wording of this decision left to a
+    runtime: `Instance` carries `number` and `provisional` in the codegen
+    deployment section and in the descriptor, and `System` gains
     `Component.numbers`, one `InstanceNumber { instance, number, provisional }`
     per instance. A deployment that an RSDL-7xx error blocked has no file
     (decision 8). The record is

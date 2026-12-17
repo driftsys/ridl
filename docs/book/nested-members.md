@@ -13,9 +13,9 @@ consumer addresses an instance, what `ridl build` generates for one, and how to
 evolve one.
 
 `ridl build` writes the IR dumps, the codegen model, the catalog descriptor, the
-Rust face and the proto3, FlatBuffers and podbuf outputs of a unit or a system
-that holds a nested member, and refuses the other emits;
-[What is generated](#what-is-generated) lists both.
+deployment descriptor, the Rust face and the proto3, FlatBuffers and podbuf
+outputs of a unit or a system that holds a nested member, and refuses the other
+emits; [What is generated](#what-is-generated) lists both.
 
 ## Declaring a nested member
 

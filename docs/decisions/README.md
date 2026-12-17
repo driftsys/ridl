@@ -420,8 +420,9 @@ other entry below is Accepted.
   2026-11-02). A region is the catalog of a unit, not of a source package
   (amended 2026-10-09). The codegen request's deployment section and the
   deployment descriptor file are the two emitters over `System` (decisions 11
-  and 12, amended 2026-11-02). Binds the IR every later consumer reads, the
-  `ridl build` contract, and `ridl diff`.
+  and 12, amended 2026-11-02); the descriptor also lists the instances of nested
+  interface members (amended 2026-12-17). Binds the IR every later consumer
+  reads, the `ridl build` contract, and `ridl diff`.
 
 - **ADR-0023 — The generated interaction face: entry point, clause translator,
   and call signatures.** Six decisions: four taken while implementing story
