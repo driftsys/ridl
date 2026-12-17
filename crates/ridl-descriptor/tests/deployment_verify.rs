@@ -5,8 +5,8 @@ mod deployment_common;
 
 use deployment_common::{catalog_bytes, deployment, valid};
 use ridl_descriptor::deployment::{
-    Attribute, AttributeValue, FILE_IDENTIFIER, MAX_ATTRIBUTE_DEPTH, SCHEMA_VERSION, VerifyError,
-    finish, verify,
+    Attribute, AttributeValue, FILE_IDENTIFIER, MAX_ATTRIBUTE_DEPTH, NestedOf, SCHEMA_VERSION,
+    VerifyError, finish, verify,
 };
 
 #[test]
@@ -405,4 +405,75 @@ fn the_verifier_refuses_a_surface_link_past_the_last_link() {
         verify(&with_surface_link(1)).unwrap_err().to_string(),
         "surface entry 0 names link 1, but the deployment has 1 links"
     );
+}
+
+/// A deployment with one nested instance row, whose `NestedOf` has the
+/// `member` entry of its vtable cleared.
+fn without_member() -> Vec<u8> {
+    // Only the interface rows remain, so that no other table has the vtable
+    // of the `NestedOf`: a table that shares it would lose its entry too.
+    let mut input = valid();
+    input.interfaces[0].nested_in = Some(Box::new(NestedOf {
+        outer: 1,
+        member: "slots".to_owned(),
+        index: Some(0),
+    }));
+    input.catalogs.clear();
+    input.machines.clear();
+    input.components.clear();
+    input.instances.clear();
+    input.links.clear();
+    input.routes.clear();
+    input.surface.clear();
+    input.system_attributes.clear();
+    input.attributes.clear();
+    let mut bytes = finish(&input);
+    assert!(verify(&bytes).is_ok(), "the intact buffer verifies");
+
+    // Slot 5 of the deployment is `interfaces`, slot 6 of a row is
+    // `nested_in`, and slot 1 of a `NestedOf` is `member`.
+    let u32_at = |bytes: &[u8], at: usize| {
+        u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
+    };
+    let slot = |bytes: &[u8], table: usize, slot: usize| {
+        let back = i32::from_le_bytes(bytes[table..table + 4].try_into().unwrap());
+        let vtable = (table as i64 - i64::from(back)) as usize;
+        let entry = vtable + 4 + 2 * slot;
+        let offset = u16::from_le_bytes(bytes[entry..entry + 2].try_into().unwrap()) as usize;
+        (entry, table + offset)
+    };
+    let root = u32_at(&bytes, 0);
+    let (_, rows) = slot(&bytes, root, 5);
+    let rows = rows + u32_at(&bytes, rows);
+    let row = rows + 4;
+    let row = row + u32_at(&bytes, row);
+    let (_, nested) = slot(&bytes, row, 6);
+    let nested = nested + u32_at(&bytes, nested);
+    let (entry, _) = slot(&bytes, nested, 1);
+    bytes[entry..entry + 2].copy_from_slice(&[0, 0]);
+    bytes
+}
+
+#[test]
+fn a_nested_in_with_no_member_is_refused() {
+    let err = verify(&without_member()).unwrap_err();
+    assert!(matches!(err, VerifyError::Invalid(_)), "{err:?}");
+    assert!(format!("{err:?}").contains("NestedOf"), "{err:?}");
+}
+
+/// A descriptor of the schema as it was before `nested_in` existed
+/// (`tests/fixtures/deployment-v1-no-nested.binfb`).
+#[test]
+fn a_descriptor_without_nested_in_verifies() {
+    let bytes = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/deployment-v1-no-nested.binfb"),
+    )
+    .expect("the fixture is checked in");
+    let view = verify(&bytes).expect("a file written before the field verifies");
+    let rows = view.interfaces().unwrap();
+    assert!(!rows.is_empty());
+    for row in rows {
+        assert!(row.unwrap().nested_in().unwrap().is_none());
+    }
 }

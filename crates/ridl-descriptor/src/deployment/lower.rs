@@ -125,6 +125,7 @@ pub fn lower(
                 inline: interface.inline,
                 provisional: interface.provisional,
                 service: interface.service.clone(),
+                nested_in: None,
             });
         }
     }

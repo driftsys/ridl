@@ -269,6 +269,21 @@ const ALLOWED: &[Allowed] = &[
         why: "a test fixture adding interfaces to the regions of a hand-built system, not a read of `Package::interfaces`",
     },
     Allowed {
+        path: "crates/ridl-descriptor/tests/deployment_common.rs",
+        lines: 2,
+        why: "a test builder adding rows to a deployment descriptor's own `interfaces` field, not a read of `Package::interfaces`",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/deployment_round_trip.rs",
+        lines: 2,
+        why: "a test reading the interface rows of a deployment descriptor, not a read of `Package::interfaces`",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/deployment_verify.rs",
+        lines: 2,
+        why: "a test reading and setting the interface rows of a deployment descriptor, not a read of `Package::interfaces`",
+    },
+    Allowed {
         path: "crates/ridl-descriptor/src/describe.rs",
         lines: 1,
         why: "`to_json` reading the descriptor's own `interfaces` vector \

@@ -3,7 +3,7 @@
 use ridl_descriptor::Catalog;
 use ridl_descriptor::deployment::{
     Attribute, AttributeValue, Component, Crossing, DeployedInterface, Deployment, EmbeddedCatalog,
-    Endpoint, Instance, InterfaceKey, Link, Machine, Route, SCHEMA_VERSION, Surface,
+    Endpoint, Instance, InterfaceKey, Link, Machine, NestedOf, Route, SCHEMA_VERSION, Surface,
     SurfaceDirection,
 };
 
@@ -81,6 +81,7 @@ pub fn deployment(version: u32, embedded: Vec<u8>) -> Deployment {
             inline: true,
             provisional: true,
             service: "veh.Cabin".to_owned(),
+            nested_in: None,
         }],
         machines: vec![Machine {
             name: "hpc".to_owned(),
@@ -139,4 +140,30 @@ pub fn deployment(version: u32, embedded: Vec<u8>) -> Deployment {
 
 pub fn valid() -> Deployment {
     deployment(SCHEMA_VERSION, catalog_bytes())
+}
+
+#[allow(
+    dead_code,
+    reason = "not every test binary that includes this module uses it"
+)]
+/// `valid()` with two instance rows of the outer interface of number 3: the
+/// member `slots[0]` as number 7 and the named member `door` as number 8.
+pub fn with_nested_instances() -> Deployment {
+    let mut deployment = valid();
+    let row = |number, member: &str, index| DeployedInterface {
+        catalog: "veh".to_owned(),
+        number,
+        name: format!("veh.Cabin.{member}"),
+        inline: false,
+        provisional: false,
+        service: "veh.Cabin".to_owned(),
+        nested_in: Some(Box::new(NestedOf {
+            outer: 3,
+            member: member.to_owned(),
+            index,
+        })),
+    };
+    deployment.interfaces.push(row(7, "slots", Some(0)));
+    deployment.interfaces.push(row(8, "door", None));
+    deployment
 }

@@ -332,6 +332,7 @@ fn expected() -> Deployment {
             inline,
             provisional,
             service: service.to_owned(),
+            nested_in: None,
         };
     let key = |catalog: &str, number| InterfaceKey {
         catalog: catalog.to_owned(),
