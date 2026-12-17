@@ -288,6 +288,55 @@ fn a_remote_unit_catalog_is_embedded_in_the_deployment() {
     );
 }
 
+/// A dependency unit that declares an interface with a nested member, offered
+/// by a component of the consumer, gives the deployment the instance rows of
+/// that member under the unit's catalog.
+#[test]
+fn a_remote_unit_nested_member_is_a_row_of_the_deployment() {
+    let dir = TempDir::new("deployment-nested");
+    let out = TempDir::new("deployment-nested-out");
+    let stub = Stub::serving(unit_tar(&[
+        COMMON_UNIT[0],
+        (
+            "common.ridl",
+            "package veh.common\n\ntype Speed : km/h [0.0..250.0 step 0.5]\n\ninterface Gauge {\n  signal s: Speed @10ms\n}\n\ninterface Probe {\n  signal s: Speed @10ms\n  slots : [Gauge; 2]\n}\n\nservice Probes: Probe\n",
+        ),
+    ]));
+    let root = consumer(&dir, stub.url());
+    dir.write(
+        "app/system.rsdl",
+        "package app\n\nimport veh.common.Probe\n\nsystem Rig { Source, Sink }\n\ncomponent Source { offers veh.common.Probes }\ncomponent Sink { requires Probe }\n\ndeployment Bench for Rig {\n  machine Host { Source, Sink }\n}\n",
+    );
+    let (code, _, stderr) = ridl(
+        &root,
+        dir.path(),
+        &[
+            "build",
+            "--out-dir",
+            out.path().to_str().unwrap(),
+            "--emit",
+            "deployment",
+        ],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    let bytes = std::fs::read(out.path().join("app.bench.deployment.binfb")).unwrap();
+    let view = ridl_descriptor::deployment::verify(&bytes).expect("the descriptor verifies");
+    let json = ridl_descriptor::deployment::to_json(view).unwrap();
+    let rows: Vec<(&str, Option<u64>)> = json["interfaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["catalog"] == "veh.common" && row["nested_in"].is_object())
+        .map(|row| {
+            (
+                row["nested_in"]["member"].as_str().unwrap(),
+                row["nested_in"]["index"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(rows, [("slots", Some(0)), ("slots", Some(1))]);
+}
+
 /// `ridl lock` numbers the instances of a remote unit's component in the
 /// root `instances.lock` of the consumer, and writes no `instances.lock` in
 /// the cache.

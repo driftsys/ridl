@@ -260,6 +260,30 @@ fn ridl_168_is_not_raised_for_the_catalog() {
     assert!(!stderr.contains("RIDL-168"), "{stderr}");
 }
 
+/// The deployment descriptor carries the rows of a nested interface and no
+/// payload, so RIDL-168 is not raised for it either, although the nested
+/// interface has a stream member and an upload.
+#[test]
+fn ridl_168_is_not_raised_for_the_deployment() {
+    let out = TempDir::new("streamed-deployment");
+    let root = copy_fixture("streamed", out.path());
+    let source = root.join("screen.ridl");
+    let mut text = std::fs::read_to_string(&source).expect("read the source");
+    text.push_str("\nservice Display : Screen\n");
+    std::fs::write(&source, text).expect("write the source");
+    std::fs::write(
+        root.join("system.rsdl"),
+        "package app\n\nsystem Vehicle { Panel }\n\ncomponent Panel { offers Display }\n\n\
+         deployment Bench for Vehicle {\n  machine Hpc { Panel }\n}\n",
+    )
+    .expect("write the system");
+    let dir = out.path().join("out");
+    let (code, _, stderr) = build(&root, &dir, "deployment");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+    assert!(!holds_nothing(&dir), "the build wrote the descriptor");
+}
+
 /// RIDL-168 refuses a nested member whose interface the Rust emitter skips,
 /// here for a clause it cannot translate, when the nested interface is
 /// declared by another package of the unit, which the backend's request for
@@ -505,7 +529,8 @@ fn build_writes_ir_emits() {
 /// deployed component (`Panel`) offers only an interface that does not nest.
 /// The descriptor holds no row for `Screen` or for its instances; the rows of
 /// a deployed nesting interface are checked by
-/// `build_writes_a_system_whose_service_nests`.
+/// `a_system_whose_service_nests_writes_a_deployment_descriptor` in
+/// `crates/ridlc/tests/deployment_descriptor.rs`.
 #[test]
 fn a_deployment_follows_the_ir_rule() {
     let out = TempDir::new("deployment");

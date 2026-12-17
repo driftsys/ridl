@@ -505,8 +505,37 @@ fn the_whole_descriptor_equals_the_independently_written_value() {
 #[test]
 fn offers_and_maps_equal_the_codegen_section_for_every_placement() {
     let system = system();
-    let section = ridl_ir::codegen::lower_deployment(&system, "Prod", &[]).expect("section");
     let descriptor = owned_of(&lowered());
+    compare_with_the_codegen_section(&system, &descriptor);
+    // The comparison is not vacuous: one instance offers three interfaces
+    // and one maps two catalogs.
+    let section = ridl_ir::codegen::lower_deployment(&system, "Prod", &[]).expect("section");
+    assert!(section.instances.iter().any(|i| i.offers.len() == 3));
+    assert!(section.instances.iter().any(|i| i.maps.len() == 2));
+}
+
+/// The nested fixture lists instance keys that the section does not hold, so
+/// the filter of the comparison removes rows here.
+#[test]
+fn offers_equal_the_codegen_section_once_instance_keys_are_set_aside() {
+    let rows = [
+        Row("Screen", 1, None),
+        Row("Screen.slots.0", 2, Some((1, "slots", Some(0)))),
+    ];
+    let (system, catalogs) =
+        nested_fixture(&[("Screen", 1, "app.Display")], &rows, &["app.Display"]);
+    let descriptor = owned_of(&lower(&system, "Prod", &[], &catalogs).expect("lowers"));
+    let panel = descriptor
+        .instances
+        .iter()
+        .find(|instance| instance.component == "app.Panel")
+        .expect("placed");
+    assert_eq!(panel.offers.len(), 2);
+    compare_with_the_codegen_section(&system, &descriptor);
+}
+
+fn compare_with_the_codegen_section(system: &v2::System, descriptor: &Deployment) {
+    let section = ridl_ir::codegen::lower_deployment(system, "Prod", &[]).expect("section");
     assert_eq!(section.instances.len(), descriptor.instances.len());
     for from_section in &section.instances {
         let instance = descriptor
@@ -547,10 +576,6 @@ fn offers_and_maps_equal_the_codegen_section_for_every_placement() {
             from_section.instance
         );
     }
-    // The comparison is not vacuous: one instance offers three interfaces
-    // and one maps two catalogs.
-    assert!(section.instances.iter().any(|i| i.offers.len() == 3));
-    assert!(section.instances.iter().any(|i| i.maps.len() == 2));
 }
 
 #[test]
@@ -974,16 +999,45 @@ fn an_instance_row_follows_the_catalog_row() {
         .collect();
     assert_eq!(app[0].nested_in, None);
     let expected = [
-        (1, of("slots", Some(1)), false),
-        (2, of("slots", Some(0)), true),
-        (3, of("slot0", None), false),
+        (2, of("slots", Some(1)), false),
+        (3, of("slots", Some(0)), true),
+        (4, of("slot0", None), false),
     ];
-    for (row, (_, nested_in, provisional)) in app[1..].iter().zip(expected) {
+    for (row, (number, nested_in, provisional)) in app[1..].iter().zip(expected) {
+        assert_eq!(row.number, number, "{}", row.name);
         assert_eq!(row.service, "app.Display", "{}", row.name);
         assert!(!row.inline, "{}", row.name);
         assert_eq!(row.provisional, provisional, "{}", row.name);
         assert_eq!(row.nested_in, nested_in, "{}", row.name);
     }
+}
+
+/// The catalog names the rows of an inline service `service:{name}` and
+/// `service:{name}.{member}[.{index}]`, which differs from the name that the
+/// outer row has in the region (`Screen` here). The descriptor copies the
+/// catalog name of an instance row.
+#[test]
+fn an_instance_row_keeps_the_name_the_catalog_wrote() {
+    let rows = [
+        Row("Screen", 1, None),
+        Row(
+            "service:app.Display.slots.0",
+            2,
+            Some((1, "slots", Some(0))),
+        ),
+        Row("service:app.Display.slot0", 3, Some((1, "slot0", None))),
+    ];
+    let (system, catalogs) =
+        nested_fixture(&[("Screen", 1, "app.Display")], &rows, &["app.Display"]);
+    let descriptor = owned_of(&lower(&system, "Prod", &[], &catalogs).expect("lowers"));
+    assert_eq!(
+        rows_of(&descriptor, "app"),
+        [
+            (1, "Screen".to_owned()),
+            (2, "service:app.Display.slots.0".to_owned()),
+            (3, "service:app.Display.slot0".to_owned()),
+        ]
+    );
 }
 
 #[test]

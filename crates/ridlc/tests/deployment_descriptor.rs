@@ -433,6 +433,55 @@ fn a_system_whose_service_nests_writes_a_deployment_descriptor() {
     assert_eq!(offered, [1, 2, 3]);
 }
 
+/// An inline service that nests one member by name and one as an array.
+/// The names of its rows come from the catalog (`service:app.Doors...`), not
+/// from the name of the outer row (`app.Doors`).
+#[test]
+fn an_inline_service_that_nests_keeps_the_catalog_names_of_its_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("ridl.toml"),
+        "[package]\nname = \"app\"\nversion = \"1.0.0\"\n\n[lints]\nmissing-docs = \"allow\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("doors.ridl"),
+        "package app\n\ntype Level: integer [0..100]\n\ninterface Widget {\n  signal level: Level @[100ms..1s]\n}\n\n\
+         service Doors {\n  left : Widget\n  slots : [Widget; 2]\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("system.rsdl"),
+        "package app\n\nsystem Vehicle { Panel }\n\ncomponent Panel { offers Doors }\n\n\
+         deployment Bench for Vehicle {\n  machine Hpc { Panel }\n}\n",
+    )
+    .unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let (code, stderr) = build(dir.path(), out.path(), "deployment");
+    assert_eq!(code, 0, "{stderr}");
+    let bytes = std::fs::read(out.path().join("app.bench.deployment.binfb")).unwrap();
+    let json = deployment::to_json(deployment::verify(&bytes).unwrap()).unwrap();
+    let rows: Vec<(&str, &str, Option<u64>)> = json["interfaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|interface| {
+            let nested = &interface["nested_in"];
+            (
+                interface["name"].as_str().unwrap(),
+                nested["member"].as_str().unwrap_or(""),
+                nested["index"].as_u64(),
+            )
+        })
+        .collect();
+    let named: Vec<&(&str, &str, Option<u64>)> =
+        rows.iter().filter(|row| !row.1.is_empty()).collect();
+    assert_eq!(named.len(), 3, "{rows:?}");
+    assert_eq!(*named[0], ("service:app.Doors.left", "left", None));
+    assert_eq!(*named[1], ("service:app.Doors.slots.0", "slots", Some(0)));
+    assert_eq!(*named[2], ("service:app.Doors.slots.1", "slots", Some(1)));
+}
+
 #[test]
 fn a_codegen_request_beside_a_deployment_is_still_refused() {
     let out = tempfile::tempdir().unwrap();

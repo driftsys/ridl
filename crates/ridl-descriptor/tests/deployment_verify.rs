@@ -487,15 +487,28 @@ fn a_descriptor_without_nested_in_verifies() {
             .join("tests/fixtures/deployment-v1-no-nested.binfb"),
     )
     .expect("the fixture is checked in");
-    assert_eq!(
-        finish(&valid()),
-        bytes,
-        "a descriptor without nested members keeps its bytes"
-    );
     let view = verify(&bytes).expect("a file written before the field verifies");
     let rows = view.interfaces().unwrap();
     assert!(!rows.is_empty());
     for row in rows {
         assert!(row.unwrap().nested_in().unwrap().is_none());
     }
+}
+
+/// The fixture was written with the builder's string and byte-vector caches,
+/// which the `dedup` feature turns on. Without that feature the same
+/// descriptor has other bytes, so the comparison runs only with it.
+#[test]
+#[cfg(feature = "dedup")]
+fn a_descriptor_without_nested_members_keeps_its_bytes() {
+    let bytes = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/deployment-v1-no-nested.binfb"),
+    )
+    .expect("the fixture is checked in");
+    assert_eq!(
+        finish(&valid()),
+        bytes,
+        "a descriptor without nested members keeps its bytes"
+    );
 }
