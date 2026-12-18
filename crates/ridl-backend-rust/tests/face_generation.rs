@@ -2107,9 +2107,11 @@ fn a_publisher_views_doc_names_what_each_commit_publishes() {
         );
         assert!(
             doc.contains(
-                "A commit through a view publishes the values staged under that instance; \
-                 the commit of this publisher publishes every value staged through it and \
-                 through each of its views."
+                "A commit through a view publishes the values staged under that instance \
+                 on a port that has a commit of its own for each interface \
+                 (`SignalWriter::commit_interface`); a port that keeps the default of \
+                 that method commits every staged value. The commit of this publisher \
+                 commits every value staged through it and through each of its views."
             ),
             "{doc}"
         );

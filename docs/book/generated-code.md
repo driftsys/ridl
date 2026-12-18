@@ -259,6 +259,13 @@ let (face, port, timer) = Climate::timed_publisher_with_margins::<Publisher<_>, 
 .expect("the source hands out a port, and the timing can be met");
 ```
 
+An interface that nests other interfaces is timed as one unit. The `Timed` that
+`timed_publisher` returns also admits and times the writes of the views of the
+face, each instance with its own timing state, and `Timed::take_error_of` and
+`DrainReport::nested` return the deferred errors and the report of an instance.
+`MemberMargins` and the sinks cover members of the outer interface only
+([driftsys/ridl#1538](https://github.com/driftsys/ridl/issues/1538)).
+
 The crate documentation of `ridl-rt-timed` states the remaining limits of the
 timer.
 
@@ -291,11 +298,12 @@ send, which the tests of `ridl-rt-timed` pin with a stepped clock. A watchdog
 thread ends the program with a non-zero status after 60 s.
 
 The port of the source must implement `Attached` and `Encoded`. A generated
-`Publisher` of an interface that has an event also needs the wrapper to be an
-`EventSink`, and the wrapper is one only over a port that implements
-`EventRaiseAt` and `Clock`, so the port of the source must implement those two
-traits as well. A `Publisher` of an interface that has signals and no event
-needs neither.
+`Publisher` of an interface that has an event, of its own or of a nested
+interface, also needs the wrapper to be an `EventSink`, and the wrapper is one
+only over a port that implements `EventRaiseAt` and `Clock`, so the port of the
+source must implement those two traits as well. A `Publisher` of an interface
+that has signals and no event, of its own or of a nested interface, needs
+neither.
 
 There is no timed bind for the consumer side. A component that requires an
 interface takes its consumer port from the source and wraps it with
@@ -322,7 +330,9 @@ and a read and the consumer give the same verdict. The consumer reads the
 tolerance when it is built, so set it on the runtime first: a later change
 applies to the reads and not to that consumer. `consume_with` takes a
 `ridl_rt_timed::ConsumeOptions` that replaces it for one consumer; the section
-below describes the values.
+below describes the values. `ConsumeOptions::tolerance` covers the signals of
+nested instances too, and `signal::<M>` names a signal of the outer interface
+only.
 
 ### Choosing the slack
 

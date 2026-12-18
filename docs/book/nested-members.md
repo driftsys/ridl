@@ -3,11 +3,14 @@
 A screen that holds five widgets is five instances of one interface, and each
 instance has its own channels and its own sequence counter. The language also
 gives each instance its own `commit`, and so does the Rust face: the view of an
-instance publishes only that instance ([driftsys/ridl#1518][i1518]). A nested
-member declares them once: a member of an interface body that names another
-interface, instead of a signal, an event, a command or a query. This chapter
-shows how to write one, what the lock records for it, how a consumer addresses
-an instance, what `ridl build` generates for one, and how to evolve one.
+instance publishes only that instance on a runtime that overrides
+`SignalWriter::commit_interface`, which a timed port does not
+([driftsys/ridl#1518][i1518], and [What is generated](#what-is-generated) for
+the timed bind). A nested member declares them once: a member of an interface
+body that names another interface, instead of a signal, an event, a command or a
+query. This chapter shows how to write one, what the lock records for it, how a
+consumer addresses an instance, what `ridl build` generates for one, and how to
+evolve one.
 
 `ridl build` writes the IR dumps, the codegen model, the catalog descriptor, the
 Rust face and the proto3, FlatBuffers and podbuf outputs of a unit or a system
@@ -164,6 +167,12 @@ let level = second.data()?;
   or any nested member's interface does. A runtime keeps the instances apart
   when it overrides `SignalWriter::commit_interface`; the default publishes
   everything ([driftsys/ridl#1518][i1518]).
+- **The timed bind covers the views.** `ridl_rt_timed::Timed`, and the
+  `timed_publisher` of a component that provides `Screen`, time the outer
+  interface and every instance of `Interface::NESTED` with one wrapper, and
+  `ridl_rt_timed::ConsumeExt::consume` watches all of them. A commit of a view
+  through a `Timed` hands every write that its clone of the wrapper staged to
+  the timing state, which decides when each one is sent.
 - **The provider is composed.** When the outer interface or a nested member's
   interface has a command or a query, `screen::Provider` and `screen::serve` are
   generated, and the provider has, for each nested member whose interface has a

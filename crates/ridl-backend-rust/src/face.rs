@@ -1315,9 +1315,12 @@ fn accessor(iface: &Ident, member: &Nested, of: ViewOf) -> TokenStream {
             member.camel
         ),
         ViewOf::Publisher if member.signal => " A commit through a view \
-             publishes the values staged under that instance; the commit of \
-             this publisher publishes every value staged through it and \
-             through each of its views."
+             publishes the values staged under that instance on a port that \
+             has a commit of its own for each interface \
+             (`SignalWriter::commit_interface`); a port that keeps the default \
+             of that method commits every staged value. The commit of this \
+             publisher commits every value staged through it and through each \
+             of its views."
             .to_string(),
         _ => String::new(),
     };

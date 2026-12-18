@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use core::ops::{Add, Sub};
 
-use ridl_rt::contract::{Kind, Member, Ordinal, TimingMode};
+use ridl_rt::contract::{Interface, InterfaceNo, Kind, Member, Ordinal, TimingMode};
 
 use crate::error::{TimedError, TimedWarning};
 use crate::options::{Margin, TimingOptions};
@@ -54,6 +54,37 @@ pub(crate) enum MemberPlan {
         /// retry after an inner `Busy`.
         floor: Micros,
     },
+}
+
+/// The interfaces that one wrapper of `I` times: the outer interface first,
+/// then the instances of `I::NESTED` in order. An instance whose number was
+/// listed before, the outer number included, is skipped, so the first entry
+/// of a number wins.
+pub(crate) fn subtree<I: Interface>() -> Vec<(InterfaceNo, &'static str, &'static [Member])> {
+    let mut entries = alloc::vec![(I::NUMBER, I::NAME, I::MEMBERS)];
+    for instance in I::NESTED {
+        if !entries
+            .iter()
+            .any(|(number, ..)| *number == instance.number)
+        {
+            entries.push((instance.number, instance.name, instance.members));
+        }
+    }
+    entries
+}
+
+/// The members of the interface numbered `number` in the subtree of `I`, or
+/// `None` when the subtree has no such number. It gives the answer of
+/// [`subtree`] for that number without building the list: the outer number
+/// first, then the first entry of `NESTED` that has the number.
+pub(crate) fn members_of<I: Interface>(number: InterfaceNo) -> Option<&'static [Member]> {
+    if number == I::NUMBER {
+        return Some(I::MEMBERS);
+    }
+    I::NESTED
+        .iter()
+        .find(|instance| instance.number == number)
+        .map(|instance| instance.members)
 }
 
 /// The shortest refresh interval and strict period the timer resolves.

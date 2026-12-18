@@ -1340,8 +1340,10 @@ accepts a trailing decimal segment, only after an identifier segment, and
 whether a key names an instance is read from the declarations. The instance has
 the ordinal space of the nested interface, and its sequence counter and its
 `commit` are its own. The Rust face gives the view of an instance its own
-`commit`, which publishes only that instance; the `commit` of a top-level
-publisher publishes everything staged on its port (driftsys/ridl#1518).
+`commit`, which publishes only that instance on a runtime that overrides
+`SignalWriter::commit_interface` (`ridl_rt_timed::Timed` keeps the default); the
+`commit` of a top-level publisher publishes everything staged on its port
+(driftsys/ridl#1518).
 
 - **Provisional order.** The instance keys of one member take provisional
   numbers in numeric index order, so `slots.2` comes before `slots.10`; byte

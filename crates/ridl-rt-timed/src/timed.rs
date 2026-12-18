@@ -12,20 +12,22 @@ use ridl_rt::port::{
 };
 use ridl_rt::trace::TraceContext;
 
-use crate::engine::{Admit, Core, DeferredError, DrainReport, Staged, Write};
+use crate::engine::{Admit, Cores, DeferredError, DrainReport, Write};
 use crate::error::TimedError;
 use crate::options::{MemberMargins, TimingOptions};
-use crate::plan::build_plan;
 #[cfg(test)]
 use crate::plan::Micros;
+use crate::plan::{build_plan, members_of, subtree};
 use crate::shared::{lock, EventOps, Shared, SignalOps};
 #[cfg(feature = "tokio")]
 use crate::spawn::TaskTimer;
 use crate::spawn::ThreadTimer;
 use crate::timer::Timer;
 
-/// A port that sends the signals and events of interface `I` through the
-/// inner port `W` at the times the timing contract allows.
+/// A port that sends the signals and events of interface `I`, and those of
+/// each nested instance in `I::NESTED`, through the inner port `W` at the times
+/// the timing contract allows. The wrapper keeps one timing core for each
+/// interface number, the outer number and the number of each instance.
 ///
 /// A clone shares the core and the timer of the wrapper it came from, and
 /// keeps its own staged values. `commit` hands the staged values of that clone
@@ -38,12 +40,19 @@ use crate::timer::Timer;
 /// signal with a struct payload.
 ///
 /// `Timed` keeps the default `SignalWriter::commit_interface`, which calls
-/// `commit`. That is correct while everything the wrapper stages is under the
-/// number of its own interface `I`. A nested instance under a timed bind is
-/// not supported yet (driftsys/ridl#1528).
+/// `commit`: it is a timing wrapper that commits its whole port. A commit
+/// through the view of one nested instance therefore hands every write that
+/// the clone staged, under every number of the interface, to the timing state,
+/// and the timing decides when each one is sent. A signal write inside its
+/// `min` window is held, and a write of a strict-period signal after the first
+/// is held for the next tick. The inner `commit` is called once when the
+/// commit sent at least one signal, whether or not the inner port accepted
+/// that send. This is the shared commit of ADR-0038 decision 5. The order in
+/// which the sends of different interface numbers reach the inner port is not
+/// specified.
 pub struct Timed<I, W> {
     shared: Arc<Shared<W>>,
-    staged: Vec<(Ordinal, Write)>,
+    staged: Vec<((InterfaceNo, Ordinal), Write)>,
     catalog: CatalogRef,
     interface: PhantomData<fn() -> I>,
 }
@@ -84,25 +93,56 @@ pub trait TimedExt: Attached + Encoded + Sized {
         opts: TimingOptions,
         margins: MemberMargins<I>,
     ) -> Result<(Timed<I, Self>, Timer<Self>), TimedError> {
-        let (plan, warnings) = build_plan(I::MEMBERS, &opts, margins.entries())?;
-        for warning in warnings {
-            let member = I::MEMBERS.iter().find(|m| m.ordinal == warning.ordinal());
-            tracing::warn!(
-                interface = I::NAME,
-                member = member.map(|m| m.name),
-                min = ?member.and_then(|m| m.timing).and_then(|t| t.min),
-                max = ?member.and_then(|m| m.timing).and_then(|t| t.max),
-                ?warning,
-                "a timing is met only in part"
-            );
+        let entries = subtree::<I>();
+        let mut planned = Vec::with_capacity(entries.len());
+        let mut keys = Vec::new();
+        for (number, name, members) in entries {
+            // The margins name members of the outer interface. A member of an
+            // instance shares its ordinal with an outer member, so it uses
+            // the options only.
+            let own_margins = if number == I::NUMBER {
+                margins.entries()
+            } else {
+                &[]
+            };
+            let (plan, warnings) = build_plan(members, &opts, own_margins).map_err(|err| {
+                if number == I::NUMBER {
+                    return err;
+                }
+                match err {
+                    TimedError::RefreshUnmeetable { ordinal } => {
+                        TimedError::InstanceRefreshUnmeetable {
+                            iface: number,
+                            ordinal,
+                        }
+                    }
+                    TimedError::PeriodTooShort { ordinal } => TimedError::InstancePeriodTooShort {
+                        iface: number,
+                        ordinal,
+                    },
+                    other => other,
+                }
+            })?;
+            for warning in warnings {
+                let member = members.iter().find(|m| m.ordinal == warning.ordinal());
+                tracing::warn!(
+                    interface = name,
+                    member = member.map(|m| m.name),
+                    min = ?member.and_then(|m| m.timing).and_then(|t| t.min),
+                    max = ?member.and_then(|m| m.timing).and_then(|t| t.max),
+                    ?warning,
+                    "a timing is met only in part"
+                );
+            }
+            keys.extend(members.iter().map(|m| (number, m.ordinal)));
+            planned.push((number, plan));
         }
         let catalog = *self.catalog();
-        let ordinals = I::MEMBERS.iter().map(|m| m.ordinal).collect();
         let shared = Arc::new(Shared::new(
-            Core::new(plan, &opts),
+            Cores::new(planned, &opts),
             self,
             I::NUMBER,
-            ordinals,
+            keys,
         ));
         let timed = Timed {
             shared: Arc::clone(&shared),
@@ -160,15 +200,25 @@ impl<I, W: Send + 'static> TimedPairExt for (Timed<I, W>, Timer<W>) {
 }
 
 impl<I, W> Timed<I, W> {
-    /// The first failure of an inner send of member `ord` that no caller
-    /// received, or `None`. The failure is returned once.
+    /// The first failure of an inner send of member `ord` of the outer
+    /// interface that no caller received, or `None`. The failure is returned
+    /// once.
     pub fn take_error(&self, ord: Ordinal) -> Option<DeferredError> {
-        lock(&self.shared.state).core.take_error(ord)
+        self.take_error_of(self.shared.iface, ord)
     }
 
-    /// What was dropped, refused or failed so far.
+    /// The first failure of an inner send of member `ord` of the interface
+    /// numbered `iface` (the outer interface or a nested instance) that no
+    /// caller received, or `None`. The failure is returned once.
+    pub fn take_error_of(&self, iface: InterfaceNo, ord: Ordinal) -> Option<DeferredError> {
+        lock(&self.shared.state).core.take_error(iface, ord)
+    }
+
+    /// What was dropped, refused or failed so far. The lists of the report
+    /// count the outer interface; `nested` holds one report per instance that
+    /// has something to report.
     pub fn report(&self) -> DrainReport {
-        lock(&self.shared.state).core.report().clone()
+        lock(&self.shared.state).core.report()
     }
 
     /// Sets the monotonic clock of the wrapper to `now`.
@@ -179,25 +229,24 @@ impl<I, W> Timed<I, W> {
 }
 
 impl<I: Interface, W> Timed<I, W> {
-    /// Whether `(iface, ord)` is a member of `kind` of the interface `I`.
-    /// The callers check attachment themselves.
+    /// Whether `(iface, ord)` is a member of `kind` of the outer interface
+    /// `I` or of one of its nested instances. The callers check attachment
+    /// themselves.
     fn admit(&self, iface: InterfaceNo, ord: Ordinal, kind: Kind) -> bool {
-        iface == I::NUMBER
-            && I::MEMBERS
-                .iter()
-                .any(|m| m.ordinal == ord && m.kind == kind)
+        members_of::<I>(iface)
+            .is_some_and(|members| members.iter().any(|m| m.ordinal == ord && m.kind == kind))
     }
 
     /// Stages a write on this clone, as a `SignalWriter` handle does: a `set`
-    /// or an `invalidate` replaces what is staged for the ordinal, and a
+    /// or an `invalidate` replaces what is staged for the member, and a
     /// `touch` stages only when nothing else is.
-    fn stage(&mut self, ord: Ordinal, write: Write) {
-        let staged = self.staged.iter().any(|(o, _)| *o == ord);
+    fn stage(&mut self, member: (InterfaceNo, Ordinal), write: Write) {
+        let staged = self.staged.iter().any(|(m, _)| *m == member);
         if write == Write::Touch && staged {
             return;
         }
-        self.staged.retain(|(o, _)| *o != ord);
-        self.staged.push((ord, write));
+        self.staged.retain(|(m, _)| *m != member);
+        self.staged.push((member, write));
     }
 }
 
@@ -232,24 +281,24 @@ impl<I, W: Encoded> Encoded for Timed<I, W> {
 impl<I: Interface, W: SignalWriter> SignalWriter for Timed<I, W> {
     fn set(&mut self, iface: InterfaceNo, ord: Ordinal, bytes: &[u8]) -> Result<(), WriteError> {
         self.check_write(iface, ord)?;
-        if let Some(cap) = self.shared.cap(ord) {
+        if let Some(cap) = self.shared.cap((iface, ord)) {
             if bytes.len() > cap {
                 return Err(WriteError::TooLarge { cap });
             }
         }
-        self.stage(ord, Write::Set(bytes.to_vec()));
+        self.stage((iface, ord), Write::Set(bytes.to_vec()));
         Ok(())
     }
 
     fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
         self.check_write(iface, ord)?;
-        self.stage(ord, Write::Invalidate);
+        self.stage((iface, ord), Write::Invalidate);
         Ok(())
     }
 
     fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
         self.check_write(iface, ord)?;
-        self.stage(ord, Write::Touch);
+        self.stage((iface, ord), Write::Touch);
         Ok(())
     }
 
@@ -258,7 +307,7 @@ impl<I: Interface, W: SignalWriter> SignalWriter for Timed<I, W> {
             self.staged.clear();
             return;
         }
-        let staged = Staged(core::mem::take(&mut self.staged));
+        let staged = core::mem::take(&mut self.staged);
         let mut state = lock(&self.shared.state);
         // The time is read under the lock, so that a wait for another clone
         // does not leave it stale.
@@ -324,7 +373,7 @@ impl<I: Interface, W: EventRaiseAt + Clock> Timed<I, W> {
         if !self.admit(iface, ord, Kind::Event) {
             return Err(RaiseError::Contract(Contract::UnknownInteraction));
         }
-        if let Some(cap) = self.shared.cap(ord) {
+        if let Some(cap) = self.shared.cap((iface, ord)) {
             if bytes.len() > cap {
                 return Err(RaiseError::TooLarge { cap });
             }
@@ -335,17 +384,17 @@ impl<I: Interface, W: EventRaiseAt + Clock> Timed<I, W> {
         // occurrence carries it. The throttle and the TTL use `now`.
         let stamp = state.port.now();
         state.event.get_or_insert_with(EventOps::new);
-        let admitted = match state.core.on_raise(ord, bytes, trace, stamp, now) {
+        let admitted = match state.core.on_raise(iface, ord, bytes, trace, stamp, now) {
             Ok(admitted) => admitted,
             Err(err) => {
                 let mut wake_timer = false;
                 if let (RaiseError::Busy, Some(waker)) = (err, waiter) {
-                    match state.core.admit_after(ord, now) {
+                    match state.core.admit_after(iface, ord, now) {
                         Some(at) => {
-                            state.wait_until(ord, waker);
-                            wake_timer = state.admit_wake(ord, at);
+                            state.wait_until((iface, ord), waker);
+                            wake_timer = state.admit_wake((iface, ord), at);
                         }
-                        None => state.wait_for_room(ord, waker),
+                        None => state.wait_for_room((iface, ord), waker),
                     }
                 }
                 drop(state);
@@ -361,12 +410,13 @@ impl<I: Interface, W: EventRaiseAt + Clock> Timed<I, W> {
             Admit::SendNow => {
                 let sent = state.port.raise_at(iface, ord, bytes, trace, stamp);
                 if let Err(err) = sent {
-                    state.core.on_raise_refused(ord);
-                    self.shared.note_refusal(ord, &DeferredError::Raise(err));
+                    state.core.on_raise_refused(iface, ord);
+                    self.shared
+                        .note_refusal((iface, ord), &DeferredError::Raise(err));
                     if let (RaiseError::Busy, Some(waker)) = (err, waiter) {
-                        if let Some(delay) = state.core.inner_retry(ord) {
-                            state.wait_until(ord, waker);
-                            wake_timer = state.admit_wake(ord, now + delay);
+                        if let Some(delay) = state.core.inner_retry(iface, ord) {
+                            state.wait_until((iface, ord), waker);
+                            wake_timer = state.admit_wake((iface, ord), now + delay);
                         }
                     }
                 }

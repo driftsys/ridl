@@ -118,14 +118,47 @@
 //!
 //! `TimedExt::timed_with` takes `TimingOptions`. `TimedExt::timed_with_margins`
 //! also takes `MemberMargins`, which set a `Margin` for single range signals
-//! and events in place of the margin of the options; the cap at half of `max`
-//! and the checks of the plan apply to such a member unchanged. `Timer::run` or
-//! `Timer::run_blocking` run a timer that the application spawns itself.
+//! and events of the outer interface only, in place of the margin of the
+//! options; a member of a nested instance always uses the options. The cap at
+//! half of `max` and the checks of the plan apply to such a member unchanged.
+//! `Timer::run` or `Timer::run_blocking` run a timer that the application
+//! spawns itself.
 //!
 //! `TimedComponent::timed_publisher` binds a provider face of a component over
 //! a timed producer port from a `PortSource`, the way `Component::provide`
 //! binds one over the port itself. It returns the face, a clone of the timed
 //! port for `take_error` and `report`, and the timer, which it does not start.
+//!
+//! # Nested instances
+//!
+//! An interface whose `Interface::NESTED` lists instances of other interfaces
+//! is timed as one unit. One `Timed` times the outer interface and every
+//! number in `NESTED`, so the writes that a generated view makes under the
+//! number of an instance are admitted. The timing state of each number is its
+//! own: a signal of an instance keeps its `min` window apart from the signal of
+//! the outer interface that has the same ordinal. A timing that cannot be met
+//! for a member of an instance returns `TimedError::InstanceRefreshUnmeetable`
+//! or `TimedError::InstancePeriodTooShort`, which name the number of the
+//! instance. If `NESTED` repeats a number or lists the outer number, the first
+//! entry for a number is used.
+//!
+//! `Timed::take_error` returns the deferred error of a member of the outer
+//! interface, and `Timed::take_error_of` takes the number as well, so it also
+//! returns the error of a member of an instance. The four lists of
+//! `DrainReport` count the outer interface only; `DrainReport::nested` holds
+//! one report for each instance that has something to report. The consumer
+//! yields the `Update::Instance*` variants for a signal of an instance, as
+//! [Consumer side](#consumer-side) describes.
+//!
+//! A commit through a view of an instance hands every write that the clone
+//! staged, under every number of the interface, to the timing state, which
+//! decides when each one is sent, because `Timed` keeps the default
+//! `SignalWriter::commit_interface`. The signal sinks (`Timed::signal_sink` and
+//! `Timed::event_sink`) cover members of the outer interface only, as
+//! `MemberMargins` do (driftsys/ridl#1538).
+//!
+//! `TimedComponent::timed_publisher` over an outer face times its views with no
+//! change of call.
 //!
 //! # A commit can be split
 //!
@@ -166,23 +199,30 @@
 //!
 //! # Consumer side
 //!
-//! `ConsumeExt::consume::<I>()` takes a port and returns a `TimedConsumer`, which
-//! yields `Update` items: the samples and occurrences of the port,
+//! `ConsumeExt::consume::<I>()` takes a port and returns a `TimedConsumer`,
+//! which yields `Update` items: the samples and occurrences of the port,
 //! `Update::Stale` once when the staleness bound of a signal passes with no
 //! newer sample, and `Update::Fresh` before the next newer sample. The bound is
 //! `Member::staleness_bound_with` of the tolerance of the signal: the exact
 //! bound of the contract (`Timing::staleness_bound`: `max`, or twice the period
 //! under a strict period) plus an allowance; under a strict period the
 //! tolerance's periodic factor replaces the 2. The consumer takes the tolerance
-//! from the port (`SignalReader::tolerance`), so it applies the rule that a
-//! read of the same port applies; `ConsumeExt::consume_with` and
-//! `ConsumeOptions` replace it for one consumer. It subscribes every event of
-//! the interface and watches every signal. `try_next` does not wait,
-//! `next_blocking` waits on a thread, and with the `tokio` feature the consumer
-//! is a `futures_core::Stream`, which needs a tokio runtime when a poll arms a
-//! staleness deadline. The first scan yields the occurrences that the port
-//! holds and then the held samples, so a held occurrence comes before a held
-//! sample.
+//! of each signal from the port (`SignalReader::tolerance`) under the interface
+//! number of the signal, so it applies the rule that a read of the same port
+//! applies; `ConsumeExt::consume_with` and `ConsumeOptions` replace it for one
+//! consumer. A `ConsumeOptions::signal` entry applies to a signal of the outer
+//! interface only, and `ConsumeOptions::tolerance` applies to every signal,
+//! those of nested instances included (driftsys/ridl#1538). The consumer
+//! subscribes every event of the interface and of its nested instances and
+//! watches every signal of both. An item of a signal of an instance has the
+//! interface number of the instance: `Update::InstanceSample`,
+//! `Update::InstanceStale` and `Update::InstanceFresh` take the place of the
+//! three variants above, and an occurrence carries the number in its envelope.
+//! `try_next` does not wait, `next_blocking` waits on a thread, and with the
+//! `tokio` feature the consumer is a `futures_core::Stream`, which needs a
+//! tokio runtime when a poll arms a staleness deadline. The first scan yields
+//! the occurrences that the port holds and then the held samples, so a held
+//! occurrence comes before a held sample.
 //!
 //! The deadlines are in the clock of the port (`Clock::now`). The wait is the
 //! distance to the next deadline in microseconds of real time, and each wake
@@ -240,7 +280,9 @@
 //!
 //! An error that the inner port returns for a held value is logged with
 //! `tracing::warn!`, counted in the `DrainReport` and kept for
-//! `Timed::take_error`; it is not returned by a later call.
+//! `Timed::take_error` (a member of the outer interface) or
+//! `Timed::take_error_of` (a member of a nested instance); it is not returned
+//! by a later call.
 
 #![no_std]
 

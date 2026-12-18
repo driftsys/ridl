@@ -312,7 +312,8 @@ pub trait SignalWriter: Attached {
 everything staged, with one generation increment and one timestamp for the whole
 interface, taken from the runtime's clock. So a provider that updates four
 signals of one interface and then commits produces one coherent publication, not
-four.
+four. A timed port (`ridl-rt-timed`) is an exception: it sends each signal when
+its own timing allows, so one commit can give several publications.
 
 The generated `Publisher` gives each of those a named method — the member's
 inherent, the other two through the traits the prelude brings in:

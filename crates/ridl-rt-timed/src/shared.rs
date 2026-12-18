@@ -8,7 +8,7 @@ use std::vec::Vec;
 use ridl_rt::contract::{InterfaceNo, Ordinal};
 use ridl_rt::port::{EventRaiseAt, RaiseError, SignalWriter, WriteError};
 
-use crate::engine::{Core, DeferredError, Send, Sends};
+use crate::engine::{Cores, DeferredError, Send};
 use crate::plan::Micros;
 
 /// The clock the wrapper reads. With the `tokio` feature the wrapper reads
@@ -80,33 +80,37 @@ impl<W: EventRaiseAt> EventOps<W> {
     }
 }
 
+/// An interaction of the subtree: its interface number and its ordinal.
+pub(crate) type Member = (InterfaceNo, Ordinal);
+
 /// What the lock protects: the core and the inner port.
 pub(crate) struct State<W> {
-    pub(crate) core: Core,
+    pub(crate) core: Cores,
     pub(crate) port: W,
     pub(crate) signal: Option<SignalOps<W>>,
     pub(crate) event: Option<EventOps<W>>,
     /// The waker of an async timer that waits for a deadline.
     pub(crate) waker: Option<Waker>,
     /// The wakers of the event sinks that wait for room in the queue of an
-    /// event, per ordinal.
-    pub(crate) room_wakers: Vec<(Ordinal, Vec<Waker>)>,
+    /// event, per interface number and ordinal.
+    pub(crate) room_wakers: Vec<(Member, Vec<Waker>)>,
     /// The wakers of the event sinks that wait for a time in `admit_at`, per
-    /// ordinal.
-    pub(crate) time_wakers: Vec<(Ordinal, Vec<Waker>)>,
-    /// The times at which the sinks of an event try again, per ordinal: the
-    /// time a projected send time admits an occurrence, or the retry after an
-    /// inner `Busy`. No queue deadline covers these cases.
-    pub(crate) admit_at: Vec<(Ordinal, Micros)>,
+    /// interface number and ordinal.
+    pub(crate) time_wakers: Vec<(Member, Vec<Waker>)>,
+    /// The times at which the sinks of an event try again, per interface
+    /// number and ordinal: the time a projected send time admits an
+    /// occurrence, or the retry after an inner `Busy`. No queue deadline
+    /// covers these cases.
+    pub(crate) admit_at: Vec<(Member, Micros)>,
 }
 
-/// Adds `waker` to the list of `ordinal`, unless a registered waker wakes the
+/// Adds `waker` to the list of `member`, unless a registered waker wakes the
 /// same task.
-fn register(lists: &mut Vec<(Ordinal, Vec<Waker>)>, ordinal: Ordinal, waker: &Waker) {
-    let index = match lists.iter().position(|(o, _)| *o == ordinal) {
+fn register(lists: &mut Vec<(Member, Vec<Waker>)>, member: Member, waker: &Waker) {
+    let index = match lists.iter().position(|(m, _)| *m == member) {
         Some(index) => index,
         None => {
-            lists.push((ordinal, Vec::new()));
+            lists.push((member, Vec::new()));
             lists.len() - 1
         }
     };
@@ -118,25 +122,25 @@ fn register(lists: &mut Vec<(Ordinal, Vec<Waker>)>, ordinal: Ordinal, waker: &Wa
 
 impl<W> State<W> {
     /// Registers the waker of a sink that waits for room in the queue of
-    /// `ordinal`.
-    pub(crate) fn wait_for_room(&mut self, ordinal: Ordinal, waker: &Waker) {
-        register(&mut self.room_wakers, ordinal, waker);
+    /// `member`.
+    pub(crate) fn wait_for_room(&mut self, member: Member, waker: &Waker) {
+        register(&mut self.room_wakers, member, waker);
     }
 
     /// Registers the waker of a sink that waits for a time recorded with
     /// `admit_wake`.
-    pub(crate) fn wait_until(&mut self, ordinal: Ordinal, waker: &Waker) {
-        register(&mut self.time_wakers, ordinal, waker);
+    pub(crate) fn wait_until(&mut self, member: Member, waker: &Waker) {
+        register(&mut self.time_wakers, member, waker);
     }
 
-    /// Records that the sinks of `ordinal` try again at `at`. Returns whether
+    /// Records that the sinks of `member` try again at `at`. Returns whether
     /// that is earlier than every time the timer already waits for, so that
     /// the caller wakes the timer.
-    pub(crate) fn admit_wake(&mut self, ordinal: Ordinal, at: Micros) -> bool {
+    pub(crate) fn admit_wake(&mut self, member: Member, at: Micros) -> bool {
         let before = self.next_wake();
-        match self.admit_at.iter_mut().find(|(o, _)| *o == ordinal) {
+        match self.admit_at.iter_mut().find(|(m, _)| *m == member) {
             Some((_, slot)) => *slot = (*slot).min(at),
-            None => self.admit_at.push((ordinal, at)),
+            None => self.admit_at.push((member, at)),
         }
         match (before, self.next_wake()) {
             (Some(before), Some(after)) => after < before,
@@ -164,20 +168,20 @@ impl<W> State<W> {
     pub(crate) fn due_wakers(&mut self, now: Micros, freed: bool) -> Vec<Waker> {
         let mut out = Vec::new();
         let mut due = Vec::new();
-        self.admit_at.retain(|(ordinal, at)| {
+        self.admit_at.retain(|(member, at)| {
             let come = *at <= now;
             if come {
-                due.push(*ordinal);
+                due.push(*member);
             }
             !come
         });
-        for (ordinal, list) in &mut self.time_wakers {
-            if due.contains(ordinal) {
+        for (member, list) in &mut self.time_wakers {
+            if due.contains(member) {
                 out.append(list);
             }
         }
-        for (ordinal, list) in &mut self.room_wakers {
-            if freed && !list.is_empty() && self.core.room_freed(*ordinal) {
+        for ((iface, ordinal), list) in &mut self.room_wakers {
+            if freed && !list.is_empty() && self.core.room_freed(*iface, *ordinal) {
                 out.append(list);
             }
         }
@@ -199,8 +203,9 @@ pub(crate) struct Shared<W> {
     /// The earliest deadline of the core, for the checks that do not take the
     /// lock.
     next_deadline: AtomicU64,
-    /// The cap that the inner port reported for a member, per ordinal.
-    caps: Vec<(Ordinal, AtomicUsize)>,
+    /// The cap that the inner port reported for a member, per interface
+    /// number and ordinal.
+    caps: Vec<(Member, AtomicUsize)>,
     /// The origin of the monotonic clock. The wrapper was created at 0.
     pub(crate) epoch: Instant,
     /// Whether `manual_now` replaces the monotonic clock.
@@ -211,7 +216,8 @@ pub(crate) struct Shared<W> {
 }
 
 impl<W> Shared<W> {
-    pub(crate) fn new(core: Core, port: W, iface: InterfaceNo, ordinals: Vec<Ordinal>) -> Self {
+    /// `members` lists every interaction of the subtree, for the cached caps.
+    pub(crate) fn new(core: Cores, port: W, iface: InterfaceNo, members: Vec<Member>) -> Self {
         Shared {
             state: Mutex::new(State {
                 core,
@@ -229,9 +235,9 @@ impl<W> Shared<W> {
             started: AtomicBool::new(false),
             clones: AtomicUsize::new(1),
             next_deadline: AtomicU64::new(NO_DEADLINE),
-            caps: ordinals
+            caps: members
                 .into_iter()
-                .map(|ordinal| (ordinal, AtomicUsize::new(NO_CAP)))
+                .map(|member| (member, AtomicUsize::new(NO_CAP)))
                 .collect(),
             epoch: Instant::now(),
             #[cfg(test)]
@@ -341,47 +347,50 @@ impl<W> Shared<W> {
     }
 
     /// The cap that an inner port reported for a member, if any.
-    pub(crate) fn cap(&self, ordinal: Ordinal) -> Option<usize> {
-        let (_, cap) = self.caps.iter().find(|(o, _)| *o == ordinal)?;
+    pub(crate) fn cap(&self, member: Member) -> Option<usize> {
+        let (_, cap) = self.caps.iter().find(|(m, _)| *m == member)?;
         match cap.load(Ordering::Acquire) {
             NO_CAP => None,
             cap => Some(cap),
         }
     }
 
-    fn remember_cap(&self, ordinal: Ordinal, cap: usize) {
-        if let Some((_, slot)) = self.caps.iter().find(|(o, _)| *o == ordinal) {
+    fn remember_cap(&self, member: Member, cap: usize) {
+        if let Some((_, slot)) = self.caps.iter().find(|(m, _)| *m == member) {
             slot.store(cap, Ordering::Release);
         }
     }
 
     /// Stores the core's earliest deadline and reports whether it moved
     /// earlier, so that the caller wakes the timer.
-    pub(crate) fn publish_deadline(&self, core: &Core) -> bool {
+    pub(crate) fn publish_deadline(&self, core: &Cores) -> bool {
         let new = core.next_deadline().map_or(NO_DEADLINE, |m| m.0);
         new < self.next_deadline.swap(new, Ordering::AcqRel)
     }
 
-    /// Sends what the core decided, on the inner port, in order. One inner
-    /// `commit` follows when a signal was sent.
-    pub(crate) fn apply(&self, state: &mut State<W>, sends: Sends, now: Micros) {
+    /// Sends what the cores decided, on the inner port, in order, each with
+    /// the number of its core. One inner `commit` follows when a signal was
+    /// sent.
+    pub(crate) fn apply(&self, state: &mut State<W>, sends: Vec<(InterfaceNo, Send)>, now: Micros) {
         let mut signal_sent = false;
-        for send in sends.0 {
+        for (iface, send) in sends {
             let ordinal = match &send {
                 Send::Set(o, _) | Send::Invalidate(o) | Send::Touch(o) | Send::Raise(o, ..) => *o,
             };
             if matches!(send, Send::Raise(..)) {
                 let Some(ops) = &state.event else { continue };
-                match (ops.send)(&mut state.port, self.iface, &send) {
-                    Ok(()) => state.core.on_inner_sent(ordinal),
-                    Err(RaiseError::Busy) => state.core.on_inner_busy(ordinal, send, now),
-                    Err(err) => self.failed(state, ordinal, DeferredError::Raise(err), now),
+                match (ops.send)(&mut state.port, iface, &send) {
+                    Ok(()) => state.core.on_inner_sent(iface, ordinal),
+                    Err(RaiseError::Busy) => state.core.on_inner_busy(iface, ordinal, send, now),
+                    Err(err) => {
+                        self.failed(state, (iface, ordinal), DeferredError::Raise(err), now)
+                    }
                 }
             } else {
                 let Some(ops) = &state.signal else { continue };
                 signal_sent = true;
-                if let Err(err) = (ops.send)(&mut state.port, self.iface, &send) {
-                    self.failed(state, ordinal, DeferredError::Write(err), now);
+                if let Err(err) = (ops.send)(&mut state.port, iface, &send) {
+                    self.failed(state, (iface, ordinal), DeferredError::Write(err), now);
                 }
             }
         }
@@ -393,18 +402,24 @@ impl<W> Shared<W> {
     }
 
     /// The inner port refused the most recent send of a member.
-    fn failed(&self, state: &mut State<W>, ordinal: Ordinal, err: DeferredError, now: Micros) {
-        tracing::warn!(ordinal = ordinal.0, error = ?err, "the inner port refused a send");
-        self.note_refusal(ordinal, &err);
-        state.core.on_send_failed(ordinal, err, now);
+    fn failed(&self, state: &mut State<W>, member: Member, err: DeferredError, now: Micros) {
+        let (iface, ordinal) = member;
+        tracing::warn!(
+            iface = iface.0,
+            ordinal = ordinal.0,
+            error = ?err,
+            "the inner port refused a send"
+        );
+        self.note_refusal(member, &err);
+        state.core.on_send_failed(iface, ordinal, err, now);
     }
 
     /// Caches a reported cap, and makes a gone runtime sticky.
-    pub(crate) fn note_refusal(&self, ordinal: Ordinal, err: &DeferredError) {
+    pub(crate) fn note_refusal(&self, member: Member, err: &DeferredError) {
         match err {
             DeferredError::Write(WriteError::TooLarge { cap })
             | DeferredError::Raise(RaiseError::TooLarge { cap }) => {
-                self.remember_cap(ordinal, *cap);
+                self.remember_cap(member, *cap);
             }
             DeferredError::Write(WriteError::Detached)
             | DeferredError::Raise(RaiseError::Detached) => {

@@ -207,8 +207,9 @@ pub trait SignalWriter: Attached {
     /// conformance test
     /// `a_commit_of_one_interface_leaves_another_interface_staged` fails for it.
     /// `ridl_rt_timed::Timed` is the documented exception: it keeps the default
-    /// by design, because it stages only under the number of its own
-    /// interface.
+    /// by design. It is a timing wrapper that commits its whole port, so a
+    /// commit through any number hands every write that the clone staged to the
+    /// timing state.
     fn commit_interface(&mut self, iface: InterfaceNo) {
         let _ = iface;
         self.commit()

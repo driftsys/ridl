@@ -33,7 +33,8 @@ carries a dated paragraph, except the Scope and the first bullet of the
 Consequences, which are rewritten in place to state the current behaviour.
 
 **Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives a view of an
-instance its own `commit`, which publishes only that instance (decision 4).
+instance its own `commit`, which publishes only that instance on a runtime that
+overrides `commit_interface` (decision 4; `ridl_rt_timed::Timed` does not).
 
 ## Context
 
@@ -160,11 +161,12 @@ narrows it, and this record states what the two decided.
 
    **Amended 2026-12-10 (ADR-0038).** The rule stands for the language. The Rust
    face shares one port among the views of one face, and gives a view its own
-   `commit`, which publishes only that instance (driftsys/ridl#1518, amended
-   2026-12-12 in ADR-0038). "Nothing in the runtime changes" holds for the port
-   key and the port traits, whose signatures do not change, but `ridl-rt` gains
-   items: `Interface::NESTED`, `NestedInstance`, `InterfaceUse::instance`,
-   `port::Borrowed` and `ReadError::Borrowed`
+   `commit`, which publishes only that instance on a runtime that overrides
+   `commit_interface` (driftsys/ridl#1518, amended 2026-12-12 in ADR-0038;
+   `ridl_rt_timed::Timed` does not). "Nothing in the runtime changes" holds for
+   the port key and the port traits, whose signatures do not change, but
+   `ridl-rt` gains items: `Interface::NESTED`, `NestedInstance`,
+   `InterfaceUse::instance`, `port::Borrowed` and `ReadError::Borrowed`
    ([ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) amendment 24), and the
    provided method `SignalWriter::commit_interface` (the 2026-12-12 amendment of
    ADR-0021 decision 11).
@@ -358,9 +360,9 @@ narrows it, and this record states what the two decided.
   that lists the instance numbers; `cargo semver-checks` in the freeze gate
   accepts that addition. The attach binds are unchanged, and the attach table
   and the catalog descriptor list each instance number as generated data.
-  `ridl_rt_timed::Timed` and `TimedConsumer` compare a write with the interface
-  number of their type, so they must also admit the instance numbers. The issue
-  holds the comparison with the two rejected options.
+  `ridl_rt_timed::Timed` and `TimedConsumer` compared a write with the interface
+  number of their type, so they had to also admit the instance numbers. The
+  issue holds the comparison with the two rejected options.
 
   **Amended 2026-12-10 (ADR-0038).** Built as described, with these specifics:
   the outer face holds no inner face, and each accessor builds a view of an
@@ -370,7 +372,13 @@ narrows it, and this record states what the two decided.
   face's port for one port call at a time; the catalog lists one ordinary
   interface row per instance, with a `nested_in` back reference, and not the
   grouped form; the attach table lists one row per instance with the outer
-  interface's role. `ridl-rt-timed` does not cover instances yet.
+  interface's role. `ridl-rt-timed` did not cover instances yet.
+
+  **Amended 2026-12-16 (ADR-0038, driftsys/ridl#1528).** `ridl_rt_timed::Timed`
+  and `TimedConsumer` cover the instances that `Interface::NESTED` lists: one
+  `Timed` admits and times the outer number and every instance number, and the
+  consumer watches the signals of every number and subscribes the events of each
+  number that has an event.
 - **Shipped documents state the limit.** The book chapter on nested members says
   that nested members are not generated yet and links driftsys/ridl#1512.
 
