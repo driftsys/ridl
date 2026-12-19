@@ -101,9 +101,9 @@ fn a_nested_member_of_another_package_that_the_emitter_keeps_is_refused() {
     );
 }
 
-/// A nested member of the same package comes before a nested member of
-/// another package, in one interface and across two: the foreign members are
-/// still refused, in model order.
+/// Both interfaces hold a nested member of the same package and then a nested
+/// member of another package: only the foreign members are refused, in model
+/// order.
 #[test]
 fn a_foreign_nested_member_after_a_same_package_one_is_refused() {
     let response = answer(&request_of("same-then-foreign", "app"));
@@ -122,6 +122,15 @@ fn a_foreign_nested_member_after_a_same_package_one_is_refused() {
         "more",
         "app.parts.Widget",
     );
+}
+
+/// The nested interface is declared in a parent package of the request's
+/// package: a package that is a prefix of the request's is still another
+/// package, so the member is refused.
+#[test]
+fn a_nested_member_of_a_parent_package_is_refused() {
+    let response = answer(&request_of("parent-package", "app.holder"));
+    assert_refused(&response, "Screen", "slot", "app.Widget");
 }
 
 /// A nested member of the same package is generated.
