@@ -5,8 +5,9 @@ on both sides of a port. On the provider side it wraps an attached port, so a
 generated `Publisher` keeps its methods and the wrapper decides when each value
 reaches the inner port. On the consumer side it yields what a port publishes and
 reports when a signal is stale and when it is fresh again. The crate sits above
-the port traits of `ridl-rt`; it adds nothing to `ridl-rt`'s frozen API and
-changes no generated code.
+the port traits of `ridl-rt` and changes no generated code. The crate itself
+adds nothing to `ridl-rt`; `ridl-rt` gained `EventRaiseAt` (#1505) and
+`Tolerance` (#1533) for the timing work.
 
 This is the architecture as built. The code and its tests are the source of
 truth; where this record and the code differ, this record is corrected. The
@@ -46,8 +47,8 @@ connection or lifecycle state of a component, service or interface. The section
 Anti-goals — the crate fails if it does any of these:
 
 - Loses the latest value of a signal.
-- Changes a frozen surface (ADR-0029): the generated face, the `ridl-rt` port
-  traits, `ridl-rt`'s public API.
+- Changes a frozen surface (ADR-0029): the generated face or the `ridl-rt` port
+  traits.
 - Sends faster than a member's `min`. One stated exception: a strict tick may
   follow a late tick after half a period or more (D-44).
 - Drops an event without telling the producer. A drop by the time to live, by
@@ -134,7 +135,7 @@ added without a breaking change: `margin_ratio` (default 0.10), `margin_floor`
 The margin of a member with a `max` is
 `max(margin_ratio × max, min(margin_floor,
 max / 2))` (D-5). The floor is capped
-at half of `max`, so a signal with `max < 20 ms` is not refused by the default
+at half of `max`, so a signal with `max ≥ 2 ms` is not refused by the default
 options. The margin covers the lateness of the timer and the transport delay,
 including the period at which a WebSocket server reads changes, because the
 server sends on its own tick and merges the commits made between two ticks. The
@@ -450,14 +451,15 @@ target with no operating system can be added later (D-20); none is built. Every
 timeline in this record is a test of the core with a fake clock (the engine's
 `*_tests` modules).
 
-**The clock base (D-18).** The core uses monotonic time only: `tokio::time` in
-`run`, `std::time` in `run_blocking`. The inner port's `Clock` (TAI microseconds
-on the PTP time base) stamps envelopes and is read by the wrapper only to stamp
-an event occurrence (D-29). A step of the PTP clock therefore cannot stall the
-timer or make a deadline look overdue. If the port's clock runs at a slightly
-different rate from the monotonic clock, two sends exactly `min` apart can show
-a little less than `min` on the stamps; that difference is accepted and is not
-corrected.
+**The clock base (D-18).** The core uses monotonic time only:
+`tokio::time::Instant` when the `tokio` feature is on, for `run` and
+`run_blocking` alike, and `std::time::Instant` when it is off. The inner port's
+`Clock` (TAI microseconds on the PTP time base) stamps envelopes and is read by
+the wrapper only to stamp an event occurrence (D-29). A step of the PTP clock
+therefore cannot stall the timer or make a deadline look overdue. If the port's
+clock runs at a slightly different rate from the monotonic clock, two sends
+exactly `min` apart can show a little less than `min` on the stamps; that
+difference is accepted and is not corrected.
 
 **Deadlines are exact (D-36).** The core does not round to a grid. This replaced
 the first design's slot grid (D-6, D-30), which snapped deadlines to a step by
@@ -475,22 +477,22 @@ deadline it also sends every refresh due within the early window of `now`, in
 the same inner `commit`. The early window is `min(margin, (max − margin) / 2)`
 (D-45), so an early refresh never comes sooner than `(max − margin) / 2` after
 the last publication, and never inside an open `min` window. A wake-up by a
-notification with no deadline due sends no early refresh. Only refreshes ride
-this way. Quiet signals on one port therefore pull their refreshes together over
-time. The crate builds no timer wheel: tokio has one, and deadlines in the same
-millisecond share one wake-up. The reduction in wake-ups is an estimate, not a
-measurement: no benchmark of the core exists.
+notification with no deadline due sends no early refresh. Only refreshes are
+sent early in this way. Quiet signals on one port therefore pull their refreshes
+together over time. The crate builds no timer wheel: tokio has one, and
+deadlines in the same millisecond share one wake-up. The reduction in wake-ups
+is an estimate, not a measurement: no benchmark of the core exists.
 
 **One wake-up.** The timer sleeps until `next_deadline()` (`sleep_until` in
 `run`, a condition variable with a timeout in `run_blocking`), locks the shared
-state, calls `due(now)`, calls `set`, `invalidate`, `touch` or `raise` on the
-inner port for each due member, then one `commit`, and unlocks. It is woken when
-a `commit` creates an earlier deadline, when a `raise` queues the first
-occurrence, and when the last clone is dropped. The shared state holds both a
-condition variable and a waker slot, and these events notify both, so the same
-handle works with both features on (D-28). `run` registers its waker and reads
-`next_deadline` under the same lock, so a wake-up between the two cannot be
-lost.
+state, calls `due(now)`, calls `set`, `invalidate` or `touch` on the inner port
+for each due signal and `raise_at` for each due event, then one `commit`, and
+unlocks. It is woken when a `commit` creates an earlier deadline, when a `raise`
+queues the first occurrence, and when the last clone is dropped. The shared
+state holds both a condition variable and a waker slot, and these events notify
+both, so the same handle works with both features on (D-28). `run` registers its
+waker and reads `next_deadline` under the same lock, so a wake-up between the
+two cannot be lost.
 
 **Locking.** The clones and the timer share one `std::sync::Mutex` holding the
 core and the inner port. Every step under the lock is synchronous, and the lock
@@ -604,7 +606,7 @@ Every id below is kept so records that cite it still resolve. "Replaced" and
 | D-33 | Strict ticks anchored at `t0 + n·X`; missed ticks skipped; an unchanged tick sends `touch`                                                                 | Claude                     |
 | D-34 | `Timed` forwards `Attached` and `Encoded`; implements `SignalWriter`, and `EventSink` when the inner port has `Clock` and `EventRaiseAt` (amended by D-29) | Claude                     |
 | D-35 | (replaced by D-48) An inner `Busy` on a queued event: retry `min` later                                                                                    | Claude                     |
-| D-36 | The slot grid is dropped: exact deadlines; early refreshes ride any deadline wake-up (window amended by D-45; replaces D-6, D-30)                          | owner                      |
+| D-36 | The slot grid is dropped: exact deadlines; early refreshes are sent in any deadline wake-up (window amended by D-45; replaces D-6, D-30)                   | owner                      |
 | D-37 | A raise is sent at once only when no window is open and its queue is empty                                                                                 | Claude                     |
 | D-38 | A producer `touch` never replaces a held value                                                                                                             | Claude                     |
 | D-39 | (revised) A send error is logged, counted and kept for `take_error`, never returned by a later call; `cap` cached after the first `TooLarge`               | owner                      |
@@ -617,7 +619,7 @@ Every id below is kept so records that cite it still resolve. "Replaced" and
 | D-46 | `run` is a plain `fn` returning a future; it and the spawn shortcuts mark the timer started when called                                                    | owner                      |
 | D-47 | `run`, `run_blocking` and `join` return a `#[non_exhaustive]` `DrainReport`                                                                                | owner                      |
 | D-48 | (revised) An inner `Busy` on a queued event is retried after `max(1 ms, min(margin_floor, min))` (replaces D-35)                                           | owner                      |
-| D-49 | A refused refresh follows the refused-set rule; next attempt after `max − margin`; a retryable `WriteError` would get the D-48 delay                       | owner                      |
+| D-49 | A refused refresh opens no window; next attempt after `max − margin`; a retryable `WriteError` would get the D-48 delay                                    | owner                      |
 
 ## Risks the design named, and what exists
 
