@@ -3130,7 +3130,7 @@ fn generated_duplex_functions() {
         );
         assert!(
             body.contains(
-                "this.#port.queryDuplex(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 })"
+                "this.#port.queryDuplex(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 })"
             ),
             "{body}"
         );
@@ -3489,4 +3489,921 @@ fn an_inline_tuple_doc_uses_the_service_global_name() {
         source.contains("/** The induced tuple of `veh.cluster.HvacCabin.getClimate`. */"),
         "{source}"
     );
+}
+
+/// Every client class of `source` as its name and its text from the line
+/// `export class <Name>Client {` up to, and not including, the closing brace of
+/// the class.
+fn client_classes(source: &str) -> Vec<(String, String)> {
+    let mut classes = Vec::new();
+    let mut lines = source.lines().peekable();
+    while let Some(line) = lines.next() {
+        let Some(name) = line
+            .strip_prefix("export class ")
+            .and_then(|rest| rest.strip_suffix("Client {"))
+        else {
+            continue;
+        };
+        let mut body = String::from(line);
+        body.push('\n');
+        for next in lines.by_ref() {
+            if next == "}" {
+                break;
+            }
+            body.push_str(next);
+            body.push('\n');
+        }
+        classes.push((name.to_string(), body));
+    }
+    classes
+}
+
+#[test]
+fn client_methods_address_the_port_with_the_held_interface_number() {
+    let modules = [
+        ("cabin", module(&cabin_model(), "veh.cabin")),
+        ("common", module(&common_model(), "veh.common")),
+        ("open", module(&open_model(), "open.demo")),
+        ("strict", module(&strict_model(), "strict.demo")),
+        ("streams", module(&streams_model(), "streams.demo")),
+        ("nested", module(&nested_model(), "nested.demo")),
+    ];
+    let mut checked = 0;
+    for (label, source) in &modules {
+        for (name, body) in client_classes(source) {
+            checked += 1;
+            let class = format!("{name}Client");
+            assert!(
+                body.contains("  readonly #iface: number;\n"),
+                "{label}: {class} must declare its interface number:\n{body}"
+            );
+            assert!(
+                body.contains("codec: $rt.Codec, $iface: number) {\n")
+                    && body.contains("    this.#iface = $iface;\n"),
+                "{label}: {class} must take and store its interface number:\n{body}"
+            );
+            let start = body
+                .find("private constructor")
+                .unwrap_or_else(|| panic!("{label}: {class} has no constructor"));
+            let after = &body[start..];
+            // `bind` passes the interface's own number; no other line reads a
+            // member table's `iface`.
+            let bind = format!("const client = new {class}(port, codec, $table_{name}.iface);");
+            assert!(
+                after.contains(&bind),
+                "{label}: bind of {class} must pass the interface number:\n{after}"
+            );
+            let rest = after.replacen(&format!("$table_{name}.iface"), "", 1);
+            assert!(
+                !rest.contains(".iface"),
+                "{label}: {class} reads a member table's interface number:\n{after}"
+            );
+            for (at, _) in after.match_indices("this.#port.") {
+                let call = &after[at + "this.#port.".len()..];
+                let open = call.find('(').expect("a port call has an argument list");
+                assert!(
+                    call[open + 1..].starts_with("this.#iface,"),
+                    "{label}: a port call of {class} must pass this.#iface first: {}",
+                    &call[..call.find('\n').unwrap_or(call.len())]
+                );
+            }
+            // A check of the interface's own signal is registered under the
+            // held number; a check of a nested signal under the instance's
+            // number, which the loop variable `$number` holds.
+            for (at, _) in after.match_indices("checkWith(") {
+                let call = &after[at..];
+                assert!(
+                    call.starts_with("checkWith(client.#iface, ")
+                        || call.starts_with("checkWith($number, "),
+                    "{label}: a check registration of {class} must use client.#iface or an instance number: {}",
+                    &call[..call.find('\n').unwrap_or(call.len())]
+                );
+            }
+        }
+    }
+    assert!(checked >= 6, "the fixtures must hold client classes");
+}
+
+/// The source of a package whose interfaces are named as a parameter or a
+/// local of `bind`, each with a signal and a query.
+const SHADOWING_SOURCE: &str = "package veh.shadow\n\
+type Level: integer [0..100]\n\
+interface client { signal level: Level @10ms\n query ask(): Level @[..200ms] }\n\
+interface port { signal level: Level @10ms\n query ask(): Level @[..200ms] }\n\
+interface codec { signal level: Level @10ms\n query ask(): Level @[..200ms] }\n";
+
+#[test]
+fn bind_reads_the_interface_table_under_a_name_no_parameter_can_shadow() {
+    let output = ridlc::compile("shadow.ridl", SHADOWING_SOURCE);
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|d| d.severity != ridl_core::diag::Severity::Error),
+        "{:?}",
+        output.diagnostics
+    );
+    let source = module(&codegen::lower(&output.package, &[]), "veh.shadow");
+    for name in ["client", "port", "codec"] {
+        assert!(
+            source.contains(&format!("\nconst $table_{name} = {name};\n")),
+            "{source}"
+        );
+        assert!(
+            source.contains(&format!(
+                "const client = new {name}Client(port, codec, $table_{name}.iface);"
+            )),
+            "{source}"
+        );
+        assert!(
+            source.contains(&format!("signalCheck(codec, $table_{name}.level, ")),
+            "{source}"
+        );
+    }
+    // `bind` never names a table by the bare interface name.
+    for (name, body) in client_classes(&source) {
+        let bind = &body[body.find("static bind").expect("bind")..];
+        let bind = &bind[..bind.find("\n  }\n").expect("end of bind")];
+        let rest = bind.replace(&format!("$table_{name}."), "");
+        for member in ["iface", "level", "ask"] {
+            assert!(!rest.contains(&format!("{name}.{member}")), "{bind}");
+        }
+    }
+}
+
+/// The model of the fixture `tests/fixtures/codec-nested`, package
+/// `nested.demo`, whose `interfaces.lock` numbers `slots` out of index order.
+fn nested_model() -> v1::Model {
+    let mut db = ridl_core::RidlDatabase::default();
+    let entry = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codec-nested");
+    let output = ridlc::compile_workspace(&mut db, &entry)
+        .unwrap_or_else(|error| panic!("load {}: {error}", entry.display()));
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != ridl_core::diag::Severity::Error),
+        "the fixture must compile with no error, got: {:?}",
+        output.diagnostics,
+    );
+    let package = output
+        .checked
+        .iter()
+        .find(|checked| checked.ir.name == "nested.demo")
+        .expect("the fixture declares nested.demo")
+        .ir
+        .clone();
+    codegen::lower(&package, &[])
+}
+
+/// The text of the client class `name` in `source`, from its declaration to
+/// its closing brace.
+fn class_text<'a>(source: &'a str, name: &str) -> &'a str {
+    let start = source
+        .find(&format!("export class {name} {{"))
+        .unwrap_or_else(|| panic!("no class {name} in:\n{source}"));
+    let rest = &source[start..];
+    &rest[..rest.find("\n}\n").expect("the class ends") + 3]
+}
+
+/// The nested slot `member` of the interface `name` of `model`.
+fn nested_slot<'a>(model: &'a v1::Model, name: &str, member: &str) -> &'a v1::NestedSlot {
+    model
+        .interfaces
+        .iter()
+        .filter(|interface| {
+            matches!(&interface.identity, Some(v1::interface::Identity::Declared(spelled)) if spelled.declared == name)
+        })
+        .flat_map(|interface| &interface.slots)
+        .find_map(|slot| match &slot.occupant {
+            Some(v1::interaction_slot::Occupant::Nested(nested))
+                if nested.name.as_ref().map(|n| n.declared.as_str()) == Some(member) =>
+            {
+                Some(nested)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{name} nests {member}"))
+}
+
+#[test]
+fn the_nested_codec_module() {
+    insta::assert_snapshot!("nested", module(&nested_model(), "nested.demo"));
+}
+
+/// The instance numbers of a nested entry are the model's, in index order. The
+/// fixture's lock numbers `slots` as 12, 11, 10, 14: neither contiguous nor
+/// ascending, so an emitter that sorts or computes the numbers is caught.
+///
+/// Mutation: write the numbers in ascending order.
+#[test]
+fn a_nested_entry_lists_the_instance_numbers_of_the_model() {
+    let model = nested_model();
+    let source = module(&model, "nested.demo");
+    for (outer, member) in [
+        ("Screen", "slots"),
+        ("Screen", "slot0"),
+        ("Rack", "rearSlots"),
+    ] {
+        let numbers: Vec<String> = nested_slot(&model, outer, member)
+            .instances
+            .iter()
+            .map(|instance| instance.number.to_string())
+            .collect();
+        let entry = format!("{member}: {{ ord: ");
+        let line = source
+            .lines()
+            .find(|line| line.trim_start().starts_with(&entry))
+            .unwrap_or_else(|| panic!("no entry for {member}:\n{source}"));
+        assert!(
+            line.contains(&format!(
+                "kind: \"nested\", instances: [{}], table: ",
+                numbers.join(", ")
+            )),
+            "{line}"
+        );
+    }
+    let slots: Vec<u32> = nested_slot(&model, "Screen", "slots")
+        .instances
+        .iter()
+        .map(|instance| instance.number)
+        .collect();
+    assert_eq!(
+        slots,
+        [12, 11, 10, 14],
+        "the fixture's lock is out of order"
+    );
+}
+
+/// A nested entry names the table of the interface it nests, so `connect` needs
+/// the outer table only. The table of a nested interface without a client class
+/// (`Plate`) is named too.
+///
+/// Mutation: write the name of the outer interface, or write no `table`.
+#[test]
+fn a_nested_entry_names_the_table_of_its_nested_interface() {
+    let source = module(&nested_model(), "nested.demo");
+    for (member, table) in [
+        ("slots", "Widget"),
+        ("slot0", "Widget"),
+        ("gauge", "Gauge"),
+        ("plate", "Plate"),
+        ("rearSlots", "Widget"),
+    ] {
+        let entry = format!("  {member}: {{ ord: ");
+        let line = source
+            .lines()
+            .find(|line| line.starts_with(&entry))
+            .unwrap_or_else(|| panic!("no entry for {member}:\n{source}"));
+        assert!(line.ends_with(&format!(", table: {table} }},")), "{line}");
+    }
+}
+
+/// A `const` table is not readable before its declaration, so the table of a
+/// nested interface is declared before the table that names it, whatever the
+/// order of the interfaces in the model.
+///
+/// Mutation: emit the interfaces in the order of the model.
+#[test]
+fn a_nested_interface_is_declared_before_the_interface_that_nests_it() {
+    let position = |source: &str, name: &str| {
+        source
+            .find(&format!("\nexport const {name} = {{"))
+            .unwrap_or_else(|| panic!("no table for {name}"))
+    };
+    let mut model = nested_model();
+    // Move every nested interface after the interfaces that nest them, as a
+    // source that declares the outer interface first.
+    let late = ["Widget", "Gauge", "Plate"];
+    model.interfaces.sort_by_key(|interface| {
+        let name = match &interface.identity {
+            Some(v1::interface::Identity::Declared(spelled)) => spelled.declared.as_str(),
+            _ => "",
+        };
+        late.contains(&name)
+    });
+    let order: Vec<&str> = model
+        .interfaces
+        .iter()
+        .filter_map(|interface| match &interface.identity {
+            Some(v1::interface::Identity::Declared(spelled)) => Some(spelled.declared.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        order,
+        ["Screen", "Rack", "Widget", "Gauge", "Plate"],
+        "the test model declares the nested interfaces last"
+    );
+    let source = module(&model, "nested.demo");
+    for (nested, outer) in [
+        ("Widget", "Screen"),
+        ("Widget", "Rack"),
+        ("Gauge", "Screen"),
+        ("Plate", "Screen"),
+    ] {
+        assert!(
+            position(&source, nested) < position(&source, outer),
+            "{nested} is declared after {outer}:\n{source}"
+        );
+    }
+}
+
+/// An internal and a public outer interface nest the same interface, which has
+/// no client class because its only signal has an init override. `signalChecks`
+/// reads the table of each of the three, and the module declares each capture
+/// once, before `signalChecks`.
+///
+/// Mutation: make the `captured` set of `emit_signal_checks` not remove
+/// duplicates.
+#[test]
+fn a_shared_nested_interface_without_a_class_has_one_table_capture() {
+    let text = "package only\n\n/// A level.\ntype Level : integer [0..9]\n\n/// A widget.\ninterface Widget {\n  /// The level.\n  signal level : Level = 1 @10ms\n}\n\n/// An internal screen.\ninternal interface Screen {\n  /// The widget.\n  slot : Widget\n}\n\n/// A rack.\ninterface Rack {\n  /// The widget.\n  slot : Widget\n}\n";
+    let output = ridlc::compile("only.ridl", text);
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != ridl_core::diag::Severity::Error),
+        "{:?}",
+        output.diagnostics
+    );
+    let source = module(&codegen::lower(&output.package, &[]), "only");
+    assert!(!source.contains("class WidgetClient"), "{source}");
+    let checks = source
+        .find("export function signalChecks")
+        .unwrap_or_else(|| panic!("{source}"));
+    for name in ["Screen", "Rack", "Widget"] {
+        let capture = format!("const $table_{name} = {name};");
+        assert_eq!(source.matches(&capture).count(), 1, "{capture}\n{source}");
+        assert!(
+            source.find(&capture).unwrap() < checks,
+            "{capture}\n{source}"
+        );
+    }
+}
+
+#[test]
+fn an_interface_with_nested_members_only_has_a_client() {
+    let source = module(&nested_model(), "nested.demo");
+    let rack = class_text(&source, "RackClient");
+    assert!(
+        rack.contains("  static readonly REAR_SLOTS = 2;\n"),
+        "{rack}"
+    );
+    assert!(
+        rack.contains("  rearSlots(index: number): WidgetClient | undefined {\n"),
+        "{rack}"
+    );
+    assert!(!rack.contains("#ids"), "{rack}");
+}
+
+#[test]
+fn a_fixed_only_nested_interface_has_no_accessor() {
+    let source = module(&nested_model(), "nested.demo");
+    let screen = class_text(&source, "ScreenClient");
+    assert!(!screen.contains("plate("), "{screen}");
+    assert!(
+        screen.contains("// plate has no accessor: interface Plate has no client class"),
+        "{screen}"
+    );
+    assert!(!source.contains("PlateClient"), "{source}");
+    assert!(!source.contains("newPlateClientView"), "{source}");
+}
+
+#[test]
+fn a_signal_only_nested_interface_adds_no_event_variant() {
+    let source = module(&nested_model(), "nested.demo");
+    let start = source.find("export type ScreenEvent =").expect("the union");
+    let union = &source[start..start + source[start..].find("\n\n").expect("the union ends")];
+    assert!(!union.contains("\"gauge\""), "{union}");
+    assert!(
+        union.contains("\"slots\"") && union.contains("\"slot0\""),
+        "{union}"
+    );
+    let screen = class_text(&source, "ScreenClient");
+    assert!(screen.contains("  gauge(): GaugeClient {\n"), "{screen}");
+    assert!(
+        !screen.contains("$view.onEvent") || !screen.contains("\"gauge\""),
+        "{screen}"
+    );
+}
+
+/// Mutation: register the checks of the first instance only.
+#[test]
+fn bind_registers_each_nested_signal_under_each_instance() {
+    let source = module(&nested_model(), "nested.demo");
+    let screen = class_text(&source, "ScreenClient");
+    let bind = &screen[screen.find("static bind").expect("bind")..];
+    let bind = &bind[..bind.find("\n  }\n").expect("end of bind")];
+    for expected in [
+        "const $type = codec.typeId($table_Widget.level.payload.type);",
+        "for (const $number of [...$table_Screen.slots.instances, ...$table_Screen.slot0.instances]) {",
+        "const $type = codec.typeId($table_Gauge.value.payload.type);",
+        "for (const $number of $table_Screen.gauge.instances) {",
+        "port.checkWith($number, entry.ord, entry.check);",
+    ] {
+        assert!(bind.contains(expected), "no `{expected}` in:\n{bind}");
+    }
+    assert_eq!(bind.matches("port.checkWith(").count(), 3, "{bind}");
+    // A nested signal check is not registered under the outer number.
+    assert_eq!(bind.matches("client.#iface").count(), 1, "{bind}");
+    let checks = &source[source
+        .find("export function signalChecks")
+        .expect("signalChecks")..];
+    assert!(
+        checks.contains(
+            "...[...$table_Screen.slots.instances, ...$table_Screen.slot0.instances].map(($number) => signalCheck(codec, { ...$table_Widget.level, iface: $number })),"
+        ),
+        "{checks}"
+    );
+}
+
+/// A view is bound to the number of its instance: the constructor passes the
+/// number that the table lists, not the interface's own number and not the
+/// outer number.
+///
+/// Mutation: pass `$table_Widget.iface` or `$iface` to the factory.
+#[test]
+fn a_view_is_made_under_the_number_of_its_instance() {
+    let source = module(&nested_model(), "nested.demo");
+    let screen = class_text(&source, "ScreenClient");
+    for line in [
+        "this.#nested_slots = $table_Screen.slots.instances.map(($number) => newWidgetClientView(port, codec, $number));",
+        "this.#nested_slot0 = newWidgetClientView(port, codec, $table_Screen.slot0.instances[0]);",
+        "this.#nested_gauge = newGaugeClientView(port, codec, $table_Screen.gauge.instances[0]);",
+    ] {
+        assert!(screen.contains(line), "no `{line}` in:\n{screen}");
+    }
+    assert!(source.contains(
+        "\nlet newWidgetClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;\n"
+    ));
+    let widget = class_text(&source, "WidgetClient");
+    assert!(
+        widget.contains(
+            "newWidgetClientView = (port, codec, iface) => new WidgetClient(port, codec, iface);"
+        ),
+        "{widget}"
+    );
+    // The factory is private to the module.
+    assert!(!source.contains("export let"), "{source}");
+}
+
+/// An outer interface whose nested interface is declared in another package is
+/// refused by a direct caller, because the factory of that class is private.
+///
+/// Mutation: remove the refusal.
+#[test]
+fn a_nested_interface_of_another_package_is_refused() {
+    let mut model = nested_model();
+    let package = "other.parts";
+    for interface in &mut model.interfaces {
+        for slot in &mut interface.slots {
+            if let Some(v1::interaction_slot::Occupant::Nested(nested)) = &mut slot.occupant
+                && nested.name.as_ref().map(|n| n.declared.as_str()) == Some("slot0")
+            {
+                nested.target.as_mut().expect("a target").package = package.to_string();
+            }
+        }
+    }
+    let message = refusal(&model);
+    assert!(
+        message.contains("`Screen.slot0` in package `nested.demo` nests")
+            && message.contains("which package `other.parts` declares"),
+        "{message}"
+    );
+}
+
+/// Renames the nested member `from` of the interface `name` to `to`.
+fn rename_nested(model: &mut v1::Model, name: &str, from: &str, to: &str) {
+    for slot in &mut interface(model, name).slots {
+        if let Some(v1::interaction_slot::Occupant::Nested(nested)) = &mut slot.occupant
+            && nested.name.as_ref().map(|n| n.declared.as_str()) == Some(from)
+        {
+            nested.name = Some(v1::Spellings {
+                declared: to.to_string(),
+                ..Default::default()
+            });
+            return;
+        }
+    }
+    panic!("{name} nests {from}");
+}
+
+/// Two indexed members whose count constants spell the same name are refused.
+///
+/// Mutation: leave the count constants out of the collision check.
+#[test]
+fn two_count_constants_that_spell_one_name_are_refused() {
+    let mut model = nested_model();
+    rename_nested(&mut model, "Rack", "rearSlots", "slotA");
+    let rack = interface(&mut model, "Rack");
+    let mut second = rack.slots[0].clone();
+    second.ordinal = 2;
+    let Some(v1::interaction_slot::Occupant::Nested(nested)) = &mut second.occupant else {
+        panic!("a nested slot");
+    };
+    nested.name = Some(v1::Spellings {
+        declared: "slot_a".to_string(),
+        ..Default::default()
+    });
+    rack.slots.push(second);
+    let message = refusal(&model);
+    assert_eq!(
+        message,
+        "`Rack.slot_a` in package `nested.demo` generates the constant `SLOT_A`, which collides with the constant `SLOT_A` that `Rack.slotA` generates in the client class `RackClient`"
+    );
+}
+
+/// An accessor whose name equals a method that another member generates is
+/// refused, as a member of any kind is.
+///
+/// Mutation: leave the nested accessors out of the method names that
+/// `check_names` registers.
+#[test]
+fn a_nested_member_named_as_a_generated_method_is_refused() {
+    let mut model = nested_model();
+    rename_nested(&mut model, "Screen", "gauge", "subscribeBrightness");
+    let message = refusal(&model);
+    assert!(
+        message.contains("`Screen.subscribeBrightness`")
+            && message.contains("collides with the method `subscribeBrightness`"),
+        "{message}"
+    );
+    for reserved in ["bind", "onEvent"] {
+        let mut model = nested_model();
+        rename_nested(&mut model, "Screen", "gauge", reserved);
+        let message = refusal(&model);
+        assert!(
+            message.contains(&format!("`Screen.{reserved}`")),
+            "{message}"
+        );
+    }
+}
+
+/// A declaration named as a view factory is refused.
+#[test]
+fn a_declaration_named_as_a_view_factory_is_refused() {
+    let mut model = nested_model();
+    interface(&mut model, "Rack").identity =
+        Some(v1::interface::Identity::Declared(v1::Spellings {
+            declared: "newWidgetClientView".to_string(),
+            ..Default::default()
+        }));
+    let message = refusal(&model);
+    assert!(message.contains("newWidgetClientView"), "{message}");
+}
+
+/// An outer interface whose only members are nested ones draws the event union
+/// name through a nested member, so a declaration of that name is refused.
+///
+/// Mutation: leave `has_event_methods(nested.target)` out of `has_event`.
+#[test]
+fn the_event_union_of_a_nested_only_interface_reserves_its_name() {
+    let mut model = nested_model();
+    interface(&mut model, "Screen").identity =
+        Some(v1::interface::Identity::Declared(v1::Spellings {
+            declared: "RackEvent".to_string(),
+            ..Default::default()
+        }));
+    let message = refusal(&model);
+    assert!(message.contains("`RackEvent`"), "{message}");
+    assert!(message.contains("collides with"), "{message}");
+}
+
+/// A nested signal that has a table entry but no client method still gets its
+/// per-instance check in `signalChecks`, which reads the table through a
+/// capture that no class declared.
+///
+/// Mutation: disable the capture block of `emit_signal_checks`.
+#[test]
+fn signal_checks_declare_the_capture_of_an_interface_without_a_class() {
+    let mut model = nested_model();
+    for slot in &mut interface(&mut model, "Gauge").slots {
+        if let Some(v1::interaction_slot::Occupant::Interaction(interaction)) = &mut slot.occupant
+            && let Some(v1::interaction::Shape::Signal(signal)) = &mut interaction.shape
+        {
+            signal.declared_init = Some("1".to_string());
+        }
+    }
+    let source = module(&model, "nested.demo");
+    assert!(!source.contains("GaugeClient"), "{source}");
+    assert!(
+        source.contains("\nconst $table_Gauge = Gauge;\n"),
+        "{source}"
+    );
+    assert_eq!(source.matches("const $table_Gauge = Gauge;").count(), 1);
+    assert!(
+        source.contains(
+            "...$table_Screen.gauge.instances.map(($number) => signalCheck(codec, { ...$table_Gauge.value, iface: $number })),"
+        ),
+        "{source}"
+    );
+    // The capture comes before `signalChecks`, which reads it.
+    assert!(
+        source.find("const $table_Gauge = Gauge;") < source.find("export function signalChecks"),
+        "{source}"
+    );
+}
+
+/// The source of a package `only` whose internal interface `Screen` nests a
+/// `Widget`.
+const INTERNAL_SCREEN_SOURCE: &str = "package only\n\n/// A level.\ntype Level : integer [0..9]\n\n/// An internal screen.\ninternal interface Screen {\n  /// The widget.\n  slot : Widget\n}\n\n/// A widget.\ninterface Widget {\n  /// Sets.\n  command set(level: Level) @[..50ms]\n  /// The level.\n  signal level : Level @10ms\n}\n";
+
+/// The model of the single-file package `text`, which must compile with no
+/// error.
+fn text_model(text: &str) -> v1::Model {
+    let output = ridlc::compile("text.ridl", text);
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != ridl_core::diag::Severity::Error),
+        "{:?}",
+        output.diagnostics
+    );
+    codegen::lower(&output.package, &[])
+}
+
+/// An internal interface gets a table and no client class, so its nested
+/// members get no accessor.
+///
+/// Mutations: read the table of a nested entry from `nested_members`, read the
+/// order of emission from `nested_members`, or leave an internal outer
+/// interface out of `signalChecks`.
+#[test]
+fn an_internal_outer_interface_gets_no_class_for_its_nested_members() {
+    let source = module(&text_model(INTERNAL_SCREEN_SOURCE), "only");
+    assert!(source.contains("export class WidgetClient"), "{source}");
+    assert!(!source.contains("ScreenClient"), "{source}");
+    assert!(
+        source.contains("slot: { ord: 1, kind: \"nested\", instances: ["),
+        "{source}"
+    );
+    // The table of the internal interface names the table it nests, and the
+    // nested table is declared first.
+    let entry = source
+        .lines()
+        .find(|line| line.starts_with("  slot: { ord: 1"))
+        .unwrap_or_else(|| panic!("{source}"));
+    assert!(entry.ends_with(", table: Widget },"), "{entry}");
+    let widget = source
+        .find("\nexport const Widget = {")
+        .expect("Widget table");
+    let screen = source
+        .find("\nexport const Screen = {")
+        .expect("Screen table");
+    assert!(widget < screen, "{source}");
+    // `signalChecks` covers the signal of the instance, which the internal
+    // outer interface has no class to bind, and reads captured tables that
+    // are each declared once.
+    assert!(
+        source.contains(
+            "    ...$table_Screen.slot.instances.map(($number) => signalCheck(codec, { ...$table_Widget.level, iface: $number })),"
+        ),
+        "{source}"
+    );
+    for capture in [
+        "const $table_Screen = Screen;",
+        "const $table_Widget = Widget;",
+    ] {
+        assert_eq!(source.matches(capture).count(), 1, "{capture}\n{source}");
+    }
+    assert!(!source.contains("newWidgetClientView"), "{source}");
+}
+
+/// The source of a package whose nested interface `Widget` has two signals of
+/// different payload types, and whose `Panel` nests it once and a `Valve` and
+/// a `Bell` that hold commands and queries only, and events only.
+const NESTED_KINDS_SOURCE: &str = "package kinds.demo\n\
+type Level: integer [0..100]\n\
+type Temp: integer [-40..85]\n\
+interface Widget {\n\
+  signal level: Level @10ms\n\
+  signal temp: Temp @10ms\n\
+}\n\
+interface Valve {\n\
+  command open(level: Level) @[..50ms]\n\
+  query read(): Level @[..50ms]\n\
+}\n\
+interface Bell {\n\
+  event rang: Level @[100ms..1s]\n\
+}\n\
+interface Panel {\n\
+  widget: Widget\n\
+  valve: Valve\n\
+  bell: Bell\n\
+}\n";
+
+/// Every signal of a nested interface is registered under each instance, not
+/// the first one only.
+///
+/// Mutation: take the first signal of the nested interface only in `bind` or
+/// in `signalChecks` (`signals_of(first.target).into_iter().take(1)`).
+#[test]
+fn every_signal_of_a_nested_interface_is_checked_under_the_instance() {
+    let source = module(&text_model(NESTED_KINDS_SOURCE), "kinds.demo");
+    let panel = class_text(&source, "PanelClient");
+    let bind = &panel[panel.find("static bind").expect("bind")..];
+    let bind = &bind[..bind.find("\n  }\n").expect("end of bind")];
+    for signal in ["level", "temp"] {
+        let type_id = format!("codec.typeId($table_Widget.{signal}.payload.type);");
+        assert!(bind.contains(&type_id), "no `{type_id}` in:\n{bind}");
+    }
+    assert_eq!(
+        bind.matches("for (const $number of $table_Panel.widget.instances) {")
+            .count(),
+        2,
+        "{bind}"
+    );
+    assert_eq!(
+        bind.matches("port.checkWith($number, ").count(),
+        2,
+        "{bind}"
+    );
+    let checks = &source[source
+        .find("export function signalChecks")
+        .expect("signalChecks")..];
+    for signal in ["level", "temp"] {
+        let check = format!(
+            "...$table_Panel.widget.instances.map(($number) => signalCheck(codec, {{ ...$table_Widget.{signal}, iface: $number }})),"
+        );
+        assert!(checks.contains(&check), "no `{check}` in:\n{checks}");
+    }
+}
+
+/// A nested interface that has commands and queries only, and one that has
+/// events only, get an accessor, and a call of the view goes out under the
+/// number of the instance.
+///
+/// Mutation: leave the `call_members` or the `feed_members` condition out of
+/// `has_own_items`.
+#[test]
+fn a_nested_interface_with_calls_only_or_events_only_has_an_accessor() {
+    let source = module(&text_model(NESTED_KINDS_SOURCE), "kinds.demo");
+    let panel = class_text(&source, "PanelClient");
+    assert!(panel.contains("  valve(): ValveClient {\n"), "{panel}");
+    assert!(panel.contains("  bell(): BellClient {\n"), "{panel}");
+    assert!(
+        panel.contains(
+            "this.#nested_valve = newValveClientView(port, codec, $table_Panel.valve.instances[0]);"
+        ),
+        "{panel}"
+    );
+    let valve = class_text(&source, "ValveClient");
+    assert!(
+        valve.contains("this.#port.command(this.#iface, Valve.open.ord, "),
+        "{valve}"
+    );
+    assert!(
+        valve.contains("this.#port.query(this.#iface, Valve.read.ord, "),
+        "{valve}"
+    );
+    let bell = class_text(&source, "BellClient");
+    assert!(bell.contains("this.#port.listen(this.#iface, "), "{bell}");
+    // The outer class has no event of its own: it adds no listener of its own
+    // and delegates to the view, under the member name.
+    assert!(
+        source.contains(
+            "export type PanelEvent =\n  | { readonly event: \"bell\"; readonly inner: BellEvent };\n"
+        ),
+        "{source}"
+    );
+    assert!(
+        panel.contains(
+            "this.#nested_bell.onEvent(($inner) => listener({ event: \"bell\", inner: $inner })),"
+        ),
+        "{panel}"
+    );
+    assert!(!panel.contains("this.#port.listen("), "{panel}");
+}
+
+/// The source of a package whose interface `Feed` has a stream member of its
+/// own and nests a `Widget`, which has no stream member.
+const NESTED_STREAM_SOURCE: &str = "package feed.demo\n\
+type Level: integer [0..100]\n\
+interface Widget {\n\
+  command set(level: Level) @[..50ms]\n\
+}\n\
+interface Feed {\n\
+  query chunks(): <bytes> @[..50ms]\n\
+  widget: Widget\n\
+}\n";
+
+/// The port type of `bind` of an outer interface with a stream member of its
+/// own includes `StreamCaller`, whether or not the interface nests.
+///
+/// Mutation: leave `self.streams` out of `PortFlags::union`.
+#[test]
+fn an_outer_interface_with_streams_of_its_own_binds_a_stream_caller() {
+    let source = module(&text_model(NESTED_STREAM_SOURCE), "feed.demo");
+    let feed = class_text(&source, "FeedClient");
+    assert!(feed.contains("this.#port.queryStream("), "{feed}");
+    let bind = &feed[feed.find("static bind").expect("bind")..];
+    assert!(
+        bind.starts_with("static bind<P extends $rt.StreamCaller"),
+        "{bind}"
+    );
+    let widget = class_text(&source, "WidgetClient");
+    assert!(!widget.contains("StreamCaller"), "{widget}");
+}
+
+/// A nested member named `iface` collides with the metadata key of the
+/// interface table.
+///
+/// Mutation: leave the `Occupant::Nested` arm out of the table-metadata check
+/// of `check_names`.
+#[test]
+fn a_nested_member_named_iface_is_refused() {
+    let mut model = nested_model();
+    rename_nested(&mut model, "Screen", "gauge", "iface");
+    let message = refusal(&model);
+    assert!(message.contains("Screen.iface"), "{message}");
+    assert!(
+        message.contains("interface-table metadata key `iface`"),
+        "{message}"
+    );
+}
+
+/// An internal outer interface also refuses a nested interface of another
+/// package.
+///
+/// Mutation: skip the package check for an internal outer interface.
+#[test]
+fn an_internal_outer_interface_refuses_a_nested_interface_of_another_package() {
+    let mut model = text_model(INTERNAL_SCREEN_SOURCE);
+    for slot in &mut interface(&mut model, "Screen").slots {
+        if let Some(v1::interaction_slot::Occupant::Nested(nested)) = &mut slot.occupant {
+            nested.target.as_mut().expect("a target").package = "other.parts".to_string();
+        }
+    }
+    let message = refusal(&model);
+    assert!(
+        message.contains("`Screen.slot` in package `only` nests")
+            && message.contains("which package `other.parts` declares"),
+        "{message}"
+    );
+}
+
+/// `bind` registers a nested signal only when the nested interface has a
+/// client method for it, while `signalChecks` covers every signal that has a
+/// table entry.
+///
+/// Mutation: select every signal slot of the nested interface for `bind`.
+#[test]
+fn bind_skips_a_nested_signal_without_a_client_method() {
+    let mut model = text_model(NESTED_KINDS_SOURCE);
+    // A signal with a declared initial value has a table entry and no client
+    // method.
+    for slot in &mut interface(&mut model, "Widget").slots {
+        if let Some(v1::interaction_slot::Occupant::Interaction(interaction)) = &mut slot.occupant
+            && interaction.name.as_ref().map(|n| n.declared.as_str()) == Some("temp")
+            && let Some(v1::interaction::Shape::Signal(signal)) = &mut interaction.shape
+        {
+            signal.declared_init = Some("1".to_string());
+        }
+    }
+    let source = module(&model, "kinds.demo");
+    let panel = class_text(&source, "PanelClient");
+    let bind = &panel[panel.find("static bind").expect("bind")..];
+    let bind = &bind[..bind.find("\n  }\n").expect("end of bind")];
+    assert!(
+        bind.contains("codec.typeId($table_Widget.level.payload.type);"),
+        "{bind}"
+    );
+    assert!(!bind.contains("$table_Widget.temp"), "{bind}");
+    let checks = &source[source
+        .find("export function signalChecks")
+        .expect("signalChecks")..];
+    assert!(
+        checks.contains("signalCheck(codec, { ...$table_Widget.temp, iface: $number })"),
+        "{checks}"
+    );
+}
+
+/// A nested member of an inline service body is skipped: the module writes
+/// no accessor, no table entry and no view for it.
+///
+/// The nested interface has a signal, so a member stored as an internal one
+/// would write a check for it in `signalChecks`.
+///
+/// Mutations: refuse the member in `discover_nested` instead of skipping it,
+/// or store it as the member of an internal outer interface.
+#[test]
+fn a_nested_member_of_an_inline_service_body_is_skipped() {
+    let text = "package svc.demo\n\
+type Level: integer [0..100]\n\
+interface Widget {\n\
+  signal level: Level @10ms\n\
+  command set(level: Level) @[..50ms]\n\
+}\n\
+service Rack {\n\
+  widget: Widget\n\
+  command ping(level: Level) @[..50ms]\n\
+}\n";
+    let source = module(&text_model(text), "svc.demo");
+    assert!(!source.contains("newWidgetClientView"), "{source}");
+    assert!(!source.contains("kind: \"nested\""), "{source}");
+    assert!(!source.contains(".instances"), "{source}");
+    assert!(!source.contains("$table_ "), "{source}");
 }

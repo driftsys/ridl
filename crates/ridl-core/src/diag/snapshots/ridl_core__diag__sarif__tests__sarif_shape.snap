@@ -1003,7 +1003,7 @@ expression: log
             {
               "id": "RIDL-167",
               "shortDescription": {
-                "text": "nested interface members are not generated yet"
+                "text": "nested interface members are not sent to a codegen plugin"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -1012,7 +1012,7 @@ expression: log
             {
               "id": "RIDL-168",
               "shortDescription": {
-                "text": "nested member that `--emit rust` cannot generate"
+                "text": "nested member that the Rust or TypeScript output cannot generate"
               },
               "defaultConfiguration": {
                 "level": "error"

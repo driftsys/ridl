@@ -800,9 +800,9 @@ other entry below is Accepted.
   reports a change of a member as one row with its count, and a change to the
   number of one instance, or the loss of an unretired instance number, at that
   instance's path. A nested member is refused with RIDL-167 only by the emits
-  that do not generate it (`typescript` and every codegen plugin whose table
-  does not set `nested-members = true`; `deployment` accepted it from
-  2026-12-17, `codegen-request` too from 2026-12-17); the IR dumps,
+  that do not generate it (every codegen plugin whose table does not set
+  `nested-members = true`; `deployment` accepted it from 2026-12-17,
+  `codegen-request` and `typescript` too from 2026-12-17); the IR dumps,
   `codegen-model`, `catalog`, `rust`, `proto`, `flatbuffers` and `podbuf` accept
   it, and the rsdl lowering accepts a system that holds one. Amends ADR-0015
   decisions 16 and 17. Amended 2026-12-10 by ADR-0038: the Scope, the Context,
@@ -812,21 +812,27 @@ other entry below is Accepted.
   emits that do not generate it yet, RIDL-168 refuses a stream member or an
   upload of a nested interface in a `rust` build, and the Rust face gives a view
   of an instance its own `commit` on a runtime that overrides `commit_interface`
-  (driftsys/ridl#1518).
+  (driftsys/ridl#1518). Amended 2026-12-17 (driftsys/ridl#1522): `typescript`
+  accepts a nested member too.
 
 - **[ADR-0038 — The Rust face and the catalog of nested interface members](ADR-0038-nested-members-rust-face.md).**
   _Accepted 2026-12-10._ `ridl build` of a unit or a system that holds a nested
   member succeeds for the IR dumps, `--emit codegen-model`, `catalog` and `rust`
   (driftsys/ridl#1512), and, amended 2026-12-12, for `proto`, `flatbuffers` and
   `podbuf` (driftsys/ridl#1523, #1524, #1525), which write nothing for the
-  member; `typescript` and every codegen plugin whose table does not set
-  `nested-members = true` refuse it with RIDL-167 (`deployment` accepted it from
-  2026-12-17, amended by driftsys/ridl#1527: its descriptor lists each instance
-  of a deployed interface; `codegen-request` accepts it from 2026-12-17, amended
-  by driftsys/ridl#1526, and sends it to a plugin whose table sets the key, with
-  no new field and the schema `ridl.codegen.v1`), and a stream member or an
-  upload of a nested interface draws RIDL-168 (driftsys/ridl#1516). The codegen
-  model carries a `NestedSlot`. The catalog lists one ordinary interface row per
+  member; every codegen plugin whose table does not set `nested-members = true`
+  refuses it with RIDL-167 (`deployment` accepted it from 2026-12-17, amended by
+  driftsys/ridl#1527: its descriptor lists each instance of a deployed
+  interface; `codegen-request` accepts it from 2026-12-17, amended by
+  driftsys/ridl#1526, and sends it to a plugin whose table sets the key, with no
+  new field and the schema `ridl.codegen.v1`; `typescript` accepts it from
+  2026-12-17, amended by driftsys/ridl#1522, and generates an accessor and a
+  client view of each instance of a member whose interface has a client class),
+  and a stream member or an upload of a nested interface draws RIDL-168 in a
+  `rust` build and, for a nested member of a declared interface, in a
+  `typescript` build (driftsys/ridl#1516), as does a nested interface of another
+  package in a `typescript` build (driftsys/ridl#1540). The codegen model
+  carries a `NestedSlot`. The catalog lists one ordinary interface row per
   instance, with a `nested_in` back reference, in (number, name) order with
   every other row, and the catalog hash does not change. Every face holds its
   interface number by value; an outer client or publisher hands out views of an

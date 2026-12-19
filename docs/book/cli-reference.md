@@ -1069,10 +1069,14 @@ the
 constant naming the interface (the service, for an inline service body) and the
 reason, and, when an issue tracks the limit, that issue. An interface that nests
 a skipped interface, in any package of the build, is not skipped with it: the
-build with `--emit rust` fails with RIDL-168, which names the nested member, the
-nested interface and the reason it is skipped, and writes nothing. This holds
-even when the outer interface has a reason of its own to be skipped. A query
-whose reply is a stream of named elements, bytes or text is on the face, as are
+build fails with RIDL-168, which names the nested member, the nested interface
+and the reason it is skipped, and writes nothing. This holds even when the outer
+interface has a reason of its own to be skipped. A build that emits
+`typescript`, with or without `codec = true`, fails with RIDL-168 when a
+declared interface nests an interface that has a stream member or an upload, or
+that another package declares, and writes nothing
+([Nested interface members](nested-members.md#what-is-generated)). A query whose
+reply is a stream of named elements, bytes or text is on the face, as are
 commands with one stream parameter and queries with one stream parameter and a
 plain or named-element streamed reply. These forms run over `ridl-loopback`. The
 WebSocket server's upload support is recorded in
@@ -1181,11 +1185,10 @@ its request). It is a boolean that defaults to `false`. `ridl build` refuses a
 unit that holds a nested member with RIDL-167 and writes nothing when a
 `--plugin` of the build has no `[backend.<language>]` table, or has a table that
 does not set the key; the message names the first such plugin in command-line
-order. When the same build also asks for an emit that does not generate nested
-members yet, the message names that emit and not the plugin. The key is never an
-`options` entry of the request. It has no effect on an in-tree emit of the same
-name and draws no diagnostic there, because one table name serves both the emit
-and the plugin of that name. [Nested members](nested-members.md) and
+order. The key is never an `options` entry of the request. It has no effect on
+an in-tree emit of the same name and draws no diagnostic there, because one
+table name serves both the emit and the plugin of that name.
+[Nested members](nested-members.md) and
 [Codegen plugins](codegen-plugins.md#nested-members) describe the request.
 
 MANI-015 is an error when the `encodings` value is not an array of the known

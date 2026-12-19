@@ -231,11 +231,12 @@ is written; the [CLI reference](../book/cli-reference.md#ridl-build) states
 when, and what the message names. `<language>` is the name in
 `--plugin <language>[=<path>]`; the file name of the executable does not name
 the table. The emit `codegen-request` accepts a nested member and writes the
-nested slots, and an in-tree emit's support is decided by
-`Emit::accepts_nested_members`, so the key has no effect on an emit of the same
-name; one table name serves both, as `[backend.rust]` serves `--emit rust` and
-`--plugin rust`. RIDL-168 stays bound to `--emit rust`: a plugin that cannot
-generate a part of a nested member answers with an error diagnostic of its own.
+nested slots. Every other in-tree emit accepts a nested member too, so the key
+has no effect on an emit of the same name; one table name serves both, as
+`[backend.rust]` serves `--emit rust` and `--plugin rust`. RIDL-168 belongs to
+`--emit rust` and `--emit typescript` and is not raised for a plugin: a plugin
+that cannot generate a part of a nested member answers with an error diagnostic
+of its own.
 
 The deployment section is unchanged. A `Region` lists the outer interface and no
 instance, and a plugin finds the instance numbers of that interface in the

@@ -984,30 +984,35 @@ diag_codes! {
             "nested member names an interface of another unit";
 
         /// A unit or a system that holds a nested member, in a build that
-        /// asks for an emit that does not generate nested members yet, or
-        /// that runs a codegen plugin whose `[backend.<name>]` table does not
-        /// set `nested-members = true` (ridl §14.1, §16.4). The build writes
-        /// nothing, even for an emit beside it that does generate them, and
-        /// the message names the first refused emit, or else the first such
-        /// plugin. The IR emits, `--emit codegen-model`,
-        /// `--emit codegen-request`, `--emit catalog`, `--emit rust`,
-        /// `--emit proto`, `--emit flatbuffers` and `--emit podbuf` of a
-        /// unit or a system, `--emit deployment` of a system, `ridl
-        /// baseline` and `ridl diff` read the member (a `rust` build can
-        /// still draw RIDL-168) (driftsys/ridl#1512). Error; as an error
-        /// code it has no name and no level. Emitted by `ridlc` before any
-        /// generator runs, on the nested member.
+        /// runs a codegen plugin whose `[backend.<name>]` table does not set
+        /// `nested-members = true` (ridl §14.1, §16.4). The build writes
+        /// nothing, even for an emit beside the plugin, and the message names
+        /// the first such plugin. Every in-tree emit reads the member: the IR
+        /// emits, `--emit codegen-model`, `--emit codegen-request`,
+        /// `--emit catalog`, `--emit rust`, `--emit typescript`,
+        /// `--emit proto`, `--emit flatbuffers` and `--emit podbuf` of a unit
+        /// or a system, `--emit deployment` of a system, `ridl baseline` and
+        /// `ridl diff`. A `rust` or `typescript` build can still draw RIDL-168
+        /// (driftsys/ridl#1512). Error; as an error code it has no name and no
+        /// level. Emitted by `ridlc` before any generator runs, on the nested
+        /// member.
         RIDL_167 = "RIDL-167", Error,
-            "nested interface members are not generated yet";
+            "nested interface members are not sent to a codegen plugin";
 
-        /// A stream member or an upload of an interface that a nested member
-        /// names, or a nested member whose interface the Rust emitter skips,
-        /// in a build that emits `rust` (ridl §14.1). The build writes
-        /// nothing. Error; as an error code it has no name and no level.
-        /// Emitted by `ridlc` before any generator runs, on the stream
-        /// member or on the nested member (driftsys/ridl#1516).
+        /// A nested member that the output of the build cannot generate (ridl
+        /// §14.1), by emit. A stream member or an upload of an interface that
+        /// a nested member names, in a build that emits `rust`, or
+        /// that emits `typescript` and the member belongs to a declared
+        /// interface. A nested member whose interface the Rust emitter
+        /// skips, in a build that emits `rust`. A nested member of a declared
+        /// interface that names an interface of another package, in a build
+        /// that emits `typescript`. The build writes nothing. Error; as an
+        /// error code it has no name and no level. Emitted by `ridlc` before
+        /// any generator runs, on the stream member or on the nested member
+        /// (driftsys/ridl#1516 for streams and uploads, driftsys/ridl#1540
+        /// for another package).
         RIDL_168 = "RIDL-168", Error,
-            "nested member that `--emit rust` cannot generate";
+            "nested member that the Rust or TypeScript output cannot generate";
 
         /// Stream `<T>` on a `signal` or `event` payload (ridl §12.3, §16.2).
         /// Emitted by the checker.

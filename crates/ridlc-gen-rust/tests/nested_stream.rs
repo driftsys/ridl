@@ -1,7 +1,8 @@
 //! The plugin answers a nested member whose interface has a stream member or
 //! an upload with one error diagnostic and no file. The refusal is the Rust
 //! backend's own: `ridl build` refuses the same member with RIDL-168 only for
-//! `--emit rust`, so a plugin reaches the backend's refusal.
+//! `--emit rust` and `--emit typescript`, so a plugin reaches the backend's
+//! refusal.
 
 use std::path::Path;
 use std::time::Duration;

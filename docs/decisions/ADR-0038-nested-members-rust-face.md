@@ -57,6 +57,42 @@ those of instances included; else the port's tolerance
 table that repeats a number or lists the outer number keeps the first entry for
 that number.
 
+**Amended 2026-12-17 (driftsys/ridl#1522).** `ridl build --emit typescript`
+accepts a nested member and generates, in the codec module, an accessor and a
+client view of each instance of a nested member whose interface has a client
+class; a nested interface with no client method, for example one that has
+`fixed` members only, gets no accessor and no view (decisions 4 and 5 of this
+record say what the Rust face does, and
+[the codec table record](../design/ts-codec-table.md#the-client-class), D-36,
+says what the TypeScript output does). The TypeScript client is consumer-side
+only. Every client class holds its interface number by value, and a view is the
+nested interface's own client class under an instance number. The outer class
+holds one view per instance, a static count for the indexed form, and an
+accessor that returns `undefined` for an index that is not an instance. `bind`
+registers the checks of the signals of a nested interface that have a client
+method under each instance number. The outer event type has a variant for the
+events of an instance. A view's `onEvent` works on its own, unlike the
+`next_event` of a Rust view: the TypeScript session keeps a set of listeners for
+each interface number, so a second listener takes no occurrence from the first.
+A `typescript` build draws RIDL-168 for a stream member or an upload of a nested
+interface, with or without `codec = true` (driftsys/ridl#1516), and for a nested
+member whose interface another package declares (driftsys/ridl#1540). A nested
+member of an inline service body gets nothing in the TypeScript output
+(driftsys/ridl#1486) and draws neither refusal there (decision 1). A nested
+entry of a member table is `{ ord, kind: "nested", instances, table }`, where
+`table` is the table of the nested interface, so `connect` of
+`@driftsys/ridl-transport-ws` applies the limits and kinds of the nested members
+under each instance number from the outer table alone. The wasm codec does not
+change.
+
+**Amended 2026-12-17 (driftsys/ridl#1526).** `--emit codegen-request` accepts a
+nested member, and a codegen plugin is sent one when the plugin's table in the
+root manifest sets `nested-members = true`. The key is a boolean of
+`[backend.<language>]` with the default `false`; a plugin whose table does not
+set it keeps the RIDL-167 refusal. The request has no new field and the schema
+stays `ridl.codegen.v1` (decision 2). Decisions 1, 2 and 10 carry the dated
+change.
+
 **Amended 2026-12-17 (driftsys/ridl#1527).** `ridl build --emit deployment`
 accepts a nested member. The deployment descriptor lists one `interfaces` row
 per instance of a deployed interface, with a `nested_in` back reference as the
@@ -69,13 +105,10 @@ the content of the descriptor. The change adds a field to the Rust struct
 `ridl_descriptor::deployment::DeployedInterface`, a break of the
 `runtime-crates` surface that the owner approved.
 
-**Amended 2026-12-17 (driftsys/ridl#1526).** `--emit codegen-request` accepts a
-nested member, and a codegen plugin is sent one when the plugin's table in the
-root manifest sets `nested-members = true`. The key is a boolean of
-`[backend.<language>]` with the default `false`; a plugin whose table does not
-set it keeps the RIDL-167 refusal. The request has no new field and the schema
-stays `ridl.codegen.v1` (decision 2). Decisions 1, 2 and 10 carry the dated
-change.
+With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
+accepts a nested member from 2026-12-17, and the refusal of a codegen plugin
+whose table does not set `nested-members = true` is the only RIDL-167 left.
+RIDL-168 belongs to `--emit rust` and `--emit typescript`.
 
 ## Context
 
@@ -100,12 +133,13 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    point only when the unit or the system holds a nested member and the build
    asks for an emit that does not generate one: `typescript`, `codegen-request`,
    `deployment` or a codegen plugin (amended 2026-12-12: `proto`, `flatbuffers`
-   and `podbuf` accept the member). The message names the first such emit in
-   request order, or the plugin, and still links driftsys/ridl#1512 (amended
-   2026-12-17: `deployment` accepts the member, so the emits that stay refused
-   are `typescript`, `codegen-request` and every codegen plugin). The IR dumps,
-   `codegen-model`, `catalog` and `rust` accept the member, and so do `proto`,
-   `flatbuffers` and `podbuf`, and, from 2026-12-17, `deployment`. A build that
+   and `podbuf` accept the member; amended 2026-12-17: `typescript` accepts it
+   too). The message names the first such emit in request order, or the plugin,
+   and still links driftsys/ridl#1512 (amended 2026-12-17: `deployment` accepts
+   the member, so the emits that stay refused are `typescript`,
+   `codegen-request` and every codegen plugin). The IR dumps, `codegen-model`,
+   `catalog` and `rust` accept the member, and so do `proto`, `flatbuffers` and
+   `podbuf`, and, since 2026-12-17, `typescript` and `deployment`. A build that
    asks for an accepted and a refused emit at once writes nothing. A build that
    emits `rust` raises the new **RIDL-168** for a stream member or an upload of
    a nested interface, one diagnostic at each such member that names the member,
@@ -117,6 +151,17 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    when `[backend.rust]` lists an encoding, because without one the emitter
    writes the types only and skips no interface; it is also raised when the
    outer interface has a reason of its own to be skipped.
+
+   **Amended 2026-12-17 (driftsys/ridl#1522).** A build that emits `typescript`
+   raises RIDL-168 at a stream member or an upload of a nested interface, with
+   the same message as a `rust` build and whatever `[backend.typescript]` sets,
+   and at a nested member whose interface another package declares
+   (driftsys/ridl#1540). The TypeScript client of a nested interface is a view
+   that a factory private to the declaring module makes, so a module of another
+   package cannot make one. A nested member of an inline service body draws
+   neither refusal in a `typescript` build, because the module writes nothing
+   for it; a `rust` build keeps the stream refusal and the skip refusal for it.
+   A build that emits both `rust` and `typescript` reports each refusal once.
 
    **Amended 2026-12-17 (driftsys/ridl#1526).** `codegen-request` accepts the
    member, so `typescript` is the only emit that stays refused. A codegen plugin
@@ -132,7 +177,11 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    answers with an error diagnostic of its own, and the host writes no file of
    that response. Files of another emit or plugin of the same build can already
    be written. The key is one line of the `manifest` surface of the stability
-   freeze (`freeze/manifest.txt`), and the line is an addition.
+   freeze (`freeze/manifest.txt`), and the line is an addition. With the
+   amendment of driftsys/ridl#1522 above, `typescript` accepts the member too,
+   so every emit accepts it and the plugin refusal is the only RIDL-167 left.
+   RIDL-168 then belongs to `--emit rust` and `--emit typescript`, and is not
+   raised for a plugin or for `codegen-request`.
 
 2. **The codegen model carries the member as a third occupant of a slot.**
    `InteractionSlot.nested = 12` is a `NestedSlot` message: the member's name
@@ -278,23 +327,28 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    impl per outer interface.
 
 10. **What stays refused, and where it is tracked.** A stream member or an
-    upload of a nested interface (RIDL-168, driftsys/ridl#1516); TypeScript, the
-    codegen request and every codegen plugin (RIDL-167; proto, FlatBuffers and
-    podbuf accept the member since 2026-12-12, see the Status); and the bounded
+    upload of a nested interface (RIDL-168, driftsys/ridl#1516), in a `rust`
+    build and, for a nested member of a declared interface, in a `typescript`
+    build; an interface of another package that a declared interface nests, in a
+    `typescript` build (RIDL-168, driftsys/ridl#1540); a nested member of an
+    inline service body in the TypeScript output, which gets nothing and draws
+    no diagnostic (driftsys/ridl#1486); the codegen request and every codegen
+    plugin (RIDL-167; proto, FlatBuffers and podbuf accept the member since
+    2026-12-12 and TypeScript since 2026-12-17, see the Status); and the bounded
     form, nesting deeper than one level, and a target in another unit, which the
     surface refuses. Amended 2026-12-17: `--emit deployment` is no longer
     refused, and the routes and links of a deployment descriptor stay at the
     outer interface, not per instance (decision 9). Amended 2026-12-17
     (driftsys/ridl#1526): `--emit codegen-request` is no longer refused, and a
     codegen plugin is refused only when its table does not set
-    `nested-members = true` (decision 1); TypeScript is the only emit that stays
-    refused. The Rust face emits no method for a `fixed` member, nested or not;
-    a `fixed` member of a nested interface is listed once in each instance row,
-    keyed by (instance number, ordinal). One limit is not a refusal by `ridl`:
-    the signal sinks and `MemberMargins` of `ridl-rt-timed` do not cover a
-    member of an instance, and no diagnostic of `ridl` reports it. Rust rejects
-    such a call at compile time, because the sink and the margin functions
-    require `Interaction<Iface = I>` (driftsys/ridl#1538).
+    `nested-members = true` (decision 1); with the change of driftsys/ridl#1522,
+    no in-tree emit is refused. The Rust face emits no method for a `fixed`
+    member, nested or not; a `fixed` member of a nested interface is listed once
+    in each instance row, keyed by (instance number, ordinal). One limit is not
+    a refusal by `ridl`: the signal sinks and `MemberMargins` of `ridl-rt-timed`
+    do not cover a member of an instance, and no diagnostic of `ridl` reports
+    it. Rust rejects such a call at compile time, because the sink and the
+    margin functions require `Interaction<Iface = I>` (driftsys/ridl#1538).
 
 ## Alternatives considered
 
@@ -417,6 +471,7 @@ ruling (section 2, "Catalog rows keep number order").
 | ADR index, family overview §2 and §5                                                                                   | the entry and the inventory row of this record; the amendment notes; decision ledger rows 46 and 47                                                                          |
 | ridl reference §14.1, §16.4                                                                                            | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                                                                                           |
 | [the book chapter](../book/nested-members.md)                                                                          | "What is generated"                                                                                                                                                          |
+| [the codec table record](../design/ts-codec-table.md)                                                                  | D-8, D-30 to D-35 and the new D-36: the accessors, the views, the checks, the events and the refusals of the TypeScript client                                               |
 | [interaction face](../design/interaction-face.md), "Nested members"                                                    | the accessors, the views, the events, the provider and the sizes                                                                                                             |
 | [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md)                               | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`                                                                             |
 | [`ridl-loopback`](../design/ridl-loopback.md)                                                                          | the timing registration of each instance in `NESTED`                                                                                                                         |

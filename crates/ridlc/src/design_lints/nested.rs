@@ -3,14 +3,14 @@
 //! The IR dumps, the codegen model and the codegen request carry a nested
 //! member, the catalog descriptor lists each of its instances as a row, the
 //! deployment descriptor does so for each instance of a deployed interface, the
-//! Rust emit generates its views, and the proto3, FlatBuffers and podbuf emits
-//! write nothing for the member; no other emit generates one yet, and a codegen
-//! plugin is sent one only when its `[backend.<name>]` table sets
-//! `nested-members = true`. The build entry point refuses a unit that holds one
-//! when the build asks for such an emit or runs a plugin whose table does not
-//! set the key (RIDL-167), and refuses, for the Rust emit, a nested member
-//! whose interface the Rust face cannot reach (RIDL-168), before any generator
-//! runs and before any artifact is written.
+//! Rust and TypeScript emits generate its views, and the proto3, FlatBuffers and
+//! podbuf emits write nothing for the member; a codegen plugin is sent one only
+//! when its `[backend.<name>]` table sets `nested-members = true`. The build
+//! entry point refuses a unit that holds one when the build runs a plugin whose
+//! table does not set the key (RIDL-167), and refuses, for the Rust and
+//! TypeScript emits, a nested member whose interface the generated face cannot
+//! reach (RIDL-168; for TypeScript, only a nested member of a declared
+//! interface), before any generator runs and before any artifact is written.
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_ir::v2;
@@ -24,15 +24,12 @@ pub(crate) fn has_nested_member(packages: &[&v2::Package]) -> bool {
         .any(|package| nested_members(package).next().is_some())
 }
 
-/// What a nested-member build refused: an in-tree emit, or a plugin whose
-/// table does not set `nested-members = true`.
-pub(crate) enum Refused {
-    /// The first `--emit` value that does not generate nested members, as the
-    /// CLI spells it.
-    Emit(String),
-    /// The first plugin, in command-line order, whose table does not set the
-    /// key: its executable name and the language that names its table.
-    Plugin { name: String, language: String },
+/// A codegen plugin whose `[backend.<language>]` table does not set
+/// `nested-members = true`: its executable name and the language that names its
+/// table.
+pub(crate) struct Refused {
+    pub(crate) name: String,
+    pub(crate) language: String,
 }
 
 /// One RIDL-167 for each nested member of `packages`, at the member's name.
@@ -54,22 +51,17 @@ pub(crate) fn nested_refusals(
             refusals.push(Diagnostic {
                 code: DiagCode::RIDL_167,
                 severity: Severity::Error,
-                message: match refused {
-                    Refused::Emit(emit) => format!(
-                        "nested interface members are not generated for `{emit}` yet: \
-                         `{shape}.{}` nests `{}`, so this build wrote nothing — build with an \
-                         emit that generates them, or remove the member (driftsys/ridl#1512)",
-                        member.name, nested.interface_ref,
-                    ),
-                    Refused::Plugin { name, language } => format!(
-                        "nested interface members are not sent to codegen plugin `{name}`: \
-                         `{shape}.{}` nests `{}`, and `[backend.{language}]` does not set \
-                         `nested-members = true`, so this build wrote nothing — set the key \
-                         if the plugin reads nested slots (`InteractionSlot.nested`), or \
-                         remove the member (driftsys/ridl#1512)",
-                        member.name, nested.interface_ref,
-                    ),
-                },
+                message: format!(
+                    "nested interface members are not sent to codegen plugin `{name}`: \
+                     `{shape}.{}` nests `{}`, and `[backend.{language}]` does not set \
+                     `nested-members = true`, so this build wrote nothing — set the key \
+                     if the plugin reads nested slots (`InteractionSlot.nested`), or \
+                     remove the member (driftsys/ridl#1512)",
+                    member.name,
+                    nested.interface_ref,
+                    name = refused.name,
+                    language = refused.language,
+                ),
                 primary,
                 labels: Vec::new(),
                 fixits: Vec::new(),
@@ -84,31 +76,49 @@ pub(crate) fn nested_refusals(
 fn nested_members(
     package: &v2::Package,
 ) -> impl Iterator<Item = (&str, &v2::Decl, &v2::NestedMember)> {
-    package.shapes().flat_map(|shape| {
-        shape
-            .interface
-            .interactions
-            .iter()
-            .filter_map(move |member| match &member.kind {
-                Some(v2::decl::Kind::NestedMember(nested)) => Some((shape.name, member, nested)),
-                _ => None,
-            })
-    })
+    nested_members_in(package, true)
+}
+
+/// The nested members of a package, as `nested_members` gives them. A member
+/// of an inline service body is left out unless `inline_services` is set: the
+/// TypeScript output writes nothing for it (driftsys/ridl#1486).
+fn nested_members_in(
+    package: &v2::Package,
+    inline_services: bool,
+) -> impl Iterator<Item = (&str, &v2::Decl, &v2::NestedMember)> {
+    package
+        .shapes()
+        .filter(move |shape| inline_services || shape.service.is_none())
+        .flat_map(|shape| {
+            shape
+                .interface
+                .interactions
+                .iter()
+                .filter_map(move |member| match &member.kind {
+                    Some(v2::decl::Kind::NestedMember(nested)) => {
+                        Some((shape.name, member, nested))
+                    }
+                    _ => None,
+                })
+        })
 }
 
 /// One RIDL-168 for each stream member and each upload of an interface that a
-/// nested member of `packages` names, at the stream member: the Rust face of
-/// a nested interface carries no stream yet (driftsys/ridl#1516). A target
-/// member is reported once, however many nested members name its interface;
-/// the message names the first of them.
+/// nested member of `packages` names, at the stream member: the Rust face and
+/// the TypeScript client of a nested interface carry no stream yet
+/// (driftsys/ridl#1516). A target member is reported once, however many
+/// nested members name its interface; the message names the first of them.
+/// `inline_services` says whether a nested member of an inline service body
+/// counts: the Rust face generates it, the TypeScript output does not.
 pub(crate) fn nested_stream_refusals(
     packages: &[&v2::Package],
     sites: &SiteIndex,
+    inline_services: bool,
 ) -> Vec<Diagnostic> {
     let mut reported: Vec<(String, String, String)> = Vec::new();
     let mut refusals = Vec::new();
     for package in packages {
-        for (shape, member, nested) in nested_members(package) {
+        for (shape, member, nested) in nested_members_in(package, inline_services) {
             let Some((target_package, target)) = resolve(packages, package, &nested.interface_ref)
             else {
                 continue;
@@ -182,6 +192,45 @@ pub(crate) fn nested_skip_refusals(
                     "`{shape}.{}` nests `{}`, which the Rust emitter skips, so the face of \
                      `{shape}` cannot reach it and this build wrote nothing: {}",
                     member.name, nested.interface_ref, skip.reason,
+                ),
+                primary: site(sites.member(&package.name, shape, &member.name)),
+                labels: Vec::new(),
+                fixits: Vec::new(),
+            });
+        }
+    }
+    refusals
+}
+
+/// One RIDL-168 for each nested member of `packages` whose interface is
+/// declared by another package than the member's own, at the member: the
+/// TypeScript client view of the nested interface is made by a factory that
+/// is private to the module that declares the client class, so a module of
+/// another package cannot reach it (driftsys/ridl#1540). A member of an inline
+/// service body is left out, because the TypeScript output writes nothing for
+/// it.
+pub(crate) fn nested_package_refusals(
+    packages: &[&v2::Package],
+    sites: &SiteIndex,
+) -> Vec<Diagnostic> {
+    let mut refusals = Vec::new();
+    for package in packages {
+        for (shape, member, nested) in nested_members_in(package, false) {
+            let Some((target_package, _)) = resolve(packages, package, &nested.interface_ref)
+            else {
+                continue;
+            };
+            if target_package.name == package.name {
+                continue;
+            }
+            refusals.push(Diagnostic {
+                code: DiagCode::RIDL_168,
+                severity: Severity::Error,
+                message: format!(
+                    "`{shape}.{}` nests `{}`, which another package declares, and the \
+                     TypeScript output generates a nested member only for an interface of the \
+                     same package, so this build wrote nothing (driftsys/ridl#1540)",
+                    member.name, nested.interface_ref,
                 ),
                 primary: site(sites.member(&package.name, shape, &member.name)),
                 labels: Vec::new(),

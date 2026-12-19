@@ -1,0 +1,16 @@
+# interfaces.lock — written by ridl lock; do not edit by hand.
+next 15
+Gauge 1
+Plate 2
+Rack 3
+Rack.rearSlots.0 4
+Rack.rearSlots.1 5
+Screen 6
+Screen.gauge 7
+Screen.plate 8
+Screen.slot0 9
+Screen.slots.0 12
+Screen.slots.1 11
+Screen.slots.2 10
+Widget 13
+Screen.slots.3 14

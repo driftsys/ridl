@@ -1,0 +1,7 @@
+package app.parts
+
+type Value: integer [0..100]
+
+interface Gauge {
+  signal value: Value @[100ms..1s]
+}

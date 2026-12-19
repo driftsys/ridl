@@ -6,6 +6,8 @@
 //! read, call and subscribe through the views the outer `Client` hands out,
 //! and check that each view works under its own instance's number.
 
+#[path = "support/ir.rs"]
+mod ir;
 #[allow(
     dead_code,
     reason = "this file uses `RecordingPorts` and its log, not every double of the module"
@@ -1530,4 +1532,27 @@ fn the_prelude_of_an_outer_interface_with_nested_signals_exports_publish() {
     let mut provider = rt.attach();
     let mut publisher = generated::panel::Publisher::new(&mut provider);
     only_panel_prelude::commit_through_the_prelude(&mut publisher);
+}
+
+/// The wasm module lists the payload types of the nested interface, because
+/// they are roots of the package that declares it, whether or not an outer
+/// interface nests it. The module takes a type name and bytes, and no
+/// interface number, so it needs nothing per instance.
+#[test]
+fn the_wasm_module_lists_the_nested_interface_payload_types() {
+    let package = ir::compile_fixture("nested_face.ridl");
+    let model = ridl_ir::codegen::lower(&package, &[]);
+    let source = ridl_backend_rust::generate_wasm_module(&[0; 32], &[&model])
+        .expect("the module generates")
+        .rust_source;
+    let dense: String = source.split_whitespace().collect();
+    let head = "WASM_PAYLOAD_TYPES:&[&str]=&[";
+    let start = dense.find(head).expect("the list") + head.len();
+    let end = start + dense[start..].find(']').expect("the list ends");
+    let names: Vec<&str> = dense[start..end]
+        .split(',')
+        .map(|name| name.trim_matches('"'))
+        .filter(|name| !name.is_empty())
+        .collect();
+    assert_eq!(names, ["face.nested.Level", "face.nested.Pair"]);
 }

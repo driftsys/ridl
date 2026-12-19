@@ -13,11 +13,10 @@ consumer addresses an instance, what `ridl build` generates for one, and how to
 evolve one.
 
 `ridl build` writes the IR dumps, the codegen model, the catalog descriptor, the
-deployment descriptor, the Rust face and the proto3, FlatBuffers and podbuf
-outputs of a unit or a system that holds a nested member, and the codegen
-request, and refuses `typescript`; a codegen plugin is refused unless its table
-sets `nested-members = true`. [What is generated](#what-is-generated) lists
-them.
+deployment descriptor, the Rust face, the TypeScript client, the codegen request
+and the proto3, FlatBuffers and podbuf outputs of a unit or a system that holds
+a nested member. A codegen plugin is refused unless its table sets
+`nested-members = true`. [What is generated](#what-is-generated) lists them.
 
 ## Declaring a nested member
 
@@ -106,18 +105,17 @@ one-owner rule of the closure.
 
 `ridl build` accepts a unit or a system that holds a nested member for the IR
 dumps (`--emit ir-json`, `ir-text`, `ir-binary`), `--emit codegen-model`,
-`--emit catalog`, `--emit deployment`, `--emit rust`, `--emit proto`,
-`--emit flatbuffers`, `--emit podbuf` and `--emit codegen-request`. The emit
-`typescript` refuses it with RIDL-167, which names the member, and so does a
-codegen plugin whose `[backend.<language>]` table does not set
-`nested-members = true`; the build then writes nothing, also when it asks for an
-accepted emit beside the refused one. A plugin whose table sets the key is sent
-the member in its request, as
-[Codegen plugins](codegen-plugins.md#nested-members) describes. The proto3,
-FlatBuffers and podbuf outputs write nothing for the member or its instances:
-the nested interface is written as an interface of its own. The rsdl lowering
-accepts a system whose service lists an interface that nests: routes and regions
-stay at the outer interface, and an instance is never wired alone.
+`--emit catalog`, `--emit deployment`, `--emit rust`, `--emit typescript`,
+`--emit proto`, `--emit flatbuffers`, `--emit podbuf` and
+`--emit codegen-request`. A codegen plugin whose `[backend.<language>]` table
+does not set `nested-members = true` is refused with RIDL-167, which names the
+member, and the build then writes nothing, also when it asks for an emit beside
+the refused plugin. A plugin whose table sets the key is sent the member in its
+request, as [Codegen plugins](codegen-plugins.md#nested-members) describes. The
+proto3, FlatBuffers and podbuf outputs write nothing for the member or its
+instances: the nested interface is written as an interface of its own. The rsdl
+lowering accepts a system whose service lists an interface that nests: routes
+and regions stay at the outer interface, and an instance is never wired alone.
 
 **The catalog** lists each instance as an interface row of its own, with a
 `nested_in` field that names the outer interface;
@@ -201,11 +199,70 @@ let level = second.data()?;
   role, and `Screen`'s `Interface::NESTED` lists the instances in the order of
   the catalog rows. The component still provides and requires `Screen` only.
 
-The Rust face does not generate a stream member or an upload of a nested
-interface yet. A build that emits `rust` refuses each one with RIDL-168, and
-also a nested member whose interface the Rust emitter skips, and writes nothing;
-the work is tracked in [driftsys/ridl#1516][i1516]. The rest of the generation
-of nested members is tracked in [driftsys/ridl#1512][i1512].
+**The TypeScript client** is part of the codec module that the `typescript` emit
+writes when `[backend.typescript]` sets `codec = true`, and it is consumer-side
+only: there is no publisher and no provider in TypeScript. Its outer class,
+`ScreenClient`, reaches an instance through an accessor, for each nested member
+whose interface has a client class in the same module. A nested interface with
+`fixed` members only has no client class, so it has no accessor, and the class
+of the outer interface says so in a source comment, when the outer interface has
+a class:
+
+```ts
+const screen = ScreenClient.bind(port, codec);
+// The indexed form: `undefined` for an index that is not an integer from 0 to
+// `ScreenClient.SLOTS - 1`. `SLOTS` exists for the indexed form only.
+const second = screen.slots(1);
+// The named form.
+const first = screen.slot0();
+const level = second?.data();
+```
+
+The table `Screen` of the module has one entry for each nested member, which
+names the table of the nested interface and the interface numbers of its
+instances. `connect({ interfaces: [Screen] })` then applies the payload limits
+of `Widget` to each instance of `slots` and `slot0`, and
+`session.subscribe(iface, ord)` knows the kind of a member of an instance. The
+program lists the tables of the outer interfaces only; nesting is one level
+deep.
+
+- **A view is the nested interface's own client class.** `slots(i)` returns a
+  `WidgetClient`, the same class that serves a top-level `Widget`. It reads,
+  subscribes and calls under the instance's interface number, which the view
+  holds by value. The outer constructor makes one view per instance, so an
+  accessor returns the same object on every call. The module generates the
+  instance numbers as constants of the interface's member table, because they
+  are not contiguous and not ordered by index.
+- **`bind` checks the signals of every instance.** `ScreenClient.bind` registers
+  the check of each signal of a nested interface that has a client method under
+  each instance number, so a payload received under an instance's number is
+  verified as the one of the top-level interface is. The function
+  `signalChecks`, which serves a program that uses the transport without a
+  client class, returns one entry per instance for each signal of the nested
+  interface that has a table entry, with or without a client method.
+- **Events arrive on the outer client, and on a view.** An event of an instance,
+  once a view subscribed it, arrives on the outer client's `onEvent` as a
+  variant of `ScreenEvent` with the member name in `event`, the nested event in
+  `inner`, and `index` for the indexed form:
+  `{ event: "slots", index: 1, inner: { event: "moved", occurrence } }`, when
+  `Widget` declares an event `moved`. A view also has its own `onEvent`, which
+  delivers the events of its instance. The Rust view cannot do this, because its
+  occurrences come from one shared stream; the TypeScript session calls each
+  listener of an interface number, so two listeners lose nothing.
+- **A nested member of an inline service body has nothing.** The codec module
+  writes no member table and no client class for the inline shape of a service,
+  so its nested members get no TypeScript surface, and nothing in the output
+  says so ([driftsys/ridl#1486][i1486]).
+
+The Rust and TypeScript outputs do not generate a stream member or an upload of
+a nested interface yet. A build that emits either refuses each one with
+RIDL-168, and also a nested member whose interface the Rust emitter skips (a
+`rust` build), and a nested member whose interface another package declares (a
+`typescript` build, [driftsys/ridl#1540][i1540]), and writes nothing. A
+`typescript` build refuses neither for a nested member of an inline service
+body, which it does not generate; the stream work is tracked in
+[driftsys/ridl#1516][i1516]. The rest of the generation of nested members is
+tracked in [driftsys/ridl#1512][i1512].
 
 ## Evolving a nested member
 
@@ -261,6 +318,8 @@ source side, and `ridl diff` exits 2 with that error before it compares.
 `ridl diff --explain <category>` prints the rule for each category named above.
 
 [adr-0037]: https://github.com/driftsys/ridl/blob/main/docs/decisions/ADR-0037-nested-interface-members.md
+[i1486]: https://github.com/driftsys/ridl/issues/1486
 [i1512]: https://github.com/driftsys/ridl/issues/1512
 [i1516]: https://github.com/driftsys/ridl/issues/1516
 [i1518]: https://github.com/driftsys/ridl/issues/1518
+[i1540]: https://github.com/driftsys/ridl/issues/1540

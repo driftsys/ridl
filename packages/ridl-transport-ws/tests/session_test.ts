@@ -17,6 +17,7 @@ import {
 import type {
   ConnectOptions,
   Frame,
+  InterfaceTable,
   Note,
   Occurrence,
   PublishState,
@@ -2484,3 +2485,112 @@ for (const recheck of [false, true]) {
     });
   }
 }
+
+/**
+ * The generated table of an interface that a nested member names. Its signal
+ * `2` is limited to 100 bytes and its event `3` to 50 bytes.
+ */
+const NESTED_TARGET = {
+  iface: 5,
+  level: { iface: 5, ord: 2, kind: "signal", limit: 100 },
+  moved: { iface: 5, ord: 3, kind: "event", limit: 50 },
+} as const;
+
+/**
+ * The generated table of an interface with a signal of its own on ordinal 2
+ * and two instances of a nested member, numbered 7 and 6.
+ */
+const NESTING = {
+  iface: 1,
+  brightness: { iface: 1, ord: 2, kind: "signal", limit: 200 },
+  slots: { ord: 4, kind: "nested", instances: [7, 6], table: NESTED_TARGET },
+} as const satisfies InterfaceTable;
+
+const SLOT_SIGNAL = (iface: number): Target => ({
+  kind: Kind.Signal,
+  iface,
+  ord: 2,
+});
+
+Deno.test("a limit on a member of a nested interface applies under the number of each instance", async () => {
+  const h = await attachedWith({ interfaces: [NESTING] });
+  for (const iface of [7, 6]) {
+    const target = SLOT_SIGNAL(iface);
+    await subscribed(h, target);
+    h.socket.deliver(liveOf(target, 1n, 100));
+    h.socket.deliver(liveOf(target, 2n, 101));
+  }
+  assert.deepEqual(
+    h.publishes.map((p) => [p.target.iface, p.sample.provenance]),
+    [[7, "live"], [7, "invalid"], [6, "live"], [6, "invalid"]],
+  );
+  assert.deepEqual(h.notes, []);
+});
+
+Deno.test("a limit on a member of a nested interface does not apply under the number of the nested interface unless its table is given", async () => {
+  const h = await attachedWith({ interfaces: [NESTING] });
+  const own = SLOT_SIGNAL(5);
+  await subscribed(h, own);
+  h.socket.deliver(liveOf(own, 1n, 101));
+  assert.equal(h.publishes[0].sample.provenance, "live");
+});
+
+Deno.test("a table given at the top level and through a nested member records the nested interface under its own number too", async () => {
+  const h = await attachedWith({ interfaces: [NESTING, NESTED_TARGET] });
+  const own = SLOT_SIGNAL(5);
+  await subscribed(h, own);
+  h.socket.deliver(liveOf(own, 1n, 101));
+  assert.equal(h.publishes[0].sample.provenance, "invalid");
+});
+
+Deno.test("the kind of a member of an instance of a nested member is known by number", async () => {
+  const h = await attachedWith({ interfaces: [NESTING] });
+  const members: [number, number, Kind][] = [[7, 2, Kind.Signal], [
+    6,
+    3,
+    Kind.Event,
+  ]];
+  for (const [iface, ord, kind] of members) {
+    const done = h.session.subscribe(iface, ord);
+    h.socket.deliver(accepted({ kind, iface, ord }));
+    await done;
+  }
+  assert.deepEqual(h.notes, []);
+});
+
+Deno.test("a nested entry records nothing under its own ordinal or under the number of its outer interface", async () => {
+  const h = await attachedWith({ interfaces: [NESTING] });
+  await assert.rejects(h.session.subscribe(1, 4), RangeError);
+  await assert.rejects(h.session.subscribe(7, 4), RangeError);
+  await assert.rejects(h.session.subscribe(7, 1), RangeError);
+});
+
+Deno.test("an outer member and a nested member with the same ordinal keep their own kinds and limits", async () => {
+  const h = await attachedWith({ interfaces: [NESTING] });
+  // Ordinal 2 is the outer signal on 1 (limit 200) and the nested signal on 7
+  // (limit 100); ordinal 3 is the nested event on 7 and nothing on 1.
+  const outer = SLOT_SIGNAL(1);
+  const inner = SLOT_SIGNAL(7);
+  await subscribed(h, outer);
+  await subscribed(h, inner);
+  h.socket.deliver(liveOf(outer, 1n, 200));
+  h.socket.deliver(liveOf(inner, 2n, 101));
+  assert.deepEqual(
+    h.publishes.map((p) => [p.target.iface, p.sample.provenance]),
+    [[1, "live"], [7, "invalid"]],
+  );
+  await assert.rejects(h.session.subscribe(1, 3), RangeError);
+});
+
+Deno.test("an event of a nested member is refused above its limit under the number of an instance", async () => {
+  const h = await attachedWith({ interfaces: [NESTING] });
+  const target: Target = { kind: Kind.Event, iface: 6, ord: 3 };
+  await subscribed(h, target);
+  h.socket.deliver({
+    form: "occurrence",
+    target,
+    envelope: { stamp: 1n, seq: 1n },
+    payload: new Uint8Array(51),
+  });
+  assert.deepEqual(h.occurrences.map((o) => o.detected), ["corrupt"]);
+});

@@ -235,6 +235,8 @@ export const Control = {
   select: { iface: 1, ord: 1, kind: "command", request: codecControlSelectParams },
 } as const;
 
+const $table_Control = Control;
+
 /**
  * An interface whose command takes strict enums as parameters, so the
  * converter of its request tuple holds a strict enum in a tuple position.
@@ -242,11 +244,13 @@ export const Control = {
 export class ControlClient {
   readonly #port: $rt.Caller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly select: { readonly request: number } };
 
-  private constructor(port: $rt.Caller, codec: $rt.Codec) {
+  private constructor(port: $rt.Caller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       select: { request: codec.typeId(Control.select.request.type) },
     };
@@ -258,7 +262,7 @@ export class ControlClient {
    */
   static bind<P extends $rt.Caller>(port: P, codec: $rt.Codec): ControlClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new ControlClient(port, codec);
+    const client = new ControlClient(port, codec, $table_Control.iface);
     return client;
   }
 
@@ -274,6 +278,6 @@ export class ControlClient {
    */
   async select(status: t.DtcStatus, mode: t.Mode, opts?: Partial<$rt.CallOptions>): Promise<void> {
     const args = $rt.encodeRequest(this.#codec, Control.select.request, this.#ids.select.request, { status: status, mode: mode });
-    await this.#port.command(Control.select.iface, Control.select.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+    await this.#port.command(this.#iface, Control.select.ord, args, { ...opts, bound: opts?.bound ?? 50 });
   }
 }
