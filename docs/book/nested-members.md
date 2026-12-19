@@ -145,6 +145,13 @@ let first = screen.slot0();
 let level = second.data()?;
 ```
 
+- **Each nested member has a marker type.** The generated crate holds
+  `ScreenSlots` for `slots` and `ScreenSlot0` for `slot0`: the interface name,
+  then the member name, the rule that names the descriptor of an interaction.
+  The type is hidden from the rustdoc and implements
+  `ridl_rt::contract::NestedMember`, which lists the interface numbers of the
+  instances in index order. A name that a declaration or another member already
+  holds is refused at build.
 - **A view borrows the outer face.** `slots(i)` returns a
   `widget::Client<Borrowed<'_, P>>`, the nested interface's own client over the
   outer client's port, which it borrows for the length of each port call, and

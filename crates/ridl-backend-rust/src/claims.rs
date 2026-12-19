@@ -226,6 +226,13 @@ pub(crate) fn check(ctx: &Ctx, interfaces: &[&v1::Interface]) -> Result<(), Gene
             types.claim(&id, source())?;
             values.claim(&id, source())?;
         }
+        for slot in descriptors::nested_slots(interface) {
+            let member = declared(slot.name.as_ref());
+            let id = descriptors::nested_descriptor_ident(&iface, slot);
+            let source = || format!("the descriptor of nested member `{member}` of {subject}");
+            types.claim(&id, source())?;
+            values.claim(&id, source())?;
+        }
         if face::emits_module(interface) {
             let module = face::module_ident(ctx.model, interface)?;
             types.claim(&module, format!("the face module of {subject}"))?;

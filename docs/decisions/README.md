@@ -851,7 +851,9 @@ other entry below is Accepted.
   driftsys/ridl#1528). Records the approved break of `ridl-descriptor`'s Rust
   API. Amends the Scope, the Context, decisions 4 and 7, two alternatives and
   the Consequences of ADR-0037, and adds amendment 24 and the 2026-12-12
-  amendment of decision 11 to ADR-0021.
+  amendment of decision 11 to ADR-0021. Amended 2026-12-19 (driftsys/ridl#1538):
+  the Rust output emits a marker type for each nested member that implements
+  `ridl_rt::contract::NestedMember`.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

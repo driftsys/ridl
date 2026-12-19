@@ -310,15 +310,17 @@ in index order, which are not necessarily contiguous or ordered.
 `Instance::new(index)` is a `const fn` that returns `None` for an index of
 `INSTANCES.len()` or more, and `number` returns the interface number. A value
 always holds a number from `N::INSTANCES`, and the type is `Clone`, `Copy` and
-`Debug` for every `N`. Generated code does not implement `NestedMember` yet
-(driftsys/ridl#1538). `attach::InterfaceUse::instance::<I>(instance, role)`
-builds the attach table row of one instance, with the catalog of `I`, and the
-generated attach table holds one such row per instance beside the row of the
-outer interface. An outer interface's `MAX_BUFFER_SIZE` is the largest of its
-own call payloads and of each nested interface's `MAX_BUFFER_SIZE`, and its
-`EVENT_SOURCE_BUFFER_SIZE` the largest of its own event payloads and of each
-nested interface's `EVENT_SOURCE_BUFFER_SIZE`, because the outer face reads an
-instance's claim and occurrence into its own buffer.
+`Debug` for every `N`. Generated code implements `NestedMember` once for each
+nested member, on a marker type named by the interface name and the member name
+(`ScreenSlots` for `slots` of `Screen`).
+`attach::InterfaceUse::instance::<I>(instance, role)` builds the attach table
+row of one instance, with the catalog of `I`, and the generated attach table
+holds one such row per instance beside the row of the outer interface. An outer
+interface's `MAX_BUFFER_SIZE` is the largest of its own call payloads and of
+each nested interface's `MAX_BUFFER_SIZE`, and its `EVENT_SOURCE_BUFFER_SIZE`
+the largest of its own event payloads and of each nested interface's
+`EVENT_SOURCE_BUFFER_SIZE`, because the outer face reads an instance's claim and
+occurrence into its own buffer.
 
 ## Time and the envelope
 

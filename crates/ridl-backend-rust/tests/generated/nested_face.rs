@@ -1288,6 +1288,28 @@ impl ::ridl_rt::contract::Interaction for ScreenDimmed {
 impl ::ridl_rt::contract::Event for ScreenDimmed {
     type Payload = Level;
 }
+#[doc(hidden)]
+pub struct ScreenSlots;
+impl ::ridl_rt::contract::NestedMember for ScreenSlots {
+    type Outer = Screen;
+    type Iface = Widget;
+    const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
+        ::ridl_rt::contract::InterfaceNo(5),
+        ::ridl_rt::contract::InterfaceNo(6),
+        ::ridl_rt::contract::InterfaceNo(7),
+        ::ridl_rt::contract::InterfaceNo(8),
+        ::ridl_rt::contract::InterfaceNo(9),
+    ];
+}
+#[doc(hidden)]
+pub struct ScreenSlot0;
+impl ::ridl_rt::contract::NestedMember for ScreenSlot0 {
+    type Outer = Screen;
+    type Iface = Widget;
+    const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
+        ::ridl_rt::contract::InterfaceNo(4),
+    ];
+}
 /// Descriptor for interface `Panel`: its catalog, number, name and members, as `ridl_rt::contract::Interface`.
 ///
 /// Its size table in FlatBuffers is `<Panel as Sizes<FlatBuffers>>`: the space each member reserves, and the largest buffer a call or an event of this interface needs.
@@ -1512,6 +1534,15 @@ impl ::ridl_rt::contract::Query for PanelGlow {
     ) -> ::core::result::Result<(), ()> {
         ::core::result::Result::Ok(())
     }
+}
+#[doc(hidden)]
+pub struct PanelWidget;
+impl ::ridl_rt::contract::NestedMember for PanelWidget {
+    type Outer = Panel;
+    type Iface = Widget;
+    const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
+        ::ridl_rt::contract::InterfaceNo(2),
+    ];
 }
 /// One widget of a screen.
 ///

@@ -297,6 +297,36 @@ interface Cabin {
     );
 }
 
+/// The marker type of nested member `slots` of interface `Screen` is
+/// `ScreenSlots`, which a declaration already names.
+#[test]
+fn a_nested_member_marker_named_like_a_declaration_is_refused() {
+    let message = refusal(
+        "nested_marker",
+        "package probe.nested_marker
+
+type ScreenSlots : integer [0..100]
+
+interface Widget {
+  signal level : ScreenSlots @10ms
+}
+
+interface Screen {
+  slots : [Widget; 2]
+}
+",
+    );
+    names_all(
+        &message,
+        &[
+            "`ScreenSlots`",
+            "declaration `ScreenSlots`",
+            "nested member `slots`",
+            "interface `Screen`",
+        ],
+    );
+}
+
 /// X-10: the FlatBuffers view of `Level` is `LevelFbView`, which a
 /// declaration already names.
 #[test]
@@ -1113,6 +1143,8 @@ service Panel {
 
 /// A nested member and an event whose CamelCase is one name: the nested
 /// member's `Event` variant and the event's are both `Slot0`.
+/// The two members also share the marker type `ScreenSlot0`, so the table of the
+/// package refuses the pair before a table of the face module does.
 #[test]
 fn a_nested_member_and_an_event_with_one_pascal_name_are_refused() {
     let message = refusal(
@@ -1134,7 +1166,7 @@ interface Screen {
     names_all(
         &message,
         &[
-            "`Slot0`",
+            "`ScreenSlot0`",
             "nested member `slot_0`",
             "member `slot0`",
             "`Screen`",
@@ -1178,6 +1210,8 @@ interface Screen {
 /// share is the method of `Publisher`, the event's raise and the nested
 /// member's publisher view. The checker refuses the pair with RIDL-149; the
 /// backend's table refuses the IR it still lowers.
+/// The two members also share the marker type `ScreenFooBar`, so the table of the
+/// package refuses the pair before a table of the face module does.
 #[test]
 fn an_event_and_a_nested_member_with_one_publisher_method_are_refused() {
     let message = backend_refusal(
@@ -1199,8 +1233,7 @@ interface Screen {
     names_all(
         &message,
         &[
-            "`foo_bar`",
-            "Publisher",
+            "`ScreenFooBar`",
             "member `foo_bar`",
             "nested member `fooBar`",
         ],
@@ -1210,6 +1243,8 @@ interface Screen {
 /// Two named nested members whose CamelCase is one name, where the nested
 /// interface has a call and no event: the only Rust name the two share is the
 /// associated type of `Provider` that provides each instance.
+/// The two members also share the marker type `ScreenSlot0`, so the table of the
+/// package refuses the pair before a table of the face module does.
 #[test]
 fn two_nested_members_with_one_provider_type_are_refused() {
     let message = refusal(
@@ -1231,8 +1266,7 @@ interface Screen {
     names_all(
         &message,
         &[
-            "`Slot0`",
-            "Provider",
+            "`ScreenSlot0`",
             "nested member `slot_0`",
             "nested member `slot0`",
         ],
@@ -1269,6 +1303,8 @@ interface Screen {
 /// An event-only nested interface: a signal `foo_bar` of the outer
 /// interface and the nested member `fooBar` share the method `foo_bar` of
 /// `Publisher`, the signal's setter and the nested member's publisher view.
+/// The two members also share the marker type `ScreenFooBar`, so the table of the
+/// package refuses the pair before a table of the face module does.
 #[test]
 fn a_signal_and_an_event_only_nested_member_with_one_publisher_method_are_refused() {
     let message = backend_refusal(
@@ -1289,6 +1325,10 @@ interface Screen {
     );
     names_all(
         &message,
-        &["`foo_bar`", "Publisher", "nested member `fooBar`"],
+        &[
+            "`ScreenFooBar`",
+            "member `foo_bar`",
+            "nested member `fooBar`",
+        ],
     );
 }

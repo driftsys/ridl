@@ -1,6 +1,5 @@
 ---
 source: crates/ridlc/tests/corpus.rs
-assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
 ---
@@ -2595,6 +2594,28 @@ impl ::ridl_rt::contract::Interaction for ScreenDimmed {
 impl ::ridl_rt::contract::Event for ScreenDimmed {
     type Payload = Level;
 }
+#[doc(hidden)]
+pub struct ScreenSlots;
+impl ::ridl_rt::contract::NestedMember for ScreenSlots {
+    type Outer = Screen;
+    type Iface = Widget;
+    const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
+        ::ridl_rt::contract::InterfaceNo(5),
+        ::ridl_rt::contract::InterfaceNo(6),
+        ::ridl_rt::contract::InterfaceNo(7),
+        ::ridl_rt::contract::InterfaceNo(8),
+        ::ridl_rt::contract::InterfaceNo(9),
+    ];
+}
+#[doc(hidden)]
+pub struct ScreenSlot0;
+impl ::ridl_rt::contract::NestedMember for ScreenSlot0 {
+    type Outer = Screen;
+    type Iface = Widget;
+    const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
+        ::ridl_rt::contract::InterfaceNo(4),
+    ];
+}
 /// A screen with five indexed widgets and one named widget.
 ///
 ///The generated interaction face of interface `Screen`.
@@ -4087,6 +4108,15 @@ impl ::ridl_rt::contract::Query for PanelGlow {
     ) -> ::core::result::Result<(), ()> {
         ::core::result::Result::Ok(())
     }
+}
+#[doc(hidden)]
+pub struct PanelWidget;
+impl ::ridl_rt::contract::NestedMember for PanelWidget {
+    type Outer = Panel;
+    type Iface = Widget;
+    const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
+        ::ridl_rt::contract::InterfaceNo(2),
+    ];
 }
 /// A panel with calls of its own next to one named widget.
 ///
@@ -5736,6 +5766,15 @@ impl ::ridl_rt::contract::Sizes<::ridl_rt::encoding::FlatBuffers> for Doors {
     const EVENT_BUFFER: Self::EventBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
         ::ridl_rt::encoding::FlatBuffers,
     >>::EVENT_SOURCE_BUFFER_SIZE];
+}
+#[doc(hidden)]
+pub struct DoorsLeft;
+impl ::ridl_rt::contract::NestedMember for DoorsLeft {
+    type Outer = Doors;
+    type Iface = Widget;
+    const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
+        ::ridl_rt::contract::InterfaceNo(12),
+    ];
 }
 /// The doors, with one widget for the left door.
 ///

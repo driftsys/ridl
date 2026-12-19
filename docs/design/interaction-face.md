@@ -73,7 +73,9 @@ emitter writes:
   buffer and the next-event buffer;
 - a unit struct per interaction with an `Interaction` impl (`type Iface`,
   `const MEMBER`, `const ROW`) and the kind's trait — `Signal`, `Event`,
-  `Command`, `Query` or `Fixed`.
+  `Command`, `Query` or `Fixed`;
+- a unit struct per nested member, named like a member descriptor, with a
+  `NestedMember` impl (see "Nested members" below).
 
 **An inline service body gets the same items, named by the service's declared
 name.** For `service HvacCabin { signal cabinTemp : … }` the descriptor is
@@ -1454,6 +1456,14 @@ whose interface has `fixed` members only gets no accessor. The fixture is
 in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
 `ridl-loopback`.
 
+- **A marker type per nested member.** For `slots : [Widget; 5]` of `Screen` the
+  descriptors hold `ScreenSlots`, a unit struct with a `NestedMember` impl whose
+  `Outer` is `Screen`, whose `Iface` is `Widget` and whose `INSTANCES` lists the
+  five interface numbers in index order; `slot0` gets `ScreenSlot0` with one.
+  The struct is `pub` under `#[doc(hidden)]`, `pub(crate)` for an `internal`
+  interface, and is claimed in the name-collision tables like a member
+  descriptor. A program names it only to build a `ridl_rt::contract::Instance`
+  of the member.
 - **The number is held by value.** Every `Client` and `Publisher` holds its
   interface number in a private `iface` field that `new` sets from the type's
   `NUMBER`; every read, subscription, send, re-send, event wait, write and raise
