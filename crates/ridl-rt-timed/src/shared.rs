@@ -106,6 +106,18 @@ pub(crate) struct State<W> {
 
 /// Adds `waker` to the list of `member`, unless a registered waker wakes the
 /// same task.
+///
+/// A sink that is dropped while it waits leaves its waker in the list until a
+/// wake-up drains the list. A list is drained by a timer wake-up or by
+/// `Shared::notify`. A timer wake-up drains a time list when the retry time of
+/// its member has come. A timer wake-up drains a room list when a queue shrank
+/// during that wake-up and the queue of its member has room. `Shared::notify` drains every list when the
+/// timer stops, when the last `Timed` clone is dropped, and when a call moves
+/// the earliest deadline earlier. A stale waker therefore stays until one of
+/// these cases happens, which can take a long time. The wake-up calls the stale
+/// waker, which does nothing when the task is gone and costs one poll when the
+/// task still exists. Removing the waker at the drop would need a registration
+/// handle in the sink.
 fn register(lists: &mut Vec<(Member, Vec<Waker>)>, member: Member, waker: &Waker) {
     let index = match lists.iter().position(|(m, _)| *m == member) {
         Some(index) => index,
@@ -306,8 +318,9 @@ impl<W> Shared<W> {
         }
     }
 
-    /// Wakes the timer and every sink that waits for room, so that a sink
-    /// sees a stop at once.
+    /// Wakes the timer and every registered sink, those that wait for room and
+    /// those that wait for a time, and empties both kinds of list. A sink sees
+    /// a stop at once.
     pub(crate) fn notify(&self) {
         let sinks: Vec<Waker> = {
             let mut state = lock(&self.state);

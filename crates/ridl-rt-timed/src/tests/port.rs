@@ -922,6 +922,40 @@ fn room_waiter_with_room_is_not_woken_by_a_wake_that_sends_nothing() {
     assert_eq!(count.woken(), 1, "the head of the queue was sent");
 }
 
+/// A sink that registered after an inner `Busy` is not woken by the call that
+/// registered it: that call changes no deadline. A later call that queues an
+/// occurrence moves the deadline of the core earlier, and its notification
+/// wakes the sink before its retry time, although the inner port freed
+/// nothing. The sink is polled one more time.
+#[test]
+fn a_notification_of_a_later_raise_wakes_a_sink_waiting_for_a_retry() {
+    let script = Script {
+        answers: [Err(RaiseError::Busy), Ok(())].into(),
+    };
+    let (mut port, _timer) = script.timed::<NoTtl>().unwrap();
+    port.set_now(Micros(0));
+    let count = Arc::new(Count(Default::default()));
+    let waker = Waker::from(Arc::clone(&count));
+    assert_eq!(
+        port.raise_waiting(NO, E, &[1], None, Some(&waker)),
+        Err(RaiseError::Busy),
+        "the inner port is busy"
+    );
+    assert_eq!(
+        count.woken(),
+        0,
+        "the call that registered does not wake it"
+    );
+    assert_eq!(port.raise(NO, E, &[2], None), Ok(()), "sent at once");
+    assert_eq!(count.woken(), 0, "no deadline moved");
+    assert_eq!(port.raise(NO, E, &[3], None), Ok(()), "queued");
+    assert_eq!(
+        count.woken(),
+        1,
+        "the queued occurrence moved the deadline: woken before its retry time"
+    );
+}
+
 /// A payload for the stand-in publisher: one byte.
 struct Level(u8);
 

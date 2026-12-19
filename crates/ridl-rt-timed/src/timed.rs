@@ -177,14 +177,23 @@ pub trait TimedPairExt {
     fn spawn(self) -> (Self::Port, TaskTimer);
 }
 
+/// Marks the timer as started, then runs `body` on a new thread. `body` is
+/// `Timer::run_blocking` outside the tests; a test passes a body that waits,
+/// to show that the timer counts as started before the thread runs.
+pub(crate) fn spawn_thread_with<I, W: Send + 'static>(
+    (port, timer): (Timed<I, W>, Timer<W>),
+    body: impl FnOnce(Timer<W>) -> DrainReport + Send + 'static,
+) -> (Timed<I, W>, ThreadTimer) {
+    timer.mark_started();
+    let handle = std::thread::spawn(move || body(timer));
+    (port, ThreadTimer { handle })
+}
+
 impl<I, W: Send + 'static> TimedPairExt for (Timed<I, W>, Timer<W>) {
     type Port = Timed<I, W>;
 
     fn spawn_thread(self) -> (Timed<I, W>, ThreadTimer) {
-        let (port, timer) = self;
-        timer.mark_started();
-        let handle = std::thread::spawn(move || timer.run_blocking());
-        (port, ThreadTimer { handle })
+        spawn_thread_with(self, Timer::run_blocking)
     }
 
     #[cfg(feature = "tokio")]
@@ -421,6 +430,15 @@ impl<I: Interface, W: EventRaiseAt + Clock> Timed<I, W> {
         };
         let earlier = self.shared.publish_deadline(&state.core);
         drop(state);
+        // `notify` wakes every registered sink, not only the sinks that this
+        // call concerns. A sink that registered in an earlier call after an
+        // inner `Busy` is woken here when this call queued an occurrence that
+        // moved the earliest deadline earlier, or when the timer has stopped.
+        // The sink then retries before its retry time and registers again if
+        // the inner port is still busy, which costs one poll. A call that
+        // registers a sink after an inner `Busy` queues nothing and moves no
+        // deadline, so that call alone wakes no sink unless the timer has
+        // stopped.
         if earlier || self.shared.is_stopped() {
             self.shared.notify();
         } else if wake_timer {
