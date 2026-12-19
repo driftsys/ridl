@@ -430,11 +430,15 @@ impl<I: Interface, W: EventRaiseAt + Clock> Timed<I, W> {
         };
         let earlier = self.shared.publish_deadline(&state.core);
         drop(state);
-        // `notify` wakes every registered sink, so a sink that registered above
-        // after an inner `Busy` can be woken at once and retry once before its
-        // retry time. The retry is refused again and registers again, so the
-        // early wake-up costs one poll. Waking only the other sinks would need
-        // `notify` to know which waker to keep.
+        // `notify` wakes every registered sink, not only the sinks that this
+        // call concerns. A sink that registered in an earlier call after an
+        // inner `Busy` is woken here when this call queued an occurrence that
+        // moved the earliest deadline earlier, or when the timer has stopped.
+        // The sink then retries before its retry time and registers again if
+        // the inner port is still busy, which costs one poll. A call that
+        // registers a sink after an inner `Busy` queues nothing and moves no
+        // deadline, so that call alone wakes no sink unless the timer has
+        // stopped.
         if earlier || self.shared.is_stopped() {
             self.shared.notify();
         } else if wake_timer {
