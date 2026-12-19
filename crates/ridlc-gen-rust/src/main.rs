@@ -20,6 +20,13 @@
 //! - **Refuse a `schema` it does not know** (IR specification §7), with a
 //!   diagnostic naming both values — a response, exit 0, because the host
 //!   can read it.
+//! - **Refuse a nested member of another package.** A nested member whose
+//!   interface another package declares gets one error diagnostic and the
+//!   response holds no file (driftsys/ridl#1545). A plugin receives the model
+//!   of one package, so it cannot tell whether the Rust emitter skips that
+//!   interface, and the face it would write refers to items that do not exist
+//!   when the emitter does. `--emit rust` has the whole scope and refuses only
+//!   the skipped interface, with RIDL-168.
 //! - **Never touch the filesystem** (ADR-0020 decision 9). This binary opens
 //!   no file.
 //! - **Write one document to standard output** and exit 0.
@@ -29,6 +36,53 @@ use std::process::ExitCode;
 
 use ridl_backend_rust::Backend;
 use ridl_ir::codegen::{self, Backend as _, v1};
+
+/// One error diagnostic per nested member of the request's package whose
+/// interface another package declares, in model order.
+fn foreign_nested_refusals(request: &v1::CodegenRequest) -> Vec<v1::Diagnostic> {
+    let Some(model) = request.model.as_ref() else {
+        return Vec::new();
+    };
+    let package = model
+        .name
+        .as_ref()
+        .map(|name| name.dotted.as_str())
+        .unwrap_or_default();
+    let mut refusals = Vec::new();
+    for interface in &model.interfaces {
+        let outer = match interface.identity.as_ref() {
+            Some(v1::interface::Identity::Declared(spellings)) => spellings.declared.as_str(),
+            Some(v1::interface::Identity::Service(name)) => name.dotted.as_str(),
+            None => "",
+        };
+        for slot in &interface.slots {
+            let Some(v1::interaction_slot::Occupant::Nested(nested)) = slot.occupant.as_ref()
+            else {
+                continue;
+            };
+            let Some(target) = nested.target.as_ref() else {
+                continue;
+            };
+            if target.package == package {
+                continue;
+            }
+            let member = nested
+                .name
+                .as_ref()
+                .map(|name| name.declared.as_str())
+                .unwrap_or_default();
+            refusals.push(codegen::error(format!(
+                "nested member `{outer}.{member}` names interface `{}`, which package `{}` \
+                 declares; a plugin receives the model of one package, so ridlc-gen-rust \
+                 cannot tell whether the Rust emitter generates a face for that interface, \
+                 and it refuses every nested member of another package \
+                 (driftsys/ridl#1545)",
+                target.reference, target.package,
+            )));
+        }
+    }
+    refusals
+}
 
 fn main() -> ExitCode {
     let mut input = String::new();
@@ -47,7 +101,15 @@ fn main() -> ExitCode {
     };
 
     let response = if request.schema == codegen::SCHEMA {
-        Backend.generate(&request)
+        let refusals = foreign_nested_refusals(&request);
+        if refusals.is_empty() {
+            Backend.generate(&request)
+        } else {
+            v1::CodegenResponse {
+                files: Vec::new(),
+                diagnostics: refusals,
+            }
+        }
     } else {
         v1::CodegenResponse {
             files: Vec::new(),
