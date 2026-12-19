@@ -870,9 +870,11 @@ file: branded scalars, interfaces, enums, enum sets, discriminated unions and
 init functions. This domain module has no interaction face or feature selection.
 The optional codec module also emits a client class for each interface that has
 a member with a method, with methods for its commands, queries, signals, events
-and supported stream members. An `internal` interface and an interface with no
-such member get no class. A `fixed` member, and a few signals and queries, have
-a table entry and no method; [the codec table record][codec-table] lists them.
+and supported stream members, and with an accessor for each nested member whose
+interface has a client class. An `internal` interface and an interface with no
+such member and no such accessor get no class. A `fixed` member, and a few
+signals and queries, have a table entry and no method;
+[the codec table record][codec-table] lists them.
 
 A workspace that declares a `system` also writes `__ridl_instances.ts`, which
 exports an `instances` object with `as const` literal types. Import it from that
@@ -893,14 +895,16 @@ package that its interfaces name) or a supported stream interaction: one
 return the plain objects of `<base>.ts` and call the object API that `flatc`
 generates; one table per interface, which gives each interaction its interface
 number, its ordinal, its kind and the functions of its payloads; a client class,
-`<Interface>Client`, for each interface that has a member with a method, and
-stream metadata for supported stream interactions; for a package with a signal
-that has a table entry, `signalChecks(codec)`, which returns one
-`SignalCheckEntry` of `@driftsys/ridl-runtime` per signal that has a table
-entry, for a program that uses the transport without a client class; and the
-catalog's name and hash, the payload type names and the rule texts that the wasm
-codec takes at load. `ridl` does not run `flatc`. For a package with two or more
-name components, build the files in two steps:
+`<Interface>Client`, for each interface that has a member with a method or a
+nested member with an accessor, and stream metadata for supported stream
+interactions; for a package with a signal that has a table entry,
+`signalChecks(codec)`, which returns one `SignalCheckEntry` of
+`@driftsys/ridl-runtime` per signal that has a table entry, and one more for
+each instance of a nested member whose interface has such a signal, for a
+program that uses the transport without a client class; and the catalog's name
+and hash, the payload type names and the rule texts that the wasm codec takes at
+load. `ridl` does not run `flatc`. For a package with two or more name
+components, build the files in two steps:
 
 ```sh
 ridl build --emit typescript --emit flatbuffers --out-dir <out-dir>
@@ -957,12 +961,12 @@ that names both. An internal payload type has no `encode`/`decode`, because
 
 ### Calling generated clients
 
-Each interface that has a member with a method has a client class,
-`<Interface>Client`, in the codec module. A program loads the wasm codec,
-connects a transport, and binds the class to both with
-`<Interface>Client.bind(port, codec)`. The port is any object that implements
-the consumer ports of `@driftsys/ridl-runtime` that the interface's members
-need: `Caller` for a command or a query, `SignalReader` for a signal,
+Each interface that has a member with a method, or a nested member with an
+accessor, has a client class, `<Interface>Client`, in the codec module. A
+program loads the wasm codec, connects a transport, and binds the class to both
+with `<Interface>Client.bind(port, codec)`. The port is any object that
+implements the consumer ports of `@driftsys/ridl-runtime` that the interface's
+members need: `Caller` for a command or a query, `SignalReader` for a signal,
 `EventSource` for an event and `StreamCaller` for a stream member. An interface
 with only signals binds over a port that implements `SignalReader` alone. The
 `Session` of `@driftsys/ridl-transport-ws` implements all four. Neither the
@@ -1055,6 +1059,14 @@ interface and delivers a union discriminated by `event`. An occurrence that the
 port or the verification refused has `detected` set and no `value`. The client
 has no method that unsubscribes an event; call `session.unsubscribe(iface, ord)`
 on the session.
+
+**Nested members.** The class of an interface that nests another interface has
+an accessor for each nested member whose interface has a client class: `slot0()`
+for the named form, and `slots(index)` with the static count
+`ScreenClient.SLOTS` for the indexed form. Each returns the nested interface's
+own client class, which addresses its instance by number.
+[Nested interface members](nested-members.md#what-is-generated) shows the calls
+and the events.
 
 [The codec table design record][codec-table] gives the rules in full.
 

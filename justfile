@@ -3752,7 +3752,10 @@ _cabin-web-generate name:
 # The codec-single and codec-names fixtures keep flatc output under flatc_out/
 # so its barrel does not overwrite the domain module of a single-component
 # package. The codec-names fixture declares names that the runtime package
-# exports.
+# exports. The codec-nested fixture's nested_test.ts runs the views of nested
+# interface members over the fake port: the instance numbers of its lock, which
+# are not in index order, the accessor edges, the checks that `bind` registers
+# for each instance, `signalChecks`, and the events of each view.
 [private]
 _codec-ts-check:
     #!/usr/bin/env bash
@@ -3857,6 +3860,27 @@ _codec-ts-check:
     deno lint --config "$single/deno.json" "$single/single.codec.ts" "$single/single_untimed.codec.ts" "$single/single_test.ts"
     deno check --config "$single/deno.json" "$single/single.codec.ts" "$single/single.ts"
     deno test --config "$single/deno.json" "$single/single_test.ts"
+    # The seventh fixture: nested interface members, whose views address the
+    # instance numbers of the fixture's lock, which are not in index order.
+    nested="$tmp/nested"
+    mkdir -p "$nested"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-nested --emit typescript --emit flatbuffers --out-dir "$nested"
+    flatc --ts --gen-object-api -I "$nested" -o "$nested" "$nested/nested.demo.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/#$PWD/packages/#" crates/ridl-backend-ts/tests/fixtures/codec-nested/deno.json > "$nested/deno.json"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-nested/nested_test.ts "$nested/nested_test.ts"
+    deno lint --config "$nested/deno.json" "$nested/nested.demo.codec.ts" "$nested/nested_test.ts"
+    deno check --config "$nested/deno.json" "$nested/nested.demo.codec.ts" "$nested/nested.demo.ts" "$nested/nested_test.ts"
+    deno test --config "$nested/deno.json" "$nested/nested_test.ts"
+    # An `internal` outer interface has a table that names the table it nests.
+    hidden="$tmp/nested-internal"
+    mkdir -p "$hidden"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-nested-internal --emit typescript --emit flatbuffers --out-dir "$hidden"
+    flatc --ts --gen-object-api -I "$hidden" -o "$hidden" "$hidden/nested.hidden.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/#$PWD/packages/#" crates/ridl-backend-ts/tests/fixtures/codec-nested-internal/deno.json > "$hidden/deno.json"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-nested-internal/internal_test.ts "$hidden/internal_test.ts"
+    deno lint --config "$hidden/deno.json" "$hidden/nested.hidden.codec.ts" "$hidden/internal_test.ts"
+    deno check --config "$hidden/deno.json" "$hidden/nested.hidden.codec.ts" "$hidden/internal_test.ts"
+    deno test --config "$hidden/deno.json" "$hidden/internal_test.ts"
 
     # A package whose declarations take the names the runtime package exports.
     names="$tmp/names"

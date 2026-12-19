@@ -1,11 +1,15 @@
 //! Integration tests for the refusal of nested interface members (ADR-0037
-//! decision 7): the build entry point refuses every emit that does not
-//! generate nested members yet (`typescript`), and every codegen plugin whose
+//! decision 7): the build entry point refuses every codegen plugin whose
 //! `[backend.<name>]` table does not set `nested-members = true`, before
-//! anything is written (RIDL-167). The codegen request carries a nested
+//! anything is written (RIDL-167). Every in-tree emit accepts a nested member.
+//! The codegen request carries a nested
 //! member, and a plugin whose table sets the key receives it. The proto3,
 //! FlatBuffers and podbuf emits accept a nested member and write nothing for
-//! it. The deployment emit accepts it and lists each instance. The rsdl
+//! it. The deployment emit accepts it and lists each instance. The TypeScript
+//! emit generates a nested member, and refuses a stream member or an upload of
+//! the nested interface, and a nested interface of another package of the unit,
+//! for a declared interface (RIDL-168). It writes nothing for a nested member
+//! of an inline service body and draws neither refusal there. The rsdl
 //! lowering accepts a service that lists an interface that nests. A nested
 //! member that names an interface of another unit is RIDL-166. The Rust emit
 //! generates a nested member, and refuses a stream member or an upload of the
@@ -100,37 +104,26 @@ fn holds_nothing(dir: &Path) -> bool {
     std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none()) || !dir.exists()
 }
 
-/// Every code emit that does not generate nested members yet.
-const REFUSED: &[&str] = &["typescript"];
-
-/// Asserts that a build of the fixture `unit` was refused with RIDL-167 at
-/// the member, that the message names the refused `emit`, and that `out`
-/// holds nothing.
-fn assert_refused(emit: &str, code: i32, stderr: &str, out: &Path) {
-    assert_eq!(code, 1, "{emit} is refused, stderr:\n{stderr}");
-    assert!(stderr.contains("RIDL-167"), "{emit}: stderr:\n{stderr}");
+/// Asserts that a build of the fixture `unit` that runs the refused plugin
+/// `ridlc-gen-probe` was refused with RIDL-167 at the member, that the plugin
+/// did not run, and that `out` holds nothing.
+fn assert_plugin_refused(code: i32, stderr: &str, out: &Path, marker: &Path) {
+    assert_eq!(code, 1, "the build is refused, stderr:\n{stderr}");
+    assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
     assert!(
         stderr.contains("`Screen.slots` nests `Widget`"),
-        "{emit} names the member and the interface:\n{stderr}"
+        "the member and the interface are named:\n{stderr}"
     );
     assert!(
         stderr.contains("screen.ridl:11"),
-        "{emit} points at the member:\n{stderr}"
+        "the member is the location:\n{stderr}"
     );
     assert!(
-        stderr.contains(&format!("`{emit}`")),
-        "{emit} is named:\n{stderr}"
+        stderr.contains("`ridlc-gen-probe`"),
+        "the plugin is named:\n{stderr}"
     );
-    assert!(holds_nothing(out), "{emit} wrote a file");
-}
-
-#[test]
-fn build_refuses_each_emit_that_does_not_generate_nested_members() {
-    for emit in REFUSED {
-        let out = TempDir::new(emit);
-        let (code, _, stderr) = build(&fixture("unit"), &out.path().join("out"), emit);
-        assert_refused(emit, code, &stderr, &out.path().join("out"));
-    }
+    assert!(!marker.exists(), "the plugin ran");
+    assert!(holds_nothing(out), "the build wrote a file");
 }
 
 #[test]
@@ -187,27 +180,34 @@ fn build_writes_the_catalog_of_a_nested_unit() {
     );
 }
 
-/// A build that asks for an emit that generates nested members beside one
-/// that does not is refused as a whole, and names the refused emit, whether
-/// the allowed emit is the codegen model or the Rust crate.
+/// A refused plugin beside an emit writes nothing for the emit either, whether
+/// the emit is the codegen model, the Rust crate or a wire emit.
+#[cfg(unix)]
 #[test]
-fn an_allowed_emit_beside_a_refused_one_writes_nothing() {
-    for allowed in ["codegen-model", "rust"] {
-        for emit in REFUSED {
-            let out = TempDir::new(&format!("mixed-{allowed}-{emit}"));
-            let dir = out.path().join("out");
-            let (code, _, stderr) = ridl(&[
-                "build".as_ref(),
-                fixture("unit").as_os_str(),
-                "--out-dir".as_ref(),
-                dir.as_os_str(),
-                "--emit".as_ref(),
-                allowed.as_ref(),
-                "--emit".as_ref(),
-                emit.as_ref(),
-            ]);
-            assert_refused(emit, code, &stderr, &dir);
-        }
+fn a_refused_plugin_beside_an_accepted_emit_writes_nothing() {
+    for emit in [
+        "codegen-model",
+        "rust",
+        "typescript",
+        "proto",
+        "flatbuffers",
+        "podbuf",
+    ] {
+        let dir = TempDir::new(&format!("mixed-{emit}"));
+        let marker = dir.path().join("ran");
+        let script = probe_plugin(dir.path(), "probe", &marker);
+        let out = dir.path().join("out");
+        let (code, _, stderr) = ridl(&[
+            "build".as_ref(),
+            fixture("unit").as_os_str(),
+            "--out-dir".as_ref(),
+            out.as_os_str(),
+            "--emit".as_ref(),
+            emit.as_ref(),
+            "--plugin".as_ref(),
+            format!("probe={}", script.display()).as_ref(),
+        ]);
+        assert_plugin_refused(code, &stderr, &out, &marker);
     }
 }
 
@@ -253,7 +253,8 @@ fn ridl_168_refuses_each_stream_member_of_a_nested_interface() {
 }
 
 /// The catalog descriptor carries a nested interface's stream members, so
-/// RIDL-168 is the Rust emit's alone.
+/// the catalog build raises no RIDL-168, which the Rust and TypeScript emits
+/// raise.
 #[test]
 fn ridl_168_is_not_raised_for_the_catalog() {
     let out = TempDir::new("streamed-catalog");
@@ -309,6 +310,174 @@ fn ridl_168_refuses_a_nested_interface_the_rust_emitter_skips() {
     assert_eq!(code, 0, "the catalog is built, stderr:\n{stderr}");
 }
 
+/// `--emit typescript` of a unit that holds a nested member writes the
+/// domain module; with the codec option and the FlatBuffers emit it also
+/// writes the codec module, which holds the nested entry.
+#[test]
+fn build_writes_typescript_for_a_nested_unit() {
+    let out = TempDir::new("typescript");
+    let (code, _, stderr) = build(&fixture("unit"), out.path(), "typescript");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-167"), "{stderr}");
+    assert!(out.path().join("app.ts").exists(), "the domain module");
+    assert!(!out.path().join("app.codec.ts").exists(), "no codec option");
+
+    let copies = TempDir::new("typescript-codec");
+    let root = copy_fixture("unit", copies.path());
+    let manifest = root.join("ridl.toml");
+    let mut text = std::fs::read_to_string(&manifest).expect("read the manifest");
+    text.push_str("\n[backend.typescript]\ncodec = true\n");
+    std::fs::write(&manifest, text).expect("write the manifest");
+    let dir = copies.path().join("out");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        root.as_os_str(),
+        "--out-dir".as_ref(),
+        dir.as_os_str(),
+        "--emit".as_ref(),
+        "typescript".as_ref(),
+        "--emit".as_ref(),
+        "flatbuffers".as_ref(),
+    ]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let codec = std::fs::read_to_string(dir.join("app.codec.ts")).expect("the codec module");
+    assert!(codec.contains("kind: \"nested\""), "{codec}");
+}
+
+/// RIDL-168 for the TypeScript emit names each stream member and each upload
+/// of an interface that a nested member names, as for the Rust emit, and the
+/// build writes nothing. A build that asks for both emits reports each
+/// diagnostic once.
+#[test]
+fn ridl_168_refuses_each_stream_member_of_a_nested_interface_for_typescript() {
+    let out = TempDir::new("streamed-typescript");
+    let dir = out.path().join("out");
+    let (code, _, stderr) = build(&fixture("streamed"), &dir, "typescript");
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`Widget.feed` is a stream member of `Widget`"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`Widget.put` is an upload of `Widget`"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("`Screen.slots` nests"), "{stderr}");
+    assert!(stderr.contains("driftsys/ridl#1516"), "{stderr}");
+    assert!(stderr.contains("screen.ridl:7"), "at `feed`:\n{stderr}");
+    assert!(stderr.contains("screen.ridl:8"), "at `put`:\n{stderr}");
+    assert!(holds_nothing(&dir), "the build wrote a file");
+
+    let both = out.path().join("both");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        fixture("streamed").as_os_str(),
+        "--out-dir".as_ref(),
+        both.as_os_str(),
+        "--emit".as_ref(),
+        "rust".as_ref(),
+        "--emit".as_ref(),
+        "typescript".as_ref(),
+    ]);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
+    assert!(holds_nothing(&both), "the build wrote a file");
+}
+
+/// A nested interface that another package of the unit declares is refused
+/// for the TypeScript emit alone, at the nested member, and the build writes
+/// nothing; the Rust emit builds the same unit.
+#[test]
+fn ridl_168_refuses_a_nested_interface_of_another_package_for_typescript() {
+    let out = TempDir::new("other-package");
+    let dir = out.path().join("out");
+    let (code, _, stderr) = build(&fixture("other-package"), &dir, "typescript");
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`Screen.slots` nests `app.parts.Widget`, which another package declares"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`Screen.extra` nests `app.parts.Widget`, which another package declares"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("driftsys/ridl#1540"), "{stderr}");
+    assert!(stderr.contains("screen.ridl:6"), "at `slots`:\n{stderr}");
+    assert!(stderr.contains("screen.ridl:7"), "at `extra`:\n{stderr}");
+    // `Panel.cells` nests an interface of its own package, which is not the
+    // package of `Screen` or the root of the unit, and is not refused.
+    assert!(!stderr.contains("Panel"), "{stderr}");
+    assert!(holds_nothing(&dir), "the build wrote a file");
+    let (code, _, stderr) = build(&fixture("other-package"), &out.path().join("rust"), "rust");
+    assert_eq!(code, 0, "the Rust emit builds it, stderr:\n{stderr}");
+}
+
+/// A build that asks for `rust` and `typescript` together reports the
+/// package refusal once for each nested member, and on a unit that also holds
+/// a nested interface the Rust emitter skips, the skip refusal once.
+#[test]
+fn ridl_168_for_both_emits_reports_each_refusal_once() {
+    let out = TempDir::new("both-emits");
+    let both = |name: &str, dir: &Path| {
+        ridl(&[
+            "build".as_ref(),
+            fixture(name).as_os_str(),
+            "--out-dir".as_ref(),
+            dir.as_os_str(),
+            "--emit".as_ref(),
+            "rust".as_ref(),
+            "--emit".as_ref(),
+            "typescript".as_ref(),
+        ])
+    };
+    let dir = out.path().join("other-package");
+    let (code, _, stderr) = both("other-package", &dir);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
+    assert_eq!(
+        stderr.matches("`Screen.slots` nests").count(),
+        1,
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("`Screen.extra` nests").count(),
+        1,
+        "{stderr}"
+    );
+    assert!(holds_nothing(&dir), "the build wrote a file");
+    let dir = out.path().join("skipped");
+    let (code, _, stderr) = both("skipped", &dir);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
+    assert_eq!(
+        stderr.matches("which the Rust emitter skips").count(),
+        1,
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("which another package declares").count(),
+        1,
+        "{stderr}"
+    );
+    assert!(holds_nothing(&dir), "the build wrote a file");
+}
+
+/// The skipped-interaction refusal is the Rust emit's alone: the TypeScript
+/// emitter skips no interface for a contract clause.
+#[test]
+fn ridl_168_for_a_skipped_interface_is_not_raised_for_typescript() {
+    let out = TempDir::new("skipped-typescript");
+    let (code, _, stderr) = build(&fixture("skipped"), out.path(), "flatbuffers");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let dir = out.path().join("ts");
+    let (code, _, stderr) = build(&fixture("skipped"), &dir, "typescript");
+    assert_eq!(code, 1, "the package refusal remains, stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 1, "stderr:\n{stderr}");
+    assert!(!stderr.contains("rate == 0.1"), "{stderr}");
+}
+
 /// Without an encoding in `[backend.rust]` the Rust emitter generates no face,
 /// so it skips no interface for a clause it cannot translate, and the same
 /// unit builds with no RIDL-168.
@@ -324,31 +493,6 @@ fn ridl_168_is_not_raised_without_a_rust_encoding() {
     let (code, _, stderr) = build(&root, &out.path().join("out"), "rust");
     assert_eq!(code, 0, "stderr:\n{stderr}");
     assert!(!stderr.contains("RIDL-168"), "{stderr}");
-}
-
-/// A refused emit and a refused plugin in one build: RIDL-167 names the
-/// emit, not the plugin.
-#[test]
-fn the_refusal_names_a_refused_emit_before_a_plugin() {
-    let out = TempDir::new("first-refused");
-    let dir = out.path().join("out");
-    let (code, _, stderr) = ridl(&[
-        "build".as_ref(),
-        fixture("unit").as_os_str(),
-        "--out-dir".as_ref(),
-        dir.as_os_str(),
-        "--emit".as_ref(),
-        "codegen-model".as_ref(),
-        "--emit".as_ref(),
-        "typescript".as_ref(),
-        "--plugin".as_ref(),
-        "probe=/nonexistent/ridlc-gen-probe".as_ref(),
-    ]);
-    assert_refused("typescript", code, &stderr, &dir);
-    assert!(
-        !stderr.contains("ridlc-gen-probe"),
-        "only the refused emit is named:\n{stderr}"
-    );
 }
 
 /// The proto3, FlatBuffers and podbuf emits accept a nested member. The
@@ -460,26 +604,6 @@ fn the_wire_emits_accept_a_streamed_unit_and_a_system() {
             );
             assert_wire_output(emit, &text, widget, screen);
         }
-    }
-}
-
-/// An accepted wire emit beside a refused one writes nothing.
-#[test]
-fn a_wire_emit_beside_a_refused_one_writes_nothing() {
-    for allowed in ["proto", "flatbuffers", "podbuf"] {
-        let out = TempDir::new(&format!("wire-mixed-{allowed}"));
-        let dir = out.path().join("out");
-        let (code, _, stderr) = ridl(&[
-            "build".as_ref(),
-            fixture("unit").as_os_str(),
-            "--out-dir".as_ref(),
-            dir.as_os_str(),
-            "--emit".as_ref(),
-            allowed.as_ref(),
-            "--emit".as_ref(),
-            "typescript".as_ref(),
-        ]);
-        assert_refused("typescript", code, &stderr, &dir);
     }
 }
 
@@ -738,19 +862,26 @@ fn a_plugin_whose_table_sets_the_key_is_run() {
     );
 }
 
-/// The key of an in-tree backend's table has no effect: the emit is refused
-/// as before.
+/// The key of the TypeScript emit's table has no effect: the build writes the
+/// same module with and without it and draws no diagnostic about the key.
 #[test]
-fn the_key_does_not_admit_an_in_tree_emit() {
-    let dir = TempDir::new("key-in-tree");
+fn the_key_on_the_typescript_table_has_no_effect() {
+    let dir = TempDir::new("key-typescript");
     let root = unit_with_manifest(
         dir.path(),
         "\n[backend.typescript]\nnested-members = true\n",
     );
     let out = dir.path().join("out");
     let (code, _, stderr) = build(&root, &out, "typescript");
-    assert_refused("typescript", code, &stderr, &out);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
     assert!(!stderr.contains("nested-members"), "stderr:\n{stderr}");
+    let plain = dir.path().join("plain");
+    let (code, _, stderr) = build(&fixture("unit"), &plain, "typescript");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        std::fs::read_to_string(out.join("app.ts")).expect("the module with the key"),
+        std::fs::read_to_string(plain.join("app.ts")).expect("the module without it"),
+    );
 }
 
 /// The key of an in-tree emit's table is accepted without a diagnostic: the
@@ -766,9 +897,9 @@ fn the_key_on_an_in_tree_emit_that_generates_nested_members_draws_nothing() {
     assert!(!stderr.contains("nested-members"), "stderr:\n{stderr}");
 }
 
-/// RIDL-168 belongs to `--emit rust` alone. The nested interface of the
-/// `streamed` unit has a stream member and an upload, and the Rust emitter
-/// skips the one of the `skipped` unit: each unit builds with
+/// RIDL-168 belongs to `--emit rust` and `--emit typescript`. The nested
+/// interface of the `streamed` unit has a stream member and an upload, and the
+/// Rust emitter skips the one of the `skipped` unit: each unit builds with
 /// `--emit codegen-request`, and with a plugin whose table sets the key, also
 /// one for the language `rust`, and no build raises it.
 #[cfg(unix)]
@@ -896,6 +1027,17 @@ fn build_writes_a_system_whose_service_nests() {
     );
 }
 
+/// `--emit typescript` of a system whose service lists an interface that
+/// nests writes its files.
+#[test]
+fn build_writes_typescript_for_a_system_whose_service_nests() {
+    let out = TempDir::new("system-typescript");
+    let (code, _, stderr) = build(&fixture("system"), out.path(), "typescript");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-167"), "{stderr}");
+    assert!(out.path().join("app.ts").exists(), "the domain module");
+}
+
 /// `ridl diff` lowers a system whose service lists an interface that nests:
 /// the system compared with itself is identical.
 #[test]
@@ -932,4 +1074,182 @@ fn baseline_reads_a_nested_member() {
         out.as_os_str(),
     ]);
     assert_eq!(code, 0, "baseline, stderr:\n{stderr}");
+}
+
+/// A nested member of an inline service body, which names an interface with a
+/// stream member and an interface of another package. The Rust emit refuses
+/// the stream member, as it does for any outer shape. The TypeScript output
+/// writes nothing for the member, so it refuses neither the stream member nor
+/// the other package, and a build that asks for both emits gets the Rust
+/// refusal only.
+#[test]
+fn ridl_168_for_a_nested_member_of_an_inline_service_body() {
+    let out = TempDir::new("inline-service");
+    let fixture = fixture("inline-service");
+
+    let dir = out.path().join("typescript");
+    let (code, _, stderr) = build(&fixture, &dir, "typescript");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+    assert!(dir.join("app.ts").exists(), "the domain module");
+
+    let dir = out.path().join("rust");
+    let (code, _, stderr) = build(&fixture, &dir, "rust");
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 1, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`Widget.feed` is a stream member of `Widget`"),
+        "{stderr}"
+    );
+    assert!(holds_nothing(&dir), "the build wrote a file");
+
+    let dir = out.path().join("both");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        fixture.as_os_str(),
+        "--out-dir".as_ref(),
+        dir.as_os_str(),
+        "--emit".as_ref(),
+        "rust".as_ref(),
+        "--emit".as_ref(),
+        "typescript".as_ref(),
+    ]);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 1, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`Widget.feed` is a stream member of `Widget`"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("another package declares"), "{stderr}");
+    assert!(holds_nothing(&dir), "the build wrote a file");
+}
+
+/// RIDL-168 for the TypeScript emit does not depend on the codec option: a
+/// build with `codec = true` refuses a stream member of a nested interface
+/// before it writes anything.
+#[test]
+fn ridl_168_for_typescript_with_the_codec_option() {
+    let copies = TempDir::new("streamed-codec");
+    let root = copy_fixture("streamed", copies.path());
+    let manifest = root.join("ridl.toml");
+    let mut text = std::fs::read_to_string(&manifest).expect("read the manifest");
+    text.push_str("\n[backend.typescript]\ncodec = true\n");
+    std::fs::write(&manifest, text).expect("write the manifest");
+    let dir = copies.path().join("out");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        root.as_os_str(),
+        "--out-dir".as_ref(),
+        dir.as_os_str(),
+        "--emit".as_ref(),
+        "typescript".as_ref(),
+        "--emit".as_ref(),
+        "flatbuffers".as_ref(),
+    ]);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
+    assert!(holds_nothing(&dir), "the build wrote a file");
+}
+
+/// The TypeScript output of a unit whose inline service body nests an interface
+/// of another package builds with the codec option too: the codec module is
+/// written, and holds no entry for the member.
+#[test]
+fn an_inline_service_body_builds_with_the_codec_option() {
+    let copies = TempDir::new("inline-service-codec");
+    let root = copy_fixture("inline-service", copies.path());
+    let manifest = root.join("ridl.toml");
+    let mut text = std::fs::read_to_string(&manifest).expect("read the manifest");
+    text.push_str("\n[backend.typescript]\ncodec = true\n");
+    std::fs::write(&manifest, text).expect("write the manifest");
+    let dir = copies.path().join("out");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        root.as_os_str(),
+        "--out-dir".as_ref(),
+        dir.as_os_str(),
+        "--emit".as_ref(),
+        "typescript".as_ref(),
+        "--emit".as_ref(),
+        "flatbuffers".as_ref(),
+    ]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let codec = std::fs::read_to_string(dir.join("app.codec.ts")).expect("the codec module");
+    assert!(!codec.contains("kind: \"nested\""), "{codec}");
+}
+
+/// A package that holds an inline service and a declared interface keeps the
+/// `typescript` refusals of the declared interface, and the `rust` build keeps
+/// the stream refusal, once for the two members that nest `Widget`.
+#[test]
+fn ridl_168_for_a_package_with_an_inline_service_and_a_declared_interface() {
+    let out = TempDir::new("inline-and-declared");
+    let dir = out.path().join("typescript");
+    let (code, _, stderr) = build(&fixture("inline-and-declared"), &dir, "typescript");
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`Widget.feed` is a stream member of `Widget`, which `Screen.slots` nests"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`Screen.gauge` nests `app.parts.Gauge`, which another package declares"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("Panel"), "{stderr}");
+    assert!(holds_nothing(&dir), "the build wrote a file");
+
+    let dir = out.path().join("rust");
+    let (code, _, stderr) = build(&fixture("inline-and-declared"), &dir, "rust");
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 1, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`Widget.feed` is a stream member"),
+        "{stderr}"
+    );
+}
+
+/// RIDL-167 covers a nested member of an inline service body, as it covers
+/// one of a declared interface.
+#[cfg(unix)]
+#[test]
+fn ridl_167_refuses_a_nested_member_of_an_inline_service_body() {
+    let dir = TempDir::new("inline-service-167");
+    let marker = dir.path().join("ran");
+    let script = probe_plugin(dir.path(), "probe", &marker);
+    let out = dir.path().join("out");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        fixture("inline-service").as_os_str(),
+        "--out-dir".as_ref(),
+        out.as_os_str(),
+        "--plugin".as_ref(),
+        format!("probe={}", script.display()).as_ref(),
+    ]);
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-167").count(), 2, "stderr:\n{stderr}");
+    assert!(stderr.contains("`app.Panel.cells` nests"), "{stderr}");
+    assert!(stderr.contains("`app.Panel.gauge` nests"), "{stderr}");
+    assert!(!marker.exists(), "the plugin ran");
+    assert!(holds_nothing(&out), "the build wrote a file");
+}
+
+/// The Rust skip refusal covers a nested member of an inline service body,
+/// and the `typescript` build of the same unit is not refused.
+#[test]
+fn ridl_168_refuses_a_skipped_interface_nested_by_an_inline_service_body() {
+    let out = TempDir::new("inline-skipped");
+    let dir = out.path().join("rust");
+    let (code, _, stderr) = build(&fixture("inline-skipped"), &dir, "rust");
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 1, "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("`app.Panel.slots` nests `app.parts.Widget`, which the Rust emitter skips"),
+        "{stderr}"
+    );
+    assert!(holds_nothing(&dir), "the build wrote a file");
+
+    let dir = out.path().join("typescript");
+    let (code, _, stderr) = build(&fixture("inline-skipped"), &dir, "typescript");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
 }

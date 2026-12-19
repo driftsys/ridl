@@ -518,7 +518,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-ts/src/codec.rs",
-        lines: 5,
+        lines: 12,
         why: "the reads are of `ridl_ir::codegen::v1::Model::interfaces`, not \
               of `Package::interfaces`: the model's list is lowered from \
               `Package::shapes()`, so the codec module's interface tables and \
@@ -535,7 +535,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-ts/tests/codec.rs",
-        lines: 22,
+        lines: 26,
         why: "a test fixture over `ridl_ir::codegen::v1::Model::interfaces`, \
               which is lowered from `Package::shapes()` and so holds an inline \
               shape too: the tests edit and rename the lowered model's \

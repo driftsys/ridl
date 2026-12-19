@@ -1,0 +1,15 @@
+package app
+
+import app.parts.Gauge
+
+type Level: integer [0..100]
+
+interface Widget {
+  signal level: Level @[100ms..1s]
+  query feed(n: Level): <Level> @[..1s]
+}
+
+service Panel {
+  cells : [Widget; 2]
+  gauge : Gauge
+}

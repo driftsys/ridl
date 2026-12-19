@@ -686,11 +686,11 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
         "RIDL-167",
         Elsewhere {
             fixture: "crates/ridl/tests/nested_refusal.rs",
-            reason: "the refusal runs at the build entry point, for an emit that does not \
-                     generate nested members or a codegen plugin whose table does not set \
-                     `nested-members = true`, and the corpus runner assembles its own passes, \
-                     so the showcase compile never reaches it. Provoked by \
-                     `build_refuses_each_emit_that_does_not_generate_nested_members` in \
+            reason: "the refusal runs at the build entry point, for a codegen plugin whose \
+                     table does not set `nested-members = true`, and the corpus runner \
+                     assembles its own passes, so the showcase compile never reaches it. \
+                     Provoked by \
+                     `build_refuses_a_plugin_whose_table_does_not_declare_nested_members` in \
                      `crates/ridl/tests/nested_refusal.rs`",
         },
     ),
@@ -698,9 +698,9 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
         "RIDL-168",
         Elsewhere {
             fixture: "crates/ridl/tests/nested_refusal.rs",
-            reason: "the refusal runs at the build entry point, for the Rust emit, and the \
-                     corpus runner assembles its own passes, so the showcase compile never \
-                     reaches it. Provoked by \
+            reason: "the refusal runs at the build entry point, for the Rust and TypeScript \
+                     emits, and the corpus runner assembles its own passes, so the showcase \
+                     compile never reaches it. Provoked by \
                      `ridl_168_refuses_each_stream_member_of_a_nested_interface` and \
                      `ridl_168_refuses_a_nested_interface_the_rust_emitter_skips` in \
                      `crates/ridl/tests/nested_refusal.rs`",

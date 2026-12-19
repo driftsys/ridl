@@ -12,16 +12,15 @@ Scope: the language surface of an interface member that names another interface,
 its rules, its identity on the wire, its lock keys, its evolution verdicts and
 its refusal by the generators that do not generate it. It amends
 [ADR-0015](ADR-0015-qos-absorption-and-rpc-bounds.md) decisions 16 and 17. A
-nested member is generated for the Rust face, the catalog and the deployment
-descriptor; the proto3, FlatBuffers and podbuf emits accept it and write nothing
-for it. The next paragraph says which emits refuse it.
+nested member is generated for the Rust face, the TypeScript client, the catalog
+and the deployment descriptor; the proto3, FlatBuffers and podbuf emits accept
+it and write nothing for it. The next paragraph says what refuses it.
 
-Not every generator refuses the member: the IR dumps, `codegen-model`,
-`catalog`, `rust`, `proto`, `flatbuffers`, `podbuf` and `deployment` accept it,
-and `typescript` and every codegen plugin whose table does not set
-`nested-members = true` refuse it (decision 7; amended by
-[ADR-0038](ADR-0038-nested-members-rust-face.md)); `codegen-request` accepts it
-too.
+Not every generator accepts the member: the IR dumps, `codegen-model`,
+`codegen-request`, `catalog`, `rust`, `typescript`, `proto`, `flatbuffers`,
+`podbuf` and `deployment` accept it, and every codegen plugin whose table does
+not set `nested-members = true` refuses it (decision 7; amended by
+[ADR-0038](ADR-0038-nested-members-rust-face.md)).
 
 **Amended 2026-12-10 by [ADR-0038](ADR-0038-nested-members-rust-face.md):** the
 Scope, the Context, decisions 4 and 7, two alternatives and three bullets of the
@@ -38,14 +37,21 @@ Consequences, which are rewritten in place to state the current behaviour.
 instance its own `commit`, which publishes only that instance on a runtime that
 overrides `commit_interface` (decision 4; `ridl_rt_timed::Timed` does not).
 
-**Amended 2026-12-17 (driftsys/ridl#1527).** `ridl build --emit deployment`
-accepts a nested member and lists each instance of a deployed interface in the
-deployment descriptor (decision 7; ADR-0038 decisions 1 and 10, and
-[the deployment descriptor record](../design/deployment-descriptor.md)).
+**Amended 2026-12-17 (driftsys/ridl#1522).** The `typescript` emit accepts a
+nested member and generates an accessor and a client view of each instance of a
+member whose interface has a client class. A `typescript` build draws RIDL-168
+when a declared interface nests an interface that has a stream member or an
+upload, or that another package declares
+([ADR-0038](ADR-0038-nested-members-rust-face.md), decision 1).
 
 **Amended 2026-12-17 (driftsys/ridl#1526).** `--emit codegen-request` accepts a
 nested member, and a codegen plugin is sent one when its table sets
 `nested-members = true` (decision 7; ADR-0038 decisions 1, 2 and 10).
+
+**Amended 2026-12-17 (driftsys/ridl#1527).** `ridl build --emit deployment`
+accepts a nested member and lists each instance of a deployed interface in the
+deployment descriptor (decision 7; ADR-0038 decisions 1 and 10, and
+[the deployment descriptor record](../design/deployment-descriptor.md)).
 
 ## Context
 
@@ -231,23 +237,17 @@ narrows it, and this record states what the two decided.
    **Amended 2026-12-10 (ADR-0038).** RIDL-167 is raised only for an emit that
    does not generate a nested member yet: `typescript`, `codegen-request`,
    `deployment` and every codegen plugin (amended 2026-12-12 by ADR-0038:
-   `proto`, `flatbuffers` and `podbuf` accept the member). The message names the
-   first such emit and still links driftsys/ridl#1512. The IR dumps,
-   `codegen-model`, `catalog` and `rust` accept the member, and a build that
-   asks for an accepted and a refused emit at once writes nothing. A `rust`
-   build raises RIDL-168 for a stream member or an upload of a nested interface,
-   and for a nested member whose interface the Rust emitter skips. The rsdl
-   lowering no longer refuses: `ridl check`, `ridl diff` and `ridl build` accept
-   a system whose service lists an interface that nests, routes and regions stay
-   at the outer interface, and RSDL-403 and RSDL-408 are unchanged. An instance
-   is still not satisfied by `requires` and does not count as listed.
-
-   **Amended 2026-12-17 (driftsys/ridl#1527).** `ridl build --emit deployment`
-   accepts a nested member and lists each instance of a deployed interface in
-   the deployment descriptor (ADR-0038 decisions 1 and 10, and
-   [the deployment descriptor record](../design/deployment-descriptor.md)); the
-   emits that stay refused are `typescript`, `codegen-request` and every codegen
-   plugin.
+   `proto`, `flatbuffers` and `podbuf` accept the member; amended 2026-12-17:
+   `typescript` accepts it too). The message names the first such emit and still
+   links driftsys/ridl#1512. The IR dumps, `codegen-model`, `catalog` and `rust`
+   accept the member, and a build that asks for an accepted and a refused emit
+   at once writes nothing. A `rust` build raises RIDL-168 for a stream member or
+   an upload of a nested interface, and for a nested member whose interface the
+   Rust emitter skips. The rsdl lowering no longer refuses: `ridl check`,
+   `ridl diff` and `ridl build` accept a system whose service lists an interface
+   that nests, routes and regions stay at the outer interface, and RSDL-403 and
+   RSDL-408 are unchanged. An instance is still not satisfied by `requires` and
+   does not count as listed.
 
    **Amended 2026-12-17 (driftsys/ridl#1526).** `codegen-request` accepts a
    nested member, and a codegen plugin is refused only when its
@@ -256,6 +256,17 @@ narrows it, and this record states what the two decided.
    10). A request written for a plugin whose table sets the key carries the
    nested slots of the model; the sentence of decision 7 that the request does
    not carry the member held until then.
+
+   **Amended 2026-12-17 (driftsys/ridl#1527).** `ridl build --emit deployment`
+   accepts a nested member and lists each instance of a deployed interface in
+   the deployment descriptor (ADR-0038 decisions 1 and 10, and
+   [the deployment descriptor record](../design/deployment-descriptor.md)); the
+   emits that stay refused are `typescript`, `codegen-request` and every codegen
+   plugin.
+
+   With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
+   accepts a nested member from 2026-12-17, and a codegen plugin whose table
+   does not set `nested-members = true` is the only refusal left.
 
 8. **A nested member names an interface of its own unit.** A reference to an
    interface of another unit draws **RIDL-166**. `ridl diff` treats a remote
@@ -368,18 +379,19 @@ narrows it, and this record states what the two decided.
   RIDL-409, at which `ridl baseline` stops; when their lock lines were deleted
   instead, the lost numbers are RIDL-412.
 - **A contract with a nested member is built for some emits.** The IR dumps,
-  `codegen-model`, `catalog`, `rust`, `proto`, `flatbuffers`, `podbuf` and
-  `deployment` accept it, and so does `codegen-request`; `typescript` and every
-  codegen plugin whose table does not set `nested-members = true` refuse it
-  (decision 7). The Rust face reaches each instance of a nested member whose
-  interface has a signal, an event, a command or a query, and the descriptors
-  and the catalog descriptor list every instance, and the deployment descriptor
-  lists each instance of a deployed interface
-  ([ADR-0038](ADR-0038-nested-members-rust-face.md)). The proto3, FlatBuffers
-  and podbuf outputs write nothing for the member. The bounded form
-  `[Interface; 0..N]`, nesting deeper than one level, streams and uploads of a
-  nested interface (driftsys/ridl#1516) and a nested member that names an
-  interface of another unit are later records. Each is additive.
+  `codegen-model`, `codegen-request`, `catalog`, `rust`, `typescript`, `proto`,
+  `flatbuffers`, `podbuf` and `deployment` accept it; every codegen plugin whose
+  table does not set `nested-members = true` refuses it (decision 7). The Rust
+  face reaches each instance of a nested member whose interface has a signal, an
+  event, a command or a query, and the descriptors and the catalog descriptor
+  list every instance, and the deployment descriptor lists each instance of a
+  deployed interface ([ADR-0038](ADR-0038-nested-members-rust-face.md)); the
+  TypeScript client reaches each instance of a member whose interface has a
+  client class. The proto3, FlatBuffers and podbuf outputs write nothing for the
+  member. The bounded form `[Interface; 0..N]`, nesting deeper than one level,
+  streams and uploads of a nested interface (driftsys/ridl#1516) and a nested
+  member that names an interface of another unit are later records. Each is
+  additive.
 - **The Rust face follows option C of driftsys/ridl#1512.** A component provides
   and requires the outer interface only, as rsdl wires it. The outer face holds
   one inner face per instance, and each inner face reads its interface number

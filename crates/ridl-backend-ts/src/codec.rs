@@ -26,7 +26,9 @@
 //! runtime ports that its members need (`Caller`, `SignalReader`,
 //! `EventSource`, `StreamCaller`): `bind` checks the
 //! catalog hash of the port and of the codec, resolves each payload type id
-//! once and registers the check of each signal with the port. One method per
+//! once and registers the check of each signal with the port. A client holds its
+//! interface number, which `bind` sets to the interface's own number, and every
+//! port call passes that number. One method per
 //! command and query verifies the request before it is sent and the reply
 //! before it is decoded. A signal gets `subscribeX`, `x`, `readX` and `watchX`,
 //! whose samples carry the decoded value, and an event gets `subscribeX`; one
@@ -40,6 +42,34 @@
 //! member has no method with two or more parameter streams, with an upload
 //! whose reply is an inline `T | E`, or when its request, named element or
 //! upload reply has no finite FlatBuffers bound.
+//!
+//! A nested interface member is a member table entry
+//! `{ ord, kind: "nested", instances: [...], table: <Nested> }` whose
+//! `instances` lists the interface numbers of its instances in index order, one
+//! for the named form, and whose `table` is the table of the nested interface,
+//! which the module declares before the table that names it.
+//! The class of an interface gets an accessor for each nested member whose
+//! interface has a client class in the same package: `name(): <Nested>Client`
+//! for the named form, and `name(index: number): <Nested>Client | undefined`
+//! with the static count `NAME` for the indexed form, where any `index` that is
+//! not an integer from 0 to `NAME - 1` gives `undefined`. The returned view is
+//! the nested interface's own client class, made once in the outer constructor
+//! under the instance's number by a factory `new<Nested>ClientView`, which the
+//! nested class assigns in a static block and the module does not export. An
+//! interface with nested members only has a class too, unless no nested
+//! interface of it has a client class (a nested interface with `fixed` members
+//! only has none). `bind` registers each signal that has a client method of a
+//! nested interface under each instance number, `signalChecks` returns one
+//! entry per instance for each signal that has a table entry, and
+//! `<Interface>Event` gets a variant `{ event, index, inner }`
+//! (`{ event, inner }` for the named form) for each nested member whose
+//! interface has an event, which the outer `onEvent` delivers by listening
+//! through each view. A nested member whose interface has no client class gets
+//! no accessor, and a nested interface that another package declares
+//! is refused with a [`GenerateError`]: its factory is private to the module
+//! that declares the class. A nested member of an inline service body gets
+//! nothing in the module, and nothing in the output says so, because an inline
+//! shape has no member table and no client class here (driftsys/ridl#1486).
 //!
 //! A named scalar converts through the `make<Name>Unchecked` of its package's
 //! domain module when the module emits one (the codec has verified the bytes,
@@ -262,6 +292,56 @@ struct StreamElement {
     element_type: String,
 }
 
+/// A nested interface member of a declared interface whose nested interface the
+/// model's package declares.
+struct NestedMember<'a> {
+    member: &'a str,
+    ordinal: u32,
+    slot: &'a v1::NestedSlot,
+    /// The nested interface, which the model of this package declares.
+    target: &'a v1::Interface,
+    /// The declared name of the nested interface.
+    target_name: &'a str,
+}
+
+/// The runtime ports a client class needs.
+#[derive(Clone, Copy, Default)]
+struct PortFlags {
+    streams: bool,
+    calls: bool,
+    signals: bool,
+    events: bool,
+}
+
+impl PortFlags {
+    fn union(self, other: Self) -> Self {
+        Self {
+            streams: self.streams || other.streams,
+            calls: self.calls || other.calls,
+            signals: self.signals || other.signals,
+            events: self.events || other.events,
+        }
+    }
+
+    /// The intersection type of the ports. `StreamCaller` extends `Caller`, so
+    /// it covers the calls too.
+    fn render(self) -> String {
+        let mut ports = Vec::new();
+        if self.streams {
+            ports.push("$rt.StreamCaller");
+        } else if self.calls {
+            ports.push("$rt.Caller");
+        }
+        if self.signals {
+            ports.push("$rt.SignalReader");
+        }
+        if self.events {
+            ports.push("$rt.EventSource");
+        }
+        ports.join(" & ")
+    }
+}
+
 struct Codec<'a> {
     model: &'a v1::Model,
     package: &'a str,
@@ -324,6 +404,14 @@ struct Codec<'a> {
     /// The member table entries of the signals that have one, as
     /// `<Interface>.<member>`, in declaration order.
     signal_entries: Vec<String>,
+    /// The members that have a signal entry in the member table, by interface
+    /// number, in declaration order.
+    signal_members: BTreeMap<u32, Vec<String>>,
+    /// The nested members of each declared, non-internal interface, by
+    /// interface number, in declaration order.
+    nested_members: BTreeMap<u32, Vec<NestedMember<'a>>>,
+    /// The nested members of the `internal` interfaces, which get no class.
+    internal_nested_members: BTreeMap<u32, Vec<NestedMember<'a>>>,
     needs_domain: bool,
 }
 
@@ -396,6 +484,9 @@ impl<'a> Codec<'a> {
             feed_members: BTreeMap::new(),
             init_functions: init_functions.cloned(),
             signal_entries: Vec::new(),
+            signal_members: BTreeMap::new(),
+            nested_members: BTreeMap::new(),
+            internal_nested_members: BTreeMap::new(),
             needs_domain: false,
         };
         let roots = model
@@ -470,6 +561,7 @@ impl<'a> Codec<'a> {
                 codec.discover_call(interface, slot, interaction, &spelled.declared, &roles)?;
             }
         }
+        codec.discover_nested()?;
         let mut names = codec.check_names()?;
         for stream in codec.stream_calls.values_mut() {
             let mut binding = "streamEntry".to_string();
@@ -482,6 +574,146 @@ impl<'a> Codec<'a> {
             stream.entry_binding = binding;
         }
         Ok(codec)
+    }
+
+    /// Finds the nested members of each declared interface and the interface
+    /// each one nests; those of an `internal` interface are kept apart. A
+    /// nested interface that another package declares is refused: the view
+    /// factory of a class is private to the module that declares the class, so
+    /// another package's module cannot make the view.
+    fn discover_nested(&mut self) -> Result<(), GenerateError> {
+        let model = self.model;
+        for interface in &model.interfaces {
+            let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity else {
+                continue;
+            };
+            let internal = interface.visibility() == v1::Visibility::Internal;
+            let mut members = Vec::new();
+            for slot in &interface.slots {
+                let Some(v1::interaction_slot::Occupant::Nested(nested)) = &slot.occupant else {
+                    continue;
+                };
+                let member = nested.name.as_ref().map_or("", |n| n.declared.as_str());
+                let path = format!("{}.{member}", spelled.declared);
+                let Some(target) = &nested.target else {
+                    return refuse(format!(
+                        "malformed codegen model: the nested member `{path}` has no target"
+                    ));
+                };
+                if target.package != self.package {
+                    return refuse(format!(
+                        "`{path}` in package `{}` nests `{}`, which package `{}` declares, and the \
+                         codec module generates a nested member only for an interface of its own \
+                         package",
+                        self.package, target.reference, target.package
+                    ));
+                }
+                let target_name = target.name.as_ref().map_or("", |n| n.declared.as_str());
+                let found = model.interfaces.iter().find(|candidate| {
+                    matches!(
+                        &candidate.identity,
+                        Some(v1::interface::Identity::Declared(name)) if name.declared == target_name
+                    )
+                });
+                let Some(found) = found else {
+                    return refuse(format!(
+                        "malformed codegen model: the nested member `{path}` nests `{}`, which the \
+                         package does not declare",
+                        target.reference
+                    ));
+                };
+                members.push(NestedMember {
+                    member,
+                    ordinal: slot.ordinal,
+                    slot: nested,
+                    target: found,
+                    target_name,
+                });
+            }
+            if members.is_empty() {
+                continue;
+            }
+            // An internal outer interface has no class, view or `bind`, but
+            // `signalChecks` covers the signals of its instances, as it covers
+            // its own signals.
+            if internal {
+                self.internal_nested_members
+                    .insert(interface.number, members);
+            } else {
+                self.nested_members.insert(interface.number, members);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the client class of `interface` carries a method for a command,
+    /// a query, a signal, an event or a stream of the interface.
+    fn has_own_items(&self, interface: &v1::Interface) -> bool {
+        interface.slots.iter().any(|slot| {
+            let key = (interface.number, slot.ordinal);
+            self.call_members.contains_key(&key)
+                || self.feed_members.contains_key(&key)
+                || self.stream_calls.contains_key(&key)
+        })
+    }
+
+    /// The nested members of `interface` that get an accessor: the ones whose
+    /// nested interface has a client class.
+    fn accessors(&self, interface: &v1::Interface) -> Vec<&NestedMember<'a>> {
+        self.nested_members
+            .get(&interface.number)
+            .map(|members| {
+                members
+                    .iter()
+                    .filter(|nested| self.has_own_items(nested.target))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Whether the module writes a client class for `interface`.
+    fn has_client(&self, interface: &v1::Interface) -> bool {
+        self.has_own_items(interface) || !self.accessors(interface).is_empty()
+    }
+
+    /// The ports the methods of `interface` itself need.
+    fn own_ports(&self, interface: &v1::Interface) -> PortFlags {
+        let mut flags = PortFlags::default();
+        for slot in &interface.slots {
+            let key = (interface.number, slot.ordinal);
+            flags.calls |= self.call_members.contains_key(&key);
+            flags.streams |= self.stream_calls.contains_key(&key);
+            if let Some(feed) = self.feed_members.get(&key) {
+                flags.signals |= !feed.event;
+                flags.events |= feed.event;
+            }
+        }
+        flags
+    }
+
+    /// The events a client class of `interface` carries as methods.
+    fn has_event_methods(&self, interface: &v1::Interface) -> bool {
+        interface.slots.iter().any(|slot| {
+            self.feed_members
+                .get(&(interface.number, slot.ordinal))
+                .is_some_and(|feed| feed.event)
+        })
+    }
+
+    /// The interfaces whose client class is the view of a nested member, in
+    /// declaration order of the model.
+    fn view_targets(&self) -> Vec<&'a v1::Interface> {
+        let mut numbers = BTreeSet::new();
+        for interface in &self.model.interfaces {
+            for nested in self.accessors(interface) {
+                numbers.insert(nested.target.number);
+            }
+        }
+        self.model
+            .interfaces
+            .iter()
+            .filter(|interface| numbers.contains(&interface.number))
+            .collect()
     }
 
     /// Whether the module has anything to write: a payload root that gets a
@@ -655,13 +887,7 @@ impl<'a> Codec<'a> {
                     format!("{}.iface", spelled.declared),
                     format!("{} interface-table metadata key `iface`", spelled.declared),
                 )?;
-                let has_client = interface.slots.iter().any(|slot| {
-                    let key = (interface.number, slot.ordinal);
-                    self.call_members.contains_key(&key)
-                        || self.feed_members.contains_key(&key)
-                        || self.stream_calls.contains_key(&key)
-                });
-                if has_client {
+                if self.has_client(interface) {
                     let class = format!("{}Client", spelled.declared);
                     register(class.clone(), format!("{} client class", spelled.declared))?;
                     // The method names of the class, each with what took it:
@@ -673,16 +899,18 @@ impl<'a> Codec<'a> {
                         ("constructor".to_string(), Ok("the constructor")),
                         ("onEvent".to_string(), Ok("the method `onEvent`")),
                     ]);
+                    // The count constants of the indexed nested members, each
+                    // with the member that generates it.
+                    let mut counts: BTreeMap<String, &str> = BTreeMap::new();
                     let mut has_event = false;
                     for slot in &interface.slots {
                         let key = (interface.number, slot.ordinal);
-                        let (interaction, methods) = if let Some(call) = self.call_members.get(&key)
-                        {
+                        let (member, methods) = if let Some(call) = self.call_members.get(&key) {
                             let member = interaction_member(call.interaction);
-                            (call.interaction, vec![member.to_string()])
+                            (member, vec![member.to_string()])
                         } else if let Some(stream) = self.stream_calls.get(&key) {
                             let member = interaction_member(stream.interaction);
-                            (stream.interaction, vec![member.to_string()])
+                            (member, vec![member.to_string()])
                         } else if let Some(feed) = self.feed_members.get(&key) {
                             let member = interaction_member(feed.interaction);
                             let pascal = pascal_member(member);
@@ -697,11 +925,32 @@ impl<'a> Codec<'a> {
                                     format!("watch{pascal}"),
                                 ]
                             };
-                            (feed.interaction, methods)
+                            (member, methods)
+                        } else if let Some(nested) = self
+                            .accessors(interface)
+                            .into_iter()
+                            .find(|nested| nested.ordinal == slot.ordinal)
+                        {
+                            has_event |= self.has_event_methods(nested.target);
+                            if nested.slot.count.is_some() {
+                                let constant = count_constant(nested.member);
+                                if let Some(other) = counts.get(&constant) {
+                                    return refuse(format!(
+                                        "`{}.{}` in package `{}` generates the constant `{constant}`, \
+                                         which collides with the constant `{constant}` that \
+                                         `{}.{other}` generates in the client class `{class}`",
+                                        spelled.declared,
+                                        nested.member,
+                                        self.package,
+                                        spelled.declared
+                                    ));
+                                }
+                                counts.insert(constant, nested.member);
+                            }
+                            (nested.member, vec![nested.member.to_string()])
                         } else {
                             continue;
                         };
-                        let member = interaction_member(interaction);
                         for method in methods {
                             match taken.get(&method) {
                                 Some(Ok(reserved)) => {
@@ -733,18 +982,27 @@ impl<'a> Codec<'a> {
                     }
                 }
                 for slot in &interface.slots {
-                    if let Some(v1::interaction_slot::Occupant::Interaction(interaction)) =
-                        &slot.occupant
-                    {
-                        let member = interaction
-                            .name
-                            .as_ref()
-                            .map_or("", |n| n.declared.as_str());
-                        let path = format!("{}.{member}", spelled.declared);
-                        register(path.clone(), path)?;
-                    }
+                    let member = match &slot.occupant {
+                        Some(v1::interaction_slot::Occupant::Interaction(interaction)) => {
+                            interaction.name.as_ref()
+                        }
+                        Some(v1::interaction_slot::Occupant::Nested(nested)) => {
+                            nested.name.as_ref()
+                        }
+                        _ => continue,
+                    };
+                    let member = member.map_or("", |n| n.declared.as_str());
+                    let path = format!("{}.{member}", spelled.declared);
+                    register(path.clone(), path)?;
                 }
             }
+        }
+        for target in self.view_targets() {
+            let name = declared_name_of_interface(target);
+            register(
+                format!("new{name}ClientView"),
+                format!("the view factory of the client class of {name}"),
+            )?;
         }
         Ok(names.into_keys().collect())
     }
@@ -1482,11 +1740,23 @@ impl<'a> Codec<'a> {
             );
         }
 
+        // The view factories are declared before the first class, which
+        // assigns them in a static block. They are not exported.
+        for target in self.view_targets() {
+            let name = declared_name_of_interface(target);
+            let port_type = self.own_ports(target).render();
+            let _ = writeln!(
+                body,
+                "\n/** Makes the view of one instance of a nested member. `{name}Client` sets it in a static block, and the module does not export it. */\nlet new{name}ClientView: (port: {port_type}, codec: $rt.Codec, iface: number) => {name}Client;"
+            );
+        }
+        // A nested entry reads the table of its nested interface when the
+        // module loads, and a `const` is not readable before its declaration,
+        // so a nested interface is emitted before the interfaces that nest
+        // it. Every other interface keeps its place in the model.
+        let mut emitted = BTreeSet::new();
         for interface in &self.model.interfaces {
-            let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity else {
-                continue;
-            };
-            self.emit_interface(&mut body, interface, &spelled.declared)?;
+            self.emit_nested_first(&mut body, interface, &mut emitted)?;
         }
         if !self.signal_entries.is_empty() {
             self.emit_signal_checks(&mut body);
@@ -2743,7 +3013,7 @@ impl<'a> Codec<'a> {
             };
             let _ = writeln!(
                 out,
-                "    const raw = this.#port.{method}(entry.iface, entry.ord, args, {bound_value});"
+                "    const raw = this.#port.{method}(this.#iface, entry.ord, args, {bound_value});"
             );
             let upload_limit = if stream.interaction.limit.is_some() {
                 "entry.limit"
@@ -2778,7 +3048,7 @@ impl<'a> Codec<'a> {
         }
         let _ = writeln!(
             out,
-            "    const raw = this.#port.queryStream(entry.iface, entry.ord, args, {bound_value});"
+            "    const raw = this.#port.queryStream(this.#iface, entry.ord, args, {bound_value});"
         );
         match stream.form {
             "elements" => out.push_str("    return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));\n"),
@@ -2859,6 +3129,61 @@ impl<'a> Codec<'a> {
         render(&ctx)
     }
 
+    /// The interface that the nested slot `nested` of the interface `outer`
+    /// names, which the model declares. This does not read `nested_members`,
+    /// which holds no entry for an `internal` outer interface, whose table the
+    /// module writes all the same.
+    fn nested_target(
+        &self,
+        outer: &str,
+        nested: &v1::NestedSlot,
+    ) -> Result<&'a v1::Interface, GenerateError> {
+        let member = nested.name.as_ref().map_or("", |n| n.declared.as_str());
+        let target = nested
+            .target
+            .as_ref()
+            .and_then(|target| target.name.as_ref())
+            .map_or("", |name| name.declared.as_str());
+        let model: &'a v1::Model = self.model;
+        let Some(found) = model.interfaces.iter().find(|candidate| {
+            matches!(
+                &candidate.identity,
+                Some(v1::interface::Identity::Declared(name)) if name.declared == target
+            )
+        }) else {
+            return refuse(format!(
+                "malformed codegen model: the nested member `{outer}.{member}` nests `{target}`, which the package does not declare"
+            ));
+        };
+        Ok(found)
+    }
+
+    /// Emits the interfaces that `interface` nests, then `interface`, unless
+    /// `emitted` holds its number already.
+    fn emit_nested_first(
+        &mut self,
+        out: &mut String,
+        interface: &'a v1::Interface,
+        emitted: &mut BTreeSet<u32>,
+    ) -> Result<(), GenerateError> {
+        let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity else {
+            return Ok(());
+        };
+        if !emitted.insert(interface.number) {
+            return Ok(());
+        }
+        let mut targets = Vec::new();
+        for slot in &interface.slots {
+            if let Some(v1::interaction_slot::Occupant::Nested(nested)) = &slot.occupant {
+                targets.push(self.nested_target(&spelled.declared, nested)?);
+            }
+        }
+        for target in targets {
+            self.emit_nested_first(out, target, emitted)?;
+        }
+        self.emit_interface(out, interface, &spelled.declared)
+    }
+
     fn emit_interface(
         &mut self,
         out: &mut String,
@@ -2874,6 +3199,26 @@ impl<'a> Codec<'a> {
         let _ = writeln!(out, "export const {name} = {{");
         let _ = writeln!(out, "  iface: {number},");
         for slot in &interface.slots {
+            if let Some(v1::interaction_slot::Occupant::Nested(nested)) = &slot.occupant {
+                let member = nested
+                    .name
+                    .as_ref()
+                    .map_or("", |name| name.declared.as_str());
+                let numbers: Vec<String> = nested
+                    .instances
+                    .iter()
+                    .map(|instance| instance.number.to_string())
+                    .collect();
+                let table = self.nested_target(name, nested)?;
+                let table = declared_name_of_interface(table);
+                let _ = writeln!(
+                    out,
+                    "  {member}: {{ ord: {}, kind: \"nested\", instances: [{}], table: {table} }},",
+                    slot.ordinal,
+                    numbers.join(", ")
+                );
+                continue;
+            }
             let Some(v1::interaction_slot::Occupant::Interaction(interaction)) = &slot.occupant
             else {
                 continue;
@@ -2968,6 +3313,10 @@ impl<'a> Codec<'a> {
             );
             if interaction.kind() == v1::Kind::Signal {
                 self.signal_entries.push(format!("{name}.{member}"));
+                self.signal_members
+                    .entry(interface.number)
+                    .or_default()
+                    .push(member.to_string());
             }
         }
         out.push_str("} as const;\n");
@@ -2980,7 +3329,8 @@ impl<'a> Codec<'a> {
     /// need, when the interface has one, and `<name>Event`, the union that
     /// `onEvent` delivers, when it has an event. `bind` checks the catalog
     /// hash of the port and of the codec, resolves each payload type id once
-    /// and registers the check of each signal.
+    /// and registers the check of each signal that has a method, and of each
+    /// such signal of a nested interface under each instance number.
     fn emit_client(&self, out: &mut String, interface: &v1::Interface, name: &str) {
         enum Item<'m, 'a> {
             Call(&'m CallMember<'a>),
@@ -2999,7 +3349,10 @@ impl<'a> Codec<'a> {
                     .or_else(|| self.stream_calls.get(&key).map(Item::Stream))
             })
             .collect();
-        if items.is_empty() {
+        let accessors = self.accessors(interface);
+        // An outer interface with no method and no accessor gets no class, so
+        // it holds no comment for a nested interface that has no accessor.
+        if items.is_empty() && accessors.is_empty() {
             return;
         }
         let class = format!("{name}Client");
@@ -3029,20 +3382,37 @@ impl<'a> Codec<'a> {
                 _ => None,
             })
             .collect();
-        let mut ports = Vec::new();
-        // `StreamCaller` extends `Caller`, so it covers the calls too.
-        if has_streams {
-            ports.push("$rt.StreamCaller");
-        } else if has_calls {
-            ports.push("$rt.Caller");
-        }
-        if has_signals {
-            ports.push("$rt.SignalReader");
-        }
-        if !events.is_empty() {
-            ports.push("$rt.EventSource");
-        }
-        let port_type = ports.join(" & ");
+        // The port of the class also covers the port of each nested interface,
+        // because the outer constructor hands its port to each view.
+        let port_type = accessors
+            .iter()
+            .fold(
+                PortFlags {
+                    streams: has_streams,
+                    calls: has_calls,
+                    signals: has_signals,
+                    events: !events.is_empty(),
+                },
+                |flags, nested| flags.union(self.own_ports(nested.target)),
+            )
+            .render();
+        // The nested members whose nested interface has events, and the
+        // signals each nested interface registers a check for.
+        let nested_events: Vec<&&NestedMember<'a>> = accessors
+            .iter()
+            .filter(|nested| self.has_event_methods(nested.target))
+            .collect();
+        let nested_signals = Self::nested_signal_groups(name, &accessors, |target| {
+            target
+                .slots
+                .iter()
+                .filter_map(|slot| {
+                    let feed = self.feed_members.get(&(target.number, slot.ordinal))?;
+                    (!feed.event).then(|| interaction_member(feed.interaction).to_string())
+                })
+                .collect()
+        });
+        let has_ids = !items.is_empty();
         let parts = crate::TsDocParts {
             doc: &interface.doc,
             links: &interface.links,
@@ -3055,19 +3425,35 @@ impl<'a> Codec<'a> {
         if docs.is_empty() {
             docs = format!("/** The client of interface `{name}`. */\n");
         }
-        if !events.is_empty() {
+        if !events.is_empty() || !nested_events.is_empty() {
             let _ = writeln!(
                 out,
                 "\n/** One occurrence of an event of interface `{name}`, as `{class}.onEvent` delivers it. */\nexport type {name}Event ="
             );
-            for (index, feed) in events.iter().enumerate() {
-                let member = member_of(feed.interaction);
-                let end = if index + 1 == events.len() { ";" } else { "" };
-                let _ = writeln!(
-                    out,
-                    "  | {{ readonly event: \"{member}\"; readonly occurrence: $rt.Occurrence<{}> }}{end}",
-                    feed.value_type
-                );
+            let mut variants: Vec<String> = events
+                .iter()
+                .map(|feed| {
+                    format!(
+                        "{{ readonly event: \"{}\"; readonly occurrence: $rt.Occurrence<{}> }}",
+                        member_of(feed.interaction),
+                        feed.value_type
+                    )
+                })
+                .collect();
+            for nested in &nested_events {
+                let index = if nested.slot.count.is_some() {
+                    " readonly index: number;"
+                } else {
+                    ""
+                };
+                variants.push(format!(
+                    "{{ readonly event: \"{}\";{index} readonly inner: {}Event }}",
+                    nested.member, nested.target_name
+                ));
+            }
+            for (index, variant) in variants.iter().enumerate() {
+                let end = if index + 1 == variants.len() { ";" } else { "" };
+                let _ = writeln!(out, "  | {variant}{end}");
             }
         }
         // A stream member's table entry is captured under a name no parameter
@@ -3079,12 +3465,16 @@ impl<'a> Codec<'a> {
                 let _ = writeln!(out, "\nconst {} = {name}.{member};", stream.entry_binding);
             }
         }
+        // `bind` has parameters and locals named `port`, `codec` and `client`,
+        // and no RIDL identifier can start with `$`, so `bind` reads the table
+        // through this capture instead of the interface's own name.
+        let _ = writeln!(out, "\nconst $table_{name} = {name};");
         out.push('\n');
         out.push_str(&docs);
         let _ = writeln!(out, "export class {class} {{");
         let _ = writeln!(
             out,
-            "  readonly #port: {port_type};\n  readonly #codec: $rt.Codec;"
+            "  readonly #port: {port_type};\n  readonly #codec: $rt.Codec;\n  readonly #iface: number;"
         );
         let ids: Vec<String> = items
             .iter()
@@ -3116,11 +3506,37 @@ impl<'a> Codec<'a> {
                 format!("readonly {}: {{ {shape} }}", member_name(item))
             })
             .collect();
-        let _ = writeln!(out, "  readonly #ids: {{ {} }};\n", ids.join("; "));
+        if has_ids {
+            let _ = writeln!(out, "  readonly #ids: {{ {} }};", ids.join("; "));
+        }
+        // The private name has a prefix, so that no member name can take the
+        // name of `#port`, `#codec`, `#iface` or `#ids`.
+        for nested in &accessors {
+            let view = if nested.slot.count.is_some() {
+                format!("readonly {}Client[]", nested.target_name)
+            } else {
+                format!("{}Client", nested.target_name)
+            };
+            let _ = writeln!(out, "  readonly #nested_{}: {view};", nested.member);
+        }
+        out.push('\n');
+        for nested in &accessors {
+            if let Some(count) = nested.slot.count {
+                let _ = writeln!(
+                    out,
+                    "  /** The number of instances of `{}`. */\n  static readonly {} = {count};\n",
+                    nested.member,
+                    count_constant(nested.member)
+                );
+            }
+        }
         let _ = writeln!(
             out,
-            "  private constructor(port: {port_type}, codec: $rt.Codec) {{\n    this.#port = port;\n    this.#codec = codec;\n    this.#ids = {{"
+            "  private constructor(port: {port_type}, codec: $rt.Codec, $iface: number) {{\n    this.#port = port;\n    this.#codec = codec;\n    this.#iface = $iface;"
         );
+        if has_ids {
+            out.push_str("    this.#ids = {\n");
+        }
         for item in &items {
             let member = member_name(item);
             match item {
@@ -3166,15 +3582,36 @@ impl<'a> Codec<'a> {
                 }
             }
         }
-        out.push_str("    };\n  }\n\n");
-        let registers = if has_signals {
+        if has_ids {
+            out.push_str("    };\n");
+        }
+        // The views are made once, here, so that every type id of a view is
+        // resolved inside `bind`. The instance numbers come from the table.
+        for nested in &accessors {
+            let factory = format!("new{}ClientView", nested.target_name);
+            if nested.slot.count.is_some() {
+                let _ = writeln!(
+                    out,
+                    "    this.#nested_{member} = $table_{name}.{member}.instances.map(($number) => {factory}(port, codec, $number));",
+                    member = nested.member
+                );
+            } else {
+                let _ = writeln!(
+                    out,
+                    "    this.#nested_{member} = {factory}(port, codec, $table_{name}.{member}.instances[0]);",
+                    member = nested.member
+                );
+            }
+        }
+        out.push_str("  }\n\n");
+        let registers = if has_signals || !nested_signals.is_empty() {
             ", and registers the check of each signal with the port"
         } else {
             ""
         };
         let _ = writeln!(
             out,
-            "  /**\n   * Binds the client to a port and a loaded codec{registers}. Throws `CatalogMismatch` when\n   * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.\n   */\n  static bind<P extends {port_type}>(port: P, codec: $rt.Codec): {class} {{\n    $rt.checkCatalog(CATALOG_HASH, port, codec);\n    const client = new {class}(port, codec);"
+            "  /**\n   * Binds the client to a port and a loaded codec{registers}. Throws `CatalogMismatch` when\n   * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.\n   */\n  static bind<P extends {port_type}>(port: P, codec: $rt.Codec): {class} {{\n    $rt.checkCatalog(CATALOG_HASH, port, codec);\n    const client = new {class}(port, codec, $table_{name}.iface);"
         );
         for item in &items {
             if let Item::Feed(feed) = item
@@ -3183,11 +3620,79 @@ impl<'a> Codec<'a> {
                 let member = member_of(feed.interaction);
                 let _ = writeln!(
                     out,
-                    "    {{\n      const entry = signalCheck(codec, {name}.{member}, client.#ids.{member}.payload);\n      port.checkWith(entry.iface, entry.ord, entry.check);\n    }}"
+                    "    {{\n      const entry = signalCheck(codec, $table_{name}.{member}, client.#ids.{member}.payload);\n      port.checkWith(client.#iface, entry.ord, entry.check);\n    }}"
                 );
             }
         }
+        // Each nested signal gets a check under each instance number. The
+        // type id is resolved once per signal.
+        for (target, member, instances) in &nested_signals {
+            let _ = writeln!(
+                out,
+                "    {{\n      const $type = codec.typeId($table_{target}.{member}.payload.type);\n      for (const $number of {instances}) {{\n        const entry = signalCheck(codec, $table_{target}.{member}, $type);\n        port.checkWith($number, entry.ord, entry.check);\n      }}\n    }}"
+            );
+        }
         out.push_str("    return client;\n  }\n");
+        // The one place that can call the private constructor and hand it to
+        // another class of the module without an export.
+        if self
+            .view_targets()
+            .iter()
+            .any(|target| target.number == interface.number)
+        {
+            let _ = writeln!(
+                out,
+                "\n  static {{\n    new{name}ClientView = (port, codec, iface) => new {class}(port, codec, iface);\n  }}"
+            );
+        }
+        for nested in &accessors {
+            let target = nested.target_name;
+            let member = nested.member;
+            let docs = {
+                let parts = crate::TsDocParts {
+                    doc: &nested.slot.doc,
+                    links: &nested.slot.links,
+                    see: &nested.slot.see,
+                    since: &nested.slot.since,
+                    rules: &nested.slot.rules,
+                    deprecated: None,
+                };
+                let tags = if nested.slot.count.is_some() {
+                    vec![format!(
+                        "@returns The view of instance `index`, or `undefined` when `index` is not an integer from 0 to `{} - 1`.",
+                        count_constant(member)
+                    )]
+                } else {
+                    Vec::new()
+                };
+                self.with_doc_ctx(|ctx| crate::jsdoc(ctx, "  ", &parts, &tags))
+            };
+            out.push('\n');
+            if docs.is_empty() {
+                if nested.slot.count.is_some() {
+                    let _ = writeln!(
+                        out,
+                        "  /** The view of instance `index` of `{member}`, or `undefined` when `index` is not an integer from 0 to `{} - 1`. */",
+                        count_constant(member)
+                    );
+                } else {
+                    let _ = writeln!(out, "  /** The view of the instance `{member}`. */");
+                }
+            } else {
+                out.push_str(&docs);
+            }
+            if nested.slot.count.is_some() {
+                let _ = writeln!(
+                    out,
+                    "  {member}(index: number): {target}Client | undefined {{\n    return this.#nested_{member}[index];\n  }}"
+                );
+            } else {
+                let _ = writeln!(
+                    out,
+                    "  {member}(): {target}Client {{\n    return this.#nested_{member};\n  }}"
+                );
+            }
+        }
         for item in &items {
             let member = member_name(item);
             match item {
@@ -3271,35 +3776,74 @@ impl<'a> Codec<'a> {
                     if call.reply_type.is_some() {
                         let _ = writeln!(
                             out,
-                            "    const raw = await this.#port.query({name}.{member}.iface, {name}.{member}.ord, args, {bound});\n    return $rt.decodeReply(this.#codec, {name}.{member}.reply, this.#ids.{member}.reply, raw);"
+                            "    const raw = await this.#port.query(this.#iface, {name}.{member}.ord, args, {bound});\n    return $rt.decodeReply(this.#codec, {name}.{member}.reply, this.#ids.{member}.reply, raw);"
                         );
                     } else {
                         let _ = writeln!(
                             out,
-                            "    await this.#port.command({name}.{member}.iface, {name}.{member}.ord, args, {bound});"
+                            "    await this.#port.command(this.#iface, {name}.{member}.ord, args, {bound});"
                         );
                     }
                     out.push_str("  }\n");
                 }
             }
         }
-        if let Some(first) = events.first() {
-            let first_member = member_of(first.interaction);
-            out.push_str(
-                "\n  /**\n   * Calls `listener` with every accepted occurrence of every subscribed event of the\n   * interface, in arrival order, and returns the function that removes it. An occurrence\n   * that the port refused, and one whose payload fails the verification of this class\n   * (a rule failure included), has `occurrence.detected` set to `\"corrupt\"` and no value.\n   */\n",
-            );
+        if !events.is_empty() || !nested_events.is_empty() {
+            let nested_note = if nested_events.is_empty() {
+                ""
+            } else {
+                "   * An event of an instance of a nested member arrives as the variant of the member, with\n   * the index of the instance for an indexed member.\n"
+            };
             let _ = writeln!(
                 out,
-                "  onEvent(listener: (event: {name}Event) => void): () => void {{\n    return this.#port.listen({name}.{first_member}.iface, (raw) => {{\n      switch (raw.ord) {{"
+                "\n  /**\n   * Calls `listener` with every accepted occurrence of every subscribed event of the\n   * interface, in arrival order, and returns the function that removes it. An occurrence\n   * that the port refused, and one whose payload fails the verification of this class\n   * (a rule failure included), has `occurrence.detected` set to `\"corrupt\"` and no value.\n{nested_note}   */"
             );
-            for feed in &events {
-                let member = member_of(feed.interaction);
-                let _ = writeln!(
-                    out,
-                    "        case {name}.{member}.ord:\n          listener({{\n            event: \"{member}\",\n            occurrence: $rt.decodeOccurrence(this.#codec, {name}.{member}.payload, this.#ids.{member}.payload, raw),\n          }});\n          break;"
+            let own = if events.is_empty() {
+                String::new()
+            } else {
+                let mut own = String::from(
+                    "this.#port.listen(this.#iface, (raw) => {\n      switch (raw.ord) {\n",
+                );
+                for feed in &events {
+                    let member = member_of(feed.interaction);
+                    let _ = writeln!(
+                        own,
+                        "        case {name}.{member}.ord:\n          listener({{\n            event: \"{member}\",\n            occurrence: $rt.decodeOccurrence(this.#codec, {name}.{member}.payload, this.#ids.{member}.payload, raw),\n          }});\n          break;"
+                    );
+                }
+                own.push_str("      }\n    })");
+                own
+            };
+            let _ = writeln!(
+                out,
+                "  onEvent(listener: (event: {name}Event) => void): () => void {{"
+            );
+            if nested_events.is_empty() {
+                let _ = writeln!(out, "    return {own};\n  }}");
+            } else {
+                out.push_str("    const $removals = [\n");
+                if !own.is_empty() {
+                    let own = own.replace('\n', "\n  ");
+                    let _ = writeln!(out, "      {own},");
+                }
+                for nested in &nested_events {
+                    let member = nested.member;
+                    if nested.slot.count.is_some() {
+                        let _ = writeln!(
+                            out,
+                            "      ...this.#nested_{member}.map(($view, $index) =>\n        $view.onEvent(($inner) => listener({{ event: \"{member}\", index: $index, inner: $inner }}))\n      ),"
+                        );
+                    } else {
+                        let _ = writeln!(
+                            out,
+                            "      this.#nested_{member}.onEvent(($inner) => listener({{ event: \"{member}\", inner: $inner }})),"
+                        );
+                    }
+                }
+                out.push_str(
+                    "    ];\n    return () => {\n      for (const $remove of $removals) $remove();\n    };\n  }\n",
                 );
             }
-            out.push_str("      }\n    });\n  }\n");
         }
         for slot in &interface.slots {
             let key = (interface.number, slot.ordinal);
@@ -3317,6 +3861,20 @@ impl<'a> Codec<'a> {
                 let _ = writeln!(out, "\n  // {member} has no method: {reason}");
             }
         }
+        for nested in self
+            .nested_members
+            .get(&interface.number)
+            .into_iter()
+            .flatten()
+        {
+            if !self.has_own_items(nested.target) {
+                let _ = writeln!(
+                    out,
+                    "\n  // {} has no accessor: interface {} has no client class",
+                    nested.member, nested.target_name
+                );
+            }
+        }
         out.push_str("}\n");
     }
 
@@ -3325,7 +3883,7 @@ impl<'a> Codec<'a> {
     /// watcher.
     fn emit_feed_methods(&self, out: &mut String, name: &str, member: &str, feed: &FeedMember<'_>) {
         let pascal = pascal_member(member);
-        let target = format!("{name}.{member}.iface, {name}.{member}.ord");
+        let target = format!("this.#iface, {name}.{member}.ord");
         let ty = &feed.value_type;
         let subscribe_note = "The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended.";
         let kind = if feed.event { "event" } else { "signal" };
@@ -3366,9 +3924,89 @@ impl<'a> Codec<'a> {
         );
     }
 
+    /// The signals of nested interfaces that get a check per instance, grouped
+    /// by nested interface and signal: `(interface, signal, instances)`, where
+    /// `instances` is the expression of the instance numbers of every nested
+    /// member of `outer` that nests the interface. `signals_of` gives the
+    /// signals of a nested interface.
+    fn nested_signal_groups(
+        outer: &str,
+        nested: &[&NestedMember<'a>],
+        signals_of: impl Fn(&v1::Interface) -> Vec<String>,
+    ) -> Vec<(String, String, String)> {
+        let mut targets: Vec<&NestedMember<'a>> = Vec::new();
+        for member in nested {
+            if !targets
+                .iter()
+                .any(|seen| seen.target.number == member.target.number)
+            {
+                targets.push(member);
+            }
+        }
+        let mut groups = Vec::new();
+        for first in targets {
+            let spreads: Vec<String> = nested
+                .iter()
+                .filter(|member| member.target.number == first.target.number)
+                .map(|member| format!("$table_{outer}.{}.instances", member.member))
+                .collect();
+            let instances = if let [only] = spreads.as_slice() {
+                only.clone()
+            } else {
+                format!(
+                    "[{}]",
+                    spreads
+                        .iter()
+                        .map(|spread| format!("...{spread}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            for signal in signals_of(first.target) {
+                groups.push((first.target_name.to_string(), signal, instances.clone()));
+            }
+        }
+        groups
+    }
+
+    /// The nested members of `interface` whose instances `signalChecks`
+    /// covers: those of a public and of an `internal` interface alike.
+    fn signal_check_members(&self, interface: &v1::Interface) -> Option<&Vec<NestedMember<'a>>> {
+        self.nested_members
+            .get(&interface.number)
+            .or_else(|| self.internal_nested_members.get(&interface.number))
+    }
+
     /// Writes `signalChecks`, which gives `connect` one check per signal that
-    /// has a member table entry.
+    /// has a member table entry, and one check per instance number of each
+    /// nested member for each signal of its nested interface that has one. It
+    /// first declares the `$table_<Interface>` captures that it reads and that
+    /// no client class declared.
     fn emit_signal_checks(&self, out: &mut String) {
+        // `signalChecks` reads the tables of the outer and of the nested
+        // interfaces through captures, which a client class declares. An
+        // interface with no class has none yet.
+        let mut captured = BTreeSet::new();
+        for interface in &self.model.interfaces {
+            let Some(members) = self.signal_check_members(interface) else {
+                continue;
+            };
+            for nested in members {
+                let has_signals = self
+                    .signal_members
+                    .get(&nested.target.number)
+                    .is_some_and(|signals| !signals.is_empty());
+                if !has_signals {
+                    continue;
+                }
+                for table in [interface, nested.target] {
+                    if !self.has_client(table) && captured.insert(table.number) {
+                        let name = declared_name_of_interface(table);
+                        let _ = writeln!(out, "\nconst $table_{name} = {name};");
+                    }
+                }
+            }
+        }
         out.push_str(
             "\nfunction signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly ord: number; readonly payload: { readonly type: string } }, typeId: number = codec.typeId(entry.payload.type)): $rt.SignalCheckEntry {\n  return {\n    iface: entry.iface,\n    ord: entry.ord,\n    check: (bytes) => {\n      const result = codec.verify(typeId, bytes);\n      if (result.ok) return undefined;\n      if (result.kind !== \"rule\") return \"corrupt\";\n      const rule = (RULES as readonly string[]).find((known) => known === result.rule);\n      if (rule === undefined) throw new $rt.CodecError(\"unknown rule during signal verification\");\n      return { rule: rule as (typeof RULES)[number] };\n    },\n  };\n}\n",
         );
@@ -3377,6 +4015,26 @@ impl<'a> Codec<'a> {
         );
         for entry in &self.signal_entries {
             let _ = writeln!(out, "    signalCheck(codec, {entry}),");
+        }
+        // The signals of nested interfaces, one check per instance number.
+        for interface in &self.model.interfaces {
+            let Some(members) = self.signal_check_members(interface) else {
+                continue;
+            };
+            let outer = declared_name_of_interface(interface);
+            let members: Vec<&NestedMember<'a>> = members.iter().collect();
+            let groups = Self::nested_signal_groups(outer, &members, |target| {
+                self.signal_members
+                    .get(&target.number)
+                    .cloned()
+                    .unwrap_or_default()
+            });
+            for (target, signal, instances) in groups {
+                let _ = writeln!(
+                    out,
+                    "    ...{instances}.map(($number) => signalCheck(codec, {{ ...$table_{target}.{signal}, iface: $number }})),"
+                );
+            }
         }
         out.push_str("  ];\n}\n");
     }
@@ -3536,6 +4194,20 @@ impl<'a> Codec<'a> {
              module does not carry"
         ))
     }
+}
+
+/// The declared name of a declared interface.
+fn declared_name_of_interface(interface: &v1::Interface) -> &str {
+    match &interface.identity {
+        Some(v1::interface::Identity::Declared(spelled)) => spelled.declared.as_str(),
+        _ => "",
+    }
+}
+
+/// The name of the static count constant of the indexed nested member
+/// `member`: its snake case spelling in upper case, as the Rust face names it.
+fn count_constant(member: &str) -> String {
+    ridl_ir::name::snake_case(member).to_uppercase()
 }
 
 /// The declared name of an interaction.
@@ -4043,7 +4715,28 @@ fn interaction_path(model: &v1::Model, path: &v1::InteractionPath) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{FLATC_TS_KEYWORDS, accessor};
+    use super::{FLATC_TS_KEYWORDS, PortFlags, accessor};
+
+    /// The union keeps a stream port from either side: the outer interface's
+    /// own flags are the accumulator of the fold in `emit_client`, and the
+    /// flags of a nested interface are the other side.
+    ///
+    /// Mutations: leave `self.streams` or `other.streams` out of `union`.
+    #[test]
+    fn the_union_of_ports_keeps_a_stream_port_from_either_side() {
+        let streams = PortFlags {
+            streams: true,
+            ..PortFlags::default()
+        };
+        assert_eq!(
+            streams.union(PortFlags::default()).render(),
+            "$rt.StreamCaller"
+        );
+        assert_eq!(
+            PortFlags::default().union(streams).render(),
+            "$rt.StreamCaller"
+        );
+    }
 
     /// The list is the one `flatc` 25.12.19 escapes, read from the keyword
     /// table of its TypeScript generator, `src/idl_gen_ts.cpp`, and checked

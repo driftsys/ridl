@@ -512,16 +512,14 @@ fn the_request_of_a_nested_system_lists_the_outer_interface_in_its_region() {
     assert_eq!(offers[0]["name"], "Screen", "{offers:?}");
 }
 
+/// A TypeScript emit beside a deployment emit writes both, for a system whose
+/// service nests an interface.
 #[test]
-fn a_typescript_emit_beside_a_deployment_is_still_refused() {
+fn a_typescript_emit_beside_a_deployment_writes_both() {
     let out = tempfile::tempdir().unwrap();
-    let target = out.path().join("out");
-    let (code, stderr) = build(&nested_system(), &target, "deployment,typescript");
-    assert_eq!(code, 1, "{stderr}");
-    assert!(stderr.contains("RIDL-167"), "{stderr}");
-    assert!(stderr.contains("`typescript`"), "{stderr}");
-    assert!(
-        !target.exists() || std::fs::read_dir(&target).unwrap().next().is_none(),
-        "the build wrote a file"
-    );
+    let (code, stderr) = build(&nested_system(), out.path(), "deployment,typescript");
+    assert_eq!(code, 0, "{stderr}");
+    assert!(!stderr.contains("RIDL-167"), "{stderr}");
+    assert_eq!(files_ending(out.path(), ".deployment.binfb").len(), 1);
+    assert!(files_ending(out.path(), ".ts").contains(&"app.ts".to_owned()));
 }

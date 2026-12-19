@@ -425,6 +425,9 @@ exists, so that a limit cannot be stated twice. The Rust crate `ridl-rt` holds
 the same three values in `ridl_rt::contract`, and the crate's test
 `tests/ts_ceilings.rs` reads `frame.ts` and `blocks.ts` and compares them, with
 the block size, the frame version and the two subprotocol names of the crate.
+The table entry of a nested member names the table of the nested interface, and
+`connect` reads the limits of that table under each instance number the entry
+lists ([D-36](ts-codec-table.md#the-client-class)).
 
 The check runs on receive, before a payload reaches the application, and
 compares the payload's length with the limit: a payload of exactly the limit

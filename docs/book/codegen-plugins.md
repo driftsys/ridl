@@ -533,7 +533,8 @@ instance, so a plugin finds the instance numbers of that interface in its nested
 slot.
 
 A plugin that cannot generate a part of a nested member must answer with an
-error diagnostic of its own. RIDL-168 is raised for `--emit rust` only.
+error diagnostic of its own. RIDL-168 is raised for `--emit rust` and
+`--emit typescript`, and not for a plugin.
 
 ## What is not available yet
 

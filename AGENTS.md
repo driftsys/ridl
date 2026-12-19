@@ -69,8 +69,9 @@ for the as-built map.
   - ADR-0037 — before changing the nested interface member: its rules, its lock
     keys, its diff verdicts or its refusal by a generator.
   - ADR-0038 — before changing what is generated for a nested member: the emits
-    that accept it, RIDL-168, its catalog rows, its Rust face,
-    `Interface::NESTED` or its attach table rows.
+    that accept it, RIDL-168, its catalog rows, its Rust face, its TypeScript
+    client (with `docs/design/ts-codec-table.md`), `Interface::NESTED` or its
+    attach table rows.
   - ADR-0013 (codegen backend scope, _proposed_), ADR-0014 (the IR's encodings)
     and ADR-0016 (the pinned name transform) — bind every backend.
   - ADR-0017 decision 1 — before writing another wire backend; `generate_with`
