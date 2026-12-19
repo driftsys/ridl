@@ -1299,12 +1299,14 @@ provenance. Nothing here is normative — the current references live in
   (driftsys/ridl#1538). Archived on 2026-12-19, after the implementation tests
   passed on the development branch; this is not a merge or release claim. Both
   files are verbatim, and the design is not corrected. The code differs from the
-  design at three points: the `Sink` implementations of `SignalSink` and
+  design at four points: the `Sink` implementations of `SignalSink` and
   `OccurrenceSink` were relaxed in place to `M: Signal` and `M: Event`, because
   the constructors check the member; `ConsumeOptions` and `MemberMargins` key an
   entry by (interface number, ordinal), and `member` and `signal` record under
-  `I::NUMBER`; and a package with a type named like the marker type of a nested
-  member is refused by the name claim of the package. The plan's tasks and code
+  `I::NUMBER`; a package with a type named like the marker type of a nested
+  member is refused by the name claim of the package; and `timed_with_margins`
+  gives `build_plan` the entries of each interface number, where the design says
+  it passes the entries of the outer interface only. The plan's tasks and code
   listings are not a description of the as-built code, and the plan names the
   design by its path under `docs/wip/`. The durable records are the 2026-12-19
   amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)
