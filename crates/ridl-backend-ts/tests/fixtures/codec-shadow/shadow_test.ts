@@ -35,6 +35,16 @@ Deno.test("an interface named like a parameter or a local of the client code bin
   bound.forEach((client, at) => {
     const table = tables[at];
     assert.equal(client.level().provenance, "init");
+    // The decode path reads the table through its capture.
+    const bytes = codec.encodeReading(value);
+    port.publish(table.iface, table.level.ord, {
+      provenance: "live",
+      envelope: { stamp: 1n, seq: 1n },
+      payload: bytes,
+      lastGood: bytes,
+    });
+    assert.equal(client.level().provenance, "live");
+    assert.deepEqual(client.level().value, value);
     const seen: unknown[] = [];
     const stop = client.onEvent((event) => seen.push(event));
     port.occur({

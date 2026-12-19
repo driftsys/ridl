@@ -1515,9 +1515,12 @@ fn shadowing_module() -> String {
 #[test]
 fn a_table_is_read_through_its_capture_in_every_function() {
     let source = shadowing_module();
-    for name in [
+    let names = [
         "port", "codec", "args", "raw", "opts", "listener", "client", "entry",
-    ] {
+    ];
+    let members = ["level", "changed", "report", "read", "iface"];
+    for name in names {
+        // Each capture appears once.
         assert_eq!(
             source
                 .matches(&format!("const $table_{name} = {name};"))
@@ -1526,29 +1529,37 @@ fn a_table_is_read_through_its_capture_in_every_function() {
             "{name}: {source}"
         );
     }
-    // Each capture appears once. A line that starts with a space is inside a
-    // function or a method body. In such a line, a bare read is an interface
-    // name followed by `.` and a table member name, with no name character or
-    // `.` before it. The scan lists these and the test requires none. Its
-    // member list is fixed, so the Deno fixture `codec-shadow` is the check
-    // over every member name.
+    // A line that starts with a space is inside a function or a method body.
+    // The filter also keeps table object rows, JSDoc lines and class fields,
+    // which hold no bare table read. In such a line, a bare read is an
+    // interface name followed by `.` and a table member name, with no name
+    // character or `.` before it. The scan lists these and the test requires
+    // none. Its member list is fixed, so the Deno fixture `codec-shadow` is
+    // the check over every member name.
     // The shared helper `signalCheck` has a parameter named `entry`, which is
     // not a table read, so the scan leaves its body out.
     let helper = source.find("function signalCheck(").expect("the helper");
     let helper_end = helper + source[helper..].find("\n}\n").expect("its end");
     let scanned = format!("{}{}", &source[..helper], &source[helper_end..]);
+    // The scan is not empty: every shadowing interface is read through its
+    // capture inside a body.
+    for name in names {
+        let read = format!("$table_{name}.");
+        assert!(
+            scanned
+                .lines()
+                .any(|line| line.starts_with(' ') && line.contains(&read)),
+            "{name}: no capture read in a body: {source}"
+        );
+    }
     let mut bare = Vec::new();
     for line in scanned.lines().filter(|line| line.starts_with(' ')) {
-        for name in [
-            "port", "codec", "args", "raw", "opts", "listener", "client", "entry",
-        ] {
+        for name in names {
             let needle = format!("{name}.");
             for (at, _) in line.match_indices(&needle) {
                 let before = line[..at].chars().next_back();
                 let after = &line[at + needle.len()..];
-                let table_member = ["level", "changed", "set", "get", "iface"]
-                    .iter()
-                    .any(|member| after.starts_with(member));
+                let table_member = members.iter().any(|member| after.starts_with(member));
                 let own = before.is_some_and(|c| {
                     c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '#' | '.')
                 });

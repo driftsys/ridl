@@ -3466,9 +3466,10 @@ impl<'a> Codec<'a> {
             }
         }
         // The methods and the constructor have parameters and locals named
-        // `port`, `codec`, `client`, `args`, `raw`, `opts` and `listener`, and
-        // no RIDL identifier can start with `$`, so the class reads the table
-        // through this capture instead of the interface's own name.
+        // `port`, `codec`, `client`, `entry`, `args`, `raw`, `opts` and
+        // `listener` (for example; `client` and `entry` are locals of `bind`),
+        // and no RIDL identifier can start with `$`, so the class reads the
+        // table through this capture instead of the interface's own name.
         let _ = writeln!(out, "\nconst $table_{name} = {name};");
         out.push('\n');
         out.push_str(&docs);
