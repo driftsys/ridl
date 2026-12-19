@@ -118,9 +118,10 @@
 //!
 //! `TimedExt::timed_with` takes `TimingOptions`. `TimedExt::timed_with_margins`
 //! also takes `MemberMargins`, which set a `Margin` for single range signals
-//! and events of the outer interface only, in place of the margin of the
-//! options; a member of a nested instance always uses the options. The cap at
-//! half of `max` and the checks of the plan apply to such a member unchanged.
+//! and events of the outer interface (`member`) or of one instance of a nested
+//! member (`member_in`), in place of the margin of the options; a member with no
+//! entry uses the options. The cap at half of `max` and the checks of the plan
+//! apply to such a member unchanged.
 //! `Timer::run` or `Timer::run_blocking` run a timer that the application
 //! spawns itself.
 //!

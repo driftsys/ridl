@@ -23,9 +23,9 @@ admits the writes that a generated view makes under the number of an instance,
 and keeps the timing state of each number apart. `Timed::take_error_of` and
 `DrainReport::nested` return the deferred errors and the report of an instance.
 A commit through a view hands every write that the clone staged to the timing
-state, which decides when each one is sent. The signal sinks and `MemberMargins`
-cover members of the outer interface only. The crate documentation has a section
-"Nested instances".
+state, which decides when each one is sent. The signal sinks cover members of
+the outer interface only. `MemberMargins::member_in` sets the margin of a member
+of one instance. The crate documentation has a section "Nested instances".
 
 `TimedComponent::timed_publisher` does what `Component::provide` of `ridl-rt`
 does, over a timed port: it takes the producer port of an interface from a

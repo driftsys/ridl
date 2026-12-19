@@ -274,7 +274,9 @@ of another interface. For an interface `Screen` whose nested member `slots`
 nests `Widget`:
 
 ```rust,noplayground
+use core::time::Duration;
 use ridl_rt::contract::Instance;
+use ridl_rt_timed::{Margin, MemberMargins};
 
 let first = Instance::<ScreenSlots>::new(0).expect("slots has an instance 0");
 let margins = MemberMargins::<Screen>::default()

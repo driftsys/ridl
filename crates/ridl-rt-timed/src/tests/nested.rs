@@ -761,9 +761,7 @@ impl Interaction for WidgetW {
     const ROW: usize = 0;
 }
 
-/// The marker of event `we` of a widget. Tests that set an event margin or a
-/// sink use it.
-#[allow(dead_code)]
+/// The marker of event `we` of a widget.
 struct WidgetWe;
 
 impl Interaction for WidgetWe {
@@ -855,6 +853,76 @@ fn a_second_entry_for_one_instance_member_replaces_the_first() {
     assert_eq!(seq(&lb, SLOT0, W), sent, "the first entry is gone");
     timer.step(Micros(900 * MS));
     assert_ne!(seq(&lb, SLOT0, W), sent, "refreshed at 900 ms");
+}
+
+/// An entry of an outer member and an entry of an instance member that have
+/// the same ordinal are two entries: each applies to its own member, whichever
+/// the application sets first.
+#[test]
+fn an_outer_and_an_instance_entry_of_one_ordinal_are_kept_side_by_side() {
+    use crate::{Margin, MemberMargins};
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let outer = Margin::new(0.5, core::time::Duration::ZERO);
+    let instance = Margin::new(0.05, core::time::Duration::ZERO);
+    let outer_first = MemberMargins::<Outer>::default()
+        .member::<OuterA>(outer)
+        .member_in::<WidgetW, _>(slot0, instance);
+    let instance_first = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot0, instance)
+        .member::<OuterA>(outer);
+    for (i, margins) in [outer_first, instance_first].into_iter().enumerate() {
+        let lb = Loopback::new(CAT);
+        let (mut port, timer) = lb
+            .attach()
+            .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+            .expect("a valid timing");
+        port.set_now(Micros(0));
+        port.set(OUTER, A, &[1]).unwrap();
+        port.set(SLOT0, W, &[1]).unwrap();
+        port.commit();
+        let sent = (seq(&lb, OUTER, A), seq(&lb, SLOT0, W));
+        // `a` refreshes at 500 ms; `(SLOT0, W)` is due at 950 ms and is sent
+        // from 900 ms.
+        timer.step(Micros(600 * MS));
+        assert_ne!(seq(&lb, OUTER, A), sent.0, "the outer member: 500 ms");
+        assert_eq!(
+            seq(&lb, SLOT0, W),
+            sent.1,
+            "the instance member: not yet, order {i}"
+        );
+        timer.step(Micros(960 * MS));
+        assert_ne!(seq(&lb, SLOT0, W), sent.1, "the instance member: 950 ms");
+    }
+}
+
+/// The floor of an entry for an event of one instance sets the delay of the
+/// retry after `Busy` for that instance only: 3 ms instead of 10 ms.
+#[test]
+fn an_instance_member_floor_sets_the_retry_delay_of_its_event() {
+    use crate::{Margin, MemberMargins};
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let margins = MemberMargins::<Outer>::default().member_in::<WidgetWe, _>(
+        slot0,
+        Margin::new(0.0, core::time::Duration::from_millis(3)),
+    );
+    let (probe, log) = Probe::new(16);
+    let (mut port, timer) = probe
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    log.lock()
+        .unwrap()
+        .answers
+        .extend([Ok(()), Err(RaiseError::Busy)]);
+    assert_eq!(port.raise(SLOT0, WE, &[1], None), Ok(()));
+    port.set_now(Micros(10 * MS));
+    assert_eq!(port.raise(SLOT0, WE, &[2], None), Ok(()));
+    timer.step(Micros(50 * MS)); // refused with `Busy`
+    assert_eq!(log.lock().unwrap().attempts.len(), 2);
+    timer.step(Micros(52 * MS)); // before the retry delay of 3 ms ends
+    assert_eq!(log.lock().unwrap().attempts.len(), 2);
+    timer.step(Micros(53 * MS));
+    assert_eq!(log.lock().unwrap().attempts.len(), 3, "retried after 3 ms");
 }
 
 // The consumer of an interface that has nested instances.
