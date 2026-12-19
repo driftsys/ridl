@@ -787,11 +787,6 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
 - A nested member of a declared interface whose interface another package
   declares, and a stream member or an upload of its nested interface, are
   refused with RIDL-168 (D-36).
-- The older generated code still reads a table by its bare name in the
-  constructor's type-id lookup, `signalChecks` for the signals of its own
-  interface, the call methods, the feed methods and `onEvent`, so an interface
-  named like a parameter or a local of that code (`port`, `codec`, `args`,
-  `raw`, `opts` or `listener`) shadows the table (driftsys/ridl#1539).
 - The client does not check `require` clauses before it sends; the provider
   checks them (D-32). A clause translator for TypeScript is tracked by
   driftsys/ridl#1360.
