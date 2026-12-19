@@ -114,6 +114,18 @@ impl<I: Interface, W> Timed<I, W> {
     /// has the same ordinal, are not written. A flush or a close commits every
     /// write that this sink staged on its own clone of the wrapper.
     ///
+    /// The same call compiles when the signal belongs to the nested interface
+    /// and the member belongs to the wrapped interface:
+    ///
+    /// ```
+    /// # use ridl_rt_timed::TimedExt;
+    /// # use ridl_rt::contract::{Instance, Interface, NestedMember, Signal};
+    /// # fn check<I: Interface, W, N, M>(timed: ridl_rt_timed::Timed<I, W>, slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Signal<Iface = N::Iface> {
+    /// let _ = timed.signal_sink_in::<M, N>(slot);
+    /// # }
+    /// ```
+    ///
     /// ```compile_fail,E0271
     /// # use ridl_rt_timed::TimedExt;
     /// # use ridl_rt::contract::{Instance, Interface, NestedMember, Signal};
@@ -149,6 +161,18 @@ impl<I: Interface, W> Timed<I, W> {
     /// `I`, built from this clone. The sink raises under the interface number
     /// of the instance, so another instance of `N`, and the event of `I` that
     /// has the same ordinal, do not receive the occurrence.
+    ///
+    /// The same call compiles when the event belongs to the nested interface
+    /// and the member belongs to the wrapped interface:
+    ///
+    /// ```
+    /// # use ridl_rt_timed::TimedExt;
+    /// # use ridl_rt::contract::{Event, Instance, Interface, NestedMember};
+    /// # fn check<I: Interface, W, N, M>(timed: ridl_rt_timed::Timed<I, W>, slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Event<Iface = N::Iface> {
+    /// let _ = timed.event_sink_in::<M, N>(slot);
+    /// # }
+    /// ```
     ///
     /// ```compile_fail,E0271
     /// # use ridl_rt_timed::TimedExt;

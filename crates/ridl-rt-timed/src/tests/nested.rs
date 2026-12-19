@@ -875,6 +875,46 @@ fn a_margin_for_the_second_instance_moves_the_refresh_of_that_instance_only() {
 }
 
 #[test]
+fn an_entry_for_a_second_instance_keeps_the_entry_of_the_first() {
+    use crate::{Margin, MemberMargins};
+    let lb = Loopback::new(CAT);
+    // A larger ratio moves the refresh earlier: the first instance refreshes
+    // before 550 ms, the second one between 550 ms and 900 ms, and a member with
+    // no entry refreshes at 900 ms.
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let slot1 = Instance::<OuterSlots>::new(1).unwrap();
+    let margins = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot0, Margin::new(0.5, core::time::Duration::ZERO))
+        .member_in::<WidgetW, _>(slot1, Margin::new(0.2, core::time::Duration::ZERO));
+    let (mut port, timer) = lb
+        .attach()
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.set(SLOT1, W, &[1]).unwrap();
+    port.commit();
+    let sent = (seq(&lb, SLOT0, W), seq(&lb, SLOT1, W));
+    timer.step(Micros(550 * MS));
+    assert_ne!(
+        seq(&lb, SLOT0, W),
+        sent.0,
+        "the first instance keeps its own entry"
+    );
+    assert_eq!(
+        seq(&lb, SLOT1, W),
+        sent.1,
+        "the second instance has not refreshed yet"
+    );
+    timer.step(Micros(900 * MS));
+    assert_ne!(
+        seq(&lb, SLOT1, W),
+        sent.1,
+        "the second instance refreshed by 900 ms"
+    );
+}
+
+#[test]
 fn a_second_entry_for_one_instance_member_replaces_the_first() {
     use crate::{Margin, MemberMargins};
     let lb = Loopback::new(CAT);

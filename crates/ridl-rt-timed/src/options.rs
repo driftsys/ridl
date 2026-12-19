@@ -160,6 +160,19 @@ impl<I: Interface> MemberMargins<I> {
     /// ordinal, keep their own margin: the margin of their own entry, or the
     /// margin of the options when they have none.
     ///
+    /// The same call compiles when the member belongs to the nested interface
+    /// and the nested member belongs to `I`:
+    ///
+    /// ```
+    /// # use ridl_rt_timed::{Margin, MemberMargins};
+    /// # use ridl_rt::contract::{Instance, Interaction, Interface, NestedMember};
+    /// # fn check<I: Interface, N, M>(slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Interaction<Iface = N::Iface> {
+    /// let _ = MemberMargins::<I>::default()
+    ///     .member_in::<M, N>(slot, Margin::new(0.5, core::time::Duration::ZERO));
+    /// # }
+    /// ```
+    ///
     /// ```compile_fail,E0271
     /// # use ridl_rt_timed::{Margin, MemberMargins};
     /// # use ridl_rt::contract::{Instance, Interaction, NestedMember};

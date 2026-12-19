@@ -177,6 +177,18 @@ impl<I: Interface> ConsumeOptions<I> {
     /// applies to that instance only: another instance of `N`, and the signal
     /// of `I` that has the same ordinal, take no entry from it.
     ///
+    /// The same call compiles when the signal belongs to the nested interface
+    /// and the member belongs to the wrapped interface:
+    ///
+    /// ```
+    /// # use ridl_rt_timed::ConsumeOptions;
+    /// # use ridl_rt::contract::{Instance, Interface, NestedMember, Signal, Tolerance};
+    /// # fn check<I: Interface, N, M>(slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Signal<Iface = N::Iface> {
+    /// let _ = ConsumeOptions::<I>::default().signal_in::<M, N>(slot, Tolerance::EXACT);
+    /// # }
+    /// ```
+    ///
     /// ```compile_fail,E0271
     /// # use ridl_rt_timed::ConsumeOptions;
     /// # use ridl_rt::contract::{Instance, NestedMember, Signal, Tolerance};

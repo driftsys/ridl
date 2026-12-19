@@ -327,6 +327,36 @@ interface Screen {
     );
 }
 
+/// The descriptor of nested member `slots` of interface `Screen` is
+/// `ScreenSlots`, a type and a value, so a struct that names it is refused in
+/// the type namespace.
+#[test]
+fn a_struct_named_like_a_nested_member_descriptor_is_refused() {
+    let message = refusal(
+        "nested_descriptor",
+        "package probe.nested_descriptor
+
+type Level : integer [0..100]
+
+struct ScreenSlots {
+  a : Level
+}
+
+interface Widget {
+  signal level : Level @10ms
+}
+
+interface Screen {
+  slots : [Widget; 2]
+}
+",
+    );
+    names_all(
+        &message,
+        &["type namespace", "`ScreenSlots`", "nested member `slots`"],
+    );
+}
+
 /// The marker type of a nested member is a value as well as a type, as the
 /// unit struct of a descriptor is: a constant that already names that value is
 /// refused in the value namespace.
