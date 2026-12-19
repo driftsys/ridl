@@ -461,7 +461,7 @@ interface.
   `signal_sink_in::<WidgetLevel>("slots", 1)`. No change to generation, and a
   wrong name is found only when the program runs. Rejected.
 
-Two constraints decided the form of B. No inherent constant is added to an
+One constraint decided the form of B. No inherent constant is added to an
 interface marker type, because `Screen::NAME` would then stop naming
 `Interface::NAME` for a nested member called `name`; the marker type of the
 member carries the descriptor instead. The change leaves out the behaviour of
