@@ -522,6 +522,126 @@ mod tests {
         }
     }
 
+    /// A nested member whose interface has one member of `kind`.
+    fn nested(ordinal: u32, name: &str, kind: v1::Kind) -> v1::InteractionSlot {
+        v1::InteractionSlot {
+            ordinal,
+            occupant: Some(v1::interaction_slot::Occupant::Nested(Box::new(
+                v1::NestedSlot {
+                    name: Some(spellings(name)),
+                    target: Some(v1::NestedTarget {
+                        reference: "p.Widget".to_string(),
+                        package: "p".to_string(),
+                        name: Some(spellings("Widget")),
+                        members: vec![v1::NestedTargetMember {
+                            ordinal: 1,
+                            kind: kind as i32,
+                            streamed: false,
+                        }],
+                    }),
+                    ..Default::default()
+                },
+            ))),
+        }
+    }
+
+    /// The refusal of `face_module` over `slots`, which must hold every one
+    /// of `parts`.
+    fn face_module_refusal(slots: Vec<v1::InteractionSlot>, parts: &[&str]) {
+        let iface = interface(slots);
+        let module = face::module_ident(&v1::Model::default(), &iface)
+            .expect("a declared interface is named");
+        let err = face_module(&iface, "Cabin", &module).expect_err("the pair is refused");
+        for part in parts {
+            assert!(
+                err.message.contains(part),
+                "must name {part:?}: {}",
+                err.message
+            );
+        }
+    }
+
+    /// The nested member's `Event` variant meets the event's.
+    #[test]
+    fn a_nested_member_and_an_event_meet_in_the_event_enum() {
+        face_module_refusal(
+            vec![
+                slot(
+                    1,
+                    "slot0",
+                    v1::interaction::Shape::Event(Default::default()),
+                ),
+                nested(2, "slot_0", v1::Kind::Event),
+            ],
+            &[
+                "`Slot0`",
+                "`cabin::Event`",
+                "event member `slot0`",
+                "nested member `slot_0`",
+            ],
+        );
+    }
+
+    /// The nested member's publisher view meets the event's raise method.
+    #[test]
+    fn a_nested_member_and_an_event_meet_in_the_publisher_methods() {
+        face_module_refusal(
+            vec![
+                slot(
+                    1,
+                    "foo_bar",
+                    v1::interaction::Shape::Event(Default::default()),
+                ),
+                nested(2, "fooBar", v1::Kind::Signal),
+            ],
+            &[
+                "`foo_bar`",
+                "`cabin::Publisher`",
+                "member `foo_bar`",
+                "nested member `fooBar`",
+            ],
+        );
+    }
+
+    /// The nested member's accessor meets the call's method of the client.
+    #[test]
+    fn a_nested_member_and_a_call_meet_in_the_client_methods() {
+        face_module_refusal(
+            vec![
+                slot(
+                    1,
+                    "foo_bar",
+                    v1::interaction::Shape::Command(Default::default()),
+                ),
+                nested(2, "fooBar", v1::Kind::Command),
+            ],
+            &[
+                "`foo_bar`",
+                "`cabin::Client`",
+                "member `foo_bar`",
+                "nested member `fooBar`",
+            ],
+        );
+    }
+
+    /// The provider types of two nested members meet when their CamelCase is
+    /// one name and their snake case is not.
+    #[test]
+    fn two_nested_members_meet_in_the_provider_types() {
+        face_module_refusal(
+            vec![
+                nested(1, "slot_0", v1::Kind::Command),
+                nested(2, "slot0", v1::Kind::Command),
+            ],
+            &[
+                "`Slot0`",
+                "associated types of `cabin::Provider`",
+                "nested member `slot_0`",
+                "nested member `slot0`",
+            ],
+        );
+    }
+
     #[test]
     fn a_signal_and_a_fixed_claim_nothing_in_the_face_module() {
         let iface = interface(vec![

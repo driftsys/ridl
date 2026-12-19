@@ -1146,7 +1146,7 @@ service Panel {
 /// The two members also share the marker type `ScreenSlot0`, so the table of the
 /// package refuses the pair before a table of the face module does.
 #[test]
-fn a_nested_member_and_an_event_with_one_pascal_name_are_refused() {
+fn a_nested_member_and_an_event_with_one_pascal_name_are_refused_at_the_marker_type() {
     let message = refusal(
         "nested_variant",
         "package probe.nested
@@ -1178,7 +1178,7 @@ interface Screen {
 /// methods are one name. The checker refuses the pair with RIDL-149; the
 /// backend's table refuses the IR it still lowers.
 #[test]
-fn two_nested_members_with_one_snake_name_are_refused() {
+fn two_nested_members_with_one_snake_name_are_refused_at_the_marker_type() {
     let message = backend_refusal(
         "nested_accessor",
         "package probe.nested2
@@ -1213,7 +1213,7 @@ interface Screen {
 /// The two members also share the marker type `ScreenFooBar`, so the table of the
 /// package refuses the pair before a table of the face module does.
 #[test]
-fn an_event_and_a_nested_member_with_one_publisher_method_are_refused() {
+fn an_event_and_a_nested_member_with_one_publisher_method_are_refused_at_the_marker_type() {
     let message = backend_refusal(
         "nested_publisher",
         "package probe.nested3
@@ -1246,7 +1246,7 @@ interface Screen {
 /// The two members also share the marker type `ScreenSlot0`, so the table of the
 /// package refuses the pair before a table of the face module does.
 #[test]
-fn two_nested_members_with_one_provider_type_are_refused() {
+fn two_nested_members_with_one_provider_type_are_refused_at_the_marker_type() {
     let message = refusal(
         "nested_provider_type",
         "package probe.nested4
@@ -1306,7 +1306,8 @@ interface Screen {
 /// The two members also share the marker type `ScreenFooBar`, so the table of the
 /// package refuses the pair before a table of the face module does.
 #[test]
-fn a_signal_and_an_event_only_nested_member_with_one_publisher_method_are_refused() {
+fn a_signal_and_an_event_only_nested_member_with_one_publisher_method_are_refused_at_the_marker_type()
+ {
     let message = backend_refusal(
         "nested_publisher_event",
         "package probe.nested6
