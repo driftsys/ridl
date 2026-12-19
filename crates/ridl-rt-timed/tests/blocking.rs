@@ -299,36 +299,73 @@ fn run_blocking_returns_when_every_touch_is_refused() {
 /// when the `tokio` feature is on, which the other tests here do not cover.
 ///
 /// The wait is 20 ms. A loaded machine can only lengthen a wait, never
-/// shorten it, so one trial that stays under the bound shows that the wait
-/// itself is short. The test therefore tries up to 10 times and passes on the
-/// first trial under 50 ms, which is 2.5 times the wait. A timer that waits 5
-/// times too long (100 ms) fails every trial, and a stall of the thread has to
-/// hit all 10 trials to fail the test.
+/// shorten it, so two checks hold under any load.
+///
+/// The send never comes early. The window opens at the first commit, so a
+/// value that the test thread sees sent less than 19 ms after that commit was
+/// sent before the end of `min`, and the test fails. A stall of the thread
+/// only delays the moment of the read. The test runs all 10 trials for this
+/// check, because a timer that sends at once can still look late in a trial
+/// where its own thread starts late.
+///
+/// The send is not late. One trial that stays under the bound shows that the
+/// wait itself is short. A loaded machine can stall the test thread until the
+/// timer has sent the value, so a trial whose first read does not find the
+/// value held proves nothing and is not counted. The test tries up to 10
+/// times and passes when one trial saw the value held and measured a wait under
+/// 50 ms (2.5 times the wait) from the second commit. A timer that
+/// waits 5 times too long (100 ms) fails every trial, and a stall of the
+/// thread has to hit all 10 trials to fail the test. Each trial waits at most
+/// 500 ms for the send, which is 25 times the wait, so a failing run ends
+/// within about 5 s.
 #[cfg(feature = "tokio")]
 #[test]
 fn run_blocking_without_a_runtime_sends_the_held_value() {
     let bound = Wall::from_millis(50);
-    let mut waits = Vec::new();
+    let earliest = Wall::from_millis(19);
+    let mut unusable = 0;
+    let mut too_long = Vec::new();
+    let mut on_time = false;
     for _ in 0..10 {
         let lb = Loopback::new(CAT);
         let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
         let thread = std::thread::spawn(move || timer.run_blocking());
+        let window_at = Instant::now();
         port.set(NO, A, &[1]).unwrap();
-        port.commit();
+        port.commit(); // sent at once: the window of 20 ms opens
         port.set(NO, A, &[2]).unwrap();
-        port.commit(); // inside the 20 ms window: held
+        port.commit(); // inside the window: held
         let held_at = Instant::now();
-        assert_eq!(read(&lb).0, Some(vec![1]), "the value is still held");
-        wait_until("value at the end of min", || read(&lb).0 == Some(vec![2]));
+        let held = read(&lb).0 == Some(vec![1]);
+        let give_up = held_at + Wall::from_millis(500);
+        while read(&lb).0 != Some(vec![2]) && Instant::now() < give_up {
+            std::thread::sleep(Wall::from_millis(1));
+        }
         let waited = held_at.elapsed();
+        let since_window = window_at.elapsed();
+        let sent = read(&lb).0 == Some(vec![2]);
         drop(port);
         thread.join().expect("the timer does not panic");
-        waits.push(waited);
-        if waited < bound {
-            return;
+        assert!(
+            !sent || since_window >= earliest,
+            "the held value was seen sent {since_window:?} after the window opened, \
+             before the end of min"
+        );
+        if !held {
+            unusable += 1;
+        } else if sent && waited < bound {
+            on_time = true;
+        } else {
+            too_long.push(waited);
         }
     }
-    panic!("the timer waited too long in every trial: {waits:?}");
+    assert!(
+        on_time,
+        "no trial saw the value held and sent within {bound:?} of the second commit: \
+         {unusable} trials where the value was not held at the first read, {} trials too long: \
+         {too_long:?}",
+        too_long.len()
+    );
 }
 
 impl Clock for Double {
