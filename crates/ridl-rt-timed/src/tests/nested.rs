@@ -18,8 +18,8 @@ use crate::{
 use ridl_loopback::Loopback;
 use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides};
 use ridl_rt::contract::{
-    CatalogHash, CatalogRef, Interaction, Interface, InterfaceNo, Kind, Member, NestedInstance,
-    Ordinal, Signal, Timing, TimingMode, Tolerance,
+    CatalogHash, CatalogRef, Instance, Interaction, Interface, InterfaceNo, Kind, Member,
+    NestedInstance, NestedMember, Ordinal, Signal, Timing, TimingMode, Tolerance,
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::error::Contract;
@@ -731,6 +731,47 @@ impl ridl_rt::contract::Interaction for OuterA {
     const ROW: usize = 0;
 }
 
+/// The widget interface of `OuterSlots`: the member list of the instances.
+struct Widget;
+
+impl Interface for Widget {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = SLOT0;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Widget";
+    const MEMBERS: &'static [Member] = WIDGET;
+}
+
+/// The nested member `slots` of `Outer`, which has the instances `SLOT0` and
+/// `SLOT1` of one member list.
+struct OuterSlots;
+
+impl NestedMember for OuterSlots {
+    type Outer = Outer;
+    type Iface = Widget;
+    const INSTANCES: &'static [InterfaceNo] = &[SLOT0, SLOT1];
+}
+
+/// The marker of signal `w` of a widget.
+struct WidgetW;
+
+impl Interaction for WidgetW {
+    type Iface = Widget;
+    const MEMBER: &'static Member = &WIDGET[0];
+    const ROW: usize = 0;
+}
+
+/// The marker of event `we` of a widget. Tests that set an event margin or a
+/// sink use it.
+#[allow(dead_code)]
+struct WidgetWe;
+
+impl Interaction for WidgetWe {
+    type Iface = Widget;
+    const MEMBER: &'static Member = &WIDGET[1];
+    const ROW: usize = 1;
+}
+
 fn seq(lb: &Loopback<FlatBuffers>, iface: InterfaceNo, ord: Ordinal) -> u64 {
     let mut out = [0u8; 16];
     lb.reader()
@@ -758,6 +799,60 @@ fn outer_member_margin_does_not_reach_an_instance() {
     let sent = seq(&lb, SLOT0, W);
     timer.step(Micros(600 * MS));
     assert_eq!(seq(&lb, SLOT0, W), sent, "no refresh before 900 ms");
+    timer.step(Micros(900 * MS));
+    assert_ne!(seq(&lb, SLOT0, W), sent, "refreshed at 900 ms");
+}
+
+#[test]
+fn an_instance_member_margin_moves_the_refresh_of_that_instance_only() {
+    use crate::{Margin, MemberMargins};
+    let lb = Loopback::new(CAT);
+    // `w @[100ms..1s]`: the default refresh is at 900 ms. A ratio of 0.5 moves
+    // it to 500 ms.
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let margins = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot0, Margin::new(0.5, core::time::Duration::ZERO));
+    let (mut port, timer) = lb
+        .attach()
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    port.set(OUTER, A, &[1]).unwrap();
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.set(SLOT1, W, &[1]).unwrap();
+    port.commit();
+    let sent = (seq(&lb, OUTER, A), seq(&lb, SLOT0, W), seq(&lb, SLOT1, W));
+    timer.step(Micros(600 * MS));
+    assert_ne!(
+        seq(&lb, SLOT0, W),
+        sent.1,
+        "the instance refreshed at 500 ms"
+    );
+    assert_eq!(seq(&lb, SLOT1, W), sent.2, "another instance keeps 900 ms");
+    assert_eq!(seq(&lb, OUTER, A), sent.0, "the outer member keeps 900 ms");
+    timer.step(Micros(900 * MS));
+    assert_ne!(seq(&lb, SLOT1, W), sent.2, "refreshed at 900 ms");
+    assert_ne!(seq(&lb, OUTER, A), sent.0, "refreshed at 900 ms");
+}
+
+#[test]
+fn a_second_entry_for_one_instance_member_replaces_the_first() {
+    use crate::{Margin, MemberMargins};
+    let lb = Loopback::new(CAT);
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let margins = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot0, Margin::new(0.5, core::time::Duration::ZERO))
+        .member_in::<WidgetW, _>(slot0, Margin::new(0.1, core::time::Duration::ZERO));
+    let (mut port, timer) = lb
+        .attach()
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.commit();
+    let sent = seq(&lb, SLOT0, W);
+    timer.step(Micros(600 * MS));
+    assert_eq!(seq(&lb, SLOT0, W), sent, "the first entry is gone");
     timer.step(Micros(900 * MS));
     assert_ne!(seq(&lb, SLOT0, W), sent, "refreshed at 900 ms");
 }

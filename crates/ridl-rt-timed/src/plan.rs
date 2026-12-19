@@ -298,7 +298,7 @@ mod tests {
             .member::<ProbeA>(Margin::new(0.5, Duration::ZERO))
             .member::<ProbeA>(Margin::new(0.25, Duration::ZERO));
         assert_eq!(margins.entries().len(), 1, "one entry per member");
-        let (plans, _) = plan_with(Probe::MEMBERS, margins.entries()).unwrap();
+        let (plans, _) = plan_with(Probe::MEMBERS, &margins.entries_of(Probe::NUMBER)).unwrap();
         assert_eq!(margin(plans[0].1), Micros(250_000));
     }
 
@@ -308,7 +308,7 @@ mod tests {
             .member::<ProbeA>(Margin::new(0.5, Duration::ZERO))
             .member::<ProbeB>(Margin::new(0.25, Duration::ZERO));
         assert_eq!(margins.entries().len(), 2);
-        let (plans, _) = plan_with(Probe::MEMBERS, margins.entries()).unwrap();
+        let (plans, _) = plan_with(Probe::MEMBERS, &margins.entries_of(Probe::NUMBER)).unwrap();
         assert_eq!(margin(plans[0].1), Micros(500_000));
         assert_eq!(margin(plans[1].1), Micros(250_000));
     }

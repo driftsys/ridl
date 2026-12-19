@@ -154,8 +154,9 @@
 //! staged, under every number of the interface, to the timing state, which
 //! decides when each one is sent, because `Timed` keeps the default
 //! `SignalWriter::commit_interface`. The signal sinks (`Timed::signal_sink` and
-//! `Timed::event_sink`) cover members of the outer interface only, as
-//! `MemberMargins` do (driftsys/ridl#1538).
+//! `Timed::event_sink`) cover members of the outer interface only
+//! (driftsys/ridl#1538). `MemberMargins::member_in` sets the margin of a member
+//! of one instance.
 //!
 //! `TimedComponent::timed_publisher` over an outer face times its views with no
 //! change of call.

@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 use core::marker::PhantomData;
 use core::time::Duration;
 
-use ridl_rt::contract::{Interaction, Interface, Ordinal};
+use ridl_rt::contract::{Instance, Interaction, Interface, InterfaceNo, NestedMember, Ordinal};
 
 use crate::plan::Micros;
 
@@ -111,10 +111,13 @@ impl Margin {
 /// `TimingOptions::max_queue` and `TimingOptions::drain_limit` are not per
 /// member.
 ///
-/// It has no entry for a member of a nested instance: those members use the
-/// margin and the floor of the options (driftsys/ridl#1538).
+/// `member` sets the margin of a member of the interface itself. `member_in`
+/// sets the margin of a member of one instance of a nested member. A member of
+/// an instance with no entry uses the margin and the floor of the options; an
+/// entry for a member of the interface does not reach the member of an instance
+/// that has the same ordinal.
 pub struct MemberMargins<I: Interface> {
-    entries: Vec<(Ordinal, Margin)>,
+    entries: Vec<(InterfaceNo, Ordinal, Margin)>,
     interface: PhantomData<fn() -> I>,
 }
 
@@ -147,16 +150,64 @@ impl<I: Interface> core::fmt::Debug for MemberMargins<I> {
 
 impl<I: Interface> MemberMargins<I> {
     /// Sets the margin of the member `M` of the interface.
-    pub fn member<M: Interaction<Iface = I>>(mut self, margin: Margin) -> Self {
-        let ordinal = M::MEMBER.ordinal;
-        self.entries.retain(|(o, _)| *o != ordinal);
-        self.entries.push((ordinal, margin));
+    pub fn member<M: Interaction<Iface = I>>(self, margin: Margin) -> Self {
+        self.set(I::NUMBER, M::MEMBER.ordinal, margin)
+    }
+
+    /// Sets the margin of the member `M` of one instance of the nested member
+    /// `N` of the interface. The margin applies to that instance only: another
+    /// instance of `N`, and the member of the interface that has the same
+    /// ordinal, keep the margin of the options.
+    ///
+    /// ```compile_fail,E0271
+    /// # use ridl_rt_timed::{Margin, MemberMargins};
+    /// # use ridl_rt::contract::{Instance, Interaction, NestedMember};
+    /// # fn check<I: ridl_rt::contract::Interface, N, M>(slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Interaction<Iface = I> {
+    /// // `M` is a member of the outer interface, not of the nested one.
+    /// let _ = MemberMargins::<I>::default()
+    ///     .member_in::<M, N>(slot, Margin::new(0.5, core::time::Duration::ZERO));
+    /// # }
+    /// ```
+    ///
+    /// ```compile_fail,E0271
+    /// # use ridl_rt_timed::{Margin, MemberMargins};
+    /// # use ridl_rt::contract::{Instance, Interaction, Interface, NestedMember};
+    /// # fn check<I: Interface, O: Interface, N, M>(slot: Instance<N>)
+    /// # where N: NestedMember<Outer = O>, M: Interaction<Iface = N::Iface> {
+    /// // `N` is a nested member of another outer interface.
+    /// let _ = MemberMargins::<I>::default()
+    ///     .member_in::<M, N>(slot, Margin::new(0.5, core::time::Duration::ZERO));
+    /// # }
+    /// ```
+    pub fn member_in<M, N>(self, instance: Instance<N>, margin: Margin) -> Self
+    where
+        N: NestedMember<Outer = I>,
+        M: Interaction<Iface = N::Iface>,
+    {
+        self.set(instance.number(), M::MEMBER.ordinal, margin)
+    }
+
+    fn set(mut self, number: InterfaceNo, ordinal: Ordinal, margin: Margin) -> Self {
+        self.entries
+            .retain(|(n, o, _)| !(*n == number && *o == ordinal));
+        self.entries.push((number, ordinal, margin));
         self
     }
 
-    /// The entries, one per member.
-    #[cfg(any(feature = "std", test))]
-    pub(crate) fn entries(&self) -> &[(Ordinal, Margin)] {
+    /// The entries, one per member and interface number.
+    #[cfg(test)]
+    pub(crate) fn entries(&self) -> &[(InterfaceNo, Ordinal, Margin)] {
         &self.entries
+    }
+
+    /// The entries for the members of the interface number `number`.
+    #[cfg(any(feature = "std", test))]
+    pub(crate) fn entries_of(&self, number: InterfaceNo) -> Vec<(Ordinal, Margin)> {
+        self.entries
+            .iter()
+            .filter(|(n, _, _)| *n == number)
+            .map(|(_, o, m)| (*o, *m))
+            .collect()
     }
 }
