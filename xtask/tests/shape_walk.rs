@@ -662,6 +662,14 @@ const ALLOWED: &[Allowed] = &[
         why: "a test reads the catalog descriptor's own `Catalog.interfaces` \
               field back out of the built file, not `Package::interfaces`",
     },
+    Allowed {
+        path: "crates/ridlc-gen-rust/src/main.rs",
+        lines: 1,
+        why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not \
+              of `Package::interfaces`: the model's list is lowered from \
+              `Package::shapes()`, so the refusal of a nested member of \
+              another package also covers an inline service shape",
+    },
 ];
 
 /// The workspace root — the parent of the `xtask` crate directory.
