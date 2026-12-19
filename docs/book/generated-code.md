@@ -283,8 +283,16 @@ let margins = MemberMargins::<Screen>::default()
     .member_in::<WidgetLevel, _>(first, Margin::new(0.5, Duration::ZERO));
 ```
 
-The sinks cover members of the outer interface only
-([driftsys/ridl#1538](https://github.com/driftsys/ridl/issues/1538)).
+`signal_sink` and `event_sink` of the wrapper cover members of the outer
+interface. `signal_sink_in` and `event_sink_in` build the sink of a member of
+one instance, which writes under the interface number of that instance:
+
+```rust,noplayground
+use ridl_rt::contract::Instance;
+
+let first = Instance::<ScreenSlots>::new(0).expect("slots has an instance 0");
+let sink = timed.signal_sink_in::<WidgetLevel, _>(first);
+```
 
 The crate documentation of `ridl-rt-timed` states the remaining limits of the
 timer.

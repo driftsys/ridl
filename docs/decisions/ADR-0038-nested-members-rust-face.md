@@ -47,17 +47,19 @@ instance: one `Timed` times the outer interface and every number in
 `Interface::NESTED`, and `TimedConsumer` watches them. Decision 10 no longer
 lists it as refused. `Timed` keeps the default `commit_interface` because it is
 a timing wrapper that commits its whole port, not because it stages under one
-number; decision 5 and the Alternatives say so. The sinks cover members of the
-outer interface only (driftsys/ridl#1538). `MemberMargins` sets the margin of a
-member of the interface with `member`, and of a member of one instance of a
-nested member with `member_in`. The consumer takes the tolerance of a signal in
-this order: an entry of `ConsumeOptions::signal::<M>`, which applies to a signal
-of the outer interface, or of `ConsumeOptions::signal_in::<M, N>`, which applies
-to a signal of one instance of the nested member `N`; else
-`ConsumeOptions::tolerance`, which applies to every watched signal, those of
-instances included; else the port's tolerance (`SignalReader::tolerance`) for
-the interface number of the signal. A `NESTED` table that repeats a number or
-lists the outer number keeps the first entry for that number.
+number; decision 5 and the Alternatives say so. `Timed::signal_sink_in` and
+`Timed::event_sink_in` build the sink of a member of one instance, which writes
+under the interface number of the instance (driftsys/ridl#1538). `MemberMargins`
+sets the margin of a member of the interface with `member`, and of a member of
+one instance of a nested member with `member_in`. The consumer takes the
+tolerance of a signal in this order: an entry of `ConsumeOptions::signal::<M>`,
+which applies to a signal of the outer interface, or of
+`ConsumeOptions::signal_in::<M, N>`, which applies to a signal of one instance
+of the nested member `N`; else `ConsumeOptions::tolerance`, which applies to
+every watched signal, those of instances included; else the port's tolerance
+(`SignalReader::tolerance`) for the interface number of the signal. A `NESTED`
+table that repeats a number or lists the outer number keeps the first entry for
+that number.
 
 **Amended 2026-12-17 (driftsys/ridl#1522).** `ridl build --emit typescript`
 accepts a nested member and generates, in the codec module, an accessor and a
@@ -369,12 +371,12 @@ table, the rsdl lowering and the Rust face. The design for the stage is
     `nested-members = true` (decision 1); with the change of driftsys/ridl#1522,
     no in-tree emit is refused. The Rust face emits no method for a `fixed`
     member, nested or not; a `fixed` member of a nested interface is listed once
-    in each instance row, keyed by (instance number, ordinal). One limit is not
-    a refusal by `ridl`: the signal sinks of `ridl-rt-timed` do not cover a
-    member of an instance, and no diagnostic of `ridl` reports it. Rust rejects
-    such a call at compile time, because the sink functions require
-    `Interaction<Iface = I>` (driftsys/ridl#1538). `MemberMargins::member_in`
-    takes the member of an instance and checks it against the nested member.
+    in each instance row, keyed by (instance number, ordinal). The sinks of
+    `ridl-rt-timed` take the member of an instance through `signal_sink_in` and
+    `event_sink_in`, as `MemberMargins::member_in` does: each checks the member
+    against the nested member at compile time, and `signal_sink` and
+    `event_sink` still require a member of the interface itself
+    (driftsys/ridl#1538).
 
 ## Alternatives considered
 
@@ -522,7 +524,8 @@ ruling (section 2, "Catalog rows keep number order").
 - driftsys/ridl#1526 — nested members in the codegen request and in codegen
   plugins, added 2026-12-17.
 - driftsys/ridl#1538 — the sinks and `MemberMargins` for a member of an
-  instance; `MemberMargins` covers it, the sinks do not yet.
+  instance; `MemberMargins::member_in`, `Timed::signal_sink_in` and
+  `Timed::event_sink_in` cover it.
 - [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) decision 10 — what counts
   as a breaking change of `ridl-rt`.
 - [ADR-0023](ADR-0023-interaction-face-generation.md) — the interaction face.
