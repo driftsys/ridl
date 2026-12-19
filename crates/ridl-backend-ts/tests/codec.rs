@@ -1483,7 +1483,9 @@ fn shadowing_module() -> String {
     let mut text = String::from(
         "package shadow.demo\n\n/// A flag.\nstruct Flag {\n  /// On.\n  on: boolean\n}\n",
     );
-    for name in ["port", "codec", "args", "raw", "opts", "listener"] {
+    for name in [
+        "port", "codec", "args", "raw", "opts", "listener", "client", "entry",
+    ] {
         text.push_str(&format!(
             "\n/// An interface named `{name}`.\ninterface {name} {{\n  /// The state.\n  signal level : Flag @1s\n  /// A change.\n  event changed : Flag @[100ms..1s]\n  /// Sets the flag.\n  command set(flag: Flag) @[..50ms]\n  /// Reads the flag.\n  query get(): Flag @[..50ms]\n}}\n"
         ));
@@ -1513,17 +1515,33 @@ fn shadowing_module() -> String {
 #[test]
 fn a_table_is_read_through_its_capture_in_every_function() {
     let source = shadowing_module();
-    for name in ["port", "codec", "args", "raw", "opts", "listener"] {
-        assert!(
-            source.contains(&format!("const $table_{name} = {name};")),
+    for name in [
+        "port", "codec", "args", "raw", "opts", "listener", "client", "entry",
+    ] {
+        assert_eq!(
+            source
+                .matches(&format!("const $table_{name} = {name};"))
+                .count(),
+            1,
             "{name}: {source}"
         );
     }
-    // The table definitions and the captures are the only bare reads: a bare
-    // read is a line that starts a declaration at column 0.
+    // Each capture appears once. A line that starts with a space is inside a
+    // function or a method body. In such a line, a bare read is an interface
+    // name followed by `.` and a table member name, with no name character or
+    // `.` before it. The scan lists these and the test requires none. Its
+    // member list is fixed, so the Deno fixture `codec-shadow` is the check
+    // over every member name.
+    // The shared helper `signalCheck` has a parameter named `entry`, which is
+    // not a table read, so the scan leaves its body out.
+    let helper = source.find("function signalCheck(").expect("the helper");
+    let helper_end = helper + source[helper..].find("\n}\n").expect("its end");
+    let scanned = format!("{}{}", &source[..helper], &source[helper_end..]);
     let mut bare = Vec::new();
-    for line in source.lines().filter(|line| line.starts_with(' ')) {
-        for name in ["port", "codec", "args", "raw", "opts", "listener"] {
+    for line in scanned.lines().filter(|line| line.starts_with(' ')) {
+        for name in [
+            "port", "codec", "args", "raw", "opts", "listener", "client", "entry",
+        ] {
             let needle = format!("{name}.");
             for (at, _) in line.match_indices(&needle) {
                 let before = line[..at].chars().next_back();
@@ -1554,10 +1572,21 @@ fn signal_checks_capture_the_table_of_an_interface_with_no_class() {
     let source = module(&text_model(text), "only");
     assert!(source.contains("$table_Widget.level"), "{source}");
     assert!(!source.contains("class WidgetClient"), "{source}");
-    assert!(
-        source.contains("\nconst $table_Widget = Widget;\n"),
+    assert_eq!(
+        source.matches("const $table_Widget = Widget;").count(),
+        1,
         "{source}"
     );
+}
+
+/// An interface with no signal and no client class has no capture.
+///
+/// Mutation: treat every interface as having signals in `emit_signal_checks`.
+#[test]
+fn an_interface_with_no_signal_and_no_class_has_no_capture() {
+    let text = "package only\n\n/// A level.\ntype Level : integer [0..9]\n\n/// A widget.\ninternal interface Widget {\n  /// The level.\n  signal level : Level = 1 @10ms\n}\n\n/// A gadget.\ninternal interface Gadget {\n  /// A change.\n  event changed : Level @[10ms..1s]\n}\n";
+    let source = module(&text_model(text), "only");
+    assert!(!source.contains("$table_Gadget"), "{source}");
 }
 
 /// The collision checks cover an interface that has only a signal.

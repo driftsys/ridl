@@ -19,11 +19,38 @@ Deno.test("an interface named like a parameter or a local of the client code bin
     codec.rawClient.bind(port, loaded),
     codec.optsClient.bind(port, loaded),
     codec.listenerClient.bind(port, loaded),
+    codec.clientClient.bind(port, loaded),
+    codec.entryClient.bind(port, loaded),
   ];
+  const tables = [
+    codec.port,
+    codec.codec,
+    codec.args,
+    codec.raw,
+    codec.opts,
+    codec.listener,
+    codec.client,
+    codec.entry,
+  ];
+  bound.forEach((client, at) => {
+    const table = tables[at];
+    assert.equal(client.level().provenance, "init");
+    const seen: unknown[] = [];
+    const stop = client.onEvent((event) => seen.push(event));
+    port.occur({
+      iface: table.iface,
+      ord: table.changed.ord,
+      envelope: { stamp: 1n, seq: 1n },
+      payload: codec.encodeReading(value),
+    });
+    stop();
+    assert.equal(seen.length, 1);
+  });
   for (const client of bound) {
     assert.deepEqual(await client.read(), value);
     await client.report(value);
+    await client.subscribeLevel();
     client.onEvent(() => {});
   }
-  assert.equal(codec.signalChecks(loaded).length, 6);
+  assert.equal(codec.signalChecks(loaded).length, 8);
 });

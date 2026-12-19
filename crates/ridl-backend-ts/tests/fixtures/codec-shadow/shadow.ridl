@@ -77,3 +77,27 @@ interface listener {
   /// Asks for a reading.
   query read(): Reading @[..50ms]
 }
+
+/// An interface named like a parameter or a local of the generated client code.
+interface client {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+}
+
+/// An interface named like a parameter or a local of the generated client code.
+interface entry {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+}
