@@ -1,8 +1,8 @@
 # Raise time of queued events, and the loopback clock — design
 
 Issue: driftsys/ridl#1500 (deviation D-29 of
-`docs/wip/2026-11-26-timed-producer-design.md`). Follows #1489 (consumer-side
-timing) and #1496 (Node timings).
+`docs/archive/2026-11-26-timed-producer-design.md`). Follows #1489
+(consumer-side timing) and #1496 (Node timings).
 
 ## 1. Intent
 
@@ -180,7 +180,7 @@ clocks are synchronized is tracked as driftsys/ridl#1504.
 ## 10. Documents to update
 
 - ridl reference §9: remove deviation D-29.
-- `docs/wip/2026-11-26-timed-producer-design.md`: mark D-29 resolved.
+- `docs/archive/2026-11-26-timed-producer-design.md`: mark D-29 resolved.
 - `TimedConsumer` rustdoc and `docs/design/ridl-loopback.md`.
 - The `Clock` rustdoc: the guidance of §6.
 - ADR-0020's documents table if it lists the port traits.

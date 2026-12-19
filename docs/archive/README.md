@@ -1319,3 +1319,19 @@ provenance. Nothing here is normative — the current references live in
   [the name collisions note](../technotes/rust-backend-name-collisions.md),
   [the nested members chapter](../book/nested-members.md) and
   [the generated code chapter](../book/generated-code.md).
+
+- **2026-11-26-timed-producer-design.md** and
+  **2026-11-29-timed-producer-plan.md** — the design/plan pair for the timed
+  producer of `ridl-rt-timed` (driftsys/ridl#1122). Archived verbatim on
+  2026-12-19, after the work landed in `crates/ridl-rt-timed`
+  (driftsys/ridl#1484, driftsys/ridl#1498, driftsys/ridl#1505 and
+  driftsys/ridl#1509). The plan's tasks and code listings are not a description
+  of the as-built code. The design differs from the as-built crate in these
+  points: the sinks are `Timed::signal_sink::<M>()` and
+  `Timed::event_sink::<M>()` (the design names one `sink::<M>()`); the event
+  methods of `Timed` need an inner port with `Clock` and `EventRaiseAt`; the
+  margin can be set per member (driftsys/ridl#1532); the consumer tolerance is
+  the `Tolerance` of driftsys/ridl#1533; and one `Timed` times the nested
+  instances of an interface (driftsys/ridl#1541). The durable record is
+  [the `ridl-rt-timed` record](../design/ridl-rt-timed.md), which keeps every
+  D-nn id.
