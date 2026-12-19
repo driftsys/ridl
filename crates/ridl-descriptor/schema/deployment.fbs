@@ -50,7 +50,17 @@ table InterfaceKey {
   number: uint32;
 }
 
-// One interface of a region, with the service that owns it.
+// The place of a nested instance: the member `member` of the outer interface
+// whose number is `outer`, and `index` when the member is a fixed array of
+// instances. A named member has no `index`.
+table NestedOf {
+  outer: uint32;
+  member: string (required);
+  index: uint32 = null;
+}
+
+// One interface of a region, with the service that owns it. `nested_in` is
+// set on the row of a nested instance only.
 table DeployedInterface {
   catalog: string (required);
   number: uint32;
@@ -58,6 +68,7 @@ table DeployedInterface {
   inline: bool;
   provisional: bool;
   service: string (required);
+  nested_in: NestedOf;
 }
 
 table Machine {
@@ -77,7 +88,8 @@ table Component {
 }
 
 // One placement of a component on a machine. `offers` lists the interfaces
-// whose slots the instance writes; `maps` lists the catalogs its component's
+// whose slots the instance writes, including the key of each instance of an
+// offered outer interface; `maps` lists the catalogs its component's
 // `requires` lines reach.
 table Instance {
   component: string (required);

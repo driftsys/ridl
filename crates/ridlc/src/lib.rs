@@ -844,8 +844,10 @@ impl Emit {
     /// instance (a stream member or an upload of the nested interface, and a
     /// nested interface the Rust emitter skips, draw RIDL-168); the proto3,
     /// FlatBuffers and podbuf emits write nothing for the member, because
-    /// the nested interface is written as an interface of its own; every
-    /// other emit does not generate it yet, and the build refuses it with
+    /// the nested interface is written as an interface of its own; the
+    /// deployment descriptor lists each instance of a deployed interface as a
+    /// row of its interfaces;
+    /// every other emit does not generate it yet, and the build refuses it with
     /// RIDL-167.
     ///
     /// The same wildcard-free `match` and the same two lints as
@@ -864,8 +866,9 @@ impl Emit {
             | Emit::Rust
             | Emit::Proto
             | Emit::Flatbuffers
-            | Emit::Podbuf => true,
-            Emit::TypeScript | Emit::CodegenRequest | Emit::Deployment => false,
+            | Emit::Podbuf
+            | Emit::Deployment => true,
+            Emit::TypeScript | Emit::CodegenRequest => false,
         }
     }
 

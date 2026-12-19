@@ -4,10 +4,14 @@
 
 use std::collections::BTreeMap;
 
-use ridl_descriptor::deployment::{DeploymentLowerError, FILE_IDENTIFIER, lower, to_json, verify};
+use ridl_descriptor::deployment::{
+    DeploymentLowerError, FILE_IDENTIFIER, finish, lower, to_json, verify,
+};
 use ridl_descriptor::{Catalog, SCHEMA_VERSION};
 use ridl_ir::v2;
 use serde_json::json;
+
+mod deployment_common;
 
 const HASH: [u8; 32] = [9; 32];
 
@@ -478,5 +482,21 @@ fn file_suffix_is_the_ir_artifact_suffix() {
     assert_eq!(
         ridl_descriptor::deployment::FILE_SUFFIX,
         ridl_ir::artifact::DEPLOYMENT_FILE_SUFFIX
+    );
+}
+
+#[test]
+fn to_json_prints_nested_in_only_on_an_instance_row() {
+    let bytes = finish(&deployment_common::with_nested_instances());
+    let value = to_json(verify(&bytes).expect("verifies")).expect("renders");
+    let rows = &value["interfaces"];
+    assert!(rows[0].get("nested_in").is_none());
+    assert_eq!(
+        rows[1]["nested_in"],
+        json!({ "index": 0, "member": "slots", "outer": 3 })
+    );
+    assert_eq!(
+        rows[2]["nested_in"],
+        json!({ "member": "door", "outer": 3 })
     );
 }

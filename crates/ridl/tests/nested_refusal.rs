@@ -1,13 +1,13 @@
 //! Integration tests for the refusal of nested interface members (ADR-0037
 //! decision 7): the build entry point refuses every emit that does not
-//! generate nested members yet (`typescript`, `codegen-request` and
-//! `deployment`), and every codegen plugin, before anything is written
-//! (RIDL-167). The proto3, FlatBuffers and podbuf emits accept a nested
-//! member and write nothing for it. The rsdl lowering accepts a service that
-//! lists an interface that nests. A nested member that names an interface of
-//! another unit is RIDL-166. The Rust emit generates a nested member, and
-//! refuses a stream member or an upload of the nested interface, and a nested
-//! interface the Rust emitter skips (RIDL-168).
+//! generate nested members yet (`typescript` and `codegen-request`), and
+//! every codegen plugin, before anything is written (RIDL-167). The proto3,
+//! FlatBuffers and podbuf emits accept a nested member and write nothing for
+//! it. The deployment emit accepts it and lists each instance. The rsdl
+//! lowering accepts a service that lists an interface that nests. A nested
+//! member that names an interface of another unit is RIDL-166. The Rust emit
+//! generates a nested member, and refuses a stream member or an upload of the
+//! nested interface, and a nested interface the Rust emitter skips (RIDL-168).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -260,6 +260,30 @@ fn ridl_168_is_not_raised_for_the_catalog() {
     assert!(!stderr.contains("RIDL-168"), "{stderr}");
 }
 
+/// The deployment descriptor carries the rows of a nested interface and no
+/// payload, so RIDL-168 is not raised for it either, although the nested
+/// interface has a stream member and an upload.
+#[test]
+fn ridl_168_is_not_raised_for_the_deployment() {
+    let out = TempDir::new("streamed-deployment");
+    let root = copy_fixture("streamed", out.path());
+    let source = root.join("screen.ridl");
+    let mut text = std::fs::read_to_string(&source).expect("read the source");
+    text.push_str("\nservice Display : Screen\n");
+    std::fs::write(&source, text).expect("write the source");
+    std::fs::write(
+        root.join("system.rsdl"),
+        "package app\n\nsystem Vehicle { Panel }\n\ncomponent Panel { offers Display }\n\n\
+         deployment Bench for Vehicle {\n  machine Hpc { Panel }\n}\n",
+    )
+    .expect("write the system");
+    let dir = out.path().join("out");
+    let (code, _, stderr) = build(&root, &dir, "deployment");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+    assert!(!holds_nothing(&dir), "the build wrote the descriptor");
+}
+
 /// RIDL-168 refuses a nested member whose interface the Rust emitter skips,
 /// here for a clause it cannot translate, when the nested interface is
 /// declared by another package of the unit, which the backend's request for
@@ -500,9 +524,13 @@ fn build_writes_ir_emits() {
     assert!(dump.contains("nestedMember"), "{dump}");
 }
 
-/// A deployment of a system that lists no nesting interface is built with an
-/// IR emit and with the Rust emit, as any build is, and refused with the
-/// deployment descriptor emit.
+/// A unit that holds a nesting interface (`Screen`) is built with an IR emit,
+/// with the Rust emit and with the deployment descriptor emit, when the
+/// deployed component (`Panel`) offers only an interface that does not nest.
+/// The descriptor holds no row for `Screen` or for its instances; the rows of
+/// a deployed nesting interface are checked by
+/// `a_system_whose_service_nests_writes_a_deployment_descriptor` in
+/// `crates/ridlc/tests/deployment_descriptor.rs`.
 #[test]
 fn a_deployment_follows_the_ir_rule() {
     let out = TempDir::new("deployment");
@@ -522,11 +550,24 @@ fn a_deployment_follows_the_ir_rule() {
     assert_eq!(code, 0, "an IR dump is allowed, stderr:\n{stderr}");
     let (code, _, stderr) = run("rust", &out.path().join("rust"));
     assert_eq!(code, 0, "the Rust emit is allowed, stderr:\n{stderr}");
-    let refused = out.path().join("refused-deployment");
-    let (code, _, stderr) = run("deployment", &refused);
-    assert_eq!(code, 1, "stderr:\n{stderr}");
-    assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
-    assert!(holds_nothing(&refused), "the build wrote a file");
+    let written = out.path().join("written-deployment");
+    let (code, _, stderr) = run("deployment", &written);
+    assert_eq!(code, 0, "the deployment emit is allowed, stderr:\n{stderr}");
+    assert!(
+        written.join("app.bench.deployment.binfb").exists(),
+        "the build wrote no descriptor"
+    );
+    let descriptor = written.join("app.bench.deployment.binfb");
+    let (code, stdout, stderr) = ridl(&["describe".as_ref(), descriptor.as_os_str()]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let json: serde_json::Value = serde_json::from_str(&stdout).expect("strict JSON");
+    let names: Vec<&str> = json["interfaces"]
+        .as_array()
+        .expect("the interface rows")
+        .iter()
+        .map(|row| row["name"].as_str().expect("a row name"))
+        .collect();
+    assert_eq!(names, ["Widget"]);
 }
 
 #[test]
@@ -587,8 +628,7 @@ fn check_accepts_a_system_whose_service_nests() {
 /// A system whose service lists an interface that nests is built with an IR
 /// dump and with the Rust emit, and the attach table of the component that
 /// offers the service lists each instance of the nested member. The
-/// deployment descriptor emit is still refused with RIDL-167 and writes
-/// nothing.
+/// deployment descriptor emit writes its descriptor.
 #[test]
 fn build_writes_a_system_whose_service_nests() {
     let out = TempDir::new("system");
@@ -616,20 +656,22 @@ fn build_writes_a_system_whose_service_nests() {
         1,
         "{instances}"
     );
-    let refused = out.path().join("deployment");
+    let written = out.path().join("deployment");
     let (code, _, stderr) = ridl(&[
         "build".as_ref(),
         fixture("system").as_os_str(),
         "--out-dir".as_ref(),
-        refused.as_os_str(),
+        written.as_os_str(),
         "--emit".as_ref(),
         "deployment".as_ref(),
         "--deployment".as_ref(),
         "Bench".as_ref(),
     ]);
-    assert_eq!(code, 1, "stderr:\n{stderr}");
-    assert!(stderr.contains("RIDL-167"), "stderr:\n{stderr}");
-    assert!(holds_nothing(&refused), "the build wrote a file");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(
+        written.join("app.bench.deployment.binfb").exists(),
+        "the build wrote no descriptor"
+    );
 }
 
 /// `ridl diff` lowers a system whose service lists an interface that nests:

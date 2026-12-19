@@ -255,8 +255,8 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/src/deployment/lower.rs",
-        lines: 2,
-        why: "`lower` reading the interface lists of the codegen `v1::Deployment` regions, which are already resolved, not a read of `Package::interfaces`",
+        lines: 4,
+        why: "`lower` reading the interface lists of the regions of the system IR, which are already resolved, and `instance_rows` reading the `interfaces` vector of a verified catalog descriptor; neither is a read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/deployment_lower.rs",
@@ -265,8 +265,23 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/deployment_lower_content.rs",
+        lines: 8,
+        why: "test fixtures adding or editing interfaces of the regions of a hand-built system, and tests reading the `interfaces` rows of a lowered deployment descriptor, not a read of `Package::interfaces`",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/deployment_common.rs",
         lines: 2,
-        why: "a test fixture adding interfaces to the regions of a hand-built system, not a read of `Package::interfaces`",
+        why: "a test builder adding rows to a deployment descriptor's own `interfaces` field, not a read of `Package::interfaces`",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/deployment_round_trip.rs",
+        lines: 2,
+        why: "a test reading the interface rows of a deployment descriptor, not a read of `Package::interfaces`",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/deployment_verify.rs",
+        lines: 2,
+        why: "a test reading and setting the interface rows of a deployment descriptor, not a read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-descriptor/src/describe.rs",
@@ -329,7 +344,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-transport-ws/tests/debug_gateway.rs",
-        lines: 3,
+        lines: 5,
         why: "tests edit the owned catalog descriptor's `Catalog.interfaces` field, not `Package::interfaces`",
     },
     Allowed {

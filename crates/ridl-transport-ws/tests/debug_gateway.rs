@@ -839,6 +839,63 @@ fn gateway_path_selects_only_offered_members() {
         .iter()
         .all(|f| !matches!(f, Frame::Subscribe(t) if t.iface == InterfaceNo(2))));
 }
+/// A nested instance row of the embedded catalog, whose key `offers` lists
+/// beside the key of its outer interface, is served like an outer interface:
+/// the gateway admits its members with no change.
+#[test]
+fn gateway_serves_an_instance_row_that_offers_lists() {
+    let mut descriptor = ridl_descriptor::deployment::Deployment::try_from(
+        ridl_descriptor::deployment::verify(DESCRIPTOR).unwrap(),
+    )
+    .unwrap();
+    let embedded = descriptor
+        .catalogs
+        .iter_mut()
+        .find(|c| c.name == "alpha")
+        .unwrap();
+    let mut cat =
+        ridl_descriptor::Catalog::try_from(ridl_descriptor::verify(&embedded.bytes).unwrap())
+            .unwrap();
+    let mut row = cat.interfaces[0].clone();
+    row.number = 2;
+    row.name = "alpha.Face.slots.0".into();
+    row.nested_in = Some(Box::new(ridl_descriptor::NestedOf {
+        outer: 1,
+        member: "slots".into(),
+        index: Some(0),
+    }));
+    cat.interfaces.push(row);
+    embedded.bytes = ridl_descriptor::finish(&cat);
+    let first = descriptor
+        .instances
+        .iter_mut()
+        .find(|i| i.component == "alpha.First")
+        .unwrap();
+    first
+        .offers
+        .push(ridl_descriptor::deployment::InterfaceKey {
+            catalog: "alpha".into(),
+            number: 2,
+        });
+    let bytes = Box::leak(ridl_descriptor::deployment::finish(&descriptor).into_boxed_slice());
+    let g = Arc::new(Gateway::from_descriptor(bytes, "Local").unwrap());
+    let conn = injection(
+        "/alpha.First/Unit/alpha",
+        &[Frame::Attached(AttachOutcome::Accepted)],
+    );
+    let output = conn.output.clone();
+    g.serve_injection(conn, &Config::default());
+    let output = output.borrow();
+    let frames = binary_frames(&output);
+    let subscribed = |iface: u32| {
+        frames
+            .iter()
+            .filter(|f| matches!(f, Frame::Subscribe(t) if t.iface == InterfaceNo(iface)))
+            .count()
+    };
+    assert_eq!(subscribed(1), 2);
+    assert_eq!(subscribed(2), 2);
+}
 #[test]
 fn gateway_refused_handshake_releases_twin() {
     let g = gateway();

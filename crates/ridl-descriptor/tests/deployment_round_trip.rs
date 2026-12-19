@@ -2,7 +2,7 @@
 
 mod deployment_common;
 
-use deployment_common::{attributes, valid};
+use deployment_common::{attributes, valid, with_nested_instances};
 use ridl_descriptor::deployment::{
     Crossing, Deployment, FILE_IDENTIFIER, SurfaceDirection, finish, verify,
 };
@@ -55,4 +55,25 @@ fn the_identifier_is_at_bytes_4_to_8() {
     let bytes = finish(&valid());
     assert_eq!(&bytes[4..8], b"RDLD");
     assert_eq!(FILE_IDENTIFIER, *b"RDLD");
+}
+
+#[test]
+fn a_nested_instance_row_round_trips() {
+    let input = with_nested_instances();
+    let bytes = finish(&input);
+    let view = verify(&bytes).expect("verifies");
+    let back = Deployment::try_from(view).expect("converts to the owned form");
+    assert_eq!(back, input);
+
+    let rows = view.interfaces().unwrap();
+    let outer = rows.get(0).unwrap().unwrap();
+    assert!(outer.nested_in().unwrap().is_none());
+    let indexed = rows.get(1).unwrap().unwrap().nested_in().unwrap().unwrap();
+    assert_eq!(indexed.outer().unwrap(), 3);
+    assert_eq!(indexed.member().unwrap(), "slots");
+    assert_eq!(indexed.index().unwrap(), Some(0));
+    let named = rows.get(2).unwrap().unwrap().nested_in().unwrap().unwrap();
+    assert_eq!(named.member().unwrap(), "door");
+    assert_eq!(named.index().unwrap(), None);
+    assert_eq!(back.interfaces[2].nested_in.as_ref().unwrap().index, None);
 }

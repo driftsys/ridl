@@ -1,10 +1,12 @@
 //! The JSON view of a deployment descriptor, in the conventions of
 //! [`crate::describe`]: the schema's field names as keys, enums by member
-//! name, a hash as an array of bytes, an absent field as `null`. An embedded
-//! catalog prints `bytes_len` and `catalog` in place of `bytes` (see
-//! [`to_json`]). The
+//! name, a hash as an array of bytes, an absent field as `null` (except
+//! `nested_in` and its `index`, which are omitted). An embedded catalog prints
+//! `bytes_len` and `catalog` in place of `bytes` (see [`to_json`]). The
 //! serialized object prints its keys in alphabetical order, as
-//! [`crate::describe`] does.
+//! [`crate::describe`] does. A deployed interface prints `nested_in` only on
+//! the row of a nested instance, and its `index` only when the member is an
+//! array.
 
 use serde_json::{Value, json};
 
@@ -37,14 +39,25 @@ pub fn to_json(deployment: DeploymentRef<'_>) -> planus::Result<Value> {
     let mut interfaces = Vec::new();
     for interface in deployment.interfaces()? {
         let interface = interface?;
-        interfaces.push(json!({
+        let mut row = json!({
             "catalog": interface.catalog()?,
             "number": interface.number()?,
             "name": interface.name()?,
             "inline": interface.inline()?,
             "provisional": interface.provisional()?,
             "service": interface.service()?,
-        }));
+        });
+        if let Some(nested_in) = interface.nested_in()? {
+            let mut place = json!({
+                "outer": nested_in.outer()?,
+                "member": nested_in.member()?,
+            });
+            if let Some(index) = nested_in.index()? {
+                place["index"] = json!(index);
+            }
+            row["nested_in"] = place;
+        }
+        interfaces.push(row);
     }
     let mut machines = Vec::new();
     for machine in deployment.machines()? {

@@ -545,3 +545,16 @@ of [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
 [the `ridl-rt` record](../design/ridl-rt.md) and
 [the interaction face record](../design/interaction-face.md) are their durable
 records.
+
+The deployment nested members design and plan
+(`2026-12-14-deployment-nested-{design,plan}.md`) were archived on 2026-12-17,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1527); this is not a merge or release claim. The "Nested
+instances" decision of
+[the deployment descriptor record](../design/deployment-descriptor.md), the
+2026-12-17 amendments of
+[ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md),
+[ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+[ADR-0022](../decisions/ADR-0022-rsdl-system-in-the-ir.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.

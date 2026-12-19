@@ -1259,3 +1259,18 @@ provenance. Nothing here is normative — the current references live in
   [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
   [the `ridl-rt` record](../design/ridl-rt.md) and
   [the interaction face record](../design/interaction-face.md).
+
+- **2026-12-14-deployment-nested-design.md** and
+  **2026-12-14-deployment-nested-plan.md** — the instances of nested interface
+  members in the deployment descriptor (driftsys/ridl#1527). Archived verbatim
+  on 2026-12-17, after the implementation tests passed on the development
+  branch; this is not a merge or release claim. The plan's tasks and code
+  listings are not a description of the as-built code. The durable records are
+  [the deployment descriptor record](../design/deployment-descriptor.md) (the
+  decision "Nested instances", with the compatibility rule and the rejected
+  alternatives), the 2026-12-17 amendments of
+  [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md),
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+  [ADR-0022](../decisions/ADR-0022-rsdl-system-in-the-ir.md), §14.1 and §16.4 of
+  [the ridl language reference](../specification/ridl-language-reference.md) and
+  [the nested members chapter](../book/nested-members.md).

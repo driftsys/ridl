@@ -35,7 +35,7 @@ one file per deployment.
 | `finish`, `verify`, `VerifyError`, `SCHEMA_VERSION`, `FILE_IDENTIFIER`, `FILE_SUFFIX`, `MAX_ATTRIBUTE_DEPTH` | `crates/ridl-descriptor/src/deployment.rs`                   |
 | The lowering from the system IR (`lower`, `DeploymentLowerError`)                                            | `crates/ridl-descriptor/src/deployment/lower.rs`             |
 | The JSON view (`to_json`)                                                                                    | `crates/ridl-descriptor/src/deployment/describe.rs`          |
-| `offers` and `maps` of an instance (`lower_deployment`)                                                      | `crates/ridl-ir/src/codegen/deployment.rs`                   |
+| The outer keys of `offers`, and `maps`, of an instance (`lower_deployment`)                                  | `crates/ridl-ir/src/codegen/deployment.rs`                   |
 | `Emit::Deployment`, `write_deployments`                                                                      | `crates/ridlc/src/lib.rs`                                    |
 | `ridl describe` (`run_describe`)                                                                             | `crates/ridl/src/main.rs`                                    |
 | The placement's backend keys in the codegen deployment section (`Instance.attributes`)                       | `crates/ridl-ir/proto/ridl/codegen/v1/deployment.proto`      |
@@ -83,20 +83,21 @@ instance from `instances.lock`. See "Identifying an instance".
 
 The root table `Deployment` carries these fields, in field-id order. Each list
 is a direct projection of a field of the system IR, in the order the IR holds
-it.
+it, except `interfaces` and `offers`, which also list the instances of a nested
+interface member (decision "Nested instances" below).
 
-| Field                                  | Content                                                                                                                                                                     |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`, `system`, `name`, `package` | The schema version (1), the qualified name of the system, and the name and package of the deployment.                                                                       |
-| `catalogs`                             | One `EmbeddedCatalog { name, hash, bytes }` per region, in region order (catalog name order). `bytes` is the catalog descriptor.                                            |
-| `interfaces`                           | One `DeployedInterface { catalog, number, name, inline, provisional, service }` per interface of a region: the region map flattened, with the owning service.               |
-| `machines`                             | `Machine { name, external, labels, attributes }`, in declaration order.                                                                                                     |
-| `components`                           | `Component { name, implicit, external, instances, labels, attributes }`, in closure order.                                                                                  |
-| `instances`                            | One `Instance { component, instance, machine, external, attributes, offers, maps, number, provisional }` per placement, in placement order.                                 |
-| `links`                                | `Link { catalog, number, service, consumer, producer, crossing, attributes }`, in IR link order. `consumer` and `producer` are `Endpoint { component, instance, machine }`. |
-| `routes`                               | `Route { catalog, number, ordinal, interface, member, service, producers }`, in the IR's (catalog, number, ordinal) order.                                                  |
-| `surface`                              | `Surface { link, direction }`. `link` is the index of the link in `links`; `direction` is `ExternalConsumes` or `ExternalOffers`.                                           |
-| `system_attributes`, `attributes`      | The backend keys of the system and of the deployment.                                                                                                                       |
+| Field                                  | Content                                                                                                                                                                                                                           |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`, `system`, `name`, `package` | The schema version (1), the qualified name of the system, and the name and package of the deployment.                                                                                                                             |
+| `catalogs`                             | One `EmbeddedCatalog { name, hash, bytes }` per region, in region order (catalog name order). `bytes` is the catalog descriptor.                                                                                                  |
+| `interfaces`                           | One `DeployedInterface { catalog, number, name, inline, provisional, service, nested_in }` per interface of a region and per instance of its nested members, with the owning service. `nested_in` is set on an instance row only. |
+| `machines`                             | `Machine { name, external, labels, attributes }`, in declaration order.                                                                                                                                                           |
+| `components`                           | `Component { name, implicit, external, instances, labels, attributes }`, in closure order.                                                                                                                                        |
+| `instances`                            | One `Instance { component, instance, machine, external, attributes, offers, maps, number, provisional }` per placement, in placement order.                                                                                       |
+| `links`                                | `Link { catalog, number, service, consumer, producer, crossing, attributes }`, in IR link order. `consumer` and `producer` are `Endpoint { component, instance, machine }`.                                                       |
+| `routes`                               | `Route { catalog, number, ordinal, interface, member, service, producers }`, in the IR's (catalog, number, ordinal) order.                                                                                                        |
+| `surface`                              | `Surface { link, direction }`. `link` is the index of the link in `links`; `direction` is `ExternalConsumes` or `ExternalOffers`.                                                                                                 |
+| `system_attributes`, `attributes`      | The backend keys of the system and of the deployment.                                                                                                                                                                             |
 
 An instance's `attributes` are the backend keys of its placement line. A link's
 `attributes` are the backend keys of the `requires` line that the link comes
@@ -108,11 +109,20 @@ An `Attribute { ns, key, value }` is a backend key as the IR carries it. The
 nests other values.
 
 `offers` lists the interface keys (`InterfaceKey { catalog, number }`) whose
-slots the instance writes, read from the producers of the closure. `maps` lists
-the names of the catalogs that the instance's component reaches through its
-`requires` lines, read from the grant. The lowering takes both lists from
-`ridl_ir::codegen::lower_deployment`, the function that builds the codegen
-deployment section, so that the descriptor and the section cannot disagree.
+slots the instance writes, read from the producers of the closure, and the key
+of each instance of a nested member of an offered interface. `maps` lists the
+names of the catalogs that the instance's component reaches through its
+`requires` lines, read from the grant. The lowering takes the outer keys of
+`offers`, and `maps`, from `ridl_ir::codegen::lower_deployment`, the function
+that builds the codegen deployment section, so that the descriptor and the
+section cannot disagree on them. The instance keys are added by the descriptor
+only (see "Nested instances" below).
+
+`nested_in` is a `NestedOf { outer, member, index }`, with the field names,
+order and types of the catalog's table of the same name: `outer` is the number
+of the outer interface, `member` the name of the nested member, and `index` the
+position of the instance when the member is a fixed array of instances. The
+schema declares the table again because it does not include `catalog.fbs`.
 
 Not contained: the transport chosen for a crossing, the fabric, envelope and
 framing overhead, doc comments, `@since`, `deprecated`, distributions, and the
@@ -125,7 +135,10 @@ The JSON view that `ridl describe` prints uses the schema's field names as keys
 prints `bytes_len`, the length of the buffer, and `catalog`, the catalog's own
 JSON view (`null` for a buffer that fails the catalog verifier). It names enum
 members, prints a hash as an array of bytes and prints an absent field as
-`null`. Keys are in alphabetical order, as in the catalog's view.
+`null`, except `nested_in` and its `index`: a row prints `nested_in` only when
+it is an instance row, and `nested_in` prints `index` only for an array member,
+as in the catalog's view. Keys are in alphabetical order, as in the catalog's
+view.
 
 ## Identifying an instance
 
@@ -269,12 +282,15 @@ visits at most `bytes.len() / 4` attribute values, counting every visit of a
 table that several lists share. It refuses an `AttributeValue` that sets both
 `scalar` and `list`, or neither (`MalformedAttributeValue`); a flag has no value
 table at all. It refuses a surface entry whose `link` is not an index into
-`links` (`SurfaceLink`). It has its own
-`ridl_descriptor::deployment::VerifyError` (`TooShort`, `WrongIdentifier`,
-`WrongVersion`, `Invalid`, `EmbeddedCatalog`, `CatalogHashMismatch`, `TooDeep`,
-`TooManyAttributeValues`, `MalformedAttributeValue`, `InstanceNumber`,
-`DuplicateInstanceNumber`, `SurfaceLink`); the catalog `VerifyError` is
-unchanged.
+`links` (`SurfaceLink`). It walks the fields of `nested_in`, so a `nested_in`
+with no `member` is refused as `Invalid`; it checks no relation between `outer`
+and the other rows, because that check needs a new variant of its exhaustive
+`VerifyError`, and the lowering writes `nested_in` only from a verified catalog
+row. It has its own `ridl_descriptor::deployment::VerifyError` (`TooShort`,
+`WrongIdentifier`, `WrongVersion`, `Invalid`, `EmbeddedCatalog`,
+`CatalogHashMismatch`, `TooDeep`, `TooManyAttributeValues`,
+`MalformedAttributeValue`, `InstanceNumber`, `DuplicateInstanceNumber`,
+`SurfaceLink`); the catalog `VerifyError` is unchanged.
 
 `ridl describe <file>` reads either descriptor and chooses by the file
 identifier. For a deployment descriptor it verifies the file and every embedded
@@ -379,10 +395,12 @@ reason. They bind later changes to the artifact.
   code writes a plugin over the deployment section. Rejected: a `deployment`
   module per deployment with each instance's names and attributes as constants;
   it can return as an opt-in option when a second runtime asks for it.
-- **The descriptor and the deployment section share one rule** for `offers` and
-  `maps`, by calling `lower_deployment`; a test compares the complete `offers`
-  and `maps` lists of every instance with the codegen section, over several
-  catalogs and interfaces.
+- **The descriptor and the deployment section share one rule** for the outer
+  keys of `offers` and for `maps`, by calling `lower_deployment`; a test
+  compares the outer keys of `offers` and the complete `maps` list of every
+  instance with the codegen section, over several catalogs and interfaces. The
+  instance keys of `offers` are not in the section (decision "Nested
+  instances").
 - **The verifier is bounded, and the writer never emits what the reader
   refuses.** The attribute walk is limited in depth and in visits because a
   hostile buffer can share one subtree many times. The lowering applies the same
@@ -397,6 +415,55 @@ reason. They bind later changes to the artifact.
 - **Errors are separate types.** The deployment verifier has its own
   `VerifyError`, because adding a variant to the published, exhaustive catalog
   enum is a semver break that the catalog reader does not need.
+- **Nested instances.** A nested interface member
+  ([ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
+  [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)) gives each
+  instance its own interface number. The lowering lists the instances in the two
+  lists that name what a number is and who may write it, and keeps the two lists
+  that describe wiring at the outer interface.
+  - `interfaces` holds one row per instance, beside the rows of the region
+    interfaces, in (number, name) order within a catalog, as the catalog's rows
+    are. An instance row has the name, number and `provisional` flag of the
+    catalog's row, the `inline` and `service` of the outer interface's row, and
+    `nested_in` copied from the catalog's row. An instance of an outer interface
+    that no service of the closure lists has no row, as its outer interface has
+    none.
+  - The rows are read from the embedded catalog, which the lowering has verified
+    and whose hash it has checked, so they equal the catalog's rows by
+    construction, and a catalog of a dependency unit is handled as a local one
+    is.
+  - `offers` of an instance holds the outer keys that the codegen section lists
+    and the key of each instance of each such outer interface, in region order
+    and then number order. This is the attach table's rule, that the provider of
+    an outer interface provides each instance, and the debug gateway of
+    `ridl-transport-ws`, which admits the members of the catalogs whose
+    (catalog, number) pairs `offers` lists, then serves an instance with no
+    change. The loopback node reads `offers` for the catalog name only and does
+    not change. `maps` lists catalogs and does not change.
+  - `routes` and `links` stay a projection of the system IR, which wires the
+    outer interface only. A reader finds the instances an instance writes in
+    `offers` and the outer interface of an instance in `nested_in`.
+  - `SCHEMA_VERSION` stays 1 and the file identifier stays `RDLD`: `nested_in`
+    is appended at the end of `DeployedInterface`, so a descriptor written
+    before the field verifies and reads as before, an older reader reads an
+    instance row as an interface row of the outer interface's service, and a
+    system without nested members gets the same bytes as before. The Rust struct
+    `DeployedInterface` has a new public field, which breaks a value built field
+    by field; the owner approved the break of the `runtime-crates` surface.
+  - Rejected for the rows: the rows of the packages, as the catalog's lowering
+    reads them, which derives the same rows a second time and needs the caller
+    to pass every package of every region; and a list of instances under the
+    outer row, which every reader would have to learn.
+  - Rejected for the routes: one route per instance member, which stops `routes`
+    being a projection of the IR and needs producers that an outer interface
+    with no interaction of its own cannot supply; and instance routes in the
+    system IR, which changes the IR, `ridl diff` of a system and the rule that
+    an instance is never wired alone, for no reader that exists.
+  - Rejected for `offers`: adding the keys in `lower_deployment`, which would
+    decide the codegen section's content while `codegen-request` refuses a
+    nested member; and leaving `offers` as it was and expanding through
+    `nested_in` in each reader, which changes the debug gateway and makes the
+    descriptor disagree with the attach table.
 
 ## Differences from the design
 
@@ -419,16 +486,18 @@ code is the record.
 
 ## Tests
 
-| What                                                                                                                                                                                        | Where                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| The round trip, and the identifier at bytes 4 to 8                                                                                                                                          | `crates/ridl-descriptor/tests/deployment_round_trip.rs` |
-| The verifier: short, foreign, wrong version, truncated, a bad embedded catalog, attribute depth and shared-child bounds                                                                     | `crates/ridl-descriptor/tests/deployment_verify.rs`     |
-| The lowering: offers, maps, placement keys, links, surface, the embedded bytes, each `DeploymentLowerError`, stable bytes, the JSON view                                                    | `crates/ridl-descriptor/tests/deployment_lower.rs`      |
-| The builders the tests above share                                                                                                                                                          | `crates/ridl-descriptor/tests/deployment_common.rs`     |
-| `--emit deployment`: one file per deployment, the embedded catalog equal to the standalone file, none for a blocked deployment, a system with no deployment, no system, or single-file mode | `crates/ridlc/tests/deployment_descriptor.rs`           |
-| `ridl describe` of a deployment descriptor, and its refusal of a damaged embedded catalog                                                                                                   | `crates/ridl/tests/describe_cli.rs`                     |
-| A catalog of a dependency unit is embedded in the deployment                                                                                                                                | `crates/ridl/tests/remote_units.rs`                     |
-| The accessors match the schema                                                                                                                                                              | `xtask/src/descriptor.rs`                               |
+| What                                                                                                                                                                                                                                                                                  | Where                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| The round trip, and the identifier at bytes 4 to 8                                                                                                                                                                                                                                    | `crates/ridl-descriptor/tests/deployment_round_trip.rs`                                                        |
+| The verifier: short, foreign, wrong version, truncated, a bad embedded catalog, attribute depth and shared-child bounds                                                                                                                                                               | `crates/ridl-descriptor/tests/deployment_verify.rs`                                                            |
+| The lowering: offers, maps, placement keys, links, surface, the embedded bytes, each `DeploymentLowerError`, stable bytes, the JSON view                                                                                                                                              | `crates/ridl-descriptor/tests/deployment_lower.rs`, `crates/ridl-descriptor/tests/deployment_lower_content.rs` |
+| The nested rows: order, the unlisted outer interface, the instance keys of `offers`, routes and links at the outer interface, two catalogs                                                                                                                                            | `crates/ridl-descriptor/tests/deployment_lower_content.rs`                                                     |
+| `nested_in`: the round trip, a missing `member`, a descriptor written before the field                                                                                                                                                                                                | `crates/ridl-descriptor/tests/deployment_round_trip.rs`, `crates/ridl-descriptor/tests/deployment_verify.rs`   |
+| The builders the tests above share                                                                                                                                                                                                                                                    | `crates/ridl-descriptor/tests/deployment_common.rs`                                                            |
+| `--emit deployment`: one file per deployment, the embedded catalog equal to the standalone file, none for a blocked deployment, a system with no deployment, no system, or single-file mode; a system with a nested member writes the instance rows and the instance keys of `offers` | `crates/ridlc/tests/deployment_descriptor.rs`                                                                  |
+| `ridl describe` of a deployment descriptor, and its refusal of a damaged embedded catalog                                                                                                                                                                                             | `crates/ridl/tests/describe_cli.rs`                                                                            |
+| A catalog of a dependency unit is embedded in the deployment                                                                                                                                                                                                                          | `crates/ridl/tests/remote_units.rs`                                                                            |
+| The accessors match the schema                                                                                                                                                                                                                                                        | `xtask/src/descriptor.rs`                                                                                      |
 
 ## Open items
 
