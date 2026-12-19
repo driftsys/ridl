@@ -48,6 +48,7 @@ mod tests {
             "backend.*.encodings array<string>",
             "backend.*.wasm boolean",
             "backend.*.codec boolean (implies backend.rust.wasm)",
+            "backend.*.nested-members boolean (codegen plugins only)",
             "package.name string",
             "package.ridl-version string",
             "workspace.ridl-version string",

@@ -15,7 +15,7 @@ mod sites;
 mod units;
 
 pub(crate) use nested::{
-    has_nested_member, nested_refusals, nested_skip_refusals, nested_stream_refusals,
+    Refused, has_nested_member, nested_refusals, nested_skip_refusals, nested_stream_refusals,
 };
 pub(crate) use sites::SiteIndex;
 

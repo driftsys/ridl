@@ -482,14 +482,44 @@ fn an_inline_service_that_nests_keeps_the_catalog_names_of_its_rows() {
     assert_eq!(*named[2], ("service:app.Doors.slots.1", "slots", Some(1)));
 }
 
+/// The codegen request of a nested unit that has a deployment lists the outer
+/// interface in its `Region` and in the `offers` of its provider, and no
+/// instance of the nested member in either.
 #[test]
-fn a_codegen_request_beside_a_deployment_is_still_refused() {
+fn the_request_of_a_nested_system_lists_the_outer_interface_in_its_region() {
+    let out = tempfile::tempdir().unwrap();
+    let (code, stderr) = build(&nested_system(), out.path(), "codegen-request");
+    assert_eq!(code, 0, "{stderr}");
+    let text = std::fs::read_to_string(out.path().join("app.codegen-request.json")).unwrap();
+    let request: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let regions = request["deployment"]["regions"].as_array().unwrap();
+    assert_eq!(regions.len(), 1, "{regions:?}");
+    let names: Vec<&str> = regions[0]["interfaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|interface| interface["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Screen"]);
+    let offers: Vec<&serde_json::Value> = request["deployment"]["instances"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|instance| instance["offers"].as_array().unwrap())
+        .collect();
+    assert_eq!(offers.len(), 1, "{offers:?}");
+    assert_eq!(offers[0]["number"], 1, "{offers:?}");
+    assert_eq!(offers[0]["name"], "Screen", "{offers:?}");
+}
+
+#[test]
+fn a_typescript_emit_beside_a_deployment_is_still_refused() {
     let out = tempfile::tempdir().unwrap();
     let target = out.path().join("out");
-    let (code, stderr) = build(&nested_system(), &target, "deployment,codegen-request");
+    let (code, stderr) = build(&nested_system(), &target, "deployment,typescript");
     assert_eq!(code, 1, "{stderr}");
     assert!(stderr.contains("RIDL-167"), "{stderr}");
-    assert!(stderr.contains("`codegen-request`"), "{stderr}");
+    assert!(stderr.contains("`typescript`"), "{stderr}");
     assert!(
         !target.exists() || std::fs::read_dir(&target).unwrap().next().is_none(),
         "the build wrote a file"

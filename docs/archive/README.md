@@ -1274,3 +1274,19 @@ provenance. Nothing here is normative — the current references live in
   [ADR-0022](../decisions/ADR-0022-rsdl-system-in-the-ir.md), §14.1 and §16.4 of
   [the ridl language reference](../specification/ridl-language-reference.md) and
   [the nested members chapter](../book/nested-members.md).
+
+- **2026-12-14-plugin-nested-design.md** and
+  **2026-12-14-plugin-nested-plan.md** — the nested interface members in the
+  codegen request and in codegen plugins (driftsys/ridl#1526). Archived verbatim
+  on 2026-12-17, after the implementation tests passed on the development
+  branch; this is not a merge or release claim. The plan's tasks and code
+  listings are not a description of the as-built code, and the design places the
+  check of a streamed nested target in `ridlc-gen-rust`, where the code puts it
+  in `ridl-backend-rust`. The durable records are
+  [the codegen plugin record](../design/codegen-plugins.md) (the section "Nested
+  interface members", with the rejected alternatives), the 2026-12-17 amendments
+  of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md), §14.1 and §16.4
+  of [the ridl language reference](../specification/ridl-language-reference.md),
+  [the plugin chapter](../book/codegen-plugins.md#nested-members) and
+  [the nested members chapter](../book/nested-members.md).

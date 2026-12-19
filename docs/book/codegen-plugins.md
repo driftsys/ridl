@@ -40,6 +40,9 @@ A plugin for the language `kotlin` is an executable named `ridlc-gen-kotlin`.
   Windows, `ridlc-gen-kotlin.exe` is also tried.
 - `--plugin kotlin=/opt/gen/bin/kt-gen` runs the executable at that path and
   skips the lookup. Messages still name the plugin `ridlc-gen-kotlin`.
+- A plugin that reads nested interface members is declared in the root manifest
+  with `nested-members = true` in `[backend.kotlin]`; see
+  [Nested members](#nested-members).
 
 The flag repeats, once per plugin, and is the same on `ridlc build`. A plugin
 runs beside the `--emit` targets, and `--emit` defaults to `rust`, so a build
@@ -168,11 +171,16 @@ jq '{schema, toolchain, options, artifactBase, generatedMarker, header}' request
   its catalog. It is the same JSON value that `ridl build --emit codegen-model`
   writes to `<base>.codegen.json`, one indentation level deeper, so that file is
   a fixture for a plugin's tests.
-- **`options`** is a list of `{key, value}` pairs sorted by key. It holds one
-  `encodings` option, the names joined by `,` in manifest order, when the root
-  manifest's `[backend.<language>]` table names an encoding (the
-  [CLI reference](cli-reference.md#ridl-build) describes the table), and is
-  empty otherwise. No flag sets an option.
+- **`options`** is a list of `{key, value}` pairs sorted by key, from the root
+  manifest's `[backend.<language>]` table (the
+  [CLI reference](cli-reference.md#ridl-build) describes the table). It holds an
+  `encodings` option, the names joined by `,` in manifest order, when the table
+  names an encoding, and a `codec`, `transcode` or `wasm` option when the table
+  turns that key on. The `rust` plugin also receives a `wasm` option, with the
+  value `implied`, when the `codec` key of a table implies it and the `rust`
+  table writes no `wasm` key. The list is empty when none of these applies. No
+  flag sets an option. The key `nested-members` of the table is not an option:
+  the host reads it and does not send it.
 - **`artifactBase`** is the name `ridl` gives this package's files: the package
   name, or the file stem in single-file mode. A plugin that lays its output out
   another way can ignore it.
@@ -478,6 +486,54 @@ The deployment descriptor, a file per deployment, carries the deployment's facts
 to a runtime ([deployment descriptor record][deployment]). The request's
 deployment section carries the same deployment's facts to a plugin at build
 time; the descriptor leaves out the sizing values that the section holds.
+
+### Nested members
+
+An interface can hold a member that names another interface
+([Nested interface members](nested-members.md)). `ridl build` writes such a unit
+to a plugin only when the root manifest's `[backend.<language>]` table for that
+plugin sets `nested-members = true`, a boolean that defaults to `false`. The
+project sets it when the plugin's documentation says that the plugin reads
+`InteractionSlot.nested`. Without the key, the build raises RIDL-167, writes
+nothing and runs no plugin, so a plugin that does not read the member is never
+sent a request that has a slot it does not know. The
+[CLI reference](cli-reference.md#ridl-build) states the rules of the key in
+full.
+
+The request has no new field and its `schema` stays `ridl.codegen.v1`. The
+member is an `InteractionSlot` whose `nested` field is set, and the `model` of
+the request is the value that `--emit codegen-model` writes. The fields of an
+instance row of the catalog descriptor come from these places. The last two are
+in the request only when the package of the request declares the nested
+interface:
+
+| Catalog instance row | Request field                                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`               | `NestedInstanceSlot.catalog_name`                                                                                                                 |
+| `number`             | `NestedInstanceSlot.number`                                                                                                                       |
+| `provisional`        | `NestedInstanceSlot.provisional`                                                                                                                  |
+| `nested_in.outer`    | `Interface.number` of the interface whose slot holds the `NestedSlot`                                                                             |
+| `nested_in.member`   | `NestedSlot.name`                                                                                                                                 |
+| `nested_in.index`    | the position in `NestedSlot.instances`, when `NestedSlot.count` is present; absent otherwise                                                      |
+| `members`            | the slots of the nested interface, which `NestedTarget.reference` names; `NestedTarget.members` has the ordinal, kind and `streamed` flag of each |
+| `reserved_ordinals`  | the retired slots of the nested interface                                                                                                         |
+
+`NestedInstanceSlot.key` is the lock key of the instance below its outer
+interface and has no catalog field.
+
+A request holds the model of one package. When another package declares the
+nested interface, the request does not hold that interface: the plugin has
+`NestedTarget.package`, `NestedTarget.name` and the ordinal, kind and `streamed`
+flag of each live member, and not the members in full or the retired ordinals.
+Those are in the request that the host sends for the package that declares the
+interface.
+
+The deployment section is unchanged: a `Region` lists the outer interface and no
+instance, so a plugin finds the instance numbers of that interface in its nested
+slot.
+
+A plugin that cannot generate a part of a nested member must answer with an
+error diagnostic of its own. RIDL-168 is raised for `--emit rust` only.
 
 ## What is not available yet
 

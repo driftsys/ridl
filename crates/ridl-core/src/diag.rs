@@ -985,10 +985,12 @@ diag_codes! {
 
         /// A unit or a system that holds a nested member, in a build that
         /// asks for an emit that does not generate nested members yet, or
-        /// that runs a codegen plugin (ridl §14.1, §16.4). The build writes
+        /// that runs a codegen plugin whose `[backend.<name>]` table does not
+        /// set `nested-members = true` (ridl §14.1, §16.4). The build writes
         /// nothing, even for an emit beside it that does generate them, and
-        /// the message names the first refused emit or the plugin. The IR
-        /// emits, `--emit codegen-model`, `--emit catalog`, `--emit rust`,
+        /// the message names the first refused emit, or else the first such
+        /// plugin. The IR emits, `--emit codegen-model`,
+        /// `--emit codegen-request`, `--emit catalog`, `--emit rust`,
         /// `--emit proto`, `--emit flatbuffers` and `--emit podbuf` of a
         /// unit or a system, `--emit deployment` of a system, `ridl
         /// baseline` and `ridl diff` read the member (a `rust` build can
@@ -1652,12 +1654,13 @@ diag_codes! {
         /// `[backend.<name>]` is not a table, `encodings` is not an array of
         /// strings, an element is not one of `flatbuffers`, `proto3` and
         /// `podbuf`, or an element repeats. The message names the offending
-        /// value and lists the known names. A `wasm` that is not a boolean is
-        /// MANI-015 too, and its message names the value. So is a `[limits]`
+        /// value and lists the known names. A `wasm`, `codec`, `transcode` or
+        /// `nested-members` that is not a boolean is MANI-015 too, and its
+        /// message names the value. So is a `[limits]`
         /// value that is not a table where a table is expected, or not an
         /// integer of 0 or more where a limit is expected.
         MANI_015 = "MANI-015", Error,
-            "a `[backend.<name>]` value has the wrong shape: `encodings` is not an array of known, distinct encoding names, `wasm`, `codec` or `transcode` is not a boolean, or a `[limits]` value is not a non-negative integer or a table";
+            "a `[backend.<name>]` value has the wrong shape: `encodings` is not an array of known, distinct encoding names, `wasm`, `codec`, `transcode` or `nested-members` is not a boolean, or a `[limits]` value is not a non-negative integer or a table";
 
         /// A workspace member's manifest holds a `backend` key or a
         /// `[backend.<name>]` table. Only the workspace root's manifest, or a

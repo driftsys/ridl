@@ -1,14 +1,16 @@
 //! The build refusal of nested interface members (ADR-0037 decision 7).
 //!
-//! The IR dumps and the codegen model carry a nested member, the catalog
-//! descriptor lists each of its instances as a row, the deployment descriptor
-//! does so for each instance of a deployed interface, the Rust emit generates its views, and the proto3, FlatBuffers and
-//! podbuf emits write nothing for the member; no other emit and no codegen
-//! plugin generates one yet. The build entry point refuses a unit that holds
-//! one when the build asks for such an emit or runs a plugin (RIDL-167), and
-//! refuses, for the Rust emit, a nested member whose interface the Rust face
-//! cannot reach (RIDL-168), before any generator runs and before any artifact
-//! is written.
+//! The IR dumps, the codegen model and the codegen request carry a nested
+//! member, the catalog descriptor lists each of its instances as a row, the
+//! deployment descriptor does so for each instance of a deployed interface, the
+//! Rust emit generates its views, and the proto3, FlatBuffers and podbuf emits
+//! write nothing for the member; no other emit generates one yet, and a codegen
+//! plugin is sent one only when its `[backend.<name>]` table sets
+//! `nested-members = true`. The build entry point refuses a unit that holds one
+//! when the build asks for such an emit or runs a plugin whose table does not
+//! set the key (RIDL-167), and refuses, for the Rust emit, a nested member
+//! whose interface the Rust face cannot reach (RIDL-168), before any generator
+//! runs and before any artifact is written.
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_ir::v2;
@@ -22,14 +24,23 @@ pub(crate) fn has_nested_member(packages: &[&v2::Package]) -> bool {
         .any(|package| nested_members(package).next().is_some())
 }
 
+/// What a nested-member build refused: an in-tree emit, or a plugin whose
+/// table does not set `nested-members = true`.
+pub(crate) enum Refused {
+    /// The first `--emit` value that does not generate nested members, as the
+    /// CLI spells it.
+    Emit(String),
+    /// The first plugin, in command-line order, whose table does not set the
+    /// key: its executable name and the language that names its table.
+    Plugin { name: String, language: String },
+}
+
 /// One RIDL-167 for each nested member of `packages`, at the member's name.
-/// `refused` names what the build refused: the first `--emit` value that
-/// does not generate nested members, as the CLI spells it, or
-/// `codegen plugin <name>`. `ridl.std` holds no interface, so it draws none.
+/// `ridl.std` holds no interface, so it draws none.
 pub(crate) fn nested_refusals(
     packages: &[&v2::Package],
     sites: &SiteIndex,
-    refused: &str,
+    refused: &Refused,
 ) -> Vec<Diagnostic> {
     let mut refusals = Vec::new();
     for package in packages {
@@ -43,12 +54,22 @@ pub(crate) fn nested_refusals(
             refusals.push(Diagnostic {
                 code: DiagCode::RIDL_167,
                 severity: Severity::Error,
-                message: format!(
-                    "nested interface members are not generated for `{refused}` yet: \
-                     `{shape}.{}` nests `{}`, so this build wrote nothing — build with an \
-                     emit that generates them, or remove the member (driftsys/ridl#1512)",
-                    member.name, nested.interface_ref,
-                ),
+                message: match refused {
+                    Refused::Emit(emit) => format!(
+                        "nested interface members are not generated for `{emit}` yet: \
+                         `{shape}.{}` nests `{}`, so this build wrote nothing — build with an \
+                         emit that generates them, or remove the member (driftsys/ridl#1512)",
+                        member.name, nested.interface_ref,
+                    ),
+                    Refused::Plugin { name, language } => format!(
+                        "nested interface members are not sent to codegen plugin `{name}`: \
+                         `{shape}.{}` nests `{}`, and `[backend.{language}]` does not set \
+                         `nested-members = true`, so this build wrote nothing — set the key \
+                         if the plugin reads nested slots (`InteractionSlot.nested`), or \
+                         remove the member (driftsys/ridl#1512)",
+                        member.name, nested.interface_ref,
+                    ),
+                },
                 primary,
                 labels: Vec::new(),
                 fixits: Vec::new(),

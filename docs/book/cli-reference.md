@@ -1069,16 +1069,16 @@ the
 constant naming the interface (the service, for an inline service body) and the
 reason, and, when an issue tracks the limit, that issue. An interface that nests
 a skipped interface, in any package of the build, is not skipped with it: the
-build fails with RIDL-168, which names the nested member, the nested interface
-and the reason it is skipped, and writes nothing. This holds even when the outer
-interface has a reason of its own to be skipped. A query whose reply is a stream
-of named elements, bytes or text is on the face, as are commands with one stream
-parameter and queries with one stream parameter and a plain or named-element
-streamed reply. These forms run over `ridl-loopback`. The WebSocket server's
-upload support is recorded in [D-30](../design/ridl-transport-ws.md); the
-TypeScript transport methods and their limits are recorded in
-[D-23](../design/ridl-transport-ws-ts.md). Typed TypeScript stream methods are
-also emitted by the optional codec module; see
+build with `--emit rust` fails with RIDL-168, which names the nested member, the
+nested interface and the reason it is skipped, and writes nothing. This holds
+even when the outer interface has a reason of its own to be skipped. A query
+whose reply is a stream of named elements, bytes or text is on the face, as are
+commands with one stream parameter and queries with one stream parameter and a
+plain or named-element streamed reply. These forms run over `ridl-loopback`. The
+WebSocket server's upload support is recorded in
+[D-30](../design/ridl-transport-ws.md); the TypeScript transport methods and
+their limits are recorded in [D-23](../design/ridl-transport-ws-ts.md). Typed
+TypeScript stream methods are also emitted by the optional codec module; see
 [Calling generated streams](generated-code.md#calling-generated-streams). A call
 with two or more stream parameters is left out of an otherwise emitted face
 without a note, while its descriptor row is still written (driftsys/ridl#1224).
@@ -1175,26 +1175,39 @@ MANI-015. An `encodings` value that is not an array is MANI-015 only. The
 `ridlc` request carries a `transcode` option with the value `true` for that
 table, and no `transcode` option otherwise.
 
+`nested-members = true` in `[backend.<language>]` declares that the codegen
+plugin of that name reads nested interface members (`InteractionSlot.nested` of
+its request). It is a boolean that defaults to `false`. `ridl build` refuses a
+unit that holds a nested member with RIDL-167 and writes nothing when a
+`--plugin` of the build has no `[backend.<language>]` table, or has a table that
+does not set the key; the message names the first such plugin in command-line
+order. When the same build also asks for an emit that does not generate nested
+members yet, the message names that emit and not the plugin. The key is never an
+`options` entry of the request. It has no effect on an in-tree emit of the same
+name and draws no diagnostic there, because one table name serves both the emit
+and the plugin of that name. [Nested members](nested-members.md) and
+[Codegen plugins](codegen-plugins.md#nested-members) describe the request.
+
 MANI-015 is an error when the `encodings` value is not an array of the known
-names or repeats a name, when `wasm`, `codec` or `transcode` is not a boolean,
-when a `[limits]` value is not an integer of 0 or more, or when `[limits]`,
-`[limits.kind]` or `[limits.interaction]` is not a table, and MANI-016 is an
-error when the manifest of a workspace member holds a `backend` key or
-`[backend.<name>]` table: only the workspace root, or a standalone package, sets
-it. Any other key under `[backend.<name>]` is MANI-005. The table is not the
-`backend.` attribute namespace of an rsdl declaration. The lint RSDL-807
-`link-encoding-not-emitted` warns when a link of the selected deployment carries
-an encoding that the emitted backend's list does not name. It is compared once
-per emitted backend that can carry a codec: the `rust` emit and each `--plugin`,
-and a backend named by both an `--emit` and a `--plugin` is compared once. A
-schema emit (`proto`, `flatbuffers`), the `podbuf` emit, the `typescript` emit
-and `codegen-model` are not compared, because their backends take no `encodings`
-option, and `codegen-request` is not compared either, because it writes its
-options into the request rather than emitting a codec from them. A
-`[backend.<name>]` table whose `encodings` list is empty declares that the
-backend emits no codec, and it is not compared either; a table written with no
-`encodings` key at all is the same declaration, as the manifest records the two
-forms alike. A backend with no table at all is compared, so a build that
+names or repeats a name, when `wasm`, `codec`, `transcode` or `nested-members`
+is not a boolean, when a `[limits]` value is not an integer of 0 or more, or
+when `[limits]`, `[limits.kind]` or `[limits.interaction]` is not a table, and
+MANI-016 is an error when the manifest of a workspace member holds a `backend`
+key or `[backend.<name>]` table: only the workspace root, or a standalone
+package, sets it. Any other key under `[backend.<name>]` is MANI-005. The table
+is not the `backend.` attribute namespace of an rsdl declaration. The lint
+RSDL-807 `link-encoding-not-emitted` warns when a link of the selected
+deployment carries an encoding that the emitted backend's list does not name. It
+is compared once per emitted backend that can carry a codec: the `rust` emit and
+each `--plugin`, and a backend named by both an `--emit` and a `--plugin` is
+compared once. A schema emit (`proto`, `flatbuffers`), the `podbuf` emit, the
+`typescript` emit and `codegen-model` are not compared, because their backends
+take no `encodings` option, and `codegen-request` is not compared either,
+because it writes its options into the request rather than emitting a codec from
+them. A `[backend.<name>]` table whose `encodings` list is empty declares that
+the backend emits no codec, and it is not compared either; a table written with
+no `encodings` key at all is the same declaration, as the manifest records the
+two forms alike. A backend with no table at all is compared, so a build that
 declared no encodings is still reported. An empty list is how a schema-only
 plugin silences the lint for its own backend, where the `[lints]` level silences
 it for every backend at once.

@@ -14,8 +14,10 @@ evolve one.
 
 `ridl build` writes the IR dumps, the codegen model, the catalog descriptor, the
 deployment descriptor, the Rust face and the proto3, FlatBuffers and podbuf
-outputs of a unit or a system that holds a nested member, and refuses the other
-emits; [What is generated](#what-is-generated) lists both.
+outputs of a unit or a system that holds a nested member, and the codegen
+request, and refuses `typescript`; a codegen plugin is refused unless its table
+sets `nested-members = true`. [What is generated](#what-is-generated) lists
+them.
 
 ## Declaring a nested member
 
@@ -105,14 +107,17 @@ one-owner rule of the closure.
 `ridl build` accepts a unit or a system that holds a nested member for the IR
 dumps (`--emit ir-json`, `ir-text`, `ir-binary`), `--emit codegen-model`,
 `--emit catalog`, `--emit deployment`, `--emit rust`, `--emit proto`,
-`--emit flatbuffers` and `--emit podbuf`. Every other emit (`typescript`,
-`codegen-request`) and every codegen plugin refuse it with RIDL-167, which names
-the first refused emit, and the build writes nothing, also when it asks for an
-accepted emit beside the refused one. The proto3, FlatBuffers and podbuf outputs
-write nothing for the member or its instances: the nested interface is written
-as an interface of its own. The rsdl lowering accepts a system whose service
-lists an interface that nests: routes and regions stay at the outer interface,
-and an instance is never wired alone.
+`--emit flatbuffers`, `--emit podbuf` and `--emit codegen-request`. The emit
+`typescript` refuses it with RIDL-167, which names the member, and so does a
+codegen plugin whose `[backend.<language>]` table does not set
+`nested-members = true`; the build then writes nothing, also when it asks for an
+accepted emit beside the refused one. A plugin whose table sets the key is sent
+the member in its request, as
+[Codegen plugins](codegen-plugins.md#nested-members) describes. The proto3,
+FlatBuffers and podbuf outputs write nothing for the member or its instances:
+the nested interface is written as an interface of its own. The rsdl lowering
+accepts a system whose service lists an interface that nests: routes and regions
+stay at the outer interface, and an instance is never wired alone.
 
 **The catalog** lists each instance as an interface row of its own, with a
 `nested_in` field that names the outer interface;

@@ -69,6 +69,14 @@ the content of the descriptor. The change adds a field to the Rust struct
 `ridl_descriptor::deployment::DeployedInterface`, a break of the
 `runtime-crates` surface that the owner approved.
 
+**Amended 2026-12-17 (driftsys/ridl#1526).** `--emit codegen-request` accepts a
+nested member, and a codegen plugin is sent one when the plugin's table in the
+root manifest sets `nested-members = true`. The key is a boolean of
+`[backend.<language>]` with the default `false`; a plugin whose table does not
+set it keeps the RIDL-167 refusal. The request has no new field and the schema
+stays `ridl.codegen.v1` (decision 2). Decisions 1, 2 and 10 carry the dated
+change.
+
 ## Context
 
 ADR-0037 shipped the language surface of a nested member: a contract that
@@ -110,6 +118,22 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    writes the types only and skips no interface; it is also raised when the
    outer interface has a reason of its own to be skipped.
 
+   **Amended 2026-12-17 (driftsys/ridl#1526).** `codegen-request` accepts the
+   member, so `typescript` is the only emit that stays refused. A codegen plugin
+   is refused unless its table sets `nested-members = true`: the build names the
+   first plugin, in command-line order, whose `[backend.<language>]` table does
+   not set the key, where `<language>` is the name in
+   `--plugin <language>[=<path>]`, and writes nothing and runs no plugin. A
+   build that asks for `typescript` beside a plugin names the emit. The key has
+   no effect on an in-tree emit and draws no diagnostic there, because one table
+   name serves both the emit and the plugin of that name (`[backend.rust]`
+   serves `--emit rust` and `--plugin rust`). RIDL-168 stays bound to
+   `--emit rust`: a plugin that cannot generate a part of a nested member
+   answers with an error diagnostic of its own, and the host writes no file of
+   that response. Files of another emit or plugin of the same build can already
+   be written. The key is one line of the `manifest` surface of the stability
+   freeze (`freeze/manifest.txt`), and the line is an addition.
+
 2. **The codegen model carries the member as a third occupant of a slot.**
    `InteractionSlot.nested = 12` is a `NestedSlot` message: the member's name
    spellings, a `NestedTarget` (the canonical reference, the package and the
@@ -119,6 +143,17 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    with its number, its provisional flag, its lock key path (`slots.2`) and its
    catalog row name. A nested slot takes no row of the outer interface's
    members. The change is additive to the `codegen-protocol` surface.
+
+   **Amended 2026-12-17 (driftsys/ridl#1526).** The request sends these fields
+   and adds none: its `model` is the value of `--emit codegen-model`, and
+   `schema` stays `ridl.codegen.v1`, because the IR specification (§6) counts a
+   new `oneof` member and a message reached only through it as additive, and §7
+   reserves a new package for a breaking change. The deployment section of the
+   request is unchanged: a `Region` lists the outer interface and no instance,
+   and a plugin finds the instance numbers of that interface in the nested slot
+   of the model. The host does not add the key to the `options` of the request.
+   The book chapter on codegen plugins lists the source of each field of a
+   catalog instance row in the request.
 
 3. **The catalog has one ordinary interface row per instance.** An instance row
    has the instance's catalog row name (`cluster.Screen.slots.2`, or
@@ -249,14 +284,17 @@ table, the rsdl lowering and the Rust face. The design for the stage is
     form, nesting deeper than one level, and a target in another unit, which the
     surface refuses. Amended 2026-12-17: `--emit deployment` is no longer
     refused, and the routes and links of a deployment descriptor stay at the
-    outer interface, not per instance (decision 9). The Rust face emits no
-    method for a `fixed` member, nested or not; a `fixed` member of a nested
-    interface is listed once in each instance row, keyed by (instance number,
-    ordinal). One limit is not a refusal by `ridl`: the signal sinks and
-    `MemberMargins` of `ridl-rt-timed` do not cover a member of an instance, and
-    no diagnostic of `ridl` reports it. Rust rejects such a call at compile
-    time, because the sink and the margin functions require
-    `Interaction<Iface = I>` (driftsys/ridl#1538).
+    outer interface, not per instance (decision 9). Amended 2026-12-17
+    (driftsys/ridl#1526): `--emit codegen-request` is no longer refused, and a
+    codegen plugin is refused only when its table does not set
+    `nested-members = true` (decision 1); TypeScript is the only emit that stays
+    refused. The Rust face emits no method for a `fixed` member, nested or not;
+    a `fixed` member of a nested interface is listed once in each instance row,
+    keyed by (instance number, ordinal). One limit is not a refusal by `ridl`:
+    the signal sinks and `MemberMargins` of `ridl-rt-timed` do not cover a
+    member of an instance, and no diagnostic of `ridl` reports it. Rust rejects
+    such a call at compile time, because the sink and the margin functions
+    require `Interaction<Iface = I>` (driftsys/ridl#1538).
 
 ## Alternatives considered
 
@@ -388,6 +426,7 @@ ruling (section 2, "Catalog rows keep number order").
 | [the CLI reference](../book/cli-reference.md)                                                                          | RIDL-168 for an interface that nests a skipped interface; the face parts that a nested member's interface calls for                                                          |
 | [generated code](../book/generated-code.md), "The face"                                                                | the face items that a nested member's interface calls for                                                                                                                    |
 | [`ridl-rt` by example](../technotes/ridl-rt-by-example.md)                                                             | the interface number held by the client, and `NESTED`                                                                                                                        |
+| [the codegen plugin chapter](../book/codegen-plugins.md), [the design](../design/codegen-plugins.md)                   | the `nested-members` key, the nested slots of the request and the known limit of `ridlc-gen-rust` (2026-12-17)                                                               |
 
 ## References
 
@@ -398,6 +437,8 @@ ruling (section 2, "Catalog rows keep number order").
 - driftsys/ridl#1528 — `ridl-rt-timed` over an instance, added 2026-12-16.
 - driftsys/ridl#1527 — the deployment descriptor over an instance, added
   2026-12-17.
+- driftsys/ridl#1526 — nested members in the codegen request and in codegen
+  plugins, added 2026-12-17.
 - driftsys/ridl#1538 — the sinks and `MemberMargins` for a member of an
   instance.
 - [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) decision 10 — what counts

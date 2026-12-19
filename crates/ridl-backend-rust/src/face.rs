@@ -456,8 +456,9 @@ fn nested_members<'a>(
 /// interface's face over a borrowed port, which carries no stream, and the
 /// outer `serve` routes an instance's claim through the nested interface's
 /// per-claim step, which such an interface does not have
-/// (driftsys/ridl#1516). `ridl build` refuses the same member with RIDL-168
-/// before the backend runs; this refusal is for a direct caller.
+/// (driftsys/ridl#1516). `ridl build --emit rust` refuses the same member with
+/// RIDL-168 before the backend runs; a direct caller and a codegen plugin that
+/// calls the backend, such as `ridlc-gen-rust`, reach this refusal.
 ///
 /// It also refuses a nested member whose instances in the model are not as
 /// many as its count (one for the named form): the accessors, `serve` and
