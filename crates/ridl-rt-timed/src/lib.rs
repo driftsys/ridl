@@ -16,7 +16,9 @@
 //! `OccurrenceSink` and `SinkError`), and the `futures_core::Stream`
 //! implementation of `TimedConsumer`. The adapters are built with
 //! `Timed::signal_sink::<M>()` and `Timed::event_sink::<M>()`, two names
-//! because one generic name cannot cover both kinds on stable Rust.
+//! because one generic name cannot cover both kinds on stable Rust, and for a
+//! member of one nested instance with `Timed::signal_sink_in` and
+//! `Timed::event_sink_in`.
 //!
 //! # Usage
 //!
@@ -118,9 +120,10 @@
 //!
 //! `TimedExt::timed_with` takes `TimingOptions`. `TimedExt::timed_with_margins`
 //! also takes `MemberMargins`, which set a `Margin` for single range signals
-//! and events of the outer interface only, in place of the margin of the
-//! options; a member of a nested instance always uses the options. The cap at
-//! half of `max` and the checks of the plan apply to such a member unchanged.
+//! and events of the outer interface (`member`) or of one instance of a nested
+//! member (`member_in`), in place of the margin of the options; a member with no
+//! entry uses the options. The cap at half of `max` and the checks of the plan
+//! apply to such a member unchanged.
 //! `Timer::run` or `Timer::run_blocking` run a timer that the application
 //! spawns itself.
 //!
@@ -154,8 +157,10 @@
 //! staged, under every number of the interface, to the timing state, which
 //! decides when each one is sent, because `Timed` keeps the default
 //! `SignalWriter::commit_interface`. The signal sinks (`Timed::signal_sink` and
-//! `Timed::event_sink`) cover members of the outer interface only, as
-//! `MemberMargins` do (driftsys/ridl#1538).
+//! `Timed::event_sink`) cover members of the outer interface;
+//! `Timed::signal_sink_in` and `Timed::event_sink_in` cover a member of one
+//! instance and write under the interface number of that instance.
+//! `MemberMargins::member_in` sets the margin of a member of one instance.
 //!
 //! `TimedComponent::timed_publisher` over an outer face times its views with no
 //! change of call.
@@ -211,8 +216,9 @@
 //! number of the signal, so it applies the rule that a read of the same port
 //! applies; `ConsumeExt::consume_with` and `ConsumeOptions` replace it for one
 //! consumer. A `ConsumeOptions::signal` entry applies to a signal of the outer
-//! interface only, and `ConsumeOptions::tolerance` applies to every signal,
-//! those of nested instances included (driftsys/ridl#1538). The consumer
+//! interface, a `ConsumeOptions::signal_in` entry to a signal of one instance
+//! of a nested member, and `ConsumeOptions::tolerance` to every signal, those
+//! of nested instances included. The consumer
 //! subscribes every event of the interface and of its nested instances and
 //! watches every signal of both. An item of a signal of an instance has the
 //! interface number of the instance: `Update::InstanceSample`,

@@ -18,8 +18,8 @@ use crate::{
 use ridl_loopback::Loopback;
 use ridl_rt::attach::{CatalogUse, Component, PortSource, Provides};
 use ridl_rt::contract::{
-    CatalogHash, CatalogRef, Interaction, Interface, InterfaceNo, Kind, Member, NestedInstance,
-    Ordinal, Signal, Timing, TimingMode, Tolerance,
+    CatalogHash, CatalogRef, Instance, Interaction, Interface, InterfaceNo, Kind, Member,
+    NestedInstance, NestedMember, Ordinal, Signal, Timing, TimingMode, Tolerance,
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::error::Contract;
@@ -731,6 +731,50 @@ impl ridl_rt::contract::Interaction for OuterA {
     const ROW: usize = 0;
 }
 
+/// The widget interface of `OuterSlots`: the member list of the instances.
+struct Widget;
+
+impl Interface for Widget {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = SLOT0;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Widget";
+    const MEMBERS: &'static [Member] = WIDGET;
+}
+
+/// The nested member `slots` of `Outer`, which has the instances `SLOT0` and
+/// `SLOT1` of one member list.
+struct OuterSlots;
+
+impl NestedMember for OuterSlots {
+    type Outer = Outer;
+    type Iface = Widget;
+    const INSTANCES: &'static [InterfaceNo] = &[SLOT0, SLOT1];
+}
+
+/// The marker of signal `w` of a widget.
+struct WidgetW;
+
+impl Interaction for WidgetW {
+    type Iface = Widget;
+    const MEMBER: &'static Member = &WIDGET[0];
+    const ROW: usize = 0;
+}
+
+impl Signal for WidgetW {
+    type Payload = ();
+    fn init() {}
+}
+
+/// The marker of event `we` of a widget.
+struct WidgetWe;
+
+impl Interaction for WidgetWe {
+    type Iface = Widget;
+    const MEMBER: &'static Member = &WIDGET[1];
+    const ROW: usize = 1;
+}
+
 fn seq(lb: &Loopback<FlatBuffers>, iface: InterfaceNo, ord: Ordinal) -> u64 {
     let mut out = [0u8; 16];
     lb.reader()
@@ -760,6 +804,218 @@ fn outer_member_margin_does_not_reach_an_instance() {
     assert_eq!(seq(&lb, SLOT0, W), sent, "no refresh before 900 ms");
     timer.step(Micros(900 * MS));
     assert_ne!(seq(&lb, SLOT0, W), sent, "refreshed at 900 ms");
+}
+
+#[test]
+fn an_instance_member_margin_moves_the_refresh_of_that_instance_only() {
+    use crate::{Margin, MemberMargins};
+    let lb = Loopback::new(CAT);
+    // `w @[100ms..1s]`: the default refresh is at 900 ms. A ratio of 0.5 moves
+    // it to 500 ms.
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let margins = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot0, Margin::new(0.5, core::time::Duration::ZERO));
+    let (mut port, timer) = lb
+        .attach()
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    port.set(OUTER, A, &[1]).unwrap();
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.set(SLOT1, W, &[1]).unwrap();
+    port.commit();
+    let sent = (seq(&lb, OUTER, A), seq(&lb, SLOT0, W), seq(&lb, SLOT1, W));
+    timer.step(Micros(600 * MS));
+    assert_ne!(
+        seq(&lb, SLOT0, W),
+        sent.1,
+        "the instance refreshed at 500 ms"
+    );
+    assert_eq!(seq(&lb, SLOT1, W), sent.2, "another instance keeps 900 ms");
+    assert_eq!(seq(&lb, OUTER, A), sent.0, "the outer member keeps 900 ms");
+    timer.step(Micros(900 * MS));
+    assert_ne!(seq(&lb, SLOT1, W), sent.2, "refreshed at 900 ms");
+    assert_ne!(seq(&lb, OUTER, A), sent.0, "refreshed at 900 ms");
+}
+
+#[test]
+fn a_margin_for_the_second_instance_moves_the_refresh_of_that_instance_only() {
+    use crate::{Margin, MemberMargins};
+    let lb = Loopback::new(CAT);
+    // The entry names the instance at index 1, so it is keyed by `SLOT1`: a
+    // key taken from the first instance would move `SLOT0` instead.
+    let slot1 = Instance::<OuterSlots>::new(1).unwrap();
+    let margins = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot1, Margin::new(0.5, core::time::Duration::ZERO));
+    let (mut port, timer) = lb
+        .attach()
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    port.set(OUTER, A, &[1]).unwrap();
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.set(SLOT1, W, &[1]).unwrap();
+    port.commit();
+    let sent = (seq(&lb, OUTER, A), seq(&lb, SLOT0, W), seq(&lb, SLOT1, W));
+    timer.step(Micros(600 * MS));
+    assert_ne!(
+        seq(&lb, SLOT1, W),
+        sent.2,
+        "the second instance refreshed at 500 ms"
+    );
+    assert_eq!(
+        seq(&lb, SLOT0, W),
+        sent.1,
+        "the first instance keeps 900 ms"
+    );
+    assert_eq!(seq(&lb, OUTER, A), sent.0, "the outer member keeps 900 ms");
+    timer.step(Micros(900 * MS));
+    assert_ne!(seq(&lb, SLOT0, W), sent.1, "refreshed at 900 ms");
+    assert_ne!(seq(&lb, OUTER, A), sent.0, "refreshed at 900 ms");
+}
+
+#[test]
+fn an_entry_for_a_second_instance_keeps_the_entry_of_the_first() {
+    use crate::{Margin, MemberMargins};
+    let lb = Loopback::new(CAT);
+    // A larger ratio moves the refresh earlier: the first instance refreshes
+    // before 550 ms, the second one between 550 ms and 900 ms, and a member with
+    // no entry refreshes at 900 ms.
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let slot1 = Instance::<OuterSlots>::new(1).unwrap();
+    let margins = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot0, Margin::new(0.5, core::time::Duration::ZERO))
+        .member_in::<WidgetW, _>(slot1, Margin::new(0.2, core::time::Duration::ZERO));
+    let (mut port, timer) = lb
+        .attach()
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.set(SLOT1, W, &[1]).unwrap();
+    port.commit();
+    let sent = (seq(&lb, SLOT0, W), seq(&lb, SLOT1, W));
+    timer.step(Micros(550 * MS));
+    assert_ne!(
+        seq(&lb, SLOT0, W),
+        sent.0,
+        "the first instance keeps its own entry"
+    );
+    assert_eq!(
+        seq(&lb, SLOT1, W),
+        sent.1,
+        "the second instance has not refreshed yet"
+    );
+    timer.step(Micros(900 * MS));
+    assert_ne!(
+        seq(&lb, SLOT1, W),
+        sent.1,
+        "the second instance refreshed by 900 ms"
+    );
+}
+
+#[test]
+fn a_second_entry_for_one_instance_member_replaces_the_first() {
+    use crate::{Margin, MemberMargins};
+    let lb = Loopback::new(CAT);
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let margins = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot0, Margin::new(0.5, core::time::Duration::ZERO))
+        .member_in::<WidgetW, _>(slot0, Margin::new(0.1, core::time::Duration::ZERO));
+    let (mut port, timer) = lb
+        .attach()
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.commit();
+    let sent = seq(&lb, SLOT0, W);
+    timer.step(Micros(600 * MS));
+    assert_eq!(seq(&lb, SLOT0, W), sent, "the first entry is gone");
+    timer.step(Micros(900 * MS));
+    assert_ne!(seq(&lb, SLOT0, W), sent, "refreshed at 900 ms");
+}
+
+/// An entry of an outer member and an entry of an instance member that have
+/// the same ordinal are two entries: each applies to its own member, whichever
+/// the application sets first.
+#[test]
+fn an_outer_and_an_instance_entry_of_one_ordinal_are_kept_side_by_side() {
+    use crate::{Margin, MemberMargins};
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let outer = Margin::new(0.5, core::time::Duration::ZERO);
+    let instance = Margin::new(0.05, core::time::Duration::ZERO);
+    let outer_first = MemberMargins::<Outer>::default()
+        .member::<OuterA>(outer)
+        .member_in::<WidgetW, _>(slot0, instance);
+    let instance_first = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot0, instance)
+        .member::<OuterA>(outer);
+    for (i, margins) in [outer_first, instance_first].into_iter().enumerate() {
+        let lb = Loopback::new(CAT);
+        let (mut port, timer) = lb
+            .attach()
+            .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+            .expect("a valid timing");
+        port.set_now(Micros(0));
+        port.set(OUTER, A, &[1]).unwrap();
+        port.set(SLOT0, W, &[1]).unwrap();
+        port.commit();
+        let sent = (seq(&lb, OUTER, A), seq(&lb, SLOT0, W));
+        // `a` refreshes at 500 ms. `(SLOT0, W)` is due at 950 ms and may be
+        // sent 50 ms early, so from 900 ms. Without its entry, the default
+        // margin of 100 ms makes it due at 900 ms and sendable from 800 ms.
+        timer.step(Micros(600 * MS));
+        assert_ne!(seq(&lb, OUTER, A), sent.0, "the outer member: 500 ms");
+        assert_eq!(
+            seq(&lb, SLOT0, W),
+            sent.1,
+            "the instance member: not yet, order {i}"
+        );
+        // An entry that was dropped would have sent it by now.
+        timer.step(Micros(850 * MS));
+        assert_eq!(
+            seq(&lb, SLOT0, W),
+            sent.1,
+            "the instance member: not at 850 ms, order {i}"
+        );
+        timer.step(Micros(960 * MS));
+        assert_ne!(
+            seq(&lb, SLOT0, W),
+            sent.1,
+            "the instance member: 960 ms, order {i}"
+        );
+    }
+}
+
+/// The floor of an entry for an event of one instance sets the delay of the
+/// retry after `Busy` for that instance only: 3 ms instead of 10 ms.
+#[test]
+fn an_instance_member_floor_sets_the_retry_delay_of_its_event() {
+    use crate::{Margin, MemberMargins};
+    let slot0 = Instance::<OuterSlots>::new(0).unwrap();
+    let margins = MemberMargins::<Outer>::default().member_in::<WidgetWe, _>(
+        slot0,
+        Margin::new(0.0, core::time::Duration::from_millis(3)),
+    );
+    let (probe, log) = Probe::new(16);
+    let (mut port, timer) = probe
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    log.lock()
+        .unwrap()
+        .answers
+        .extend([Ok(()), Err(RaiseError::Busy)]);
+    assert_eq!(port.raise(SLOT0, WE, &[1], None), Ok(()));
+    port.set_now(Micros(10 * MS));
+    assert_eq!(port.raise(SLOT0, WE, &[2], None), Ok(()));
+    timer.step(Micros(50 * MS)); // refused with `Busy`
+    assert_eq!(log.lock().unwrap().attempts.len(), 2);
+    timer.step(Micros(52 * MS)); // before the retry delay of 3 ms ends
+    assert_eq!(log.lock().unwrap().attempts.len(), 2);
+    timer.step(Micros(53 * MS));
+    assert_eq!(log.lock().unwrap().attempts.len(), 3, "retried after 3 ms");
 }
 
 // The consumer of an interface that has nested instances.
@@ -1828,4 +2084,120 @@ fn the_build_warning_of_an_instance_names_the_instance() {
           warning=MarginBelowFloor { ordinal: Ordinal(1) } "
         ]
     );
+}
+
+fn slot(index: usize) -> Instance<OuterSlots> {
+    Instance::<OuterSlots>::new(index).expect("an instance of `slots`")
+}
+
+#[test]
+fn an_instance_signal_tolerance_delays_stale_for_that_instance_only() {
+    let mut lb = outer_loopback();
+    let options =
+        ConsumeOptions::<Outer>::default().signal_in::<WidgetW, _>(slot(0), allowance(400_000));
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_000_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_OUTER, STALE_SLOT1],
+        "the other instance and the outer signal take the tolerance of the port"
+    );
+    lb.advance(Duration(400_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT0]);
+}
+
+#[test]
+fn an_entry_for_the_second_instance_applies_to_that_instance_only() {
+    let mut lb = outer_loopback();
+    let options =
+        ConsumeOptions::<Outer>::default().signal_in::<WidgetW, _>(slot(1), allowance(400_000));
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_000_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_OUTER, STALE_SLOT0]
+    );
+    lb.advance(Duration(400_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT1]);
+}
+
+/// The entry of the outer signal `a` and the entry of the signal `w` of the
+/// first instance have the same ordinal and different tolerances.
+fn assert_entries_apply_to_their_own_signal(options: ConsumeOptions<Outer>) {
+    let mut lb = outer_loopback();
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_000_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_SLOT1],
+        "the second instance takes the tolerance of the port"
+    );
+    lb.advance(Duration(200_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT0]);
+    lb.advance(Duration(300_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_OUTER]);
+}
+
+#[test]
+fn an_outer_entry_and_an_instance_entry_of_one_ordinal_stay_apart() {
+    assert_entries_apply_to_their_own_signal(
+        ConsumeOptions::<Outer>::default()
+            .signal::<MarkA>(allowance(500_000))
+            .signal_in::<WidgetW, _>(slot(0), allowance(200_000)),
+    );
+    assert_entries_apply_to_their_own_signal(
+        ConsumeOptions::<Outer>::default()
+            .signal_in::<WidgetW, _>(slot(0), allowance(200_000))
+            .signal::<MarkA>(allowance(500_000)),
+    );
+}
+
+#[test]
+fn a_second_instance_entry_replaces_the_first() {
+    let mut lb = outer_loopback();
+    let options = ConsumeOptions::<Outer>::default()
+        .signal_in::<WidgetW, _>(slot(0), allowance(200_000))
+        .signal_in::<WidgetW, _>(slot(0), allowance(500_000));
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_200_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_OUTER, STALE_SLOT1],
+        "the first entry of 200 ms is gone"
+    );
+    lb.advance(Duration(300_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT0]);
+}
+
+#[test]
+fn an_instance_entry_takes_precedence_over_the_interface_tolerance() {
+    for first_is_all in [true, false] {
+        let mut lb = outer_loopback();
+        let all = allowance(100_000);
+        let entry = allowance(400_000);
+        let options = ConsumeOptions::<Outer>::default();
+        let options = if first_is_all {
+            options
+                .tolerance(all)
+                .signal_in::<WidgetW, _>(slot(0), entry)
+        } else {
+            options
+                .signal_in::<WidgetW, _>(slot(0), entry)
+                .tolerance(all)
+        };
+        let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+        assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+        lb.advance(Duration(1_100_001));
+        assert_eq!(
+            drain(&mut || consumer.try_next()),
+            [STALE_OUTER, STALE_SLOT1],
+            "the interface tolerance of 100 ms applies to the rest"
+        );
+        lb.advance(Duration(300_000));
+        assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT0]);
+    }
 }

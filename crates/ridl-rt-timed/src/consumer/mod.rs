@@ -22,7 +22,9 @@ use std::marker::PhantomData;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Wake, Waker};
 
-use ridl_rt::contract::{Interface, InterfaceNo, Kind, Ordinal, Signal, Tolerance};
+use ridl_rt::contract::{
+    Instance, Interface, InterfaceNo, Kind, NestedMember, Ordinal, Signal, Tolerance,
+};
 use ridl_rt::port::Interest;
 use ridl_rt::port::{
     Clock, EventSource, RawOccurrence, RawSample, ReadError, SignalReader, SignalWake,
@@ -98,21 +100,23 @@ pub enum Update {
 /// the port.
 ///
 /// A consumer takes the tolerance of each signal from the first of these that
-/// is set: the entry that [`signal`](Self::signal) names for that signal, the
+/// is set: the entry that [`signal`](Self::signal) or
+/// [`signal_in`](Self::signal_in) names for that signal, the
 /// value of [`tolerance`](Self::tolerance), and the value that
 /// `SignalReader::tolerance` of the port returns for the interface number of
 /// the signal, read once when the consumer is built. An entry of `signal`
-/// applies to a signal of `I` itself: a signal of a nested instance never takes
-/// it, even when its ordinal equals that of the named signal, and it cannot
-/// have an entry of its own (driftsys/ridl#1538). A consumer that has an entry
-/// here applies a different rule from a read of the same port:
+/// applies to a signal of `I` itself, and an entry of `signal_in` to a signal
+/// of one instance of a nested member: an entry applies under one interface
+/// number, so a signal of an instance never takes the entry of a signal of `I`
+/// or of another instance that has the same ordinal. A consumer that has an
+/// entry here applies a different rule from a read of the same port:
 /// `SignalReader::read` always applies the tolerance of the port, so the
 /// verdict of the read and the `Update::Stale` of the consumer can differ for
 /// that signal. With the default options the two agree, unless the tolerance of
 /// the port changes after the consumer is built.
 pub struct ConsumeOptions<I: Interface> {
     all: Option<Tolerance>,
-    signals: Vec<(Ordinal, Tolerance)>,
+    signals: Vec<(InterfaceNo, Ordinal, Tolerance)>,
     _interface: PhantomData<fn() -> I>,
 }
 
@@ -149,7 +153,7 @@ impl<I: Interface> std::fmt::Debug for ConsumeOptions<I> {
 impl<I: Interface> ConsumeOptions<I> {
     /// Sets the tolerance of every signal that the consumer watches, those of
     /// the nested instances included, that has no entry of its own from
-    /// [`signal`](Self::signal). A later call replaces this value.
+    /// [`signal`](Self::signal) or [`signal_in`](Self::signal_in). A later call replaces this value.
     #[must_use]
     pub fn tolerance(mut self, tolerance: Tolerance) -> Self {
         self.all = Some(tolerance);
@@ -160,31 +164,81 @@ impl<I: Interface> ConsumeOptions<I> {
     /// signal replaces the earlier one. The entry takes precedence over the
     /// value of [`tolerance`](Self::tolerance), whatever the order of the two
     /// calls. It does not apply to a signal of a nested instance that has the
-    /// same ordinal, and `M` cannot name a signal of an instance
-    /// (driftsys/ridl#1538).
+    /// same ordinal: [`signal_in`](Self::signal_in) sets that tolerance.
     #[must_use]
-    pub fn signal<M: Signal<Iface = I>>(mut self, tolerance: Tolerance) -> Self {
-        let ord = M::MEMBER.ordinal;
-        match self.signals.iter_mut().find(|(o, _)| *o == ord) {
-            Some(entry) => entry.1 = tolerance,
-            None => self.signals.push((ord, tolerance)),
+    pub fn signal<M: Signal<Iface = I>>(self, tolerance: Tolerance) -> Self {
+        self.set(I::NUMBER, M::MEMBER.ordinal, tolerance)
+    }
+
+    /// Sets the tolerance of the signal `M` of one instance of the nested
+    /// member `N` of `I`. A later call for the same instance and signal
+    /// replaces the earlier one. The entry takes precedence over the value of
+    /// [`tolerance`](Self::tolerance), whatever the order of the two calls. It
+    /// applies to that instance only: another instance of `N`, and the signal
+    /// of `I` that has the same ordinal, take no entry from it.
+    ///
+    /// The same call compiles when the signal belongs to the nested interface
+    /// and the member belongs to the wrapped interface:
+    ///
+    /// ```
+    /// # use ridl_rt_timed::ConsumeOptions;
+    /// # use ridl_rt::contract::{Instance, Interface, NestedMember, Signal, Tolerance};
+    /// # fn check<I: Interface, N, M>(slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Signal<Iface = N::Iface> {
+    /// let _ = ConsumeOptions::<I>::default().signal_in::<M, N>(slot, Tolerance::EXACT);
+    /// # }
+    /// ```
+    ///
+    /// ```compile_fail,E0271
+    /// # use ridl_rt_timed::ConsumeOptions;
+    /// # use ridl_rt::contract::{Instance, NestedMember, Signal, Tolerance};
+    /// # fn check<I: ridl_rt::contract::Interface, N, M>(slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Signal<Iface = I> {
+    /// // `M` is a signal of the outer interface, not of the nested one.
+    /// let _ = ConsumeOptions::<I>::default().signal_in::<M, N>(slot, Tolerance::EXACT);
+    /// # }
+    /// ```
+    ///
+    /// ```compile_fail,E0271
+    /// # use ridl_rt_timed::ConsumeOptions;
+    /// # use ridl_rt::contract::{Instance, Interface, NestedMember, Signal, Tolerance};
+    /// # fn check<I: Interface, O: Interface, N, M>(slot: Instance<N>)
+    /// # where N: NestedMember<Outer = O>, M: Signal<Iface = N::Iface> {
+    /// // `N` is a nested member of another outer interface.
+    /// let _ = ConsumeOptions::<I>::default().signal_in::<M, N>(slot, Tolerance::EXACT);
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn signal_in<M, N>(self, instance: Instance<N>, tolerance: Tolerance) -> Self
+    where
+        N: NestedMember<Outer = I>,
+        M: Signal<Iface = N::Iface>,
+    {
+        self.set(instance.number(), M::MEMBER.ordinal, tolerance)
+    }
+
+    fn set(mut self, iface: InterfaceNo, ord: Ordinal, tolerance: Tolerance) -> Self {
+        match self
+            .signals
+            .iter_mut()
+            .find(|(i, o, _)| *i == iface && *o == ord)
+        {
+            Some(entry) => entry.2 = tolerance,
+            None => self.signals.push((iface, ord, tolerance)),
         }
         self
     }
 
     /// The tolerance these options set for signal `ord` of the interface
-    /// numbered `iface`, or `None` when the port decides. An entry of
-    /// `signal` applies to the outer interface only.
+    /// numbered `iface`, or `None` when the port decides: the entry of
+    /// `signal` or `signal_in` for that number and ordinal, else the value of
+    /// `tolerance`.
     fn resolve(&self, iface: InterfaceNo, ord: Ordinal) -> Option<Tolerance> {
-        let own = if iface == I::NUMBER {
-            self.signals
-                .iter()
-                .find(|(o, _)| *o == ord)
-                .map(|(_, t)| *t)
-        } else {
-            None
-        };
-        own.or(self.all)
+        self.signals
+            .iter()
+            .find(|(i, o, _)| *i == iface && *o == ord)
+            .map(|(_, _, t)| *t)
+            .or(self.all)
     }
 }
 

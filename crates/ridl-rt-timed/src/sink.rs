@@ -9,7 +9,10 @@
 //! One generic method name cannot cover both kinds on stable Rust, because a
 //! marker that implements `Signal` and a marker that implements `Event` would
 //! need overlapping implementations. The methods are therefore
-//! [`Timed::signal_sink`] and [`Timed::event_sink`].
+//! [`Timed::signal_sink`] and [`Timed::event_sink`]. A member of a nested
+//! instance has its own pair, [`Timed::signal_sink_in`] and
+//! [`Timed::event_sink_in`], which write under the interface number of the
+//! instance.
 
 use core::fmt;
 use core::marker::PhantomData;
@@ -18,7 +21,9 @@ use core::task::{Context, Poll};
 use std::vec::Vec;
 
 use futures_sink::Sink;
-use ridl_rt::contract::{Event, Interaction, Interface, Signal};
+use ridl_rt::contract::{
+    Event, Instance, Interaction, Interface, InterfaceNo, NestedMember, Signal,
+};
 use ridl_rt::payload::{EncodeError, Payload, Ref};
 use ridl_rt::port::{Clock, Encoded, EventRaiseAt, RaiseError, SignalWriter, WriteError};
 
@@ -56,6 +61,7 @@ impl std::error::Error for SinkError {}
 /// clone of the wrapper, and `poll_flush` and `poll_close` commit.
 pub struct SignalSink<I, W, M> {
     port: Timed<I, W>,
+    iface: InterfaceNo,
     marker: PhantomData<fn() -> M>,
 }
 
@@ -64,33 +70,137 @@ pub struct SignalSink<I, W, M> {
 /// took the last place in the queue after `poll_ready`.
 pub struct OccurrenceSink<I, W, M> {
     port: Timed<I, W>,
+    iface: InterfaceNo,
     buffered: Option<Vec<u8>>,
     marker: PhantomData<fn() -> M>,
 }
 
 impl<I: Interface, W> Timed<I, W> {
     /// A sink for signal `M`, built from this clone. The signal has to be a
-    /// member of the interface `I` itself: a member of a nested instance has no
-    /// sink (driftsys/ridl#1538).
+    /// member of the interface `I` itself.
+    /// [`signal_sink_in`](Self::signal_sink_in) builds the sink of a signal of
+    /// a nested instance. A flush or a close commits every write that this sink
+    /// staged on its own clone of the wrapper.
     pub fn signal_sink<M>(self) -> SignalSink<I, W, M>
     where
         M: Signal + Interaction<Iface = I>,
     {
         SignalSink {
             port: self,
+            iface: I::NUMBER,
             marker: PhantomData,
         }
     }
 
     /// A sink for event `M`, built from this clone. The event has to be a
-    /// member of the interface `I` itself: a member of a nested instance has no
-    /// sink (driftsys/ridl#1538).
+    /// member of the interface `I` itself.
+    /// [`event_sink_in`](Self::event_sink_in) builds the sink of an event of a
+    /// nested instance.
     pub fn event_sink<M>(self) -> OccurrenceSink<I, W, M>
     where
         M: Event + Interaction<Iface = I>,
     {
         OccurrenceSink {
             port: self,
+            iface: I::NUMBER,
+            buffered: None,
+            marker: PhantomData,
+        }
+    }
+
+    /// A sink for the signal `M` of one instance of the nested member `N` of
+    /// `I`, built from this clone. The sink writes under the interface number
+    /// of the instance, so another instance of `N`, and the signal of `I` that
+    /// has the same ordinal, are not written. A flush or a close commits every
+    /// write that this sink staged on its own clone of the wrapper.
+    ///
+    /// The same call compiles when the signal belongs to the nested interface
+    /// and the member belongs to the wrapped interface:
+    ///
+    /// ```
+    /// # use ridl_rt_timed::TimedExt;
+    /// # use ridl_rt::contract::{Instance, Interface, NestedMember, Signal};
+    /// # fn check<I: Interface, W, N, M>(timed: ridl_rt_timed::Timed<I, W>, slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Signal<Iface = N::Iface> {
+    /// let _ = timed.signal_sink_in::<M, N>(slot);
+    /// # }
+    /// ```
+    ///
+    /// ```compile_fail,E0271
+    /// # use ridl_rt_timed::TimedExt;
+    /// # use ridl_rt::contract::{Instance, Interface, NestedMember, Signal};
+    /// # fn check<I: Interface, W, N, M>(timed: ridl_rt_timed::Timed<I, W>, slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Signal<Iface = I> {
+    /// // `M` is a signal of the outer interface, not of the nested one.
+    /// let _ = timed.signal_sink_in::<M, N>(slot);
+    /// # }
+    /// ```
+    ///
+    /// ```compile_fail,E0271
+    /// # use ridl_rt_timed::TimedExt;
+    /// # use ridl_rt::contract::{Instance, Interface, NestedMember, Signal};
+    /// # fn check<I: Interface, O: Interface, W, N, M>(timed: ridl_rt_timed::Timed<I, W>, slot: Instance<N>)
+    /// # where N: NestedMember<Outer = O>, M: Signal<Iface = N::Iface> {
+    /// // `N` is a nested member of another outer interface.
+    /// let _ = timed.signal_sink_in::<M, N>(slot);
+    /// # }
+    /// ```
+    pub fn signal_sink_in<M, N>(self, instance: Instance<N>) -> SignalSink<I, W, M>
+    where
+        N: NestedMember<Outer = I>,
+        M: Signal + Interaction<Iface = N::Iface>,
+    {
+        SignalSink {
+            port: self,
+            iface: instance.number(),
+            marker: PhantomData,
+        }
+    }
+
+    /// A sink for the event `M` of one instance of the nested member `N` of
+    /// `I`, built from this clone. The sink raises under the interface number
+    /// of the instance, so another instance of `N`, and the event of `I` that
+    /// has the same ordinal, do not receive the occurrence.
+    ///
+    /// The same call compiles when the event belongs to the nested interface
+    /// and the member belongs to the wrapped interface:
+    ///
+    /// ```
+    /// # use ridl_rt_timed::TimedExt;
+    /// # use ridl_rt::contract::{Event, Instance, Interface, NestedMember};
+    /// # fn check<I: Interface, W, N, M>(timed: ridl_rt_timed::Timed<I, W>, slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Event<Iface = N::Iface> {
+    /// let _ = timed.event_sink_in::<M, N>(slot);
+    /// # }
+    /// ```
+    ///
+    /// ```compile_fail,E0271
+    /// # use ridl_rt_timed::TimedExt;
+    /// # use ridl_rt::contract::{Event, Instance, Interface, NestedMember};
+    /// # fn check<I: Interface, W, N, M>(timed: ridl_rt_timed::Timed<I, W>, slot: Instance<N>)
+    /// # where N: NestedMember<Outer = I>, M: Event<Iface = I> {
+    /// // `M` is an event of the outer interface, not of the nested one.
+    /// let _ = timed.event_sink_in::<M, N>(slot);
+    /// # }
+    /// ```
+    ///
+    /// ```compile_fail,E0271
+    /// # use ridl_rt_timed::TimedExt;
+    /// # use ridl_rt::contract::{Event, Instance, Interface, NestedMember};
+    /// # fn check<I: Interface, O: Interface, W, N, M>(timed: ridl_rt_timed::Timed<I, W>, slot: Instance<N>)
+    /// # where N: NestedMember<Outer = O>, M: Event<Iface = N::Iface> {
+    /// // `N` is a nested member of another outer interface.
+    /// let _ = timed.event_sink_in::<M, N>(slot);
+    /// # }
+    /// ```
+    pub fn event_sink_in<M, N>(self, instance: Instance<N>) -> OccurrenceSink<I, W, M>
+    where
+        N: NestedMember<Outer = I>,
+        M: Event + Interaction<Iface = N::Iface>,
+    {
+        OccurrenceSink {
+            port: self,
+            iface: instance.number(),
             buffered: None,
             marker: PhantomData,
         }
@@ -101,7 +211,7 @@ impl<I, W, M> Sink<M::Payload> for SignalSink<I, W, M>
 where
     I: Interface,
     W: SignalWriter + Encoded,
-    M: Signal + Interaction<Iface = I>,
+    M: Signal,
     M::Payload: Payload<W::Encoding>,
 {
     type Error = SinkError;
@@ -116,7 +226,7 @@ where
         let encoded = Ref::<M::Payload, W::Encoding>::encode(&item, buffer.as_mut())
             .map_err(SinkError::Encode)?;
         this.port
-            .set(I::NUMBER, M::MEMBER.ordinal, encoded.bytes())
+            .set(this.iface, M::MEMBER.ordinal, encoded.bytes())
             .map_err(SinkError::Write)
     }
 
@@ -134,7 +244,7 @@ impl<I, W, M> OccurrenceSink<I, W, M>
 where
     I: Interface,
     W: EventRaiseAt + Clock,
-    M: Event + Interaction<Iface = I>,
+    M: Event,
 {
     /// Raises the buffered occurrence. `Busy` leaves it in the buffer and
     /// registers the waker, so that a place that frees wakes the task.
@@ -142,9 +252,13 @@ where
         let Some(bytes) = self.buffered.take() else {
             return Poll::Ready(Ok(()));
         };
-        let raised =
-            self.port
-                .raise_waiting(I::NUMBER, M::MEMBER.ordinal, &bytes, None, Some(cx.waker()));
+        let raised = self.port.raise_waiting(
+            self.iface,
+            M::MEMBER.ordinal,
+            &bytes,
+            None,
+            Some(cx.waker()),
+        );
         match raised {
             Ok(()) => Poll::Ready(Ok(())),
             Err(RaiseError::Busy) => {
@@ -161,7 +275,7 @@ impl<I, W, M> Sink<M::Payload> for OccurrenceSink<I, W, M>
 where
     I: Interface,
     W: EventRaiseAt + Clock + Encoded,
-    M: Event + Interaction<Iface = I>,
+    M: Event,
     M::Payload: Payload<W::Encoding>,
 {
     type Error = SinkError;

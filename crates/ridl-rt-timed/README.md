@@ -23,9 +23,10 @@ admits the writes that a generated view makes under the number of an instance,
 and keeps the timing state of each number apart. `Timed::take_error_of` and
 `DrainReport::nested` return the deferred errors and the report of an instance.
 A commit through a view hands every write that the clone staged to the timing
-state, which decides when each one is sent. The signal sinks and `MemberMargins`
-cover members of the outer interface only. The crate documentation has a section
-"Nested instances".
+state, which decides when each one is sent. `signal_sink` and `event_sink` cover
+members of the outer interface, and `signal_sink_in` and `event_sink_in` cover a
+member of one instance. `MemberMargins::member_in` sets the margin of a member
+of one instance. The crate documentation has a section "Nested instances".
 
 `TimedComponent::timed_publisher` does what `Component::provide` of `ridl-rt`
 does, over a timed port: it takes the producer port of an interface from a
@@ -38,11 +39,12 @@ for what the port publishes, `Update::Stale` once when the staleness bound of a
 signal passes with no newer sample, and `Update::Fresh` before the next sample.
 The bound includes the tolerance that the port reports for the interface number
 of the signal, and `ConsumeExt::consume_with` takes a `ConsumeOptions` that
-replaces it for one consumer; an entry for one signal applies to the outer
-interface only. A signal of a nested instance yields `Update::InstanceSample`,
-`Update::InstanceStale` and `Update::InstanceFresh`, each with the interface
-number of the instance. `try_next` does not wait, `next_blocking` waits on a
-thread, and with the `tokio` feature the consumer is a `futures_core::Stream`.
+replaces it for one consumer; `signal` sets one signal of the outer interface
+and `signal_in` one signal of one instance of a nested member. A signal of a
+nested instance yields `Update::InstanceSample`, `Update::InstanceStale` and
+`Update::InstanceFresh`, each with the interface number of the instance.
+`try_next` does not wait, `next_blocking` waits on a thread, and with the
+`tokio` feature the consumer is a `futures_core::Stream`.
 
 The core compiles with `no_std` and `alloc`; without `std` the crate exports
 `TimingOptions`, `Margin`, `MemberMargins`, `TimedError`, `DeferredError` and
@@ -52,8 +54,9 @@ links the standard library and adds the producer side (`Timed`, `TimedExt`,
 `ConsumeOptions`, `TimedConsumer` and `Update`) and the timed bind of a
 component (`TimedComponent`, `TimedBindError`). `tokio` is off by default; it
 adds `Timer::run`, `TimedPairExt::spawn` and `TaskTimer`, the
-`futures_sink::Sink` adapters `signal_sink` and `event_sink` (`SignalSink`,
-`OccurrenceSink`, `SinkError`) and the `Stream` implementation of the consumer.
+`futures_sink::Sink` adapters `signal_sink`, `event_sink`, `signal_sink_in` and
+`event_sink_in` (`SignalSink`, `OccurrenceSink`, `SinkError`) and the `Stream`
+implementation of the consumer.
 
 The wrapper needs an inner port that implements `EventRaiseAt` and `Clock` for
 its events, those of nested instances included: a queued event is sent with

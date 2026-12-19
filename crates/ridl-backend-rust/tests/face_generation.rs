@@ -2060,6 +2060,12 @@ fn each_nested_index_maps_to_its_own_instance_when_the_numbers_do_not_rise_with_
         at(&nested, "\"Screen.slots.1\"") < at(&nested, "\"Screen.slots.0\""),
         "{nested}"
     );
+    // The marker type of the member lists the numbers in index order.
+    let marker = between(&file, "NestedMemberforScreenSlots", "];");
+    assert!(
+        at(&marker, "InterfaceNo(7)") < at(&marker, "InterfaceNo(2)"),
+        "{marker}"
+    );
     // `slots(index)` reads `NESTED[ROWS[index]]`.
     assert!(
         screen.contains("constROWS:[::core::primitive::usize;2]=[1,0];"),

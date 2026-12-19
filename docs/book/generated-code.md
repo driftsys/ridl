@@ -228,18 +228,18 @@ takes a `ridl_rt_timed::TimingOptions` in place of the default options. The call
 returns `TimedBindError::Source` when the source hands out no port and
 `TimedBindError::Timing` when the wrapper cannot meet a timing of the interface.
 The margin of a range signal and of an event with a `max` is the same for every
-member of the interface by default. `timed_publisher_with_margins` takes a
-`MemberMargins` as well, which sets a `ridl_rt_timed::Margin` for one member in
-place of the `margin_ratio` and `margin_floor` of the options. The member is
-named by its descriptor struct, which the generated crate names after the
-interface and the member (`CabinWarning` for `warning` of `Cabin`). The cap of
-the floor at half of `max` and the checks of the plan apply to the member
-unchanged. An entry for a strict signal, a command, a query or a fixed member
-has no effect, and a second entry for one member replaces the first. The
-descriptors of an `internal` interface are visible only inside the generated
-crate, so only code in that crate can set a margin for its members.
-`TimedExt::timed_with_margins` does the same for a port that the application
-wraps itself:
+member of the interface, and of every instance of a nested member, by default.
+`timed_publisher_with_margins` takes a `MemberMargins` as well, which sets a
+`ridl_rt_timed::Margin` for one member in place of the `margin_ratio` and
+`margin_floor` of the options. The member is named by its descriptor struct,
+which the generated crate names after the interface and the member
+(`CabinWarning` for `warning` of `Cabin`). The cap of the floor at half of `max`
+and the checks of the plan apply to the member unchanged. An entry for a strict
+signal, a command, a query or a fixed member has no effect, and a second entry
+for one member replaces the first. The descriptors of an `internal` interface
+are visible only inside the generated crate, so only code in that crate can set
+a margin for its members. `TimedExt::timed_with_margins` does the same for a
+port that the application wraps itself:
 
 ```rust,noplayground
 use api::cabin::Publisher;
@@ -263,8 +263,38 @@ An interface that nests other interfaces is timed as one unit. The `Timed` that
 `timed_publisher` returns also admits and times the writes of the views of the
 face, each instance with its own timing state, and `Timed::take_error_of` and
 `DrainReport::nested` return the deferred errors and the report of an instance.
-`MemberMargins` and the sinks cover members of the outer interface only
-([driftsys/ridl#1538](https://github.com/driftsys/ridl/issues/1538)).
+`MemberMargins::member` sets the margin of a member of the interface itself and
+`MemberMargins::member_in` sets the margin of a member of one instance of a
+nested member. The instance is an `ridl_rt::contract::Instance<N>`, where `N` is
+the marker type of the nested member, and the entry applies to that instance
+only: another instance of the same member, and the member of the interface that
+has the same ordinal, keep their own margin: the margin of their own entry, or
+the margin of the options when they have none. The call does not compile for a
+member that the nested interface does not declare, or for a nested member of
+another interface. For an interface `Screen` whose nested member `slots` nests
+`Widget`:
+
+```rust,noplayground
+use core::time::Duration;
+use ridl_rt::contract::Instance;
+use ridl_rt_timed::{Margin, MemberMargins};
+
+let first = Instance::<ScreenSlots>::new(0).expect("slots has an instance 0");
+let margins = MemberMargins::<Screen>::default()
+    .member_in::<WidgetLevel, _>(first, Margin::new(0.5, Duration::ZERO));
+```
+
+With the `tokio` feature of `ridl-rt-timed`, `signal_sink` and `event_sink` of
+the wrapper cover members of the outer interface. `signal_sink_in` and
+`event_sink_in` build the sink of a member of one instance, which writes under
+the interface number of that instance:
+
+```rust,noplayground
+use ridl_rt::contract::Instance;
+
+let first = Instance::<ScreenSlots>::new(0).expect("slots has an instance 0");
+let sink = timed.signal_sink_in::<WidgetLevel, _>(first);
+```
 
 The crate documentation of `ridl-rt-timed` states the remaining limits of the
 timer.
@@ -331,8 +361,8 @@ tolerance when it is built, so set it on the runtime first: a later change
 applies to the reads and not to that consumer. `consume_with` takes a
 `ridl_rt_timed::ConsumeOptions` that replaces it for one consumer; the section
 below describes the values. `ConsumeOptions::tolerance` covers the signals of
-nested instances too, and `signal::<M>` names a signal of the outer interface
-only.
+nested instances too, `signal::<M>` names a signal of the outer interface, and
+`signal_in::<M, N>` names a signal of one instance of the nested member `N`.
 
 ### Choosing the slack
 
@@ -417,6 +447,26 @@ let slow_link = Tolerance::DEFAULT
 let consumer = port
     .consume_with::<api::Cabin>(ConsumeOptions::default().tolerance(slow_link))
     .expect("the port accepts the subscriptions of the interface");
+```
+
+A signal of a nested instance takes its own entry. `signal_in::<M, N>` names the
+instance with an `ridl_rt::contract::Instance<N>`, where `N` is the marker type
+of the nested member, and the entry applies to that instance only: another
+instance of the same member, and the signal of the interface that has the same
+ordinal, keep the tolerance they would take without it. For the interface
+`Screen` whose nested member `slots` nests `Widget`:
+
+```rust,ignore
+use ridl_rt::contract::{Instance, Tolerance};
+use ridl_rt::sample::Duration;
+use ridl_rt_timed::ConsumeOptions;
+
+let first = Instance::<ScreenSlots>::new(0).expect("slots has an instance 0");
+let tolerance = Tolerance::DEFAULT
+    .allowance_floor(Duration(40_000))
+    .expect("a floor that is not negative");
+let options = ConsumeOptions::<Screen>::default()
+    .signal_in::<WidgetLevel, _>(first, tolerance);
 ```
 
 As built: `Loopback` of `ridl-loopback` holds a default tolerance, a tolerance

@@ -13,6 +13,9 @@
 //! generated code implements once per interface per codec; [`reservation`]
 //! and [`table_budget`] read it.
 
+use core::fmt;
+use core::marker::PhantomData;
+
 use crate::encoding::Encoding;
 use crate::sample::Duration;
 
@@ -225,6 +228,62 @@ impl NestedInstance {
             name,
             members,
         }
+    }
+}
+
+/// A nested member of an interface: the descriptor that generated code
+/// implements once for each nested member.
+pub trait NestedMember {
+    /// The interface that declares the member.
+    type Outer: Interface;
+    /// The interface that the member nests.
+    type Iface: Interface;
+    /// The interface numbers of the instances, in index order. The named form
+    /// has one.
+    const INSTANCES: &'static [InterfaceNo];
+}
+
+/// One instance of the nested member `N`.
+///
+/// A value always holds a number from [`NestedMember::INSTANCES`] of `N`: the
+/// type has no public field and no constructor other than [`Instance::new`].
+pub struct Instance<N: NestedMember> {
+    number: InterfaceNo,
+    member: PhantomData<fn() -> N>,
+}
+
+impl<N: NestedMember> Instance<N> {
+    /// The instance `index`, or `None` for an index of `N::INSTANCES.len()` or
+    /// more.
+    pub const fn new(index: usize) -> Option<Self> {
+        if index < N::INSTANCES.len() {
+            Some(Self {
+                number: N::INSTANCES[index],
+                member: PhantomData,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// The interface number of the instance.
+    pub const fn number(self) -> InterfaceNo {
+        self.number
+    }
+}
+
+// Written by hand: a derive would require `N` to implement the trait.
+impl<N: NestedMember> Clone for Instance<N> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<N: NestedMember> Copy for Instance<N> {}
+
+impl<N: NestedMember> fmt::Debug for Instance<N> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Instance").field(&self.number).finish()
     }
 }
 

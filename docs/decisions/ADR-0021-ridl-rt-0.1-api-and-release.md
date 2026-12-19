@@ -283,6 +283,15 @@ constant `Interface::NESTED`, `attach` gains `InterfaceUse::instance`, and
 `port` gains `Borrowed` and the variant `ReadError::Borrowed`. Every item is
 additive under decision 10. Tracked as driftsys/ridl#1512.
 
+**Amended 2026-12-19 — decision 24** adds `contract::NestedMember` and
+`contract::Instance<N>`. `NestedMember` is a trait with the associated types
+`Outer` and `Iface` and the constant `INSTANCES`, the interface numbers of the
+instances of one nested member in index order. `Instance<N>` is the typed handle
+of one instance: `Instance::new(index)` is a `const fn` that returns `None` for
+an index of `INSTANCES.len()` or more, and `number` returns the interface
+number. `Instance` is `Clone`, `Copy` and `Debug` for every `N`. Both items are
+additive under decision 10. Tracked as driftsys/ridl#1538.
+
 **Amended 2026-12-12 — decision 11** adds the provided method
 `SignalWriter::commit_interface(iface)`. It publishes the changes staged under
 one interface, with the rules of `commit`, and leaves the changes staged under
@@ -1593,6 +1602,7 @@ with no `unsafe` and no second verification pass.
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalWriter` listing includes the provided `commit_interface`, and the ports section states its contract. (2026-12-12, decision 11)                                                                                                                                                                                        |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalReader` listing includes the provided `tolerance`, and a section states the rule of the consumer tolerance. (2026-12-16, decision 11)                                                                                                                                                                                 |
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `SignalWriter` sketch includes `commit_interface`. (2026-12-12, decision 11)                                                                                                                                                                                                                                                 |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptor listing and the nested-instance paragraph name `NestedMember` and `Instance`. (2026-12-19, decision 24)                                                                                                                                                                                         |
 
 ## References
 

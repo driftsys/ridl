@@ -147,9 +147,12 @@ and events of the outer interface, in place of the margin of the options. This
 replaced the earlier rule that one margin applies to every member
 (driftsys/ridl#1532). For an event the floor of an entry also sets the delay of
 a retry after an inner `Busy` (D-48). An entry for a strict signal, a command, a
-query or a fixed member has no effect. A member of a nested instance always uses
-the options, because its ordinal can equal an outer ordinal
-(driftsys/ridl#1538).
+query or a fixed member has no effect. `MemberMargins::member` covers the outer
+interface only, because the ordinal of a nested member can equal an outer
+ordinal. `MemberMargins::member_in` sets the margin for one member of one nested
+instance, named by an `Instance<N>` of `ridl-rt`, where `N` is the generated
+marker type of the nested member; a member of an instance with no entry uses the
+options.
 
 Checks when the wrapper is built:
 
@@ -257,8 +260,10 @@ both kinds on stable Rust. The marker carries the member and the payload type,
 so the sink encodes the value, knows its ordinal and can see its event queue
 without a codegen change. A sink built from a `Publisher` and a setter cannot
 work: the `Publisher`'s port is private, so it could not see the queue, and a
-`Busy` in `start_send` would lose the value. The sinks cover members of the
-outer interface only (driftsys/ridl#1538).
+`Busy` in `start_send` would lose the value. These two sinks cover members of
+the outer interface. `Timed::signal_sink_in::<M, N>(instance)` and
+`Timed::event_sink_in::<M, N>(instance)` return the same sinks for one member of
+one nested instance.
 
 | `Sink` method | signal          | event                                                |
 | ------------- | --------------- | ---------------------------------------------------- |
@@ -524,9 +529,12 @@ what the crate does:
   `take_error(ord)` covers the outer interface.
 - `DrainReport::nested` holds one report per instance that has something to
   report.
-- `MemberMargins`, the signal sinks and the per-signal consumer options of
-  `ConsumeOptions::signal` apply to the outer interface only
-  (driftsys/ridl#1538).
+- `MemberMargins::member`, `signal_sink`, `event_sink` and
+  `ConsumeOptions::signal` apply to the outer interface only. Their siblings
+  `member_in`, `signal_sink_in`, `event_sink_in` and `ConsumeOptions::signal_in`
+  take an `Instance<N>` and apply to one member of that nested instance. The
+  compiler refuses a member that is not of the nested interface and an instance
+  that is not of the outer interface.
 - The consumer yields the `Update::Instance*` variants for a signal of an
   instance.
 
@@ -654,8 +662,6 @@ Open items, each with its issue:
   §9.3 `min`).
 - driftsys/ridl#1504 — keep a remote producer's event stamp when the clocks are
   synchronized.
-- driftsys/ridl#1538 — sinks and member margins for the members of a nested
-  instance, and a per-signal consumer option for them.
 
 Without an issue yet:
 

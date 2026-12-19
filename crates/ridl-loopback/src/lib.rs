@@ -540,7 +540,8 @@ impl<E: Encoding> Loopback<E> {
     /// default, and a later call of [`Loopback::register`] does not remove it.
     /// A signal of a nested interface is recorded under the number of its
     /// instance, which a marker type does not name; use
-    /// [`Loopback::set_signal_tolerance_at`] for it.
+    /// [`Loopback::set_signal_tolerance_at`] for it, with the number that
+    /// `ridl_rt::contract::Instance::number` returns.
     pub fn set_signal_tolerance<M: ridl_rt::contract::Signal>(&self, tolerance: Tolerance) {
         self.set_signal_tolerance_at(
             <M::Iface as ridl_rt::contract::Interface>::NUMBER,

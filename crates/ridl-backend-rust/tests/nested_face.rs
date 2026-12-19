@@ -86,6 +86,47 @@ fn slot0() -> InterfaceNo {
         .number
 }
 
+/// The marker type of `slots` lists its instances in index order, and an
+/// `Instance` of it holds the number of the instance at that index. The rows of
+/// `Screen::NESTED` are in the order of the numbers, so the test finds each
+/// instance's row by its catalog row name, as `slot` does.
+#[test]
+fn a_nested_member_marker_lists_its_instances_in_index_order() {
+    use ridl_rt::contract::{Instance, NestedMember};
+    for (index, number) in <generated::ScreenSlots as NestedMember>::INSTANCES
+        .iter()
+        .enumerate()
+    {
+        let row = <generated::Screen as Interface>::NESTED
+            .iter()
+            .find(|n| n.number == *number)
+            .unwrap();
+        assert_eq!(row.name, format!("Screen.slots.{index}"));
+        assert_eq!(
+            Instance::<generated::ScreenSlots>::new(index)
+                .unwrap()
+                .number(),
+            *number
+        );
+        assert_eq!(*number, slot(index));
+    }
+    assert_eq!(<generated::ScreenSlots as NestedMember>::INSTANCES.len(), 5);
+    assert!(Instance::<generated::ScreenSlots>::new(5).is_none());
+}
+
+/// The named form has one instance.
+#[test]
+fn the_named_form_has_one_instance() {
+    use ridl_rt::contract::{Instance, NestedMember};
+    let only = Instance::<generated::ScreenSlot0>::new(0).unwrap().number();
+    let row = <generated::Screen as Interface>::NESTED
+        .iter()
+        .find(|n| n.number == only)
+        .unwrap();
+    assert_eq!(row.name, "Screen.slot0");
+    assert_eq!(<generated::ScreenSlot0 as NestedMember>::INSTANCES.len(), 1);
+}
+
 fn loopback() -> Loopback {
     Loopback::new(CATALOG)
 }

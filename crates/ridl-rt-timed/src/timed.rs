@@ -97,15 +97,11 @@ pub trait TimedExt: Attached + Encoded + Sized {
         let mut planned = Vec::with_capacity(entries.len());
         let mut keys = Vec::new();
         for (number, name, members) in entries {
-            // The margins name members of the outer interface. A member of an
-            // instance shares its ordinal with an outer member, so it uses
-            // the options only.
-            let own_margins = if number == I::NUMBER {
-                margins.entries()
-            } else {
-                &[]
-            };
-            let (plan, warnings) = build_plan(members, &opts, own_margins).map_err(|err| {
+            // An entry names the interface number it was set under, so a
+            // member of an instance is not planned with the margin of the
+            // outer member that has the same ordinal.
+            let own_margins = margins.entries_of(number);
+            let (plan, warnings) = build_plan(members, &opts, &own_margins).map_err(|err| {
                 if number == I::NUMBER {
                     return err;
                 }

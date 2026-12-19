@@ -145,6 +145,13 @@ let first = screen.slot0();
 let level = second.data()?;
 ```
 
+- **Each nested member has a marker type.** The generated crate holds
+  `ScreenSlots` for `slots` and `ScreenSlot0` for `slot0`: the interface name,
+  then the member name, the rule that names the descriptor of an interaction.
+  The type is hidden from the rustdoc and implements
+  `ridl_rt::contract::NestedMember`, which lists the interface numbers of the
+  instances in index order. A name that a declaration or another member already
+  holds is refused at build.
 - **A view borrows the outer face.** `slots(i)` returns a
   `widget::Client<Borrowed<'_, P>>`, the nested interface's own client over the
   outer client's port, which it borrows for the length of each port call, and
@@ -182,7 +189,9 @@ let level = second.data()?;
   interface and every instance of `Interface::NESTED` with one wrapper, and
   `ridl_rt_timed::ConsumeExt::consume` watches all of them. A commit of a view
   through a `Timed` hands every write that its clone of the wrapper staged to
-  the timing state, which decides when each one is sent.
+  the timing state, which decides when each one is sent. With the `tokio`
+  feature of `ridl-rt-timed`, `signal_sink_in` and `event_sink_in` build the
+  `futures_sink::Sink` of a member of one instance.
 - **The provider is composed.** When the outer interface or a nested member's
   interface has a command or a query, `screen::Provider` and `screen::serve` are
   generated, and the provider has, for each nested member whose interface has a

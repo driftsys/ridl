@@ -355,6 +355,37 @@ fn an_internal_interface_beside_a_public_one_compiles() {
     face_compiles("hidden", INTERNAL_BESIDE_PUBLIC);
 }
 
+/// An `internal` interface that nests a public interface: the marker type of
+/// its nested member is crate-visible, like the descriptor of the interface,
+/// and the crate compiles under `-D warnings`.
+const INTERNAL_NESTING: &str = r#"
+package face.hidden_nest
+
+type Level : integer [0..100]
+
+interface Widget {
+  signal level: Level @10ms
+}
+
+internal interface Screen {
+  slots : [Widget; 2]
+}
+"#;
+
+#[test]
+fn a_nested_member_of_an_internal_interface_has_a_crate_visible_marker() {
+    face_compiles("hidden_nest", INTERNAL_NESTING);
+    let (face, _) = compile_face("hidden_nest_text", INTERNAL_NESTING, "", true);
+    assert!(
+        face.contains("pub(crate) struct ScreenSlots;"),
+        "the marker of the nested member is crate-visible:\n{face}"
+    );
+    assert!(
+        !face.contains("pub struct ScreenSlots"),
+        "no marker of the internal interface is public:\n{face}"
+    );
+}
+
 /// The face of an `internal` interface is absent, and the public interface
 /// beside it keeps its face. The descriptors of the internal interface stay,
 /// crate-visible, because the catalog describes it whether or not it has a face.
