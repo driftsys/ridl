@@ -301,10 +301,11 @@ fn run_blocking_returns_when_every_touch_is_refused() {
 /// The wait is 20 ms. A loaded machine can only lengthen a wait, never
 /// shorten it, so two checks hold under any load.
 ///
-/// The send never comes early. The window opens at the first commit, so a
-/// value that the test thread sees sent less than 19 ms after that commit was
-/// sent before the end of `min`, and the test fails. A stall of the thread
-/// only delays the moment of the read. The test runs all 10 trials for this
+/// The send never comes early. The test measures the time from just before the
+/// first commit, which is not shorter than the time from the commit, so a value
+/// that the test thread sees sent less than 19 ms after that moment was sent
+/// before the end of `min`, and the test fails. A stall of the thread only
+/// delays the moment of the read. The test runs all 10 trials for this
 /// check, because a timer that sends at once can still look late in a trial
 /// where its own thread starts late.
 ///
@@ -313,8 +314,9 @@ fn run_blocking_returns_when_every_touch_is_refused() {
 /// timer has sent the value, so a trial whose first read does not find the
 /// value held proves nothing and is not counted. The test tries up to 10
 /// times and passes when one trial saw the value held and measured a wait under
-/// 50 ms (2.5 times the wait) from the second commit. A timer that
-/// waits 5 times too long (100 ms) fails every trial, and a stall of the
+/// 50 ms (2.5 times the wait), measured from just before the second commit
+/// is handed over, so a stall of the test thread can only lengthen the measured
+/// wait. A timer that waits 5 times too long (100 ms) fails every trial, and a stall of the
 /// thread has to hit all 10 trials to fail the test. Each trial waits at most
 /// 500 ms for the send, which is 25 times the wait, so a failing run ends
 /// within about 5 s.
@@ -333,9 +335,9 @@ fn run_blocking_without_a_runtime_sends_the_held_value() {
         let window_at = Instant::now();
         port.set(NO, A, &[1]).unwrap();
         port.commit(); // sent at once: the window of 20 ms opens
+        let held_at = Instant::now();
         port.set(NO, A, &[2]).unwrap();
         port.commit(); // inside the window: held
-        let held_at = Instant::now();
         let held = read(&lb).0 == Some(vec![1]);
         let give_up = held_at + Wall::from_millis(500);
         while read(&lb).0 != Some(vec![2]) && Instant::now() < give_up {
@@ -361,7 +363,7 @@ fn run_blocking_without_a_runtime_sends_the_held_value() {
     }
     assert!(
         on_time,
-        "no trial saw the value held and sent within {bound:?} of the second commit: \
+        "no trial saw the value held and sent within {bound:?} of just before the second commit: \
          {unusable} trials where the value was not held at the first read, {} trials too long: \
          {too_long:?}",
         too_long.len()

@@ -212,6 +212,29 @@ fn spawn_thread_marks_the_timer_started_before_the_thread_runs() {
     thread.join().expect("the timer does not panic");
 }
 
+/// The public `spawn_thread` marks the timer started before it returns. This
+/// test is not deterministic. A correct build always passes it. A build whose
+/// `spawn_thread` does not mark the timer started fails it only when the test
+/// thread runs before the timer thread marks the timer, so the test repeats the
+/// check to make that order likely. The test above covers the order exactly,
+/// but it cannot reach the public method.
+#[test]
+fn public_spawn_thread_marks_the_timer_started_before_the_thread_runs() {
+    use crate::TimedPairExt;
+    for _ in 0..50 {
+        let lb = Loopback::new(CAT);
+        let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
+        port.set_now(Micros(0));
+        port.set(NO, A, &[1]).unwrap();
+        port.commit(); // the refresh falls due at 180 ms
+        port.set_now(Micros(1_100_000));
+        let (mut port, thread) = (port, timer).spawn_thread();
+        assert_eq!(port.set(NO, A, &[2]), Ok(()), "not detached");
+        drop(port);
+        thread.join().expect("the timer does not panic");
+    }
+}
+
 impl Clock for Gone {
     fn now(&self) -> Timestamp {
         Timestamp(0)
