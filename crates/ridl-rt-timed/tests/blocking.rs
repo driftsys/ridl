@@ -297,28 +297,38 @@ fn run_blocking_returns_when_every_touch_is_refused() {
 /// held value at the end of `min` on a plain thread.
 /// Gated on `tokio`: it guards against `run_blocking` needing a tokio runtime
 /// when the `tokio` feature is on, which the other tests here do not cover.
+///
+/// The wait is 20 ms. A loaded machine can only lengthen a wait, never
+/// shorten it, so one trial that stays under the bound shows that the wait
+/// itself is short. The test therefore tries up to 10 times and passes on the
+/// first trial under 50 ms, which is 2.5 times the wait. A timer that waits 5
+/// times too long (100 ms) fails every trial, and a stall of the thread has to
+/// hit all 10 trials to fail the test.
 #[cfg(feature = "tokio")]
 #[test]
 fn run_blocking_without_a_runtime_sends_the_held_value() {
-    let lb = Loopback::new(CAT);
-    let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
-    let thread = std::thread::spawn(move || timer.run_blocking());
-    port.set(NO, A, &[1]).unwrap();
-    port.commit();
-    port.set(NO, A, &[2]).unwrap();
-    port.commit(); // inside the 20 ms window: held
-    let held_at = Instant::now();
-    assert_eq!(read(&lb).0, Some(vec![1]), "the value is still held");
-    wait_until("value at the end of min", || read(&lb).0 == Some(vec![2]));
-    // The wait is 20 ms. The bound is wide for a loaded machine and still far
-    // below a wait that is many times too long.
-    assert!(
-        held_at.elapsed() < Wall::from_secs(2),
-        "the timer waited too long: {:?}",
-        held_at.elapsed()
-    );
-    drop(port);
-    thread.join().expect("the timer does not panic");
+    let bound = Wall::from_millis(50);
+    let mut waits = Vec::new();
+    for _ in 0..10 {
+        let lb = Loopback::new(CAT);
+        let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
+        let thread = std::thread::spawn(move || timer.run_blocking());
+        port.set(NO, A, &[1]).unwrap();
+        port.commit();
+        port.set(NO, A, &[2]).unwrap();
+        port.commit(); // inside the 20 ms window: held
+        let held_at = Instant::now();
+        assert_eq!(read(&lb).0, Some(vec![1]), "the value is still held");
+        wait_until("value at the end of min", || read(&lb).0 == Some(vec![2]));
+        let waited = held_at.elapsed();
+        drop(port);
+        thread.join().expect("the timer does not panic");
+        waits.push(waited);
+        if waited < bound {
+            return;
+        }
+    }
+    panic!("the timer waited too long in every trial: {waits:?}");
 }
 
 impl Clock for Double {
