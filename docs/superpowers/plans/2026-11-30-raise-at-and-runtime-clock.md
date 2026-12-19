@@ -247,9 +247,9 @@ sends every occurrence with `raise_at`.
 - Modify: `docs/specification/ridl-language-reference.md` §9 (the D-29
   deviation), the `TimedConsumer` rustdoc in
   `crates/ridl-rt-timed/src/consumer/mod.rs`, the `ridl-rt-timed` crate docs,
-  `docs/wip/2026-11-26-timed-producer-design.md` (mark D-29 resolved, ~lines 530
-  and 699), `docs/design/ridl-rt.md` (the new trait), ADR-0020's documents table
-  if it lists the port traits, `AGENTS.md` if it describes the event path.
+  `docs/archive/2026-11-26-timed-producer-design.md` (mark D-29 resolved, ~lines
+  530 and 699), `docs/design/ridl-rt.md` (the new trait), ADR-0020's documents
+  table if it lists the port traits, `AGENTS.md` if it describes the event path.
 
 - [ ] **Step 1:**
       `grep -rn "D-29\|stamped when.*sent\|stamped at send\|2 × max\|2 × \`max\`"

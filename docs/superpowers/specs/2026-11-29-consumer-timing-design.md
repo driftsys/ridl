@@ -1,7 +1,7 @@
 # Consumer-side timing — design
 
 Issue: driftsys/ridl#1489. Follows the producer side, `ridl-rt-timed` (#1484,
-design `docs/wip/2026-11-26-timed-producer-design.md`, §11).
+design `docs/archive/2026-11-26-timed-producer-design.md`, §11).
 
 ## 1. Intent
 

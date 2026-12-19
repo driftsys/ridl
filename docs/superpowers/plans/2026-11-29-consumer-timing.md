@@ -308,5 +308,5 @@ Branch `feat/1489-consumer-stream` from `main` after PR A merges.
 PR B: `Closes #1489`. Before opening: `just fmt-check`, `just freeze-check`,
 `just compat-check` (dev-dependency rule for ridl-rt-timed),
 `just story-id-check`, `just doc-path-check`. Update the "Later" list of
-`docs/wip/2026-11-26-timed-producer-design.md` §11 to say the consumer side
+`docs/archive/2026-11-26-timed-producer-design.md` §11 to say the consumer side
 landed (keep the raised-at stamp item).

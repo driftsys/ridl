@@ -426,14 +426,6 @@ and was not archived. The reason is stated once per file or group.
   and C6 (driftsys/ridl#989, driftsys/ridl#992), and the backend debt
   driftsys/ridl#1028 and driftsys/ridl#1029. Tracks A, B and the rest of C
   landed.
-- **2026-11-26-timed-producer-design.md** and
-  **2026-11-29-timed-producer-plan.md** — the timed producer. The work landed in
-  `crates/ridl-rt-timed` (driftsys/ridl#1484, driftsys/ridl#1498,
-  driftsys/ridl#1505 and driftsys/ridl#1509), and driftsys/ridl#1122 is closed.
-  The remaining items are driftsys/ridl#1488, driftsys/ridl#1490 to
-  driftsys/ridl#1493 and driftsys/ridl#1504. The pair stays until its decisions
-  (the D-nn entries), its state machine and its list of later items are written
-  into a durable design note; it is then archived.
 
 The streams stage 5b plan (`2026-11-04-streams-stage-5b-plan.md`) was archived
 on 2026-11-04, once the work landed (driftsys/ridl#1241);
@@ -568,3 +560,10 @@ amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
 [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
 [the plugin chapter](../book/codegen-plugins.md#nested-members) are their
 durable records.
+
+The timed producer design and plan (`2026-11-26-timed-producer-design.md` and
+`2026-11-29-timed-producer-plan.md`) were archived on 2026-12-19, after the work
+landed in `crates/ridl-rt-timed` (driftsys/ridl#1484, driftsys/ridl#1498,
+driftsys/ridl#1505 and driftsys/ridl#1509); this is not a release claim.
+[The `ridl-rt-timed` record](../design/ridl-rt-timed.md) is their durable
+record, with the decisions D-1 to D-49, the state machines and the open items.
