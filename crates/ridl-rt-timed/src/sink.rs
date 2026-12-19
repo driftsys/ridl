@@ -79,7 +79,8 @@ impl<I: Interface, W> Timed<I, W> {
     /// A sink for signal `M`, built from this clone. The signal has to be a
     /// member of the interface `I` itself.
     /// [`signal_sink_in`](Self::signal_sink_in) builds the sink of a signal of
-    /// a nested instance.
+    /// a nested instance. A flush or a close commits every write that this sink
+    /// staged on its own clone of the wrapper.
     pub fn signal_sink<M>(self) -> SignalSink<I, W, M>
     where
         M: Signal + Interaction<Iface = I>,
@@ -110,7 +111,8 @@ impl<I: Interface, W> Timed<I, W> {
     /// A sink for the signal `M` of one instance of the nested member `N` of
     /// `I`, built from this clone. The sink writes under the interface number
     /// of the instance, so another instance of `N`, and the signal of `I` that
-    /// has the same ordinal, are not written.
+    /// has the same ordinal, are not written. A flush or a close commits every
+    /// write that this sink staged on its own clone of the wrapper.
     ///
     /// ```compile_fail,E0271
     /// # use ridl_rt_timed::TimedExt;

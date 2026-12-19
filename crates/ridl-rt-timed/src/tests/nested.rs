@@ -886,8 +886,9 @@ fn an_outer_and_an_instance_entry_of_one_ordinal_are_kept_side_by_side() {
         port.set(SLOT0, W, &[1]).unwrap();
         port.commit();
         let sent = (seq(&lb, OUTER, A), seq(&lb, SLOT0, W));
-        // `a` refreshes at 500 ms; `(SLOT0, W)` is due at 950 ms and is sent
-        // from 900 ms.
+        // `a` refreshes at 500 ms. `(SLOT0, W)` is due at 950 ms and may be
+        // sent 50 ms early, so from 900 ms. Without its entry, the default
+        // margin of 100 ms makes it due at 900 ms and sendable from 800 ms.
         timer.step(Micros(600 * MS));
         assert_ne!(seq(&lb, OUTER, A), sent.0, "the outer member: 500 ms");
         assert_eq!(
@@ -895,8 +896,19 @@ fn an_outer_and_an_instance_entry_of_one_ordinal_are_kept_side_by_side() {
             sent.1,
             "the instance member: not yet, order {i}"
         );
+        // An entry that was dropped would have sent it by now.
+        timer.step(Micros(850 * MS));
+        assert_eq!(
+            seq(&lb, SLOT0, W),
+            sent.1,
+            "the instance member: not at 850 ms, order {i}"
+        );
         timer.step(Micros(960 * MS));
-        assert_ne!(seq(&lb, SLOT0, W), sent.1, "the instance member: 950 ms");
+        assert_ne!(
+            seq(&lb, SLOT0, W),
+            sent.1,
+            "the instance member: 960 ms, order {i}"
+        );
     }
 }
 

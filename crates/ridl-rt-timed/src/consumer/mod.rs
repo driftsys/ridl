@@ -108,8 +108,8 @@ pub enum Update {
 /// applies to a signal of `I` itself, and an entry of `signal_in` to a signal
 /// of one instance of a nested member: an entry applies under one interface
 /// number, so a signal of an instance never takes the entry of a signal of `I`
-/// or of another instance that has the same ordinal. A consumer that has an entry
-/// here applies a different rule from a read of the same port:
+/// or of another instance that has the same ordinal. A consumer that has an
+/// entry here applies a different rule from a read of the same port:
 /// `SignalReader::read` always applies the tolerance of the port, so the
 /// verdict of the read and the `Update::Stale` of the consumer can differ for
 /// that signal. With the default options the two agree, unless the tolerance of
