@@ -325,16 +325,16 @@ There is no publisher and no provider in TypeScript.
   do not conflict. The alternative, that the program also passes `Widget` and
   the session matches it by number, was rejected: a table left out would give
   the members of the instances the default ceiling with no error.
-- **The tables are captured.** The code that nesting added to the class reads a
-  table through `const $table_<Interface> = <Interface>`, declared once before
-  the class, and not by the interface's bare name. A RIDL identifier cannot
-  start with `$`, so a parameter or a local of the generated code cannot shadow
-  it. `bind`, the lines of the constructor that make the views, and the
-  per-instance entries of `signalChecks` read the capture. Every client class
-  holds the capture, also a class of an interface that nests nothing: `bind`
-  reads the table next to parameters of the same scope, and one code shape
-  serves every class. The other bare reads of a table in the generated code stay
-  as they were (driftsys/ridl#1539).
+- **The tables are captured.** The generated code reads a table through
+  `const $table_<Interface> = <Interface>`, declared once before the class (and
+  once before `signalChecks` for an interface that has no class), and not by the
+  interface's bare name. A RIDL identifier cannot start with `$`, so a parameter
+  or a local of the generated code, such as `port`, `codec`, `args`, `raw`,
+  `opts` or `listener`, cannot shadow it. The constructor, `bind`, every call,
+  feed and `onEvent` method, the lines of the constructor that make the views,
+  and the entries of `signalChecks` read the capture. Every client class holds
+  the capture, also a class of an interface that nests nothing, so one code
+  shape serves every class.
 - **Checks.** `bind` resolves the type id of each signal of a nested interface
   that has a client method once, and registers the check under each instance
   number. `signalChecks` returns one entry per instance for each such signal

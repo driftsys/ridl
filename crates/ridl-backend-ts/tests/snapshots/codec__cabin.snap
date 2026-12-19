@@ -289,10 +289,10 @@ export class CabinClient {
     this.#codec = codec;
     this.#iface = $iface;
     this.#ids = {
-      temperature: { payload: codec.typeId(Cabin.temperature.payload.type) },
-      warning: { payload: codec.typeId(Cabin.warning.payload.type) },
-      setLevel: { request: codec.typeId(Cabin.setLevel.request.type) },
-      average: { request: codec.typeId(Cabin.average.request.type), reply: codec.typeId(Cabin.average.reply.type) },
+      temperature: { payload: codec.typeId($table_Cabin.temperature.payload.type) },
+      warning: { payload: codec.typeId($table_Cabin.warning.payload.type) },
+      setLevel: { request: codec.typeId($table_Cabin.setLevel.request.type) },
+      average: { request: codec.typeId($table_Cabin.average.request.type), reply: codec.typeId($table_Cabin.average.reply.type) },
     };
   }
 
@@ -312,7 +312,7 @@ export class CabinClient {
 
   /** Subscribes to signal `temperature`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeTemperature(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Cabin.temperature.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Cabin.temperature.ord, opts);
   }
 
   /**
@@ -325,24 +325,24 @@ export class CabinClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   temperature(): $rt.Sample<t.Temperature> {
-    const raw = this.#port.sample(this.#iface, Cabin.temperature.ord);
-    return raw === undefined ? $rt.initSample(t.initTemperature) : $rt.decodeSample(this.#codec, Cabin.temperature.payload, this.#ids.temperature.payload, raw, t.initTemperature);
+    const raw = this.#port.sample(this.#iface, $table_Cabin.temperature.ord);
+    return raw === undefined ? $rt.initSample(t.initTemperature) : $rt.decodeSample(this.#codec, $table_Cabin.temperature.payload, this.#ids.temperature.payload, raw, t.initTemperature);
   }
 
   /** Waits for the next publish of signal `temperature`. `opts.bound` and `opts.signal` limit the wait. */
   async readTemperature(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Temperature>> {
-    const raw = await this.#port.read(this.#iface, Cabin.temperature.ord, opts);
-    return $rt.decodeSample(this.#codec, Cabin.temperature.payload, this.#ids.temperature.payload, raw, t.initTemperature);
+    const raw = await this.#port.read(this.#iface, $table_Cabin.temperature.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Cabin.temperature.payload, this.#ids.temperature.payload, raw, t.initTemperature);
   }
 
   /** Calls `listener` with every accepted publish of signal `temperature` and returns the function that removes it. */
   watchTemperature(listener: (sample: $rt.Sample<t.Temperature>) => void): () => void {
-    return this.#port.watch(this.#iface, Cabin.temperature.ord, (raw) => listener($rt.decodeSample(this.#codec, Cabin.temperature.payload, this.#ids.temperature.payload, raw, t.initTemperature)));
+    return this.#port.watch(this.#iface, $table_Cabin.temperature.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Cabin.temperature.payload, this.#ids.temperature.payload, raw, t.initTemperature)));
   }
 
   /** Subscribes to event `warning`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeWarning(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Cabin.warning.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Cabin.warning.ord, opts);
   }
 
   /**
@@ -359,8 +359,8 @@ export class CabinClient {
    * @returns Resolves when the provider accepted the command.
    */
   async setLevel(level: t.Level, opts?: Partial<$rt.CallOptions>): Promise<void> {
-    const args = $rt.encodeRequest(this.#codec, Cabin.setLevel.request, this.#ids.setLevel.request, level);
-    await this.#port.command(this.#iface, Cabin.setLevel.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, $table_Cabin.setLevel.request, this.#ids.setLevel.request, level);
+    await this.#port.command(this.#iface, $table_Cabin.setLevel.ord, args, { ...opts, bound: opts?.bound ?? 50 });
   }
 
   /**
@@ -377,9 +377,9 @@ export class CabinClient {
    * @param opts - The bound defaults to the declared maximum response time, 200 ms. `opts.signal` aborts the call.
    */
   async average(window: t.Window, opts?: Partial<$rt.CallOptions>): Promise<t.Average> {
-    const args = $rt.encodeRequest(this.#codec, Cabin.average.request, this.#ids.average.request, window);
-    const raw = await this.#port.query(this.#iface, Cabin.average.ord, args, { ...opts, bound: opts?.bound ?? 200 });
-    return $rt.decodeReply(this.#codec, Cabin.average.reply, this.#ids.average.reply, raw);
+    const args = $rt.encodeRequest(this.#codec, $table_Cabin.average.request, this.#ids.average.request, window);
+    const raw = await this.#port.query(this.#iface, $table_Cabin.average.ord, args, { ...opts, bound: opts?.bound ?? 200 });
+    return $rt.decodeReply(this.#codec, $table_Cabin.average.reply, this.#ids.average.reply, raw);
   }
 
   /**
@@ -391,10 +391,10 @@ export class CabinClient {
   onEvent(listener: (event: CabinEvent) => void): () => void {
     return this.#port.listen(this.#iface, (raw) => {
       switch (raw.ord) {
-        case Cabin.warning.ord:
+        case $table_Cabin.warning.ord:
           listener({
             event: "warning",
-            occurrence: $rt.decodeOccurrence(this.#codec, Cabin.warning.payload, this.#ids.warning.payload, raw),
+            occurrence: $rt.decodeOccurrence(this.#codec, $table_Cabin.warning.payload, this.#ids.warning.payload, raw),
           });
           break;
       }
@@ -426,7 +426,7 @@ export class HornClient {
     this.#codec = codec;
     this.#iface = $iface;
     this.#ids = {
-      active: { payload: codec.typeId(Horn.active.payload.type) },
+      active: { payload: codec.typeId($table_Horn.active.payload.type) },
     };
   }
 
@@ -446,7 +446,7 @@ export class HornClient {
 
   /** Subscribes to signal `active`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeActive(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Horn.active.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Horn.active.ord, opts);
   }
 
   /**
@@ -459,19 +459,19 @@ export class HornClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   active(): $rt.Sample<t.Health> {
-    const raw = this.#port.sample(this.#iface, Horn.active.ord);
-    return raw === undefined ? $rt.initSample(t.initHealth) : $rt.decodeSample(this.#codec, Horn.active.payload, this.#ids.active.payload, raw, t.initHealth);
+    const raw = this.#port.sample(this.#iface, $table_Horn.active.ord);
+    return raw === undefined ? $rt.initSample(t.initHealth) : $rt.decodeSample(this.#codec, $table_Horn.active.payload, this.#ids.active.payload, raw, t.initHealth);
   }
 
   /** Waits for the next publish of signal `active`. `opts.bound` and `opts.signal` limit the wait. */
   async readActive(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Health>> {
-    const raw = await this.#port.read(this.#iface, Horn.active.ord, opts);
-    return $rt.decodeSample(this.#codec, Horn.active.payload, this.#ids.active.payload, raw, t.initHealth);
+    const raw = await this.#port.read(this.#iface, $table_Horn.active.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Horn.active.payload, this.#ids.active.payload, raw, t.initHealth);
   }
 
   /** Calls `listener` with every accepted publish of signal `active` and returns the function that removes it. */
   watchActive(listener: (sample: $rt.Sample<t.Health>) => void): () => void {
-    return this.#port.watch(this.#iface, Horn.active.ord, (raw) => listener($rt.decodeSample(this.#codec, Horn.active.payload, this.#ids.active.payload, raw, t.initHealth)));
+    return this.#port.watch(this.#iface, $table_Horn.active.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Horn.active.payload, this.#ids.active.payload, raw, t.initHealth)));
   }
 }
 
@@ -493,7 +493,7 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
 /** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */
 export function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {
   return [
-    signalCheck(codec, Cabin.temperature),
-    signalCheck(codec, Horn.active),
+    signalCheck(codec, $table_Cabin.temperature),
+    signalCheck(codec, $table_Horn.active),
   ];
 }
