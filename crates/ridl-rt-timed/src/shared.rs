@@ -111,8 +111,8 @@ pub(crate) struct State<W> {
 /// wake-up drains the list. A time list drains only when its time is due and a
 /// room list only when room was freed, so the stale waker can stay for a long
 /// time. That wake-up calls the stale waker, which does nothing when the task
-/// is gone and costs one poll when the task still exists. Removing the waker at the drop would need a registration
-/// handle in the sink.
+/// is gone and costs one poll when the task still exists. Removing the waker at
+/// the drop would need a registration handle in the sink.
 fn register(lists: &mut Vec<(Member, Vec<Waker>)>, member: Member, waker: &Waker) {
     let index = match lists.iter().position(|(m, _)| *m == member) {
         Some(index) => index,
