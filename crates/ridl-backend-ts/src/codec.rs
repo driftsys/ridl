@@ -3312,7 +3312,7 @@ impl<'a> Codec<'a> {
                 roles.join(", ")
             );
             if interaction.kind() == v1::Kind::Signal {
-                self.signal_entries.push(format!("{name}.{member}"));
+                self.signal_entries.push(format!("$table_{name}.{member}"));
                 self.signal_members
                     .entry(interface.number)
                     .or_default()
@@ -3465,9 +3465,11 @@ impl<'a> Codec<'a> {
                 let _ = writeln!(out, "\nconst {} = {name}.{member};", stream.entry_binding);
             }
         }
-        // `bind` has parameters and locals named `port`, `codec` and `client`,
-        // and no RIDL identifier can start with `$`, so `bind` reads the table
-        // through this capture instead of the interface's own name.
+        // The methods and the constructor have parameters and locals named
+        // `port`, `codec`, `client`, `entry`, `args`, `raw`, `opts` and
+        // `listener` (for example; `client` and `entry` are locals of `bind`),
+        // and no RIDL identifier can start with `$`, so the class reads the
+        // table through this capture instead of the interface's own name.
         let _ = writeln!(out, "\nconst $table_{name} = {name};");
         out.push('\n');
         out.push_str(&docs);
@@ -3542,19 +3544,19 @@ impl<'a> Codec<'a> {
             match item {
                 Item::Call(call) => {
                     let reply = if call.reply_type.is_some() {
-                        format!(", reply: codec.typeId({name}.{member}.reply.type)")
+                        format!(", reply: codec.typeId($table_{name}.{member}.reply.type)")
                     } else {
                         String::new()
                     };
                     let _ = writeln!(
                         out,
-                        "      {member}: {{ request: codec.typeId({name}.{member}.request.type){reply} }},"
+                        "      {member}: {{ request: codec.typeId($table_{name}.{member}.request.type){reply} }},"
                     );
                 }
                 Item::Feed(_) => {
                     let _ = writeln!(
                         out,
-                        "      {member}: {{ payload: codec.typeId({name}.{member}.payload.type) }},"
+                        "      {member}: {{ payload: codec.typeId($table_{name}.{member}.payload.type) }},"
                     );
                 }
                 Item::Stream(stream) => {
@@ -3771,17 +3773,17 @@ impl<'a> Codec<'a> {
                     };
                     let _ = writeln!(
                         out,
-                        "    const args = $rt.encodeRequest(this.#codec, {name}.{member}.request, this.#ids.{member}.request, {value});"
+                        "    const args = $rt.encodeRequest(this.#codec, $table_{name}.{member}.request, this.#ids.{member}.request, {value});"
                     );
                     if call.reply_type.is_some() {
                         let _ = writeln!(
                             out,
-                            "    const raw = await this.#port.query(this.#iface, {name}.{member}.ord, args, {bound});\n    return $rt.decodeReply(this.#codec, {name}.{member}.reply, this.#ids.{member}.reply, raw);"
+                            "    const raw = await this.#port.query(this.#iface, $table_{name}.{member}.ord, args, {bound});\n    return $rt.decodeReply(this.#codec, $table_{name}.{member}.reply, this.#ids.{member}.reply, raw);"
                         );
                     } else {
                         let _ = writeln!(
                             out,
-                            "    await this.#port.command(this.#iface, {name}.{member}.ord, args, {bound});"
+                            "    await this.#port.command(this.#iface, $table_{name}.{member}.ord, args, {bound});"
                         );
                     }
                     out.push_str("  }\n");
@@ -3808,7 +3810,7 @@ impl<'a> Codec<'a> {
                     let member = member_of(feed.interaction);
                     let _ = writeln!(
                         own,
-                        "        case {name}.{member}.ord:\n          listener({{\n            event: \"{member}\",\n            occurrence: $rt.decodeOccurrence(this.#codec, {name}.{member}.payload, this.#ids.{member}.payload, raw),\n          }});\n          break;"
+                        "        case $table_{name}.{member}.ord:\n          listener({{\n            event: \"{member}\",\n            occurrence: $rt.decodeOccurrence(this.#codec, $table_{name}.{member}.payload, this.#ids.{member}.payload, raw),\n          }});\n          break;"
                     );
                 }
                 own.push_str("      }\n    })");
@@ -3883,7 +3885,7 @@ impl<'a> Codec<'a> {
     /// watcher.
     fn emit_feed_methods(&self, out: &mut String, name: &str, member: &str, feed: &FeedMember<'_>) {
         let pascal = pascal_member(member);
-        let target = format!("this.#iface, {name}.{member}.ord");
+        let target = format!("this.#iface, $table_{name}.{member}.ord");
         let ty = &feed.value_type;
         let subscribe_note = "The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended.";
         let kind = if feed.event { "event" } else { "signal" };
@@ -3896,7 +3898,7 @@ impl<'a> Codec<'a> {
             return;
         };
         let decode = format!(
-            "$rt.decodeSample(this.#codec, {name}.{member}.payload, this.#ids.{member}.payload, raw, {init})"
+            "$rt.decodeSample(this.#codec, $table_{name}.{member}.payload, this.#ids.{member}.payload, raw, {init})"
         );
         out.push('\n');
         out.push_str(&self.call_docs(
@@ -3987,6 +3989,16 @@ impl<'a> Codec<'a> {
         // interfaces through captures, which a client class declares. An
         // interface with no class has none yet.
         let mut captured = BTreeSet::new();
+        for interface in &self.model.interfaces {
+            let has_signals = self
+                .signal_members
+                .get(&interface.number)
+                .is_some_and(|signals| !signals.is_empty());
+            if has_signals && !self.has_client(interface) && captured.insert(interface.number) {
+                let name = declared_name_of_interface(interface);
+                let _ = writeln!(out, "\nconst $table_{name} = {name};");
+            }
+        }
         for interface in &self.model.interfaces {
             let Some(members) = self.signal_check_members(interface) else {
                 continue;

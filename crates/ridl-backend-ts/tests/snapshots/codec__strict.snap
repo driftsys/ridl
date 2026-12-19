@@ -252,7 +252,7 @@ export class ControlClient {
     this.#codec = codec;
     this.#iface = $iface;
     this.#ids = {
-      select: { request: codec.typeId(Control.select.request.type) },
+      select: { request: codec.typeId($table_Control.select.request.type) },
     };
   }
 
@@ -277,7 +277,7 @@ export class ControlClient {
    * @returns Resolves when the provider accepted the command.
    */
   async select(status: t.DtcStatus, mode: t.Mode, opts?: Partial<$rt.CallOptions>): Promise<void> {
-    const args = $rt.encodeRequest(this.#codec, Control.select.request, this.#ids.select.request, { status: status, mode: mode });
-    await this.#port.command(this.#iface, Control.select.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, $table_Control.select.request, this.#ids.select.request, { status: status, mode: mode });
+    await this.#port.command(this.#iface, $table_Control.select.ord, args, { ...opts, bound: opts?.bound ?? 50 });
   }
 }

@@ -518,7 +518,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-ts/src/codec.rs",
-        lines: 12,
+        lines: 13,
         why: "the reads are of `ridl_ir::codegen::v1::Model::interfaces`, not \
               of `Package::interfaces`: the model's list is lowered from \
               `Package::shapes()`, so the codec module's interface tables and \

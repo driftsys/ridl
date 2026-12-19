@@ -3894,6 +3894,18 @@ _codec-ts-check:
     deno check --config "$names/deno.json" "$names/names.codec.ts" "$names/names.ts" "$names/names_test.ts"
     deno test --config "$names/deno.json" "$names/names_test.ts"
 
+    # Interfaces named like a parameter or a local of the generated client code.
+    shadow="$tmp/shadow"
+    mkdir -p "$shadow"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-shadow --emit typescript --emit flatbuffers --out-dir "$shadow"
+    mkdir -p "$shadow/flatc_out"
+    flatc --ts --gen-object-api -I "$shadow" -o "$shadow/flatc_out" "$shadow/shadow.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/ridl-runtime/#$PWD/packages/ridl-runtime/#" crates/ridl-backend-ts/tests/fixtures/codec-shadow/deno.json > "$shadow/deno.json"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-shadow/shadow_test.ts "$shadow/shadow_test.ts"
+    deno lint --config "$shadow/deno.json" "$shadow/shadow.codec.ts" "$shadow/shadow.ts" "$shadow/shadow_test.ts"
+    deno check --config "$shadow/deno.json" "$shadow/shadow.codec.ts" "$shadow/shadow.ts" "$shadow/shadow_test.ts"
+    deno test --config "$shadow/deno.json" "$shadow/shadow_test.ts"
+
     # A signal whose payload type has no init function in the types module:
     # the codec module must not reference one.
     noinit="$tmp/no-init"

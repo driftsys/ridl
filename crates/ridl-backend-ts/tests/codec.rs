@@ -1477,6 +1477,129 @@ fn a_signal_client_imports_the_types_module_as_a_value() {
     assert!(!source.contains("import type * as t from"), "{source}");
 }
 
+/// The source of the codec module of an interface set whose names are also
+/// names of parameters and locals of the generated client code.
+fn shadowing_module() -> String {
+    let mut text = String::from(
+        "package shadow.demo\n\n/// A flag.\nstruct Flag {\n  /// On.\n  on: boolean\n}\n",
+    );
+    for name in [
+        "port", "codec", "args", "raw", "opts", "listener", "client", "entry",
+    ] {
+        text.push_str(&format!(
+            "\n/// An interface named `{name}`.\ninterface {name} {{\n  /// The state.\n  signal level : Flag @1s\n  /// A change.\n  event changed : Flag @[100ms..1s]\n  /// Sets the flag.\n  command set(flag: Flag) @[..50ms]\n  /// Reads the flag.\n  query get(): Flag @[..50ms]\n}}\n"
+        ));
+    }
+    let output = ridlc::compile("shadow.ridl", &text);
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|d| d.severity != ridl_core::diag::Severity::Error),
+        "{:?}",
+        output.diagnostics
+    );
+    let model = codegen::lower(&output.package, &[]);
+    generate_codec_with(&model, &output.package, "shadow.demo")
+        .expect("the codec generates")
+        .expect("the package has a payload type")
+        .source
+}
+
+/// A table read inside a function or a method body goes through the
+/// `$table_<Name>` capture, because a parameter or a local of that body can
+/// take the interface's own name, and no RIDL identifier starts with `$`.
+///
+/// Mutation: emit `{name}.{member}` instead of `$table_{name}.{member}` in a
+/// call method, a feed method, `onEvent`, the constructor or `signalChecks`.
+#[test]
+fn a_table_is_read_through_its_capture_in_every_function() {
+    let source = shadowing_module();
+    let names = [
+        "port", "codec", "args", "raw", "opts", "listener", "client", "entry",
+    ];
+    let members = ["level", "changed", "report", "read", "iface"];
+    for name in names {
+        // Each capture appears once.
+        assert_eq!(
+            source
+                .matches(&format!("const $table_{name} = {name};"))
+                .count(),
+            1,
+            "{name}: {source}"
+        );
+    }
+    // A line that starts with a space is inside a function or a method body.
+    // The filter also keeps table object rows, JSDoc lines and class fields,
+    // which hold no bare table read. In such a line, a bare read is an
+    // interface name followed by `.` and a table member name, with no name
+    // character or `.` before it. The scan lists these and the test requires
+    // none. Its member list is fixed, so the Deno fixture `codec-shadow` is
+    // the check over every member name.
+    // The shared helper `signalCheck` has a parameter named `entry`, which is
+    // not a table read, so the scan leaves its body out.
+    let helper = source.find("function signalCheck(").expect("the helper");
+    let helper_end = helper + source[helper..].find("\n}\n").expect("its end");
+    let scanned = format!("{}{}", &source[..helper], &source[helper_end..]);
+    // The scan is not empty: every shadowing interface is read through its
+    // capture inside a body.
+    for name in names {
+        let read = format!("$table_{name}.");
+        assert!(
+            scanned
+                .lines()
+                .any(|line| line.starts_with(' ') && line.contains(&read)),
+            "{name}: no capture read in a body: {source}"
+        );
+    }
+    let mut bare = Vec::new();
+    for line in scanned.lines().filter(|line| line.starts_with(' ')) {
+        for name in names {
+            let needle = format!("{name}.");
+            for (at, _) in line.match_indices(&needle) {
+                let before = line[..at].chars().next_back();
+                let after = &line[at + needle.len()..];
+                let table_member = members.iter().any(|member| after.starts_with(member));
+                let own = before.is_some_and(|c| {
+                    c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '#' | '.')
+                });
+                if table_member && !own {
+                    bare.push(line.trim().to_string());
+                }
+            }
+        }
+    }
+    assert!(bare.is_empty(), "bare table reads: {bare:#?}\n{source}");
+}
+
+/// `signalChecks` reads the table of an interface that has a signal and no
+/// client class through a capture that it declares itself.
+///
+/// Mutation: leave the capture of an interface with no class out of
+/// `emit_signal_checks`.
+#[test]
+fn signal_checks_capture_the_table_of_an_interface_with_no_class() {
+    let text = "package only\n\n/// A level.\ntype Level : integer [0..9]\n\n/// A widget.\ninternal interface Widget {\n  /// The level.\n  signal level : Level = 1 @10ms\n}\n";
+    let source = module(&text_model(text), "only");
+    assert!(source.contains("$table_Widget.level"), "{source}");
+    assert!(!source.contains("class WidgetClient"), "{source}");
+    assert_eq!(
+        source.matches("const $table_Widget = Widget;").count(),
+        1,
+        "{source}"
+    );
+}
+
+/// An interface with no signal and no client class has no capture.
+///
+/// Mutation: treat every interface as having signals in `emit_signal_checks`.
+#[test]
+fn an_interface_with_no_signal_and_no_class_has_no_capture() {
+    let text = "package only\n\n/// A level.\ntype Level : integer [0..9]\n\n/// A widget.\ninternal interface Widget {\n  /// The level.\n  signal level : Level = 1 @10ms\n}\n\n/// A gadget.\ninternal interface Gadget {\n  /// A change.\n  event changed : Level @[10ms..1s]\n}\n";
+    let source = module(&text_model(text), "only");
+    assert!(!source.contains("$table_Gadget"), "{source}");
+}
+
 /// The collision checks cover an interface that has only a signal.
 ///
 /// Mutation: make `has_client` look at call members only.
@@ -4252,11 +4375,11 @@ fn a_nested_interface_with_calls_only_or_events_only_has_an_accessor() {
     );
     let valve = class_text(&source, "ValveClient");
     assert!(
-        valve.contains("this.#port.command(this.#iface, Valve.open.ord, "),
+        valve.contains("this.#port.command(this.#iface, $table_Valve.open.ord, "),
         "{valve}"
     );
     assert!(
-        valve.contains("this.#port.query(this.#iface, Valve.read.ord, "),
+        valve.contains("this.#port.query(this.#iface, $table_Valve.read.ord, "),
         "{valve}"
     );
     let bell = class_text(&source, "BellClient");

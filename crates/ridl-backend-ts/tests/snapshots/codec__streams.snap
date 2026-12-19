@@ -1237,7 +1237,7 @@ export class FeedClient {
       readBytes: { request: codec.typeId(streamEntry8.request.type) },
       text: { request: codec.typeId(streamEntry9.request.type) },
       zero: { request: codec.typeId(streamEntry10.request.type) },
-      latest: { request: codec.typeId(Feed.latest.request.type), reply: codec.typeId(Feed.latest.reply.type) },
+      latest: { request: codec.typeId($table_Feed.latest.request.type), reply: codec.typeId($table_Feed.latest.reply.type) },
       upload: { request: codec.typeId(streamEntry11.request.type) },
       duplex: { request: codec.typeId(streamEntry12.request.type), replyElement: codec.typeId(streamEntry12.streams[0].element.type) },
       duplexNamed: { request: codec.typeId(streamEntry13.request.type), element: codec.typeId(streamEntry13.streams[1].element.type), replyElement: codec.typeId(streamEntry13.streams[0].element.type) },
@@ -1251,7 +1251,7 @@ export class FeedClient {
       uploadTuple: { request: codec.typeId(streamEntry21.request.type), reply: codec.typeId(streamEntry21.reply.type) },
       uploadLabel: { request: codec.typeId(streamEntry22.request.type) },
       duplexMixed: { request: codec.typeId(streamEntry23.request.type), element: codec.typeId(streamEntry23.streams[1].element.type), replyElement: codec.typeId(streamEntry23.streams[0].element.type) },
-      newest: { payload: codec.typeId(Feed.newest.payload.type) },
+      newest: { payload: codec.typeId($table_Feed.newest.payload.type) },
     };
   }
 
@@ -1441,9 +1441,9 @@ export class FeedClient {
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. `opts.signal` aborts the call.
    */
   async latest(opts?: Partial<$rt.CallOptions>): Promise<t.Count> {
-    const args = $rt.encodeRequest(this.#codec, Feed.latest.request, this.#ids.latest.request, {});
-    const raw = await this.#port.query(this.#iface, Feed.latest.ord, args, { ...opts, bound: opts?.bound ?? 50 });
-    return $rt.decodeReply(this.#codec, Feed.latest.reply, this.#ids.latest.reply, raw);
+    const args = $rt.encodeRequest(this.#codec, $table_Feed.latest.request, this.#ids.latest.request, {});
+    const raw = await this.#port.query(this.#iface, $table_Feed.latest.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+    return $rt.decodeReply(this.#codec, $table_Feed.latest.reply, this.#ids.latest.reply, raw);
   }
 
   /**
@@ -1698,7 +1698,7 @@ export class FeedClient {
 
   /** Subscribes to signal `newest`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeNewest(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Feed.newest.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Feed.newest.ord, opts);
   }
 
   /**
@@ -1711,19 +1711,19 @@ export class FeedClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   newest(): $rt.Sample<t.Chunk> {
-    const raw = this.#port.sample(this.#iface, Feed.newest.ord);
-    return raw === undefined ? $rt.initSample(t.initChunk) : $rt.decodeSample(this.#codec, Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk);
+    const raw = this.#port.sample(this.#iface, $table_Feed.newest.ord);
+    return raw === undefined ? $rt.initSample(t.initChunk) : $rt.decodeSample(this.#codec, $table_Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk);
   }
 
   /** Waits for the next publish of signal `newest`. `opts.bound` and `opts.signal` limit the wait. */
   async readNewest(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Chunk>> {
-    const raw = await this.#port.read(this.#iface, Feed.newest.ord, opts);
-    return $rt.decodeSample(this.#codec, Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk);
+    const raw = await this.#port.read(this.#iface, $table_Feed.newest.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk);
   }
 
   /** Calls `listener` with every accepted publish of signal `newest` and returns the function that removes it. */
   watchNewest(listener: (sample: $rt.Sample<t.Chunk>) => void): () => void {
-    return this.#port.watch(this.#iface, Feed.newest.ord, (raw) => listener($rt.decodeSample(this.#codec, Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk)));
+    return this.#port.watch(this.#iface, $table_Feed.newest.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk)));
   }
 
   // multiple has no method: multiple parameter streams are not supported
@@ -2358,6 +2358,6 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
 /** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */
 export function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {
   return [
-    signalCheck(codec, Feed.newest),
+    signalCheck(codec, $table_Feed.newest),
   ];
 }

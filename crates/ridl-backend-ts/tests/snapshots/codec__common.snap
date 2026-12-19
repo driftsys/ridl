@@ -809,15 +809,15 @@ export class SensorsClient {
     this.#codec = codec;
     this.#iface = $iface;
     this.#ids = {
-      latest: { payload: codec.typeId(Sensors.latest.payload.type) },
-      result: { payload: codec.typeId(Sensors.result.payload.type) },
-      bounds: { payload: codec.typeId(Sensors.bounds.payload.type) },
-      setLimit: { request: codec.typeId(Sensors.setLimit.request.type) },
-      profile: { request: codec.typeId(Sensors.profile.request.type), reply: codec.typeId(Sensors.profile.reply.type) },
-      span: { request: codec.typeId(Sensors.span.request.type), reply: codec.typeId(Sensors.span.reply.type) },
-      setting: { payload: codec.typeId(Sensors.setting.payload.type) },
-      note: { payload: codec.typeId(Sensors.note.payload.type) },
-      pick: { payload: codec.typeId(Sensors.pick.payload.type) },
+      latest: { payload: codec.typeId($table_Sensors.latest.payload.type) },
+      result: { payload: codec.typeId($table_Sensors.result.payload.type) },
+      bounds: { payload: codec.typeId($table_Sensors.bounds.payload.type) },
+      setLimit: { request: codec.typeId($table_Sensors.setLimit.request.type) },
+      profile: { request: codec.typeId($table_Sensors.profile.request.type), reply: codec.typeId($table_Sensors.profile.reply.type) },
+      span: { request: codec.typeId($table_Sensors.span.request.type), reply: codec.typeId($table_Sensors.span.reply.type) },
+      setting: { payload: codec.typeId($table_Sensors.setting.payload.type) },
+      note: { payload: codec.typeId($table_Sensors.note.payload.type) },
+      pick: { payload: codec.typeId($table_Sensors.pick.payload.type) },
     };
   }
 
@@ -849,7 +849,7 @@ export class SensorsClient {
 
   /** Subscribes to signal `latest`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeLatest(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Sensors.latest.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Sensors.latest.ord, opts);
   }
 
   /**
@@ -860,29 +860,29 @@ export class SensorsClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   latest(): $rt.Sample<t.SensorReading> {
-    const raw = this.#port.sample(this.#iface, Sensors.latest.ord);
-    return raw === undefined ? $rt.initSample(t.initSensorReading) : $rt.decodeSample(this.#codec, Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading);
+    const raw = this.#port.sample(this.#iface, $table_Sensors.latest.ord);
+    return raw === undefined ? $rt.initSample(t.initSensorReading) : $rt.decodeSample(this.#codec, $table_Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading);
   }
 
   /** Waits for the next publish of signal `latest`. `opts.bound` and `opts.signal` limit the wait. */
   async readLatest(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.SensorReading>> {
-    const raw = await this.#port.read(this.#iface, Sensors.latest.ord, opts);
-    return $rt.decodeSample(this.#codec, Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading);
+    const raw = await this.#port.read(this.#iface, $table_Sensors.latest.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading);
   }
 
   /** Calls `listener` with every accepted publish of signal `latest` and returns the function that removes it. */
   watchLatest(listener: (sample: $rt.Sample<t.SensorReading>) => void): () => void {
-    return this.#port.watch(this.#iface, Sensors.latest.ord, (raw) => listener($rt.decodeSample(this.#codec, Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading)));
+    return this.#port.watch(this.#iface, $table_Sensors.latest.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading)));
   }
 
   /** Subscribes to event `result`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeResult(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Sensors.result.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Sensors.result.ord, opts);
   }
 
   /** Subscribes to event `bounds`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeBounds(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Sensors.bounds.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Sensors.bounds.ord, opts);
   }
 
   /**
@@ -902,8 +902,8 @@ export class SensorsClient {
    * @returns Resolves when the provider accepted the command.
    */
   async setLimit(limit: t.Speed, actual: t.Speed, opts?: Partial<$rt.CallOptions>): Promise<void> {
-    const args = $rt.encodeRequest(this.#codec, Sensors.setLimit.request, this.#ids.setLimit.request, { limit: limit, actual: actual });
-    await this.#port.command(this.#iface, Sensors.setLimit.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, $table_Sensors.setLimit.request, this.#ids.setLimit.request, { limit: limit, actual: actual });
+    await this.#port.command(this.#iface, $table_Sensors.setLimit.ord, args, { ...opts, bound: opts?.bound ?? 50 });
   }
 
   /**
@@ -917,9 +917,9 @@ export class SensorsClient {
    * @param opts - The bound defaults to the declared maximum response time, 100 ms. `opts.signal` aborts the call.
    */
   async profile(name: ridl_std.Name, opts?: Partial<$rt.CallOptions>): Promise<t.DriverProfile> {
-    const args = $rt.encodeRequest(this.#codec, Sensors.profile.request, this.#ids.profile.request, name);
-    const raw = await this.#port.query(this.#iface, Sensors.profile.ord, args, { ...opts, bound: opts?.bound ?? 100 });
-    return $rt.decodeReply(this.#codec, Sensors.profile.reply, this.#ids.profile.reply, raw);
+    const args = $rt.encodeRequest(this.#codec, $table_Sensors.profile.request, this.#ids.profile.request, name);
+    const raw = await this.#port.query(this.#iface, $table_Sensors.profile.ord, args, { ...opts, bound: opts?.bound ?? 100 });
+    return $rt.decodeReply(this.#codec, $table_Sensors.profile.reply, this.#ids.profile.reply, raw);
   }
 
   /**
@@ -930,14 +930,14 @@ export class SensorsClient {
    * @param opts - The bound defaults to the declared maximum response time, 100 ms. `opts.signal` aborts the call.
    */
   async span(opts?: Partial<$rt.CallOptions>): Promise<SensorsSpanReply> {
-    const args = $rt.encodeRequest(this.#codec, Sensors.span.request, this.#ids.span.request, {});
-    const raw = await this.#port.query(this.#iface, Sensors.span.ord, args, { ...opts, bound: opts?.bound ?? 100 });
-    return $rt.decodeReply(this.#codec, Sensors.span.reply, this.#ids.span.reply, raw);
+    const args = $rt.encodeRequest(this.#codec, $table_Sensors.span.request, this.#ids.span.request, {});
+    const raw = await this.#port.query(this.#iface, $table_Sensors.span.ord, args, { ...opts, bound: opts?.bound ?? 100 });
+    return $rt.decodeReply(this.#codec, $table_Sensors.span.reply, this.#ids.span.reply, raw);
   }
 
   /** Subscribes to signal `setting`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeSetting(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Sensors.setting.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Sensors.setting.ord, opts);
   }
 
   /**
@@ -948,24 +948,24 @@ export class SensorsClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   setting(): $rt.Sample<t.Setting> {
-    const raw = this.#port.sample(this.#iface, Sensors.setting.ord);
-    return raw === undefined ? $rt.initSample(t.initSetting) : $rt.decodeSample(this.#codec, Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting);
+    const raw = this.#port.sample(this.#iface, $table_Sensors.setting.ord);
+    return raw === undefined ? $rt.initSample(t.initSetting) : $rt.decodeSample(this.#codec, $table_Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting);
   }
 
   /** Waits for the next publish of signal `setting`. `opts.bound` and `opts.signal` limit the wait. */
   async readSetting(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Setting>> {
-    const raw = await this.#port.read(this.#iface, Sensors.setting.ord, opts);
-    return $rt.decodeSample(this.#codec, Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting);
+    const raw = await this.#port.read(this.#iface, $table_Sensors.setting.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting);
   }
 
   /** Calls `listener` with every accepted publish of signal `setting` and returns the function that removes it. */
   watchSetting(listener: (sample: $rt.Sample<t.Setting>) => void): () => void {
-    return this.#port.watch(this.#iface, Sensors.setting.ord, (raw) => listener($rt.decodeSample(this.#codec, Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting)));
+    return this.#port.watch(this.#iface, $table_Sensors.setting.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting)));
   }
 
   /** Subscribes to signal `note`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeNote(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Sensors.note.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Sensors.note.ord, opts);
   }
 
   /**
@@ -976,24 +976,24 @@ export class SensorsClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   note(): $rt.Sample<t.Note> {
-    const raw = this.#port.sample(this.#iface, Sensors.note.ord);
-    return raw === undefined ? $rt.initSample(t.initNote) : $rt.decodeSample(this.#codec, Sensors.note.payload, this.#ids.note.payload, raw, t.initNote);
+    const raw = this.#port.sample(this.#iface, $table_Sensors.note.ord);
+    return raw === undefined ? $rt.initSample(t.initNote) : $rt.decodeSample(this.#codec, $table_Sensors.note.payload, this.#ids.note.payload, raw, t.initNote);
   }
 
   /** Waits for the next publish of signal `note`. `opts.bound` and `opts.signal` limit the wait. */
   async readNote(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Note>> {
-    const raw = await this.#port.read(this.#iface, Sensors.note.ord, opts);
-    return $rt.decodeSample(this.#codec, Sensors.note.payload, this.#ids.note.payload, raw, t.initNote);
+    const raw = await this.#port.read(this.#iface, $table_Sensors.note.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Sensors.note.payload, this.#ids.note.payload, raw, t.initNote);
   }
 
   /** Calls `listener` with every accepted publish of signal `note` and returns the function that removes it. */
   watchNote(listener: (sample: $rt.Sample<t.Note>) => void): () => void {
-    return this.#port.watch(this.#iface, Sensors.note.ord, (raw) => listener($rt.decodeSample(this.#codec, Sensors.note.payload, this.#ids.note.payload, raw, t.initNote)));
+    return this.#port.watch(this.#iface, $table_Sensors.note.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Sensors.note.payload, this.#ids.note.payload, raw, t.initNote)));
   }
 
   /** Subscribes to signal `pick`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribePick(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Sensors.pick.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Sensors.pick.ord, opts);
   }
 
   /**
@@ -1004,19 +1004,19 @@ export class SensorsClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   pick(): $rt.Sample<t.Pick> {
-    const raw = this.#port.sample(this.#iface, Sensors.pick.ord);
-    return raw === undefined ? $rt.initSample(t.initPick) : $rt.decodeSample(this.#codec, Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick);
+    const raw = this.#port.sample(this.#iface, $table_Sensors.pick.ord);
+    return raw === undefined ? $rt.initSample(t.initPick) : $rt.decodeSample(this.#codec, $table_Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick);
   }
 
   /** Waits for the next publish of signal `pick`. `opts.bound` and `opts.signal` limit the wait. */
   async readPick(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Pick>> {
-    const raw = await this.#port.read(this.#iface, Sensors.pick.ord, opts);
-    return $rt.decodeSample(this.#codec, Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick);
+    const raw = await this.#port.read(this.#iface, $table_Sensors.pick.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick);
   }
 
   /** Calls `listener` with every accepted publish of signal `pick` and returns the function that removes it. */
   watchPick(listener: (sample: $rt.Sample<t.Pick>) => void): () => void {
-    return this.#port.watch(this.#iface, Sensors.pick.ord, (raw) => listener($rt.decodeSample(this.#codec, Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick)));
+    return this.#port.watch(this.#iface, $table_Sensors.pick.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick)));
   }
 
   /**
@@ -1028,16 +1028,16 @@ export class SensorsClient {
   onEvent(listener: (event: SensorsEvent) => void): () => void {
     return this.#port.listen(this.#iface, (raw) => {
       switch (raw.ord) {
-        case Sensors.result.ord:
+        case $table_Sensors.result.ord:
           listener({
             event: "result",
-            occurrence: $rt.decodeOccurrence(this.#codec, Sensors.result.payload, this.#ids.result.payload, raw),
+            occurrence: $rt.decodeOccurrence(this.#codec, $table_Sensors.result.payload, this.#ids.result.payload, raw),
           });
           break;
-        case Sensors.bounds.ord:
+        case $table_Sensors.bounds.ord:
           listener({
             event: "bounds",
-            occurrence: $rt.decodeOccurrence(this.#codec, Sensors.bounds.payload, this.#ids.bounds.payload, raw),
+            occurrence: $rt.decodeOccurrence(this.#codec, $table_Sensors.bounds.payload, this.#ids.bounds.payload, raw),
           });
           break;
       }
@@ -1067,10 +1067,10 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
 /** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */
 export function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {
   return [
-    signalCheck(codec, Sensors.latest),
-    signalCheck(codec, Sensors.setting),
-    signalCheck(codec, Sensors.note),
-    signalCheck(codec, Sensors.extras),
-    signalCheck(codec, Sensors.pick),
+    signalCheck(codec, $table_Sensors.latest),
+    signalCheck(codec, $table_Sensors.setting),
+    signalCheck(codec, $table_Sensors.note),
+    signalCheck(codec, $table_Sensors.extras),
+    signalCheck(codec, $table_Sensors.pick),
   ];
 }

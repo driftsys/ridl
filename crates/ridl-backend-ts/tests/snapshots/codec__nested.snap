@@ -94,10 +94,10 @@ export class WidgetClient {
     this.#codec = codec;
     this.#iface = $iface;
     this.#ids = {
-      level: { payload: codec.typeId(Widget.level.payload.type) },
-      moved: { payload: codec.typeId(Widget.moved.payload.type) },
-      setLevel: { request: codec.typeId(Widget.setLevel.request.type) },
-      read: { request: codec.typeId(Widget.read.request.type), reply: codec.typeId(Widget.read.reply.type) },
+      level: { payload: codec.typeId($table_Widget.level.payload.type) },
+      moved: { payload: codec.typeId($table_Widget.moved.payload.type) },
+      setLevel: { request: codec.typeId($table_Widget.setLevel.request.type) },
+      read: { request: codec.typeId($table_Widget.read.request.type), reply: codec.typeId($table_Widget.read.reply.type) },
     };
   }
 
@@ -121,7 +121,7 @@ export class WidgetClient {
 
   /** Subscribes to signal `level`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeLevel(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Widget.level.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Widget.level.ord, opts);
   }
 
   /**
@@ -134,24 +134,24 @@ export class WidgetClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   level(): $rt.Sample<t.Level> {
-    const raw = this.#port.sample(this.#iface, Widget.level.ord);
-    return raw === undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, Widget.level.payload, this.#ids.level.payload, raw, t.initLevel);
+    const raw = this.#port.sample(this.#iface, $table_Widget.level.ord);
+    return raw === undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Widget.level.payload, this.#ids.level.payload, raw, t.initLevel);
   }
 
   /** Waits for the next publish of signal `level`. `opts.bound` and `opts.signal` limit the wait. */
   async readLevel(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Level>> {
-    const raw = await this.#port.read(this.#iface, Widget.level.ord, opts);
-    return $rt.decodeSample(this.#codec, Widget.level.payload, this.#ids.level.payload, raw, t.initLevel);
+    const raw = await this.#port.read(this.#iface, $table_Widget.level.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Widget.level.payload, this.#ids.level.payload, raw, t.initLevel);
   }
 
   /** Calls `listener` with every accepted publish of signal `level` and returns the function that removes it. */
   watchLevel(listener: (sample: $rt.Sample<t.Level>) => void): () => void {
-    return this.#port.watch(this.#iface, Widget.level.ord, (raw) => listener($rt.decodeSample(this.#codec, Widget.level.payload, this.#ids.level.payload, raw, t.initLevel)));
+    return this.#port.watch(this.#iface, $table_Widget.level.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Widget.level.payload, this.#ids.level.payload, raw, t.initLevel)));
   }
 
   /** Subscribes to event `moved`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeMoved(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Widget.moved.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Widget.moved.ord, opts);
   }
 
   /**
@@ -167,8 +167,8 @@ export class WidgetClient {
    * @returns Resolves when the provider accepted the command.
    */
   async setLevel(level: t.Level, opts?: Partial<$rt.CallOptions>): Promise<void> {
-    const args = $rt.encodeRequest(this.#codec, Widget.setLevel.request, this.#ids.setLevel.request, level);
-    await this.#port.command(this.#iface, Widget.setLevel.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, $table_Widget.setLevel.request, this.#ids.setLevel.request, level);
+    await this.#port.command(this.#iface, $table_Widget.setLevel.ord, args, { ...opts, bound: opts?.bound ?? 50 });
   }
 
   /**
@@ -183,9 +183,9 @@ export class WidgetClient {
    * @param opts - The bound defaults to the declared maximum response time, 200 ms. `opts.signal` aborts the call.
    */
   async read(at: t.Level, opts?: Partial<$rt.CallOptions>): Promise<t.Pair> {
-    const args = $rt.encodeRequest(this.#codec, Widget.read.request, this.#ids.read.request, at);
-    const raw = await this.#port.query(this.#iface, Widget.read.ord, args, { ...opts, bound: opts?.bound ?? 200 });
-    return $rt.decodeReply(this.#codec, Widget.read.reply, this.#ids.read.reply, raw);
+    const args = $rt.encodeRequest(this.#codec, $table_Widget.read.request, this.#ids.read.request, at);
+    const raw = await this.#port.query(this.#iface, $table_Widget.read.ord, args, { ...opts, bound: opts?.bound ?? 200 });
+    return $rt.decodeReply(this.#codec, $table_Widget.read.reply, this.#ids.read.reply, raw);
   }
 
   /**
@@ -197,10 +197,10 @@ export class WidgetClient {
   onEvent(listener: (event: WidgetEvent) => void): () => void {
     return this.#port.listen(this.#iface, (raw) => {
       switch (raw.ord) {
-        case Widget.moved.ord:
+        case $table_Widget.moved.ord:
           listener({
             event: "moved",
-            occurrence: $rt.decodeOccurrence(this.#codec, Widget.moved.payload, this.#ids.moved.payload, raw),
+            occurrence: $rt.decodeOccurrence(this.#codec, $table_Widget.moved.payload, this.#ids.moved.payload, raw),
           });
           break;
       }
@@ -230,7 +230,7 @@ export class GaugeClient {
     this.#codec = codec;
     this.#iface = $iface;
     this.#ids = {
-      value: { payload: codec.typeId(Gauge.value.payload.type) },
+      value: { payload: codec.typeId($table_Gauge.value.payload.type) },
     };
   }
 
@@ -254,7 +254,7 @@ export class GaugeClient {
 
   /** Subscribes to signal `value`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeValue(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Gauge.value.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Gauge.value.ord, opts);
   }
 
   /**
@@ -267,19 +267,19 @@ export class GaugeClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   value(): $rt.Sample<t.Level> {
-    const raw = this.#port.sample(this.#iface, Gauge.value.ord);
-    return raw === undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel);
+    const raw = this.#port.sample(this.#iface, $table_Gauge.value.ord);
+    return raw === undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel);
   }
 
   /** Waits for the next publish of signal `value`. `opts.bound` and `opts.signal` limit the wait. */
   async readValue(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Level>> {
-    const raw = await this.#port.read(this.#iface, Gauge.value.ord, opts);
-    return $rt.decodeSample(this.#codec, Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel);
+    const raw = await this.#port.read(this.#iface, $table_Gauge.value.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel);
   }
 
   /** Calls `listener` with every accepted publish of signal `value` and returns the function that removes it. */
   watchValue(listener: (sample: $rt.Sample<t.Level>) => void): () => void {
-    return this.#port.watch(this.#iface, Gauge.value.ord, (raw) => listener($rt.decodeSample(this.#codec, Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel)));
+    return this.#port.watch(this.#iface, $table_Gauge.value.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel)));
   }
 }
 
@@ -328,8 +328,8 @@ export class ScreenClient {
     this.#codec = codec;
     this.#iface = $iface;
     this.#ids = {
-      brightness: { payload: codec.typeId(Screen.brightness.payload.type) },
-      dimmed: { payload: codec.typeId(Screen.dimmed.payload.type) },
+      brightness: { payload: codec.typeId($table_Screen.brightness.payload.type) },
+      dimmed: { payload: codec.typeId($table_Screen.dimmed.payload.type) },
     };
     this.#nested_slots = $table_Screen.slots.instances.map(($number) => newWidgetClientView(port, codec, $number));
     this.#nested_slot0 = newWidgetClientView(port, codec, $table_Screen.slot0.instances[0]);
@@ -389,7 +389,7 @@ export class ScreenClient {
 
   /** Subscribes to signal `brightness`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeBrightness(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Screen.brightness.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Screen.brightness.ord, opts);
   }
 
   /**
@@ -402,24 +402,24 @@ export class ScreenClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   brightness(): $rt.Sample<t.Level> {
-    const raw = this.#port.sample(this.#iface, Screen.brightness.ord);
-    return raw === undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel);
+    const raw = this.#port.sample(this.#iface, $table_Screen.brightness.ord);
+    return raw === undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel);
   }
 
   /** Waits for the next publish of signal `brightness`. `opts.bound` and `opts.signal` limit the wait. */
   async readBrightness(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Level>> {
-    const raw = await this.#port.read(this.#iface, Screen.brightness.ord, opts);
-    return $rt.decodeSample(this.#codec, Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel);
+    const raw = await this.#port.read(this.#iface, $table_Screen.brightness.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel);
   }
 
   /** Calls `listener` with every accepted publish of signal `brightness` and returns the function that removes it. */
   watchBrightness(listener: (sample: $rt.Sample<t.Level>) => void): () => void {
-    return this.#port.watch(this.#iface, Screen.brightness.ord, (raw) => listener($rt.decodeSample(this.#codec, Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel)));
+    return this.#port.watch(this.#iface, $table_Screen.brightness.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel)));
   }
 
   /** Subscribes to event `dimmed`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
   subscribeDimmed(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(this.#iface, Screen.dimmed.ord, opts);
+    return this.#port.subscribe(this.#iface, $table_Screen.dimmed.ord, opts);
   }
 
   /**
@@ -434,10 +434,10 @@ export class ScreenClient {
     const $removals = [
       this.#port.listen(this.#iface, (raw) => {
         switch (raw.ord) {
-          case Screen.dimmed.ord:
+          case $table_Screen.dimmed.ord:
             listener({
               event: "dimmed",
-              occurrence: $rt.decodeOccurrence(this.#codec, Screen.dimmed.payload, this.#ids.dimmed.payload, raw),
+              occurrence: $rt.decodeOccurrence(this.#codec, $table_Screen.dimmed.payload, this.#ids.dimmed.payload, raw),
             });
             break;
         }
@@ -550,9 +550,9 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
 /** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */
 export function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {
   return [
-    signalCheck(codec, Widget.level),
-    signalCheck(codec, Gauge.value),
-    signalCheck(codec, Screen.brightness),
+    signalCheck(codec, $table_Widget.level),
+    signalCheck(codec, $table_Gauge.value),
+    signalCheck(codec, $table_Screen.brightness),
     ...[...$table_Screen.slots.instances, ...$table_Screen.slot0.instances].map(($number) => signalCheck(codec, { ...$table_Widget.level, iface: $number })),
     ...$table_Screen.gauge.instances.map(($number) => signalCheck(codec, { ...$table_Gauge.value, iface: $number })),
     ...$table_Rack.rearSlots.instances.map(($number) => signalCheck(codec, { ...$table_Widget.level, iface: $number })),
