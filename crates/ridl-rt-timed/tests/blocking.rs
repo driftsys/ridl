@@ -298,28 +298,30 @@ fn run_blocking_returns_when_every_touch_is_refused() {
 /// Gated on `tokio`: it guards against `run_blocking` needing a tokio runtime
 /// when the `tokio` feature is on, which the other tests here do not cover.
 ///
-/// The wait is 20 ms. A loaded machine can only lengthen a wait, never
-/// shorten it, so two checks hold under any load.
+/// The wait is 20 ms. Both checks use one time: the time from `window_at`,
+/// which the test reads just before the first `set` and `commit`. The window
+/// of 20 ms opens inside the first commit, so the time from `window_at` is not
+/// shorter than the time from the opening of the window. A loaded machine can
+/// only lengthen a wait, never shorten it, and a stall of the test thread at
+/// any point after `window_at` can only lengthen the measured time, so two
+/// checks hold under any load.
 ///
-/// The send never comes early. The test measures the time from just before the
-/// first commit, which is not shorter than the time from the commit, so a value
-/// that the test thread sees sent less than 19 ms after that moment was sent
-/// before the end of `min`, and the test fails. A stall of the thread only
-/// delays the moment of the read. The test runs all 10 trials for this
-/// check, because a timer that sends at once can still look late in a trial
-/// where its own thread starts late.
+/// The send never comes early. A value that the test thread sees sent less than
+/// 19 ms after `window_at` was sent before the end of `min`, and the test
+/// fails. A stall of the thread only delays the moment of the read. The test
+/// runs all 10 trials for this check, because a timer that sends at once can
+/// still look late in a trial where its own thread starts late.
 ///
 /// The send is not late. One trial that stays under the bound shows that the
 /// wait itself is short. A loaded machine can stall the test thread until the
 /// timer has sent the value, so a trial whose first read does not find the
 /// value held proves nothing and is not counted. The test tries up to 10
-/// times and passes when one trial saw the value held and measured a wait under
-/// 50 ms (2.5 times the wait), measured from just before the second commit
-/// is handed over, so a stall of the test thread can only lengthen the measured
-/// wait. A timer that waits 5 times too long (100 ms) fails every trial, and a stall of the
-/// thread has to hit all 10 trials to fail the test. Each trial waits at most
-/// 500 ms for the send, which is 25 times the wait, so a failing run ends
-/// within about 5 s.
+/// times and passes when one trial saw the value held and measured a time under
+/// 50 ms (2.5 times the wait) from `window_at`. A timer that waits 5 times too
+/// long (100 ms) fails every trial, and a stall of the thread has to hit all 10
+/// trials to fail the test. Each trial waits at most 500 ms from `window_at`
+/// for the send, which is 25 times the wait, so a failing run ends within
+/// about 5 s.
 #[cfg(feature = "tokio")]
 #[test]
 fn run_blocking_without_a_runtime_sends_the_held_value() {
@@ -335,15 +337,13 @@ fn run_blocking_without_a_runtime_sends_the_held_value() {
         let window_at = Instant::now();
         port.set(NO, A, &[1]).unwrap();
         port.commit(); // sent at once: the window of 20 ms opens
-        let held_at = Instant::now();
         port.set(NO, A, &[2]).unwrap();
         port.commit(); // inside the window: held
         let held = read(&lb).0 == Some(vec![1]);
-        let give_up = held_at + Wall::from_millis(500);
+        let give_up = window_at + Wall::from_millis(500);
         while read(&lb).0 != Some(vec![2]) && Instant::now() < give_up {
             std::thread::sleep(Wall::from_millis(1));
         }
-        let waited = held_at.elapsed();
         let since_window = window_at.elapsed();
         let sent = read(&lb).0 == Some(vec![2]);
         drop(port);
@@ -355,15 +355,15 @@ fn run_blocking_without_a_runtime_sends_the_held_value() {
         );
         if !held {
             unusable += 1;
-        } else if sent && waited < bound {
+        } else if sent && since_window < bound {
             on_time = true;
         } else {
-            too_long.push(waited);
+            too_long.push(since_window);
         }
     }
     assert!(
         on_time,
-        "no trial saw the value held and sent within {bound:?} of just before the second commit: \
+        "no trial saw the value held and sent within {bound:?} of the window opening: \
          {unusable} trials where the value was not held at the first read, {} trials too long: \
          {too_long:?}",
         too_long.len()

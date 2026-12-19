@@ -108,10 +108,10 @@ pub(crate) struct State<W> {
 /// same task.
 ///
 /// A sink that is dropped while it waits leaves its waker in the list until a
-/// wake-up drains the list. A list is drained in four cases. A timer wake-up
-/// drains a time list when the retry time of its member has come. A timer
-/// wake-up drains a room list when a queue shrank during that wake-up and the
-/// queue of its member has room. `Shared::notify` drains every list when the
+/// wake-up drains the list. A list is drained by a timer wake-up or by
+/// `Shared::notify`. A timer wake-up drains a time list when the retry time of
+/// its member has come. A timer wake-up drains a room list when a queue shrank
+/// during that wake-up and the queue of its member has room. `Shared::notify` drains every list when the
 /// timer stops, when the last `Timed` clone is dropped, and when a call moves
 /// the earliest deadline earlier. A stale waker therefore stays until one of
 /// these cases happens, which can take a long time. The wake-up calls the stale

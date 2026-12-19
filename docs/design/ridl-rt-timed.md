@@ -651,7 +651,7 @@ Open items, each with its issue:
   crate. The rest of that issue is done: the two weak tests are tightened,
   `examples/cabin/timed`, which `just demo` runs, exercises a generated
   `Publisher<Timed<I, W>>`, and each of the two sink wake-ups is documented
-  where it happens and stays as it is, because each costs one poll.
+  where it happens and stays as it is, because each costs at most one poll.
 - driftsys/ridl#1490 — timing for a TypeScript provider. No TypeScript code
   applies producer timing, and `Timed` cannot be the `P` of `Providing<P>`,
   which requires `Attached`, `Encoded`, `Clock`, `SignalWriter`, `EventSink` and
