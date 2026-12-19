@@ -153,7 +153,7 @@ impl<I: Interface> std::fmt::Debug for ConsumeOptions<I> {
 impl<I: Interface> ConsumeOptions<I> {
     /// Sets the tolerance of every signal that the consumer watches, those of
     /// the nested instances included, that has no entry of its own from
-    /// [`signal`](Self::signal). A later call replaces this value.
+    /// [`signal`](Self::signal) or [`signal_in`](Self::signal_in). A later call replaces this value.
     #[must_use]
     pub fn tolerance(mut self, tolerance: Tolerance) -> Self {
         self.all = Some(tolerance);

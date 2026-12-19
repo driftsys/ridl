@@ -159,6 +159,16 @@ impl<I: Interface, W> Timed<I, W> {
     /// let _ = timed.event_sink_in::<M, N>(slot);
     /// # }
     /// ```
+    ///
+    /// ```compile_fail,E0271
+    /// # use ridl_rt_timed::TimedExt;
+    /// # use ridl_rt::contract::{Event, Instance, Interface, NestedMember};
+    /// # fn check<I: Interface, O: Interface, W, N, M>(timed: ridl_rt_timed::Timed<I, W>, slot: Instance<N>)
+    /// # where N: NestedMember<Outer = O>, M: Event<Iface = N::Iface> {
+    /// // `N` is a nested member of another outer interface.
+    /// let _ = timed.event_sink_in::<M, N>(slot);
+    /// # }
+    /// ```
     pub fn event_sink_in<M, N>(self, instance: Instance<N>) -> OccurrenceSink<I, W, M>
     where
         N: NestedMember<Outer = I>,

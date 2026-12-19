@@ -472,13 +472,15 @@ signal with the number that `Instance::number` returns), any TypeScript change
 codegen `Model` or to a codegen plugin. A handle names one level, because
 nesting is one level deep (ADR-0037).
 
-As built, three points differ from the design that stated B. The `Sink`
+As built, four points differ from the design that stated B. The `Sink`
 implementations of `SignalSink` and `OccurrenceSink` were relaxed in place to
 `M: Signal` and `M: Event`, because the sink holds the number it writes under
 and the constructors check the member. `ConsumeOptions` and `MemberMargins` key
 an entry by (interface number, ordinal), and `member` and `signal` record under
 `I::NUMBER`. A package that declares a type named like the marker type of a
-nested member is refused by the name claim of the package.
+nested member is refused by the name claim of the package. `timed_with_margins`
+gives `build_plan` the entries of each interface number, where the design says
+it passes the entries of the outer interface only.
 
 The commit of the outer `Publisher` (owner ruling 2026-12-11, option (a)):
 
@@ -512,15 +514,17 @@ ruling (section 2, "Catalog rows keep number order").
   before the field existed verifies and reads as before.
 - **`ridl-rt` gains items only.** `NestedInstance`, `Interface::NESTED`,
   `InterfaceUse::instance`, `port::Borrowed` and `ReadError::Borrowed` (ADR-0021
-  amendment 24), and the provided method `SignalWriter::commit_interface` (the
-  2026-12-12 amendment of ADR-0021 decision 11). `ReadError` is
+  amendment 24), the trait `NestedMember` and the type `Instance<N>` of
+  `ridl_rt::contract`, and the provided method `SignalWriter::commit_interface`
+  (the 2026-12-12 amendment of ADR-0021 decision 11). `ReadError` is
   `#[non_exhaustive]`, so the variant is additive.
 - **`ridl-rt-timed` gains items only.** `Timed::take_error_of`,
-  `DrainReport::nested`, the `TimedError` variants `InstanceRefreshUnmeetable`
-  and `InstancePeriodTooShort`, and the `Update` variants `InstanceSample`,
-  `InstanceStale` and `InstanceFresh`. The struct and the two enums are
-  `#[non_exhaustive]`, so the additions pass `cargo semver-checks` against the
-  baseline of the `runtime-crates` row.
+  `DrainReport::nested`, `Timed::signal_sink_in` and `Timed::event_sink_in`,
+  `MemberMargins::member_in`, `ConsumeOptions::signal_in`, the `TimedError`
+  variants `InstanceRefreshUnmeetable` and `InstancePeriodTooShort`, and the
+  `Update` variants `InstanceSample`, `InstanceStale` and `InstanceFresh`. The
+  struct and the two enums are `#[non_exhaustive]`, so the additions pass
+  `cargo semver-checks` against the baseline of the `runtime-crates` row.
 - **A face without nested members changes in private items only**, and its
   catalog bytes and hash are unchanged.
 - **The nested corpus is a gate.** `just demo` generates

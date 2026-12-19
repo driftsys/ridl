@@ -1310,8 +1310,9 @@ provenance. Nothing here is normative — the current references live in
   listings are not a description of the as-built code, and the plan names the
   design by its path under `docs/wip/`. The durable records are the 2026-12-19
   amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)
-  (decisions 9 and 10, and the alternatives considered, with the rejected
-  approaches, the anti-goals and the non-goals) and of
+  (decisions 9 and 10, and the alternatives considered, whose entry for naming
+  one instance holds the rejected approaches, the two constraints that decided
+  the form, and the list of what the change leaves out) and of
   [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) (decision
   24), [the `ridl-rt` record](../design/ridl-rt.md),
   [the interaction face record](../design/interaction-face.md),

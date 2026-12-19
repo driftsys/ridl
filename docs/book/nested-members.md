@@ -189,8 +189,9 @@ let level = second.data()?;
   interface and every instance of `Interface::NESTED` with one wrapper, and
   `ridl_rt_timed::ConsumeExt::consume` watches all of them. A commit of a view
   through a `Timed` hands every write that its clone of the wrapper staged to
-  the timing state, which decides when each one is sent. `signal_sink_in` and
-  `event_sink_in` build the `futures_sink::Sink` of a member of one instance.
+  the timing state, which decides when each one is sent. With the `tokio`
+  feature of `ridl-rt-timed`, `signal_sink_in` and `event_sink_in` build the
+  `futures_sink::Sink` of a member of one instance.
 - **The provider is composed.** When the outer interface or a nested member's
   interface has a command or a query, `screen::Provider` and `screen::serve` are
   generated, and the provider has, for each nested member whose interface has a

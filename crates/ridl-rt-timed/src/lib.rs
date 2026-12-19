@@ -16,7 +16,9 @@
 //! `OccurrenceSink` and `SinkError`), and the `futures_core::Stream`
 //! implementation of `TimedConsumer`. The adapters are built with
 //! `Timed::signal_sink::<M>()` and `Timed::event_sink::<M>()`, two names
-//! because one generic name cannot cover both kinds on stable Rust.
+//! because one generic name cannot cover both kinds on stable Rust, and for a
+//! member of one nested instance with `Timed::signal_sink_in` and
+//! `Timed::event_sink_in`.
 //!
 //! # Usage
 //!

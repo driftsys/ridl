@@ -268,10 +268,11 @@ face, each instance with its own timing state, and `Timed::take_error_of` and
 nested member. The instance is an `ridl_rt::contract::Instance<N>`, where `N` is
 the marker type of the nested member, and the entry applies to that instance
 only: another instance of the same member, and the member of the interface that
-has the same ordinal, keep the margin of the options. The call does not compile
-for a member that the nested interface does not declare, or for a nested member
-of another interface. For an interface `Screen` whose nested member `slots`
-nests `Widget`:
+has the same ordinal, keep their own margin: the margin of their own entry, or
+the margin of the options when they have none. The call does not compile for a
+member that the nested interface does not declare, or for a nested member of
+another interface. For an interface `Screen` whose nested member `slots` nests
+`Widget`:
 
 ```rust,noplayground
 use core::time::Duration;
@@ -283,9 +284,10 @@ let margins = MemberMargins::<Screen>::default()
     .member_in::<WidgetLevel, _>(first, Margin::new(0.5, Duration::ZERO));
 ```
 
-`signal_sink` and `event_sink` of the wrapper cover members of the outer
-interface. `signal_sink_in` and `event_sink_in` build the sink of a member of
-one instance, which writes under the interface number of that instance:
+With the `tokio` feature of `ridl-rt-timed`, `signal_sink` and `event_sink` of
+the wrapper cover members of the outer interface. `signal_sink_in` and
+`event_sink_in` build the sink of a member of one instance, which writes under
+the interface number of that instance:
 
 ```rust,noplayground
 use ridl_rt::contract::Instance;

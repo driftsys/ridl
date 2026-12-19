@@ -54,8 +54,9 @@ links the standard library and adds the producer side (`Timed`, `TimedExt`,
 `ConsumeOptions`, `TimedConsumer` and `Update`) and the timed bind of a
 component (`TimedComponent`, `TimedBindError`). `tokio` is off by default; it
 adds `Timer::run`, `TimedPairExt::spawn` and `TaskTimer`, the
-`futures_sink::Sink` adapters `signal_sink` and `event_sink` (`SignalSink`,
-`OccurrenceSink`, `SinkError`) and the `Stream` implementation of the consumer.
+`futures_sink::Sink` adapters `signal_sink`, `event_sink`, `signal_sink_in` and
+`event_sink_in` (`SignalSink`, `OccurrenceSink`, `SinkError`) and the `Stream`
+implementation of the consumer.
 
 The wrapper needs an inner port that implements `EventRaiseAt` and `Clock` for
 its events, those of nested instances included: a queued event is sent with

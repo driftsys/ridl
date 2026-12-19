@@ -839,6 +839,42 @@ fn an_instance_member_margin_moves_the_refresh_of_that_instance_only() {
 }
 
 #[test]
+fn a_margin_for_the_second_instance_moves_the_refresh_of_that_instance_only() {
+    use crate::{Margin, MemberMargins};
+    let lb = Loopback::new(CAT);
+    // The entry names the instance at index 1, so it is keyed by `SLOT1`: a
+    // key taken from the first instance would move `SLOT0` instead.
+    let slot1 = Instance::<OuterSlots>::new(1).unwrap();
+    let margins = MemberMargins::<Outer>::default()
+        .member_in::<WidgetW, _>(slot1, Margin::new(0.5, core::time::Duration::ZERO));
+    let (mut port, timer) = lb
+        .attach()
+        .timed_with_margins::<Outer>(TimingOptions::default(), margins)
+        .expect("a valid timing");
+    port.set_now(Micros(0));
+    port.set(OUTER, A, &[1]).unwrap();
+    port.set(SLOT0, W, &[1]).unwrap();
+    port.set(SLOT1, W, &[1]).unwrap();
+    port.commit();
+    let sent = (seq(&lb, OUTER, A), seq(&lb, SLOT0, W), seq(&lb, SLOT1, W));
+    timer.step(Micros(600 * MS));
+    assert_ne!(
+        seq(&lb, SLOT1, W),
+        sent.2,
+        "the second instance refreshed at 500 ms"
+    );
+    assert_eq!(
+        seq(&lb, SLOT0, W),
+        sent.1,
+        "the first instance keeps 900 ms"
+    );
+    assert_eq!(seq(&lb, OUTER, A), sent.0, "the outer member keeps 900 ms");
+    timer.step(Micros(900 * MS));
+    assert_ne!(seq(&lb, SLOT0, W), sent.1, "refreshed at 900 ms");
+    assert_ne!(seq(&lb, OUTER, A), sent.0, "refreshed at 900 ms");
+}
+
+#[test]
 fn a_second_entry_for_one_instance_member_replaces_the_first() {
     use crate::{Margin, MemberMargins};
     let lb = Loopback::new(CAT);

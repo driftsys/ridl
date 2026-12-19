@@ -157,7 +157,8 @@ impl<I: Interface> MemberMargins<I> {
     /// Sets the margin of the member `M` of one instance of the nested member
     /// `N` of the interface. The margin applies to that instance only: another
     /// instance of `N`, and the member of the interface that has the same
-    /// ordinal, keep the margin of the options.
+    /// ordinal, keep their own margin: the margin of their own entry, or the
+    /// margin of the options when they have none.
     ///
     /// ```compile_fail,E0271
     /// # use ridl_rt_timed::{Margin, MemberMargins};
