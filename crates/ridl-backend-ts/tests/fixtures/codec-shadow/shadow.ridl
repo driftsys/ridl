@@ -1,0 +1,79 @@
+package shadow
+
+/// A measured value.
+struct Reading {
+  /// The value, in percent.
+  value: integer [0..100] = 1
+}
+
+/// An interface named like a parameter or a local of the generated client code.
+interface port {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+}
+
+/// An interface named like a parameter or a local of the generated client code.
+interface codec {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+}
+
+/// An interface named like a parameter or a local of the generated client code.
+interface args {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+}
+
+/// An interface named like a parameter or a local of the generated client code.
+interface raw {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+}
+
+/// An interface named like a parameter or a local of the generated client code.
+interface opts {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+}
+
+/// An interface named like a parameter or a local of the generated client code.
+interface listener {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+}
