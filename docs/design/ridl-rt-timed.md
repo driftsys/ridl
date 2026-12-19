@@ -647,10 +647,11 @@ Every id below is kept so records that cite it still resolve. "Replaced" and
 
 Open items, each with its issue:
 
-- driftsys/ridl#1488 — follow-ups after the first release of the crate: move the
-  freeze baseline once a release publishes the crate, a test that drives a
-  generated `Publisher<Timed<I, W>>`, two weak tests, and two harmless sink
-  wake-ups.
+- driftsys/ridl#1488 — move the freeze baseline once a release publishes the
+  crate. The rest of that issue is done: the two weak tests are tightened,
+  `examples/cabin/timed`, which `just demo` runs, exercises a generated
+  `Publisher<Timed<I, W>>`, and each of the two sink wake-ups is documented
+  where it happens and stays as it is, because each costs one poll.
 - driftsys/ridl#1490 — timing for a TypeScript provider. No TypeScript code
   applies producer timing, and `Timed` cannot be the `P` of `Providing<P>`,
   which requires `Attached`, `Encoded`, `Clock`, `SignalWriter`, `EventSink` and
