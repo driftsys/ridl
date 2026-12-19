@@ -1290,3 +1290,29 @@ provenance. Nothing here is normative — the current references live in
   of [the ridl language reference](../specification/ridl-language-reference.md),
   [the plugin chapter](../book/codegen-plugins.md#nested-members) and
   [the nested members chapter](../book/nested-members.md).
+
+- **2026-12-19-nested-instance-handle-design.md** and
+  **2026-12-19-nested-instance-handle-plan.md** — the typed handle of one nested
+  interface instance, `ridl_rt::contract::{NestedMember, Instance}`, the marker
+  type that the Rust output generates for each nested member, and `member_in`,
+  `signal_in`, `signal_sink_in` and `event_sink_in` of `ridl-rt-timed`
+  (driftsys/ridl#1538). Archived on 2026-12-19, after the implementation tests
+  passed on the development branch; this is not a merge or release claim. Both
+  files are verbatim, and the design is not corrected. The code differs from the
+  design at three points: the `Sink` implementations of `SignalSink` and
+  `OccurrenceSink` were relaxed in place to `M: Signal` and `M: Event`, because
+  the constructors check the member; `ConsumeOptions` and `MemberMargins` key an
+  entry by (interface number, ordinal), and `member` and `signal` record under
+  `I::NUMBER`; and a package with a type named like the marker type of a nested
+  member is refused by the name claim of the package. The plan's tasks and code
+  listings are not a description of the as-built code, and the plan names the
+  design by its path under `docs/wip/`. The durable records are the 2026-12-19
+  amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)
+  (decisions 9 and 10, and the alternatives considered, with the rejected
+  approaches, the anti-goals and the non-goals) and of
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) (decision
+  24), [the `ridl-rt` record](../design/ridl-rt.md),
+  [the interaction face record](../design/interaction-face.md),
+  [the name collisions note](../technotes/rust-backend-name-collisions.md),
+  [the nested members chapter](../book/nested-members.md) and
+  [the generated code chapter](../book/generated-code.md).

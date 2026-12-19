@@ -440,6 +440,46 @@ Timing state of `ridl-rt-timed` over instances (amended 2026-12-16, picked: B).
 - **C. One `Timed` per instance over a shared inner port.** Each view would need
   a wrapper and a timer of its own, and the outer face holds one port. Rejected.
 
+Naming one instance for the timing functions (amended 2026-12-19, picked: B,
+owner 2026-12-19, driftsys/ridl#1538). The program has to name one instance of a
+nested member, and the compiler has to check two relations: the member type
+belongs to the nested interface, and the instance belongs to the wrapped
+interface.
+
+- A. A raw interface number, as in `signal_sink_at::<WidgetLevel>(number)`. It
+  changes `ridl-rt-timed` only. The program finds the number in `NESTED` by
+  position or by a name string such as `"Screen.slots.1"`, and a number of
+  another interface is found only when the program runs. The numbers of one
+  member are not contiguous and are not ordered by index, so the position in
+  `NESTED` is not the index. Rejected.
+- **B. A generated marker type per nested member, and a handle built from it and
+  an index** (decision 9). The compiler checks both relations, and the spelling
+  matches the face accessor (`slots(1)`). The functions of A become the internal
+  layer under it: each sink holds the interface number it writes under. It adds
+  to `ridl-rt` and to the generated crate, and every addition is additive.
+- C. The member name and an index as values, as in
+  `signal_sink_in::<WidgetLevel>("slots", 1)`. No change to generation, and a
+  wrong name is found only when the program runs. Rejected.
+
+Two constraints decided the form of B. No inherent constant is added to an
+interface marker type, because `Screen::NAME` would then stop naming
+`Interface::NAME` for a nested member called `name`; the marker type of the
+member carries the descriptor instead. The change leaves out the behaviour of
+timing, which the key of (interface number, ordinal) already handles, any typed
+setter in `ridl-loopback` (`Loopback::set_signal_tolerance_at` reaches a nested
+signal with the number that `Instance::number` returns), any TypeScript change
+(TypeScript has no producer timing, driftsys/ridl#1490), and any change to the
+codegen `Model` or to a codegen plugin. A handle names one level, because
+nesting is one level deep (ADR-0037).
+
+As built, three points differ from the design that stated B. The `Sink`
+implementations of `SignalSink` and `OccurrenceSink` were relaxed in place to
+`M: Signal` and `M: Event`, because the sink holds the number it writes under
+and the constructors check the member. `ConsumeOptions` and `MemberMargins` key
+an entry by (interface number, ordinal), and `member` and `signal` record under
+`I::NUMBER`. A package that declares a type named like the marker type of a
+nested member is refused by the name claim of the package.
+
 The commit of the outer `Publisher` (owner ruling 2026-12-11, option (a)):
 
 - **Publish everything staged on the face**, the outer interface's own signals
