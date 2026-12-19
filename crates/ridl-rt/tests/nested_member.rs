@@ -86,3 +86,13 @@ fn an_instance_is_copy_and_prints_its_number() {
     assert_eq!(i.number(), j.number());
     assert!(format!("{i:?}").contains('5'));
 }
+
+/// The handle at index 1 of `Slots` prints its own number, 4, and not the
+/// number 7 of the instance at index 0.
+#[test]
+fn an_instance_prints_the_number_it_holds() {
+    let i = Instance::<Slots>::new(1).unwrap();
+    let printed = format!("{i:?}");
+    assert!(printed.contains('4'), "{printed}");
+    assert!(!printed.contains('7'), "{printed}");
+}
