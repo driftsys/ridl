@@ -1,0 +1,19 @@
+package app
+
+import app.parts.Widget
+
+type Heat: integer [0..100]
+
+interface Cell {
+  signal heat: Heat @[100ms..1s]
+}
+
+interface Panel {
+  cells : [Cell; 2]
+  extra : Widget
+}
+
+interface Screen {
+  first : Cell
+  more : Widget
+}
