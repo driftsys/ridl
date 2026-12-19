@@ -25,8 +25,9 @@
 //!   response holds no file (driftsys/ridl#1545). A plugin receives the model
 //!   of one package, so it cannot tell whether the Rust emitter skips that
 //!   interface, and the face it would write refers to items that do not exist
-//!   when the emitter does. `--emit rust` has the whole scope and refuses only
-//!   the skipped interface, with RIDL-168.
+//!   when the emitter does. `--emit rust` has the whole scope and refuses an
+//!   interface it skips, and a nested interface with a stream member or an
+//!   upload, with RIDL-168.
 //! - **Never touch the filesystem** (ADR-0020 decision 9). This binary opens
 //!   no file.
 //! - **Write one document to standard output** and exit 0.

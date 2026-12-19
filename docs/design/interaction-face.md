@@ -1532,14 +1532,11 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   of its own, which it skips with its note (rule 2 of "The face is emitted by
   `ridl build`" above). `generate_pipeline` also takes the other packages of the
   unit and refuses a nested interface of another package that the emitter skips;
-  the plugin path (`generate_pipeline_over`) receives the model of one package
-  and cannot see such an interface, so the reference plugin `ridlc-gen-rust`
-  refuses every nested member of another package before it calls the backend
-  (driftsys/ridl#1545). A nested member whose instances in the model are not as
-  many as its count is refused by the backend. The codegen plugin
-  `ridlc-gen-rust` calls the backend, so it answers the same errors as
-  diagnostics; its refusal of another package is in
-  [the codegen plugin record](codegen-plugins.md#nested-interface-members).
+  the plugin path (`generate_pipeline_over`) receives the model of one package,
+  and what `ridlc-gen-rust` does about that is in
+  [the reference plugins](codegen-plugins.md#5-the-reference-plugins). A nested
+  member whose instances in the model are not as many as its count is refused by
+  the backend.
 
 ## What is provisional
 

@@ -425,8 +425,9 @@ diagnostic and no file for every nested member whose interface another package
 declares, one diagnostic per member, before it calls the backend
 (driftsys/ridl#1545). The refusal covers members that would compile, which is
 the accepted cost for a test-only plugin. `--emit rust` has the IR of every
-package in scope and refuses only a nested member whose interface the emitter
-skips, with RIDL-168.
+package in scope and refuses, with RIDL-168, a nested member whose interface the
+emitter skips and a nested interface of another package with a stream member or
+an upload.
 
 Both are test-only: `publish = false`, not installed by any release, never on a
 user's `PATH`. The test suite reaches each as `CARGO_BIN_EXE_<name>`, which

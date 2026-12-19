@@ -3,7 +3,8 @@
 //! A plugin receives the model of one package, so it cannot tell whether the
 //! Rust emitter generates a face for that interface, and it refuses instead of
 //! writing Rust that does not compile. `--emit rust` has the whole scope and
-//! refuses only an interface the emitter skips.
+//! refuses an interface the emitter skips, and a nested interface with a
+//! stream member or an upload, with RIDL-168.
 
 use std::path::Path;
 use std::time::Duration;
@@ -51,7 +52,17 @@ fn assert_refused(response: &v1::CodegenResponse, outer: &str, member: &str, nes
     assert!(response.files.is_empty(), "{response:?}");
     assert_eq!(response.diagnostics.len(), 1, "{response:?}");
     assert!(codegen::has_error(response), "{response:?}");
-    let message = &response.diagnostics[0].message;
+    assert_message(&response.diagnostics[0].message, outer, member, nested);
+}
+
+/// The message names the member, the nested interface, the declaring package
+/// and the issue.
+fn assert_message(message: &str, outer: &str, member: &str, nested: &str) {
+    let (declaring, _) = nested.rsplit_once('.').expect("a qualified name");
+    assert!(
+        message.contains(&format!("package `{declaring}`")),
+        "{message}"
+    );
     assert!(
         message.contains(&format!("`{outer}.{member}`")),
         "{message}"
@@ -76,12 +87,40 @@ fn a_nested_member_of_another_package_that_the_emitter_keeps_is_refused() {
     assert!(response.files.is_empty(), "{response:?}");
     assert!(codegen::has_error(&response), "{response:?}");
     assert_eq!(response.diagnostics.len(), 2, "{response:?}");
-    assert!(
-        response
-            .diagnostics
-            .iter()
-            .all(|d| d.message.contains("driftsys/ridl#1545")),
-        "{response:?}"
+    assert_message(
+        &response.diagnostics[0].message,
+        "Screen",
+        "slots",
+        "app.parts.Widget",
+    );
+    assert_message(
+        &response.diagnostics[1].message,
+        "Screen",
+        "extra",
+        "app.parts.Widget",
+    );
+}
+
+/// A nested member of the same package comes before a nested member of
+/// another package, in one interface and across two: the foreign members are
+/// still refused, in model order.
+#[test]
+fn a_foreign_nested_member_after_a_same_package_one_is_refused() {
+    let response = answer(&request_of("same-then-foreign", "app"));
+    assert!(response.files.is_empty(), "{response:?}");
+    assert!(codegen::has_error(&response), "{response:?}");
+    assert_eq!(response.diagnostics.len(), 2, "{response:?}");
+    assert_message(
+        &response.diagnostics[0].message,
+        "Panel",
+        "extra",
+        "app.parts.Widget",
+    );
+    assert_message(
+        &response.diagnostics[1].message,
+        "Screen",
+        "more",
+        "app.parts.Widget",
     );
 }
 
@@ -170,4 +209,5 @@ fn a_build_of_the_skipped_unit_through_the_plugin_fails() {
     // package that answered without an error, so the sibling package is written
     // and the refused package is not.
     assert!(!out.path().join("app.holder.rs").exists());
+    assert!(out.path().join("app.parts.rs").exists());
 }
