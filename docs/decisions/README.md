@@ -404,7 +404,9 @@ other entry below is Accepted.
   interface and leaves the rest staged (driftsys/ridl#1518). Its 2026-12-16
   amendment of decision 11 adds the provided method `SignalReader::tolerance`,
   which reports the tolerance a port applies to the staleness bound of a signal
-  (driftsys/ridl#1533).
+  (driftsys/ridl#1533). Its 2026-12-19 amendment, decision 24, adds
+  `contract::NestedMember` and `contract::Instance<N>`, the typed handle of one
+  instance of a nested member (driftsys/ridl#1538).
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact

@@ -33,7 +33,7 @@ adds:
 | `encoding`    | `Encoding` (sealed), `FlatBuffers`, `Proto3`, `Podbuf`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `payload`     | `Payload<E>`, `check`, `Ref`, `View<'a>`, `Encoded`, `EncodeError`, `VerifyError`, `Malformed`, `Violation`, `Rule`, `TranscodeError`, `transcode`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `sample`      | `Timestamp`, `Duration`, `Envelope`, `Provenance`, `Cause`, `Detection`, `Freshness`, `Sample`, `Occurrence`, `EventSeqTracker`, `Continuity`, `TrackerFull`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `NestedInstance`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `Tolerance`, `ToleranceError`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule                                                                                                                                                                                                                                       |
+| `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `NestedInstance`, `NestedMember`, `Instance`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `Tolerance`, `ToleranceError`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule                                                                                                                                                                                                           |
 | `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `EventRaiseAt`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, `Borrowed`, the port errors                                                                                                                                                                                                                                                                                                     |
 | `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -218,6 +218,12 @@ pub trait Interface {
 #[non_exhaustive]
 pub struct NestedInstance { pub number: InterfaceNo, pub name: &'static str, pub members: &'static [Member] }
 impl NestedInstance { pub const fn new(number: InterfaceNo, name: &'static str, members: &'static [Member]) -> Self; }
+pub trait NestedMember { type Outer: Interface; type Iface: Interface; const INSTANCES: &'static [InterfaceNo]; }
+pub struct Instance<N: NestedMember> { /* private */ }
+impl<N: NestedMember> Instance<N> {
+    pub const fn new(index: usize) -> Option<Self>;
+    pub const fn number(self) -> InterfaceNo;
+}
 pub trait Interaction { type Iface: Interface; const MEMBER: &'static Member; const ROW: usize; }
 pub trait Signal:  Interaction { type Payload; fn init() -> Self::Payload; }
 pub trait Event:   Interaction { type Payload; }
@@ -296,15 +302,23 @@ has its own interface number, and its members are the nested interface's
 the member's ordinal. `NestedInstance.name` is the instance's catalog row name,
 and the generated `impl Interface` of an outer interface lists its instances in
 the (number, name) order of the catalog rows. The constant has a default, so it
-was added without a break (ADR-0021 decision 24).
-`attach::InterfaceUse::instance::<I>(instance, role)` builds the attach table
-row of one instance, with the catalog of `I`, and the generated attach table
-holds one such row per instance beside the row of the outer interface. An outer
-interface's `MAX_BUFFER_SIZE` is the largest of its own call payloads and of
-each nested interface's `MAX_BUFFER_SIZE`, and its `EVENT_SOURCE_BUFFER_SIZE`
-the largest of its own event payloads and of each nested interface's
-`EVENT_SOURCE_BUFFER_SIZE`, because the outer face reads an instance's claim and
-occurrence into its own buffer.
+was added without a break (ADR-0021 decision 24). `contract::NestedMember`
+describes one nested member: `Outer` is the interface that declares it, `Iface`
+the interface it nests, and `INSTANCES` the interface numbers of its instances
+in index order, which are not necessarily contiguous or ordered.
+`contract::Instance<N>` is the typed handle of one of them:
+`Instance::new(index)` is a `const fn` that returns `None` for an index of
+`INSTANCES.len()` or more, and `number` returns the interface number. A value
+always holds a number from `N::INSTANCES`, and the type is `Clone`, `Copy` and
+`Debug` for every `N`. Generated code does not implement `NestedMember` yet
+(driftsys/ridl#1538). `attach::InterfaceUse::instance::<I>(instance, role)`
+builds the attach table row of one instance, with the catalog of `I`, and the
+generated attach table holds one such row per instance beside the row of the
+outer interface. An outer interface's `MAX_BUFFER_SIZE` is the largest of its
+own call payloads and of each nested interface's `MAX_BUFFER_SIZE`, and its
+`EVENT_SOURCE_BUFFER_SIZE` the largest of its own event payloads and of each
+nested interface's `EVENT_SOURCE_BUFFER_SIZE`, because the outer face reads an
+instance's claim and occurrence into its own buffer.
 
 ## Time and the envelope
 
