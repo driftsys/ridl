@@ -190,22 +190,26 @@ fn stopped_before_the_run_reports_nothing_after_a_counted_failure() {
 }
 
 /// The timer counts as started when `spawn_thread` returns, before the thread
-/// runs, so a deadline that is already due does not detach the wrapper.
+/// runs, so a deadline that is already due does not detach the wrapper. The
+/// body of the thread waits for a signal from the test, so the thread cannot
+/// mark the timer started itself before the check.
 #[test]
 fn spawn_thread_marks_the_timer_started_before_the_thread_runs() {
-    use crate::TimedPairExt;
-    for _ in 0..50 {
-        let lb = Loopback::new(CAT);
-        let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
-        port.set_now(Micros(0));
-        port.set(NO, A, &[1]).unwrap();
-        port.commit(); // the refresh falls due at 180 ms
-        port.set_now(Micros(1_100_000));
-        let (mut port, thread) = (port, timer).spawn_thread();
-        assert_eq!(port.set(NO, A, &[2]), Ok(()), "not detached");
-        drop(port);
-        thread.join().expect("the timer does not panic");
-    }
+    let lb = Loopback::new(CAT);
+    let (mut port, timer) = lb.attach().timed::<Sig>().expect("a valid timing");
+    port.set_now(Micros(0));
+    port.set(NO, A, &[1]).unwrap();
+    port.commit(); // the refresh falls due at 180 ms
+    port.set_now(Micros(1_100_000));
+    let (go, gate) = std::sync::mpsc::channel::<()>();
+    let (mut port, thread) = crate::timed::spawn_thread_with((port, timer), move |timer| {
+        gate.recv().expect("the test releases the thread");
+        timer.run_blocking()
+    });
+    assert_eq!(port.set(NO, A, &[2]), Ok(()), "not detached");
+    drop(port);
+    go.send(()).expect("the thread waits");
+    thread.join().expect("the timer does not panic");
 }
 
 impl Clock for Gone {

@@ -177,14 +177,23 @@ pub trait TimedPairExt {
     fn spawn(self) -> (Self::Port, TaskTimer);
 }
 
+/// Marks the timer as started, then runs `body` on a new thread. `body` is
+/// `Timer::run_blocking` outside the tests; a test passes a body that waits,
+/// to show that the timer counts as started before the thread runs.
+pub(crate) fn spawn_thread_with<I, W: Send + 'static>(
+    (port, timer): (Timed<I, W>, Timer<W>),
+    body: impl FnOnce(Timer<W>) -> DrainReport + Send + 'static,
+) -> (Timed<I, W>, ThreadTimer) {
+    timer.mark_started();
+    let handle = std::thread::spawn(move || body(timer));
+    (port, ThreadTimer { handle })
+}
+
 impl<I, W: Send + 'static> TimedPairExt for (Timed<I, W>, Timer<W>) {
     type Port = Timed<I, W>;
 
     fn spawn_thread(self) -> (Timed<I, W>, ThreadTimer) {
-        let (port, timer) = self;
-        timer.mark_started();
-        let handle = std::thread::spawn(move || timer.run_blocking());
-        (port, ThreadTimer { handle })
+        spawn_thread_with(self, Timer::run_blocking)
     }
 
     #[cfg(feature = "tokio")]
