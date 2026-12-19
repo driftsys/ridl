@@ -38,11 +38,12 @@ for what the port publishes, `Update::Stale` once when the staleness bound of a
 signal passes with no newer sample, and `Update::Fresh` before the next sample.
 The bound includes the tolerance that the port reports for the interface number
 of the signal, and `ConsumeExt::consume_with` takes a `ConsumeOptions` that
-replaces it for one consumer; an entry for one signal applies to the outer
-interface only. A signal of a nested instance yields `Update::InstanceSample`,
-`Update::InstanceStale` and `Update::InstanceFresh`, each with the interface
-number of the instance. `try_next` does not wait, `next_blocking` waits on a
-thread, and with the `tokio` feature the consumer is a `futures_core::Stream`.
+replaces it for one consumer; `signal` sets one signal of the outer interface
+and `signal_in` one signal of one instance of a nested member. A signal of a
+nested instance yields `Update::InstanceSample`, `Update::InstanceStale` and
+`Update::InstanceFresh`, each with the interface number of the instance.
+`try_next` does not wait, `next_blocking` waits on a thread, and with the
+`tokio` feature the consumer is a `futures_core::Stream`.
 
 The core compiles with `no_std` and `alloc`; without `std` the crate exports
 `TimingOptions`, `Margin`, `MemberMargins`, `TimedError`, `DeferredError` and

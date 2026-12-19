@@ -761,6 +761,11 @@ impl Interaction for WidgetW {
     const ROW: usize = 0;
 }
 
+impl Signal for WidgetW {
+    type Payload = ();
+    fn init() {}
+}
+
 /// The marker of event `we` of a widget.
 struct WidgetWe;
 
@@ -1991,4 +1996,120 @@ fn the_build_warning_of_an_instance_names_the_instance() {
           warning=MarginBelowFloor { ordinal: Ordinal(1) } "
         ]
     );
+}
+
+fn slot(index: usize) -> Instance<OuterSlots> {
+    Instance::<OuterSlots>::new(index).expect("an instance of `slots`")
+}
+
+#[test]
+fn an_instance_signal_tolerance_delays_stale_for_that_instance_only() {
+    let mut lb = outer_loopback();
+    let options =
+        ConsumeOptions::<Outer>::default().signal_in::<WidgetW, _>(slot(0), allowance(400_000));
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_000_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_OUTER, STALE_SLOT1],
+        "the other instance and the outer signal take the tolerance of the port"
+    );
+    lb.advance(Duration(400_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT0]);
+}
+
+#[test]
+fn an_entry_for_the_second_instance_applies_to_that_instance_only() {
+    let mut lb = outer_loopback();
+    let options =
+        ConsumeOptions::<Outer>::default().signal_in::<WidgetW, _>(slot(1), allowance(400_000));
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_000_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_OUTER, STALE_SLOT0]
+    );
+    lb.advance(Duration(400_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT1]);
+}
+
+/// The entry of the outer signal `a` and the entry of the signal `w` of the
+/// first instance have the same ordinal and different tolerances.
+fn assert_entries_apply_to_their_own_signal(options: ConsumeOptions<Outer>) {
+    let mut lb = outer_loopback();
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_000_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_SLOT1],
+        "the second instance takes the tolerance of the port"
+    );
+    lb.advance(Duration(200_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT0]);
+    lb.advance(Duration(300_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_OUTER]);
+}
+
+#[test]
+fn an_outer_entry_and_an_instance_entry_of_one_ordinal_stay_apart() {
+    assert_entries_apply_to_their_own_signal(
+        ConsumeOptions::<Outer>::default()
+            .signal::<MarkA>(allowance(500_000))
+            .signal_in::<WidgetW, _>(slot(0), allowance(200_000)),
+    );
+    assert_entries_apply_to_their_own_signal(
+        ConsumeOptions::<Outer>::default()
+            .signal_in::<WidgetW, _>(slot(0), allowance(200_000))
+            .signal::<MarkA>(allowance(500_000)),
+    );
+}
+
+#[test]
+fn a_second_instance_entry_replaces_the_first() {
+    let mut lb = outer_loopback();
+    let options = ConsumeOptions::<Outer>::default()
+        .signal_in::<WidgetW, _>(slot(0), allowance(200_000))
+        .signal_in::<WidgetW, _>(slot(0), allowance(500_000));
+    let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+    assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+    lb.advance(Duration(1_200_001));
+    assert_eq!(
+        drain(&mut || consumer.try_next()),
+        [STALE_OUTER, STALE_SLOT1],
+        "the first entry of 200 ms is gone"
+    );
+    lb.advance(Duration(300_000));
+    assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT0]);
+}
+
+#[test]
+fn an_instance_entry_takes_precedence_over_the_interface_tolerance() {
+    for first_is_all in [true, false] {
+        let mut lb = outer_loopback();
+        let all = allowance(100_000);
+        let entry = allowance(400_000);
+        let options = ConsumeOptions::<Outer>::default();
+        let options = if first_is_all {
+            options
+                .tolerance(all)
+                .signal_in::<WidgetW, _>(slot(0), entry)
+        } else {
+            options
+                .signal_in::<WidgetW, _>(slot(0), entry)
+                .tolerance(all)
+        };
+        let mut consumer = lb.attach().consume_with::<Outer>(options).unwrap();
+        assert_eq!(drain(&mut || consumer.try_next()).len(), 3);
+        lb.advance(Duration(1_100_001));
+        assert_eq!(
+            drain(&mut || consumer.try_next()),
+            [STALE_OUTER, STALE_SLOT1],
+            "the interface tolerance of 100 ms applies to the rest"
+        );
+        lb.advance(Duration(300_000));
+        assert_eq!(drain(&mut || consumer.try_next()), [STALE_SLOT0]);
+    }
 }

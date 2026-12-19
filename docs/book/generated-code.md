@@ -351,8 +351,8 @@ tolerance when it is built, so set it on the runtime first: a later change
 applies to the reads and not to that consumer. `consume_with` takes a
 `ridl_rt_timed::ConsumeOptions` that replaces it for one consumer; the section
 below describes the values. `ConsumeOptions::tolerance` covers the signals of
-nested instances too, and `signal::<M>` names a signal of the outer interface
-only.
+nested instances too, `signal::<M>` names a signal of the outer interface, and
+`signal_in::<M, N>` names a signal of one instance of the nested member `N`.
 
 ### Choosing the slack
 
@@ -437,6 +437,26 @@ let slow_link = Tolerance::DEFAULT
 let consumer = port
     .consume_with::<api::Cabin>(ConsumeOptions::default().tolerance(slow_link))
     .expect("the port accepts the subscriptions of the interface");
+```
+
+A signal of a nested instance takes its own entry. `signal_in::<M, N>` names the
+instance with an `ridl_rt::contract::Instance<N>`, where `N` is the marker type
+of the nested member, and the entry applies to that instance only: another
+instance of the same member, and the signal of the interface that has the same
+ordinal, keep the tolerance they would take without it. For the interface
+`Screen` whose nested member `slots` nests `Widget`:
+
+```rust,ignore
+use ridl_rt::contract::{Instance, Tolerance};
+use ridl_rt::sample::Duration;
+use ridl_rt_timed::ConsumeOptions;
+
+let first = Instance::<ScreenSlots>::new(0).expect("slots has an instance 0");
+let tolerance = Tolerance::DEFAULT
+    .allowance_floor(Duration(40_000))
+    .expect("a floor that is not negative");
+let options = ConsumeOptions::<Screen>::default()
+    .signal_in::<WidgetLevel, _>(first, tolerance);
 ```
 
 As built: `Loopback` of `ridl-loopback` holds a default tolerance, a tolerance

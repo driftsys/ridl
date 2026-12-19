@@ -213,8 +213,9 @@
 //! number of the signal, so it applies the rule that a read of the same port
 //! applies; `ConsumeExt::consume_with` and `ConsumeOptions` replace it for one
 //! consumer. A `ConsumeOptions::signal` entry applies to a signal of the outer
-//! interface only, and `ConsumeOptions::tolerance` applies to every signal,
-//! those of nested instances included (driftsys/ridl#1538). The consumer
+//! interface, a `ConsumeOptions::signal_in` entry to a signal of one instance
+//! of a nested member, and `ConsumeOptions::tolerance` to every signal, those
+//! of nested instances included. The consumer
 //! subscribes every event of the interface and of its nested instances and
 //! watches every signal of both. An item of a signal of an instance has the
 //! interface number of the instance: `Update::InstanceSample`,

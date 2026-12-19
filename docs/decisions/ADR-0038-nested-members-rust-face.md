@@ -52,11 +52,12 @@ outer interface only (driftsys/ridl#1538). `MemberMargins` sets the margin of a
 member of the interface with `member`, and of a member of one instance of a
 nested member with `member_in`. The consumer takes the tolerance of a signal in
 this order: an entry of `ConsumeOptions::signal::<M>`, which applies to a signal
-of the outer interface only; else `ConsumeOptions::tolerance`, which applies to
-every watched signal, those of instances included; else the port's tolerance
-(`SignalReader::tolerance`) for the interface number of the signal. A `NESTED`
-table that repeats a number or lists the outer number keeps the first entry for
-that number.
+of the outer interface, or of `ConsumeOptions::signal_in::<M, N>`, which applies
+to a signal of one instance of the nested member `N`; else
+`ConsumeOptions::tolerance`, which applies to every watched signal, those of
+instances included; else the port's tolerance (`SignalReader::tolerance`) for
+the interface number of the signal. A `NESTED` table that repeats a number or
+lists the outer number keeps the first entry for that number.
 
 **Amended 2026-12-17 (driftsys/ridl#1522).** `ridl build --emit typescript`
 accepts a nested member and generates, in the codec module, an accessor and a
