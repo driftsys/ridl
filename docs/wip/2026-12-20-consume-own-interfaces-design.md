@@ -21,8 +21,8 @@ for its own interfaces.
 
 ## Goals
 
-- `component C { offers A, offers B, requires X }` is legal when `C` has one
-  instance, where `X` is an interface that `A` or `B` lists.
+- `component C { offers A, offers B, requires X }` is legal, where `X` is an
+  interface that `A` or `B` lists.
 - The dependency is in the source, in the lowered system and in the deployment
   descriptor, and it passes the checks that every other link passes.
 - The generated marker type of `C` binds the provider face and the consumer face
@@ -30,8 +30,8 @@ for its own interfaces.
 
 ## Non-goals
 
-- A component with more than one instance. It stays refused until the runtime
-  has arbitration (rsdl reference §12).
+- Arbitration between several instances. A component with more than one instance
+  gets the warning every other consumer of such a component gets (RSDL-409).
 - A statement in the source that it is `A` that uses `X`. A `requires` line
   belongs to the component, and rsdl does not describe the inside of one.
 - A component that offers an interface which another component also offers.
@@ -45,9 +45,9 @@ consumer side of an interface unless a `requires` line names it.
 
 ## Approaches
 
-1. **Written (chosen).** Narrow RSDL-308 to a component with more than one
-   instance. The line is in the source, and the link goes through the normal
-   lowering and checks. On a split the line moves with `A`.
+1. **Written (chosen).** Remove RSDL-308. The line is in the source, and the
+   link goes through the normal lowering and checks. On a split the line moves
+   with `A`.
 2. **Implicit.** Keep RSDL-308 and give every component the consumer side of
    every interface it provides. It saves one line of rsdl per interface. It
    leaves the dependency out of the source, the lowered system and the
@@ -61,6 +61,11 @@ consumer side of an interface unless a `requires` line names it.
    program.
 
 The owner chose approach 1 on 2026-12-20.
+
+A first draft kept RSDL-308 for a component with more than one instance. The
+owner removed that limit on 2026-12-20: a `requires` line on any component with
+several instances already draws RSDL-409, a warning, and a component that
+requires its own interface is not a different case.
 
 ## Evidence
 
@@ -84,27 +89,31 @@ no other change:
 
 ### The rule
 
-RSDL-308 is narrowed:
+RSDL-308 is removed. A component may require an interface listed by a service it
+offers, whatever its number of instances. The line resolves by the rules of §8
+with no special case: the owning service is the service the component offers,
+and the offering component is the component itself.
 
-- A component with one instance may require an interface listed by a service it
-  offers. One instance is the unit instance or an `instances` list of one name.
-- A component with more than one instance that does so draws RSDL-308, as today.
-  The message says that the runtime has no arbitration between the instances
-  yet.
+A component with more than one instance draws RSDL-409 for the line, as a
+`requires` line on any component with several instances does. In that case an
+instance is linked to every instance of the component, itself included, and it
+cannot ask for its own value only, because instances carry no identifier on the
+wire (§7).
 
-The line resolves by the rules of §8 with no special case: the owning service is
-the service the component offers, and the offering component is the component
-itself.
+The number 308 is retired and is not reused (ADR-0008 decision 13). `diag.rs`
+has retired lists for the `RIDL-` and `TYPL-` codes only, so this work adds one
+for the `RSDL-` codes with the same guard test.
 
 ### The lowered system
 
-No change to the lowering. The component has one instance, so each deployment
-holds one link from the instance to itself. Its crossing kind is always
-`same machine`. The grant of the component is unchanged, because it already
-reaches the catalog of every interface it offers (§11). A link inside one
-distribution draws no dependency between distributions. The event depth checks
-(RSDL-805, RSDL-806) and the encoding check (RSDL-807) run on the link as on any
-other.
+No change to the lowering. A component with one instance has, in each
+deployment, one link from the instance to itself, with the crossing kind
+`same machine`. With several instances there is a link from every instance to
+every instance, and the crossing kind of each follows the machines of its two
+ends. The grant of the component is unchanged, because it already reaches the
+catalog of every interface it offers (§11). A link inside one distribution draws
+no dependency between distributions. The event depth checks (RSDL-805, RSDL-806)
+and the encoding check (RSDL-807) run on the link as on any other.
 
 ### Generated Rust
 
@@ -129,39 +138,47 @@ provider.
 
 ## Tests
 
-- `ridl-sem`: the one-instance case draws no diagnostic and resolves to the
-  component itself; the case with two instances draws RSDL-308. The existing
-  test `a_requires_line_resolves_to_one_service_and_one_offerer` changes
-  accordingly.
-- The diagnostics showcase corpus (`rsdl-diag-showcase`) keeps one RSDL-308: its
-  `Echo` component gets two instances.
+- `ridl-sem`: a component with one instance that requires its own interface
+  draws no diagnostic and resolves to itself; with two instances it draws
+  RSDL-409 only. The existing test
+  `a_requires_line_resolves_to_one_service_and_one_offerer` changes accordingly.
+- `ridl-core`: the guard test that a retired `RSDL-` number is not declared
+  again.
+- The diagnostics showcase corpus (`rsdl-diag-showcase`) loses its RSDL-308
+  example; its expected codes, its snapshot and its notes change.
 - `ridlc`: one build of the one-instance case checks the `Role::Both` row, the
   two `impl`s, and the link in the system artifact and in the deployment
-  descriptor. No test builds such a link through the whole pipeline today.
+  descriptor. One build of the two-instance case checks that the generated crate
+  compiles. No test builds such a link through the whole pipeline today.
 - `ridl diff`: one test that adding and removing the line gives the verdict a
   `requires` line on another component's interface gives.
 
 ## Documents to amend
 
-- `docs/specification/rsdl-language-reference.md`: §3.2 (the rule), §12 (what
-  reopens with arbitration is now the case of several instances) and the
-  RSDL-308 row of §16.1.
-- The rsdl chapter of the book: one example of the component, and what changes
-  on a split.
+- `docs/specification/rsdl-language-reference.md`: §3.2 (the rule), §12 (the
+  sentence that RSDL-308 reopens with arbitration) and the RSDL-308 row of
+  §16.1.
+- The rsdl chapter of the book: one example of the component, what changes on a
+  split, and what a component with several instances receives.
 - `docs/book/generated-code.md`: `Role::Both` is produced by a component that
   requires an interface it offers.
 - Rustdoc of `ridl_rt::attach::Role::Both`.
 
 ## Frozen surfaces
 
-No signature changes in `runtime-crates`. The generated crate of an existing
-system is unchanged, byte for byte. A new conformance test is an addition to
-`ridl-rt-conformance`.
+- `diagnostics`: the line `RSDL-308 error` leaves `freeze/diagnostics.txt`. A
+  removed line is a break of the surface, so the pull request follows "Approve a
+  break" of `freeze/README.md` and its commit is marked breaking. No source that
+  was accepted is refused; a source that was refused is now accepted.
+- `runtime-crates`: no signature changes. A new conformance test is an addition
+  to `ridl-rt-conformance`.
+- `generated-crate`: the generated crate of an existing system is unchanged,
+  byte for byte.
 
 ## Left to the builder
 
 - The names and the files of the new tests.
-- The exact wording of the RSDL-308 message and of the amended sentences.
+- The exact wording of the amended sentences.
 - Whether the book example is a compiled fence or a fragment; the book holds one
   `system` fence.
 
