@@ -1,4 +1,4 @@
-# A component consumes the interfaces it provides — design
+# A component requires an interface it offers — design
 
 Status: draft, awaiting approval. Date: 2026-12-20.
 
@@ -10,133 +10,165 @@ to read `X` through the runtime, with the generated consumer face of `X`, as a
 consumer in another component would. Two reasons:
 
 - **A later split.** When `A` and `B` move into two components, the code behind
-  `A` does not change. Only the rsdl source changes.
+  `A` does not change. In the rsdl source the `requires X` line moves with `A`.
 - **Loopback checks.** A component can read back what it publishes, for example
   to check that a signal it sets is the signal a consumer sees.
 
-Today the generated marker type of a component gives the consumer side
-(`require`, `consumer_port`) only for an interface on a `requires` line, and
-RSDL-308 refuses a `requires` line that names an interface the component offers.
-So the generated API gives a component no consumer side for its own interfaces.
+Today RSDL-308 refuses a `requires` line that names an interface the component
+offers, and the generated marker type of a component gives the consumer side
+only for an interface on a `requires` line. So a component has no consumer side
+for its own interfaces.
 
 ## Goals
 
-- A component binds the generated consumer face of every interface it provides,
-  with no `requires` line.
-- The rsdl language does not change. RSDL-308 stays.
-- The change to generated code is additive.
+- `component C { offers A, offers B, requires X }` is legal when `C` has one
+  instance, where `X` is an interface that `A` or `B` lists.
+- The dependency is in the source, in the lowered system and in the deployment
+  descriptor, and it passes the checks that every other link passes.
+- The generated marker type of `C` binds the provider face and the consumer face
+  of `X`.
 
 ## Non-goals
 
-- A link from a component to itself in the lowered system, the deployment
-  descriptor or `ridl diff`.
-- A statement in the source that it is `A` that uses `X`. rsdl does not describe
-  the inside of a component.
-- Arbitration between several instances of one component.
+- A component with more than one instance. It stays refused until the runtime
+  has arbitration (rsdl reference §12).
+- A statement in the source that it is `A` that uses `X`. A `requires` line
+  belongs to the component, and rsdl does not describe the inside of one.
+- A component that offers an interface which another component also offers.
+  RSDL-502 and RSDL-408 are unchanged.
 - The TypeScript output.
 
 ## Anti-goal
 
-A split that compiles while the new component has no `requires X` line. The
-design keeps this a compile error: the new component does not provide `X`, so
-its marker type has no consumer side for `X` until the line is added.
+A dependency that no tool can see. The design does not give a component the
+consumer side of an interface unless a `requires` line names it.
 
 ## Approaches
 
-1. **Implicit (chosen).** Providing an interface gives the consumer side too.
-   The generator emits `Requires<I>` beside `Provides<I>` for every provided
-   interface. No language change. The dependency of `A` on `X` is not written in
-   the source; on a split the Rust compiler reports the missing `requires` line.
-   Every component gains the consumer side of every interface it provides.
-2. **Written.** Lift RSDL-308 for a component with one instance, so that
-   `component C { offers A, offers B, requires X }` is legal. An experiment with
-   the rule switched off showed that this already builds, generates a
-   `Role::Both` row and runs over the loopback. It is a language change, it
-   lowers a link from the component to itself, and it leaves a component with
-   several instances refused until arbitration exists.
+1. **Written (chosen).** Narrow RSDL-308 to a component with more than one
+   instance. The line is in the source, and the link goes through the normal
+   lowering and checks. On a split the line moves with `A`.
+2. **Implicit.** Keep RSDL-308 and give every component the consumer side of
+   every interface it provides. It saves one line of rsdl per interface. It
+   leaves the dependency out of the source, the lowered system and the
+   descriptor; a runtime that delivers only to the consumers the descriptor
+   lists does not deliver; the checks that run per link skip it; and with
+   several instances an instance receives what the other instances publish, with
+   no diagnostic. Neither approach has a gain in run time or in generated code
+   over the other.
 3. **Two components in one program.** Declare `A` and `B` in two components and
    place both on one machine. Rejected: for the owner a component is the
    program.
 
 The owner chose approach 1 on 2026-12-20.
 
+## Evidence
+
+An experiment on `main` at `b6a87592a`, with the RSDL-308 check switched off and
+no other change:
+
+- `ridl check` and `ridl build --emit rust --emit ir-text --emit deployment`
+  succeed for the component above with one instance, and the generated crate
+  compiles.
+- The attach table of `C` holds `InterfaceUse::of::<X>(Role::Both)`, and `C`
+  implements `Requires<X>` and `Provides<X>`.
+- The lowered deployment holds one link, consumer `C/Unit@M`, producer
+  `C/Unit@M`, crossing `same machine`.
+- Over the store of `ridl-loopback`, a program that binds `C::provide` and
+  `C::require` reads its own signal, receives its own event and serves its own
+  command.
+- With two instances, the lowering gives a link from every instance to every
+  instance, and RSDL-409 is the only diagnostic.
+
 ## Design
 
-### Generated code
+### The rule
 
-For each interface `I` that a component provides, the `instances` module emits
-`impl ridl_rt::attach::Requires<I>` for the marker type, beside the
-`impl Provides<I>` it emits today. Nothing else in the module changes:
+RSDL-308 is narrowed:
 
-- The attach table is unchanged. The row of `I` keeps `Role::Provided`.
-- The catalog of `I` is already in the table of the component, so `require` and
-  `consumer_port` find it.
+- A component with one instance may require an interface listed by a service it
+  offers. One instance is the unit instance or an `instances` list of one name.
+- A component with more than one instance that does so draws RSDL-308, as today.
+  The message says that the runtime has no arbitration between the instances
+  yet.
 
-`Component::require::<Client<_>, _>(&source)` and `consumer_port::<I, _>` then
-compile for a provided interface.
-
-### Meaning of the traits and of the role
-
-- `Provides<I>`: the system declares that the component provides `I`. Unchanged.
-- `Requires<I>`: the component may consume `I`. It holds for an interface on a
-  `requires` line and for an interface the component provides.
-- `Role::Provided`: the component provides the interface and may consume it.
-- `Role::Both` is produced by no valid system, as today. Whether to remove it is
-  decided with pull request #1513, not here.
-
-### Runtime
-
-A participant that provides an interface can consume it. The grant already
-allows this: a grant is per catalog, and the offering component reaches the
-catalog of every interface its services list (rsdl reference §11). An experiment
-over the loopback store read a component's own signal, received its own event
-and served its own command.
-
-- `ridl-loopback`: add a test of the store and a test of `Node` in which one
-  instance provides an interface and consumes it through the generated marker
-  type.
-- `ridl-rt-conformance`: add a contract test that a port set which provides an
-  interface also delivers it to a consumer port of the same participant, for a
-  signal, an event and a command.
+The line resolves by the rules of §8 with no special case: the owning service is
+the service the component offers, and the offering component is the component
+itself.
 
 ### The lowered system
 
-Unchanged. No link, route or channel names the component as a consumer of its
-own interface. A runtime that delivers only to the consumers listed in the
-deployment descriptor does not deliver to such a consumer; the design record
-states this limit.
+No change to the lowering. The component has one instance, so each deployment
+holds one link from the instance to itself. Its crossing kind is always
+`same machine`. The grant of the component is unchanged, because it already
+reaches the catalog of every interface it offers (§11). A link inside one
+distribution draws no dependency between distributions. The event depth checks
+(RSDL-805, RSDL-806) and the encoding check (RSDL-807) run on the link as on any
+other.
 
-### RSDL-308
+### Generated Rust
 
-The rule and its code stay. The message gains the instruction: a component may
-consume the interfaces of the services it offers, so the `requires` line is
-removed.
+No change to the generator. The row of `X` has `Role::Both`, and the marker type
+implements `Provides<X>` and `Requires<X>`, so `provide`, `producer_port`,
+`require` and `consumer_port` compile for `X`.
+
+`Role::Both` now has a valid producer, so it stays in `ridl-rt`. Pull request
+#1513 keeps the variant and drops the refusal it adds in the Rust backend.
+
+### Runtime
+
+A participant that provides an interface receives its own signals and events on
+a consumer port of that interface, and a command it sends is served by its own
+provider.
+
+- `ridl-loopback`: one test over the store and one over `Node`, each with one
+  instance that provides and consumes an interface through the generated marker
+  type.
+- `ridl-rt-conformance`: one contract test of the same rule for a signal, an
+  event and a command, so that a runtime outside this repository is held to it.
+
+## Tests
+
+- `ridl-sem`: the one-instance case draws no diagnostic and resolves to the
+  component itself; the case with two instances draws RSDL-308. The existing
+  test `a_requires_line_resolves_to_one_service_and_one_offerer` changes
+  accordingly.
+- The diagnostics showcase corpus (`rsdl-diag-showcase`) keeps one RSDL-308: its
+  `Echo` component gets two instances.
+- `ridlc`: one build of the one-instance case checks the `Role::Both` row, the
+  two `impl`s, and the link in the system artifact and in the deployment
+  descriptor. No test builds such a link through the whole pipeline today.
+- `ridl diff`: one test that adding and removing the line gives the verdict a
+  `requires` line on another component's interface gives.
 
 ## Documents to amend
 
-- `docs/specification/rsdl-language-reference.md` §3.2 and §11: a component may
-  consume the interfaces it offers; RSDL-308 says to remove the line.
-- `docs/book/generated-code.md`: the marker type implements `Requires<I>` for a
-  provided interface; the sentences on which methods compile.
-- `docs/design/ridl-rt.md` and ADR-0021: the meaning of `Requires` and of
-  `Role::Provided`.
-- `docs/design/deployment-descriptor.md`: the limit on descriptor consumers.
-- Rustdoc of `ridl_rt::attach`.
+- `docs/specification/rsdl-language-reference.md`: §3.2 (the rule), §12 (what
+  reopens with arbitration is now the case of several instances) and the
+  RSDL-308 row of §16.1.
+- The rsdl chapter of the book: one example of the component, and what changes
+  on a split.
+- `docs/book/generated-code.md`: `Role::Both` is produced by a component that
+  requires an interface it offers.
+- Rustdoc of `ridl_rt::attach::Role::Both`.
 
 ## Frozen surfaces
 
-- `generated-crate`: additive, one `impl` per provided interface. The dumps
-  under `freeze/` are regenerated.
-- `runtime-crates`: no signature changes. Rustdoc only.
+No signature changes in `runtime-crates`. The generated crate of an existing
+system is unchanged, byte for byte. A new conformance test is an addition to
+`ridl-rt-conformance`.
 
 ## Left to the builder
 
 - The names and the files of the new tests.
 - The exact wording of the RSDL-308 message and of the amended sentences.
+- Whether the book example is a compiled fence or a fragment; the book holds one
+  `system` fence.
 
 ## Open
 
-- Runtimes outside this repository have to let a participant consume what it
-  provides. Not checked here.
-- `Node` of `ridl-loopback` with a provider that consumes its own interface was
-  read, not run. The first test of the plan runs it.
+- `Node` of `ridl-loopback`, `ridl diff`, `ridl-rt-timed` and the TypeScript
+  backend were read, not run, on a link from a component to itself. The plan's
+  tests run the first two.
+- A runtime outside this repository has to deliver to a participant what that
+  participant provides. Not checked here.
