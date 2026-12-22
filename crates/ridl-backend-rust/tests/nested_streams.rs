@@ -1553,6 +1553,9 @@ fn an_idle_server_object_holds_no_stream_buffer() {
     let serve = generated::widget::serve(rt.handler(), &mut widget);
     let widget_size = std::mem::size_of_val(&serve);
     println!("Widget: {widget_size}");
+    // Checked first: with a buffer inline, the larger objects below can
+    // overflow the stack of the test thread before any assertion runs.
+    assert!(widget_size <= 2048, "Widget takes {widget_size} bytes");
     drop(serve);
     let mut screen = ScreenProvider::new();
     let serve = generated::screen::serve(rt.handler(), &mut screen);
@@ -1571,7 +1574,6 @@ fn an_idle_server_object_holds_no_stream_buffer() {
     let serve = generated::hall::serve(rt.handler(), &mut hall);
     let hall_size = std::mem::size_of_val(&serve);
     println!("Hall ({HALL} widgets): {hall_size}");
-    assert!(widget_size <= 2048, "Widget takes {widget_size} bytes");
     let per_instance = (hall_size - wall_size) / (HALL - 16);
     assert!(
         per_instance <= 1024,
