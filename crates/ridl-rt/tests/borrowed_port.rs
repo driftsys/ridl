@@ -9,13 +9,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::task::Waker;
 
-use ridl_rt::contract::{CatalogHash, CatalogRef, InterfaceNo, Ordinal};
+use ridl_rt::contract::{CatalogHash, CatalogRef, InterfaceNo, Ordinal, StreamNo};
 use ridl_rt::encoding::{Encoding, Podbuf};
 use ridl_rt::error::{CallError, Transport};
 use ridl_rt::port::{
     Attached, Borrowed, Caller, Check, Clock, Correlation, Encoded, EventSink, EventSource,
-    Interest, RaiseError, RawOccurrence, RawSample, ReadError, SendError, SignalReader,
-    SignalWriter, SubscribeError, Wakeable, WriteError,
+    Interest, Pull, PushError, RaiseError, RawOccurrence, RawSample, ReadError, SendError,
+    SignalReader, SignalWriter, StreamCaller, SubscribeError, Wakeable, WriteError,
 };
 use ridl_rt::sample::{Envelope, Freshness, Provenance, Timestamp};
 use ridl_rt::trace::TraceContext;
@@ -54,11 +54,19 @@ enum Call {
     ExpireAt(Correlation, Timestamp),
 }
 
+/// One stream operation as the recorder received it: its name, call id, stream
+/// number and bytes.
+type StreamCall = (&'static str, Correlation, StreamNo, Vec<u8>);
+
+/// The stream on which the recorder answers a pull with the chunk `[4, 5]`.
+const CHUNK_STREAM: StreamNo = StreamNo(7);
+
 /// A port that logs every call with its interface number, numbers its calls
 /// from 1, and holds a queue of event occurrences.
 #[derive(Default)]
 struct Recorder {
     log: RefCell<Vec<Call>>,
+    streams: RefCell<Vec<StreamCall>>,
     queue: VecDeque<RawOccurrence>,
     sent: u64,
 }
@@ -91,7 +99,7 @@ impl Recorder {
         }
     }
 
-    fn push(&self, call: Call) {
+    fn note(&self, call: Call) {
         self.log.borrow_mut().push(call);
     }
 
@@ -117,23 +125,23 @@ impl Encoded for Recorder {
 
 impl Clock for Recorder {
     fn now(&self) -> Timestamp {
-        self.push(Call::Now);
+        self.note(Call::Now);
         Timestamp(42)
     }
 }
 
 impl Wakeable for Recorder {
     fn wake_on(&self, what: Interest, _: &Waker) {
-        self.push(Call::WakeOn(what));
+        self.note(Call::WakeOn(what));
     }
 }
 
 impl SignalReader for Recorder {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, _: Check) {
-        self.push(Call::CheckWith(iface, ord));
+        self.note(Call::CheckWith(iface, ord));
     }
     fn read(&self, iface: InterfaceNo, ord: Ordinal, _: &mut [u8]) -> Result<RawSample, ReadError> {
-        self.push(Call::Read(iface, ord));
+        self.note(Call::Read(iface, ord));
         Ok(RawSample {
             provenance: Provenance::Init,
             freshness: Freshness::Unbounded,
@@ -145,35 +153,35 @@ impl SignalReader for Recorder {
 
 impl SignalWriter for Recorder {
     fn set(&mut self, iface: InterfaceNo, ord: Ordinal, _: &[u8]) -> Result<(), WriteError> {
-        self.push(Call::Set(iface, ord));
+        self.note(Call::Set(iface, ord));
         Ok(())
     }
     fn invalidate(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
-        self.push(Call::Invalidate(iface, ord));
+        self.note(Call::Invalidate(iface, ord));
         Ok(())
     }
     fn touch(&mut self, iface: InterfaceNo, ord: Ordinal) -> Result<(), WriteError> {
-        self.push(Call::Touch(iface, ord));
+        self.note(Call::Touch(iface, ord));
         Ok(())
     }
     fn commit(&mut self) {
-        self.push(Call::Commit);
+        self.note(Call::Commit);
     }
     fn commit_interface(&mut self, iface: InterfaceNo) {
-        self.push(Call::CommitInterface(iface));
+        self.note(Call::CommitInterface(iface));
     }
 }
 
 impl EventSource for Recorder {
     fn subscribe(&mut self, iface: InterfaceNo, _: &[Ordinal]) -> Result<(), SubscribeError> {
-        self.push(Call::Subscribe(iface));
+        self.note(Call::Subscribe(iface));
         Ok(())
     }
     fn unsubscribe(&mut self, iface: InterfaceNo, _: &[Ordinal]) {
-        self.push(Call::Unsubscribe(iface));
+        self.note(Call::Unsubscribe(iface));
     }
     fn next(&mut self, _: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError> {
-        self.push(Call::Next);
+        self.note(Call::Next);
         Ok(self.queue.pop_front())
     }
 }
@@ -186,7 +194,7 @@ impl EventSink for Recorder {
         _: &[u8],
         _: Option<TraceContext>,
     ) -> Result<(), RaiseError> {
-        self.push(Call::Raise(iface, ord));
+        self.note(Call::Raise(iface, ord));
         Ok(())
     }
 }
@@ -199,7 +207,7 @@ impl Caller for Recorder {
         _: &[u8],
         _: Option<TraceContext>,
     ) -> Result<Correlation, SendError> {
-        self.push(Call::Command(iface, ord));
+        self.note(Call::Command(iface, ord));
         Ok(self.send())
     }
     fn query(
@@ -209,11 +217,11 @@ impl Caller for Recorder {
         _: &[u8],
         _: Option<TraceContext>,
     ) -> Result<Correlation, SendError> {
-        self.push(Call::Query(iface, ord));
+        self.note(Call::Query(iface, ord));
         Ok(self.send())
     }
     fn ack(&mut self, c: Correlation) -> Option<Result<(), CallError>> {
-        self.push(Call::Ack(c));
+        self.note(Call::Ack(c));
         self.ack_of(c)
     }
     fn reply(
@@ -221,14 +229,42 @@ impl Caller for Recorder {
         c: Correlation,
         _: &mut [u8],
     ) -> Result<Option<Result<usize, CallError>>, ReadError> {
-        self.push(Call::Reply(c));
+        self.note(Call::Reply(c));
         Ok(Some(Ok(3)))
     }
     fn forget(&mut self, c: Correlation) {
-        self.push(Call::Forget(c));
+        self.note(Call::Forget(c));
     }
     fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
-        self.push(Call::ExpireAt(c, deadline));
+        self.note(Call::ExpireAt(c, deadline));
+    }
+}
+
+impl StreamCaller for Recorder {
+    fn pull(&mut self, c: Correlation, s: StreamNo, out: &mut [u8]) -> Result<Pull, ReadError> {
+        self.streams
+            .borrow_mut()
+            .push(("pull", c, s, out.len().to_le_bytes().to_vec()));
+        if s == CHUNK_STREAM {
+            out[..2].copy_from_slice(&[4, 5]);
+            return Ok(Pull::Chunk(2));
+        }
+        Err(ReadError::Short { needed: 9 })
+    }
+    fn push(&mut self, c: Correlation, s: StreamNo, chunk: &[u8]) -> Result<usize, PushError> {
+        self.streams
+            .borrow_mut()
+            .push(("push", c, s, chunk.to_vec()));
+        Ok(chunk.len().saturating_sub(1))
+    }
+    fn end(&mut self, c: Correlation, s: StreamNo) -> Result<(), PushError> {
+        self.streams.borrow_mut().push(("end", c, s, Vec::new()));
+        Err(PushError::Ended)
+    }
+    fn abort(&mut self, c: Correlation, s: StreamNo, e: CallError) -> Result<(), PushError> {
+        assert_eq!(e, CallError::Transport(Transport::Busy));
+        self.streams.borrow_mut().push(("abort", c, s, Vec::new()));
+        Ok(())
     }
 }
 
@@ -349,4 +385,61 @@ fn the_encoding_is_the_borrowed_ports() {
     let cell = RefCell::new(Recorder::default());
     let view = Borrowed::new(&cell);
     assert_eq!(encoding_of(&view), "podbuf");
+}
+
+#[test]
+fn a_borrowed_port_forwards_each_stream_operation() {
+    let cell = RefCell::new(Recorder::default());
+    let mut view = Borrowed::new(&cell);
+    let mut out = [0u8; 5];
+
+    assert_eq!(
+        StreamCaller::pull(&mut view, Correlation(3), StreamNo(1), &mut out),
+        Err(ReadError::Short { needed: 9 })
+    );
+    assert_eq!(
+        StreamCaller::push(&mut view, Correlation(4), StreamNo(2), &[7, 8, 9]),
+        Ok(2)
+    );
+    assert_eq!(
+        StreamCaller::end(&mut view, Correlation(5), StreamNo(1)),
+        Err(PushError::Ended)
+    );
+    assert_eq!(
+        StreamCaller::abort(
+            &mut view,
+            Correlation(6),
+            StreamNo(2),
+            CallError::Transport(Transport::Busy)
+        ),
+        Ok(())
+    );
+
+    assert_eq!(
+        *cell.borrow().streams.borrow(),
+        vec![
+            (
+                "pull",
+                Correlation(3),
+                StreamNo(1),
+                5usize.to_le_bytes().to_vec()
+            ),
+            ("push", Correlation(4), StreamNo(2), vec![7, 8, 9]),
+            ("end", Correlation(5), StreamNo(1), Vec::new()),
+            ("abort", Correlation(6), StreamNo(2), Vec::new()),
+        ]
+    );
+}
+
+#[test]
+fn a_pull_through_a_borrowed_port_fills_the_buffer_of_the_caller() {
+    let cell = RefCell::new(Recorder::default());
+    let mut view = Borrowed::new(&cell);
+    let mut out = [0u8; 3];
+
+    assert_eq!(
+        StreamCaller::pull(&mut view, Correlation(3), CHUNK_STREAM, &mut out),
+        Ok(Pull::Chunk(2))
+    );
+    assert_eq!(out, [4, 5, 0]);
 }

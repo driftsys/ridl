@@ -1733,18 +1733,17 @@ fn run_build_inner<E: From<std::io::Error>>(
         // region over.
         let others = catalog_scope(&packages, std_ir.as_ref());
 
-        // RIDL-168: the Rust face and the TypeScript client of a nested
-        // member reach the nested interface's face, which carries no stream
-        // member and no upload yet (driftsys/ridl#1516). The Rust face is also
-        // absent when the Rust emitter skips the interface, and the TypeScript
-        // codec module of a package cannot import the codec module of another
-        // package that gets none. Raised here, after RIDL-167 found nothing to
-        // refuse, over the whole scope, because the nested interface may be
-        // declared by another package of the unit, which the backend's
-        // request for one package does not show. A build that asks for both
-        // emits reports the stream refusal once. A nested member of an inline
-        // service body is refused for the Rust face only: the TypeScript
-        // output writes nothing for it (driftsys/ridl#1486).
+        // RIDL-168: the TypeScript client of a nested member reaches the
+        // nested interface's client, which carries no stream member and no
+        // upload yet (driftsys/ridl#1552); the Rust face generates both. The
+        // Rust face is absent when the Rust emitter skips the interface, and
+        // the TypeScript codec module of a package cannot import the codec
+        // module of another package that gets none. Raised here, after
+        // RIDL-167 found nothing to refuse, over the whole scope, because the
+        // nested interface may be declared by another package of the unit,
+        // which the backend's request for one package does not show. A nested
+        // member of an inline service body is not refused for the TypeScript
+        // output, which writes nothing for it (driftsys/ridl#1486).
         let for_rust = emits.contains(&Emit::Rust);
         let for_typescript = emits.contains(&Emit::TypeScript);
         if (for_rust || for_typescript) && design_lints::has_nested_member(&packages) {
@@ -1754,7 +1753,11 @@ fn run_build_inner<E: From<std::io::Error>>(
                 &resolutions,
                 &mut sources,
             );
-            let mut refusals = design_lints::nested_stream_refusals(&packages, &sites, for_rust);
+            let mut refusals = if for_typescript {
+                design_lints::nested_stream_refusals(&packages, &sites)
+            } else {
+                Vec::new()
+            };
             if for_rust {
                 let encodings: Vec<ridl_backend_rust::WireEncoding> = backends
                     .get("rust")

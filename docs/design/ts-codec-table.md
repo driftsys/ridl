@@ -375,12 +375,12 @@ There is no publisher and no provider in TypeScript.
   interfaces do not mix. `generate_codec_with` takes the other packages;
   `generate_codec` has none, so it returns a `GenerateError` for such a member.
 - **Refusals.** A build that emits `typescript` draws RIDL-168 for a stream
-  member or an upload of a nested interface (driftsys/ridl#1516), with or
+  member or an upload of a nested interface (driftsys/ridl#1552), with or
   without `codec = true`, and, with `codec = true`, for a nested interface that
   another package declares when that package gets no codec module, because the
   module would import a file that is not written. A nested member of an inline
   service body draws neither refusal in a `typescript` build, because the module
-  writes nothing for it; a `rust` build keeps the stream refusal for it.
+  writes nothing for it.
 - **The wasm codec does not change.** Its functions take a payload type and
   bytes, never an interface number, and the payload types of the nested
   interface are roots of its own package whether it is nested or not.
@@ -804,8 +804,8 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
   no class, and nothing in the output says so: the module writes no table and no
   class for an inline shape (driftsys/ridl#1486).
 - A stream member or an upload of a nested interface is refused with RIDL-168
-  (D-36), and so is a nested interface of another package that gets no codec
-  module.
+  (D-36, driftsys/ridl#1552), and so is a nested interface of another package
+  that gets no codec module.
 - The client does not check `require` clauses before it sends; the provider
   checks them (D-32). A clause translator for TypeScript is tracked by
   driftsys/ridl#1360.

@@ -265,10 +265,10 @@ Its consumer side is:
   event, `Caller` and `Clock` when it declares a command or a query (`Clock` for
   the call's deadline), `Wakeable` when it declares an event, a command or a
   query (for the wait), and `StreamCaller` when it declares any stream member
-  the face carries. Each impl of `Client<P>` also carries the generated `where`
-  clause of the section "The encoding and the ports" below. This is RA-19: a
-  `Client` never carries a bound its own interface does not need. It is proven,
-  not merely asserted, by
+  the face carries or nests a member whose interface has one. Each impl of
+  `Client<P>` also carries the generated `where` clause of the section "The
+  encoding and the ports" below. This is RA-19: a `Client` never carries a bound
+  its own interface does not need. It is proven, not merely asserted, by
   `ra19_a_minimal_signal_only_port_constructs_the_signal_only_client` in
   `tests/interaction_face.rs`, which constructs the fixture's signal-only `Horn`
   interface's `Client` with a port implementing only `SignalReader`, `Attached`
@@ -704,34 +704,40 @@ crate that `include!`s the fixture, so `pub(crate)` reaches it.
 `Provider` gains `type <Name>: ridl_rt::face::Source<Item = T>` and
 `fn <name>(&mut self, ..) -> Self::<Name>`; `serve` registers the member with
 the others. The handler bound adds `StreamHandler` for every supported reply or
-parameter stream, including byte and text streams and uploads. `dispatch` checks
-the arguments and `require` as for any query, calls the method, and keeps the
-source in the member's slot of `Serve` without settling the claim; the face
-drives one stream per member at a time, and a call of a member whose slot is
-held is settled `Transport::Busy`. Before driving each running stream slot,
-`serve` registers with `StreamHandler::wake_on_claim_forget`, then reads
-`claim_forget`. Either forgotten answer releases a reply source immediately,
-without polling it, and completes the claim through the existing stop path. The
-member is then available for the next call in that poll or the next. This works
-while the source answers `Pending` and after a parameter stream ended, because
-the registration is independent of stream state. A runtime that keeps the
-provided methods' defaults supplies no forget observation: over it a pending
-source still holds the member until its next push detects the forget. Each poll
-of `Serve` drives its streams before it takes claims. An element that found the
-stream's window full is kept, as a range of the element buffer inline in
-`Serve`, and pushed again on a later poll before the source is polled again;
-otherwise the source is polled at most once per poll, and that poll counts as
-one of the 32. An element is encoded and checked against its type before
-`push_claim`; one that fails stops the stream with `Contract::InvalidValue` and
-is not sent. `Ready(None)` is `end_claim`, `Err(Interrupted)` and a push refused
-`TooLarge` are `abort_claim` with `Transport::Interrupted`, and a push answered
-`Failed(_)`, a caller that refused or stopped reading the stream, is
-`end_claim`, which settles the claim so that the caller's call slot is given
-back. The source is dropped with its slot. Dropping `Serve` stops every stream
-it still drives with `abort_claim` and `Transport::Interrupted` and drops its
-source, so that `blocking::serve`, which drops the future when its timeout
-passes, leaves no claim held. `ensure` is not evaluated on a streamed reply.
-`tests/stream_face.rs` tests these paths over `ridl-loopback`.
+parameter stream, including byte and text streams and uploads, and for a nested
+member whose interface has one. `dispatch` checks the arguments and `require` as
+for any query, calls the method, and keeps the source in the member's slot of
+`Streams`, which `Serve` holds, without settling the claim; the face drives one
+stream per member at a time, and a call of a member whose slot is held is
+settled `Transport::Busy`. Before driving each running stream slot, `serve`
+registers with `StreamHandler::wake_on_claim_forget`, then reads `claim_forget`.
+Either forgotten answer releases a reply source immediately, without polling it,
+and completes the claim through the existing stop path. The member is then
+available for the next call in that poll or the next. This works while the
+source answers `Pending` and after a parameter stream ended, because the
+registration is independent of stream state. A runtime that keeps the provided
+methods' defaults supplies no forget observation: over it a pending source still
+holds the member until its next push detects the forget. The slots are kept in
+`Streams`, and each step on them is a method of it that checks no interface
+number: `claim` is the per-claim match that `dispatch` calls for the interface's
+own number, `drive` drives every slot, `take_started` reads the flag that
+`claim` sets when it starts a stream, and `stop` interrupts every running
+stream. Each poll of `Serve` drives its streams before it takes claims. An
+element that found the stream's window full is kept, as a range of the element
+buffer inline in its slot, and pushed again on a later poll before the source is
+polled again; otherwise the source is polled at most once per poll, and that
+poll counts as one of the 32. An element is encoded and checked against its type
+before `push_claim`; one that fails stops the stream with
+`Contract::InvalidValue` and is not sent. `Ready(None)` is `end_claim`,
+`Err(Interrupted)` and a push refused `TooLarge` are `abort_claim` with
+`Transport::Interrupted`, and a push answered `Failed(_)`, a caller that refused
+or stopped reading the stream, is `end_claim`, which settles the claim so that
+the caller's call slot is given back. The source is dropped with its slot.
+Dropping `Serve` stops every stream it still drives with `abort_claim` and
+`Transport::Interrupted` and drops its source, so that `blocking::serve`, which
+drops the future when its timeout passes, leaves no claim held. `ensure` is not
+evaluated on a streamed reply. `tests/stream_face.rs` tests these paths over
+`ridl-loopback`.
 
 Byte and text reply members instead return `ByteSource`; `serve` polls each
 source once per poll under the same shared budget and stages bytes up to
@@ -1477,13 +1483,16 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   `widget::Client<ridl_rt::port::Borrowed<'_, P>>`. The `Publisher` has one for
   each member whose interface has a signal or an event, and returns
   `widget::Publisher<Borrowed<'_, W>>`. The blocking module is emitted when the
-  outer interface has an event or a call that has no stream parameter and no
-  streamed reply, or a nested member's interface has one; its `Client` has the
-  async client's accessors and returns
+  outer interface has an event, a command or a query with a plain reply (an
+  upload with a plain reply adds blocking `serve` only), or a nested member's
+  interface has an event or any call, streamed calls included; its `Client` has
+  the async client's accessors. An accessor returns
   `widget::blocking::Client<Borrowed<'_, P>>` with its own timeout when the
-  nested interface has an event or a call, and the async view otherwise. The
-  instance number is read from `Interface::NESTED`, never computed from the
-  index.
+  nested interface has an event or a call that has no stream parameter and no
+  streamed reply, and the async view otherwise, so a nested interface with a
+  stream query alone gets a blocking `serve` and an accessor that returns the
+  async view. The instance number is read from `Interface::NESTED`, never
+  computed from the index.
 - **A face with views holds its port in a `RefCell`**, as the upload client
   does, and each view borrows the cell for one port call at a time, so several
   views of one face are open at the same time. Such a `Client` or `Publisher` is
@@ -1515,28 +1524,77 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   member whose interface has a call; `dispatch` routes a claim by `claim.iface`
   to the outer methods, to the nested dispatch on the provider the accessor
   returns, or to `UnknownInteraction`.
-- **The private trait.** Each face module declares a crate-private
-  `__RidlFace<E>`, implemented for the interface's marker type, through which
-  the outer face registers an instance's signal checks, decodes its events and
-  dispatches its claims. A generic outer item names one predicate per nested
-  interface and never a nested payload type.
+- **The private trait.** Each face module declares `__RidlFace<E>`, a `pub`
+  trait in the module's `pub(crate)` module `__ridl_face`, so that a public impl
+  of another face can name it in its bounds. It is implemented for the
+  interface's marker type, and through it the outer face registers an instance's
+  signal checks, decodes its events and dispatches its claims. A generic outer
+  item names one predicate per nested interface and never a nested payload type.
 - **Sizes.** The outer interface's `MAX_BUFFER_SIZE` is the largest of its own
   call payloads and of each nested interface's `MAX_BUFFER_SIZE`, and its
   `EVENT_SOURCE_BUFFER_SIZE` the largest of its own event payloads and of each
   nested interface's `EVENT_SOURCE_BUFFER_SIZE`; a signal counts in neither.
   `RESERVATIONS` stays parallel to `MEMBERS`.
-- **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested
-  interface with a stream member or an upload, and a nested member whose
-  interface the emitter skips. The backend called directly returns an error for
-  the same two cases, except for an outer interface that it skips for a reason
-  of its own, which it skips with its note (rule 2 of "The face is emitted by
+- **Streams and uploads.** A nested member whose interface has a stream member
+  or an upload is generated. The client view of an instance sends its stream and
+  upload calls under the instance's interface number, through
+  `ridl_rt::port::Borrowed`, which implements `StreamCaller`; the outer `Client`
+  asks for `StreamCaller` when a nested interface needs it. The outer `Streams`
+  holds one `Streams` of the nested interface for each instance, so that the
+  same member can stream on two instances at once and neither answers `Busy`;
+  `dispatch` routes a claim by its interface number to the `Streams` of that
+  instance, and `serve` drives, starts and stops each of them. Each poll of
+  `serve` calls the provider accessor of every instance of a nested member whose
+  interface streams, to drive that instance, whether or not a stream runs on it,
+  so such an accessor has to be cheap and free of side effects. The outer
+  `__RidlFace` reaches the `Streams` of a nested interface through a generic
+  associated type, because the model does not carry the payload types of an
+  interface of another package, so the outer face cannot name that struct. Each
+  instance runs under a fresh budget of 32 steps for each poll. One budget
+  shared by all instances starved the later instances and their claims. A
+  rotation of the first instance served would avoid that, but it needs state
+  that survives between polls; the count of instances is static, so a poll stays
+  bounded without it. The blocking client has no streamed member, as for any
+  interface. Streams of a nested interface are generated for Rust only; the
+  TypeScript output refuses them with RIDL-168 (driftsys/ridl#1552).
+- **Memory of the stream slots.** Every instance of a nested member holds its
+  own stream slots, in the outer `Streams`, whether or not a stream runs. A byte
+  or text stream and an upload of bytes or text hold an inline buffer of the
+  member's limit, 16,128 bytes by default, and a limit raised for the member
+  raises the buffer of each instance; a stream of named elements holds a buffer
+  for one element. The slots are fields of the server object that `serve`
+  returns, and `serve` builds that object by value and returns it, so building
+  it needs stack space of about its size, also in `Box::pin(serve(..))`: the
+  object is built on the stack before it moves. A debug build can need more
+  stack than the size of the object, because it copies the object. A program
+  with a small stack builds the object on a thread or a task that has a large
+  stack. Each stream or upload slot adds about the limit of its member for each
+  instance. The sizes below are `size_of_val` of the value that `serve` returns,
+  over the handler of `ridl-loopback` and the providers of
+  `crates/ridl-backend-rust/tests/nested_streams.rs`, on a 64-bit target
+  (aarch64 macOS), for the fixture `tests/fixtures/nested_streams.ridl`, whose
+  `Widget` has three stream queries and one byte upload: `Widget` 48,912 bytes,
+  `Screen` with three widgets 146,408, `Wall` with 16 widgets 780,080 and `Hall`
+  with 33 widgets 1,608,728. The ignored test `server_object_sizes` of that file
+  prints them
+  (`cargo test -p ridl-backend-rust --test nested_streams -- --ignored
+  --nocapture server_object_sizes`).
+  The sizes follow the target and the provider and port types. The inline buffer
+  of each slot is kept. Two alternatives are not built: allocate a buffer only
+  while a stream runs, and share a pool of buffers among the slots
+  (driftsys/ridl#1554).
+- **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested member
+  whose interface the emitter skips. The backend called directly returns an
+  error for that case, and for the mismatch of instances named at the end of
+  this bullet, except for an outer interface that it skips for a reason of its
+  own, which it skips with its note (rule 2 of "The face is emitted by
   `ridl build`" above). `generate_pipeline` also takes the other packages of the
   unit and refuses a nested interface of another package that the emitter skips;
   the plugin path (`generate_pipeline_over`) receives the model of one package,
   and what `ridlc-gen-rust` does about that is in
   [the reference plugins](codegen-plugins.md#5-the-reference-plugins). A nested
   member whose instances in the model are not as many as its count is refused by
-  the backend.
+  `nested_refusal`, whether or not its interface streams.
 
 ## What is provisional
 

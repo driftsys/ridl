@@ -320,6 +320,12 @@ defaults are in
 amendment also supersedes "No port trait changes" in decision 24, for
 `SignalReader`. Landed in driftsys/ridl#1533.
 
+**Amended 2026-12-22 — decision 24:** `port::Borrowed<'a, P>` implements
+`StreamCaller` for a `P` that implements it, so that a view of a nested instance
+can pull, push, end and abort a stream. Each of the four methods borrows the
+cell for its own length and forwards unchanged. The impl is an addition under
+decision 10. Tracked as driftsys/ridl#1516.
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -1397,16 +1403,16 @@ with no `unsafe` and no second verification pass.
       the number, name and members of `instance`.
     - **`port::Borrowed<'a, P>`** — a port over `&'a RefCell<P>` that implements
       `Attached`, `Encoded`, `Clock`, `Wakeable`, `SignalReader`,
-      `SignalWriter`, `EventSource`, `EventSink` and `Caller`, and no other port
-      trait: not `Handler`, `EventRaiseAt`, `StreamCaller`, `StreamHandler`,
-      `FixedReader`, `ScannableSignals`, `CoherentSignals` or `SignalWake`,
-      which the `&mut P` implementations still forward. A forwarded call borrows
-      the cell for its own length only, so several views over one cell make
-      calls in turn. It keeps a copy of the port's `CatalogRef`, which
-      `Attached::catalog` returns without a borrow. It forwards
-      `Caller::expire_at`, `SignalWriter::commit` and
-      `SignalWriter::commit_interface`, so a view of an instance commits through
-      the one port with its interface number (driftsys/ridl#1518).
+      `SignalWriter`, `EventSource`, `EventSink`, `Caller` and, since the
+      amendment of 2026-12-22, `StreamCaller`, and no other port trait: not
+      `Handler`, `EventRaiseAt`, `StreamHandler`, `FixedReader`,
+      `ScannableSignals`, `CoherentSignals` or `SignalWake`, which the `&mut P`
+      implementations still forward. A forwarded call borrows the cell for its
+      own length only, so several views over one cell make calls in turn. It
+      keeps a copy of the port's `CatalogRef`, which `Attached::catalog` returns
+      without a borrow. It forwards `Caller::expire_at`, `SignalWriter::commit`
+      and `SignalWriter::commit_interface`, so a view of an instance commits
+      through the one port with its interface number (driftsys/ridl#1518).
     - **`ReadError::Borrowed`** — what `Borrowed`'s `EventSource::next` returns.
       It takes nothing from the queue, because the face that owns the port takes
       every occurrence and routes it by interface number. `ReadError` is
@@ -1600,6 +1606,7 @@ with no `unsafe` and no second verification pass.
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptors, the ports and the errors name `NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`, `Borrowed` and `ReadError::Borrowed`. (2026-12-10, decision 24)                                                                                                                                |
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `Interface` sketch includes `NESTED`. (2026-12-10, decision 24)                                                                                                                                                                                                                                                              |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalWriter` listing includes the provided `commit_interface`, and the ports section states its contract. (2026-12-12, decision 11)                                                                                                                                                                                        |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The `Borrowed` paragraph of the ports section lists `StreamCaller` among the traits it implements. (2026-12-22, decision 24)                                                                                                                                                                                                     |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalReader` listing includes the provided `tolerance`, and a section states the rule of the consumer tolerance. (2026-12-16, decision 11)                                                                                                                                                                                 |
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `SignalWriter` sketch includes `commit_interface`. (2026-12-12, decision 11)                                                                                                                                                                                                                                                 |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptor listing and the nested-instance paragraph name `NestedMember` and `Instance`. (2026-12-19, decision 24)                                                                                                                                                                                         |

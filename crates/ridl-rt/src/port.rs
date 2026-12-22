@@ -1610,8 +1610,8 @@ impl<P: Wakeable + ?Sized> Wakeable for &mut P {
 ///
 /// It implements the port traits a view of an instance calls:
 /// [`Attached`], [`Encoded`], [`Clock`], [`Wakeable`], [`SignalReader`],
-/// [`SignalWriter`], [`EventSource`], [`EventSink`] and [`Caller`]. It does
-/// not implement [`Handler`], [`EventRaiseAt`], [`StreamCaller`],
+/// [`SignalWriter`], [`EventSource`], [`EventSink`], [`Caller`] and
+/// [`StreamCaller`]. It does not implement [`Handler`], [`EventRaiseAt`],
 /// [`StreamHandler`], [`FixedReader`], [`ScannableSignals`],
 /// [`CoherentSignals`] or [`SignalWake`], which `&mut P` implements for a
 /// port that does.
@@ -1766,5 +1766,20 @@ impl<P: Caller> Caller for Borrowed<'_, P> {
     }
     fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
         self.cell.borrow_mut().expire_at(c, deadline);
+    }
+}
+
+impl<P: StreamCaller> StreamCaller for Borrowed<'_, P> {
+    fn pull(&mut self, c: Correlation, s: StreamNo, out: &mut [u8]) -> Result<Pull, ReadError> {
+        self.cell.borrow_mut().pull(c, s, out)
+    }
+    fn push(&mut self, c: Correlation, s: StreamNo, chunk: &[u8]) -> Result<usize, PushError> {
+        self.cell.borrow_mut().push(c, s, chunk)
+    }
+    fn end(&mut self, c: Correlation, s: StreamNo) -> Result<(), PushError> {
+        self.cell.borrow_mut().end(c, s)
+    }
+    fn abort(&mut self, c: Correlation, s: StreamNo, e: CallError) -> Result<(), PushError> {
+        self.cell.borrow_mut().abort(c, s, e)
     }
 }

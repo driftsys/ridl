@@ -69,6 +69,11 @@ fn generated_nested_face_matches_the_emitter() {
     generated_face_matches_the_emitter("nested_face");
 }
 
+#[test]
+fn generated_nested_streams_match_the_emitter() {
+    generated_face_matches_the_emitter("nested_streams");
+}
+
 /// The fixture declares public interfaces only, and the guard above pins what
 /// `generate_face_with` emits for them. `ridl build --emit rust`, with
 /// `flatbuffers` and `proto3` in `[backend.rust] encodings`, goes through the

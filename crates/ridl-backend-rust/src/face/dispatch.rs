@@ -13,8 +13,8 @@ use quote::quote;
 /// Whether the per-claim step of `dispatch` is the module's `dispatch_claim`
 /// routine: when the interface has a command or a query and no stream member
 /// and no upload. A stream member or an upload keeps its source in the
-/// `Streams` slots, which only `dispatch` itself holds, so such an interface
-/// keeps the per-claim match inside the loop.
+/// `Streams` slots, so the per-claim match of such an interface is the `claim`
+/// method of `Streams`, which has the slots, and not `dispatch_claim`.
 pub(super) fn splits_claims(commands: &[Call], queries: &[Call], streams: &[Call]) -> bool {
     (!commands.is_empty() || !queries.is_empty())
         && streams.is_empty()
@@ -74,16 +74,32 @@ pub(super) fn dispatch(
     // checks and of the reply bytes it writes.
     let port = ident("H");
     let mut encoding = encoding_bounds(&port, iface, payloads);
+    let mut payload_bound = encoding.clone();
     let callable: Vec<&Nested> = nested.iter().filter(|member| member.call).collect();
+    // The nested members whose interface has a stream member or an upload keep
+    // their running streams in the `Streams` this step is handed.
+    let nested_streams = nested.iter().any(|member| member.stream);
+    payload_bound.extend(nested_bounds(
+        nested.iter().filter(|member| member.stream),
+        &quote! { H::Encoding },
+        1,
+    ));
     encoding.extend(nested_bounds(
         callable.iter().copied(),
         &quote! { H::Encoding },
         1,
     ));
     let split = splits_claims(commands, queries, streams);
+    // An interface with a stream member hands `dispatch` the slots its
+    // sources are kept in, and `Streams::claim` holds the per-claim match;
+    // any other keeps the four parameters.
+    let has_streams = !streams.is_empty() || commands.iter().chain(queries).any(Call::upload);
+    let any_streams = has_streams || nested_streams;
     let per_claim = if split {
         let module_trait = face_trait_path(iface, quote! { H::Encoding });
         quote! { #module_trait::dispatch_claim(h, p, &claim, buf) }
+    } else if has_streams {
+        quote! { streams.claim(h, p, &claim, buf) }
     } else {
         let arms = claim_arms(commands, queries, streams);
         quote! {
@@ -136,7 +152,9 @@ pub(super) fn dispatch(
     //
     // A claim under the number of an instance of a nested member is settled
     // by the nested interface's own per-claim step, with the provider the
-    // member's accessor returns (`route_claim`).
+    // member's accessor returns (`route_claim`). When the nested interface
+    // has a stream member or an upload, the step is `streams_claim` of the
+    // instance's own `Streams`, which keeps the source of a stream it starts.
     //
     // Every claim that is taken is settled, including one whose interface
     // number or ordinal this interface does not recognise, which settles
@@ -160,36 +178,73 @@ pub(super) fn dispatch(
     // settled after the application returns, because its settlement carries
     // the reply.
 
-    // `dispatch` calls every `Provider` method when it holds the per-claim
-    // match, so it then allows the lint when one of them is deprecated;
-    // `dispatch_claim` carries the same allowance otherwise.
-    let allow = if split {
-        TokenStream::new()
-    } else {
-        allow_deprecated(
-            commands
-                .iter()
-                .chain(queries)
-                .chain(streams)
-                .map(|call| &call.member),
-        )
-    };
     let route = route_claim(
         iface,
         &number,
         own_calls(commands, queries, streams).then_some(per_claim),
         &callable,
     );
-    // An interface with a stream member hands `dispatch` the slots its
-    // sources are kept in; any other keeps the four parameters.
-    let has_streams = !streams.is_empty() || commands.iter().chain(queries).any(Call::upload);
     let stream_bound = commands
         .iter()
         .any(Call::upload)
         .then(|| quote! { + ::ridl_rt::port::StreamHandler });
-    let streams_param = has_streams.then(|| quote! { streams: &mut Streams<H, P>, });
+    // The `Streams` of a nested interface asks of the handler the extension
+    // of streams and the wake of its waker.
+    let dispatch_bound = if nested_streams {
+        quote! {
+            + ::ridl_rt::port::StreamHandler
+            + ::ridl_rt::port::Wakeable
+        }
+    } else {
+        stream_bound.clone().unwrap_or_default()
+    };
+    let streams_param = any_streams.then(|| quote! { streams: &mut Streams<H, P>, });
+    let claim_method = has_streams.then(|| {
+        // `claim` calls every `Provider` method of the interface's own
+        // calls, so it allows the lint when one of them is deprecated.
+        let allow = allow_deprecated(
+            commands
+                .iter()
+                .chain(queries)
+                .chain(streams)
+                .map(|call| &call.member),
+        );
+        let arms = claim_arms(commands, queries, streams);
+        quote! {
+            impl<H, P> Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler #dispatch_bound,
+                P: Provider,
+                #payload_bound
+            {
+                // The per-claim match: it settles `claim`, whose interface
+                // number the caller has checked, with the argument bytes in
+                // `buf`, or keeps a started stream in its slot.
+                #allow
+                pub(crate) fn claim(
+                    &mut self,
+                    h: &mut H,
+                    p: &mut P,
+                    claim: &::ridl_rt::port::Claim,
+                    buf: &mut [u8],
+                ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError> {
+                    let streams = self;
+                    match claim.ord {
+                        #arms
+                        _ => h.settle(
+                            claim.id,
+                            Err(::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            )),
+                        ),
+                    }
+                }
+            }
+        }
+    });
     quote! {
-        #allow
+        #claim_method
+
         pub(crate) fn dispatch<H, P>(
             h: &mut H,
             p: &mut P,
@@ -198,7 +253,7 @@ pub(super) fn dispatch(
             #streams_param
         ) -> ::core::result::Result<usize, ::ridl_rt::port::ReadError>
         where
-            H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler #stream_bound,
+            H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler #dispatch_bound,
             P: Provider,
             #encoding
         {
@@ -263,7 +318,9 @@ fn own_calls(commands: &[Call], queries: &[Call], streams: &[Call]) -> bool {
 /// number: `own`, the per-claim step of the interface's own calls, under the
 /// interface's number when it has any; for each instance of a member of
 /// `nested`, the nested interface's own per-claim step, with the provider the
-/// member's accessor returns, under the instance's number; and
+/// member's accessor returns, under the instance's number, or, when the nested
+/// interface has a stream member or an upload, the claim step of the instance's
+/// own `Streams`; and
 /// `Contract::UnknownInteraction` for any other number. An indexed member's
 /// index is the position of the claim's number among the member's instance
 /// numbers, so the accessor is called only with an index below the count.
@@ -299,27 +356,59 @@ fn route_claim(
         let method = &member.method;
         let ty = member.type_path(1);
         let module = member.module_path(1);
-        let step = quote! {
-            <#ty as #module::__ridl_face::__RidlFace<H::Encoding>>::dispatch_claim
-        };
+        let assoc = ident(member.camel);
+        let face = quote! { <#ty as #module::__ridl_face::__RidlFace<H::Encoding>> };
         route = match member.count {
             Some(_) => {
                 let rows = member.rows_literal();
+                // An instance of a nested interface with a stream settles
+                // through its own `Streams`, which keeps the source it starts;
+                // any other through the nested interface's per-claim step.
+                let step = if member.stream {
+                    quote! {
+                        #face::streams_claim::<H, P::#assoc>(
+                            &mut streams.#method[index],
+                            h,
+                            <P as Provider>::#method(p, index),
+                            &claim,
+                            buf,
+                        )
+                    }
+                } else {
+                    quote! {
+                        #face::dispatch_claim(h, <P as Provider>::#method(p, index), &claim, buf)
+                    }
+                };
                 quote! {
                     if let ::core::option::Option::Some(index) = #rows
                         .iter()
                         .position(|&row| #instances[row].number == claim.iface)
                     {
-                        #step(h, <P as Provider>::#method(p, index), &claim, buf)
+                        #step
                     } else #route
                 }
             }
             None => {
                 let row =
                     Literal::usize_unsuffixed(member.rows.first().copied().unwrap_or_default());
+                let step = if member.stream {
+                    quote! {
+                        #face::streams_claim::<H, P::#assoc>(
+                            &mut streams.#method,
+                            h,
+                            <P as Provider>::#method(p),
+                            &claim,
+                            buf,
+                        )
+                    }
+                } else {
+                    quote! {
+                        #face::dispatch_claim(h, <P as Provider>::#method(p), &claim, buf)
+                    }
+                };
                 quote! {
                     if claim.iface == #instances[#row].number {
-                        #step(h, <P as Provider>::#method(p), &claim, buf)
+                        #step
                     } else #route
                 }
             }

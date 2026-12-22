@@ -6,7 +6,7 @@ use super::{
     Call, Nested, catalog_panics_doc, encode_failure_arms, encoding_bounds, ident,
     interface_number, nested_bounds, ty,
 };
-use proc_macro2::{Ident, Literal, TokenStream};
+use proc_macro2::{Delimiter, Group, Ident, Literal, TokenStream, TokenTree};
 use quote::quote;
 
 /// The most claims one poll of the generated `Serve` takes
@@ -51,12 +51,18 @@ pub(super) fn serve(
         .chain(queries.iter().filter(|call| call.upload()))
         .collect();
     let streams = all_streams.as_slice();
+    // The nested members whose interface has a stream member or an upload:
+    // `Streams` holds the `Streams` of each of their instances, so that the
+    // same member of two instances runs at the same time.
+    let nested_streams: Vec<&Nested> = nested.iter().filter(|member| member.stream).collect();
+    let any_streams = !streams.is_empty() || !nested_streams.is_empty();
     let number = interface_number(iface);
     let budget = Literal::usize_unsuffixed(SERVE_BUDGET);
     // The handler is bound on `StreamHandler` only when the interface
-    // declares a stream member, so an interface without one is served over
-    // a runtime without the stream extension.
-    let stream_bound = (!streams.is_empty()).then(|| quote! { + ::ridl_rt::port::StreamHandler });
+    // declares a stream member or has a nested member whose interface does,
+    // so an interface without one is served over a runtime without the stream
+    // extension.
+    let stream_bound = any_streams.then(|| quote! { + ::ridl_rt::port::StreamHandler });
     let bounds = quote! {
         H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler + ::ridl_rt::port::Wakeable
             #stream_bound,
@@ -66,6 +72,13 @@ pub(super) fn serve(
     // reads and of the reply bytes it writes.
     let port = ident("H");
     let mut encoding = encoding_bounds(&port, iface, payloads);
+    let mut payload_bound = encoding.clone();
+    // The `Streams` of an instance of a nested member is named through the
+    // nested interface's `__RidlFace`, so the items that name it state that
+    // bound.
+    let nested_stream_bounds =
+        nested_bounds(nested_streams.iter().copied(), &quote! { H::Encoding }, 1);
+    payload_bound.extend(nested_stream_bounds.clone());
     encoding.extend(nested_bounds(
         callable.iter().copied(),
         &quote! { H::Encoding },
@@ -147,42 +160,52 @@ pub(super) fn serve(
             elements.push(reply);
         }
     }
-    let buffer_bound = encoding_bounds(&port, iface, &elements);
-    let stream_items = stream_items(streams);
-    let streams_field = (!streams.is_empty()).then(|| quote! { streams: Streams<H, P>, });
-    let streams_init = (!streams.is_empty()).then(|| {
-        let slots = streams.iter().map(|call| &call.member.method);
-        quote! {
-            streams: Streams {
-                __started: false,
-                __port: ::core::marker::PhantomData,
-                #(#slots: None,)*
-            },
-        }
-    });
-    let streams_arg = (!streams.is_empty()).then(|| quote! { &mut this.streams, });
-    // Each stream slot is driven before the claims are taken, so that a
-    // stream is not held back while callers keep sending. A driven stream
-    // that may have more to send now, and a stream `dispatch` has just
+    let mut buffer_bound = encoding_bounds(&port, iface, &elements);
+    buffer_bound.extend(nested_stream_bounds);
+    let stream_items = stream_items(streams, &nested_streams);
+    let streams_field = any_streams.then(|| quote! { streams: Streams<H, P>, });
+    let streams_init = any_streams.then(|| quote! { streams: Streams::new(), });
+    let new_slots = streams.iter().map(|call| &call.member.method);
+    let streams_arg = any_streams.then(|| quote! { &mut this.streams, });
+    // `Streams::drive` drives each stream slot before the claims are taken,
+    // so that a stream is not held back while callers keep sending. A driven
+    // stream that may have more to send now, and a stream `dispatch` has just
     // started, which no poll of its source has registered a waker for, make
     // the future wake itself, as a poll that stopped at the bound does.
+    // Each slot is a statement that reads `again`, `h`, `p`, `cx` and
+    // `budget`.
+    let query_upload = streams.iter().any(|call| call.query_upload());
+    let provider_param = if query_upload || !nested_streams.is_empty() {
+        quote! { p }
+    } else {
+        quote! { _p }
+    };
+    // The budget is spent by the interface's own slots only: an instance of a
+    // nested member is driven under a budget of its own.
+    let budget_param = if streams.is_empty() {
+        quote! { _budget }
+    } else {
+        quote! { budget }
+    };
     let drive = streams.iter().map(|call| {
         let method = &call.member.method;
         let source = ident(call.member.camel);
         if call.upload() {
             let driver = quote::format_ident!("drive_input_{}", method);
-            if call.query_upload(){return quote! {again |= #driver::<H,P>(&mut this.handler,&mut *this.provider,&mut this.streams.#method,cx,&mut budget);};}
-            return quote! { again |= #driver::<H,P>(&mut this.handler,&mut this.streams.#method,cx,&mut budget); };
+            if call.query_upload() {
+                return quote! {again |= #driver::<H,P>(h,&mut *p,&mut self.#method,cx,budget);};
+            }
+            return quote! { again |= #driver::<H,P>(h,&mut self.#method,cx,budget); };
         }
         // Reply-only slots check once before any source poll or held push.
         // Upload drivers check their claim once for both directions of duplex.
         let forget = quote! {
-            if let Some(stream) = this.streams.#method.as_ref() {
+            if let Some(stream) = self.#method.as_ref() {
                 let claim = stream.claim;
-                this.handler.wake_on_claim_forget(claim, cx.waker());
-                if this.handler.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
+                h.wake_on_claim_forget(claim, cx.waker());
+                if h.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
                     stop_stream(
-                        &mut this.handler,
+                        h,
                         claim,
                         ::ridl_rt::port::PushError::Failed(
                             ::ridl_rt::error::CallError::Transport(
@@ -190,7 +213,7 @@ pub(super) fn serve(
                             ),
                         ),
                     );
-                    this.streams.#method = None;
+                    self.#method = None;
                 }
             }
         };
@@ -200,7 +223,7 @@ pub(super) fn serve(
             return quote! {
                 #forget
                 again |= drive_bytes::<H, P::#source, #limit, #text>(
-                    &mut this.handler, &mut this.streams.#method, cx, &mut budget,
+                    h, &mut self.#method, cx, budget,
                 );
             };
         }
@@ -208,19 +231,28 @@ pub(super) fn serve(
         quote! {
             #forget
             again |= drive_stream::<H, #element, P::#source>(
+                h,
+                &mut self.#method,
+                cx,
+                budget,
+            );
+        }
+    });
+    let drive_call = any_streams.then(|| {
+        quote! {
+            let again = this.streams.drive(
                 &mut this.handler,
-                &mut this.streams.#method,
+                &mut *this.provider,
                 cx,
                 &mut budget,
             );
         }
     });
-    let again_init = (!streams.is_empty()).then(|| quote! { let mut again = false; });
-    let wake_condition = if streams.is_empty() {
+    let wake_condition = if !any_streams {
         quote! { budget == 0 }
     } else {
         quote! {
-            ::core::mem::take(&mut this.streams.__started) || budget == 0 || again
+            this.streams.take_started() || budget == 0 || again
         }
     };
 
@@ -229,41 +261,189 @@ pub(super) fn serve(
     // stream runs, as `blocking::serve` does when its timeout passes, stops
     // each running stream with `Transport::Interrupted`, so that its claim is
     // settled and the caller reads the interruption, and drops its source
-    // with the slot. The result of `abort_claim` is not read: a claim the
+    // with the slot. `Streams::stop` does that, and its impl carries the same
+    // `where` clause. The result of `abort_claim` is not read: a claim the
     // port no longer holds leaves nothing to settle.
-    let serve_drop = (!streams.is_empty()).then(|| {
-        let slots = streams.iter().map(|call| {
-            let method = &call.member.method;
-            let stream_no = if call.upload() {
-                quote! { ::ridl_rt::contract::StreamNo(1) }
-            } else {
-                quote! { ::ridl_rt::port::REPLY_STREAM }
-            };
-            let binding=if call.upload() && !call.duplex(){quote! {mut stream}}else{quote! {stream}};
-            let notify=if call.query_upload(){
-                if call.duplex(){quote! {let _=self.handler.abort_claim(stream.claim,::ridl_rt::port::REPLY_STREAM,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));}}
-                else {let consumer=if call.raw_stream(){quote! {::ridl_rt::face::ByteConsumer}}else{quote! {::ridl_rt::face::Consumer}};quote! {#consumer::failed(&mut stream.consumer,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));let _=self.handler.settle(stream.claim,Err(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted)));}}
-            }else if call.upload(){let consumer=if call.raw_stream(){quote! {::ridl_rt::face::ByteConsumer}}else{quote! {::ridl_rt::face::Consumer}};quote! {#consumer::failed(&mut stream.consumer,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));}}else{TokenStream::new()};
-            quote! {
-                if let Some(#binding) = self.streams.#method.take() {
-                    let _ = self.handler.abort_claim(
-                        stream.claim,
-                        #stream_no,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                    #notify
-                }
-            }
-        });
+    let serve_drop = any_streams.then(|| {
         quote! {
             impl<#bounds> ::core::ops::Drop for Serve<'_, H, P>
             where
                 #buffer_bound
             {
                 fn drop(&mut self) {
-                    #(#slots)*
+                    self.streams.stop(&mut self.handler);
+                }
+            }
+        }
+    });
+    let stop_slots = streams.iter().map(|call| {
+        let method = &call.member.method;
+        let stream_no = if call.upload() {
+            quote! { ::ridl_rt::contract::StreamNo(1) }
+        } else {
+            quote! { ::ridl_rt::port::REPLY_STREAM }
+        };
+        let binding=if call.upload() && !call.duplex(){quote! {mut stream}}else{quote! {stream}};
+        let notify=if call.query_upload(){
+            if call.duplex(){quote! {let _=h.abort_claim(stream.claim,::ridl_rt::port::REPLY_STREAM,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));}}
+            else {let consumer=if call.raw_stream(){quote! {::ridl_rt::face::ByteConsumer}}else{quote! {::ridl_rt::face::Consumer}};quote! {#consumer::failed(&mut stream.consumer,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));let _=h.settle(stream.claim,Err(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted)));}}
+        }else if call.upload(){let consumer=if call.raw_stream(){quote! {::ridl_rt::face::ByteConsumer}}else{quote! {::ridl_rt::face::Consumer}};quote! {#consumer::failed(&mut stream.consumer,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));}}else{TokenStream::new()};
+        quote! {
+            if let Some(#binding) = self.#method.take() {
+                let _ = h.abort_claim(
+                    stream.claim,
+                    #stream_no,
+                    ::ridl_rt::error::CallError::Transport(
+                        ::ridl_rt::error::Transport::Interrupted,
+                    ),
+                );
+                #notify
+            }
+        }
+    });
+    // The steps `serve` takes on the slots, as methods of `Streams`, so that
+    // each runs under the handler and the provider the caller passes and
+    // checks no interface number: `new` makes empty slots; `drive` drives
+    // every slot (forget check and driver) and answers whether the future
+    // must wake itself; `take_started` reads and clears the flag that
+    // `claim` sets when it starts a stream; `stop` interrupts every running
+    // stream. For each instance of a nested member whose interface has a
+    // stream, the same step also runs on the instance's own `Streams`, which
+    // the nested interface's `__RidlFace` names; `drive` passes it the
+    // provider the member's accessor returns. `new`, `take_started` and `stop`
+    // carry the bounds of `Serve`'s `Drop`, the nested ones included. `drive`
+    // carries the payload bounds of the `Future` impl and the nested bounds of
+    // the members that stream, and not those of the members that only have a
+    // call.
+    let nested_face = |member: &Nested| {
+        let ty = member.type_path(1);
+        let module = member.module_path(1);
+        quote! { <#ty as #module::__ridl_face::__RidlFace<H::Encoding>> }
+    };
+    let nested_new = nested_streams.iter().map(|member| {
+        let field = &member.method;
+        let face = nested_face(member);
+        let assoc = ident(member.camel);
+        match member.count {
+            Some(_) => quote! {
+                #field: ::core::array::from_fn(|_| #face::streams_new::<H, P::#assoc>()),
+            },
+            None => quote! { #field: #face::streams_new::<H, P::#assoc>(), },
+        }
+    });
+    let nested_started = nested_streams.iter().map(|member| {
+        let field = &member.method;
+        let face = nested_face(member);
+        let assoc = ident(member.camel);
+        match member.count {
+            Some(_) => quote! {
+                for streams in &mut self.#field {
+                    started |= #face::streams_take_started::<H, P::#assoc>(streams);
+                }
+            },
+            None => quote! {
+                started |= #face::streams_take_started::<H, P::#assoc>(&mut self.#field);
+            },
+        }
+    });
+    let nested_stop = nested_streams.iter().map(|member| {
+        let field = &member.method;
+        let face = nested_face(member);
+        let assoc = ident(member.camel);
+        match member.count {
+            Some(_) => quote! {
+                for streams in &mut self.#field {
+                    #face::streams_stop::<H, P::#assoc>(streams, h);
+                }
+            },
+            None => quote! { #face::streams_stop::<H, P::#assoc>(&mut self.#field, h); },
+        }
+    });
+    // Each instance is driven under a budget of its own, so that the streams
+    // of the instances before it cannot spend the budget of the poll: the
+    // number of instances is static, so the poll stays bounded, and the claims
+    // keep the budget of the poll, which only the interface's own slots share.
+    // An instance that has more to send, or that spent its budget, makes the
+    // future wake itself.
+    let nested_drive = nested_streams.iter().map(|member| {
+        let field = &member.method;
+        let method = &member.method;
+        let face = nested_face(member);
+        let assoc = ident(member.camel);
+        match member.count {
+            Some(_) => quote! {
+                for (index, streams) in self.#field.iter_mut().enumerate() {
+                    let mut instance_budget = SERVE_BUDGET;
+                    again |= #face::streams_drive::<H, P::#assoc>(
+                        streams,
+                        h,
+                        <P as Provider>::#method(&mut *p, index),
+                        cx,
+                        &mut instance_budget,
+                    );
+                }
+            },
+            None => quote! {
+                let mut instance_budget = SERVE_BUDGET;
+                again |= #face::streams_drive::<H, P::#assoc>(
+                    &mut self.#field,
+                    h,
+                    <P as Provider>::#method(&mut *p),
+                    cx,
+                    &mut instance_budget,
+                );
+            },
+        }
+    });
+    let take_started = if nested_streams.is_empty() {
+        quote! { ::core::mem::take(&mut self.__started) }
+    } else {
+        quote! {
+            let mut started = ::core::mem::take(&mut self.__started);
+            #(#nested_started)*
+            started
+        }
+    };
+    let streams_impl = any_streams.then(|| {
+        quote! {
+            impl<#bounds> Streams<H, P>
+            where
+                #buffer_bound
+            {
+                pub(crate) fn new() -> Self {
+                    Streams {
+                        __started: false,
+                        __port: ::core::marker::PhantomData,
+                        #(#new_slots: None,)*
+                        #(#nested_new)*
+                    }
+                }
+
+                pub(crate) fn take_started(&mut self) -> bool {
+                    #take_started
+                }
+
+                pub(crate) fn stop(&mut self, h: &mut H) {
+                    #(#stop_slots)*
+                    #(#nested_stop)*
+                }
+            }
+
+            impl<#bounds> Streams<H, P>
+            where
+                #payload_bound
+            {
+                pub(crate) fn drive(
+                    &mut self,
+                    h: &mut H,
+                    #provider_param: &mut P,
+                    cx: &mut ::core::task::Context<'_>,
+                    #budget_param: &mut usize,
+                ) -> bool {
+                    let mut again = false;
+                    #(#drive)*
+                    #(#nested_drive)*
+                    again
                 }
             }
         }
@@ -295,6 +475,25 @@ pub(super) fn serve(
             "the comparison is made once, before `Handler::serve` is called",
         ),
     );
+    // A poll with a running stream is not `Pending` without waking in every
+    // case, and the sentence above is true only while no stream runs.
+    let serve_doc = if nested_streams.is_empty() {
+        serve_doc
+    } else {
+        let said = format!(
+            "a poll that found no claim left before {SERVE_BUDGET} is \
+             `Pending` without waking it."
+        );
+        assert!(serve_doc.contains(&said));
+        serve_doc.replace(
+            &said,
+            &format!(
+                "a poll that found no claim left before {SERVE_BUDGET} is \
+                 `Pending`, and wakes the future only when a stream it drives \
+                 may have more to send or was started by that poll."
+            ),
+        )
+    };
     let serve_doc = if callable.is_empty() {
         serve_doc
     } else {
@@ -319,8 +518,26 @@ pub(super) fn serve(
              any of those calls is a future that is ready with \
              `ProviderError::Serve`: the calls stop at the first refusal, and \
              the numbers served before it stay registered with the handler, \
-             because `Handler` has no call that withdraws a number.{own}",
-            names.join(", ")
+             because `Handler` has no call that withdraws a number.{own}{streams}",
+            names.join(", "),
+            streams = if nested_streams.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " Each instance of a nested member whose interface has a stream \
+                 member or an upload runs its own streams: the same member of \
+                 two instances runs at the same time, and a second call of a \
+                 member of one instance that still runs is settled \
+                 `Transport::Busy`. Each poll first drives the streams of the \
+                 interface's own members, then those of each instance in the \
+                 member's order, then takes claims. The own streams and the \
+                 claims share the budget of the poll; each instance is driven \
+                 under a budget of {SERVE_BUDGET} of its own, so the streams \
+                 of the instances before it cannot starve it or the claims. \
+                 Dropping the future interrupts the streams of every \
+                 instance."
+                )
+            },
         )
     };
     let serve_doc = if streams
@@ -437,6 +654,7 @@ pub(super) fn serve(
         const SERVE_BUDGET: usize = #budget;
 
         #stream_items
+        #streams_impl
 
         #[doc = #serve_doc]
         #[track_caller]
@@ -511,8 +729,7 @@ pub(super) fn serve(
                     ServeState::Serving => {
                         #wake
                         let mut budget = SERVE_BUDGET;
-                        #again_init
-                        #(#drive)*
+                        #drive_call
                         match dispatch(
                             &mut this.handler,
                             &mut *this.provider,
@@ -596,8 +813,8 @@ pub(super) fn serve(
 /// other refusal
 /// leaves nothing to settle. Either way the caller drops the slot, and the
 /// source with it.
-fn stream_items(streams: &[&Call]) -> TokenStream {
-    if streams.is_empty() {
+fn stream_items(streams: &[&Call], nested_streams: &[&Nested]) -> TokenStream {
+    if streams.is_empty() && nested_streams.is_empty() {
         return TokenStream::new();
     }
     let port = ident("H");
@@ -622,13 +839,13 @@ fn stream_items(streams: &[&Call]) -> TokenStream {
     let slots = streams.iter().map(|call| {
         let method = &call.member.method;
         let source = ident(call.member.camel);
-        if call.upload() { let slot=super::upload::slot_type(call); return quote! { #method: #slot, }; }
+        if call.upload() { let slot=super::upload::slot_type(call); return quote! { pub(super) #method: #slot, }; }
         if call.raw_stream() {
             let limit = Literal::usize_unsuffixed(call.limit);
-            quote! { #method: Option<ByteStreamSlot<P::#source, #limit>>, }
+            quote! { pub(super) #method: Option<ByteStreamSlot<P::#source, #limit>>, }
         } else {
             let path = ty(call.reply_type.unwrap_or(call.arg_type));
-            quote! { #method: ::core::option::Option<StreamSlot<P::#source, ElementBuffer<H, #path>>>, }
+            quote! { pub(super) #method: ::core::option::Option<StreamSlot<P::#source, ElementBuffer<H, #path>>>, }
         }
     });
     let failures = encode_failure_arms("a stream element", "its buffer");
@@ -799,20 +1016,64 @@ fn stream_items(streams: &[&Call]) -> TokenStream {
                 }
             }
         });
+    // An instance of a nested member keeps its `Streams` in a field of the
+    // member's name: an array of one for each instance of the indexed form.
+    // The type is the nested interface's, named through its `__RidlFace`,
+    // which states the bounds of its payload types once; the handler is
+    // bound as that trait asks.
+    let nested_fields = nested_streams.iter().map(|member| {
+        let field = &member.method;
+        let ty = member.type_path(1);
+        let module = member.module_path(1);
+        let assoc = ident(member.camel);
+        let one = quote! {
+            <#ty as #module::__ridl_face::__RidlFace<H::Encoding>>::Streams<H, P::#assoc>
+        };
+        match member.count {
+            Some(count) => {
+                let count = Literal::usize_unsuffixed(count);
+                quote! { pub(super) #field: [#one; #count], }
+            }
+            None => quote! { pub(super) #field: #one, },
+        }
+    });
+    let nested_handler = (!nested_streams.is_empty()).then(|| {
+        quote! {
+            H: ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable
+                + ::ridl_rt::port::StreamHandler,
+        }
+    });
+    let nested_bound = nested_bounds(nested_streams.iter().copied(), &quote! { H::Encoding }, 1);
+    // `Streams` is `pub` in a `pub(crate)` module, because the associated type
+    // of the interface's `__RidlFace` names it, and an associated type cannot
+    // name a type that is private to the module. The items it names, written
+    // beside the face module's own, are reached through `super::`, so each
+    // path that starts with `super::` is one level deeper in the module.
+    let streams_struct = deepen(quote! {
+        pub struct Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded,
+            #nested_handler
+            P: Provider,
+            #(#element_bounds)*
+            #nested_bound
+        {
+            pub(super) __started: bool,
+            pub(super) __port: ::core::marker::PhantomData<H>,
+            #(#slots)*
+            #(#nested_fields)*
+        }
+    });
     quote! {
         #input_items
         #element_types
         #byte_items
-        pub(crate) struct Streams<H, P>
-        where
-            H: ::ridl_rt::port::Encoded,
-            P: Provider,
-            #(#element_bounds)*
-        {
-            __started: bool,
-            __port: ::core::marker::PhantomData<H>,
-            #(#slots)*
+        pub(crate) mod __ridl_streams {
+            use super::*;
+            #streams_struct
         }
+        use __ridl_streams::Streams;
         #element_driver
         #stop
     }
@@ -907,4 +1168,39 @@ fn byte_stream_items() -> TokenStream {
             }
         }
     }
+}
+
+/// `tokens` with one more level of `super::` in each path that starts with
+/// it: the items a module's child names through its parent keep their paths
+/// when they are written in the parent.
+fn deepen(tokens: TokenStream) -> TokenStream {
+    let mut out: Vec<TokenTree> = Vec::new();
+    for tree in tokens {
+        match tree {
+            // The visibility `pub(super)` names the module the field is in.
+            TokenTree::Group(group)
+                if group.delimiter() == Delimiter::Parenthesis
+                    && matches!(out.last(), Some(TokenTree::Ident(last)) if last == "pub") =>
+            {
+                out.push(TokenTree::Group(group));
+            }
+            TokenTree::Group(group) => {
+                let mut deeper = Group::new(group.delimiter(), deepen(group.stream()));
+                deeper.set_span(group.span());
+                out.push(TokenTree::Group(deeper));
+            }
+            TokenTree::Ident(ident) if ident == "super" => {
+                // Only the first segment of a path gets the extra level.
+                let separator = |tree: Option<&TokenTree>| matches!(tree, Some(TokenTree::Punct(p)) if p.as_char() == ':');
+                let continues =
+                    out.len() >= 2 && separator(out.last()) && separator(out.get(out.len() - 2));
+                if !continues {
+                    out.extend(quote! { super:: });
+                }
+                out.push(TokenTree::Ident(ident));
+            }
+            other => out.push(other),
+        }
+    }
+    out.into_iter().collect()
 }

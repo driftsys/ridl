@@ -1314,26 +1314,29 @@ records them and the reasoning.
 **`Borrowed` lets several views share one port.** `port::Borrowed<'a, P>` holds
 a `&'a RefCell<P>` and a copy of the port's `CatalogRef`, and implements
 `Attached`, `Encoded`, `Clock`, `Wakeable`, `SignalReader`, `SignalWriter`,
-`EventSource`, `EventSink` and `Caller` for a `P` that implements the same
-trait. `Attached::catalog` returns the copy and borrows nothing, and
-`EventSource::next` borrows nothing. Every other method borrows the cell for the
-length of the one call it forwards: a shared borrow for a method that takes
-`&self` (`now`, `wake_on`, `check_with`, `read`, `tolerance`), and a mutable
-borrow for one that takes `&mut self`. Two views over one cell therefore make
-calls in turn without a borrow conflict. A call panics, as `RefCell` does, when
-its borrow conflicts with one that is held: a mutable borrow while any borrow is
+`EventSource`, `EventSink`, `Caller` and `StreamCaller` for a `P` that
+implements the same trait. `Attached::catalog` returns the copy and borrows
+nothing, and `EventSource::next` borrows nothing. Every other method borrows the
+cell for the length of the one call it forwards: a shared borrow for a method
+that takes `&self` (`now`, `wake_on`, `check_with`, `read`, `tolerance`), and a
+mutable borrow for one that takes `&mut self`, as `pull`, `push`, `end` and
+`abort` of `StreamCaller` do. Two views over one cell therefore make calls in
+turn without a borrow conflict. A call panics, as `RefCell` does, when its
+borrow conflicts with one that is held: a mutable borrow while any borrow is
 held, or a shared borrow while a mutable one is held. A generated `Client`,
 blocking `Client` or `Publisher` of an interface with nested members holds its
 port in such a cell and gives each view of an instance a `Borrowed` over it
 ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
-Every port method forwards unchanged, `Caller::expire_at` and
-`SignalWriter::commit` and `SignalWriter::commit_interface` included, so a view
-of an instance commits through the one port with its interface number
-(driftsys/ridl#1518). The exceptions are `Attached::catalog`, which returns the
-copy, and `EventSource::next`, which returns `ReadError::Borrowed` and takes
-nothing from the queue: the face that owns the port takes every occurrence and
-routes it by interface number, so a view never drops an occurrence of another
-instance. `Borrowed` implements no other port trait.
+Every port method forwards unchanged, `Caller::expire_at`, the four methods of
+`StreamCaller` (driftsys/ridl#1516), `SignalWriter::commit` and
+`SignalWriter::commit_interface` included. A view of an instance therefore sends
+its stream calls, and commits its signals, through the one port with its
+interface number (driftsys/ridl#1518). The exceptions are `Attached::catalog`,
+which returns the copy, and `EventSource::next`, which returns
+`ReadError::Borrowed` and takes nothing from the queue: the face that owns the
+port takes every occurrence and routes it by interface number, so a view never
+drops an occurrence of another instance. `Borrowed` implements no other port
+trait.
 
 **A runtime presents one handle per port role, and this crate adds no `Send` or
 `Sync` bound.** A port role is one port trait. A runtime crate exposes one

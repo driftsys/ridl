@@ -161,13 +161,16 @@ let level = second.data()?;
 - **The publisher and the blocking client have accessors too, under
   conditions.** The `Publisher` has an accessor, returning a `widget::Publisher`
   view, for a nested member whose interface has a signal or an event. The
-  blocking module is emitted when the outer interface or a nested member's
-  interface has an event or a call that has no stream parameter and no streamed
-  reply, and its `Client` then has the same accessors as the async client; its
-  view is the nested interface's blocking client when that interface has an
-  event or a call, and the async view otherwise. For the fence above, whose
-  `Widget` has a signal only, `screen::Publisher` has both accessors and there
-  is no blocking module.
+  blocking module is emitted when the outer interface has an event, a command or
+  a query with a plain reply (an upload with a plain reply adds blocking `serve`
+  only), or a nested member's interface has an event or any call, and its
+  `Client` then has the same accessors as the async client; its view is the
+  nested interface's blocking client when that interface has an event or a call
+  that has no stream parameter and no streamed reply, and the async view
+  otherwise. A nested interface with a stream query alone therefore gets a
+  blocking module whose accessor returns the async view. For the fence above,
+  whose `Widget` has a signal only, `screen::Publisher` has both accessors and
+  there is no blocking module.
 - **Events arrive on the outer face.** A view takes no occurrence: its
   `next_event` returns `ReadError::Borrowed`. An event of an instance, once a
   view subscribed it, arrives on the outer client's `next_event` as a variant of
@@ -270,16 +273,28 @@ deep.
   so its nested members get no TypeScript surface, and nothing in the output
   says so ([driftsys/ridl#1486][i1486]).
 
-The Rust and TypeScript outputs do not generate a stream member or an upload of
-a nested interface yet. A build that emits either refuses each one with
-RIDL-168, and also a nested member whose interface the Rust emitter skips (a
-`rust` build), and a nested member whose interface another package declares when
-that package gets no codec module (a `typescript` build with `codec = true`: the
-package has no payload type, no stream call and no nested member of an interface
-of another package), and writes nothing. A `typescript` build refuses neither
-for a nested member of an inline service body, which it does not generate; the
-stream work is tracked in [driftsys/ridl#1516][i1516]. The rest of the
+The Rust output generates a stream member and an upload of a nested interface:
+the outer face keeps one set of stream slots for each instance, so two instances
+of one interface run their streams and uploads at the same time. The TypeScript
+output does not generate them yet. A build that emits `typescript` refuses each
+stream member and each upload of a nested interface of a declared interface with
+RIDL-168 and writes nothing; it is tracked in [driftsys/ridl#1552][i1552]. A
+`rust` build refuses a nested member whose interface the Rust emitter skips, and
+a `typescript` build with `codec = true` refuses a nested member whose interface
+another package declares when that package gets no codec module (the package has
+no payload type, no stream call and no nested member of an interface of another
+package); both write nothing. A `typescript` build refuses neither for a nested
+member of an inline service body, which it does not generate. The rest of the
 generation of nested members is tracked in [driftsys/ridl#1512][i1512].
+
+A server object holds one inline buffer for each stream or upload slot of each
+nested instance, whether or not the stream runs. A byte or text stream and an
+upload of bytes or text have a buffer sized by the member's limit, 16,128 bytes
+by default; a stream of named elements has a buffer for one element. Each nested
+instance has its own slots, so the memory of an outer face grows with the count
+of its nested members. `serve` builds that object by value on the stack, also
+inside `Box::pin`, so a program with a small stack builds it on a thread or a
+task with a large stack; driftsys/ridl#1554 tracks both.
 
 ## Evolving a nested member
 
@@ -337,5 +352,5 @@ source side, and `ridl diff` exits 2 with that error before it compares.
 [adr-0037]: https://github.com/driftsys/ridl/blob/main/docs/decisions/ADR-0037-nested-interface-members.md
 [i1486]: https://github.com/driftsys/ridl/issues/1486
 [i1512]: https://github.com/driftsys/ridl/issues/1512
-[i1516]: https://github.com/driftsys/ridl/issues/1516
+[i1552]: https://github.com/driftsys/ridl/issues/1552
 [i1518]: https://github.com/driftsys/ridl/issues/1518
