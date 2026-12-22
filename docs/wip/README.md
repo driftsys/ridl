@@ -577,3 +577,13 @@ amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
 [the codec table record](../design/ts-codec-table.md) and
 [the nested members chapter](../book/nested-members.md) are their durable
 records.
+
+The design and plan of streams of nested interface members for Rust
+(`2026-12-21-nested-streams-{design,plan}.md`) were archived on 2026-12-22,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1516); this is not a merge or release claim. The 2026-12-22
+amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+[ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+[the interaction face record](../design/interaction-face.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.

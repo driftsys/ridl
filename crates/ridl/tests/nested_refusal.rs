@@ -11,9 +11,9 @@
 //! the nested interface, and a nested interface of another package that gets
 //! no codec module, for a declared interface (RIDL-168). It writes nothing for
 //! a nested member of an inline service body and draws neither refusal there.
-//! The rsdl lowering accepts a service that lists an interface that nests. A nested
-//! member that names an interface of another unit is RIDL-166. The Rust emit
-//! generates a nested member, a stream member and an upload of the nested
+//! The rsdl lowering accepts a service that lists an interface that nests. A
+//! nested member that names an interface of another unit is RIDL-166. The Rust
+//! emit generates a nested member, a stream member and an upload of the nested
 //! interface included, and refuses a nested interface the Rust emitter skips
 //! (RIDL-168).
 

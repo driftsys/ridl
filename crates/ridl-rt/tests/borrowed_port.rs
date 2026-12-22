@@ -58,6 +58,9 @@ enum Call {
 /// number and bytes.
 type StreamCall = (&'static str, Correlation, StreamNo, Vec<u8>);
 
+/// The stream on which the recorder answers a pull with the chunk `[4, 5]`.
+const CHUNK_STREAM: StreamNo = StreamNo(7);
+
 /// A port that logs every call with its interface number, numbers its calls
 /// from 1, and holds a queue of event occurrences.
 #[derive(Default)]
@@ -242,6 +245,10 @@ impl StreamCaller for Recorder {
         self.streams
             .borrow_mut()
             .push(("pull", c, s, out.len().to_le_bytes().to_vec()));
+        if s == CHUNK_STREAM {
+            out[..2].copy_from_slice(&[4, 5]);
+            return Ok(Pull::Chunk(2));
+        }
         Err(ReadError::Short { needed: 9 })
     }
     fn push(&mut self, c: Correlation, s: StreamNo, chunk: &[u8]) -> Result<usize, PushError> {
@@ -422,4 +429,17 @@ fn a_borrowed_port_forwards_each_stream_operation() {
             ("abort", Correlation(6), StreamNo(2), Vec::new()),
         ]
     );
+}
+
+#[test]
+fn a_pull_through_a_borrowed_port_fills_the_buffer_of_the_caller() {
+    let cell = RefCell::new(Recorder::default());
+    let mut view = Borrowed::new(&cell);
+    let mut out = [0u8; 3];
+
+    assert_eq!(
+        StreamCaller::pull(&mut view, Correlation(3), CHUNK_STREAM, &mut out),
+        Ok(Pull::Chunk(2))
+    );
+    assert_eq!(out, [4, 5, 0]);
 }

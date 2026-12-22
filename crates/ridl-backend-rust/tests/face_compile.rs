@@ -1830,8 +1830,8 @@ interface Transform {
 
 /// Emits the face of `source` as the root of a library crate, so every face
 /// module is public, and checks it with `clippy-driver` and `-D warnings`,
-/// with the `std` cfg on and off, in editions 2021 and 2024. A generated crate is linted the same way by
-/// `just demo`; a lint the emitter draws fails here.
+/// with the `std` cfg on and off, in editions 2021 and 2024. A generated crate
+/// is linted the same way by `just demo`; a lint the emitter draws fails here.
 fn face_lints_clean(name: &str, source: &str) {
     for edition in ["2021", "2024"] {
         for std in [true, false] {
