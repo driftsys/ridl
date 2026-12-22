@@ -44,6 +44,14 @@ interface Wall {
   tiles : [Widget; 16]
 }
 
+/// A hall of thirty-three widgets, one more than the budget of one poll of
+/// `serve` for the streams of one instance, so that a budget shared by the
+/// instances would leave the last one without a turn.
+interface Hall {
+  /// The tiles.
+  tiles : [Widget; 33]
+}
+
 /// A pump with a byte upload that has a plain reply, and an upload of text
 /// whose reply is a stream of named elements.
 interface Pump {

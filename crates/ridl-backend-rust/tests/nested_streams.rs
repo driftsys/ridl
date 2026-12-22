@@ -457,12 +457,41 @@ fn forgetting_one_stream_keeps_the_other() {
     assert_eq!(seen1.started.get(), 1);
 }
 
+/// The last poll of `stream` after the drop of `serve`: the stream reads its
+/// elements still queued, then the outcome the drop settled it with, or
+/// `Pending` when the drop settled nothing.
+fn last_outcome(
+    stream: &mut generated::widget::HistoryStream<
+        '_,
+        ridl_rt::port::Borrowed<'_, ridl_loopback::CallerHandle>,
+    >,
+) -> Poll<Option<Result<Reading, ClientError>>> {
+    let waker = ridl_rt::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    loop {
+        match stream.poll_next(&mut cx) {
+            Poll::Ready(Some(Ok(_))) => {}
+            other => break other,
+        }
+    }
+}
+
+/// The outcome of a stream the drop of `serve` interrupted.
+fn interrupted() -> Poll<Option<Result<Reading, ClientError>>> {
+    Poll::Ready(Some(Err(ClientError::Call(CallError::Transport(
+        Transport::Interrupted,
+    )))))
+}
+
+/// The drop of `serve` stops the streams of every kind of instance: two
+/// indexed ones and the named one, each read by its own code.
 #[test]
 fn dropping_serve_interrupts_every_instance() {
     let rt = loopback();
     let mut provider = ScreenProvider::new();
     let seen0 = provider.seen(0);
     let seen1 = provider.seen(1);
+    let seen2 = provider.seen(2);
     // The handler is lent, so it outlives `serve`: a stream is interrupted
     // only if the drop of `serve` aborts it.
     let mut handler = rt.handler();
@@ -470,29 +499,67 @@ fn dropping_serve_interrupts_every_instance() {
     let client = generated::screen::Client::new(rt.caller());
     let mut first = client.slots(0).expect("instance 0");
     let mut second = client.slots(1).expect("instance 1");
+    let mut named = client.other();
     let mut call0 = first.history(level(50));
     let mut call1 = second.history(level(50));
+    let mut call2 = named.history(level(50));
     let mut stream0 = open!(&mut serve, call0);
     let mut stream1 = open!(&mut serve, call1);
+    let mut stream2 = open!(&mut serve, call2);
     assert_eq!(read(next_reading!(&mut serve, stream0)), Some(0));
     assert_eq!(read(next_reading!(&mut serve, stream1)), Some(10));
+    assert_eq!(read(next_reading!(&mut serve, stream2)), Some(20));
     drop(serve);
-    let waker = ridl_rt::task::noop_waker();
-    let mut cx = Context::from_waker(&waker);
-    let interrupted = Some(Err(ClientError::Call(CallError::Transport(
-        Transport::Interrupted,
-    ))));
-    let mut last = |stream: &mut generated::widget::HistoryStream<'_, _>| loop {
-        match stream.poll_next(&mut cx) {
-            Poll::Ready(Some(Ok(_))) => {}
-            Poll::Ready(other) => break other,
-            Poll::Pending => panic!("the stream is settled"),
-        }
-    };
-    assert_eq!(last(&mut stream0), interrupted);
-    assert_eq!(last(&mut stream1), interrupted);
+    assert_eq!(last_outcome(&mut stream0), interrupted());
+    assert_eq!(last_outcome(&mut stream1), interrupted());
+    assert_eq!(last_outcome(&mut stream2), interrupted());
     assert_eq!(seen0.dropped.get(), 1);
     assert_eq!(seen1.dropped.get(), 1);
+    assert_eq!(seen2.dropped.get(), 1);
+}
+
+/// The drop of `serve` also stops the streams of the instances of a member
+/// that has many: the tiles of `Wall`.
+#[test]
+fn dropping_serve_interrupts_the_streams_of_the_tiles_of_a_wall() {
+    // The future holds the slots of sixteen instances inline, which is more
+    // than the default stack of a test thread holds.
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(dropping_a_wall)
+        .expect("a thread")
+        .join()
+        .expect("the thread finished");
+}
+
+fn dropping_a_wall() {
+    let rt = loopback();
+    let make = |index| WidgetProvider {
+        index,
+        stuck: false,
+        seen: Rc::default(),
+    };
+    let mut provider = WallProvider {
+        tiles: (0..16).map(make).collect(),
+    };
+    let seen0 = Rc::clone(&provider.tiles[0].seen);
+    let seen8 = Rc::clone(&provider.tiles[8].seen);
+    let mut handler = rt.handler();
+    let mut serve = generated::wall::serve(&mut handler, &mut provider);
+    let client = generated::wall::Client::new(rt.caller());
+    let mut first = client.tiles(0).expect("tile 0");
+    let mut eighth = client.tiles(8).expect("tile 8");
+    let mut call0 = first.history(level(50));
+    let mut call8 = eighth.history(level(50));
+    let mut stream0 = open!(&mut serve, call0);
+    let mut stream8 = open!(&mut serve, call8);
+    assert_eq!(read(next_reading!(&mut serve, stream0)), Some(0));
+    assert_eq!(read(next_reading!(&mut serve, stream8)), Some(80));
+    drop(serve);
+    assert_eq!(last_outcome(&mut stream0), interrupted());
+    assert_eq!(last_outcome(&mut stream8), interrupted());
+    assert_eq!(seen0.dropped.get(), 1);
+    assert_eq!(seen8.dropped.get(), 1);
 }
 
 #[test]
@@ -1087,7 +1154,9 @@ impl generated::spout::Provider for SpoutProvider {
 
 /// A nested interface with a stream query alone, under an outer interface
 /// with no call of its own: `serve` registers the instance's number and its
-/// ordinal, so the call is served, and the poll wakes for the call.
+/// ordinal, so the call is served, and the poll wakes for the call. The
+/// loopback serves every member of a handler that registered none, so the test
+/// reads what the handler registered.
 #[test]
 fn serve_registers_and_wakes_for_a_nested_interface_with_only_a_stream_query() {
     let rt = loopback();
@@ -1096,7 +1165,8 @@ fn serve_registers_and_wakes_for_a_nested_interface_with_only_a_stream_query() {
             seen: Rc::default(),
         },
     };
-    let mut serve = generated::spout::serve(rt.handler(), &mut provider);
+    let mut handler = rt.handler();
+    let mut serve = generated::spout::serve(&mut handler, &mut provider);
     let (waker, woken) = ridl_rt::task::flag_waker();
     let mut cx = Context::from_waker(&waker);
     assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
@@ -1110,4 +1180,430 @@ fn serve_registers_and_wakes_for_a_nested_interface_with_only_a_stream_query() {
     assert_eq!(read(next_reading!(&mut serve, stream)), Some(30));
     assert_eq!(read(next_reading!(&mut serve, stream)), Some(31));
     assert!(next_reading!(&mut serve, stream).is_none());
+    drop(serve);
+    assert_eq!(
+        handler.served(),
+        [(
+            <generated::SpoutTap as ridl_rt::contract::NestedMember>::INSTANCES[0],
+            ridl_rt::contract::Ordinal(1)
+        )],
+        "the number of the nested instance and the ordinal of its stream query"
+    );
+}
+
+/// The wakes of the second poll of `serve` after one call to the named
+/// instance of `Screen`, or to instance `index` of its indexed member,
+/// started a stream: the first poll takes the claim and starts the source, the
+/// second drives it. `stuck` makes the source answer `Pending` without storing
+/// a waker.
+fn wakes_of_the_poll_that_drives_a_source(instance: Option<usize>, stuck: bool) -> usize {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    match instance {
+        Some(index) => provider.slots[index].stuck = stuck,
+        None => provider.other.stuck = stuck,
+    }
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let wakes = Arc::new(CountWakes::default());
+    let waker = Waker::from(Arc::clone(&wakes));
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    let client = generated::screen::Client::new(rt.caller());
+    let mut view = match instance {
+        Some(index) => client.slots(index).expect("an instance"),
+        None => client.other(),
+    };
+    let mut call = view.history(level(3));
+    let _ = poll_once(&mut call);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    let before = wakes.0.load(Ordering::SeqCst);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    let wakes = wakes.0.load(Ordering::SeqCst) - before;
+    std::mem::forget(call);
+    wakes
+}
+
+/// A source that gave an element the window took may have the next one ready
+/// and has stored no waker, so the poll that drives it wakes the future again;
+/// a source that is `Pending` leaves the wake to the source. The named
+/// instance and the instances of the indexed member are read by different
+/// code, so each is checked.
+#[test]
+fn a_poll_that_drives_a_ready_source_of_an_instance_wakes_serve_again() {
+    for instance in [None, Some(0), Some(1)] {
+        assert!(
+            wakes_of_the_poll_that_drives_a_source(instance, false) > 0,
+            "a ready source on instance {instance:?}"
+        );
+        assert_eq!(
+            wakes_of_the_poll_that_drives_a_source(instance, true),
+            0,
+            "a pending source on instance {instance:?}"
+        );
+    }
+}
+
+/// The number of instances of `Hall`: one more than the budget of a poll.
+const HALL: usize = 33;
+
+/// The provider of `Hall`.
+struct HallProvider {
+    tiles: Vec<WidgetProvider>,
+}
+
+impl generated::hall::Provider for HallProvider {
+    type Tiles = WidgetProvider;
+
+    fn tiles(&mut self, index: usize) -> &mut WidgetProvider {
+        &mut self.tiles[index]
+    }
+}
+
+/// A handler that presents the claims of three loopbacks as one, so that more
+/// calls than the call table of one loopback holds are open at once. A claim
+/// id carries the number of its loopback above bit 40.
+struct Fan {
+    inners: Vec<ridl_loopback::HandlerHandle>,
+}
+
+const FAN: u64 = 1 << 40;
+
+fn outer(inner: usize, claim: ridl_rt::port::ClaimId) -> ridl_rt::port::ClaimId {
+    ridl_rt::port::ClaimId(inner as u64 * FAN + claim.0)
+}
+
+fn split(claim: ridl_rt::port::ClaimId) -> (usize, ridl_rt::port::ClaimId) {
+    (
+        usize::try_from(claim.0 / FAN).expect("an index"),
+        ridl_rt::port::ClaimId(claim.0 % FAN),
+    )
+}
+
+impl ridl_rt::port::Attached for Fan {
+    fn catalog(&self) -> &CatalogRef {
+        self.inners[0].catalog()
+    }
+}
+
+impl ridl_rt::port::Encoded for Fan {
+    type Encoding = ridl_rt::encoding::FlatBuffers;
+}
+
+impl ridl_rt::port::Handler for Fan {
+    fn serve(
+        &mut self,
+        iface: ridl_rt::contract::InterfaceNo,
+        ords: &[ridl_rt::contract::Ordinal],
+    ) -> Result<(), ridl_rt::port::ServeError> {
+        for inner in &mut self.inners {
+            inner.serve(iface, ords)?;
+        }
+        Ok(())
+    }
+
+    fn next_claim(
+        &mut self,
+        out: &mut [u8],
+    ) -> Result<Option<ridl_rt::port::Claim>, ridl_rt::port::ReadError> {
+        for (index, inner) in self.inners.iter_mut().enumerate() {
+            match inner.next_claim(out) {
+                Ok(Some(mut claim)) => {
+                    claim.id = outer(index, claim.id);
+                    return Ok(Some(claim));
+                }
+                Ok(None) => {}
+                Err(ridl_rt::port::ReadError::ShortClaim {
+                    claim,
+                    needed,
+                    trace,
+                }) => {
+                    return Err(ridl_rt::port::ReadError::ShortClaim {
+                        claim: outer(index, claim),
+                        needed,
+                        trace,
+                    });
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(None)
+    }
+
+    fn settle(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        outcome: Result<&[u8], CallError>,
+    ) -> Result<(), ridl_rt::port::SettleError> {
+        let (index, claim) = split(claim);
+        self.inners[index].settle(claim, outcome)
+    }
+}
+
+impl ridl_rt::port::StreamHandler for Fan {
+    fn claim_forget(&self, claim: ridl_rt::port::ClaimId) -> ridl_rt::port::ClaimForget {
+        let (index, claim) = split(claim);
+        self.inners[index].claim_forget(claim)
+    }
+
+    fn wake_on_claim_forget(&self, claim: ridl_rt::port::ClaimId, waker: &Waker) {
+        let (index, claim) = split(claim);
+        self.inners[index].wake_on_claim_forget(claim, waker);
+    }
+
+    fn pull_claim(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        s: ridl_rt::contract::StreamNo,
+        out: &mut [u8],
+    ) -> Result<ridl_rt::port::Pull, ridl_rt::port::ReadError> {
+        let (index, claim) = split(claim);
+        self.inners[index].pull_claim(claim, s, out)
+    }
+
+    fn push_claim(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        s: ridl_rt::contract::StreamNo,
+        chunk: &[u8],
+    ) -> Result<usize, ridl_rt::port::PushError> {
+        let (index, claim) = split(claim);
+        self.inners[index].push_claim(claim, s, chunk)
+    }
+
+    fn end_claim(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        s: ridl_rt::contract::StreamNo,
+    ) -> Result<(), ridl_rt::port::PushError> {
+        let (index, claim) = split(claim);
+        self.inners[index].end_claim(claim, s)
+    }
+
+    fn abort_claim(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        s: ridl_rt::contract::StreamNo,
+        e: CallError,
+    ) -> Result<(), ridl_rt::port::PushError> {
+        let (index, claim) = split(claim);
+        self.inners[index].abort_claim(claim, s, e)
+    }
+}
+
+impl ridl_rt::port::Wakeable for Fan {
+    fn wake_on(&self, what: ridl_rt::port::Interest, waker: &Waker) {
+        match what {
+            ridl_rt::port::Interest::ClaimStream(claim, stream) => {
+                let (index, claim) = split(claim);
+                self.inners[index]
+                    .wake_on(ridl_rt::port::Interest::ClaimStream(claim, stream), waker);
+            }
+            other => {
+                for inner in &self.inners {
+                    inner.wake_on(other, waker);
+                }
+            }
+        }
+    }
+}
+
+/// The instances of a member each have a budget of their own for one poll.
+/// `Hall` has 33 instances that stream at once from sources that always have an
+/// element, one more than the budget of 32 of a poll. After the caller reads
+/// every stream, one poll gives each instance an element, the last one
+/// included; a budget shared by the instances would be spent before it. The call
+/// table of one loopback holds 16 calls, so the claims of three loopbacks reach
+/// the future through `Fan`.
+#[test]
+fn the_instances_of_a_member_do_not_share_one_budget() {
+    // The future holds the slots of 33 instances inline, which is more than
+    // the default stack of a test thread holds.
+    std::thread::Builder::new()
+        .stack_size(128 << 20)
+        .spawn(thirty_three_instances)
+        .expect("a thread")
+        .join()
+        .expect("the thread finished");
+}
+
+fn thirty_three_instances() {
+    let loopbacks: Vec<Loopback> = (0..3).map(|_| loopback()).collect();
+    let handler = Fan {
+        inners: loopbacks.iter().map(Loopback::handler).collect(),
+    };
+    let mut provider = HallProvider {
+        tiles: (0..HALL)
+            .map(|_| WidgetProvider {
+                index: 0,
+                stuck: false,
+                seen: Rc::default(),
+            })
+            .collect(),
+    };
+    let mut serve = generated::hall::serve(handler, &mut provider);
+    let clients: Vec<_> = loopbacks
+        .iter()
+        .map(|rt| generated::hall::Client::new(rt.caller()))
+        .collect();
+    let mut views: Vec<_> = (0..HALL)
+        .map(|index| clients[index / 16].tiles(index).expect("an instance"))
+        .collect();
+    let waker = ridl_rt::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    let mut streams = Vec::new();
+    for view in views.iter_mut() {
+        let mut call = view.history(level(100));
+        let mut opened = None;
+        for _ in 0..4 {
+            let _ = poll_once(&mut serve);
+            if let Poll::Ready(outcome) = poll_once(&mut call) {
+                opened = Some(outcome.unwrap_or_else(|error| panic!("{error:?}")));
+                break;
+            }
+        }
+        streams.push(opened.expect("the call was taken"));
+    }
+    let mut drain = |streams: &mut [generated::widget::HistoryStream<'_, _>]| {
+        let mut counts = vec![0usize; HALL];
+        for (index, stream) in streams.iter_mut().enumerate() {
+            while let Poll::Ready(Some(element)) = stream.poll_next(&mut cx) {
+                element.expect("an element");
+                counts[index] += 1;
+            }
+        }
+        counts
+    };
+    for _ in 0..3 {
+        let _ = poll_once(&mut serve);
+        let _ = drain(&mut streams);
+    }
+    let _ = poll_once(&mut serve);
+    let counts = drain(&mut streams);
+    assert!(
+        counts.iter().all(|count| *count == 1),
+        "each instance sent one element in the poll: {counts:?}"
+    );
+}
+
+/// The drop of `serve` stops the stream of the outer interface itself next to
+/// the streams of its instances.
+#[test]
+fn dropping_serve_interrupts_the_own_stream_of_the_outer_interface() {
+    let rt = loopback();
+    let make = |index| WidgetProvider {
+        index,
+        stuck: false,
+        seen: Rc::default(),
+    };
+    let note = Rc::<Seen>::default();
+    let mut provider = PanelProvider {
+        note: Rc::clone(&note),
+        widgets: [make(0), make(1)],
+    };
+    let mut handler = rt.handler();
+    let mut serve = generated::panel::serve(&mut handler, &mut provider);
+    let mut client = generated::panel::Client::new(rt.caller());
+    let mut own_call = client.note(level(50));
+    let mut own = open!(&mut serve, own_call);
+    assert_eq!(read(next_reading!(&mut serve, own)), Some(50));
+    drop(serve);
+    let waker = ridl_rt::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    let outcome = loop {
+        match own.poll_next(&mut cx) {
+            Poll::Ready(Some(Ok(_))) => {}
+            other => break other,
+        }
+    };
+    assert_eq!(outcome, interrupted());
+    assert_eq!(note.dropped.get(), 1);
+}
+
+/// The wakes of the poll of `serve` that takes the one claim of a call to
+/// `Panel`: a stream of its own, or a command to its first widget.
+fn wakes_of_a_panel_claim(own_stream: bool) -> usize {
+    let rt = loopback();
+    let make = |index| WidgetProvider {
+        index,
+        stuck: false,
+        seen: Rc::default(),
+    };
+    let mut provider = PanelProvider {
+        note: Rc::default(),
+        widgets: [make(0), make(1)],
+    };
+    let mut serve = generated::panel::serve(rt.handler(), &mut provider);
+    let wakes = Arc::new(CountWakes::default());
+    let waker = Waker::from(Arc::clone(&wakes));
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    let mut client = generated::panel::Client::new(rt.caller());
+    let widgets = generated::panel::Client::new(rt.caller());
+    let mut view = widgets.widgets(0).expect("instance 0");
+    if own_stream {
+        let mut call = client.note(level(3));
+        let _ = poll_once(&mut call);
+        std::mem::forget(call);
+    } else {
+        let mut call = view.set_level(level(3));
+        let _ = poll_once(&mut call);
+        std::mem::forget(call);
+    }
+    let before = wakes.0.load(Ordering::SeqCst);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    wakes.0.load(Ordering::SeqCst) - before
+}
+
+/// A stream of the outer interface itself, started in a poll, wakes the future
+/// again as a stream of an instance does.
+#[test]
+fn an_own_stream_started_beside_nested_ones_wakes_serve_again() {
+    assert_eq!(
+        wakes_of_a_panel_claim(true),
+        wakes_of_a_panel_claim(false) + 1
+    );
+}
+
+/// Prints the size in bytes of the server object of `Widget` and of the
+/// interfaces that nest it, as the records quote it: `size_of_val` of what
+/// `serve` returns, over the handler of `ridl-loopback` and the providers of
+/// this file. The sizes follow the target and the provider types, so the test
+/// asserts nothing. Run it with
+/// `cargo test -p ridl-backend-rust --test nested_streams -- --ignored --nocapture server_object_sizes`.
+#[test]
+#[ignore = "prints the sizes of the server objects"]
+fn server_object_sizes() {
+    // Building a server object needs stack space of about its size.
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(|| {
+            let rt = loopback();
+            let make = |index| WidgetProvider {
+                index,
+                stuck: false,
+                seen: Rc::default(),
+            };
+            let mut widget = make(0);
+            let serve = generated::widget::serve(rt.handler(), &mut widget);
+            println!("Widget: {}", std::mem::size_of_val(&serve));
+            drop(serve);
+            let mut screen = ScreenProvider::new();
+            let serve = generated::screen::serve(rt.handler(), &mut screen);
+            println!("Screen (3 widgets): {}", std::mem::size_of_val(&serve));
+            drop(serve);
+            let mut wall = WallProvider {
+                tiles: (0..16).map(make).collect(),
+            };
+            let serve = generated::wall::serve(rt.handler(), &mut wall);
+            println!("Wall (16 widgets): {}", std::mem::size_of_val(&serve));
+            drop(serve);
+            let mut hall = HallProvider {
+                tiles: (0..HALL).map(make).collect(),
+            };
+            let serve = generated::hall::serve(rt.handler(), &mut hall);
+            println!("Hall ({HALL} widgets): {}", std::mem::size_of_val(&serve));
+        })
+        .expect("a thread")
+        .join()
+        .expect("the thread finished");
 }
