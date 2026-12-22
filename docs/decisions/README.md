@@ -406,7 +406,9 @@ other entry below is Accepted.
   which reports the tolerance a port applies to the staleness bound of a signal
   (driftsys/ridl#1533). Its 2026-12-19 amendment, decision 24, adds
   `contract::NestedMember` and `contract::Instance<N>`, the typed handle of one
-  instance of a nested member (driftsys/ridl#1538).
+  instance of a nested member (driftsys/ridl#1538). Its 2026-12-22 amendment, on
+  decision 8, records that a generated package with a stream member or an upload
+  needs an allocator for its server face (driftsys/ridl#1554).
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact
@@ -856,7 +858,9 @@ other entry below is Accepted.
   the Consequences of ADR-0037, and adds amendment 24 and the 2026-12-12
   amendment of decision 11 to ADR-0021. Amended 2026-12-19 (driftsys/ridl#1538):
   the Rust output emits a marker type for each nested member that implements
-  `ridl_rt::contract::NestedMember`.
+  `ridl_rt::contract::NestedMember`. Amended 2026-12-22 (driftsys/ridl#1554):
+  each slot of a stream or an upload is boxed, so it holds a buffer only while
+  the stream runs; this adds an amendment of decision 8 to ADR-0021.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

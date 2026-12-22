@@ -615,7 +615,9 @@ pub(super) fn serve(
              consumer. A plain query reply is computed after the upload ends; a \
              duplex query drives the consumer and its named-element reply Source \
              concurrently. Each member has one active slot, allocated when its upload starts and \
-             freed when it ends or stops. Checked elements wait \
+             freed when the upload ends or its call stops; the slot of a duplex \
+             query, with its upload buffer, is freed when its reply stream ends or \
+             the call stops. Checked elements wait \
              for readiness; a held element or byte suffix is offered before another \
              pull. With nothing held, end and failure are delivered immediately, \
              regardless of readiness. Terminal notifications occur once. Dropping \

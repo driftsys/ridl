@@ -27,10 +27,8 @@ elements, uploads, uploads with a reply, and the reply of a duplex call.
   `String` and `Vec` that a request decodes to.
 - The behaviour of a stream does not change: the same `Busy`, budget, order of
   polling, and drop of the source.
-- One consequence for single-file mode: a crate that is always `no_std` and
-  includes one generated file needs the alias `extern crate alloc as std;` when
-  the file has a stream or an upload, as it already does for strings, bytes,
-  lists and maps.
+- Single-file mode does not change: with no manifest it writes types only, so it
+  has no slot.
 
 ## Alternatives considered
 

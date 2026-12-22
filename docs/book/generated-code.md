@@ -784,9 +784,8 @@ files name `::std::string::String` and `::std::vec::Vec` for strings, bytes,
 arrays and maps, and `::std::boxed::Box` for the slot of a running stream or
 upload in the server object of a face. Single-file mode writes no `lib.rs`, so
 the crate that includes the file decides. A crate that is always `no_std`
-declares `extern crate alloc as std;` in its own root when the file names one of
-these, so also when it has a stream or an upload. A crate that is `no_std` only
-under a condition declares it under the same condition: where the alias is
+declares `extern crate alloc as std;` in its own root. A crate that is `no_std`
+only under a condition declares it under the same condition: where the alias is
 declared, `::std` names `alloc`, so a path that only the standard library has,
 such as `::std::sync::LazyLock`, no longer resolves.
 
