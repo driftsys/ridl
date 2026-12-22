@@ -550,10 +550,11 @@ Stream methods use `core::task` and `core::future::poll_fn`, including their
 async wrappers, without `std`. There are no blocking stream methods and no
 `futures-io` or `futures-core` feature. Each byte or text stream or sink exposes
 `LIMIT`, the member's limit or its kind's default ceiling (16,128 bytes for a
-command or query); limits below four are refused at generation. Storage is
-inline, with no stream allocation. Byte reads retain an unread suffix for short
-buffers; a nonempty read buffer receives `Ok(0)` only at end. Empty read and
-write buffers return zero without a port call. Text reads yield valid whole
+command or query); limits below four are refused at generation. The storage of
+the caller's stream or sink is inline, with no stream allocation; the provider's
+slot is boxed while the stream runs. Byte reads retain an unread suffix for
+short buffers; a nonempty read buffer receives `Ok(0)` only at end. Empty read
+and write buffers return zero without a port call. Text reads yield valid whole
 UTF-8 chunks borrowed from the stream; empty chunks are skipped. A text sink
 sends the longest prefix within `LIMIT` that ends at a character boundary.
 
@@ -724,16 +725,19 @@ own number, `drive` drives every slot, `take_started` reads the flag that
 `claim` sets when it starts a stream, and `stop` interrupts every running
 stream. Each poll of `Serve` drives its streams before it takes claims. An
 element that found the stream's window full is kept, as a range of the element
-buffer inline in its slot, and pushed again on a later poll before the source is
-polled again; otherwise the source is polled at most once per poll, and that
-poll counts as one of the 32. An element is encoded and checked against its type
+buffer in its slot, and pushed again on a later poll before the source is polled
+again; otherwise the source is polled at most once per poll, and that poll
+counts as one of the 32. An element is encoded and checked against its type
 before `push_claim`; one that fails stops the stream with
 `Contract::InvalidValue` and is not sent. `Ready(None)` is `end_claim`,
 `Err(Interrupted)` and a push refused `TooLarge` are `abort_claim` with
 `Transport::Interrupted`, and a push answered `Failed(_)`, a caller that refused
 or stopped reading the stream, is `end_claim`, which settles the claim so that
-the caller's call slot is given back. The source is dropped with its slot.
-Dropping `Serve` stops every stream it still drives with `abort_claim` and
+the caller's call slot is given back. The source is dropped with its slot. Each
+slot, of a stream, an upload or the reply of a duplex call, is an
+`Option<Box<_>>` (driftsys/ridl#1554): the start of the stream allocates it, its
+end or the drop of `Serve` frees it, and an idle slot is one pointer. Dropping
+`Serve` stops every stream it still drives with `abort_claim` and
 `Transport::Interrupted` and drops its source, so that `blocking::serve`, which
 drops the future when its timeout passes, leaves no claim held. `ensure` is not
 evaluated on a streamed reply. `tests/stream_face.rs` tests these paths over
@@ -1404,8 +1408,8 @@ the place is how `ridlc` names the crate and its module tree, for every
 workspace alike, and not a special case for one.
 
 **Every face method sizes its payload buffer from `MAX_SIZE` and puts it on the
-stack.** That follows from two decisions the records already hold: the face
-allocates nothing
+stack.** That follows from two decisions the records already hold: these methods
+allocate nothing
 ([ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md)), and the
 declared bound is the buffer size ([the codec design](flatbuffers-codec.md)).
 The face carries a method, and so a `BUFFER`, for a signal, an event, a command
@@ -1557,32 +1561,28 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   bounded without it. The blocking client has no streamed member, as for any
   interface. Streams of a nested interface are generated for Rust only; the
   TypeScript output refuses them with RIDL-168 (driftsys/ridl#1552).
-- **Memory of the stream slots.** Every instance of a nested member holds its
-  own stream slots, in the outer `Streams`, whether or not a stream runs. A byte
-  or text stream and an upload of bytes or text hold an inline buffer of the
-  member's limit, 16,128 bytes by default, and a limit raised for the member
-  raises the buffer of each instance; a stream of named elements holds a buffer
-  for one element. The slots are fields of the server object that `serve`
-  returns, and `serve` builds that object by value and returns it, so building
-  it needs stack space of about its size, also in `Box::pin(serve(..))`: the
-  object is built on the stack before it moves. A debug build can need more
-  stack than the size of the object, because it copies the object. A program
-  with a small stack builds the object on a thread or a task that has a large
-  stack. Each stream or upload slot adds about the limit of its member for each
-  instance. The sizes below are `size_of_val` of the value that `serve` returns,
-  over the handler of `ridl-loopback` and the providers of
+- **Memory of the stream slots.** Every instance of a nested member has its own
+  stream slots, in the outer `Streams`. An idle slot is one pointer and holds no
+  buffer (driftsys/ridl#1554). The start of a stream or an upload allocates its
+  slot: a byte or text stream and an upload of bytes or text with a buffer of
+  the member's limit, 16,128 bytes by default, and a stream of named elements
+  with a buffer for one element. The end of the stream or the drop of the server
+  object frees it. Running out of memory there aborts, as for the `String` and
+  `Vec` that a request decodes to. The server object therefore grows by pointers
+  and by the other fields of each instance, not by buffers. The sizes below are
+  `size_of_val` of the value that `serve` returns, over the handler of
+  `ridl-loopback` and the providers of
   `crates/ridl-backend-rust/tests/nested_streams.rs`, on a 64-bit target
   (aarch64 macOS), for the fixture `tests/fixtures/nested_streams.ridl`, whose
-  `Widget` has three stream queries and one byte upload: `Widget` 48,912 bytes,
-  `Screen` with three widgets 146,408, `Wall` with 16 widgets 780,080 and `Hall`
-  with 33 widgets 1,608,728. The ignored test `server_object_sizes` of that file
-  prints them
-  (`cargo test -p ridl-backend-rust --test nested_streams -- --ignored
-  --nocapture server_object_sizes`).
-  The sizes follow the target and the provider and port types. The inline buffer
-  of each slot is kept. Two alternatives are not built: allocate a buffer only
-  while a stream runs, and share a pool of buffers among the slots
-  (driftsys/ridl#1554).
+  `Widget` has three stream queries and one byte upload: `Widget` 208 bytes,
+  `Screen` with three widgets 296, `Wall` with 16 widgets 816 and `Hall` with 33
+  widgets 1,496. The test `an_idle_server_object_holds_no_stream_buffer` of that
+  file bounds `Widget` at 2,048 bytes and each further instance at 1,024, and
+  prints the sizes
+  (`cargo test -p ridl-backend-rust --test nested_streams -- --nocapture
+  server_object`).
+  The sizes follow the target and the provider and port types. Sharing a pool of
+  buffers among the slots is not built.
 - **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested member
   whose interface the emitter skips. The backend called directly returns an
   error for that case, and for the mismatch of instances named at the end of

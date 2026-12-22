@@ -326,6 +326,9 @@ can pull, push, end and abort a stream. Each of the four methods borrows the
 cell for its own length and forwards unchanged. The impl is an addition under
 decision 10. Tracked as driftsys/ridl#1516.
 
+**Amended 2026-12-22 — decision 8:** a generated package with a stream member or
+an upload needs an allocator for its server face (driftsys/ridl#1554).
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -610,6 +613,12 @@ with no `unsafe` and no second verification pass.
    The FlatBuffers runtime crate that ADR-0020 decision 5 permits under this
    feature stays permitted and unused; a later story that takes it would restore
    this paragraph's obligation with it.
+
+   **Amended 2026-12-22 (driftsys/ridl#1554): the sentence above on a package
+   with no allocator no longer holds for a package with a stream member or an
+   upload.** The generated server face boxes the slot of a running stream or
+   upload, so it needs `alloc` and an allocator, whatever the payload types own
+   (ADR-0038). `ridl-rt` still allocates nothing.
 
    **Amended 2026-09-21 (story E11.7, stage K5): the `flatbuffers` feature gains
    one public item, `Builder::push_offset_vector`.** It writes a vector of

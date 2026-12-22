@@ -7897,14 +7897,16 @@ pub mod fault_log {
                                             ),
                                         )
                                     } else {
-                                        streams.faults = Some(StreamSlot {
-                                            claim: claim.id,
-                                            source: p.faults(&__arg),
-                                            buffer: <super::FaultResult as ::ridl_rt::payload::Payload<
-                                                H::Encoding,
-                                            >>::BUFFER,
-                                            held: None,
-                                        });
+                                        streams.faults = Some(
+                                            ::std::boxed::Box::new(StreamSlot {
+                                                claim: claim.id,
+                                                source: p.faults(&__arg),
+                                                buffer: <super::FaultResult as ::ridl_rt::payload::Payload<
+                                                    H::Encoding,
+                                                >>::BUFFER,
+                                                held: None,
+                                            }),
+                                        );
                                         streams.__started = true;
                                         Ok(())
                                     }
@@ -7992,6 +7994,7 @@ pub mod fault_log {
         Ok(settled)
     }
     const SERVE_BUDGET: usize = 32;
+    type __RidlSlot<S> = ::core::option::Option<::std::boxed::Box<S>>;
     type ElementBuffer<H, T> = <T as ::ridl_rt::payload::Payload<
         <H as ::ridl_rt::port::Encoded>::Encoding,
     >>::Buffer;
@@ -8011,7 +8014,7 @@ pub mod fault_log {
         {
             pub(super) __started: bool,
             pub(super) __port: ::core::marker::PhantomData<H>,
-            pub(super) faults: ::core::option::Option<
+            pub(super) faults: __RidlSlot<
                 StreamSlot<P::Faults, ElementBuffer<H, super::super::FaultResult>>,
             >,
         }
@@ -8019,7 +8022,7 @@ pub mod fault_log {
     use __ridl_streams::Streams;
     fn drive_stream<H, T, S>(
         h: &mut H,
-        slot: &mut ::core::option::Option<StreamSlot<S, ElementBuffer<H, T>>>,
+        slot: &mut __RidlSlot<StreamSlot<S, ElementBuffer<H, T>>>,
         cx: &mut ::core::task::Context<'_>,
         budget: &mut usize,
     ) -> bool
@@ -8249,7 +8252,7 @@ pub mod fault_log {
     ///
     /// # Streamed replies
     ///
-    /// A query whose reply is a stream is served from the source its `Provider` method returns, once the arguments and the `require` clauses pass. Each poll of the future first drives every stream it holds, then takes claims: a stream whose last element found the window full pushes that element again, after it registered its interest in the stream, and polls its source only once the element was taken; otherwise the source is polled once, which counts as one of the 32 claims of the poll. An element is encoded into a buffer inline in the future and checked against its type before it is pushed; one that fails stops the stream with `Contract::InvalidValue` and is not sent. `Ready(None)` ends the stream, and the claim is settled `Ok`; `Ready(Some(Err(Interrupted)))` stops it with `Transport::Interrupted`; a push above the member's limit (`PushError::TooLarge`) stops it with `Transport::Interrupted`; a push the caller refused or stopped reading (`PushError::Failed`) ends the claim. The source is dropped once its stream ended or stopped. The future drives one stream per member at a time: a call of a member whose stream is still running is settled `Transport::Busy`. Before driving a source, the future registers with `wake_on_claim_forget` and queries `claim_forget`. A reported forget drops the source without polling it and frees the member. A runtime using the provided defaults reports no forget; there a pending source keeps the member busy until its next push fails. Dropping the future stops every stream it still drives with `Transport::Interrupted` and drops its source.
+    /// A query whose reply is a stream is served from the source its `Provider` method returns, once the arguments and the `require` clauses pass. Each poll of the future first drives every stream it holds, then takes claims: a stream whose last element found the window full pushes that element again, after it registered its interest in the stream, and polls its source only once the element was taken; otherwise the source is polled once, which counts as one of the 32 claims of the poll. An element is encoded into the buffer of its running stream and checked against its type before it is pushed; one that fails stops the stream with `Contract::InvalidValue` and is not sent. `Ready(None)` ends the stream, and the claim is settled `Ok`; `Ready(Some(Err(Interrupted)))` stops it with `Transport::Interrupted`; a push above the member's limit (`PushError::TooLarge`) stops it with `Transport::Interrupted`; a push the caller refused or stopped reading (`PushError::Failed`) ends the claim. The source is dropped once its stream ended or stopped. The buffer of a stream is allocated when the stream starts and freed when the source is dropped. The future drives one stream per member at a time: a call of a member whose stream is still running is settled `Transport::Busy`. Before driving a source, the future registers with `wake_on_claim_forget` and queries `claim_forget`. A reported forget drops the source without polling it and frees the member. A runtime using the provided defaults reports no forget; there a pending source keeps the member busy until its next push fails. Dropping the future stops every stream it still drives with `Transport::Interrupted` and drops its source.
     #[track_caller]
     pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
     where

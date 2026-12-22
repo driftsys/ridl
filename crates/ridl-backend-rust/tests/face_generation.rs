@@ -1309,6 +1309,61 @@ fn a_streamed_reply_of_named_elements_gets_a_provider_source_and_a_serve_arm() {
     );
 }
 
+/// Every slot of a stream or an upload is boxed, so an idle slot is one
+/// pointer in the server object whatever the limit of its member. The five
+/// forms of slot and the slot of a duplex reply are named here; a slot held
+/// inline fails its line.
+#[test]
+fn every_slot_of_a_stream_or_an_upload_is_boxed() {
+    let source = stream_face();
+    let log = dense(&module(&source, "log"));
+    let docs = dense(&module(&source, "docs"));
+    let boxed = |field: &str, slot: &str| format!("{field}:__RidlSlot<{slot}<");
+    for face in [&log, &docs] {
+        assert!(
+            face.contains("type__RidlSlot<S>=::core::option::Option<::std::boxed::Box<S>>;"),
+            "a slot is boxed:\n{face}"
+        );
+    }
+    for (face, field, slot) in [
+        (&log, "history", "StreamSlot"),
+        (&log, "upload", "InputSlot"),
+        (&log, "summarize", "__RidlSummarizeUpload"),
+        (&log, "pipe", "__RidlPipeUpload"),
+        (&log, "reply", "__RidlPipeReply"),
+        (&docs, "fetch", "ByteStreamSlot"),
+        (&docs, "put", "ByteInputSlot"),
+    ] {
+        let line = boxed(field, slot);
+        assert!(face.contains(&line), "`{line}` is in the face:\n{face}");
+    }
+}
+
+/// A member whose stream holds more than the default ceiling of a call, here
+/// an element of 47,000 bytes, has a boxed slot as any other member does, so
+/// its buffer adds nothing to an idle server object.
+#[test]
+fn a_slot_above_the_default_ceiling_is_boxed() {
+    let package = ridlc::compile(
+        "big.ridl",
+        "package big\n\
+         type Big : bytes [0..47000]\n\
+         interface Files {\n\
+           query dump(): <Big> @[..1s]\n\
+         }\n",
+    )
+    .package;
+    let source = generate_face_with(&package, &[WireEncoding::FlatBuffers])
+        .expect("generate_face_with")
+        .rust_source;
+    let files = dense(&module(&source, "files"));
+    assert!(
+        files.contains("dump:__RidlSlot<StreamSlot<")
+            && files.contains("type__RidlSlot<S>=::core::option::Option<::std::boxed::Box<S>>;"),
+        "the slot is boxed:\n{files}"
+    );
+}
+
 #[test]
 fn the_pipeline_generate_emits_no_face_module() {
     let package = ir::compile_fixture("interaction_face.ridl");
@@ -1686,13 +1741,13 @@ fn each_upload_sink_uses_its_members_limit_without_byte_staging() {
             let generated = dense(&source);
             assert!(
                 generated.contains(&format!(
-                    "{member}:Option<ByteInputSlot<P::{consumer},[u8;{expected}]>>,"
+                    "{member}:__RidlSlot<ByteInputSlot<P::{consumer},[u8;{expected}]>>,"
                 )),
                 "{member}'s provider slot uses its own limit"
             );
             let initializer = between(
                 &generated,
-                &format!("streams.{member}=Some(ByteInputSlot{{"),
+                &format!("streams.{member}=Some(::std::boxed::Box::new(ByteInputSlot{{"),
                 "streams.__started=true;",
             );
             assert!(

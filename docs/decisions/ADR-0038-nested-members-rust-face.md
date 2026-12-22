@@ -143,6 +143,17 @@ tracks. A `typescript` build still draws RIDL-168 for them, and the message
 links driftsys/ridl#1552, because the scope is Rust only. Decisions 1 and 10
 carry the dated change.
 
+**Amended 2026-12-22 (driftsys/ridl#1554).** A slot holds no buffer while its
+stream does not run. Each slot of a stream, of an upload and of the reply of a
+duplex call is an `Option<Box<_>>`: the start of the stream allocates it, and
+its end or the drop of the server object frees it. This replaces the sentences
+of the driftsys/ridl#1516 amendment above on the buffers of the slots, for an
+interface with or without nested members. A shared pool was not taken, because a
+stream could be refused as `Busy` because of another instance; boxing the byte
+buffer only was not taken, because it keeps the buffer of a named element. The
+generated face of an interface with a stream member or an upload therefore needs
+`alloc`; `ridl-rt` still allocates nothing.
+
 With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
 accepts a nested member from 2026-12-17, and the refusal of a codegen plugin
 whose table does not set `nested-members = true` is the only RIDL-167 left.
