@@ -83,6 +83,8 @@ struct Seen {
     dropped: Cell<usize>,
     uploaded: RefCell<Vec<u8>>,
     ended: Cell<usize>,
+    /// The polls of the sources of the instance, of all its streams.
+    polled: Cell<usize>,
 }
 
 /// The values instance `index` sends.
@@ -105,6 +107,7 @@ impl Source for Readings {
     type Item = Reading;
 
     fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Reading, Interrupted>>> {
+        self.seen.polled.set(self.seen.polled.get() + 1);
         if self.stuck {
             return Poll::Pending;
         }
@@ -139,6 +142,7 @@ impl ByteSource for Chunks {
         _: &mut Context<'_>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, Interrupted>> {
+        self.seen.polled.set(self.seen.polled.get() + 1);
         if self.at == self.data.len() {
             return Poll::Ready(Ok(0));
         }
@@ -1606,4 +1610,95 @@ fn server_object_sizes() {
         .expect("a thread")
         .join()
         .expect("the thread finished");
+}
+
+/// The wakes of the poll of `serve` that takes the one claim of a call to tile
+/// 5 of `Wall`: a stream, or a command that settles in the same poll.
+fn wakes_of_a_wall_claim(stream: bool) -> usize {
+    let rt = loopback();
+    let mut provider = WallProvider {
+        tiles: (0..16)
+            .map(|index| WidgetProvider {
+                index,
+                stuck: false,
+                seen: Rc::default(),
+            })
+            .collect(),
+    };
+    let mut serve = generated::wall::serve(rt.handler(), &mut provider);
+    let wakes = Arc::new(CountWakes::default());
+    let waker = Waker::from(Arc::clone(&wakes));
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    let client = generated::wall::Client::new(rt.caller());
+    let mut view = client.tiles(5).expect("tile 5");
+    if stream {
+        let mut call = view.history(level(3));
+        let _ = poll_once(&mut call);
+        std::mem::forget(call);
+    } else {
+        let mut call = view.set_level(level(3));
+        let _ = poll_once(&mut call);
+        std::mem::forget(call);
+    }
+    let before = wakes.0.load(Ordering::SeqCst);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    wakes.0.load(Ordering::SeqCst) - before
+}
+
+/// A stream started on a tile of a member that has many instances wakes the
+/// future again, as on the instances of `Screen`.
+#[test]
+fn a_stream_started_on_a_tile_of_a_wall_wakes_serve_again() {
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            assert_eq!(
+                wakes_of_a_wall_claim(true),
+                wakes_of_a_wall_claim(false) + 1
+            );
+        })
+        .expect("a thread")
+        .join()
+        .expect("the thread finished");
+}
+
+/// The three streams of one instance of `Screen` advance together: the poll
+/// that takes the three claims starts the three sources, and the next poll
+/// polls each of them once, so the budget of an instance is no smaller than
+/// its number of stream slots.
+fn three_streams_advance_together(instance: Option<usize>) {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    let seen = provider.seen(instance.unwrap_or(2));
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let client = generated::screen::Client::new(rt.caller());
+    let view = || match instance {
+        Some(index) => client.slots(index).expect("an instance"),
+        None => client.other(),
+    };
+    let (mut first, mut second, mut third) = (view(), view(), view());
+    let mut history = first.history(level(50));
+    let mut raw = second.raw(level(50));
+    let mut log = third.log(level(50));
+    assert!(poll_once(&mut history).is_pending());
+    assert!(poll_once(&mut raw).is_pending());
+    assert!(poll_once(&mut log).is_pending());
+    let _ = poll_once(&mut serve);
+    assert_eq!(seen.started.get(), 1, "the history source started");
+    let before = seen.polled.get();
+    let _ = poll_once(&mut serve);
+    assert_eq!(
+        seen.polled.get() - before,
+        3,
+        "each source was polled once, instance {instance:?}"
+    );
+    std::mem::forget((history, raw, log));
+}
+
+#[test]
+fn one_poll_advances_the_three_streams_of_an_instance_together() {
+    for instance in [None, Some(0)] {
+        three_streams_advance_together(instance);
+    }
 }
