@@ -57,10 +57,12 @@ a `&mut self` method, and checks this itself.
 The Rust face carries named-element, byte and text reply streams, commands with
 one parameter stream, and queries with one parameter stream and a plain or
 named-element streamed reply. Every such client needs `StreamCaller` and every
-such `serve` needs `StreamHandler`, in addition to the call ports. Providers use
-`Source` or `ByteSource` for replies and `Consumer` or `ByteConsumer` for
-parameter streams; a duplex provider also implements `Source`. Calls with two or
-more parameter streams remain outside the face (driftsys/ridl#1224).
+such `serve` needs `StreamHandler`, in addition to the call ports; so does the
+client or `serve` of an interface that nests a member whose interface has one.
+Providers use `Source` or `ByteSource` for replies and `Consumer` or
+`ByteConsumer` for parameter streams; a duplex provider also implements
+`Source`. Calls with two or more parameter streams remain outside the face
+(driftsys/ridl#1224).
 
 **`Attached` and `Clock`.** `Attached` has one method, `catalog`, which returns
 the `CatalogRef` the port serves; every interaction port has it as a supertrait.

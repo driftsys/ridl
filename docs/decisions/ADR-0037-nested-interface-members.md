@@ -400,10 +400,11 @@ narrows it, and this record states what the two decided.
   deployed interface ([ADR-0038](ADR-0038-nested-members-rust-face.md)); the
   TypeScript client reaches each instance of a member whose interface has a
   client class. The proto3, FlatBuffers and podbuf outputs write nothing for the
-  member. The bounded form `[Interface; 0..N]`, nesting deeper than one level,
-  streams and uploads of a nested interface (driftsys/ridl#1516) and a nested
-  member that names an interface of another unit are later records. Each is
-  additive.
+  member. The Rust face also reaches each stream member and each upload of a
+  nested interface (driftsys/ridl#1516); the TypeScript client does not, and a
+  `typescript` build draws RIDL-168 for one (driftsys/ridl#1552). The bounded
+  form `[Interface; 0..N]`, nesting deeper than one level and a nested member
+  that names an interface of another unit are later records. Each is additive.
 - **The Rust face follows option C of driftsys/ridl#1512.** A component provides
   and requires the outer interface only, as rsdl wires it. The outer face holds
   one inner face per instance, and each inner face reads its interface number

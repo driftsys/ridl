@@ -95,9 +95,10 @@
 //!   another face can name it in its bounds,
 //!   with the check registration, the event decoding and the per-claim step
 //!   of `dispatch` the module has, and, for an interface with a stream member
-//!   or an upload, the associated type `Streams` and the five routines that
-//!   make, claim into, drive, read the start flag of and stop one, and with
-//!   no routine when it has none of them ([`face_trait`]);
+//!   or an upload and no nested member whose interface has one, the associated
+//!   type `Streams` and the five routines that make, claim into, drive, read
+//!   the start flag of and stop one, and with no routine when it has none of
+//!   them ([`face_trait`]);
 //! - for a nested member whose interface has a signal, an event or a call,
 //!   an accessor on `Client` and on the blocking `Client` that returns a view
 //!   of one instance: the nested module's client over a

@@ -161,13 +161,15 @@ let level = second.data()?;
 - **The publisher and the blocking client have accessors too, under
   conditions.** The `Publisher` has an accessor, returning a `widget::Publisher`
   view, for a nested member whose interface has a signal or an event. The
-  blocking module is emitted when the outer interface or a nested member's
-  interface has an event or a call that has no stream parameter and no streamed
-  reply, and its `Client` then has the same accessors as the async client; its
-  view is the nested interface's blocking client when that interface has an
-  event or a call, and the async view otherwise. For the fence above, whose
-  `Widget` has a signal only, `screen::Publisher` has both accessors and there
-  is no blocking module.
+  blocking module is emitted when the outer interface has an event or a call
+  that has no stream parameter and no streamed reply, or a nested member's
+  interface has an event or any call, and its `Client` then has the same
+  accessors as the async client; its view is the nested interface's blocking
+  client when that interface has an event or a call that has no stream parameter
+  and no streamed reply, and the async view otherwise. A nested interface with a
+  stream query alone therefore gets a blocking module whose accessor returns the
+  async view. For the fence above, whose `Widget` has a signal only,
+  `screen::Publisher` has both accessors and there is no blocking module.
 - **Events arrive on the outer face.** A view takes no occurrence: its
   `next_event` returns `ReadError::Borrowed`. An event of an instance, once a
   view subscribed it, arrives on the outer client's `next_event` as a variant of
@@ -289,7 +291,9 @@ nested instance, whether or not the stream runs. A byte or text stream and an
 upload of bytes or text have a buffer sized by the member's limit, 16,128 bytes
 by default; a stream of named elements has a buffer for one element. Each nested
 instance has its own slots, so the memory of an outer face grows with the count
-of its nested members; driftsys/ridl#1554 tracks it.
+of its nested members. `serve` builds that object by value on the stack, also
+inside `Box::pin`, so a program with a small stack builds it on a thread or a
+task with a large stack; driftsys/ridl#1554 tracks both.
 
 ## Evolving a nested member
 
