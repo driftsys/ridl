@@ -701,7 +701,7 @@ const RIDL_PROFILE_CODES: &[(&str, Provoked)] = &[
             reason: "the refusal runs at the build entry point, for the Rust and TypeScript \
                      emits, and the corpus runner assembles its own passes, so the showcase \
                      compile never reaches it. Provoked by \
-                     `ridl_168_refuses_each_stream_member_of_a_nested_interface_for_typescript` \
+                     `ridl_168_refuses_a_nested_interface_of_a_package_without_a_codec_module` \
                      and `ridl_168_refuses_a_nested_interface_the_rust_emitter_skips` in \
                      `crates/ridl/tests/nested_refusal.rs`",
         },

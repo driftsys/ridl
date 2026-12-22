@@ -12,14 +12,26 @@ import * as fb from "./nested/demo.js";
 /** The name of the catalog unit this package belongs to. */
 export const CATALOG_NAME = "nested.demo";
 /** The hash of the catalog unit, which the wasm module carries. */
-export const CATALOG_HASH: Uint8Array = Uint8Array.from([186, 104, 126, 90, 118, 238, 233, 227, 249, 22, 124, 155, 227, 88, 230, 186, 15, 147, 50, 165, 114, 226, 62, 138, 26, 207, 94, 149, 87, 11, 241, 36]);
+export const CATALOG_HASH: Uint8Array = Uint8Array.from([198, 4, 74, 32, 111, 169, 228, 46, 218, 209, 43, 59, 179, 226, 134, 148, 95, 195, 225, 127, 190, 143, 212, 98, 219, 150, 239, 29, 130, 211, 216, 146]);
 /** The qualified names of the payload types of this package, which name the wasm type ids. */
 export const PAYLOAD_TYPES = [
   "nested.demo.Level",
   "nested.demo.Pair",
+  "nested.demo.WidgetLinesParams",
+  "nested.demo.WidgetPutParams",
+  "nested.demo.WidgetSendParams",
 ] as const;
 /** The text of each rule code the wasm module reports, rule code n at index n - 2. */
 export const RULES = ["length", "pattern", "range", "step", "unique", "utf8", "variant"] as const;
+
+/** The induced tuple of `Widget.lines`. */
+export type WidgetLinesParams = Record<string, never>;
+
+/** The induced tuple of `Widget.put`. */
+export type WidgetPutParams = Record<string, never>;
+
+/** The induced tuple of `Widget.send`. */
+export type WidgetSendParams = Record<string, never>;
 
 /** Encodes a `nested.demo.Level` payload. */
 export function encodeLevel(value: t.Level): Uint8Array {
@@ -56,8 +68,68 @@ function unpackPair(object: fb.PairT): t.Pair {
   };
 }
 
+/** Encodes a `nested.demo.WidgetLinesParams` payload. */
+export function encodeWidgetLinesParams(value: WidgetLinesParams): Uint8Array {
+  const builder = new flatbuffers.Builder();
+  builder.finish(packWidgetLinesParams(value, "nested.demo.WidgetLinesParams").pack(builder));
+  return builder.asUint8Array();
+}
+/** Decodes a `nested.demo.WidgetLinesParams` payload the codec has verified. */
+export function decodeWidgetLinesParams(bytes: Uint8Array): WidgetLinesParams {
+  return unpackWidgetLinesParams(fb.WidgetLinesParams.getRootAsWidgetLinesParams(new flatbuffers.ByteBuffer(bytes)).unpack());
+}
+
+function packWidgetLinesParams(_value: WidgetLinesParams, _at: string): fb.WidgetLinesParamsT {
+  const tuple = new fb.WidgetLinesParamsT();
+  return tuple;
+}
+function unpackWidgetLinesParams(_object: fb.WidgetLinesParamsT): WidgetLinesParams {
+  return {};
+}
+
+/** Encodes a `nested.demo.WidgetPutParams` payload. */
+export function encodeWidgetPutParams(value: WidgetPutParams): Uint8Array {
+  const builder = new flatbuffers.Builder();
+  builder.finish(packWidgetPutParams(value, "nested.demo.WidgetPutParams").pack(builder));
+  return builder.asUint8Array();
+}
+/** Decodes a `nested.demo.WidgetPutParams` payload the codec has verified. */
+export function decodeWidgetPutParams(bytes: Uint8Array): WidgetPutParams {
+  return unpackWidgetPutParams(fb.WidgetPutParams.getRootAsWidgetPutParams(new flatbuffers.ByteBuffer(bytes)).unpack());
+}
+
+function packWidgetPutParams(_value: WidgetPutParams, _at: string): fb.WidgetPutParamsT {
+  const tuple = new fb.WidgetPutParamsT();
+  return tuple;
+}
+function unpackWidgetPutParams(_object: fb.WidgetPutParamsT): WidgetPutParams {
+  return {};
+}
+
+/** Encodes a `nested.demo.WidgetSendParams` payload. */
+export function encodeWidgetSendParams(value: WidgetSendParams): Uint8Array {
+  const builder = new flatbuffers.Builder();
+  builder.finish(packWidgetSendParams(value, "nested.demo.WidgetSendParams").pack(builder));
+  return builder.asUint8Array();
+}
+/** Decodes a `nested.demo.WidgetSendParams` payload the codec has verified. */
+export function decodeWidgetSendParams(bytes: Uint8Array): WidgetSendParams {
+  return unpackWidgetSendParams(fb.WidgetSendParams.getRootAsWidgetSendParams(new flatbuffers.ByteBuffer(bytes)).unpack());
+}
+
+function packWidgetSendParams(_value: WidgetSendParams, _at: string): fb.WidgetSendParamsT {
+  const tuple = new fb.WidgetSendParamsT();
+  return tuple;
+}
+function unpackWidgetSendParams(_object: fb.WidgetSendParamsT): WidgetSendParams {
+  return {};
+}
+
 const codecLevel: $rt.PayloadCodec<t.Level> = { type: "nested.demo.Level", encode: encodeLevel, decode: decodeLevel };
 const codecPair: $rt.PayloadCodec<t.Pair> = { type: "nested.demo.Pair", encode: encodePair, decode: decodePair };
+const codecWidgetLinesParams: $rt.PayloadCodec<WidgetLinesParams> = { type: "nested.demo.WidgetLinesParams", encode: encodeWidgetLinesParams, decode: decodeWidgetLinesParams };
+const codecWidgetPutParams: $rt.PayloadCodec<WidgetPutParams> = { type: "nested.demo.WidgetPutParams", encode: encodeWidgetPutParams, decode: decodeWidgetPutParams };
+const codecWidgetSendParams: $rt.PayloadCodec<WidgetSendParams> = { type: "nested.demo.WidgetSendParams", encode: encodeWidgetSendParams, decode: decodeWidgetSendParams };
 
 /**
  * Makes the view of one instance of `Widget`, for the generated module of a package that nests it.
@@ -65,7 +137,7 @@ const codecPair: $rt.PayloadCodec<t.Pair> = { type: "nested.demo.Pair", encode: 
  *
  * @internal
  */
-export let newWidgetClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;
+export let newWidgetClientView: (port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;
 
 /**
  * Makes the view of one instance of `Gauge`, for the generated module of a package that nests it.
@@ -81,7 +153,7 @@ export let newGaugeClientView: (port: $rt.SignalReader, codec: $rt.Codec, iface:
  *
  * @internal
  */
-export let newScreenClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => ScreenClient;
+export let newScreenClientView: (port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => ScreenClient;
 
 /**
  * Makes the view of one instance of `Rack`, for the generated module of a package that nests it.
@@ -89,7 +161,7 @@ export let newScreenClientView: (port: $rt.Caller & $rt.SignalReader & $rt.Event
  *
  * @internal
  */
-export let newRackClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => RackClient;
+export let newRackClientView: (port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => RackClient;
 
 /** The members of interface `Widget`, interface number `13`. */
 export const Widget = {
@@ -98,11 +170,23 @@ export const Widget = {
   moved: { iface: 13, ord: 2, kind: "event", payload: codecPair },
   setLevel: { iface: 13, ord: 3, kind: "command", request: codecLevel },
   read: { iface: 13, ord: 4, kind: "query", request: codecLevel, reply: codecPair },
+  chunks: { iface: 13, ord: 5, kind: "query", request: codecLevel, streams: [{ no: 0, form: "elements", element: codecPair }] },
+  lines: { iface: 13, ord: 6, kind: "query", request: codecWidgetLinesParams, streams: [{ no: 0, form: "text" }] },
+  put: { iface: 13, ord: 7, kind: "command", request: codecWidgetPutParams, streams: [{ no: 1, form: "bytes" }] },
+  send: { iface: 13, ord: 8, kind: "query", request: codecWidgetSendParams, reply: codecLevel, streams: [{ no: 1, form: "elements", element: codecPair }] },
 } as const;
 
 /** One occurrence of an event of interface `Widget`, as `WidgetClient.onEvent` delivers it. */
 export type WidgetEvent =
   | { readonly event: "moved"; readonly occurrence: $rt.Occurrence<t.Pair> };
+
+const streamEntry = Widget.chunks;
+
+const streamEntry1 = Widget.lines;
+
+const streamEntry2 = Widget.put;
+
+const streamEntry3 = Widget.send;
 
 const $table_Widget = Widget;
 
@@ -110,12 +194,12 @@ const $table_Widget = Widget;
  * One widget of a screen.
  */
 export class WidgetClient {
-  readonly #port: $rt.Caller & $rt.SignalReader & $rt.EventSource;
+  readonly #port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource;
   readonly #codec: $rt.Codec;
   readonly #iface: number;
-  readonly #ids: { readonly level: { readonly payload: number }; readonly moved: { readonly payload: number }; readonly setLevel: { readonly request: number }; readonly read: { readonly request: number; readonly reply: number } };
+  readonly #ids: { readonly level: { readonly payload: number }; readonly moved: { readonly payload: number }; readonly setLevel: { readonly request: number }; readonly read: { readonly request: number; readonly reply: number }; readonly chunks: { readonly request: number; readonly element: number }; readonly lines: { readonly request: number }; readonly put: { readonly request: number }; readonly send: { readonly request: number; readonly element: number; readonly reply: number } };
 
-  private constructor(port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
+  private constructor(port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
     this.#iface = $iface;
@@ -124,6 +208,10 @@ export class WidgetClient {
       moved: { payload: codec.typeId($table_Widget.moved.payload.type) },
       setLevel: { request: codec.typeId($table_Widget.setLevel.request.type) },
       read: { request: codec.typeId($table_Widget.read.request.type), reply: codec.typeId($table_Widget.read.reply.type) },
+      chunks: { request: codec.typeId(streamEntry.request.type), element: codec.typeId(streamEntry.streams[0].element.type) },
+      lines: { request: codec.typeId(streamEntry1.request.type) },
+      put: { request: codec.typeId(streamEntry2.request.type) },
+      send: { request: codec.typeId(streamEntry3.request.type), element: codec.typeId(streamEntry3.streams[0].element.type), reply: codec.typeId(streamEntry3.reply.type) },
     };
   }
 
@@ -131,7 +219,7 @@ export class WidgetClient {
    * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
    * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
    */
-  static bind<P extends $rt.Caller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): WidgetClient {
+  static bind<P extends $rt.StreamCaller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): WidgetClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
     const client = new WidgetClient(port, codec, $table_Widget.iface);
     {
@@ -212,6 +300,77 @@ export class WidgetClient {
     const args = $rt.encodeRequest(this.#codec, $table_Widget.read.request, this.#ids.read.request, at);
     const raw = await this.#port.query(this.#iface, $table_Widget.read.ord, args, { ...opts, bound: opts?.bound ?? 200 });
     return $rt.decodeReply(this.#codec, $table_Widget.read.reply, this.#ids.read.reply, raw);
+  }
+
+  /**
+   * Streams the level pairs from `from`.
+   *
+   * @remarks
+   * Rules:
+   * - response within 200000 us
+   *
+   * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
+   */
+  chunks(from: t.Level, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.Pair> {
+    const entry = streamEntry;
+    const element = entry.streams[0].element;
+    const elementType = this.#ids.chunks.element;
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.chunks.request, from, undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
+    return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
+  }
+
+  /**
+   * Streams the widget's log lines.
+   *
+   * @remarks
+   * Rules:
+   * - response within 200000 us
+   *
+   * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
+   */
+  lines(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<string> {
+    const entry = streamEntry1;
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.lines.request, {}, undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
+    return raw.pipeThrough($rt.decodeTextStream());
+  }
+
+  /**
+   * Uploads the widget's image.
+   *
+   * @remarks
+   * Rules:
+   * - response within 200000 us
+   *
+   * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts at the request and ends when the provider accepts the command. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
+   */
+  put(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<Uint8Array>; accepted: Promise<void> } {
+    const entry = streamEntry2;
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.put.request, {}, undefined);
+    const raw = this.#port.commandStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
+    const upload = $rt.byteUpload(raw.upload, 16128);
+    return { upload, accepted: raw.accepted };
+  }
+
+  /**
+   * Uploads level pairs and replies with their highest level.
+   *
+   * @remarks
+   * Rules:
+   * - response within 200000 us
+   *
+   * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts when the upload closes and ends at the reply. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
+   */
+  send(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<t.Pair>; reply: Promise<t.Level> } {
+    const entry = streamEntry3;
+    const element = entry.streams[0].element;
+    const elementType = this.#ids.send.element;
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.send.request, {}, undefined);
+    const raw = this.#port.queryWithUpload(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
+    const upload = $rt.encodeUpload(raw.upload, (value: t.Pair) => element.encode(value), (bytes) => this.#codec.verify(elementType, bytes), 16128);
+    const reply = raw.reply.then((bytes) => $rt.decodeReply(this.#codec, entry.reply, this.#ids.send.reply, bytes));
+    return { upload, reply };
   }
 
   /**
@@ -338,7 +497,7 @@ const $table_Screen = Screen;
  * A screen with indexed and named widgets, a gauge and a plate.
  */
 export class ScreenClient {
-  readonly #port: $rt.Caller & $rt.SignalReader & $rt.EventSource;
+  readonly #port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource;
   readonly #codec: $rt.Codec;
   readonly #iface: number;
   readonly #ids: { readonly brightness: { readonly payload: number }; readonly dimmed: { readonly payload: number } };
@@ -349,7 +508,7 @@ export class ScreenClient {
   /** The number of instances of `slots`. */
   static readonly SLOTS = 4;
 
-  private constructor(port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
+  private constructor(port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
     this.#iface = $iface;
@@ -366,7 +525,7 @@ export class ScreenClient {
    * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
    * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
    */
-  static bind<P extends $rt.Caller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): ScreenClient {
+  static bind<P extends $rt.StreamCaller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): ScreenClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
     const client = new ScreenClient(port, codec, $table_Screen.iface);
     {
@@ -501,7 +660,7 @@ const $table_Rack = Rack;
  * A rack, which nests indexed widgets only.
  */
 export class RackClient {
-  readonly #port: $rt.Caller & $rt.SignalReader & $rt.EventSource;
+  readonly #port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource;
   readonly #codec: $rt.Codec;
   readonly #iface: number;
   readonly #nested_rearSlots: readonly WidgetClient[];
@@ -509,7 +668,7 @@ export class RackClient {
   /** The number of instances of `rearSlots`. */
   static readonly REAR_SLOTS = 2;
 
-  private constructor(port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
+  private constructor(port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
     this.#iface = $iface;
@@ -520,7 +679,7 @@ export class RackClient {
    * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
    * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
    */
-  static bind<P extends $rt.Caller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): RackClient {
+  static bind<P extends $rt.StreamCaller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): RackClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
     const client = new RackClient(port, codec, $table_Rack.iface);
     {

@@ -813,7 +813,8 @@ other entry below is Accepted.
   rsdl lowering accepts a system that holds one, RIDL-167 is raised only for the
   emits that do not generate it yet, RIDL-168 refuses a stream member or an
   upload of a nested interface in a `rust` build (amended 2026-12-22,
-  driftsys/ridl#1516: the Rust face generates them), and the Rust face gives a
+  driftsys/ridl#1516: the Rust face generates them; amended 2026-12-22,
+  driftsys/ridl#1552: so does the TypeScript client), and the Rust face gives a
   view of an instance its own `commit` on a runtime that overrides
   `commit_interface` (driftsys/ridl#1518). Amended 2026-12-17
   (driftsys/ridl#1522): `typescript` accepts a nested member too.
@@ -834,10 +835,11 @@ other entry below is Accepted.
   and a stream member or an upload of a nested interface draws RIDL-168, for a
   nested member of a declared interface, in a `typescript` build
   (driftsys/ridl#1552; amended 2026-12-22, driftsys/ridl#1516: a `rust` build
-  generates them), as does a nested interface of another package that gets no
-  codec module in a `typescript` build with `codec = true` (amended 2026-12-22,
-  driftsys/ridl#1540: any other nested interface of another package is
-  generated). The codegen model carries a `NestedSlot`. The catalog lists one
+  generates them; amended 2026-12-22, driftsys/ridl#1552: a `typescript` build
+  generates them too), as does a nested interface of another package that gets
+  no codec module in a `typescript` build with `codec = true` (amended
+  2026-12-22, driftsys/ridl#1540: any other nested interface of another package
+  is generated). The codegen model carries a `NestedSlot`. The catalog lists one
   ordinary interface row per instance, with a `nested_in` back reference, in
   (number, name) order with every other row, and the catalog hash does not
   change. Every face holds its interface number by value; an outer client or

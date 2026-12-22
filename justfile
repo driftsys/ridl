@@ -3886,11 +3886,11 @@ _codec-ts-check:
     foreign="$tmp/nested-foreign"
     mkdir -p "$foreign"
     "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign --emit typescript --emit flatbuffers --out-dir "$foreign"
-    flatc --ts --gen-object-api -I "$foreign" -o "$foreign" "$foreign/demo.fbs" "$foreign/demo.parts.fbs"
+    flatc --ts --gen-object-api -I "$foreign" -o "$foreign" "$foreign/demo.fbs" "$foreign/demo.parts.fbs" "$foreign/demo.pipes.fbs"
     sed "s#\.\./\.\./\.\./\.\./\.\./packages/#$PWD/packages/#" crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign/deno.json > "$foreign/deno.json"
     cp crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign/foreign_test.ts "$foreign/foreign_test.ts"
-    deno lint --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/foreign_test.ts"
-    deno check --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/demo.ts" "$foreign/demo.parts.ts" "$foreign/foreign_test.ts"
+    deno lint --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/demo.pipes.codec.ts" "$foreign/foreign_test.ts"
+    deno check --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/demo.pipes.codec.ts" "$foreign/demo.ts" "$foreign/demo.parts.ts" "$foreign/foreign_test.ts"
     deno test --config "$foreign/deno.json" "$foreign/foreign_test.ts"
 
     # A package whose declarations take the names the runtime package exports.

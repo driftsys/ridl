@@ -7,17 +7,22 @@
 
 import assert from "node:assert/strict";
 import {
+  type Caller,
   type Codec,
+  type EventSource,
   type RawOccurrence,
   type RawSample,
+  type SignalReader,
 } from "@driftsys/ridl-runtime";
 import type { InterfaceTable } from "@driftsys/ridl-transport-ws";
 import { FakePort } from "@ridl-runtime-test/tests/fake_port.ts";
 import * as codec from "./demo.codec.ts";
 import * as parts from "./demo.parts.codec.ts";
+import * as pipes from "./demo.pipes.codec.ts";
 import type * as t from "./demo.parts.ts";
 
 const SLOTS = [2, 3];
+const PIPE = 5;
 
 const level = (value: number) => value as t.Level;
 const envelope = { stamp: 3n, seq: 4n };
@@ -55,6 +60,44 @@ const moved = (iface: number, value: number): RawOccurrence => ({
   envelope,
   payload: parts.Widget.moved.payload.encode(level(value)),
 });
+
+/** A port whose stream calls stay open until the test ends each one. */
+function streaming() {
+  const fake = port();
+  const replies: ReadableStreamDefaultController<Uint8Array>[] = [];
+  const uploads: Uint8Array[][] = [];
+  const answers: ((bytes: Uint8Array) => void)[] = [];
+  const upload = () => {
+    const chunks: Uint8Array[] = [];
+    uploads.push(chunks);
+    return new WritableStream<Uint8Array>({
+      write(bytes) {
+        chunks.push(bytes.slice());
+      },
+    });
+  };
+  fake.queryStream = (iface, ord, args, opts) => {
+    fake.calls.push({ method: "queryStream", iface, ord, args, opts });
+    return new ReadableStream({
+      start(controller) {
+        replies.push(controller);
+      },
+    });
+  };
+  fake.commandStream = (iface, ord, args, opts) => {
+    fake.calls.push({ method: "commandStream", iface, ord, args, opts });
+    return { upload: upload(), accepted: Promise.resolve() };
+  };
+  fake.queryWithUpload = (iface, ord, args, opts) => {
+    fake.calls.push({ method: "queryWithUpload", iface, ord, args, opts });
+    const reply = Promise.withResolvers<Uint8Array>();
+    answers.push(reply.resolve);
+    return { upload: upload(), reply: reply.promise };
+  };
+  const made = () =>
+    sent(fake).map((call) => [call.method, call.iface, call.ord]);
+  return { fake, replies, uploads, answers, made };
+}
 
 Deno.test("the table of the outer interface names the table of the other package", () => {
   assert.deepEqual(codec.Screen.slots.instances, SLOTS);
@@ -115,4 +158,107 @@ Deno.test("signalChecks has one entry per instance, and a sample of an instance 
   );
   assert.equal(view.level().value, level(40));
   assert.equal(client.slots(0)!.level().provenance, "init");
+});
+
+Deno.test("a stream query of two instances at once reads each instance under its own number", async () => {
+  const { fake, replies, made } = streaming();
+  const client = codec.ScreenClient.bind(fake, scripted());
+  const first = Array.fromAsync(client.slots(0)!.chunks(level(1)));
+  const second = Array.fromAsync(client.slots(1)!.chunks(level(2)));
+  assert.deepEqual(made(), [
+    ["queryStream", SLOTS[0], parts.Widget.chunks.ord],
+    ["queryStream", SLOTS[1], parts.Widget.chunks.ord],
+  ]);
+  const element = parts.Widget.chunks.streams[0].element;
+  const pair = (value: number) => ({ a: level(value), b: level(value) });
+  replies[1].enqueue(element.encode(pair(20)));
+  replies[0].enqueue(element.encode(pair(10)));
+  replies[1].enqueue(element.encode(pair(21)));
+  replies[0].close();
+  replies[1].close();
+  assert.deepEqual(await first, [pair(10)]);
+  assert.deepEqual(await second, [pair(20), pair(21)]);
+});
+
+Deno.test("a stream query of text of two instances at once reads each instance under its own number", async () => {
+  const { fake, replies, made } = streaming();
+  const client = codec.ScreenClient.bind(fake, scripted());
+  const first = Array.fromAsync(client.slots(0)!.lines());
+  const second = Array.fromAsync(client.slots(1)!.lines());
+  assert.deepEqual(made(), [
+    ["queryStream", SLOTS[0], parts.Widget.lines.ord],
+    ["queryStream", SLOTS[1], parts.Widget.lines.ord],
+  ]);
+  const text = new TextEncoder();
+  replies[1].enqueue(text.encode("second"));
+  replies[0].enqueue(text.encode("first"));
+  replies[0].close();
+  replies[1].close();
+  assert.equal((await first).join(""), "first");
+  assert.equal((await second).join(""), "second");
+});
+
+Deno.test("an upload of bytes of two instances at once reaches its own instance", async () => {
+  const { fake, uploads, made } = streaming();
+  const client = codec.ScreenClient.bind(fake, scripted());
+  const first = client.slots(0)!.put();
+  const second = client.slots(1)!.put();
+  assert.deepEqual(made(), [
+    ["commandStream", SLOTS[0], parts.Widget.put.ord],
+    ["commandStream", SLOTS[1], parts.Widget.put.ord],
+  ]);
+  const one = first.upload.getWriter();
+  const two = second.upload.getWriter();
+  await two.write(Uint8Array.of(2));
+  await one.write(Uint8Array.of(1));
+  await one.close();
+  await two.close();
+  await Promise.all([first.accepted, second.accepted]);
+  assert.deepEqual(uploads, [[Uint8Array.of(1)], [Uint8Array.of(2)]]);
+});
+
+Deno.test("an upload with a reply of two instances at once reaches its own instance", async () => {
+  const { fake, uploads, answers, made } = streaming();
+  const client = codec.ScreenClient.bind(fake, scripted());
+  const first = client.slots(0)!.send();
+  const second = client.slots(1)!.send();
+  assert.deepEqual(made(), [
+    ["queryWithUpload", SLOTS[0], parts.Widget.send.ord],
+    ["queryWithUpload", SLOTS[1], parts.Widget.send.ord],
+  ]);
+  const one = first.upload.getWriter();
+  const two = second.upload.getWriter();
+  const pair = (value: number) => ({ a: level(value), b: level(value) });
+  await two.write(pair(2));
+  await one.write(pair(1));
+  await one.close();
+  await two.close();
+  const element = parts.Widget.send.streams[0].element;
+  assert.deepEqual(uploads.map((chunks) => chunks.map(element.decode)), [
+    [pair(1)],
+    [pair(2)],
+  ]);
+  answers[1](parts.Widget.send.reply.encode(level(20)));
+  answers[0](parts.Widget.send.reply.encode(level(10)));
+  assert.equal(await first.reply, level(10));
+  assert.equal(await second.reply, level(20));
+});
+
+Deno.test("bind of the outer class refuses a port without StreamCaller", () => {
+  const plain: Caller & SignalReader & EventSource = port();
+  // A type check only, so the closure is not called. `Screen` has no call of
+  // its own: the need comes from the views of its nested members.
+  const _bind = () =>
+    // @ts-expect-error: a nested stream member needs a `StreamCaller`
+    codec.ScreenClient.bind(plain, scripted());
+});
+
+Deno.test("a nested interface of a package with no payload type streams its text under its instance number", async () => {
+  const { fake, replies, made } = streaming();
+  const client = codec.ScreenClient.bind(fake, scripted());
+  const tail = Array.fromAsync(client.pipe().tail());
+  assert.deepEqual(made(), [["queryStream", PIPE, pipes.Pipe.tail.ord]]);
+  replies[0].enqueue(new TextEncoder().encode("flow"));
+  replies[0].close();
+  assert.equal((await tail).join(""), "flow");
 });

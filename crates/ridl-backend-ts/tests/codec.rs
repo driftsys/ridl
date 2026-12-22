@@ -4061,7 +4061,7 @@ fn a_view_is_made_under_the_number_of_its_instance() {
         assert!(screen.contains(line), "no `{line}` in:\n{screen}");
     }
     assert!(source.contains(
-        "\nexport let newWidgetClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;\n"
+        "\nexport let newWidgetClientView: (port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;\n"
     ));
     let widget = class_text(&source, "WidgetClient");
     assert!(
