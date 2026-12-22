@@ -536,10 +536,10 @@ neither does an `internal` interface, whose descriptors are crate-visible (the
 `Client` and a `Publisher` and no `blocking` module, because a signal read
 returns at once. Stream members have no blocking client methods. An interface
 with only streamed replies, including duplex queries, gets no `blocking` module,
-unless a nested member's interface has a call. An upload command or an upload
-query with a plain reply adds blocking `serve`, but no blocking client method.
-Where the module is emitted, it has a blocking `Client` only when the interface
-also has a signal, an event or a plain call.
+unless a nested member's interface has an event or a call. An upload command or
+an upload query with a plain reply adds blocking `serve`, but no blocking client
+method. Where the module is emitted, it has a blocking `Client` only when the
+interface also has a signal, an event or a plain call.
 
 A `service` with an inline body gets the same descriptor and face as an
 `interface` with that body, named by the service's name: `service Panel { ... }`
