@@ -180,6 +180,13 @@ pub(super) fn serve(
     } else {
         quote! { _p }
     };
+    // The budget is spent by the interface's own slots only: an instance of a
+    // nested member is driven under a budget of its own.
+    let budget_param = if streams.is_empty() {
+        quote! { _budget }
+    } else {
+        quote! { budget }
+    };
     let drive = streams.iter().map(|call| {
         let method = &call.member.method;
         let source = ident(call.member.camel);
@@ -352,6 +359,12 @@ pub(super) fn serve(
             None => quote! { #face::streams_stop::<H, P::#assoc>(&mut self.#field, h); },
         }
     });
+    // Each instance is driven under a budget of its own, so that the streams
+    // of the instances before it cannot spend the budget of the poll: the
+    // number of instances is static, so the poll stays bounded, and the claims
+    // keep the budget of the poll, which only the interface's own slots share.
+    // An instance that has more to send, or that spent its budget, makes the
+    // future wake itself.
     let nested_drive = nested_streams.iter().map(|member| {
         let field = &member.method;
         let method = &member.method;
@@ -360,22 +373,24 @@ pub(super) fn serve(
         match member.count {
             Some(_) => quote! {
                 for (index, streams) in self.#field.iter_mut().enumerate() {
+                    let mut instance_budget = SERVE_BUDGET;
                     again |= #face::streams_drive::<H, P::#assoc>(
                         streams,
                         h,
                         <P as Provider>::#method(&mut *p, index),
                         cx,
-                        budget,
+                        &mut instance_budget,
                     );
                 }
             },
             None => quote! {
+                let mut instance_budget = SERVE_BUDGET;
                 again |= #face::streams_drive::<H, P::#assoc>(
                     &mut self.#field,
                     h,
                     <P as Provider>::#method(&mut *p),
                     cx,
-                    budget,
+                    &mut instance_budget,
                 );
             },
         }
@@ -423,7 +438,7 @@ pub(super) fn serve(
                     h: &mut H,
                     #provider_param: &mut P,
                     cx: &mut ::core::task::Context<'_>,
-                    budget: &mut usize,
+                    #budget_param: &mut usize,
                 ) -> bool {
                     let mut again = false;
                     #(#drive)*
@@ -460,6 +475,25 @@ pub(super) fn serve(
             "the comparison is made once, before `Handler::serve` is called",
         ),
     );
+    // A poll with a running stream is not `Pending` without waking in every
+    // case, and the sentence above is true only while no stream runs.
+    let serve_doc = if nested_streams.is_empty() {
+        serve_doc
+    } else {
+        let said = format!(
+            "a poll that found no claim left before {SERVE_BUDGET} is \
+             `Pending` without waking it."
+        );
+        assert!(serve_doc.contains(&said));
+        serve_doc.replace(
+            &said,
+            &format!(
+                "a poll that found no claim left before {SERVE_BUDGET} is \
+                 `Pending`, and wakes the future only when a stream it drives \
+                 may have more to send or was started by that poll."
+            ),
+        )
+    };
     let serve_doc = if callable.is_empty() {
         serve_doc
     } else {
@@ -487,14 +521,22 @@ pub(super) fn serve(
              because `Handler` has no call that withdraws a number.{own}{streams}",
             names.join(", "),
             streams = if nested_streams.is_empty() {
-                ""
+                String::new()
             } else {
-                " Each instance of a nested member whose interface has a stream \
+                format!(
+                    " Each instance of a nested member whose interface has a stream \
                  member or an upload runs its own streams: the same member of \
                  two instances runs at the same time, and a second call of a \
                  member of one instance that still runs is settled \
-                 `Transport::Busy`. Dropping the future interrupts the streams \
-                 of every instance."
+                 `Transport::Busy`. Each poll first drives the streams of the \
+                 interface's own members, then those of each instance in the \
+                 member's order, then takes claims. The own streams and the \
+                 claims share the budget of the poll; each instance is driven \
+                 under a budget of {SERVE_BUDGET} of its own, so the streams \
+                 of the instances before it cannot starve it or the claims. \
+                 Dropping the future interrupts the streams of every \
+                 instance."
+                )
             },
         )
     };

@@ -96,6 +96,8 @@ struct Readings {
     index: usize,
     next: usize,
     left: usize,
+    /// A source that never has an element and stores no waker.
+    stuck: bool,
     seen: Rc<Seen>,
 }
 
@@ -103,6 +105,9 @@ impl Source for Readings {
     type Item = Reading;
 
     fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Reading, Interrupted>>> {
+        if self.stuck {
+            return Poll::Pending;
+        }
         if self.left == 0 {
             return Poll::Ready(None);
         }
@@ -168,6 +173,7 @@ impl ByteConsumer for Receiver {
 /// The provider of one instance of `Widget`.
 struct WidgetProvider {
     index: usize,
+    stuck: bool,
     seen: Rc<Seen>,
 }
 
@@ -189,6 +195,7 @@ impl generated::widget::Provider for WidgetProvider {
             index: self.index,
             next: 0,
             left: usize::try_from(count.get()).expect("a count"),
+            stuck: self.stuck,
             seen: Rc::clone(&self.seen),
         }
     }
@@ -227,6 +234,7 @@ impl ScreenProvider {
     fn new() -> Self {
         let make = |index| WidgetProvider {
             index,
+            stuck: false,
             seen: Rc::default(),
         };
         ScreenProvider {
@@ -551,4 +559,221 @@ fn a_stream_started_on_an_instance_wakes_serve_again() {
         std::mem::forget(call);
     });
     assert_eq!(started, settled + 1);
+}
+
+/// The provider of `Wall`: sixteen widgets.
+struct WallProvider {
+    tiles: Vec<WidgetProvider>,
+}
+
+impl generated::wall::Provider for WallProvider {
+    type Tiles = WidgetProvider;
+
+    fn tiles(&mut self, index: usize) -> &mut WidgetProvider {
+        &mut self.tiles[index]
+    }
+}
+
+/// A loopback handler with claims of its own added behind the runtime's:
+/// once the runtime has no claim waiting, it presents `extra` claims of
+/// ordinal 99 under the number of `Wall`, which no member has, so `dispatch`
+/// settles each `Contract::UnknownInteraction`. The loopback's call table holds
+/// 16 calls, fewer than the budget of one poll, so the budget is reached
+/// through these. It stores no `Interest::Claim` waker.
+struct Crowded {
+    inner: ridl_loopback::HandlerHandle,
+    extra: Rc<Cell<usize>>,
+    taken: Rc<Cell<usize>>,
+}
+
+/// The ids of the added claims, far above any id the loopback gives.
+const CROWD: u64 = 1 << 40;
+
+impl ridl_rt::port::Attached for Crowded {
+    fn catalog(&self) -> &CatalogRef {
+        self.inner.catalog()
+    }
+}
+
+impl ridl_rt::port::Encoded for Crowded {
+    type Encoding = ridl_rt::encoding::FlatBuffers;
+}
+
+impl ridl_rt::port::Handler for Crowded {
+    fn serve(
+        &mut self,
+        iface: ridl_rt::contract::InterfaceNo,
+        ords: &[ridl_rt::contract::Ordinal],
+    ) -> Result<(), ridl_rt::port::ServeError> {
+        self.inner.serve(iface, ords)
+    }
+
+    fn next_claim(
+        &mut self,
+        out: &mut [u8],
+    ) -> Result<Option<ridl_rt::port::Claim>, ridl_rt::port::ReadError> {
+        if let Some(claim) = self.inner.next_claim(out)? {
+            return Ok(Some(claim));
+        }
+        if self.extra.get() == 0 {
+            return Ok(None);
+        }
+        self.extra.set(self.extra.get() - 1);
+        self.taken.set(self.taken.get() + 1);
+        Ok(Some(ridl_rt::port::Claim {
+            id: ridl_rt::port::ClaimId(CROWD + self.taken.get() as u64),
+            iface: <generated::Wall as Interface>::NUMBER,
+            ord: ridl_rt::contract::Ordinal(99),
+            envelope: ridl_rt::sample::Envelope {
+                stamp: ridl_rt::sample::Timestamp(0),
+                seq: 0,
+            },
+            trace: None,
+            remaining: None,
+            len: 0,
+        }))
+    }
+
+    fn settle(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        outcome: Result<&[u8], CallError>,
+    ) -> Result<(), ridl_rt::port::SettleError> {
+        if claim.0 > CROWD {
+            return Ok(());
+        }
+        self.inner.settle(claim, outcome)
+    }
+}
+
+impl ridl_rt::port::StreamHandler for Crowded {
+    fn claim_forget(&self, claim: ridl_rt::port::ClaimId) -> ridl_rt::port::ClaimForget {
+        self.inner.claim_forget(claim)
+    }
+
+    fn wake_on_claim_forget(&self, claim: ridl_rt::port::ClaimId, waker: &std::task::Waker) {
+        self.inner.wake_on_claim_forget(claim, waker);
+    }
+
+    fn pull_claim(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        s: ridl_rt::contract::StreamNo,
+        out: &mut [u8],
+    ) -> Result<ridl_rt::port::Pull, ridl_rt::port::ReadError> {
+        self.inner.pull_claim(claim, s, out)
+    }
+
+    fn push_claim(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        s: ridl_rt::contract::StreamNo,
+        chunk: &[u8],
+    ) -> Result<usize, ridl_rt::port::PushError> {
+        self.inner.push_claim(claim, s, chunk)
+    }
+
+    fn end_claim(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        s: ridl_rt::contract::StreamNo,
+    ) -> Result<(), ridl_rt::port::PushError> {
+        self.inner.end_claim(claim, s)
+    }
+
+    fn abort_claim(
+        &mut self,
+        claim: ridl_rt::port::ClaimId,
+        s: ridl_rt::contract::StreamNo,
+        e: CallError,
+    ) -> Result<(), ridl_rt::port::PushError> {
+        self.inner.abort_claim(claim, s, e)
+    }
+}
+
+impl ridl_rt::port::Wakeable for Crowded {
+    fn wake_on(&self, what: ridl_rt::port::Interest, waker: &std::task::Waker) {
+        if !matches!(what, ridl_rt::port::Interest::Claim(_)) {
+            self.inner.wake_on(what, waker);
+        }
+    }
+}
+
+/// Sixteen instances stream at once, each with a source that always has an
+/// element, and the caller reads every stream between two polls of `serve`.
+/// One poll of `serve` has a budget of 32 for its claims. The sources of the
+/// instances are driven under budgets of their own, so a poll still takes 32
+/// further claims; a budget shared with the sources would leave 16 of them. The
+/// loopback's call table holds 16 calls, so that is as many instances as it can
+/// run: the first 32 instances could not be starved by a smaller number.
+#[test]
+fn the_streams_of_sixteen_instances_do_not_spend_the_budget_of_the_claims() {
+    // The future holds the slots of sixteen instances inline, which is more
+    // than the default stack of a test thread holds.
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(sixteen_instances)
+        .expect("a thread")
+        .join()
+        .expect("the thread finished");
+}
+
+fn sixteen_instances() {
+    let rt = loopback();
+    let extra = Rc::new(Cell::new(0));
+    let taken = Rc::new(Cell::new(0));
+    let handler = Crowded {
+        inner: rt.handler(),
+        extra: Rc::clone(&extra),
+        taken: Rc::clone(&taken),
+    };
+    let mut provider = WallProvider {
+        tiles: (0..16)
+            .map(|_| WidgetProvider {
+                index: 0,
+                stuck: false,
+                seen: Rc::default(),
+            })
+            .collect(),
+    };
+    let mut serve = generated::wall::serve(handler, &mut provider);
+    let client = generated::wall::Client::new(rt.caller());
+    let mut views: Vec<_> = (0..16)
+        .map(|index| client.tiles(index).expect("an instance"))
+        .collect();
+    let waker = ridl_rt::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    let mut streams = Vec::new();
+    for view in views.iter_mut() {
+        let mut call = view.history(level(100));
+        let mut opened = None;
+        for _ in 0..4 {
+            let _ = poll_once(&mut serve);
+            if let Poll::Ready(outcome) = poll_once(&mut call) {
+                opened = Some(outcome.unwrap_or_else(|error| panic!("{error:?}")));
+                break;
+            }
+        }
+        streams.push(opened.expect("the call was taken"));
+    }
+    // Every source has an element ready, and the caller reads them all.
+    let mut read = vec![0usize; 16];
+    for _ in 0..3 {
+        let _ = poll_once(&mut serve);
+        for (index, stream) in streams.iter_mut().enumerate() {
+            while let Poll::Ready(Some(element)) = stream.poll_next(&mut cx) {
+                element.expect("an element");
+                read[index] += 1;
+            }
+        }
+    }
+    assert!(read.iter().all(|count| *count > 0), "{read:?}");
+    extra.set(40);
+    taken.set(0);
+    let _ = poll_once(&mut serve);
+    assert_eq!(
+        taken.get(),
+        32,
+        "the sources spent none of the claims' budget"
+    );
 }

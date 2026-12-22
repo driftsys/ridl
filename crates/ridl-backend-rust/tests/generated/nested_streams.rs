@@ -759,11 +759,13 @@ impl ::ridl_rt::contract::Interface for Widget {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "nested.streams",
         hash: ::ridl_rt::contract::CatalogHash([
-            183, 30, 35, 95, 201, 180, 158, 156, 237, 193, 133, 83, 62, 213, 31, 94, 190,
-            204, 193, 201, 48, 223, 85, 189, 145, 99, 234, 231, 248, 172, 95, 20,
+            37, 95, 227, 188, 6, 152, 136, 6, 92, 71, 204, 150, 189, 103, 183, 131, 123,
+            35, 241, 120, 136, 9, 121, 93, 21, 122, 97, 51, 223, 74, 217, 192,
         ]),
     };
-    const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(5);
+    const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
+        22,
+    );
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Widget";
     const MEMBERS: &'static [::ridl_rt::contract::Member] = &[
@@ -1083,8 +1085,8 @@ impl ::ridl_rt::contract::Interface for Screen {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "nested.streams",
         hash: ::ridl_rt::contract::CatalogHash([
-            183, 30, 35, 95, 201, 180, 158, 156, 237, 193, 133, 83, 62, 213, 31, 94, 190,
-            204, 193, 201, 48, 223, 85, 189, 145, 99, 234, 231, 248, 172, 95, 20,
+            37, 95, 227, 188, 6, 152, 136, 6, 92, 71, 204, 150, 189, 103, 183, 131, 123,
+            35, 241, 120, 136, 9, 121, 93, 21, 122, 97, 51, 223, 74, 217, 192,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
@@ -1220,6 +1222,225 @@ impl ::ridl_rt::contract::NestedMember for ScreenOther {
     type Iface = Widget;
     const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
         ::ridl_rt::contract::InterfaceNo(2),
+    ];
+}
+/// Descriptor for interface `Wall`: its catalog, number, name and members, as `ridl_rt::contract::Interface`.
+///
+/// Its size table in FlatBuffers is `<Wall as Sizes<FlatBuffers>>`: the space each member reserves, and the largest buffer a call or an event of this interface needs.
+///
+/// Its size table in proto3 is `<Wall as Sizes<Proto3>>`: the space each member reserves, and the largest buffer a call or an event of this interface needs.
+pub struct Wall;
+impl ::ridl_rt::contract::Interface for Wall {
+    const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
+        name: "nested.streams",
+        hash: ::ridl_rt::contract::CatalogHash([
+            37, 95, 227, 188, 6, 152, 136, 6, 92, 71, 204, 150, 189, 103, 183, 131, 123,
+            35, 241, 120, 136, 9, 121, 93, 21, 122, 97, 51, 223, 74, 217, 192,
+        ]),
+    };
+    const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(5);
+    const PROVISIONAL: ::core::primitive::bool = true;
+    const NAME: &'static ::core::primitive::str = "Wall";
+    const MEMBERS: &'static [::ridl_rt::contract::Member] = &[];
+    const NESTED: &'static [::ridl_rt::contract::NestedInstance] = &[
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(6),
+            "Wall.tiles.0",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(7),
+            "Wall.tiles.1",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(8),
+            "Wall.tiles.2",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(9),
+            "Wall.tiles.3",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(10),
+            "Wall.tiles.4",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(11),
+            "Wall.tiles.5",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(12),
+            "Wall.tiles.6",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(13),
+            "Wall.tiles.7",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(14),
+            "Wall.tiles.8",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(15),
+            "Wall.tiles.9",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(16),
+            "Wall.tiles.10",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(17),
+            "Wall.tiles.11",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(18),
+            "Wall.tiles.12",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(19),
+            "Wall.tiles.13",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(20),
+            "Wall.tiles.14",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+        ::ridl_rt::contract::NestedInstance::new(
+            ::ridl_rt::contract::InterfaceNo(21),
+            "Wall.tiles.15",
+            <Widget as ::ridl_rt::contract::Interface>::MEMBERS,
+        ),
+    ];
+}
+impl ::ridl_rt::contract::Sizes<::ridl_rt::encoding::FlatBuffers> for Wall {
+    const RESERVATIONS: &'static [::core::primitive::u64] = &[];
+    const MAX_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <Widget as ::ridl_rt::contract::Sizes<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::MAX_BUFFER_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    const EVENT_SOURCE_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <Widget as ::ridl_rt::contract::Sizes<
+                ::ridl_rt::encoding::FlatBuffers,
+            >>::EVENT_SOURCE_BUFFER_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    type ClaimBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::MAX_BUFFER_SIZE];
+    type EventBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+    const CLAIM_BUFFER: Self::ClaimBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::MAX_BUFFER_SIZE];
+    const EVENT_BUFFER: Self::EventBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::FlatBuffers,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+}
+impl ::ridl_rt::contract::Sizes<::ridl_rt::encoding::Proto3> for Wall {
+    const RESERVATIONS: &'static [::core::primitive::u64] = &[];
+    const MAX_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <Widget as ::ridl_rt::contract::Sizes<
+                ::ridl_rt::encoding::Proto3,
+            >>::MAX_BUFFER_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    const EVENT_SOURCE_BUFFER_SIZE: ::core::primitive::usize = {
+        let sizes = [
+            <Widget as ::ridl_rt::contract::Sizes<
+                ::ridl_rt::encoding::Proto3,
+            >>::EVENT_SOURCE_BUFFER_SIZE,
+        ];
+        let mut max = 0usize;
+        let mut index = 0usize;
+        while index < sizes.len() {
+            if sizes[index] > max {
+                max = sizes[index];
+            }
+            index += 1;
+        }
+        max
+    };
+    type ClaimBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::Proto3,
+    >>::MAX_BUFFER_SIZE];
+    type EventBuffer = [::core::primitive::u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::Proto3,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+    const CLAIM_BUFFER: Self::ClaimBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::Proto3,
+    >>::MAX_BUFFER_SIZE];
+    const EVENT_BUFFER: Self::EventBuffer = [0u8; <Self as ::ridl_rt::contract::Sizes<
+        ::ridl_rt::encoding::Proto3,
+    >>::EVENT_SOURCE_BUFFER_SIZE];
+}
+#[doc(hidden)]
+pub struct WallTiles;
+impl ::ridl_rt::contract::NestedMember for WallTiles {
+    type Outer = Wall;
+    type Iface = Widget;
+    const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
+        ::ridl_rt::contract::InterfaceNo(6),
+        ::ridl_rt::contract::InterfaceNo(7),
+        ::ridl_rt::contract::InterfaceNo(8),
+        ::ridl_rt::contract::InterfaceNo(9),
+        ::ridl_rt::contract::InterfaceNo(10),
+        ::ridl_rt::contract::InterfaceNo(11),
+        ::ridl_rt::contract::InterfaceNo(12),
+        ::ridl_rt::contract::InterfaceNo(13),
+        ::ridl_rt::contract::InterfaceNo(14),
+        ::ridl_rt::contract::InterfaceNo(15),
+        ::ridl_rt::contract::InterfaceNo(16),
+        ::ridl_rt::contract::InterfaceNo(17),
+        ::ridl_rt::contract::InterfaceNo(18),
+        ::ridl_rt::contract::InterfaceNo(19),
+        ::ridl_rt::contract::InterfaceNo(20),
+        ::ridl_rt::contract::InterfaceNo(21),
     ];
 }
 /// One widget of a screen.
@@ -5307,29 +5528,43 @@ pub mod screen {
             h: &mut H,
             p: &mut P,
             cx: &mut ::core::task::Context<'_>,
-            budget: &mut usize,
+            _budget: &mut usize,
         ) -> bool {
             let mut again = false;
             for (index, streams) in self.slots.iter_mut().enumerate() {
+                let mut instance_budget = SERVE_BUDGET;
                 again
                     |= <super::Widget as super::widget::__ridl_face::__RidlFace<
                         H::Encoding,
                     >>::streams_drive::<
                         H,
                         P::Slots,
-                    >(streams, h, <P as Provider>::slots(&mut *p, index), cx, budget);
+                    >(
+                        streams,
+                        h,
+                        <P as Provider>::slots(&mut *p, index),
+                        cx,
+                        &mut instance_budget,
+                    );
             }
+            let mut instance_budget = SERVE_BUDGET;
             again
                 |= <super::Widget as super::widget::__ridl_face::__RidlFace<
                     H::Encoding,
                 >>::streams_drive::<
                     H,
                     P::Other,
-                >(&mut self.other, h, <P as Provider>::other(&mut *p), cx, budget);
+                >(
+                    &mut self.other,
+                    h,
+                    <P as Provider>::other(&mut *p),
+                    cx,
+                    &mut instance_budget,
+                );
             again
         }
     }
-    /// Serves interface `Screen`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending` without waking it. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
+    /// Serves interface `Screen`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending`, and wakes the future only when a stream it drives may have more to send or was started by that poll. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
     ///
     /// # Panics
     ///
@@ -5337,7 +5572,7 @@ pub mod screen {
     ///
     /// # Nested members
     ///
-    /// `Handler::serve` is also called under the number of each instance of nested member `slots`, `other`, with the nested interface's command and query ordinals, and each poll registers its interest in the claims of each of those numbers. A claim under an instance's number is served by the provider that the member's accessor on `Provider` returns for that instance, as the nested interface's own `serve` would serve it. A refusal of any of those calls is a future that is ready with `ProviderError::Serve`: the calls stop at the first refusal, and the numbers served before it stay registered with the handler, because `Handler` has no call that withdraws a number. The interface has no call of its own, so its own number is not served. Each instance of a nested member whose interface has a stream member or an upload runs its own streams: the same member of two instances runs at the same time, and a second call of a member of one instance that still runs is settled `Transport::Busy`. Dropping the future interrupts the streams of every instance.
+    /// `Handler::serve` is also called under the number of each instance of nested member `slots`, `other`, with the nested interface's command and query ordinals, and each poll registers its interest in the claims of each of those numbers. A claim under an instance's number is served by the provider that the member's accessor on `Provider` returns for that instance, as the nested interface's own `serve` would serve it. A refusal of any of those calls is a future that is ready with `ProviderError::Serve`: the calls stop at the first refusal, and the numbers served before it stay registered with the handler, because `Handler` has no call that withdraws a number. The interface has no call of its own, so its own number is not served. Each instance of a nested member whose interface has a stream member or an upload runs its own streams: the same member of two instances runs at the same time, and a second call of a member of one instance that still runs is settled `Transport::Busy`. Each poll first drives the streams of the interface's own members, then those of each instance in the member's order, then takes claims. The own streams and the claims share the budget of the poll; each instance is driven under a budget of 32 of its own, so the streams of the instances before it cannot starve it or the claims. Dropping the future interrupts the streams of every instance.
     #[track_caller]
     pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
     where
@@ -5707,6 +5942,975 @@ pub mod screen {
                 + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
             P: super::Provider,
             super::super::Screen: ::ridl_rt::contract::Sizes<H::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                H::Encoding,
+            >,
+        {
+            let __deadline = __deadline_after(timeout);
+            let mut __serve = super::serve(h, p);
+            match ::ridl_rt::task::block_on(&mut __serve, __deadline) {
+                Some(Ok(never)) => match never {}
+                Some(Err(error)) => Err(error),
+                None => Ok(()),
+            }
+        }
+    }
+}
+/// A wall of sixteen widgets, as many as the loopback's call table holds, so
+/// that all of them stream at once.
+///
+///The generated interaction face of interface `Wall`.
+#[allow(clippy::module_inception)]
+pub mod wall {
+    #[track_caller]
+    fn check_catalog(found: &::ridl_rt::contract::CatalogRef) {
+        let expected = <super::Wall as ::ridl_rt::contract::Interface>::CATALOG;
+        if *found != *expected {
+            ::core::panic!(
+                "the face of interface `Wall` was generated from catalog {:?}, but the port is attached to catalog {:?}",
+                expected, found
+            );
+        }
+    }
+    ///The consumer face of interface `Wall`, generic over exactly the ports the interface's interactions need. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, in scope through `prelude`.
+    pub struct Client<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > {
+        port: ::core::cell::RefCell<P>,
+        #[allow(dead_code)]
+        iface: ::ridl_rt::contract::InterfaceNo,
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > Client<P>
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
+    {
+        ///The number of instances of nested member `tiles`.
+        pub const TILES: ::core::primitive::usize = 16;
+        /// The tiles.
+        ///
+        ///Returns a view of instance `index` of nested member `tiles`, or `None` when `index` is `Self::TILES` or more. The view is the nested interface's client over this client's port, which it borrows for the length of each port call, and it reads, subscribes and calls under the instance's interface number. Several views may be open at the same time.
+        pub fn tiles(
+            &self,
+            index: ::core::primitive::usize,
+        ) -> ::core::option::Option<
+            super::widget::Client<::ridl_rt::port::Borrowed<'_, P>>,
+        > {
+            const ROWS: [::core::primitive::usize; 16] = [
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+            ];
+            if index >= Self::TILES {
+                return ::core::option::Option::None;
+            }
+            let number = <super::Wall as ::ridl_rt::contract::Interface>::NESTED[ROWS[index]]
+                .number;
+            ::core::option::Option::Some(
+                super::widget::Client::__ridl_view(
+                    ::ridl_rt::port::Borrowed::new(&self.port),
+                    number,
+                ),
+            )
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > Client<P> {
+        #[allow(dead_code)]
+        pub(crate) fn __ridl_view(
+            port: P,
+            iface: ::ridl_rt::contract::InterfaceNo,
+        ) -> Self {
+            Client {
+                port: ::core::cell::RefCell::new(port),
+                iface,
+            }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Bind for Client<P>
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
+    {
+        type Port = P;
+        /// Binds the face to a port. The port is held by value: pass a handle, or a `&mut` borrow of one.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before the port is stored. A program that must not panic makes the same comparison first, `port.catalog() == <Wall as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Wall` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        fn new(port: P) -> Self {
+            check_catalog(::ridl_rt::port::Attached::catalog(&port));
+            Client {
+                port: ::core::cell::RefCell::new(port),
+                iface: <super::Wall as ::ridl_rt::contract::Interface>::NUMBER,
+            }
+        }
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::Face for Client<P>
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
+    {
+        type Interface = super::Wall;
+    }
+    impl<
+        P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+            + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+            + ::ridl_rt::port::Wakeable,
+    > ::ridl_rt::face::ConsumerFace for Client<P>
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<P::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<P::Encoding>,
+    {}
+    /// What an application implements to serve interface `Wall`'s calls.
+    ///
+    /// The calls of an instance of a nested member are served by the provider the member's accessor returns, which implements the nested interface's own `Provider`.
+    pub trait Provider {
+        ///The provider of the instances of nested member `tiles`.
+        type Tiles: super::widget::Provider;
+        /// The tiles.
+        ///
+        ///Returns the provider of instance `index` of nested member `tiles`, which serves the commands and queries of that instance. `serve` calls it only with an `index` below 16, the member's count.
+        fn tiles(&mut self, index: ::core::primitive::usize) -> &mut Self::Tiles;
+    }
+    pub(crate) fn dispatch<H, P>(
+        h: &mut H,
+        p: &mut P,
+        buf: &mut [u8],
+        budget: &mut usize,
+        streams: &mut Streams<H, P>,
+    ) -> ::core::result::Result<usize, ::ridl_rt::port::ReadError>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::StreamHandler + ::ridl_rt::port::Wakeable,
+        P: Provider,
+        super::Wall: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        if buf.len()
+            < <super::Wall as ::ridl_rt::contract::Sizes<H::Encoding>>::MAX_BUFFER_SIZE
+        {
+            return Ok(0);
+        }
+        let mut settled = 0usize;
+        while *budget > 0 {
+            let settlement = match h.next_claim(buf) {
+                Ok(None) => break,
+                Err(::ridl_rt::port::ReadError::ShortClaim { claim, .. }) => {
+                    let settlement = h
+                        .settle(
+                            claim,
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            ),
+                        );
+                    if settlement.is_err() {
+                        return Ok(settled);
+                    }
+                    settlement
+                }
+                Err(error) => return Err(error),
+                Ok(Some(claim)) => {
+                    if let ::core::option::Option::Some(index) = [
+                        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                    ]
+                        .iter()
+                        .position(|&row| {
+                            <super::Wall as ::ridl_rt::contract::Interface>::NESTED[row]
+                                .number == claim.iface
+                        })
+                    {
+                        <super::Widget as super::widget::__ridl_face::__RidlFace<
+                            H::Encoding,
+                        >>::streams_claim::<
+                            H,
+                            P::Tiles,
+                        >(
+                            &mut streams.tiles[index],
+                            h,
+                            <P as Provider>::tiles(p, index),
+                            &claim,
+                            buf,
+                        )
+                    } else {
+                        h.settle(
+                            claim.id,
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::UnknownInteraction,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            };
+            *budget -= 1;
+            if settlement.is_ok() {
+                settled += 1;
+            }
+        }
+        Ok(settled)
+    }
+    const SERVE_BUDGET: usize = 32;
+    pub(crate) mod __ridl_streams {
+        use super::*;
+        pub struct Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded,
+            H: ::ridl_rt::port::Handler + ::ridl_rt::port::Wakeable
+                + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                H::Encoding,
+            >,
+        {
+            pub(super) __started: bool,
+            pub(super) __port: ::core::marker::PhantomData<H>,
+            pub(super) tiles: [<super::super::Widget as super::super::widget::__ridl_face::__RidlFace<
+                H::Encoding,
+            >>::Streams<H, P::Tiles>; 16],
+        }
+    }
+    use __ridl_streams::Streams;
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        pub(crate) fn new() -> Self {
+            Streams {
+                __started: false,
+                __port: ::core::marker::PhantomData,
+                tiles: ::core::array::from_fn(|_| <super::Widget as super::widget::__ridl_face::__RidlFace<
+                    H::Encoding,
+                >>::streams_new::<H, P::Tiles>()),
+            }
+        }
+        pub(crate) fn take_started(&mut self) -> bool {
+            let mut started = ::core::mem::take(&mut self.__started);
+            for streams in &mut self.tiles {
+                started
+                    |= <super::Widget as super::widget::__ridl_face::__RidlFace<
+                        H::Encoding,
+                    >>::streams_take_started::<H, P::Tiles>(streams);
+            }
+            started
+        }
+        pub(crate) fn stop(&mut self, h: &mut H) {
+            for streams in &mut self.tiles {
+                <super::Widget as super::widget::__ridl_face::__RidlFace<
+                    H::Encoding,
+                >>::streams_stop::<H, P::Tiles>(streams, h);
+            }
+        }
+    }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        pub(crate) fn drive(
+            &mut self,
+            h: &mut H,
+            p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            _budget: &mut usize,
+        ) -> bool {
+            let mut again = false;
+            for (index, streams) in self.tiles.iter_mut().enumerate() {
+                let mut instance_budget = SERVE_BUDGET;
+                again
+                    |= <super::Widget as super::widget::__ridl_face::__RidlFace<
+                        H::Encoding,
+                    >>::streams_drive::<
+                        H,
+                        P::Tiles,
+                    >(
+                        streams,
+                        h,
+                        <P as Provider>::tiles(&mut *p, index),
+                        cx,
+                        &mut instance_budget,
+                    );
+            }
+            again
+        }
+    }
+    /// Serves interface `Wall`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending`, and wakes the future only when a stream it drives may have more to send or was started by that poll. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `h` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, before `Handler::serve` is called. A program that must not panic makes the same comparison first, `h.catalog() == <Wall as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Wall` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+    ///
+    /// # Nested members
+    ///
+    /// `Handler::serve` is also called under the number of each instance of nested member `tiles`, with the nested interface's command and query ordinals, and each poll registers its interest in the claims of each of those numbers. A claim under an instance's number is served by the provider that the member's accessor on `Provider` returns for that instance, as the nested interface's own `serve` would serve it. A refusal of any of those calls is a future that is ready with `ProviderError::Serve`: the calls stop at the first refusal, and the numbers served before it stay registered with the handler, because `Handler` has no call that withdraws a number. The interface has no call of its own, so its own number is not served. Each instance of a nested member whose interface has a stream member or an upload runs its own streams: the same member of two instances runs at the same time, and a second call of a member of one instance that still runs is settled `Transport::Busy`. Each poll first drives the streams of the interface's own members, then those of each instance in the member's order, then takes claims. The own streams and the claims share the budget of the poll; each instance is driven under a budget of 32 of its own, so the streams of the instances before it cannot starve it or the claims. Dropping the future interrupts the streams of every instance.
+    #[track_caller]
+    pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+        super::Wall: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        check_catalog(::ridl_rt::port::Attached::catalog(&h));
+        let state = match h
+            .serve(
+                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[0].number,
+                &[
+                    ::ridl_rt::contract::Ordinal(1u32),
+                    ::ridl_rt::contract::Ordinal(2u32),
+                    ::ridl_rt::contract::Ordinal(3u32),
+                    ::ridl_rt::contract::Ordinal(4u32),
+                    ::ridl_rt::contract::Ordinal(5u32),
+                ],
+            )
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[1]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[2]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[3]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[4]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[5]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[6]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[7]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[8]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[9]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[10]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[11]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[12]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[13]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[14]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+            .and_then(|()| {
+                h
+                    .serve(
+                        <super::Wall as ::ridl_rt::contract::Interface>::NESTED[15]
+                            .number,
+                        &[
+                            ::ridl_rt::contract::Ordinal(1u32),
+                            ::ridl_rt::contract::Ordinal(2u32),
+                            ::ridl_rt::contract::Ordinal(3u32),
+                            ::ridl_rt::contract::Ordinal(4u32),
+                            ::ridl_rt::contract::Ordinal(5u32),
+                        ],
+                    )
+            })
+        {
+            Ok(()) => ServeState::Serving,
+            Err(error) => ServeState::Refused(error),
+        };
+        Serve {
+            handler: h,
+            provider: p,
+            buf: <super::Wall as ::ridl_rt::contract::Sizes<H::Encoding>>::CLAIM_BUFFER,
+            state,
+            streams: Streams::new(),
+        }
+    }
+    ///The future `serve` returns over interface `Wall`. It holds the handler, the provider, and the claim buffer of `<Wall as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the encoding the handler port carries. It never resolves to `Ok`, and polling it again after it resolved panics.
+    #[must_use = "claims are served only while the future is polled"]
+    pub struct Serve<
+        'a,
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    >
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        handler: H,
+        provider: &'a mut P,
+        buf: <super::Wall as ::ridl_rt::contract::Sizes<H::Encoding>>::ClaimBuffer,
+        state: ServeState,
+        streams: Streams<H, P>,
+    }
+    #[derive(Clone, Copy)]
+    enum ServeState {
+        Refused(::ridl_rt::port::ServeError),
+        Serving,
+        Done,
+    }
+    /// `Unpin` whatever `H` is: nothing in the future is pinned, and a
+    /// frame loop that stores it in its own state polls it through
+    /// `Pin::new`.
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > ::core::marker::Unpin for Serve<'_, H, P>
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {}
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > ::core::future::Future for Serve<'_, H, P>
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        type Output = ::core::result::Result<
+            ::core::convert::Infallible,
+            ::ridl_rt::error::ProviderError,
+        >;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            cx: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            let this = self.get_mut();
+            match this.state {
+                ServeState::Done => panic!("`Serve` polled after completion"),
+                ServeState::Refused(error) => {
+                    this.state = ServeState::Done;
+                    ::core::task::Poll::Ready(
+                        Err(::ridl_rt::error::ProviderError::Serve(error)),
+                    )
+                }
+                ServeState::Serving => {
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[0]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[1]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[2]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[3]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[4]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[5]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[6]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[7]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[8]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[9]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[10]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[11]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[12]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[13]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[14]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    this.handler
+                        .wake_on(
+                            ::ridl_rt::port::Interest::Claim(
+                                <super::Wall as ::ridl_rt::contract::Interface>::NESTED[15]
+                                    .number,
+                            ),
+                            cx.waker(),
+                        );
+                    let mut budget = SERVE_BUDGET;
+                    let again = this
+                        .streams
+                        .drive(&mut this.handler, &mut *this.provider, cx, &mut budget);
+                    match dispatch(
+                        &mut this.handler,
+                        &mut *this.provider,
+                        ::core::convert::AsMut::as_mut(&mut this.buf),
+                        &mut budget,
+                        &mut this.streams,
+                    ) {
+                        Ok(_) => {
+                            if this.streams.take_started() || budget == 0 || again {
+                                cx.waker().wake_by_ref();
+                            }
+                            ::core::task::Poll::Pending
+                        }
+                        Err(error) => {
+                            this.state = ServeState::Done;
+                            ::core::task::Poll::Ready(
+                                Err(::ridl_rt::error::ProviderError::Claim(error)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > ::core::ops::Drop for Serve<'_, H, P>
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Widget: super::widget::__ridl_face::__RidlFace<H::Encoding>,
+    {
+        fn drop(&mut self) {
+            self.streams.stop(&mut self.handler);
+        }
+    }
+    pub(crate) mod __ridl_face {
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+    }
+    impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Wall
+    where
+        super::Wall: ::ridl_rt::contract::Sizes<E>,
+    {}
+    ///The traits a consumer of interface `Wall`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
+    pub mod prelude {
+        pub use ::ridl_rt::face::Bind;
+        #[cfg(feature = "std")]
+        pub use ::ridl_rt::face::Timeout;
+    }
+    ///The blocking face of interface `Wall`, under the crate's `std` feature: `Client`, and `serve` when the interface declares a command or a query, as `ridl_rt::task::block_on` over the async face's futures, each bounded by a timeout. What a call does is the future's; this module adds the thread's wait and the timeout.
+    #[cfg(feature = "std")]
+    pub mod blocking {
+        fn __deadline_after(
+            timeout: ::core::option::Option<::std::time::Duration>,
+        ) -> ::core::option::Option<::std::time::Instant> {
+            timeout.and_then(|timeout| ::std::time::Instant::now().checked_add(timeout))
+        }
+        ///The blocking consumer face of interface `Wall`: the async `Client` with a timeout, over the same ports. Every call is `ridl_rt::task::block_on` over the async call's future, so a call parks the calling thread until its outcome or this client's timeout. The port measures the bound of a sent call and ends the call with the expired outcome when it decides that the call is lost; a runtime that also wakes the waiter then ends a blocking call with no client timeout. `ridl-loopback` expires a call only when it is read and wakes nobody when its clock is advanced, so over it a call that no provider serves returns only at this client's timeout. The timeout is `None` until `with_timeout` or `set_timeout` sets it, and with none a call returns only with its outcome, or with the expired outcome of a port that decides the call is lost and wakes the waiter. Its member methods are inherent; `new` is `ridl_rt::face::Bind`'s, `with_timeout` and `set_timeout` are `ridl_rt::face::Timeout`'s, all in scope through the parent module's `prelude`.
+        pub struct Client<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > {
+            inner: super::Client<P>,
+            timeout: ::core::option::Option<::std::time::Duration>,
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > Client<P>
+        where
+            super::super::Wall: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
+        {
+            /// The tiles.
+            ///
+            ///Returns a view of instance `index` of nested member `tiles`, as `super::Client::tiles` does, or `None` when `index` is `super::Client::TILES` or more. The view is the nested interface's blocking client, with this client's timeout.
+            pub fn tiles(
+                &self,
+                index: ::core::primitive::usize,
+            ) -> ::core::option::Option<
+                super::super::widget::blocking::Client<::ridl_rt::port::Borrowed<'_, P>>,
+            > {
+                self.inner
+                    .tiles(index)
+                    .map(|view| super::super::widget::blocking::Client::__ridl_view(
+                        view,
+                        self.timeout,
+                    ))
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > Client<P> {
+            #[allow(dead_code)]
+            pub(crate) fn __ridl_view(
+                inner: super::Client<P>,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) -> Self {
+                Client { inner, timeout }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Bind for Client<P>
+        where
+            super::super::Wall: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
+        {
+            type Port = P;
+            /// Binds the face to a port, with no timeout. The port is held by value: pass a handle, or a `&mut` borrow of one.
+            ///
+            /// # Panics
+            ///
+            /// Panics when `port` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, by `super::Client`'s `new`. A program that must not panic makes the same comparison first, `port.catalog() == <Wall as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Wall` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+            #[track_caller]
+            fn new(port: P) -> Self {
+                Client {
+                    inner: <super::Client<P> as ::ridl_rt::face::Bind>::new(port),
+                    timeout: None,
+                }
+            }
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Face for Client<P>
+        where
+            super::super::Wall: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
+        {
+            type Interface = super::super::Wall;
+        }
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::ConsumerFace for Client<P>
+        where
+            super::super::Wall: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
+        {}
+        impl<
+            P: ::ridl_rt::port::Encoded + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::StreamCaller + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        > ::ridl_rt::face::Timeout for Client<P>
+        where
+            super::super::Wall: ::ridl_rt::contract::Sizes<P::Encoding>,
+            super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
+                P::Encoding,
+            >,
+        {
+            /// Sets the timeout every waiting method of this client is
+            /// bounded by, and returns the client. A timeout shorter than a
+            /// member's `max` is accepted, and ends the call first; a longer
+            /// one ends an unserved call at `max` only on a runtime that
+            /// expires the call at its deadline and wakes it.
+            fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
+                self.timeout = Some(timeout);
+                self
+            }
+            /// Sets or clears the timeout every waiting method of this
+            /// client is bounded by.
+            fn set_timeout(
+                &mut self,
+                timeout: ::core::option::Option<::std::time::Duration>,
+            ) {
+                self.timeout = timeout;
+            }
+        }
+        /// Serves interface `Wall`'s commands and queries with `p`, over the handler port `h`, on the calling thread, until the handler port fails or `timeout` passes: it is `block_on` over `serve`. A failure is returned as `serve`'s future resolves to it; the timeout is `Ok(())`, so a loop that also does other work can call this repeatedly. With `None` it returns only on a failure. `h` is dropped when this returns.
+        ///
+        /// # Panics
+        ///
+        /// Panics when `h` is attached to a catalog other than the one this face was generated from, that is, when the package name or the catalog hash differs (ADR-0023 decision 8); the comparison is made once, by `super::serve`. A program that must not panic makes the same comparison first, `h.catalog() == <Wall as ridl_rt::contract::Interface>::CATALOG` with `ridl_rt::port::Attached` in scope, where `Wall` is the interface's descriptor type, declared beside this interface's module, and handles a mismatch its own way.
+        #[track_caller]
+        pub fn serve<H, P>(
+            h: H,
+            p: &mut P,
+            timeout: ::core::option::Option<::std::time::Duration>,
+        ) -> ::core::result::Result<(), ::ridl_rt::error::ProviderError>
+        where
+            H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: super::Provider,
+            super::super::Wall: ::ridl_rt::contract::Sizes<H::Encoding>,
             super::super::Widget: super::super::widget::__ridl_face::__RidlFace<
                 H::Encoding,
             >,

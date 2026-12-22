@@ -36,3 +36,10 @@ interface Screen {
   /// The named widget.
   other : Widget
 }
+
+/// A wall of sixteen widgets, as many as the loopback's call table holds, so
+/// that all of them stream at once.
+interface Wall {
+  /// The tiles.
+  tiles : [Widget; 16]
+}
