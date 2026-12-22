@@ -5154,3 +5154,86 @@ type Level: integer [0..100]\n";
         "{source}"
     );
 }
+
+/// A nested interface of another package that has no signal gets no check and
+/// no capture of its table: the module writes no `signalChecks`, and an
+/// interface of this package may spell the name that the capture would have.
+///
+/// Mutations: drop `self.has_signal_entries(nested)` in
+/// `has_foreign_nested_signals` (the module writes an empty `signalChecks`), or
+/// drop it from the filter of `captures` in `check_names` (the interface named
+/// `other_parts_Widget` is refused).
+#[test]
+fn a_foreign_nested_interface_without_a_signal_has_no_check_and_no_capture() {
+    let other = "package other.parts\n\
+type Level: integer [0..100]\n\
+interface Widget {\n\
+  command setLevel(level: Level) @[..50ms]\n\
+}\n";
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+type Gain: integer [0..10]\n\
+interface Gauge {\n\
+  command tune(gain: Gain) @[..50ms]\n\
+}\n\
+interface Screen {\n\
+  widget : Widget\n\
+}\n";
+    let mut pair = pair(outer, other);
+    interface(&mut pair.outer_model, "Gauge").identity =
+        Some(v1::interface::Identity::Declared(v1::Spellings {
+            declared: "other_parts_Widget".to_string(),
+            ..Default::default()
+        }));
+    let source = pair.outer_module();
+    assert!(!source.contains("signalChecks"), "{source}");
+    assert!(
+        !source.contains("$table_other_parts_Widget = other_parts_codec."),
+        "{source}"
+    );
+    assert!(
+        source.contains("other_parts_codec.newWidgetClientView("),
+        "{source}"
+    );
+}
+
+/// A nested member of an inline service body is skipped, so a foreign
+/// interface that it names adds no import of the codec module of its package.
+///
+/// Mutation: drop the filter on `Declared(_)` identities in
+/// `foreign_nested_packages` (the module imports `other_parts_codec`).
+#[test]
+fn a_foreign_nested_member_of_an_inline_service_adds_no_import() {
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+type Gain: integer [0..10]\n\
+interface Gauge {\n\
+  command tune(gain: Gain) @[..50ms]\n\
+}\n\
+service Rack {\n\
+  widget : Widget\n\
+  command ping(gain: Gain) @[..50ms]\n\
+}\n";
+    let source = pair(outer, OTHER_PARTS).outer_module();
+    assert!(!source.contains("other_parts_codec"), "{source}");
+    assert!(!source.contains("other.parts.codec"), "{source}");
+}
+
+/// A module that nests an interface of a package the caller gave no model of
+/// is refused, with the package named.
+///
+/// Mutation: return `Ok(None)` in place of the refusal in `foreign_target`.
+#[test]
+fn a_nested_interface_of_a_package_without_a_model_is_refused() {
+    let pair = pair(SCREEN_OF_OTHER, OTHER_PARTS);
+    let result = generate_codec_with(&pair.outer_model, &pair.outer, &[], "other.demo");
+    let message = match result {
+        Err(GenerateError::Unrepresentable(message)) => message,
+        other => panic!("the member must be refused, got {other:?}"),
+    };
+    assert!(
+        message.contains("`Screen.slots` in package `other.demo` nests")
+            && message.contains("the models given hold no such package"),
+        "{message}"
+    );
+}
