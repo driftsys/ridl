@@ -1328,14 +1328,15 @@ blocking `Client` or `Publisher` of an interface with nested members holds its
 port in such a cell and gives each view of an instance a `Borrowed` over it
 ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
 Every port method forwards unchanged, `Caller::expire_at`, the four methods of
-`StreamCaller` (driftsys/ridl#1516) and `SignalWriter::commit` and
-`SignalWriter::commit_interface` included, so a view of an instance commits
-through the one port with its interface number (driftsys/ridl#1518). The
-exceptions are `Attached::catalog`, which returns the copy, and
-`EventSource::next`, which returns `ReadError::Borrowed` and takes nothing from
-the queue: the face that owns the port takes every occurrence and routes it by
-interface number, so a view never drops an occurrence of another instance.
-`Borrowed` implements no other port trait.
+`StreamCaller` (driftsys/ridl#1516), `SignalWriter::commit` and
+`SignalWriter::commit_interface` included. A view of an instance therefore sends
+its stream calls, and commits its signals, through the one port with its
+interface number (driftsys/ridl#1518). The exceptions are `Attached::catalog`,
+which returns the copy, and `EventSource::next`, which returns
+`ReadError::Borrowed` and takes nothing from the queue: the face that owns the
+port takes every occurrence and routes it by interface number, so a view never
+drops an occurrence of another instance. `Borrowed` implements no other port
+trait.
 
 **A runtime presents one handle per port role, and this crate adds no `Send` or
 `Sync` bound.** A port role is one port trait. A runtime crate exposes one

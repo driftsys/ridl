@@ -292,12 +292,6 @@ an index of `INSTANCES.len()` or more, and `number` returns the interface
 number. `Instance` is `Clone`, `Copy` and `Debug` for every `N`. Both items are
 additive under decision 10. Tracked as driftsys/ridl#1538.
 
-**Amended 2026-12-22 — decision 24:** `port::Borrowed<'a, P>` implements
-`StreamCaller` for a `P` that implements it, so that a view of a nested instance
-can pull, push, end and abort a stream. Each of the four methods borrows the
-cell for its own length and forwards unchanged. The impl is an addition under
-decision 10. Tracked as driftsys/ridl#1516.
-
 **Amended 2026-12-12 — decision 11** adds the provided method
 `SignalWriter::commit_interface(iface)`. It publishes the changes staged under
 one interface, with the rules of `commit`, and leaves the changes staged under
@@ -325,6 +319,12 @@ defaults are in
 [the `ridl-rt` design record](../design/ridl-rt.md#the-consumer-tolerance). This
 amendment also supersedes "No port trait changes" in decision 24, for
 `SignalReader`. Landed in driftsys/ridl#1533.
+
+**Amended 2026-12-22 — decision 24:** `port::Borrowed<'a, P>` implements
+`StreamCaller` for a `P` that implements it, so that a view of a nested instance
+can pull, push, end and abort a stream. Each of the four methods borrows the
+cell for its own length and forwards unchanged. The impl is an addition under
+decision 10. Tracked as driftsys/ridl#1516.
 
 ## Context
 

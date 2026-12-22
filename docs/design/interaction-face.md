@@ -1535,12 +1535,20 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   upload calls under the instance's interface number, through
   `ridl_rt::port::Borrowed`, which implements `StreamCaller`; the outer `Client`
   asks for `StreamCaller` when a nested interface needs it. The outer `Streams`
-  holds one `Streams` of the nested interface for each instance, so that a
-  second instance does not answer `Busy` while the first one streams; `dispatch`
-  routes a claim by its interface number to the `Streams` of that instance, and
-  `serve` drives, starts and stops each of them, with a budget of claims for
-  each instance. The blocking client has no streamed member, as for any
-  interface.
+  holds one `Streams` of the nested interface for each instance, so that the
+  same member can stream on two instances at once and neither answers `Busy`;
+  `dispatch` routes a claim by its interface number to the `Streams` of that
+  instance, and `serve` drives, starts and stops each of them. The outer
+  `__RidlFace` reaches the `Streams` of a nested interface through a generic
+  associated type, because the model does not carry the payload types of an
+  interface of another package, so the outer face cannot name that struct. Each
+  instance runs under a fresh budget of 32 steps for each poll. One budget
+  shared by all instances starved the later instances and their claims. A
+  rotation of the first instance served would avoid that, but it needs state
+  that survives between polls; the count of instances is static, so a poll stays
+  bounded without it. The blocking client has no streamed member, as for any
+  interface. Streams of a nested interface are generated for Rust only; the
+  TypeScript output refuses them with RIDL-168 (driftsys/ridl#1552).
 - **Memory of the stream slots.** Every instance of a nested member holds its
   own stream slots, in the outer `Streams`, whether or not a stream runs. A byte
   or text stream and an upload of bytes or text hold an inline buffer of the
@@ -1553,8 +1561,9 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   six widgets, about 97,776 bytes, measured with `size_of_val` over the loopback
   handler and a provider of unit types; the exact size depends on the provider
   and port types. Each stream or upload slot adds about the limit of its member
-  for each instance. Sizing the slots by use instead of by the member's limit is
-  not built (driftsys/ridl#1554).
+  for each instance. The inline buffer of each slot is kept. Two alternatives
+  are not built: allocate a buffer only while a stream runs, and share a pool of
+  buffers among the slots (driftsys/ridl#1554).
 - **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested member
   whose interface the emitter skips. The backend called directly returns an
   error for that case, except for an outer interface that it skips for a reason

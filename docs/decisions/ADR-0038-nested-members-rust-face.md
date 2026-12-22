@@ -131,9 +131,17 @@ Decisions 1 and 10 carry the dated change.
 member and an upload of a nested interface, so RIDL-168 no longer refuses them
 in a `rust` build. The outer `Streams` holds one `Streams` of the nested
 interface for each instance, and the slots of each instance hold their buffers
-whether or not a stream runs (driftsys/ridl#1554 tracks the memory). A
-`typescript` build still draws RIDL-168 for them, and the message links
-driftsys/ridl#1552. Decisions 1 and 10 carry the dated change.
+whether or not a stream runs, so the same member can stream on two instances at
+once and neither answers `Busy`. The outer face reaches that `Streams` through a
+generic associated type of `__RidlFace`, because the model does not carry the
+payload types of an interface of another package. Each instance drives its
+streams under a fresh budget of 32 steps for each poll: one shared budget
+starved later instances and claims, and a rotation needs state while the count
+of instances is static. The inline buffer of each slot is kept; allocating only
+while a stream runs and sharing a pool are alternatives that driftsys/ridl#1554
+tracks. A `typescript` build still draws RIDL-168 for them, and the message
+links driftsys/ridl#1552, because the scope is Rust only. Decisions 1 and 10
+carry the dated change.
 
 With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
 accepts a nested member from 2026-12-17, and the refusal of a codegen plugin
