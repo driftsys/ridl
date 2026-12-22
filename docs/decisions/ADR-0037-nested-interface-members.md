@@ -255,11 +255,14 @@ narrows it, and this record states what the two decided.
    accept the member, and a build that asks for an accepted and a refused emit
    at once writes nothing. A `rust` build raises RIDL-168 for a stream member or
    an upload of a nested interface, and for a nested member whose interface the
-   Rust emitter skips. The rsdl lowering no longer refuses: `ridl check`,
-   `ridl diff` and `ridl build` accept a system whose service lists an interface
-   that nests, routes and regions stay at the outer interface, and RSDL-403 and
-   RSDL-408 are unchanged. An instance is still not satisfied by `requires` and
-   does not count as listed.
+   Rust emitter skips (amended 2026-12-22, driftsys/ridl#1516: the `rust` build
+   generates a stream member and an upload of a nested interface, and raises
+   RIDL-168 only for a nested member whose interface the Rust emitter skips).
+   The rsdl lowering no longer refuses: `ridl check`, `ridl diff` and
+   `ridl build` accept a system whose service lists an interface that nests,
+   routes and regions stay at the outer interface, and RSDL-403 and RSDL-408 are
+   unchanged. An instance is still not satisfied by `requires` and does not
+   count as listed.
 
    **Amended 2026-12-17 (driftsys/ridl#1526).** `codegen-request` accepts a
    nested member, and a codegen plugin is refused only when its

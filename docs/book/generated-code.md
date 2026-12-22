@@ -525,7 +525,9 @@ interface whose nested member's interface carries a signal, an event or a call
 gets the items of this table that those interactions give, beside the items of
 its own interactions. So an interface whose only member is a nested member of a
 signal-only interface gets a `Client` and a `Publisher`, and no `blocking`
-module. [Nested interface members](nested-members.md#what-is-generated) shows
+module. A nested member whose interface has a stream query alone gives the outer
+interface a `blocking` module with `serve`, and its accessor returns the async
+client. [Nested interface members](nested-members.md#what-is-generated) shows
 what each item gains for an instance.
 
 An interface that carries only `fixed` declarations gets no face module, and
@@ -533,10 +535,11 @@ neither does an `internal` interface, whose descriptors are crate-visible (the
 [design record][consumer-face] gives the reason). A signal-only interface gets a
 `Client` and a `Publisher` and no `blocking` module, because a signal read
 returns at once. Stream members have no blocking client methods. An interface
-with only streamed replies, including duplex queries, gets no `blocking` module.
-An upload command or an upload query with a plain reply adds blocking `serve`,
-but no blocking client method. Where the module is emitted, it has a blocking
-`Client` only when the interface also has a signal, an event or a plain call.
+with only streamed replies, including duplex queries, gets no `blocking` module,
+unless a nested member's interface has a call. An upload command or an upload
+query with a plain reply adds blocking `serve`, but no blocking client method.
+Where the module is emitted, it has a blocking `Client` only when the interface
+also has a signal, an event or a plain call.
 
 A `service` with an inline body gets the same descriptor and face as an
 `interface` with that body, named by the service's name: `service Panel { ... }`

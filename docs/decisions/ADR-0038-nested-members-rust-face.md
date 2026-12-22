@@ -313,7 +313,9 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    **Amended 2026-12-22 (driftsys/ridl#1516).** The sentence above on the
    blocking module describes the rule for a nested interface with no stream
    member. The blocking module is emitted when a nested member's interface has
-   an event or any call, a stream query included. An accessor returns the nested
+   an event or any call, a stream query included, and, as before, when the outer
+   interface has an event, a command or a query with a plain reply; an upload
+   with a plain reply adds blocking `serve` only. An accessor returns the nested
    interface's blocking client when that interface has an event or a call that
    has no stream parameter and no streamed reply, and the async view otherwise,
    so a nested interface with a stream query alone has a blocking module whose
