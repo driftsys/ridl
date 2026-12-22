@@ -595,6 +595,22 @@ every row, so that the catalog's row order rule does not change; `nested_in`
 names the outer interface of a row instead. The archived design records that
 ruling (section 2, "Catalog rows keep number order").
 
+The memory of the stream slots, amendment of 2026-12-23 (driftsys/ridl#1554;
+picked: A).
+
+- **A. The whole slot on the heap while its stream runs.** Chosen. One rule
+  covers bytes, text, named elements, uploads and the reply of a duplex call.
+- B. Only the byte buffer on the heap. It saves as much for bytes and text, but
+  keeps the buffer of a named element, which can be as large as the limit of the
+  member, and the driver of an upload would still move that slot out and back on
+  every poll.
+- C. A fixed pool shared by the slots. It allocates nothing while a stream runs
+  and fits a target that forbids allocation after start, but a stream can be
+  refused as `Busy` because of another instance, and the generated code already
+  allocates on such a target for strings and lists.
+- D. A cargo feature that selects the layout. It gives two layouts to test, for
+  a configuration that no target needs, because there is always an allocator.
+
 ## Consequences
 
 - **`ridl-descriptor`'s Rust API breaks.** The planus-owned struct
