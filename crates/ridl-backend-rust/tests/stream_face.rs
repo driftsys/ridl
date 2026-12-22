@@ -1158,6 +1158,31 @@ fn serve_sends_a_sources_elements_in_order_then_the_end() {
     assert_eq!(counters.dropped.get(), 1, "the ended source was dropped");
 }
 
+/// The end of a stream frees the member's slot: the next call of the same
+/// member starts a second source, which is dropped once at its own end.
+#[test]
+fn a_call_after_the_members_stream_ended_starts_a_second_stream() {
+    let rt = loopback();
+    let (mut feed, counters) = Feed::new(Script {
+        elements: elements(1),
+        ..Script::default()
+    });
+    let mut serve = generated::log::serve(rt.handler(), &mut feed);
+    let mut first = generated::log::Client::new(rt.caller());
+    let mut second = generated::log::Client::new(rt.caller());
+    for (number, client) in [(1, &mut first), (2, &mut second)] {
+        let mut call = sent(client, &mut serve);
+        for _ in 0..4 {
+            assert!(poll_once(&mut serve).is_pending());
+        }
+        let mut stream = resolved(poll_once(&mut call), "the first element");
+        assert!(matches!(next_once(&mut stream), Poll::Ready(Some(Ok(_)))));
+        assert_eq!(next_once(&mut stream), Poll::Ready(None));
+        assert_eq!(counters.started.get(), number, "call {number} started");
+        assert_eq!(counters.dropped.get(), number, "and its source was dropped");
+    }
+}
+
 #[test]
 fn serve_polls_a_pending_source_again_and_sends_each_element_once_it_is_ready() {
     let rt = loopback();
