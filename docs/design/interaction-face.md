@@ -1547,11 +1547,14 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   member's limit, 16,128 bytes by default, and a limit raised for the member
   raises the buffer of each instance; a stream of named elements holds a buffer
   for one element. The slots live in the server object, not in a call frame, so
-  the rule above about a `BUFFER` on the stack does not describe them. The
-  measured size of the server object for one corpus `Widget`, which has one
-  stream query and one upload, is 48,784 bytes; three instances take 146,024
-  bytes and sixteen take 778,032 bytes. Sizing the slots by use instead of by
-  the member's limit is not built (driftsys/ridl#1554).
+  the rule above about a `BUFFER` on the stack does not describe them. For the
+  `nested-face` corpus, whose `Widget` has one stream query and one upload, the
+  server future of `Widget` is about 16,448 bytes and that of `Screen`, with its
+  six widgets, about 97,776 bytes, measured with `size_of_val` over the loopback
+  handler and a provider of unit types; the exact size depends on the provider
+  and port types. Each stream or upload slot adds about the limit of its member
+  for each instance. Sizing the slots by use instead of by the member's limit is
+  not built (driftsys/ridl#1554).
 - **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested member
   whose interface the emitter skips. The backend called directly returns an
   error for that case, except for an outer interface that it skips for a reason
