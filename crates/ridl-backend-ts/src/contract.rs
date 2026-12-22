@@ -20,10 +20,11 @@ pub const CODEC_OPTION: &str = "codec";
 /// The TypeScript backend as a [`codegen::Backend`]: the file
 /// `<artifact_base>.ts`, the module [`crate::generate`] emits with the doc
 /// comments read from the request's model, and, when the option
-/// `CODEC_OPTION` is `true` and the package has a payload root that gets a
-/// codec, local or foreign, or a supported stream call, the file
-/// `<artifact_base>.codec.ts` that
-/// [`crate::generate_codec_with`] emits.
+/// `CODEC_OPTION` is `true` and the package gets a codec module, the file
+/// `<artifact_base>.codec.ts` that [`crate::generate_codec_with`] emits. The
+/// package gets one when it has a payload root that gets a codec, local or
+/// foreign, a supported stream call, or a nested member whose interface
+/// another package declares.
 pub struct Backend<'a> {
     raw: RawIr<'a>,
 }
@@ -144,8 +145,9 @@ impl codegen::Backend for Backend<'_> {
                     format!("{}.codec.ts", request.artifact_base),
                     format!("{preamble}/* eslint-disable */\n\n{}", codec.source),
                 )),
-                // A package with neither a usable payload root nor a supported
-                // stream call has no codec file.
+                // A package with no payload root that gets a codec, no supported
+                // stream call and no nested member of an interface of another
+                // package has no codec file.
                 Ok(None) => {}
                 Err(GenerateError::Unrepresentable(message)) => return refusal(message),
             }

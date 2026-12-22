@@ -80,14 +80,15 @@ events of an instance. A view's `onEvent` works on its own, unlike the
 each interface number, so a second listener takes no occurrence from the first.
 A `typescript` build draws RIDL-168 for a stream member or an upload of a nested
 interface, with or without `codec = true` (driftsys/ridl#1516), and for a nested
-member whose interface another package declares (driftsys/ridl#1540). A nested
-member of an inline service body gets nothing in the TypeScript output
-(driftsys/ridl#1486) and draws neither refusal there (decision 1). A nested
-entry of a member table is `{ ord, kind: "nested", instances, table }`, where
-`table` is the table of the nested interface, so `connect` of
-`@driftsys/ridl-transport-ws` applies the limits and kinds of the nested members
-under each instance number from the outer table alone. The wasm codec does not
-change.
+member whose interface another package declares (driftsys/ridl#1540; amended
+2026-12-22 below: that refusal now holds only when the package gets no codec
+module). A nested member of an inline service body gets nothing in the
+TypeScript output (driftsys/ridl#1486) and draws neither refusal there (decision
+1). A nested entry of a member table is
+`{ ord, kind: "nested", instances, table }`, where `table` is the table of the
+nested interface, so `connect` of `@driftsys/ridl-transport-ws` applies the
+limits and kinds of the nested members under each instance number from the outer
+table alone. The wasm codec does not change.
 
 **Amended 2026-12-17 (driftsys/ridl#1526).** `--emit codegen-request` accepts a
 nested member, and a codegen plugin is sent one when the plugin's table in the

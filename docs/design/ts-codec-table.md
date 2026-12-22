@@ -1,11 +1,10 @@
 # The generated TypeScript codec table
 
 With `[backend.typescript] codec = true`, `ridl-backend-ts` writes
-`<base>.codec.ts` beside `<base>.ts` for every package that has a payload root
-with a codec, its own or a foreign scalar its interfaces name, or a supported
-stream call, and for `ridl.std` when a package's codec file imports it. The file
-gives a TypeScript program the facts it needs to send and read the payloads of a
-package through the wasm codec of
+`<base>.codec.ts` beside `<base>.ts` for every package that gets a codec module,
+as [What is generated](#what-is-generated) states, and for `ridl.std` when a
+package's codec file imports it. The file gives a TypeScript program the facts
+it needs to send and read the payloads of a package through the wasm codec of
 [ADR-0020](../decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 7: one `encode<Name>` and one `decode<Name>` per payload type, over
 plain objects; one table per interface that gives each interaction its address,
@@ -72,6 +71,10 @@ Its exports:
   `Payload<FlatBuffers>` impl and an entry in `WASM_PAYLOAD_TYPES` (D-2). `Name`
   is the type `<base>.ts` exports. `flatc`'s classes, builders and `<Name>Box`
   tables never appear in a signature.
+- `new<Name>ClientView` for every interface that has a client class — the
+  factory that makes a view of the class under an instance number, which the
+  module of a package that nests the interface imports (D-36). Its doc comment
+  carries `@internal`.
 - `signalChecks(codec: Codec): readonly SignalCheckEntry[]` — written when at
   least one signal has a table entry. It returns one entry per such signal, and
   one more for each instance of a nested member whose interface has such a
@@ -127,19 +130,22 @@ the package's part of `WASM_PAYLOAD_TYPES`, but gets no `encode` or `decode`,
 because `<base>.ts` does not export its type; an interaction whose payload type
 is internal is refused (D-2).
 
-The file is written only where it can be used. A package gets one when it has at
-least one payload root that gets a codec, local or foreign (an interface whose
-one payload type is `ridl.std.Name` is enough), or a supported stream call. A
-raw-only parameterless stream can therefore cause a codec module to be written
-without a named payload root; a package with neither gets no file. The file
-imports the builder, `<base>.ts` and `flatc`'s barrel only when it has a local
-payload type, because a package without one has no table and `flatc` writes no
-barrel for it. `ridl.std` gets a file only when a package's codec file imports
-it, for a payload type that is a `ridl.std` scalar; `ridlc` asks the backend
-(`codec_imports`, which applies the same predicate as `generate_codec`) before
-it writes the standard package's emits. A private `codec<Name>` constant, the
-`PayloadCodec` an interface entry holds, is written only for a payload type an
-entry names, so that `deno lint` reports nothing unused in the file.
+The file is written only where it can be used. A package gets one when at least
+one of three holds: it has a payload root that gets a codec, local or foreign
+(an interface whose one payload type is `ridl.std.Name` is enough); it has a
+supported stream call; or it has a nested member whose interface another package
+declares (D-36). A raw-only parameterless stream can therefore cause a codec
+module to be written without a named payload root, and a nested member can cause
+one with no payload root and no stream call; a package with none of the three
+gets no file. The file imports the builder, `<base>.ts` and `flatc`'s barrel
+only when it has a local payload type, because a package without one has no
+table and `flatc` writes no barrel for it. `ridl.std` gets a file only when a
+package's codec file imports it, for a payload type that is a `ridl.std` scalar;
+`ridlc` asks the backend (`codec_imports`, which applies the same predicate as
+`generate_codec`) before it writes the standard package's emits. A private
+`codec<Name>` constant, the `PayloadCodec` an interface entry holds, is written
+only for a payload type an entry names, so that `deno lint` reports nothing
+unused in the file.
 
 The file starts with the generated marker and header that `<base>.ts` carries,
 then `/* eslint-disable */`. Payload functions and tables carry a one-sentence
@@ -296,17 +302,18 @@ consumer-side accessor of the outer class, as the Rust face has one
 ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
 There is no publisher and no provider in TypeScript.
 
-- **The accessor.** For a nested member whose interface has a client class in
-  the same module, the outer class has `name(): <Nested>Client` for the named
-  form, and `name(index: number): <Nested>Client | undefined` with the static
-  count `NAME` (the member's snake case name in upper case) for the indexed
-  form. An index that is not an integer from 0 to `NAME - 1` gives `undefined`.
-  A nested interface that has `fixed` members only has no client class, so its
-  member has no accessor, and the class of the outer interface holds a comment
-  that says so. The outer interface has a class when it has an accessor, even
-  with no member of its own that has a method; an outer interface that has
-  neither a method nor an accessor has no class, so the module holds no comment
-  for its nested interface.
+- **The accessor.** For a nested member whose interface has a client class, in
+  this module or in the codec module of the package that declares it, the outer
+  class has `name(): <Nested>Client` for the named form, and
+  `name(index: number): <Nested>Client | undefined` with the static count `NAME`
+  (the member's snake case name in upper case) for the indexed form. An index
+  that is not an integer from 0 to `NAME - 1` gives `undefined`. A nested
+  interface that has `fixed` members only has no client class, so its member has
+  no accessor, and the class of the outer interface holds a comment that says
+  so. The outer interface has a class when it has an accessor, even with no
+  member of its own that has a method; an outer interface that has neither a
+  method nor an accessor has no class, so the module holds no comment for its
+  nested interface.
 - **The view.** The view is the nested interface's own client class, made once
   in the outer constructor under each instance number, read from the `instances`
   of the member table entry, and returned by every call of the accessor. The

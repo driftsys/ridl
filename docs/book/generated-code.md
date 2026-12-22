@@ -939,8 +939,8 @@ TypeScript emission is requested because the stem is reserved for the generated
 instance constants.
 
 With `[backend.typescript] codec = true` it also writes `<base>.codec.ts`, for
-every package that has a payload root with a codec (its own, or one of another
-package that its interfaces name) or a supported stream interaction: one
+every package that gets a codec module (a payload root with a codec, a supported
+stream interaction, or a nested interface of another package): one
 `encode<Name>` and one `decode<Name>` function per payload type, which take and
 return the plain objects of `<base>.ts` and call the object API that `flatc`
 generates; one table per interface, which gives each interaction its interface
@@ -989,8 +989,8 @@ When the other package has one name component, its codec file imports its barrel
 from `./flatc_out/<package>.js`, so its schema needs a run of its own with
 `-o <out-dir>/flatc_out`, as for a single-component package above.
 
-A package with neither a usable payload root nor a supported stream call gets no
-codec file; `ridl.std` gets one only when a codec file imports its module. The
+A package with none of the three that the paragraph above names gets no codec
+file; `ridl.std` gets one only when a codec file imports its module. The
 converters cover every typl kind: a union by its `kind` and `value`, a tuple by
 its named fields, an array, a map by its entries, an optional field (absent when
 the buffer leaves it out; an optional array, bytes or map field reads back as

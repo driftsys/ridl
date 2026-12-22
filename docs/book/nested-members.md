@@ -243,11 +243,11 @@ deep.
   instance numbers as constants of the interface's member table, because they
   are not contiguous and not ordered by index.
 - **The nested interface may belong to another package of the unit.** The module
-  of the outer interface then imports the codec module of that package, named
-  after the package with each `.` replaced by `_` and `_codec` appended
-  (`demo.parts` becomes `demo_parts_codec`), and uses its table and its client
-  class. That package needs a codec module of its own: it has a payload type or
-  a stream call.
+  of the outer interface then imports the codec module of that package, the file
+  `demo.parts.codec.ts` for the package `demo.parts`, as a namespace named after
+  the package with each `.` replaced by `_` and `_codec` appended
+  (`demo_parts_codec`), and uses its table and its client class. That package
+  needs a codec module of its own: it has a payload type or a stream call.
 - **`bind` checks the signals of every instance.** `ScreenClient.bind` registers
   the check of each signal of a nested interface that has a client method under
   each instance number, so a payload received under an instance's number is
