@@ -1339,29 +1339,40 @@ fn every_slot_of_a_stream_or_an_upload_is_boxed() {
     }
 }
 
-/// A member whose stream holds more than the default ceiling of a call, here
-/// an element of 47,000 bytes, has a boxed slot as any other member does, so
-/// its buffer adds nothing to an idle server object.
+/// A member with a limit above the default ceiling of a call has a boxed slot
+/// as any other member does, for a byte stream and for a stream of named
+/// elements, so its limit adds nothing to an idle server object.
 #[test]
-fn a_slot_above_the_default_ceiling_is_boxed() {
-    let package = ridlc::compile(
-        "big.ridl",
-        "package big\n\
-         type Big : bytes [0..47000]\n\
-         interface Files {\n\
-           query dump(): <Big> @[..1s]\n\
-         }\n",
-    )
-    .package;
+fn a_slot_of_a_member_with_a_raised_limit_is_boxed() {
+    let mut package = ir::compile_fixture("stream_face.ridl");
+    for (interface, member) in [("Docs", "fetch"), ("Log", "history")] {
+        package
+            .interfaces
+            .iter_mut()
+            .find(|i| i.name == interface)
+            .and_then(|i| i.interactions.iter_mut().find(|m| m.name == member))
+            .expect("the member of the fixture")
+            .limit = Some(40_000);
+    }
     let source = generate_face_with(&package, &[WireEncoding::FlatBuffers])
         .expect("generate_face_with")
         .rust_source;
-    let files = dense(&module(&source, "files"));
-    assert!(
-        files.contains("dump:__RidlSlot<StreamSlot<")
-            && files.contains("type__RidlSlot<S>=::core::option::Option<::std::boxed::Box<S>>;"),
-        "the slot is boxed:\n{files}"
-    );
+    let docs = dense(&module(&source, "docs"));
+    let log = dense(&module(&source, "log"));
+    for (face, line) in [
+        (&docs, "fetch:__RidlSlot<ByteStreamSlot<P::Fetch,40000>>"),
+        (
+            &docs,
+            "streams.fetch=Some(::std::boxed::Box::new(ByteStreamSlot{",
+        ),
+        (&log, "history:__RidlSlot<StreamSlot<"),
+        (
+            &log,
+            "streams.history=Some(::std::boxed::Box::new(StreamSlot{",
+        ),
+    ] {
+        assert!(face.contains(line), "`{line}` is in the face:\n{face}");
+    }
 }
 
 #[test]

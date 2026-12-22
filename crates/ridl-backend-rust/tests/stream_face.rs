@@ -2515,6 +2515,115 @@ impl generated::docs::Provider for Documents {
     }
 }
 
+/// A byte source that gives one byte and ends, and counts its drop.
+struct EndingSource {
+    sent: bool,
+    counters: Rc<Counters>,
+}
+
+impl ridl_rt::face::ByteSource for EndingSource {
+    fn poll_read(
+        &mut self,
+        _cx: &mut Context<'_>,
+        buf: &mut [u8],
+    ) -> Poll<Result<usize, Interrupted>> {
+        if self.sent {
+            return Poll::Ready(Ok(0));
+        }
+        self.sent = true;
+        buf[0] = b'x';
+        Poll::Ready(Ok(1))
+    }
+}
+
+impl Drop for EndingSource {
+    fn drop(&mut self) {
+        self.counters.dropped.set(self.counters.dropped.get() + 1);
+    }
+}
+
+struct EndingDocuments(Rc<Counters>);
+
+impl EndingDocuments {
+    fn source(&self) -> EndingSource {
+        self.0.started.set(self.0.started.get() + 1);
+        EndingSource {
+            sent: false,
+            counters: self.0.clone(),
+        }
+    }
+}
+
+impl generated::docs::Provider for EndingDocuments {
+    type Put = IgnoreUpload;
+    type Note = IgnoreUpload;
+    type Fetch = EndingSource;
+    type Text = EndingSource;
+    fn put(&mut self, _: &generated::Info) -> IgnoreUpload {
+        IgnoreUpload
+    }
+    fn note(&mut self, _: &generated::DocsNoteParams) -> IgnoreUpload {
+        IgnoreUpload
+    }
+    fn fetch(&mut self, _: &generated::Id) -> Self::Fetch {
+        self.source()
+    }
+    fn text(&mut self, _: &generated::Id) -> Self::Text {
+        self.source()
+    }
+}
+
+/// The normal end of a byte or a text reply frees the member's slot: the
+/// source is dropped once, and the next call of the same member runs.
+#[test]
+fn the_end_of_a_byte_or_text_reply_drops_its_source_and_frees_the_member() {
+    for text in [false, true] {
+        let rt = loopback();
+        let counters = Rc::new(Counters::default());
+        let mut documents = EndingDocuments(counters.clone());
+        let mut serve = generated::docs::serve(rt.handler(), &mut documents);
+        for call_number in 1..=2 {
+            let mut client = generated::docs::Client::new(rt.caller());
+            let id = generated::Id::new_unchecked(1);
+            if text {
+                let mut call = client.text(id);
+                for _ in 0..4 {
+                    assert!(poll_once(&mut serve).is_pending());
+                }
+                let mut stream = document_resolved(poll_once(&mut call), "the text reply");
+                assert!(matches!(
+                    poll_once(&mut pin!(stream.next())),
+                    Poll::Ready(Some(Ok("x")))
+                ));
+                assert!(matches!(
+                    poll_once(&mut pin!(stream.next())),
+                    Poll::Ready(None)
+                ));
+            } else {
+                let mut call = client.fetch(id);
+                for _ in 0..4 {
+                    assert!(poll_once(&mut serve).is_pending());
+                }
+                let mut stream = document_resolved(poll_once(&mut call), "the byte reply");
+                let mut buf = [0; 8];
+                assert_eq!(
+                    poll_once(&mut pin!(stream.read(&mut buf))),
+                    Poll::Ready(Ok(1))
+                );
+                assert_eq!(
+                    poll_once(&mut pin!(stream.read(&mut buf))),
+                    Poll::Ready(Ok(0))
+                );
+            }
+            assert_eq!(
+                (counters.started.get(), counters.dropped.get()),
+                (call_number, call_number),
+                "text {text}: call {call_number} ran and its source was dropped once"
+            );
+        }
+    }
+}
+
 fn document_handler(rt: &Loopback, ordinal: Ordinal) -> HandlerHandle {
     let mut handler = rt.handler();
     handler
