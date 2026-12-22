@@ -43,3 +43,38 @@ interface Wall {
   /// The tiles.
   tiles : [Widget; 16]
 }
+
+/// A pump with a byte upload that has a plain reply, and an upload of text
+/// whose reply is a stream of named elements.
+interface Pump {
+  /// Sums the bytes.
+  query sum(data: <bytes>): Level @[..1s]
+  /// Pipes text to readings.
+  query pipe(data: <string>): <Reading> @[..1s]
+}
+
+/// A hub with two pumps.
+interface Hub {
+  /// The pumps.
+  pumps : [Pump; 2]
+}
+
+/// A tap with a stream query and nothing else.
+interface Tap {
+  /// Reads the last `count` levels.
+  query tail(count: Level): <Reading> @[..1s]
+}
+
+/// A spout that nests a tap and has no call of its own.
+interface Spout {
+  /// The tap.
+  tap : Tap
+}
+
+/// A panel with a stream of its own next to two widgets.
+interface Panel {
+  /// Reads `count` notes.
+  query note(count: Level): <Reading> @[..1s]
+  /// The widgets.
+  widgets : [Widget; 2]
+}

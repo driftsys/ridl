@@ -524,6 +524,7 @@ impl Wake for CountWakes {
 /// The wakes of the poll of `serve` that takes the one claim a call to the
 /// named instance sent. `send` sends the call through that instance's view.
 fn wakes_of_the_poll_that_takes_a_claim(
+    instance: Option<usize>,
     send: impl FnOnce(
         &mut generated::widget::Client<ridl_rt::port::Borrowed<'_, ridl_loopback::CallerHandle>>,
     ),
@@ -536,7 +537,10 @@ fn wakes_of_the_poll_that_takes_a_claim(
     let mut cx = Context::from_waker(&waker);
     assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
     let client = generated::screen::Client::new(rt.caller());
-    let mut view = client.other();
+    let mut view = match instance {
+        Some(index) => client.slots(index).expect("an instance"),
+        None => client.other(),
+    };
     send(&mut view);
     let before = wakes.0.load(Ordering::SeqCst);
     assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
@@ -545,20 +549,24 @@ fn wakes_of_the_poll_that_takes_a_claim(
 
 /// A stream the poll started has not been polled yet, and no waker is
 /// registered for its source, so the poll that starts it wakes the future
-/// again. A command settles in the same poll and starts nothing.
+/// again. A command settles in the same poll and starts nothing. The named
+/// instance and an instance of the indexed member are both checked, because
+/// each is read by its own code.
 #[test]
 fn a_stream_started_on_an_instance_wakes_serve_again() {
-    let started = wakes_of_the_poll_that_takes_a_claim(|view| {
-        let mut call = view.history(level(3));
-        let _ = poll_once(&mut call);
-        std::mem::forget(call);
-    });
-    let settled = wakes_of_the_poll_that_takes_a_claim(|view| {
-        let mut call = view.set_level(level(3));
-        let _ = poll_once(&mut call);
-        std::mem::forget(call);
-    });
-    assert_eq!(started, settled + 1);
+    for instance in [None, Some(0), Some(1)] {
+        let started = wakes_of_the_poll_that_takes_a_claim(instance, |view| {
+            let mut call = view.history(level(3));
+            let _ = poll_once(&mut call);
+            std::mem::forget(call);
+        });
+        let settled = wakes_of_the_poll_that_takes_a_claim(instance, |view| {
+            let mut call = view.set_level(level(3));
+            let _ = poll_once(&mut call);
+            std::mem::forget(call);
+        });
+        assert_eq!(started, settled + 1, "instance {instance:?}");
+    }
 }
 
 /// The provider of `Wall`: sixteen widgets.
@@ -776,4 +784,330 @@ fn sixteen_instances() {
         32,
         "the sources spent none of the claims' budget"
     );
+}
+
+/// The consumer and the source of one call of `Pump`: it keeps the bytes it
+/// is written in the instance's `Seen`, and answers three readings with the
+/// instance's values before the upload ends.
+struct PumpIo {
+    index: usize,
+    sent: usize,
+    seen: Rc<Seen>,
+}
+
+impl ByteConsumer for PumpIo {
+    fn poll_write(&mut self, _: &mut Context<'_>, bytes: &[u8]) -> Poll<usize> {
+        self.seen.uploaded.borrow_mut().extend_from_slice(bytes);
+        Poll::Ready(bytes.len())
+    }
+
+    fn end(&mut self) {
+        self.seen.ended.set(self.seen.ended.get() + 1);
+    }
+
+    fn failed(&mut self, _: CallError) {}
+}
+
+impl Source for PumpIo {
+    type Item = Reading;
+
+    fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Reading, Interrupted>>> {
+        if self.sent < 3 {
+            let element = Reading {
+                level: level(value(self.index, self.sent)),
+            };
+            self.sent += 1;
+            return Poll::Ready(Some(Ok(element)));
+        }
+        if self.seen.ended.get() > 0 {
+            Poll::Ready(None)
+        } else {
+            Poll::Pending
+        }
+    }
+}
+
+struct PumpProvider {
+    index: usize,
+    seen: Rc<Seen>,
+}
+
+impl PumpProvider {
+    fn io(&self) -> PumpIo {
+        PumpIo {
+            index: self.index,
+            sent: 0,
+            seen: Rc::clone(&self.seen),
+        }
+    }
+}
+
+impl generated::pump::Provider for PumpProvider {
+    type Sum = PumpIo;
+    type Pipe = PumpIo;
+
+    fn sum(&mut self, _: &generated::PumpSumParams) -> PumpIo {
+        self.io()
+    }
+
+    fn sum_reply(&mut self, upload: PumpIo) -> Level {
+        level(i64::try_from(upload.seen.uploaded.borrow().len()).expect("a length"))
+    }
+
+    fn pipe(&mut self, _: &generated::PumpPipeParams) -> PumpIo {
+        self.io()
+    }
+}
+
+struct HubProvider {
+    pumps: [PumpProvider; 2],
+}
+
+impl HubProvider {
+    fn new() -> Self {
+        let make = |index| PumpProvider {
+            index,
+            seen: Rc::default(),
+        };
+        HubProvider {
+            pumps: [make(0), make(1)],
+        }
+    }
+}
+
+impl generated::hub::Provider for HubProvider {
+    type Pumps = PumpProvider;
+
+    fn pumps(&mut self, index: usize) -> &mut PumpProvider {
+        &mut self.pumps[index]
+    }
+}
+
+/// Writes `bytes` to `sink`, giving `serve` a turn when the sink is not ready.
+macro_rules! write_all {
+    ($serve:expr, $sink:expr, $bytes:expr) => {{
+        let waker = ridl_rt::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let taken = until($serve, || $sink.poll_write(&mut cx, $bytes)).expect("a write");
+        assert_eq!(taken, $bytes.len());
+    }};
+}
+
+/// Writes `text` to a text sink.
+macro_rules! write_text {
+    ($serve:expr, $sink:expr, $text:expr) => {{
+        let waker = ridl_rt::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let taken = until($serve, || $sink.poll_write_str(&mut cx, $text)).expect("a write");
+        assert_eq!(taken, $text.len());
+    }};
+}
+
+macro_rules! end {
+    ($serve:expr, $sink:expr) => {{
+        let waker = ridl_rt::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        until($serve, || $sink.poll_end(&mut cx)).expect("the end");
+    }};
+}
+
+#[test]
+fn a_query_upload_runs_on_two_instances_and_no_chunk_crosses() {
+    let rt = loopback();
+    let mut provider = HubProvider::new();
+    let seen0 = Rc::clone(&provider.pumps[0].seen);
+    let seen1 = Rc::clone(&provider.pumps[1].seen);
+    let mut serve = generated::hub::serve(rt.handler(), &mut provider);
+    let client = generated::hub::Client::new(rt.caller());
+    let mut first = client.pumps(0).expect("instance 0");
+    let mut second = client.pumps(1).expect("instance 1");
+    let (mut call0, mut sink0) = first.sum(generated::PumpSumParams {});
+    let (mut call1, mut sink1) = second.sum(generated::PumpSumParams {});
+    write_all!(&mut serve, sink0, b"ab");
+    write_all!(&mut serve, sink1, b"xyz");
+    write_all!(&mut serve, sink0, b"c");
+    end!(&mut serve, sink0);
+    end!(&mut serve, sink1);
+    let reply0 = until(&mut serve, || poll_once(&mut call0)).expect("a reply");
+    let reply1 = until(&mut serve, || poll_once(&mut call1)).expect("a reply");
+    assert_eq!(reply0.get(), 3);
+    assert_eq!(reply1.get(), 3);
+    assert_eq!(*seen0.uploaded.borrow(), b"abc");
+    assert_eq!(*seen1.uploaded.borrow(), b"xyz");
+}
+
+#[test]
+fn a_duplex_query_runs_on_two_instances_and_no_chunk_crosses() {
+    let rt = loopback();
+    let mut provider = HubProvider::new();
+    let seen0 = Rc::clone(&provider.pumps[0].seen);
+    let seen1 = Rc::clone(&provider.pumps[1].seen);
+    let mut serve = generated::hub::serve(rt.handler(), &mut provider);
+    let client = generated::hub::Client::new(rt.caller());
+    let mut first = client.pumps(0).expect("instance 0");
+    let mut second = client.pumps(1).expect("instance 1");
+    let (mut call0, mut sink0) = first.pipe(generated::PumpPipeParams {});
+    let (mut call1, mut sink1) = second.pipe(generated::PumpPipeParams {});
+    write_text!(&mut serve, sink0, "hi");
+    write_text!(&mut serve, sink1, "there");
+    let mut reply0 = until(&mut serve, || poll_once(&mut call0)).expect("a reply stream");
+    let mut reply1 = until(&mut serve, || poll_once(&mut call1)).expect("a reply stream");
+    // The replies arrive while both uploads are open.
+    let mut got0 = Vec::new();
+    let mut got1 = Vec::new();
+    for _ in 0..3 {
+        got0.push(read(next_reading!(&mut serve, reply0)).expect("an element"));
+        got1.push(read(next_reading!(&mut serve, reply1)).expect("an element"));
+    }
+    end!(&mut serve, sink0);
+    end!(&mut serve, sink1);
+    assert!(next_reading!(&mut serve, reply0).is_none());
+    assert!(next_reading!(&mut serve, reply1).is_none());
+    assert_eq!(got0, [0, 1, 2]);
+    assert_eq!(got1, [10, 11, 12]);
+    assert_eq!(*seen0.uploaded.borrow(), b"hi");
+    assert_eq!(*seen1.uploaded.borrow(), b"there");
+}
+
+/// The provider of `Panel`: a stream of its own, `note`, whose values are 50
+/// and up, and two widgets.
+struct PanelProvider {
+    note: Rc<Seen>,
+    widgets: [WidgetProvider; 2],
+}
+
+impl generated::panel::Provider for PanelProvider {
+    type Note = Readings;
+    type Widgets = WidgetProvider;
+
+    fn note(&mut self, count: &Level) -> Readings {
+        Readings {
+            index: 5,
+            next: 0,
+            left: usize::try_from(count.get()).expect("a count"),
+            stuck: false,
+            seen: Rc::clone(&self.note),
+        }
+    }
+
+    fn widgets(&mut self, index: usize) -> &mut WidgetProvider {
+        &mut self.widgets[index]
+    }
+}
+
+/// An outer interface with a stream of its own and widgets that stream: both
+/// kinds run in the same polls of `serve`, and neither waits for the other.
+#[test]
+fn an_own_stream_and_a_nested_stream_run_together() {
+    let rt = loopback();
+    let make = |index| WidgetProvider {
+        index,
+        stuck: false,
+        seen: Rc::default(),
+    };
+    let mut provider = PanelProvider {
+        note: Rc::default(),
+        widgets: [make(0), make(1)],
+    };
+    let mut serve = generated::panel::serve(rt.handler(), &mut provider);
+    let mut client = generated::panel::Client::new(rt.caller());
+    let widget_client = generated::panel::Client::new(rt.caller());
+    let mut view = widget_client.widgets(1).expect("instance 1");
+    let mut own_call = client.note(level(3));
+    let mut nested_call = view.history(level(3));
+    let mut own = open!(&mut serve, own_call);
+    let mut nested = open!(&mut serve, nested_call);
+    let mut own_values = Vec::new();
+    let mut nested_values = Vec::new();
+    for _ in 0..3 {
+        own_values.push(read(next_reading!(&mut serve, own)).expect("an element"));
+        nested_values.push(read(next_reading!(&mut serve, nested)).expect("an element"));
+    }
+    assert_eq!(own_values, [50, 51, 52]);
+    assert_eq!(nested_values, [10, 11, 12]);
+}
+
+/// A caller that forgets its call before the source has an element: the
+/// check of the claim drops the source and frees the slot of that instance,
+/// though the source stays `Pending` and is never polled again.
+#[test]
+fn a_forgotten_call_frees_the_slot_of_a_pending_source_of_an_instance() {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    provider.slots[0].stuck = true;
+    let seen0 = provider.seen(0);
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let client = generated::screen::Client::new(rt.caller());
+    let mut view = client.slots(0).expect("instance 0");
+    let mut call = view.history(level(3));
+    assert!(poll_once(&mut call).is_pending());
+    for _ in 0..3 {
+        let _ = poll_once(&mut serve);
+    }
+    assert_eq!(seen0.started.get(), 1);
+    assert_eq!(seen0.dropped.get(), 0, "the source is pending");
+    drop(call);
+    for _ in 0..3 {
+        let _ = poll_once(&mut serve);
+    }
+    assert_eq!(seen0.dropped.get(), 1, "the forgotten source is dropped");
+}
+
+/// The provider of `Spout`: its one nested interface has a stream query and
+/// nothing else.
+struct SpoutProvider {
+    tap: TapProvider,
+}
+
+struct TapProvider {
+    seen: Rc<Seen>,
+}
+
+impl generated::tap::Provider for TapProvider {
+    type Tail = Readings;
+
+    fn tail(&mut self, count: &Level) -> Readings {
+        Readings {
+            index: 3,
+            next: 0,
+            left: usize::try_from(count.get()).expect("a count"),
+            stuck: false,
+            seen: Rc::clone(&self.seen),
+        }
+    }
+}
+
+impl generated::spout::Provider for SpoutProvider {
+    type Tap = TapProvider;
+
+    fn tap(&mut self) -> &mut TapProvider {
+        &mut self.tap
+    }
+}
+
+/// A nested interface with a stream query alone, under an outer interface
+/// with no call of its own: `serve` registers the instance's number and its
+/// ordinal, so the call is served, and the poll wakes for the call.
+#[test]
+fn serve_registers_and_wakes_for_a_nested_interface_with_only_a_stream_query() {
+    let rt = loopback();
+    let mut provider = SpoutProvider {
+        tap: TapProvider {
+            seen: Rc::default(),
+        },
+    };
+    let mut serve = generated::spout::serve(rt.handler(), &mut provider);
+    let (waker, woken) = ridl_rt::task::flag_waker();
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    assert!(!woken.take(), "nothing was sent yet");
+    let client = generated::spout::Client::new(rt.caller());
+    let mut view = client.tap();
+    let mut call = view.tail(level(2));
+    let _ = poll_once(&mut call);
+    assert!(woken.take(), "a call to the instance wakes serve");
+    let mut stream = open!(&mut serve, call);
+    assert_eq!(read(next_reading!(&mut serve, stream)), Some(30));
+    assert_eq!(read(next_reading!(&mut serve, stream)), Some(31));
+    assert!(next_reading!(&mut serve, stream).is_none());
 }

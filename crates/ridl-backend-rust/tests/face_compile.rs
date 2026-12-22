@@ -74,14 +74,18 @@ fn compile_face_allowing(
     encodings: &[WireEncoding],
     allowed: &[&str],
 ) -> (String, std::process::Output) {
-    compile_face_with_driver("rustc", name, source, consumer, std, encodings, allowed)
+    compile_face_with_driver(
+        "rustc", "2024", name, source, consumer, std, encodings, allowed,
+    )
 }
 
 /// [`compile_face_allowing`], with the compiler `driver`: `rustc`, or
 /// `clippy-driver`, which takes the same arguments and adds clippy's default
 /// lints, so `-D warnings` also fails on a clippy warning.
+#[allow(clippy::too_many_arguments)]
 fn compile_face_with_driver(
     driver: &str,
+    edition: &str,
     name: &str,
     source: &str,
     consumer: &str,
@@ -119,7 +123,7 @@ fn compile_face_with_driver(
     let mut command = std::process::Command::new(driver);
     command.args([
         "--edition",
-        "2024",
+        edition,
         "--crate-type",
         "lib",
         "--emit=metadata",
@@ -1826,25 +1830,28 @@ interface Transform {
 
 /// Emits the face of `source` as the root of a library crate, so every face
 /// module is public, and checks it with `clippy-driver` and `-D warnings`,
-/// with the `std` cfg on and off. A generated crate is linted the same way by
+/// with the `std` cfg on and off, in editions 2021 and 2024. A generated crate is linted the same way by
 /// `just demo`; a lint the emitter draws fails here.
 fn face_lints_clean(name: &str, source: &str) {
-    for std in [true, false] {
-        let (face, compiled) = compile_face_with_driver(
-            "clippy-driver",
-            name,
-            source,
-            "",
-            std,
-            &[WireEncoding::FlatBuffers],
-            &[],
-        );
-        assert!(
-            compiled.status.success(),
-            "the emitted face must lint clean with the std cfg {}, clippy said:\n{}\nsource:\n{face}",
-            if std { "on" } else { "off" },
-            String::from_utf8_lossy(&compiled.stderr)
-        );
+    for edition in ["2021", "2024"] {
+        for std in [true, false] {
+            let (face, compiled) = compile_face_with_driver(
+                "clippy-driver",
+                edition,
+                name,
+                source,
+                "",
+                std,
+                &[WireEncoding::FlatBuffers],
+                &[],
+            );
+            assert!(
+                compiled.status.success(),
+                "the emitted face must lint clean as edition {edition} with the std cfg {}, clippy said:\n{}\nsource:\n{face}",
+                if std { "on" } else { "off" },
+                String::from_utf8_lossy(&compiled.stderr)
+            );
+        }
     }
 }
 
