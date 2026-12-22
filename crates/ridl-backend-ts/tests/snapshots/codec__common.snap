@@ -774,6 +774,14 @@ const codecSensorsSpanParams: $rt.PayloadCodec<SensorsSpanParams> = { type: "veh
 const codecSensorsSpanReply: $rt.PayloadCodec<SensorsSpanReply> = { type: "veh.common.SensorsSpanReply", encode: encodeSensorsSpanReply, decode: decodeSensorsSpanReply };
 const codecRidlStdName: $rt.PayloadCodec<ridl_std.Name> = { type: "ridl.std.Name", encode: ridl_std_codec.encodeName, decode: ridl_std_codec.decodeName };
 
+/**
+ * Makes the view of one instance of `Sensors`, for the generated module of a package that nests it.
+ * `SensorsClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newSensorsClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => SensorsClient;
+
 /** The members of interface `Sensors`, interface number `1`. */
 export const Sensors = {
   iface: 1,
@@ -845,6 +853,10 @@ export class SensorsClient {
       port.checkWith(client.#iface, entry.ord, entry.check);
     }
     return client;
+  }
+
+  static {
+    newSensorsClientView = (port, codec, iface) => new SensorsClient(port, codec, iface);
   }
 
   /** Subscribes to signal `latest`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */

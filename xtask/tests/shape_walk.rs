@@ -518,12 +518,23 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-ts/src/codec.rs",
-        lines: 13,
+        lines: 16,
         why: "the reads are of `ridl_ir::codegen::v1::Model::interfaces`, not \
               of `Package::interfaces`: the model's list is lowered from \
               `Package::shapes()`, so the codec module's interface tables and \
               the interaction paths of its induced tuples cover an inline \
-              shape",
+              shape. The reads that find a nested interface or the packages \
+              that a nested member names walk the same list, in the model of \
+              the package that nests or in the model of the package that \
+              declares the interface",
+    },
+    Allowed {
+        path: "crates/ridl-backend-ts/src/contract.rs",
+        lines: 1,
+        why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not of \
+              `Package::interfaces`: the model's list is lowered from \
+              `Package::shapes()`, and the walk finds the packages that a \
+              nested member of a declared interface names",
     },
     Allowed {
         path: "crates/ridl-backend-ts/examples/untimed_fixture.rs",
@@ -535,13 +546,14 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-ts/tests/codec.rs",
-        lines: 26,
+        lines: 27,
         why: "a test fixture over `ridl_ir::codegen::v1::Model::interfaces`, \
               which is lowered from `Package::shapes()` and so holds an inline \
               shape too: the tests edit and rename the lowered model's \
               interfaces to build refused shapes, compare every streamed entry \
-              with its model address, and isolate stream-only cases by removing \
-              unrelated interfaces or slots",
+              with its model address, isolate stream-only cases by removing \
+              unrelated interfaces or slots, and give an interface of one \
+              package the number of an interface of another",
     },
     Allowed {
         path: "crates/ridlc/src/design_lints/limits.rs",

@@ -59,11 +59,37 @@ function unpackPair(object: fb.PairT): t.Pair {
 const codecLevel: $rt.PayloadCodec<t.Level> = { type: "nested.demo.Level", encode: encodeLevel, decode: decodeLevel };
 const codecPair: $rt.PayloadCodec<t.Pair> = { type: "nested.demo.Pair", encode: encodePair, decode: decodePair };
 
-/** Makes the view of one instance of a nested member. `WidgetClient` sets it in a static block, and the module does not export it. */
-let newWidgetClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;
+/**
+ * Makes the view of one instance of `Widget`, for the generated module of a package that nests it.
+ * `WidgetClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newWidgetClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;
 
-/** Makes the view of one instance of a nested member. `GaugeClient` sets it in a static block, and the module does not export it. */
-let newGaugeClientView: (port: $rt.SignalReader, codec: $rt.Codec, iface: number) => GaugeClient;
+/**
+ * Makes the view of one instance of `Gauge`, for the generated module of a package that nests it.
+ * `GaugeClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newGaugeClientView: (port: $rt.SignalReader, codec: $rt.Codec, iface: number) => GaugeClient;
+
+/**
+ * Makes the view of one instance of `Screen`, for the generated module of a package that nests it.
+ * `ScreenClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newScreenClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => ScreenClient;
+
+/**
+ * Makes the view of one instance of `Rack`, for the generated module of a package that nests it.
+ * `RackClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newRackClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => RackClient;
 
 /** The members of interface `Widget`, interface number `13`. */
 export const Widget = {
@@ -364,6 +390,10 @@ export class ScreenClient {
     return client;
   }
 
+  static {
+    newScreenClientView = (port, codec, iface) => new ScreenClient(port, codec, iface);
+  }
+
   /**
    * The indexed widgets.
    *
@@ -501,6 +531,10 @@ export class RackClient {
       }
     }
     return client;
+  }
+
+  static {
+    newRackClientView = (port, codec, iface) => new RackClient(port, codec, iface);
   }
 
   /**
