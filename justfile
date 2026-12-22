@@ -3757,8 +3757,10 @@ _cabin-web-generate name:
 # are not in index order, the accessor edges, the checks that `bind` registers
 # for each instance, `signalChecks`, the events of each view, the stream calls
 # and uploads of two instances at once, and the `StreamCaller` port that `bind`
-# asks for. The codec-nested-foreign fixture's foreign_test.ts does the same for
-# nested interfaces of other packages, one of them with a stream member only.
+# asks for. The codec-nested-foreign fixture's foreign_test.ts covers nested
+# interfaces of other packages, one of them with a stream member only: the
+# instance numbers, `signalChecks`, the events on the outer client, the stream
+# calls and uploads of two instances at once, and the `StreamCaller` port.
 [private]
 _codec-ts-check:
     #!/usr/bin/env bash
