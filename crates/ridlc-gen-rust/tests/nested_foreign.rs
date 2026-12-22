@@ -3,8 +3,7 @@
 //! A plugin receives the model of one package, so it cannot tell whether the
 //! Rust emitter generates a face for that interface, and it refuses instead of
 //! writing Rust that does not compile. `--emit rust` has the whole scope and
-//! refuses an interface the emitter skips, and a nested interface with a
-//! stream member or an upload, with RIDL-168.
+//! refuses an interface the emitter skips, with RIDL-168.
 
 use std::path::Path;
 use std::time::Duration;

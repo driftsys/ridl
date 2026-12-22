@@ -416,19 +416,16 @@ Both read nested members. The `nested-face` corpus entry sets
 parity test compares that entry like every other; a copy of it without the key
 is refused with RIDL-167 and writes nothing. `ridlc-gen-rust` generates the face
 of a nested member through the same `Backend` as `--emit rust`. A nested target
-with a stream member or an upload is refused by that backend (`nested_refusal`,
-with the backend's own text, which cites driftsys/ridl#1516), so the plugin
-answers an error diagnostic and no file. For a target of another package the
-plugin refuses first, with its own text, which cites driftsys/ridl#1545. A
-plugin receives the model of one package, so it cannot tell whether the Rust
-emitter generates a face for an interface of another package. `ridlc-gen-rust`
-therefore answers an error diagnostic and no file for every nested member whose
-interface another package declares, one diagnostic per member, before it calls
-the backend (driftsys/ridl#1545). The refusal covers members that would compile,
-which is the accepted cost for a test-only plugin. `--emit rust` has the IR of
-every package in scope and refuses, with RIDL-168, a nested member whose
-interface the emitter skips and a nested interface, in any package, with a
-stream member or an upload.
+with a stream member or an upload is generated like any other. For a target of
+another package the plugin refuses, with its own text, which cites
+driftsys/ridl#1545. A plugin receives the model of one package, so it cannot
+tell whether the Rust emitter generates a face for an interface of another
+package. `ridlc-gen-rust` therefore answers an error diagnostic and no file for
+every nested member whose interface another package declares, one diagnostic per
+member, before it calls the backend (driftsys/ridl#1545). The refusal covers
+members that would compile, which is the accepted cost for a test-only plugin.
+`--emit rust` has the IR of every package in scope and refuses, with RIDL-168, a
+nested member whose interface the emitter skips.
 
 Both are test-only: `publish = false`, not installed by any release, never on a
 user's `PATH`. The test suite reaches each as `CARGO_BIN_EXE_<name>`, which

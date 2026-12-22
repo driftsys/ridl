@@ -1,8 +1,9 @@
 // The nested-member corpus: an outer interface `Screen` with an indexed
 // member of five `Widget` instances and a named member of one, an interface
 // `Panel` with calls of its own next to a named `Widget` instance, and an
-// inline service `Doors` that nests a `Widget`. `just demo` generates its
-// Rust crate into `examples/cabin/generated-nested/` and lints it.
+// inline service `Doors` that nests a `Widget`. `Widget` has a stream query and
+// an upload, so the corpus covers the streams of a nested interface. `just demo`
+// generates its Rust crate into `examples/cabin/generated-nested/` and lints it.
 
 package lint.nested
 
@@ -29,6 +30,10 @@ interface Widget {
   command setLevel(level: Level) @[..50ms]
   /// Reads three levels at `at`.
   query read(at: Level): Pair @[..200ms]
+  /// Streams the pairs read from `at` on.
+  query history(at: Level): <Pair> @[..1s]
+  /// Uploads bytes to the widget.
+  command put(data: <bytes>) @[..1s]
 }
 
 /// A screen with five indexed widgets and one named widget.

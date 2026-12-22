@@ -166,7 +166,7 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
           "service": "lint.nested.Doors"
         }
       ],
-      "hash": "36jzFMKJ+9VezCI2cznUvRh0ygNIgRZY1wsV8/lGNPs="
+      "hash": "SuTe7wnJnf5vp1UAz2azrUmPM9L/FFHza5cqmdlW3r8="
     }
   ],
   "distributions": [],

@@ -105,21 +105,20 @@ fn nested_members_in(
 }
 
 /// One RIDL-168 for each stream member and each upload of an interface that a
-/// nested member of `packages` names, at the stream member: the Rust face and
-/// the TypeScript client of a nested interface carry no stream yet
-/// (driftsys/ridl#1516). A target member is reported once, however many
-/// nested members name its interface; the message names the first of them.
-/// `inline_services` says whether a nested member of an inline service body
-/// counts: the Rust face generates it, the TypeScript output does not.
+/// nested member of `packages` names, at the stream member: the TypeScript
+/// client of a nested interface carries no stream yet (driftsys/ridl#1552). The
+/// Rust face generates them. A target member is reported once, however many
+/// nested members name its interface; the message names the first of them. A
+/// nested member of an inline service body does not count: the TypeScript
+/// output writes nothing for it (driftsys/ridl#1486).
 pub(crate) fn nested_stream_refusals(
     packages: &[&v2::Package],
     sites: &SiteIndex,
-    inline_services: bool,
 ) -> Vec<Diagnostic> {
     let mut reported: Vec<(String, String, String)> = Vec::new();
     let mut refusals = Vec::new();
     for package in packages {
-        for (shape, member, nested) in nested_members_in(package, inline_services) {
+        for (shape, member, nested) in nested_members_in(package, false) {
             let Some((target_package, target)) = resolve(packages, package, &nested.interface_ref)
             else {
                 continue;
@@ -143,7 +142,8 @@ pub(crate) fn nested_stream_refusals(
                     message: format!(
                         "`{target}.{stream}` is {what} of `{target}`, which `{shape}.{nested}` \
                          nests, and stream members and uploads of a nested interface are not \
-                         generated yet, so this build wrote nothing (driftsys/ridl#1516)",
+                         generated for the TypeScript output yet, so this build wrote nothing \
+                         (driftsys/ridl#1552)",
                         target = target.name,
                         stream = interaction.name,
                         nested = member.name,

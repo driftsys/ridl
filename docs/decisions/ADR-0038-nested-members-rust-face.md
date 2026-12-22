@@ -127,6 +127,14 @@ the views through its factory. RIDL-168 remains for a nested member whose
 package gets no codec module, in a `typescript` build with `codec = true`.
 Decisions 1 and 10 carry the dated change.
 
+**Amended 2026-12-22 (driftsys/ridl#1516).** The Rust face generates a stream
+member and an upload of a nested interface, so RIDL-168 no longer refuses them
+in a `rust` build. The outer `Streams` holds one `Streams` of the nested
+interface for each instance, and the slots of each instance hold their buffers
+whether or not a stream runs (driftsys/ridl#1554 tracks the memory). A
+`typescript` build still draws RIDL-168 for them, and the message links
+driftsys/ridl#1552. Decisions 1 and 10 carry the dated change.
+
 With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
 accepts a nested member from 2026-12-17, and the refusal of a codegen plugin
 whose table does not set `nested-members = true` is the only RIDL-167 left.
@@ -191,6 +199,14 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    of an interface of another package) and the build sets `codec = true`. Any
    other such member is generated, because the factory of each client class is
    exported.
+
+   **Amended 2026-12-22 (driftsys/ridl#1516).** A `rust` build no longer raises
+   RIDL-168 for a stream member or an upload of a nested interface, because the
+   Rust face generates them; the sentences above that say so describe the
+   decision as written. A `typescript` build keeps that refusal for a nested
+   member of a declared interface, and its message links driftsys/ridl#1552. A
+   build that emits both `rust` and `typescript` draws the same refusal as a
+   `typescript` build and writes nothing.
 
    **Amended 2026-12-17 (driftsys/ridl#1526).** `codegen-request` accepts the
    member, so `typescript` is the only emit that stays refused. A codegen plugin
@@ -373,11 +389,13 @@ table, the rsdl lowering and the Rust face. The design for the stage is
 10. **What stays refused, and where it is tracked.** A stream member or an
     upload of a nested interface (RIDL-168, driftsys/ridl#1516), in a `rust`
     build and, for a nested member of a declared interface, in a `typescript`
-    build; an interface of another package that gets no codec module and that a
-    declared interface nests, in a `typescript` build with `codec = true`
-    (RIDL-168; amended 2026-12-22, driftsys/ridl#1540: any other interface of
-    another package is generated); a nested member of an inline service body in
-    the TypeScript output, which gets nothing and draws no diagnostic
+    build (amended 2026-12-22, driftsys/ridl#1516: the `rust` build generates
+    them, and the `typescript` refusal is tracked by driftsys/ridl#1552); an
+    interface of another package that gets no codec module and that a declared
+    interface nests, in a `typescript` build with `codec = true` (RIDL-168;
+    amended 2026-12-22, driftsys/ridl#1540: any other interface of another
+    package is generated); a nested member of an inline service body in the
+    TypeScript output, which gets nothing and draws no diagnostic
     (driftsys/ridl#1486); the codegen request and every codegen plugin
     (RIDL-167; proto, FlatBuffers and podbuf accept the member since 2026-12-12
     and TypeScript since 2026-12-17, see the Status); and the bounded form,
@@ -605,7 +623,11 @@ ruling (section 2, "Catalog rows keep number order").
 ## References
 
 - driftsys/ridl#1512 — the issue.
-- driftsys/ridl#1516 — streams and uploads of a nested interface.
+- driftsys/ridl#1516 — streams and uploads of a nested interface; the Rust face
+  generates them since 2026-12-22.
+- driftsys/ridl#1552 — streams and uploads of a nested interface in the
+  TypeScript output.
+- driftsys/ridl#1554 — the memory of the stream slots of nested instances.
 - driftsys/ridl#1518 — per-instance commit, added 2026-12-12.
 - driftsys/ridl#1519 — the restore of the `runtime-crates` freeze row.
 - driftsys/ridl#1528 — `ridl-rt-timed` over an instance, added 2026-12-16.

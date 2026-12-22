@@ -1530,10 +1530,31 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   `EVENT_SOURCE_BUFFER_SIZE` the largest of its own event payloads and of each
   nested interface's `EVENT_SOURCE_BUFFER_SIZE`; a signal counts in neither.
   `RESERVATIONS` stays parallel to `MEMBERS`.
-- **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested
-  interface with a stream member or an upload, and a nested member whose
-  interface the emitter skips. The backend called directly returns an error for
-  the same two cases, except for an outer interface that it skips for a reason
+- **Streams and uploads.** A nested member whose interface has a stream member
+  or an upload is generated. The client view of an instance sends its stream and
+  upload calls under the instance's interface number, through
+  `ridl_rt::port::Borrowed`, which implements `StreamCaller`; the outer `Client`
+  asks for `StreamCaller` when a nested interface needs it. The outer `Streams`
+  holds one `Streams` of the nested interface for each instance, so that a
+  second instance does not answer `Busy` while the first one streams; `dispatch`
+  routes a claim by its interface number to the `Streams` of that instance, and
+  `serve` drives, starts and stops each of them, with a budget of claims for
+  each instance. The blocking client has no streamed member, as for any
+  interface.
+- **Memory of the stream slots.** Every instance of a nested member holds its
+  own stream slots, in the outer `Streams`, whether or not a stream runs. A byte
+  or text stream and an upload of bytes or text hold an inline buffer of the
+  member's limit, 16,128 bytes by default, and a limit raised for the member
+  raises the buffer of each instance; a stream of named elements holds a buffer
+  for one element. The slots live in the server object, not in a call frame, so
+  the rule above about a `BUFFER` on the stack does not describe them. The
+  measured size of the server object for one corpus `Widget`, which has one
+  stream query and one upload, is 48,784 bytes; three instances take 146,024
+  bytes and sixteen take 778,032 bytes. Sizing the slots by use instead of by
+  the member's limit is not built (driftsys/ridl#1554).
+- **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested member
+  whose interface the emitter skips. The backend called directly returns an
+  error for that case, except for an outer interface that it skips for a reason
   of its own, which it skips with its note (rule 2 of "The face is emitted by
   `ridl build`" above). `generate_pipeline` also takes the other packages of the
   unit and refuses a nested interface of another package that the emitter skips;

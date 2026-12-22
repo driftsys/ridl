@@ -50,6 +50,12 @@ nested member whose interface another package of the unit declares. A
 package gets no codec module, because the codec module of the outer interface
 imports it ([ADR-0038](ADR-0038-nested-members-rust-face.md), decision 1).
 
+**Amended 2026-12-22 (driftsys/ridl#1516).** The Rust face generates a stream
+member and an upload of a nested interface, so a `rust` build no longer draws
+RIDL-168 for them. A `typescript` build still draws it, and the message links
+driftsys/ridl#1552 ([ADR-0038](ADR-0038-nested-members-rust-face.md), decision
+1).
+
 **Amended 2026-12-17 (driftsys/ridl#1526).** `--emit codegen-request` accepts a
 nested member, and a codegen plugin is sent one when its table sets
 `nested-members = true` (decision 7; ADR-0038 decisions 1, 2 and 10).
