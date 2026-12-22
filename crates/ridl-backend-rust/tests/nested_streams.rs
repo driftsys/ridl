@@ -1543,33 +1543,48 @@ fn an_own_stream_started_beside_nested_ones_wakes_serve_again() {
 /// `cargo test -p ridl-backend-rust --test nested_streams -- --nocapture server_object`.
 #[test]
 fn an_idle_server_object_holds_no_stream_buffer() {
-    let rt = loopback();
-    let make = |index| WidgetProvider {
+    // `Widget` is measured and checked first, in a frame of its own: with a
+    // buffer inline, the objects of the larger interfaces can overflow the
+    // stack of the test thread before any assertion runs.
+    let widget_size = widget_server_size();
+    println!("Widget: {widget_size}");
+    assert!(widget_size <= 2048, "Widget takes {widget_size} bytes");
+    nested_server_sizes();
+}
+
+/// A widget provider of instance `index`.
+fn widget_provider(index: usize) -> WidgetProvider {
+    WidgetProvider {
         index,
         stuck: false,
         seen: Rc::default(),
-    };
-    let mut widget = make(0);
+    }
+}
+
+fn widget_server_size() -> usize {
+    let rt = loopback();
+    let mut widget = widget_provider(0);
     let serve = generated::widget::serve(rt.handler(), &mut widget);
-    let widget_size = std::mem::size_of_val(&serve);
-    println!("Widget: {widget_size}");
-    // Checked first: with a buffer inline, the larger objects below can
-    // overflow the stack of the test thread before any assertion runs.
-    assert!(widget_size <= 2048, "Widget takes {widget_size} bytes");
-    drop(serve);
+    std::mem::size_of_val(&serve)
+}
+
+/// Prints the sizes of the servers that nest `Widget`, and bounds the growth
+/// for each further instance.
+fn nested_server_sizes() {
+    let rt = loopback();
     let mut screen = ScreenProvider::new();
     let serve = generated::screen::serve(rt.handler(), &mut screen);
     println!("Screen (3 widgets): {}", std::mem::size_of_val(&serve));
     drop(serve);
     let mut wall = WallProvider {
-        tiles: (0..16).map(make).collect(),
+        tiles: (0..16).map(widget_provider).collect(),
     };
     let serve = generated::wall::serve(rt.handler(), &mut wall);
     let wall_size = std::mem::size_of_val(&serve);
     println!("Wall (16 widgets): {wall_size}");
     drop(serve);
     let mut hall = HallProvider {
-        tiles: (0..HALL).map(make).collect(),
+        tiles: (0..HALL).map(widget_provider).collect(),
     };
     let serve = generated::hall::serve(rt.handler(), &mut hall);
     let hall_size = std::mem::size_of_val(&serve);
