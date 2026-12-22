@@ -567,3 +567,13 @@ landed in `crates/ridl-rt-timed` (driftsys/ridl#1484, driftsys/ridl#1498,
 driftsys/ridl#1505 and driftsys/ridl#1509); this is not a release claim.
 [The `ridl-rt-timed` record](../design/ridl-rt-timed.md) is their durable
 record, with the decisions D-1 to D-49, the state machines and the open items.
+
+The TypeScript nested interface of another package design and plan
+(`2026-12-21-ts-nested-foreign-{design,plan}.md`) were archived on 2026-12-22,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1540); this is not a merge or release claim. The 2026-12-22
+amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+[ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
+[the codec table record](../design/ts-codec-table.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.

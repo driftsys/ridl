@@ -513,6 +513,32 @@ The commit of the outer `Publisher` (owner ruling 2026-12-11, option (a)):
   through a view unpublished until the view commits, and a provider could not
   publish several instances coherently.
 
+The TypeScript view of a nested interface that another package declares,
+amendment of 2026-12-22 (driftsys/ridl#1540; picked: A for the factory, the
+whole model of the other package for the facts).
+
+- **A. Every codec module exports the factory of each client class**, marked
+  `@internal`. Chosen by the owner. The output of a package does not depend on
+  which other packages nest its interfaces, and no model or protocol changes.
+- B. Export the factory only where another package nests the interface. Exact
+  output, but `ridlc` must pass that set to the backend, the backend's public
+  function gains a parameter, and the module of a package changes when a
+  consumer starts to nest one of its interfaces.
+- C. A registry of factories in `@driftsys/ridl-runtime`, keyed by name. No new
+  export, but it changes the runtime package, and a missing entry fails at run
+  time instead of at type check.
+
+The codegen model describes a nested interface of another package by the number
+and the kind of its members only, which is not enough to know whether it has a
+client class, its signal names or its port type. The backend reads the whole
+model of each other package from the build (`RawIr::others`) and applies the
+rules of its own package to it, so the codegen protocol does not change and the
+output of a package depends on the packages it imports, never on its users. One
+RIDL-168 refusal remains: a package that has no payload type and no stream call
+gets no codec module, so there is nothing to import. Only an interface with no
+member reaches it, because any member that carries a payload or a stream gives
+the package a codec module.
+
 An earlier draft of the design (section 5.3) placed instance rows after their
 outer row. The owner ruled on 2026-12-10 to keep the (number, name) order of
 every row, so that the catalog's row order rule does not change; `nested_in`
@@ -561,6 +587,7 @@ ruling (section 2, "Catalog rows keep number order").
 | ridl reference §14.1, §16.4                                                                                                                    | the emits that accept a nested member, RIDL-167 narrowed, RIDL-168                                                                                                           |
 | [the book chapter](../book/nested-members.md)                                                                                                  | "What is generated"                                                                                                                                                          |
 | [the codec table record](../design/ts-codec-table.md)                                                                                          | D-8, D-30 to D-35 and the new D-36: the accessors, the views, the checks, the events and the refusals of the TypeScript client                                               |
+| [the nested members chapter](../book/nested-members.md), [the codec table record](../design/ts-codec-table.md)                                 | the import of another package's codec module, the exported factory and the narrowed refusal (2026-12-22)                                                                     |
 | [interaction face](../design/interaction-face.md), "Nested members"                                                                            | the accessors, the views, the events, the provider and the sizes                                                                                                             |
 | [catalog descriptor](../design/catalog-descriptor.md), [`ridl-rt`](../design/ridl-rt.md)                                                       | the instance rows and `nested_in`; `NESTED`, `NestedInstance`, `Borrowed`, `ReadError::Borrowed`                                                                             |
 | [interaction face](../design/interaction-face.md), "The descriptors", [the name collisions note](../technotes/rust-backend-name-collisions.md) | the marker type of a nested member and its claim (2026-12-19)                                                                                                                |

@@ -1335,3 +1335,17 @@ provenance. Nothing here is normative — the current references live in
   instances of an interface (driftsys/ridl#1541). The durable record is
   [the `ridl-rt-timed` record](../design/ridl-rt-timed.md), which keeps every
   D-nn id.
+
+- **2026-12-21-ts-nested-foreign-design.md** and
+  **2026-12-21-ts-nested-foreign-plan.md** — the design/plan pair for a nested
+  interface of another package in the TypeScript output (driftsys/ridl#1540).
+  Archived verbatim on 2026-12-22, after the implementation tests passed on the
+  development branch; this is not a merge or release claim. The plan's tasks and
+  code listings are not a description of the as-built code, and the plan names
+  the design by its path under `docs/wip/`. The durable records are the
+  2026-12-22 amendments of
+  [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) (decisions 1 and
+  10, and the alternatives considered) and of
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
+  [the codec table record](../design/ts-codec-table.md) and
+  [the nested members chapter](../book/nested-members.md).
