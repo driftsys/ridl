@@ -268,6 +268,13 @@ If the checker refuses a spelling, use the one in the fixture of
       stream in Rust. Find them with
       `git grep -n -e 1516 -e RIDL-168 -- docs crates AGENTS.md ':!docs/archive'`.
       In an ADR, add a dated amendment and leave dated text as it is. Then run
-      `just check link-check doc-path-check story-id-check book-check`.
+      `just check link-check doc-path-check story-id-check book-check`. Also
+      state the memory cost in `docs/design/interaction-face.md`, and in one or
+      two sentences in `docs/book/nested-members.md`: a server object holds one
+      inline buffer for each byte stream or upload slot, sized by the member's
+      limit (16,128 bytes by default), running or not, and each nested instance
+      has its own slots. Give the measured sizes in the design note only
+      (`Widget` 48,784 bytes, 3 instances 146,024, 16 instances 778,032) and
+      link driftsys/ridl#1554.
 - [ ] **Step 7: Commit**
       `feat(ridlc): accept streams of a nested interface for the Rust output`
