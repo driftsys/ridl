@@ -432,6 +432,7 @@ Alternatives considered:
 | indexed copies of the nested methods on the outer class, `screen.slotsLevel(i)` | rejected | every method of the nested interface would be copied once per nested member, each copy needs a collision check, and code written for the nested interface's own class could not work with an instance (D-36)                |
 | a second view class per nested interface with a public constructor              | rejected | two classes would have to stay in step, and a public constructor bypasses `bind` (D-36)                                                                                                                                     |
 | the outer `onEvent` listens under each instance number and decodes the event    | rejected | it needs the type ids of the nested interface, which are private fields of its class; delegating to the `onEvent` of each view needs no access to another class's fields (D-36)                                             |
+| keep RIDL-168 for nested streams until a test over a real server exists         | rejected | the fake port shows the interface number of each call, which is the only part that nesting changes, so a server adds nothing (D-36)                                                                                         |
 
 ## Stream functions
 
