@@ -268,8 +268,9 @@ narrows it, and this record states what the two decided.
    unchanged. An instance is still not satisfied by `requires` and does not
    count as listed.
 
-   **Amended 2026-12-22 (driftsys/ridl#1552).** A `typescript` build generates a
-   stream member and an upload of a nested interface too.
+   **Amended 2026-12-22 (driftsys/ridl#1552).** A `typescript` build with
+   `codec = true` generates a stream member and an upload of a nested interface
+   too.
 
    **Amended 2026-12-17 (driftsys/ridl#1526).** `codegen-request` accepts a
    nested member, and a codegen plugin is refused only when its

@@ -1555,7 +1555,8 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   rotation of the first instance served would avoid that, but it needs state
   that survives between polls; the count of instances is static, so a poll stays
   bounded without it. The blocking client has no streamed member, as for any
-  interface. The TypeScript client generates them too
+  interface. The TypeScript client also generates the streams and uploads of a
+  nested interface
   ([the codec table record](ts-codec-table.md#the-client-class), D-36).
 - **Memory of the stream slots.** Every instance of a nested member holds its
   own stream slots, in the outer `Streams`, whether or not a stream runs. A byte

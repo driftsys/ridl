@@ -3755,7 +3755,10 @@ _cabin-web-generate name:
 # exports. The codec-nested fixture's nested_test.ts runs the views of nested
 # interface members over the fake port: the instance numbers of its lock, which
 # are not in index order, the accessor edges, the checks that `bind` registers
-# for each instance, `signalChecks`, and the events of each view.
+# for each instance, `signalChecks`, the events of each view, the stream calls
+# and uploads of two instances at once, and the `StreamCaller` port that `bind`
+# asks for. The codec-nested-foreign fixture's foreign_test.ts does the same for
+# nested interfaces of other packages, one of them with a stream member only.
 [private]
 _codec-ts-check:
     #!/usr/bin/env bash
@@ -3881,8 +3884,9 @@ _codec-ts-check:
     deno lint --config "$hidden/deno.json" "$hidden/nested.hidden.codec.ts" "$hidden/internal_test.ts"
     deno check --config "$hidden/deno.json" "$hidden/nested.hidden.codec.ts" "$hidden/internal_test.ts"
     deno test --config "$hidden/deno.json" "$hidden/internal_test.ts"
-    # A nested member whose interface another package of the unit declares: the
-    # module of `demo` imports the codec module of `demo.parts`.
+    # Nested members whose interfaces other packages of the unit declare: the
+    # module of `demo` imports the codec modules of `demo.parts` and
+    # `demo.pipes`.
     foreign="$tmp/nested-foreign"
     mkdir -p "$foreign"
     "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign --emit typescript --emit flatbuffers --out-dir "$foreign"

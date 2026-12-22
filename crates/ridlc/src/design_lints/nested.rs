@@ -9,9 +9,9 @@
 //! entry point refuses a unit that holds one when the build runs a plugin whose
 //! table does not set the key (RIDL-167), and refuses, for the Rust and
 //! TypeScript emits, a nested member whose interface the generated face cannot
-//! reach (RIDL-168; for TypeScript, only a nested member of a declared
-//! interface whose nested interface belongs to another package that gets no
-//! codec module), before any generator runs and before any artifact is written.
+//! reach (RIDL-168; for TypeScript, only with `codec = true`, and only a nested
+//! member of a declared interface whose nested interface belongs to another
+//! package that gets no codec module), before any generator runs and before any artifact is written.
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_ir::v2;

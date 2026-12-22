@@ -143,11 +143,11 @@ tracks. A `typescript` build still draws RIDL-168 for them, and the message
 links driftsys/ridl#1552, because the scope is Rust only. Decisions 1 and 10
 carry the dated change.
 
-**Amended 2026-12-22 (driftsys/ridl#1552).** The `typescript` emit generates a
-stream member and an upload of a nested interface: a view sends each stream call
-under its instance number, and the port of an outer class includes those of its
-views. No build raises RIDL-168 for them. Decisions 1 and 10 carry the dated
-change.
+**Amended 2026-12-22 (driftsys/ridl#1552).** With `codec = true`, the
+`typescript` emit generates a stream member and an upload of a nested interface:
+a view sends each stream call under its instance number, and the port of an
+outer class includes those of its views. No build raises RIDL-168 for them.
+Decisions 1 and 10 carry the dated change.
 
 With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
 accepts a nested member from 2026-12-17, and the refusal of a codegen plugin
@@ -420,16 +420,16 @@ table, the rsdl lowering and the Rust face. The design for the stage is
     build and, for a nested member of a declared interface, in a `typescript`
     build (amended 2026-12-22, driftsys/ridl#1516: the `rust` build generates
     them, and the `typescript` refusal is tracked by driftsys/ridl#1552; amended
-    2026-12-22, driftsys/ridl#1552: the `typescript` build generates them too);
-    an interface of another package that gets no codec module and that a
-    declared interface nests, in a `typescript` build with `codec = true`
-    (RIDL-168; amended 2026-12-22, driftsys/ridl#1540: any other interface of
-    another package is generated); a nested member of an inline service body in
-    the TypeScript output, which gets nothing and draws no diagnostic
-    (driftsys/ridl#1486); the codegen request and every codegen plugin
-    (RIDL-167; proto, FlatBuffers and podbuf accept the member since 2026-12-12
-    and TypeScript since 2026-12-17, see the Status); and the bounded form,
-    nesting deeper than one level, and a target in another unit, which the
+    2026-12-22, driftsys/ridl#1552: the `typescript` build with `codec = true`
+    generates them too); an interface of another package that gets no codec
+    module and that a declared interface nests, in a `typescript` build with
+    `codec = true` (RIDL-168; amended 2026-12-22, driftsys/ridl#1540: any other
+    interface of another package is generated); a nested member of an inline
+    service body in the TypeScript output, which gets nothing and draws no
+    diagnostic (driftsys/ridl#1486); the codegen request and every codegen
+    plugin (RIDL-167; proto, FlatBuffers and podbuf accept the member since
+    2026-12-12 and TypeScript since 2026-12-17, see the Status); and the bounded
+    form, nesting deeper than one level, and a target in another unit, which the
     surface refuses. Amended 2026-12-17: `--emit deployment` is no longer
     refused, and the routes and links of a deployment descriptor stay at the
     outer interface, not per instance (decision 9). Amended 2026-12-17

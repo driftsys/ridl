@@ -8,8 +8,8 @@
 //! it. The deployment emit accepts it and lists each instance. The TypeScript
 //! emit generates a nested member, a stream member and an upload of the nested
 //! interface included, and one whose interface another package of the unit
-//! declares, and refuses a nested interface of another package that gets no
-//! codec module, for a declared interface (RIDL-168). It writes nothing for a
+//! declares, and, with `codec = true`, refuses a nested interface of another
+//! package that gets no codec module, for a declared interface (RIDL-168). It writes nothing for a
 //! nested member of an inline service body and draws no refusal there.
 //! The rsdl lowering accepts a service that lists an interface that nests. A
 //! nested member that names an interface of another unit is RIDL-166. The Rust
@@ -253,8 +253,7 @@ fn ridl_168_is_not_raised_for_the_catalog() {
 }
 
 /// The deployment descriptor carries the rows of a nested interface and no
-/// payload, so RIDL-168 is not raised for it either, although the nested
-/// interface has a stream member and an upload.
+/// payload, so RIDL-168 is not raised for it.
 #[test]
 fn ridl_168_is_not_raised_for_the_deployment() {
     let out = TempDir::new("streamed-deployment");
@@ -333,8 +332,9 @@ fn build_writes_typescript_for_a_nested_unit() {
     assert!(codec.contains("kind: \"nested\""), "{codec}");
 }
 
-/// `--emit typescript` generates a nested interface that has a stream member
-/// and an upload, alone and beside `--emit rust`, and writes the files.
+/// `--emit typescript` accepts a nested interface that has a stream member and
+/// an upload, alone and beside `--emit rust`. The unit has no codec option, so
+/// the TypeScript output is the domain module only.
 #[test]
 fn the_typescript_emit_accepts_a_stream_member_of_a_nested_interface() {
     let out = TempDir::new("streamed-typescript");

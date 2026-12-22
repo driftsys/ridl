@@ -808,8 +808,8 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
 - A nested member of an inline service body gets no accessor, no table entry and
   no class, and nothing in the output says so: the module writes no table and no
   class for an inline shape (driftsys/ridl#1486).
-- A nested interface of another package that gets no codec module is refused
-  with RIDL-168 (D-36).
+- With `codec = true`, a nested interface of another package that gets no codec
+  module is refused with RIDL-168 (D-36).
 - The client does not check `require` clauses before it sends; the provider
   checks them (D-32). A clause translator for TypeScript is tracked by
   driftsys/ridl#1360.

@@ -1,8 +1,10 @@
-// The views of the nested interface members of `Screen`, whose interface
-// `Widget` another package of the unit declares, over the in-process fake port
-// of the runtime package and a scripted codec. The instance numbers are the
-// numbers of the fixture's `interfaces.lock`: the instances of `Screen.slots`
-// are 2 and 3. The recipe `_codec-ts-check` copies this file beside the
+// The views of the nested interface members of `Screen`, whose interfaces
+// `Widget` and `Pipe` other packages of the unit declare, over the in-process
+// fake port of the runtime package and a scripted codec: among them the stream
+// calls and uploads of two instances at once, and the `StreamCaller` port that
+// `bind` asks for. The instance numbers are the numbers of the fixture's
+// `interfaces.lock`: the instances of `Screen.slots` are 2 and 3, and
+// `Screen.pipe` is 5. The recipe `_codec-ts-check` copies this file beside the
 // generated files.
 
 import assert from "node:assert/strict";
