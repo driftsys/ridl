@@ -242,6 +242,12 @@ deep.
   accessor returns the same object on every call. The module generates the
   instance numbers as constants of the interface's member table, because they
   are not contiguous and not ordered by index.
+- **The nested interface may belong to another package of the unit.** The module
+  of the outer interface then imports the codec module of that package, named
+  after the package with each `.` replaced by `_` and `_codec` appended
+  (`demo.parts` becomes `demo_parts_codec`), and uses its table and its client
+  class. That package needs a codec module of its own: it has a payload type or
+  a stream call.
 - **`bind` checks the signals of every instance.** `ScreenClient.bind` registers
   the check of each signal of a nested interface that has a client method under
   each instance number, so a payload received under an instance's number is
@@ -266,8 +272,9 @@ deep.
 The Rust and TypeScript outputs do not generate a stream member or an upload of
 a nested interface yet. A build that emits either refuses each one with
 RIDL-168, and also a nested member whose interface the Rust emitter skips (a
-`rust` build), and a nested member whose interface another package declares (a
-`typescript` build, [driftsys/ridl#1540][i1540]), and writes nothing. A
+`rust` build), and a nested member whose interface another package declares when
+that package gets no codec module (a `typescript` build with `codec = true`: the
+package has no payload type and no stream call), and writes nothing. A
 `typescript` build refuses neither for a nested member of an inline service
 body, which it does not generate; the stream work is tracked in
 [driftsys/ridl#1516][i1516]. The rest of the generation of nested members is
@@ -331,4 +338,3 @@ source side, and `ridl diff` exits 2 with that error before it compares.
 [i1512]: https://github.com/driftsys/ridl/issues/1512
 [i1516]: https://github.com/driftsys/ridl/issues/1516
 [i1518]: https://github.com/driftsys/ridl/issues/1518
-[i1540]: https://github.com/driftsys/ridl/issues/1540

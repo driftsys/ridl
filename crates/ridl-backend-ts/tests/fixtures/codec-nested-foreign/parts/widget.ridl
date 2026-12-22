@@ -1,0 +1,14 @@
+package demo.parts
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget of a screen.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// The widget moved to a level.
+  event moved : Level @[100ms..1s]
+  /// Sets the widget's level.
+  command setLevel(level: Level) @[..50ms]
+}

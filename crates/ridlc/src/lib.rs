@@ -1737,8 +1737,8 @@ fn run_build_inner<E: From<std::io::Error>>(
         // member reach the nested interface's face, which carries no stream
         // member and no upload yet (driftsys/ridl#1516). The Rust face is also
         // absent when the Rust emitter skips the interface, and the TypeScript
-        // client cannot reach an interface of another package
-        // (driftsys/ridl#1540). Raised here, after RIDL-167 found nothing to
+        // codec module of a package cannot import the codec module of another
+        // package that gets none. Raised here, after RIDL-167 found nothing to
         // refuse, over the whole scope, because the nested interface may be
         // declared by another package of the unit, which the backend's
         // request for one package does not show. A build that asks for both
@@ -1767,8 +1767,19 @@ fn run_build_inner<E: From<std::io::Error>>(
                     &packages, &skipped, &sites,
                 ));
             }
-            if for_typescript {
-                refusals.extend(design_lints::nested_package_refusals(&packages, &sites));
+            if for_typescript && codec_backends.contains("typescript") {
+                // The module of a package that nests an interface of another
+                // package imports that package's codec module, so the other
+                // package needs one.
+                let lacks_codec_module = |target: &ridl_ir::v2::Package| {
+                    let model = codegen::lower(target, &others);
+                    !ridl_backend_ts::has_codec_module(&model, target).unwrap_or(true)
+                };
+                refusals.extend(design_lints::nested_package_refusals(
+                    &packages,
+                    &sites,
+                    &lacks_codec_module,
+                ));
             }
             if !refusals.is_empty() {
                 diagnostics.extend(refusals);

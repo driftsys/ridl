@@ -44,6 +44,12 @@ when a declared interface nests an interface that has a stream member or an
 upload, or that another package declares
 ([ADR-0038](ADR-0038-nested-members-rust-face.md), decision 1).
 
+**Amended 2026-12-22 (driftsys/ridl#1540).** The `typescript` emit generates a
+nested member whose interface another package of the unit declares. A
+`typescript` build with `codec = true` draws RIDL-168 for one only when that
+package gets no codec module, because the codec module of the outer interface
+imports it ([ADR-0038](ADR-0038-nested-members-rust-face.md), decision 1).
+
 **Amended 2026-12-17 (driftsys/ridl#1526).** `--emit codegen-request` accepts a
 nested member, and a codegen plugin is sent one when its table sets
 `nested-members = true` (decision 7; ADR-0038 decisions 1, 2 and 10).

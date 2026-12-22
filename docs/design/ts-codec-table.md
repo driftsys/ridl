@@ -313,7 +313,10 @@ There is no publisher and no provider in TypeScript.
   module declares a factory `new<Nested>ClientView` for the class, which the
   class assigns in a static block, because a private constructor cannot be
   reached from another class and the factory is the only way to make a view
-  without a public constructor. The module does not export the factory.
+  without a public constructor. The module exports the factory, so that the
+  module of another package can make a view of a class that this module
+  declares; its doc comment carries `@internal`, and the constructor stays
+  private.
 - **The entry names its table.** A nested entry holds `table`, the table of the
   nested interface, so `connect({ interfaces: [Screen] })` needs the outer table
   only. The entry is a `NestedEntry` of `@driftsys/ridl-transport-ws`, and
@@ -355,15 +358,22 @@ There is no publisher and no provider in TypeScript.
   set of listeners for each interface number, so two listeners lose no
   occurrence. The Rust view's `next_event` returns `ReadError::Borrowed`
   instead, because its occurrences come from one shared stream.
+- **A nested interface of another package.** The module of the outer interface
+  imports the codec module of that package as `<alias>_codec`, where the alias
+  is the package name with each `.` replaced by `_`, and names the table, the
+  client class, the event type and the factory of the nested interface through
+  it. A read of the other table inside a function body goes through a
+  module-level capture `$table_<alias>_<Name>`. The facts of each package come
+  from its own model, so two packages that give one number to different
+  interfaces do not mix. `generate_codec_with` takes the other packages;
+  `generate_codec` has none, so it returns a `GenerateError` for such a member.
 - **Refusals.** A build that emits `typescript` draws RIDL-168 for a stream
   member or an upload of a nested interface (driftsys/ridl#1516), with or
-  without `codec = true`, and for a nested interface that another package
-  declares (driftsys/ridl#1540), because the factory is private to the module
-  that declares the class. The emitter also returns a `GenerateError` for the
-  second case, so a caller of `generate_codec` that skips `ridlc` gets an error
-  and no broken import. A nested member of an inline service body draws neither
-  refusal in a `typescript` build, because the module writes nothing for it; a
-  `rust` build keeps the stream refusal for it.
+  without `codec = true`, and, with `codec = true`, for a nested interface that
+  another package declares when that package gets no codec module, because the
+  module would import a file that is not written. A nested member of an inline
+  service body draws neither refusal in a `typescript` build, because the module
+  writes nothing for it; a `rust` build keeps the stream refusal for it.
 - **The wasm codec does not change.** Its functions take a payload type and
   bytes, never an interface number, and the payload types of the nested
   interface are roots of its own package whether it is nested or not.
@@ -786,9 +796,9 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
 - A nested member of an inline service body gets no accessor, no table entry and
   no class, and nothing in the output says so: the module writes no table and no
   class for an inline shape (driftsys/ridl#1486).
-- A nested member of a declared interface whose interface another package
-  declares, and a stream member or an upload of its nested interface, are
-  refused with RIDL-168 (D-36).
+- A stream member or an upload of a nested interface is refused with RIDL-168
+  (D-36), and so is a nested interface of another package that gets no codec
+  module.
 - The client does not check `require` clauses before it sends; the provider
   checks them (D-32). A clause translator for TypeScript is tracked by
   driftsys/ridl#1360.
