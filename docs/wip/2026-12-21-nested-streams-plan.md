@@ -178,6 +178,9 @@ If the checker refuses a spelling, use the one in the fixture of
     drops that source only, and `slots(1)` runs to its end.
   - `dropping_serve_interrupts_every_instance`: both callers read
     `Transport::Interrupted`.
+  - `a_nested_interface_of_another_package_streams`: a compile test, in the
+    style of `face_compile.rs`, of an outer interface that nests a streaming
+    interface of another package of the unit.
   - `serve_wakes_for_an_outer_interface_with_no_call_of_its_own`: `serve` is
     polled to `Pending` before the first call; the call wakes it.
 - [ ] **Step 2:** Run the regeneration test. Expected: FAIL with the message of
@@ -186,7 +189,20 @@ If the checker refuses a spelling, use the one in the fixture of
       the instance count.
 - [ ] **Step 4: Client.** `client_bounds` adds `StreamCaller` when any nested
       member has `stream`.
-- [ ] **Step 5: Serve.**
+- [ ] **Step 5: Serve.** An outer face cannot restate the payload bounds of a
+      nested `Streams`, because the model does not give the payload types of an
+      interface of another package. It reaches the struct through the
+      crate-private trait `__RidlFace<E>` instead, whose implementation holds
+      those bounds:
+  - `__RidlFace<E>` of an interface with streams gets the generic associated
+    type `Streams<H, P>`, with `H: Encoded<Encoding = E>` and the port bounds of
+    `Serve`, and one routine for each of the five methods: `streams_new`,
+    `streams_claim`, `streams_drive`, `streams_take_started` and `streams_stop`.
+  - The struct `Streams` becomes `pub` in a `pub(crate)` module
+    `__ridl_streams`, with `pub(super)` fields, because an associated type
+    cannot name a crate-private type (E0446).
+  - Where the text below names `<module>::Streams` or one of its methods for a
+    nested interface, use this associated type and these routines.
   - `Streams` of the outer face gets one field per nested member with `stream`:
     `[<module>::Streams<H, P::<Assoc>>; N]` for the indexed form, and the struct
     itself for the named form. An outer face with only nested streams has a
