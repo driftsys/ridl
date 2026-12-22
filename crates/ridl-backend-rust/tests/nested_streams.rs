@@ -1,0 +1,554 @@
+//! The streams and uploads of a nested interface member over `ridl-loopback`.
+//!
+//! It brings in the checked-in generated face of
+//! `tests/fixtures/nested_streams.ridl`, where `Screen` nests two indexed
+//! `Widget` instances, `slots`, and one named instance, `other`, and `Widget`
+//! has a stream of named elements, a byte stream, a text stream, a byte upload
+//! and a command. The provider numbers its instances 0 and 1 for `slots` and 2
+//! for `other`, and the instance `i` sends the values `i * 10 + k`, so a value
+//! that reaches the wrong caller shows in the test's assertion.
+
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
+
+use ridl_loopback::Loopback;
+use ridl_rt::contract::{CatalogRef, Interface};
+use ridl_rt::error::{CallError, ClientError, Transport};
+use ridl_rt::face::{ByteConsumer, ByteSource, Interrupted, Source};
+
+/// The checked-in output of `generate_face_with` over
+/// `tests/fixtures/nested_streams.ridl`. It is `include!`d, never hand-edited;
+/// `tests/interaction_face_regeneration.rs` compares it byte-for-byte against
+/// a fresh `generate_face_with` call.
+#[allow(
+    dead_code,
+    reason = "not every generated item is named from this file's own tests; \
+              the byte-equality guard is what pins the emitter's output"
+)]
+#[allow(
+    unused_imports,
+    reason = "each interface module's `prelude` is a set of `pub use` re-exports, which \
+              rustc reports as unused inside this private module when this file's tests \
+              glob-import no prelude of that interface"
+)]
+mod generated {
+    include!("generated/nested_streams.rs");
+}
+
+use generated::screen::prelude::*;
+use generated::{Level, Reading};
+
+/// The catalog the runtime is built with: the generated `CATALOG` of the
+/// fixture's package.
+const CATALOG: CatalogRef = *<generated::Screen as Interface>::CATALOG;
+
+fn loopback() -> Loopback {
+    Loopback::new(CATALOG)
+}
+
+fn level(value: i64) -> Level {
+    Level::new(value).expect("a legal level")
+}
+
+/// Polls `future` once with the no-op waker.
+fn poll_once<F: Future + Unpin>(future: &mut F) -> Poll<F::Output> {
+    let waker = ridl_rt::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    Pin::new(future).poll(&mut cx)
+}
+
+/// Polls `serve`, then `step`, until `step` is ready, at most 50 times. The
+/// loopback has no thread of its own, so a test that waits on a reply or on
+/// an element gives `serve` a turn between its polls.
+fn until<T, S: Future + Unpin>(serve: &mut S, mut step: impl FnMut() -> Poll<T>) -> T {
+    for _ in 0..50 {
+        let _ = poll_once(serve);
+        if let Poll::Ready(value) = step() {
+            return value;
+        }
+    }
+    panic!("nothing was ready after 50 turns of serve");
+}
+
+/// What one instance of `Widget` saw: the sources it started and dropped, and
+/// the bytes its upload received.
+#[derive(Default)]
+struct Seen {
+    started: Cell<usize>,
+    dropped: Cell<usize>,
+    uploaded: RefCell<Vec<u8>>,
+    ended: Cell<usize>,
+}
+
+/// The values instance `index` sends.
+fn value(index: usize, k: usize) -> i64 {
+    i64::try_from(index * 10 + k).expect("a small value")
+}
+
+/// A stream of `Reading`: `left` elements, the value of the `k`th is
+/// `index * 10 + k`.
+struct Readings {
+    index: usize,
+    next: usize,
+    left: usize,
+    seen: Rc<Seen>,
+}
+
+impl Source for Readings {
+    type Item = Reading;
+
+    fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Reading, Interrupted>>> {
+        if self.left == 0 {
+            return Poll::Ready(None);
+        }
+        let element = Reading {
+            level: level(value(self.index, self.next)),
+        };
+        self.next += 1;
+        self.left -= 1;
+        Poll::Ready(Some(Ok(element)))
+    }
+}
+
+impl Drop for Readings {
+    fn drop(&mut self) {
+        self.seen.dropped.set(self.seen.dropped.get() + 1);
+    }
+}
+
+/// A byte or text source that sends `data`, one byte at a time.
+struct Chunks {
+    data: Vec<u8>,
+    at: usize,
+    seen: Rc<Seen>,
+}
+
+impl ByteSource for Chunks {
+    fn poll_read(
+        &mut self,
+        _: &mut Context<'_>,
+        buf: &mut [u8],
+    ) -> Poll<Result<usize, Interrupted>> {
+        if self.at == self.data.len() {
+            return Poll::Ready(Ok(0));
+        }
+        buf[0] = self.data[self.at];
+        self.at += 1;
+        Poll::Ready(Ok(1))
+    }
+}
+
+impl Drop for Chunks {
+    fn drop(&mut self) {
+        self.seen.dropped.set(self.seen.dropped.get() + 1);
+    }
+}
+
+/// The consumer of an upload: it keeps the bytes in the instance's `Seen`.
+struct Receiver(Rc<Seen>);
+
+impl ByteConsumer for Receiver {
+    fn poll_write(&mut self, _: &mut Context<'_>, bytes: &[u8]) -> Poll<usize> {
+        self.0.uploaded.borrow_mut().extend_from_slice(bytes);
+        Poll::Ready(bytes.len())
+    }
+
+    fn end(&mut self) {
+        self.0.ended.set(self.0.ended.get() + 1);
+    }
+
+    fn failed(&mut self, _: CallError) {}
+}
+
+/// The provider of one instance of `Widget`.
+struct WidgetProvider {
+    index: usize,
+    seen: Rc<Seen>,
+}
+
+impl generated::widget::Provider for WidgetProvider {
+    type Put = Receiver;
+    type History = Readings;
+    type Raw = Chunks;
+    type Log = Chunks;
+
+    fn put(&mut self, _: &generated::WidgetPutParams) -> Receiver {
+        Receiver(Rc::clone(&self.seen))
+    }
+
+    fn set_level(&mut self, _: &Level) {}
+
+    fn history(&mut self, count: &Level) -> Readings {
+        self.seen.started.set(self.seen.started.get() + 1);
+        Readings {
+            index: self.index,
+            next: 0,
+            left: usize::try_from(count.get()).expect("a count"),
+            seen: Rc::clone(&self.seen),
+        }
+    }
+
+    fn raw(&mut self, count: &Level) -> Chunks {
+        let data = (0..usize::try_from(count.get()).expect("a count"))
+            .map(|k| u8::try_from(value(self.index, k)).expect("a byte"))
+            .collect();
+        Chunks {
+            data,
+            at: 0,
+            seen: Rc::clone(&self.seen),
+        }
+    }
+
+    fn log(&mut self, count: &Level) -> Chunks {
+        let data = (0..usize::try_from(count.get()).expect("a count"))
+            .map(|k| value(self.index, k).to_string())
+            .collect::<String>()
+            .into_bytes();
+        Chunks {
+            data,
+            at: 0,
+            seen: Rc::clone(&self.seen),
+        }
+    }
+}
+
+/// The provider of `Screen`: instances 0 and 1 of `slots`, then `other`.
+struct ScreenProvider {
+    slots: [WidgetProvider; 2],
+    other: WidgetProvider,
+}
+
+impl ScreenProvider {
+    fn new() -> Self {
+        let make = |index| WidgetProvider {
+            index,
+            seen: Rc::default(),
+        };
+        ScreenProvider {
+            slots: [make(0), make(1)],
+            other: make(2),
+        }
+    }
+
+    fn seen(&self, index: usize) -> Rc<Seen> {
+        match index {
+            0 | 1 => Rc::clone(&self.slots[index].seen),
+            _ => Rc::clone(&self.other.seen),
+        }
+    }
+}
+
+impl generated::screen::Provider for ScreenProvider {
+    type Slots = WidgetProvider;
+    type Other = WidgetProvider;
+
+    fn slots(&mut self, index: usize) -> &mut WidgetProvider {
+        &mut self.slots[index]
+    }
+
+    fn other(&mut self) -> &mut WidgetProvider {
+        &mut self.other
+    }
+}
+
+/// The next element of `stream`, with `serve` given a turn before each poll.
+macro_rules! next_reading {
+    ($serve:expr, $stream:expr) => {{
+        let waker = ridl_rt::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        until($serve, || $stream.poll_next(&mut cx))
+    }};
+}
+
+/// The stream a call resolved to.
+macro_rules! open {
+    ($serve:expr, $call:expr) => {
+        until($serve, || poll_once(&mut $call)).unwrap_or_else(|error| panic!("{error:?}"))
+    };
+}
+
+fn read(element: Option<Result<Reading, ClientError>>) -> Option<i64> {
+    element.map(|element| element.expect("an element").level.get())
+}
+
+#[test]
+fn two_instances_stream_at_the_same_time() {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let client = generated::screen::Client::new(rt.caller());
+    let mut first = client.slots(0).expect("instance 0");
+    let mut second = client.slots(1).expect("instance 1");
+    let mut call0 = first.history(level(3));
+    let mut call1 = second.history(level(3));
+    let mut stream0 = open!(&mut serve, call0);
+    let mut stream1 = open!(&mut serve, call1);
+    let mut got0 = Vec::new();
+    let mut got1 = Vec::new();
+    loop {
+        let a = read(next_reading!(&mut serve, stream0));
+        let b = read(next_reading!(&mut serve, stream1));
+        match (a, b) {
+            (Some(a), Some(b)) => {
+                got0.push(a);
+                got1.push(b);
+            }
+            (None, None) => break,
+            other => panic!("the streams are the same length: {other:?}"),
+        }
+    }
+    assert_eq!(got0, [0, 1, 2]);
+    assert_eq!(got1, [10, 11, 12]);
+}
+
+#[test]
+fn a_stream_and_an_upload_run_on_two_instances() {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    let seen0 = provider.seen(0);
+    let seen1 = provider.seen(1);
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let client = generated::screen::Client::new(rt.caller());
+    let mut reader = client.slots(0).expect("instance 0");
+    let mut writer = client.slots(1).expect("instance 1");
+    let mut call = reader.history(level(3));
+    let mut stream = open!(&mut serve, call);
+    let (mut ack, mut sink) = writer.put(generated::WidgetPutParams {});
+    until(&mut serve, || poll_once(&mut ack)).expect("the upload is acknowledged");
+    let mut got = Vec::new();
+    for chunk in [&b"ab"[..], b"cde", b"f"] {
+        let waker = ridl_rt::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let taken = until(&mut serve, || sink.poll_write(&mut cx, chunk)).expect("a write");
+        assert_eq!(taken, chunk.len());
+        got.push(read(next_reading!(&mut serve, stream)).expect("an element"));
+    }
+    let waker = ridl_rt::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    until(&mut serve, || sink.poll_end(&mut cx)).expect("the end");
+    for _ in 0..4 {
+        let _ = poll_once(&mut serve);
+    }
+    assert_eq!(got, [0, 1, 2]);
+    assert_eq!(*seen1.uploaded.borrow(), b"abcdef");
+    assert_eq!(seen1.ended.get(), 1);
+    assert!(seen0.uploaded.borrow().is_empty());
+    assert_eq!(seen0.ended.get(), 0);
+}
+
+#[test]
+fn each_stream_form_reaches_the_named_instance() {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let client = generated::screen::Client::new(rt.caller());
+    let mut other = client.other();
+    let waker = ridl_rt::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+
+    let mut values = Vec::new();
+    {
+        let mut call = other.history(level(3));
+        let mut stream = open!(&mut serve, call);
+        while let Some(element) = next_reading!(&mut serve, stream) {
+            values.push(element.expect("an element").level.get());
+        }
+    }
+    assert_eq!(values, [20, 21, 22]);
+
+    let mut bytes = Vec::new();
+    {
+        let mut call = other.raw(level(3));
+        let mut stream = open!(&mut serve, call);
+        loop {
+            let mut buf = [0u8; 8];
+            let n = until(&mut serve, || stream.poll_read(&mut cx, &mut buf)).expect("a read");
+            if n == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&buf[..n]);
+        }
+    }
+    assert_eq!(bytes, [20, 21, 22]);
+
+    let mut text = String::new();
+    {
+        let mut call = other.log(level(3));
+        let mut stream = open!(&mut serve, call);
+        while let Some(chunk) = until(&mut serve, || {
+            stream
+                .poll_next(&mut cx)
+                .map(|chunk| chunk.map(|chunk| chunk.expect("a chunk").to_owned()))
+        }) {
+            text.push_str(&chunk);
+        }
+    }
+    assert_eq!(text, "202122");
+}
+
+#[test]
+fn a_second_stream_of_one_instance_is_busy() {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    let seen0 = provider.seen(0);
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let client = generated::screen::Client::new(rt.caller());
+    let mut first = client.slots(0).expect("instance 0");
+    let mut again = client.slots(0).expect("instance 0 again");
+    let mut other = client.slots(1).expect("instance 1");
+    let mut call = first.history(level(50));
+    let mut running = open!(&mut serve, call);
+    assert_eq!(read(next_reading!(&mut serve, running)), Some(0));
+
+    let mut second = again.history(level(3));
+    let refused = until(&mut serve, || {
+        poll_once(&mut second).map(|outcome| outcome.map(|_| ()))
+    });
+    assert_eq!(
+        refused,
+        Err(ClientError::Call(CallError::Transport(Transport::Busy)))
+    );
+    assert_eq!(seen0.started.get(), 1, "the provider was not called for it");
+
+    let mut third = other.history(level(3));
+    let mut stream = open!(&mut serve, third);
+    assert_eq!(read(next_reading!(&mut serve, stream)), Some(10));
+}
+
+#[test]
+fn forgetting_one_stream_keeps_the_other() {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    let seen0 = provider.seen(0);
+    let seen1 = provider.seen(1);
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let client = generated::screen::Client::new(rt.caller());
+    let mut first = client.slots(0).expect("instance 0");
+    let mut second = client.slots(1).expect("instance 1");
+    let mut call0 = first.history(level(50));
+    let mut call1 = second.history(level(5));
+    let mut stream0 = open!(&mut serve, call0);
+    let mut stream1 = open!(&mut serve, call1);
+    assert_eq!(read(next_reading!(&mut serve, stream0)), Some(0));
+    assert_eq!(read(next_reading!(&mut serve, stream1)), Some(10));
+    drop(stream0);
+    for _ in 0..4 {
+        let _ = poll_once(&mut serve);
+    }
+    assert_eq!(seen0.dropped.get(), 1, "the forgotten source is dropped");
+    let mut rest = Vec::new();
+    while let Some(element) = next_reading!(&mut serve, stream1) {
+        rest.push(element.expect("an element").level.get());
+    }
+    assert_eq!(rest, [11, 12, 13, 14]);
+    assert_eq!(seen1.started.get(), 1);
+}
+
+#[test]
+fn dropping_serve_interrupts_every_instance() {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    let seen0 = provider.seen(0);
+    let seen1 = provider.seen(1);
+    // The handler is lent, so it outlives `serve`: a stream is interrupted
+    // only if the drop of `serve` aborts it.
+    let mut handler = rt.handler();
+    let mut serve = generated::screen::serve(&mut handler, &mut provider);
+    let client = generated::screen::Client::new(rt.caller());
+    let mut first = client.slots(0).expect("instance 0");
+    let mut second = client.slots(1).expect("instance 1");
+    let mut call0 = first.history(level(50));
+    let mut call1 = second.history(level(50));
+    let mut stream0 = open!(&mut serve, call0);
+    let mut stream1 = open!(&mut serve, call1);
+    assert_eq!(read(next_reading!(&mut serve, stream0)), Some(0));
+    assert_eq!(read(next_reading!(&mut serve, stream1)), Some(10));
+    drop(serve);
+    let waker = ridl_rt::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    let interrupted = Some(Err(ClientError::Call(CallError::Transport(
+        Transport::Interrupted,
+    ))));
+    let mut last = |stream: &mut generated::widget::HistoryStream<'_, _>| loop {
+        match stream.poll_next(&mut cx) {
+            Poll::Ready(Some(Ok(_))) => {}
+            Poll::Ready(other) => break other,
+            Poll::Pending => panic!("the stream is settled"),
+        }
+    };
+    assert_eq!(last(&mut stream0), interrupted);
+    assert_eq!(last(&mut stream1), interrupted);
+    assert_eq!(seen0.dropped.get(), 1);
+    assert_eq!(seen1.dropped.get(), 1);
+}
+
+#[test]
+fn serve_wakes_for_an_outer_interface_with_no_call_of_its_own() {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let (waker, woken) = ridl_rt::task::flag_waker();
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    assert!(!woken.take(), "nothing was sent yet");
+    let client = generated::screen::Client::new(rt.caller());
+    let mut view = client.slots(1).expect("instance 1");
+    let mut call = view.history(level(1));
+    let _ = poll_once(&mut call);
+    assert!(woken.take(), "a call to an instance wakes serve");
+}
+
+/// A waker that counts its wakes.
+#[derive(Default)]
+struct CountWakes(AtomicUsize);
+
+impl Wake for CountWakes {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// The wakes of the poll of `serve` that takes the one claim a call to the
+/// named instance sent. `send` sends the call through that instance's view.
+fn wakes_of_the_poll_that_takes_a_claim(
+    send: impl FnOnce(
+        &mut generated::widget::Client<ridl_rt::port::Borrowed<'_, ridl_loopback::CallerHandle>>,
+    ),
+) -> usize {
+    let rt = loopback();
+    let mut provider = ScreenProvider::new();
+    let mut serve = generated::screen::serve(rt.handler(), &mut provider);
+    let wakes = Arc::new(CountWakes::default());
+    let waker = Waker::from(Arc::clone(&wakes));
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    let client = generated::screen::Client::new(rt.caller());
+    let mut view = client.other();
+    send(&mut view);
+    let before = wakes.0.load(Ordering::SeqCst);
+    assert!(Pin::new(&mut serve).poll(&mut cx).is_pending());
+    wakes.0.load(Ordering::SeqCst) - before
+}
+
+/// A stream the poll started has not been polled yet, and no waker is
+/// registered for its source, so the poll that starts it wakes the future
+/// again. A command settles in the same poll and starts nothing.
+#[test]
+fn a_stream_started_on_an_instance_wakes_serve_again() {
+    let started = wakes_of_the_poll_that_takes_a_claim(|view| {
+        let mut call = view.history(level(3));
+        let _ = poll_once(&mut call);
+        std::mem::forget(call);
+    });
+    let settled = wakes_of_the_poll_that_takes_a_claim(|view| {
+        let mut call = view.set_level(level(3));
+        let _ = poll_once(&mut call);
+        std::mem::forget(call);
+    });
+    assert_eq!(started, settled + 1);
+}

@@ -8946,26 +8946,32 @@ pub mod log {
         buffer: B,
         held: ::core::option::Option<(usize, usize)>,
     }
-    pub(crate) struct Streams<H, P>
-    where
-        H: ::ridl_rt::port::Encoded,
-        P: Provider,
-        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
-        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
-        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
-        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
-        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
-    {
-        __started: bool,
-        __port: ::core::marker::PhantomData<H>,
-        history: ::core::option::Option<
-            StreamSlot<P::History, ElementBuffer<H, super::Reading>>,
-        >,
-        pipe: Option<__RidlPipeUpload<H, P>>,
-        upload: Option<InputSlot<P::Upload, InputBuffer<H, super::Reading>>>,
-        summarize: Option<__RidlSummarizeUpload<H, P>>,
-        checked: Option<__RidlCheckedUpload<H, P>>,
+    pub(crate) mod __ridl_streams {
+        use super::*;
+        pub struct Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded,
+            P: Provider,
+            super::super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+            super::super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+            super::super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+            super::super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+            super::super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+        {
+            pub(super) __started: bool,
+            pub(super) __port: ::core::marker::PhantomData<H>,
+            pub(super) history: ::core::option::Option<
+                StreamSlot<P::History, ElementBuffer<H, super::super::Reading>>,
+            >,
+            pub(super) pipe: Option<__RidlPipeUpload<H, P>>,
+            pub(super) upload: Option<
+                InputSlot<P::Upload, InputBuffer<H, super::super::Reading>>,
+            >,
+            pub(super) summarize: Option<__RidlSummarizeUpload<H, P>>,
+            pub(super) checked: Option<__RidlCheckedUpload<H, P>>,
+        }
     }
+    use __ridl_streams::Streams;
     fn drive_stream<H, T, S>(
         h: &mut H,
         slot: &mut ::core::option::Option<StreamSlot<S, ElementBuffer<H, T>>>,
@@ -9484,7 +9490,55 @@ pub mod log {
         }
     }
     pub(crate) mod __ridl_face {
-        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            type Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_new<H, P>() -> Self::Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_claim<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_drive<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                cx: &mut ::core::task::Context<'_>,
+                budget: &mut usize,
+            ) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+        }
     }
     impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Log
     where
@@ -9496,7 +9550,65 @@ pub mod log {
         super::Summary: ::ridl_rt::payload::Payload<E>,
         super::LogCheckedParams: ::ridl_rt::payload::Payload<E>,
         super::LogPipeParams: ::ridl_rt::payload::Payload<E>,
-    {}
+    {
+        type Streams<H, P> = Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider;
+        fn streams_new<H, P>() -> Self::Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            Streams::new()
+        }
+        fn streams_claim<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.claim(h, p, claim, buf)
+        }
+        fn streams_drive<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.drive(h, p, cx, budget)
+        }
+        fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.take_started()
+        }
+        fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.stop(h)
+        }
+    }
     ///The traits a consumer of interface `Log`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new`, `with_timeout`, `set_timeout` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -11925,22 +12037,26 @@ pub mod twin {
         buffer: B,
         held: ::core::option::Option<(usize, usize)>,
     }
-    pub(crate) struct Streams<H, P>
-    where
-        H: ::ridl_rt::port::Encoded,
-        P: Provider,
-        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
-        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
-    {
-        __started: bool,
-        __port: ::core::marker::PhantomData<H>,
-        left: ::core::option::Option<
-            StreamSlot<P::Left, ElementBuffer<H, super::Reading>>,
-        >,
-        right: ::core::option::Option<
-            StreamSlot<P::Right, ElementBuffer<H, super::Level>>,
-        >,
+    pub(crate) mod __ridl_streams {
+        use super::*;
+        pub struct Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded,
+            P: Provider,
+            super::super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+            super::super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        {
+            pub(super) __started: bool,
+            pub(super) __port: ::core::marker::PhantomData<H>,
+            pub(super) left: ::core::option::Option<
+                StreamSlot<P::Left, ElementBuffer<H, super::super::Reading>>,
+            >,
+            pub(super) right: ::core::option::Option<
+                StreamSlot<P::Right, ElementBuffer<H, super::super::Level>>,
+            >,
+        }
     }
+    use __ridl_streams::Streams;
     fn drive_stream<H, T, S>(
         h: &mut H,
         slot: &mut ::core::option::Option<StreamSlot<S, ElementBuffer<H, T>>>,
@@ -12352,14 +12468,120 @@ pub mod twin {
         }
     }
     pub(crate) mod __ridl_face {
-        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            type Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_new<H, P>() -> Self::Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_claim<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_drive<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                cx: &mut ::core::task::Context<'_>,
+                budget: &mut usize,
+            ) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+        }
     }
     impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Twin
     where
         super::Twin: ::ridl_rt::contract::Sizes<E>,
         super::Level: ::ridl_rt::payload::Payload<E>,
         super::Reading: ::ridl_rt::payload::Payload<E>,
-    {}
+    {
+        type Streams<H, P> = Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider;
+        fn streams_new<H, P>() -> Self::Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            Streams::new()
+        }
+        fn streams_claim<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.claim(h, p, claim, buf)
+        }
+        fn streams_drive<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.drive(h, p, cx, budget)
+        }
+        fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.take_started()
+        }
+        fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.stop(h)
+        }
+    }
     ///The traits a consumer of interface `Twin`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -15099,18 +15321,22 @@ pub mod docs {
             }
         }
     }
-    pub(crate) struct Streams<H, P>
-    where
-        H: ::ridl_rt::port::Encoded,
-        P: Provider,
-    {
-        __started: bool,
-        __port: ::core::marker::PhantomData<H>,
-        fetch: Option<ByteStreamSlot<P::Fetch, 16128>>,
-        text: Option<ByteStreamSlot<P::Text, 16128>>,
-        put: Option<ByteInputSlot<P::Put, [u8; 16128]>>,
-        note: Option<ByteInputSlot<P::Note, [u8; 16128]>>,
+    pub(crate) mod __ridl_streams {
+        use super::*;
+        pub struct Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded,
+            P: Provider,
+        {
+            pub(super) __started: bool,
+            pub(super) __port: ::core::marker::PhantomData<H>,
+            pub(super) fetch: Option<ByteStreamSlot<P::Fetch, 16128>>,
+            pub(super) text: Option<ByteStreamSlot<P::Text, 16128>>,
+            pub(super) put: Option<ByteInputSlot<P::Put, [u8; 16128]>>,
+            pub(super) note: Option<ByteInputSlot<P::Note, [u8; 16128]>>,
+        }
     }
+    use __ridl_streams::Streams;
     fn stop_stream<H: ::ridl_rt::port::StreamHandler>(
         h: &mut H,
         claim: ::ridl_rt::port::ClaimId,
@@ -15439,7 +15665,55 @@ pub mod docs {
         }
     }
     pub(crate) mod __ridl_face {
-        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            type Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_new<H, P>() -> Self::Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_claim<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_drive<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                cx: &mut ::core::task::Context<'_>,
+                budget: &mut usize,
+            ) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+        }
     }
     impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::Docs
     where
@@ -15447,7 +15721,65 @@ pub mod docs {
         super::Info: ::ridl_rt::payload::Payload<E>,
         super::DocsNoteParams: ::ridl_rt::payload::Payload<E>,
         super::Id: ::ridl_rt::payload::Payload<E>,
-    {}
+    {
+        type Streams<H, P> = Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider;
+        fn streams_new<H, P>() -> Self::Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            Streams::new()
+        }
+        fn streams_claim<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.claim(h, p, claim, buf)
+        }
+        fn streams_drive<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.drive(h, p, cx, budget)
+        }
+        fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.take_started()
+        }
+        fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.stop(h)
+        }
+    }
     ///The traits a consumer of interface `Docs`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -17480,17 +17812,21 @@ pub mod raw_queries {
         buffer: B,
         held: ::core::option::Option<(usize, usize)>,
     }
-    pub(crate) struct Streams<H, P>
-    where
-        H: ::ridl_rt::port::Encoded,
-        P: Provider,
-        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
-    {
-        __started: bool,
-        __port: ::core::marker::PhantomData<H>,
-        pipe: Option<__RidlPipeUpload<H, P>>,
-        sum: Option<__RidlSumUpload<H, P>>,
+    pub(crate) mod __ridl_streams {
+        use super::*;
+        pub struct Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded,
+            P: Provider,
+            super::super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+        {
+            pub(super) __started: bool,
+            pub(super) __port: ::core::marker::PhantomData<H>,
+            pub(super) pipe: Option<__RidlPipeUpload<H, P>>,
+            pub(super) sum: Option<__RidlSumUpload<H, P>>,
+        }
     }
+    use __ridl_streams::Streams;
     fn drive_stream<H, T, S>(
         h: &mut H,
         slot: &mut ::core::option::Option<StreamSlot<S, ElementBuffer<H, T>>>,
@@ -17890,7 +18226,55 @@ pub mod raw_queries {
         }
     }
     pub(crate) mod __ridl_face {
-        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            type Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_new<H, P>() -> Self::Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_claim<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_drive<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                cx: &mut ::core::task::Context<'_>,
+                budget: &mut usize,
+            ) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+        }
     }
     impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E>
     for super::RawQueries
@@ -17900,7 +18284,65 @@ pub mod raw_queries {
         super::Summary: ::ridl_rt::payload::Payload<E>,
         super::RawQueriesPipeParams: ::ridl_rt::payload::Payload<E>,
         super::Reading: ::ridl_rt::payload::Payload<E>,
-    {}
+    {
+        type Streams<H, P> = Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider;
+        fn streams_new<H, P>() -> Self::Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            Streams::new()
+        }
+        fn streams_claim<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.claim(h, p, claim, buf)
+        }
+        fn streams_drive<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.drive(h, p, cx, budget)
+        }
+        fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.take_started()
+        }
+        fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.stop(h)
+        }
+    }
     ///The traits a consumer of interface `RawQueries`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;

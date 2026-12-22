@@ -1,0 +1,38 @@
+// The nested-stream fixture: an interface `Widget` with a stream of named
+// elements, a byte stream, a text stream, a byte upload and a plain command,
+// nested twice by `Screen`, once indexed and once named. Its face is generated
+// into `tests/generated/nested_streams.rs` and run over the loopback by
+// `tests/nested_streams.rs`.
+
+package nested.streams
+
+/// A level.
+type Level : integer [0..100]
+
+/// One reading.
+struct Reading {
+  /// The level read.
+  level : Level
+}
+
+/// One widget of a screen.
+interface Widget {
+  /// Reads the last `count` levels.
+  query history(count: Level): <Reading> @[..1s]
+  /// Reads `count` bytes.
+  query raw(count: Level): <bytes> @[..1s]
+  /// Reads `count` lines.
+  query log(count: Level): <string> @[..1s]
+  /// Stores bytes.
+  command put(data: <bytes>) @[..1s]
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+
+/// A screen with two indexed widgets and one named widget.
+interface Screen {
+  /// The indexed widgets.
+  slots : [Widget; 2]
+  /// The named widget.
+  other : Widget
+}

@@ -230,10 +230,10 @@ pub fn generate_with(
 /// nested interface's items, which no output holds, so the package is
 /// refused with an error that names the
 /// nested member and the nested interface ([`skipped_interfaces`] decides
-/// the skips). An interface that is not skipped and whose nested member
-/// names an interface with a stream member or an upload is refused too
-/// (driftsys/ridl#1516).
-/// `ridl build` refuses both with RIDL-168 before the backend runs.
+/// the skips). An interface that is not skipped and whose nested member lists
+/// instances that are not as many as its count is refused too.
+/// `ridl build` refuses the skipped nested interface with RIDL-168 before the
+/// backend runs.
 pub fn generate_pipeline(
     package: &v2::Package,
     encodings: &[WireEncoding],
@@ -483,8 +483,8 @@ pub(crate) fn generate_pipeline_over(
     // interface's items, which the output does not hold. The model shows the
     // skips of this package only; `generate_pipeline` and `ridl build`
     // (RIDL-168) refuse a skipped nested interface of another package. An
-    // interface whose nested interface has a stream member or an upload is
-    // refused too, before any doc link is rendered.
+    // interface whose nested member lists instances that are not as many as
+    // its count is refused too, before any doc link is rendered.
     let skipped: Vec<(String, String)> = built
         .iter()
         .filter_map(|(_, interface, produced)| {

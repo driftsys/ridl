@@ -2065,29 +2065,35 @@ interface Screen {{
     );
 }
 
-/// A nested member whose interface has a stream member or an upload refuses
-/// the package for a direct caller, with an error that names the member and
-/// the nested interface (`ridl build` refuses it with RIDL-168).
+/// A nested member whose interface has a stream member or an upload is
+/// generated, for the pipeline and for `generate_face_with`, and the face
+/// lints clean with the `std` cfg on and off: the outer `Streams` holds the
+/// `Streams` of each instance, an indexed one and a named one, and the outer
+/// face has no call of its own.
 #[test]
-fn a_nested_interface_with_a_stream_member_is_refused() {
+fn a_nested_interface_with_a_stream_member_lints_clean() {
     let source = r#"
 package face.nested.streamed
 
 /// A level.
 type Level : integer [0..100]
 
-/// One widget with a streamed reply.
+/// One widget with a streamed reply and an upload.
 interface Widget {
   /// The widget's level.
   signal level : Level @10ms
   /// Feeds levels.
   query feed(n: Level): <Level> @[..1s]
+  /// Stores bytes.
+  command put(data: <bytes>) @[..1s]
 }
 
 /// A screen.
 interface Screen {
   /// The widgets.
   slots : [Widget; 2]
+  /// The named widget.
+  other : Widget
 }
 "#;
     let output = ridlc::compile("nested_streamed.ridl", source);
@@ -2095,18 +2101,90 @@ interface Screen {
         generate_pipeline(&output.package, &[WireEncoding::FlatBuffers], false, &[]),
         generate_face_with(&output.package, &[WireEncoding::FlatBuffers]),
     ] {
-        let error = match generated {
-            Ok(generated) => panic!("the package must be refused:\n{}", generated.rust_source),
-            Err(error) => error.message,
-        };
+        let generated = generated.unwrap_or_else(|error| panic!("generate: {}", error.message));
         assert!(
-            error.contains(
-                "nested member `Screen.slots` names interface `face.nested.streamed.Widget`"
-            ),
-            "{error}"
+            generated.rust_source.contains(">>::streams_claim::<"),
+            "the outer face claims through the nested `Streams`:\n{}",
+            generated.rust_source
         );
-        assert!(error.contains("driftsys/ridl#1516"), "{error}");
     }
+    face_lints_clean("nested_streamed", source);
+}
+
+/// An outer interface with its own stream, its own upload and a nested
+/// interface with streams: the outer `Streams` holds its own slots next to the
+/// nested ones, and the face lints clean.
+#[test]
+fn an_outer_with_own_and_nested_streams_lints_clean() {
+    face_lints_clean(
+        "nested_own_and_nested_streams",
+        r#"
+package face.nested.both
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget.
+interface Widget {
+  /// Feeds levels.
+  query feed(n: Level): <Level> @[..1s]
+  /// Stores bytes.
+  query store(n: Level, data: <bytes>): Level @[..1s]
+}
+
+/// A screen with a stream of its own.
+interface Screen {
+  /// Feeds text.
+  query note(n: Level): <string> @[..1s]
+  /// Sets the brightness.
+  command setBrightness(level: Level) @[..50ms]
+  /// The widgets.
+  slots : [Widget; 3]
+}
+"#,
+    );
+}
+
+/// An inline service body nests a streaming interface: its Rust face is
+/// generated from the same steps as an interface's, with the `Streams` of the
+/// instance in the service's own, and lints clean.
+#[test]
+fn an_inline_service_that_nests_a_streaming_interface_lints_clean() {
+    face_lints_clean(
+        "nested_service_streams",
+        r#"
+package face.nested.doors
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget with a stream and an upload.
+interface Widget {
+  /// Feeds levels.
+  query feed(n: Level): <Level> @[..1s]
+  /// Stores bytes.
+  command put(data: <bytes>) @[..1s]
+}
+
+/// The doors, with one widget for the left door and two for the right.
+service Doors {
+  /// The left door's widget.
+  left : Widget
+  /// The right door's widgets.
+  right : [Widget; 2]
+}
+"#,
+    );
+}
+
+/// The nested-stream fixture as a public library.
+#[test]
+fn the_nested_stream_fixture_lints_clean() {
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/nested_streams.ridl"),
+    )
+    .expect("the fixture is read");
+    face_lints_clean("nested_streams_public", &source);
 }
 
 /// An outer interface with calls of its own and nested members whose
@@ -2208,37 +2286,91 @@ fn a_nested_member_of_another_package_compiles() {
         holder_source.contains("pub const SLOTS"),
         "the outer client has the accessor:\n{holder_source}"
     );
+    lint_two_packages("nested_cross", &parts_source, &holder_source);
+}
+
+/// The two packages of one unit, placed in the module tree `ridlc` writes
+/// (`face::parts` and `face::holder`), linted as a public library of edition
+/// 2024 and, to check the generated code against the edition `ridl-rt` is
+/// written in, of edition 2021, with `-D warnings`.
+fn lint_two_packages(name: &str, parts_source: &str, holder_source: &str) {
     let crate_source = format!(
         "pub mod face {{\npub mod parts {{\n{parts_source}\n}}\npub mod holder {{\n{holder_source}\n}}\n}}\n"
     );
-    let dir = tempfile::tempdir().expect("a temp dir is created");
-    let source_path = dir.path().join("nested_cross.rs");
-    std::fs::write(&source_path, &crate_source).expect("the generated source is written");
-    let ridl_rt = rustc::ridl_rt_rlib(dir.path());
-    let compiled = std::process::Command::new("clippy-driver")
-        .args([
-            "--edition",
-            "2024",
-            "--crate-type",
-            "lib",
-            "--emit=metadata",
-            "-D",
-            "warnings",
-        ])
-        .arg("--cfg")
-        .arg(r#"feature="std""#)
-        .arg("-o")
-        .arg(dir.path().join("libnested_cross.rmeta"))
-        .arg("--extern")
-        .arg(format!("ridl_rt={}", ridl_rt.display()))
-        .arg(&source_path)
-        .output()
-        .expect("clippy-driver must be installed and runnable for this test to be meaningful");
+    for edition in ["2021", "2024"] {
+        let dir = tempfile::tempdir().expect("a temp dir is created");
+        let source_path = dir.path().join(format!("{name}.rs"));
+        std::fs::write(&source_path, &crate_source).expect("the generated source is written");
+        let ridl_rt = rustc::ridl_rt_rlib(dir.path());
+        let compiled = std::process::Command::new("clippy-driver")
+            .args([
+                "--edition",
+                edition,
+                "--crate-type",
+                "lib",
+                "--emit=metadata",
+                "-D",
+                "warnings",
+            ])
+            .arg("--cfg")
+            .arg(r#"feature="std""#)
+            .arg("-o")
+            .arg(dir.path().join(format!("lib{name}.rmeta")))
+            .arg("--extern")
+            .arg(format!("ridl_rt={}", ridl_rt.display()))
+            .arg(&source_path)
+            .output()
+            .expect("clippy-driver must be installed and runnable for this test to be meaningful");
+        assert!(
+            compiled.status.success(),
+            "the two packages must lint clean as edition {edition}, clippy said:\n{}",
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+    }
+}
+
+/// A nested member whose interface, with a stream member and an upload, is
+/// declared in another package of the build: the outer `Streams` names the
+/// nested `Streams` through the nested module's `__RidlFace`, which holds the
+/// payload bounds the outer face cannot restate, and the two packages lint
+/// clean.
+#[test]
+fn a_nested_interface_of_another_package_streams() {
+    let parts = r#"
+package face.parts
+
+/// A level.
+type Level : integer [0..100]
+
+/// One widget with a stream, a byte upload and a command.
+interface Widget {
+  /// Feeds levels.
+  query feed(n: Level): <Level> @[..1s]
+  /// Stores bytes.
+  command put(data: <bytes>) @[..1s]
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+}
+"#;
+    let holder = r#"
+package face.holder
+
+import face.parts.Widget
+
+/// A screen with an indexed and a named widget of another package.
+interface Screen {
+  /// The two widgets.
+  slots : [Widget; 2]
+  /// The named widget.
+  other : Widget
+}
+"#;
+    let (parts_source, holder_source) = nested_unit(parts, holder);
     assert!(
-        compiled.status.success(),
-        "the two packages must lint clean, clippy said:\n{}",
-        String::from_utf8_lossy(&compiled.stderr)
+        holder_source.contains("crate::face::parts::widget::__ridl_face::__RidlFace"),
+        "the outer `Streams` names the nested interface's `Streams` through its path:\n{holder_source}"
     );
+    lint_two_packages("nested_stream_cross", &parts_source, &holder_source);
 }
 
 /// Generates the two packages of one unit, `face`, whose directory tree holds

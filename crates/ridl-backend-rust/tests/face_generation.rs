@@ -1872,13 +1872,18 @@ fn every_face_names_its_interface() {
 }
 
 /// Every face module declares `__RidlFace` and implements it for its
-/// interface, also when the module has none of the trait's routines: `Log`
-/// has stream members and uploads and no signal or event, so its trait is
-/// empty, and a face of another interface can still name
-/// `Log: log::__ridl_face::__RidlFace<P::Encoding>`.
+/// interface, also when the module has none of the trait's routines: `Screen`
+/// of the nested-stream fixture has no signal, event, command, query or stream
+/// of its own, only nested members, so its trait is empty, and a face of
+/// another interface can still name
+/// `Screen: screen::__ridl_face::__RidlFace<P::Encoding>`.
 #[test]
 fn a_face_module_with_no_routine_still_declares_its_private_trait() {
-    let d = dense(&module(&stream_face(), "log"));
+    let package = ir::compile_fixture("nested_streams.ridl");
+    let source = generate_face_with(&package, &[WireEncoding::FlatBuffers])
+        .expect("generate_face_with")
+        .rust_source;
+    let d = dense(&module(&source, "screen"));
     assert!(
         d.contains(
             "pub(crate)mod__ridl_face{pubtrait__RidlFace<E:::ridl_rt::encoding::Encoding>{}"
@@ -1887,9 +1892,55 @@ fn a_face_module_with_no_routine_still_declares_its_private_trait() {
     );
     assert!(
         d.contains(
-            "impl<E:::ridl_rt::encoding::Encoding>__ridl_face::__RidlFace<E>forsuper::Logwhere"
+            "impl<E:::ridl_rt::encoding::Encoding>__ridl_face::__RidlFace<E>forsuper::Screenwhere"
         ),
         "the trait is implemented for the interface's descriptor type",
+    );
+}
+
+/// An interface with a stream member or an upload and no nested member whose
+/// interface has one declares the associated type `Streams` and the five
+/// routines an outer face calls for each instance of a nested member, and
+/// implements them with the methods of its own `Streams`.
+#[test]
+fn a_streaming_face_module_declares_its_streams_in_its_private_trait() {
+    let source = stream_face();
+    let log = module(&source, "log");
+    let declared = dense(&between(&log, "pub(crate) mod __ridl_face", "impl<E:"));
+    let implemented = dense(&log[log.find("impl<E: ::ridl_rt::encoding::Encoding>").unwrap()..]);
+    assert!(declared.contains("typeStreams<H,P>where"), "{declared}");
+    for routine in [
+        "streams_new",
+        "streams_claim",
+        "streams_drive",
+        "streams_take_started",
+        "streams_stop",
+    ] {
+        assert!(
+            declared.contains(&format!("fn{routine}<H,P>(")),
+            "{routine} is declared:\n{declared}"
+        );
+        assert!(
+            implemented.contains(&format!("fn{routine}<H,P>(")),
+            "{routine} is implemented"
+        );
+    }
+    for call in [
+        "Streams::new()",
+        "streams.claim(h,p,claim,buf)",
+        "streams.drive(h,p,cx,budget)",
+        "streams.take_started()",
+        "streams.stop(h)",
+    ] {
+        assert!(
+            implemented.contains(call),
+            "{call} forwards:\n{implemented}"
+        );
+    }
+    let plain = dense(&module(&source, "plain"));
+    assert!(
+        !plain.contains("streams_new"),
+        "an interface with no stream has none of the routines"
     );
 }
 
