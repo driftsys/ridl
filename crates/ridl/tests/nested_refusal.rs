@@ -1171,6 +1171,34 @@ fn an_inline_service_body_builds_with_the_codec_option() {
     assert!(!codec.contains("kind: \"nested\""), "{codec}");
 }
 
+/// An inline service body that nests an interface of another package draws no
+/// RIDL-168 with the codec option, although that package gets no codec module
+/// (the interface has no member): the module writes nothing for the member, so
+/// it imports no module of that package.
+#[test]
+fn an_inline_service_body_draws_no_refusal_for_a_package_without_a_codec_module() {
+    let copies = TempDir::new("inline-service-no-codec-module");
+    let root = copy_fixture("inline-service", copies.path());
+    std::fs::write(
+        root.join("parts/gauge.ridl"),
+        "package app.parts\n\ninterface Gauge {}\n",
+    )
+    .expect("write the interface with no member");
+    let manifest = root.join("ridl.toml");
+    let mut text = std::fs::read_to_string(&manifest).expect("read the manifest");
+    text.push_str("\n[backend.typescript]\ncodec = true\n");
+    std::fs::write(&manifest, text).expect("write the manifest");
+    let dir = copies.path().join("out");
+    let (code, _, stderr) = build(&root, &dir, "typescript");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+    assert!(dir.join("app.codec.ts").exists(), "the codec module");
+    assert!(
+        !dir.join("app.parts.codec.ts").exists(),
+        "the other package gets no codec module"
+    );
+}
+
 /// A package that holds an inline service and a declared interface that both
 /// nest a streaming interface builds for the `typescript` emit and the `rust`
 /// emit.
