@@ -1749,14 +1749,15 @@ service Display : Screen
   `--emit typescript`, when `[backend.typescript]` sets `codec = true`,
   generates in the codec module an accessor and a client view of each instance
   of a member whose interface has a client class. A stream member or an upload
-  of the nested interface is generated in a `rust` and in a `typescript` build.
-  A nested interface the Rust emitter skips draws RIDL-168 in a `rust` build
-  (only when an encoding is listed), and the build writes nothing. A
-  `typescript` build with `codec = true` also draws RIDL-168 when a declared
-  interface nests an interface of another package that gets no codec module;
-  `ridl baseline` and `ridl diff` read the member, and the rsdl lowering accepts
-  a system whose service lists an interface that nests (driftsys/ridl#1512). An
-  rsdl component's `requires Widget` is not satisfied by an instance.
+  of the nested interface is generated in a `rust` build, and in a `typescript`
+  build with `codec = true`. A nested interface the Rust emitter skips draws
+  RIDL-168 in a `rust` build (only when an encoding is listed), and the build
+  writes nothing. A `typescript` build with `codec = true` also draws RIDL-168
+  when a declared interface nests an interface of another package that gets no
+  codec module; `ridl baseline` and `ridl diff` read the member, and the rsdl
+  lowering accepts a system whose service lists an interface that nests
+  (driftsys/ridl#1512). An rsdl component's `requires Widget` is not satisfied
+  by an instance.
 - **Not inheritance.** The member is composition by value, one level up from a
   struct that holds a struct. The nested interface keeps its own ordinal space,
   so an insertion in `Widget` renumbers nothing in `Screen`, and a service may

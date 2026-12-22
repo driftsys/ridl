@@ -253,7 +253,7 @@ Deno.test("bind of the outer class refuses a port without StreamCaller", () => {
     codec.ScreenClient.bind(plain, scripted());
 });
 
-Deno.test("a nested interface of a package with no payload type streams its text under its instance number", async () => {
+Deno.test("a nested interface of a package that declares no type streams its text under its instance number", async () => {
   const { fake, replies, made } = streaming();
   const client = codec.ScreenClient.bind(fake, scripted());
   const tail = Array.fromAsync(client.pipe().tail());

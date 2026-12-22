@@ -1,7 +1,7 @@
 package demo.pipes
 
 /// A pipe, whose only member is a stream of text: its package declares no
-/// payload type.
+/// type of its own.
 interface Pipe {
   /// Streams the pipe's text.
   query tail(): <string> @[..200ms]

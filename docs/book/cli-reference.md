@@ -1071,11 +1071,12 @@ reason, and, when an issue tracks the limit, that issue. An interface that nests
 a skipped interface, in any package of the build, is not skipped with it: the
 build fails with RIDL-168, which names the nested member, the nested interface
 and the reason it is skipped, and writes nothing. This holds even when the outer
-interface has a reason of its own to be skipped. A build that emits `rust` or
-`typescript` generates the stream members and uploads of a nested interface.
-With `codec = true`, a `typescript` build fails with RIDL-168 when a declared
-interface nests an interface that another package declares and that package gets
-no codec module; without `codec = true` such a nested member draws no refusal
+interface has a reason of its own to be skipped. A build that emits `rust`, or
+`typescript` with `codec = true`, generates the stream members and uploads of a
+nested interface. With `codec = true`, a `typescript` build fails with RIDL-168
+when a declared interface nests an interface that another package declares and
+that package gets no codec module; without `codec = true` such a nested member
+draws no refusal
 ([Nested interface members](nested-members.md#what-is-generated)). A query whose
 reply is a stream of named elements, bytes or text is on the face, as are
 commands with one stream parameter and queries with one stream parameter and a
