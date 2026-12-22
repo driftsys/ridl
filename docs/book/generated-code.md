@@ -989,13 +989,14 @@ When the other package has one name component, its codec file imports its barrel
 from `./flatc_out/<package>.js`, so its schema needs a run of its own with
 `-o <out-dir>/flatc_out`, as for a single-component package above.
 
-A package with none of the three that the paragraph above names gets no codec
-file; `ridl.std` gets one only when a codec file imports its module. The
-converters cover every typl kind: a union by its `kind` and `value`, a tuple by
-its named fields, an array, a map by its entries, an optional field (absent when
-the buffer leaves it out; an optional array, bytes or map field reads back as
-empty, because the object API cannot leave a vector out of the buffer), and an
-induced tuple of an interaction, which the codec file exports as an `interface`
+A package with no payload root with a codec, no supported stream interaction and
+no nested interface of another package gets no codec file; `ridl.std` gets one
+only when a codec file imports its module. The converters cover every typl kind:
+a union by its `kind` and `value`, a tuple by its named fields, an array, a map
+by its entries, an optional field (absent when the buffer leaves it out; an
+optional array, bytes or map field reads back as empty, because the object API
+cannot leave a vector out of the buffer), and an induced tuple of an
+interaction, which the codec file exports as an `interface`
 (`export type X = Record<string,
 never>` for one with no field). An optional
 array element, map key or map value is refused, as the Rust codec refuses it. A

@@ -187,9 +187,10 @@ table, the rsdl lowering and the Rust face. The design for the stage is
 
    **Amended 2026-12-22 (driftsys/ridl#1540).** The refusal of a nested member
    whose interface another package declares applies only when that package gets
-   no codec module (it has no payload type and no stream call) and the build
-   sets `codec = true`. Any other such member is generated, because the factory
-   of each client class is exported.
+   no codec module (it has no payload type, no stream call and no nested member
+   of an interface of another package) and the build sets `codec = true`. Any
+   other such member is generated, because the factory of each client class is
+   exported.
 
    **Amended 2026-12-17 (driftsys/ridl#1526).** `codegen-request` accepts the
    member, so `typescript` is the only emit that stays refused. A codegen plugin
@@ -535,10 +536,10 @@ client class, its signal names or its port type. The backend reads the whole
 model of each other package from the build (`RawIr::others`) and applies the
 rules of its own package to it, so the codegen protocol does not change and the
 output of a package depends on the packages it imports, never on its users. One
-RIDL-168 refusal remains: a package that has no payload type and no stream call
-gets no codec module, so there is nothing to import. Only an interface with no
-member reaches it, because any member that carries a payload or a stream gives
-the package a codec module.
+RIDL-168 refusal remains: a package that has no payload type, no stream call and
+no nested member of an interface of another package gets no codec module, so
+there is nothing to import. Only an interface with no member reaches it, because
+any member that carries a payload or a stream gives the package a codec module.
 
 An earlier draft of the design (section 5.3) placed instance rows after their
 outer row. The owner ruled on 2026-12-10 to keep the (number, name) order of
