@@ -66,6 +66,7 @@ pub(super) fn serve(
     // reads and of the reply bytes it writes.
     let port = ident("H");
     let mut encoding = encoding_bounds(&port, iface, payloads);
+    let payload_bound = encoding.clone();
     encoding.extend(nested_bounds(
         callable.iter().copied(),
         &quote! { H::Encoding },
@@ -150,39 +151,41 @@ pub(super) fn serve(
     let buffer_bound = encoding_bounds(&port, iface, &elements);
     let stream_items = stream_items(streams);
     let streams_field = (!streams.is_empty()).then(|| quote! { streams: Streams<H, P>, });
-    let streams_init = (!streams.is_empty()).then(|| {
-        let slots = streams.iter().map(|call| &call.member.method);
-        quote! {
-            streams: Streams {
-                __started: false,
-                __port: ::core::marker::PhantomData,
-                #(#slots: None,)*
-            },
-        }
-    });
+    let streams_init = (!streams.is_empty()).then(|| quote! { streams: Streams::new(), });
+    let new_slots = streams.iter().map(|call| &call.member.method);
     let streams_arg = (!streams.is_empty()).then(|| quote! { &mut this.streams, });
-    // Each stream slot is driven before the claims are taken, so that a
-    // stream is not held back while callers keep sending. A driven stream
-    // that may have more to send now, and a stream `dispatch` has just
+    // `Streams::drive` drives each stream slot before the claims are taken,
+    // so that a stream is not held back while callers keep sending. A driven
+    // stream that may have more to send now, and a stream `dispatch` has just
     // started, which no poll of its source has registered a waker for, make
     // the future wake itself, as a poll that stopped at the bound does.
+    // Each slot is a statement that reads `again`, `h`, `p`, `cx` and
+    // `budget`.
+    let query_upload = streams.iter().any(|call| call.query_upload());
+    let provider_param = if query_upload {
+        quote! { p }
+    } else {
+        quote! { _p }
+    };
     let drive = streams.iter().map(|call| {
         let method = &call.member.method;
         let source = ident(call.member.camel);
         if call.upload() {
             let driver = quote::format_ident!("drive_input_{}", method);
-            if call.query_upload(){return quote! {again |= #driver::<H,P>(&mut this.handler,&mut *this.provider,&mut this.streams.#method,cx,&mut budget);};}
-            return quote! { again |= #driver::<H,P>(&mut this.handler,&mut this.streams.#method,cx,&mut budget); };
+            if call.query_upload() {
+                return quote! {again |= #driver::<H,P>(h,&mut *p,&mut self.#method,cx,budget);};
+            }
+            return quote! { again |= #driver::<H,P>(h,&mut self.#method,cx,budget); };
         }
         // Reply-only slots check once before any source poll or held push.
         // Upload drivers check their claim once for both directions of duplex.
         let forget = quote! {
-            if let Some(stream) = this.streams.#method.as_ref() {
+            if let Some(stream) = self.#method.as_ref() {
                 let claim = stream.claim;
-                this.handler.wake_on_claim_forget(claim, cx.waker());
-                if this.handler.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
+                h.wake_on_claim_forget(claim, cx.waker());
+                if h.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
                     stop_stream(
-                        &mut this.handler,
+                        h,
                         claim,
                         ::ridl_rt::port::PushError::Failed(
                             ::ridl_rt::error::CallError::Transport(
@@ -190,7 +193,7 @@ pub(super) fn serve(
                             ),
                         ),
                     );
-                    this.streams.#method = None;
+                    self.#method = None;
                 }
             }
         };
@@ -200,7 +203,7 @@ pub(super) fn serve(
             return quote! {
                 #forget
                 again |= drive_bytes::<H, P::#source, #limit, #text>(
-                    &mut this.handler, &mut this.streams.#method, cx, &mut budget,
+                    h, &mut self.#method, cx, budget,
                 );
             };
         }
@@ -208,19 +211,28 @@ pub(super) fn serve(
         quote! {
             #forget
             again |= drive_stream::<H, #element, P::#source>(
+                h,
+                &mut self.#method,
+                cx,
+                budget,
+            );
+        }
+    });
+    let drive_call = (!streams.is_empty()).then(|| {
+        quote! {
+            let again = this.streams.drive(
                 &mut this.handler,
-                &mut this.streams.#method,
+                &mut *this.provider,
                 cx,
                 &mut budget,
             );
         }
     });
-    let again_init = (!streams.is_empty()).then(|| quote! { let mut again = false; });
     let wake_condition = if streams.is_empty() {
         quote! { budget == 0 }
     } else {
         quote! {
-            ::core::mem::take(&mut this.streams.__started) || budget == 0 || again
+            this.streams.take_started() || budget == 0 || again
         }
     };
 
@@ -229,41 +241,91 @@ pub(super) fn serve(
     // stream runs, as `blocking::serve` does when its timeout passes, stops
     // each running stream with `Transport::Interrupted`, so that its claim is
     // settled and the caller reads the interruption, and drops its source
-    // with the slot. The result of `abort_claim` is not read: a claim the
+    // with the slot. `Streams::stop` does that, and its impl carries the same
+    // `where` clause. The result of `abort_claim` is not read: a claim the
     // port no longer holds leaves nothing to settle.
     let serve_drop = (!streams.is_empty()).then(|| {
-        let slots = streams.iter().map(|call| {
-            let method = &call.member.method;
-            let stream_no = if call.upload() {
-                quote! { ::ridl_rt::contract::StreamNo(1) }
-            } else {
-                quote! { ::ridl_rt::port::REPLY_STREAM }
-            };
-            let binding=if call.upload() && !call.duplex(){quote! {mut stream}}else{quote! {stream}};
-            let notify=if call.query_upload(){
-                if call.duplex(){quote! {let _=self.handler.abort_claim(stream.claim,::ridl_rt::port::REPLY_STREAM,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));}}
-                else {let consumer=if call.raw_stream(){quote! {::ridl_rt::face::ByteConsumer}}else{quote! {::ridl_rt::face::Consumer}};quote! {#consumer::failed(&mut stream.consumer,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));let _=self.handler.settle(stream.claim,Err(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted)));}}
-            }else if call.upload(){let consumer=if call.raw_stream(){quote! {::ridl_rt::face::ByteConsumer}}else{quote! {::ridl_rt::face::Consumer}};quote! {#consumer::failed(&mut stream.consumer,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));}}else{TokenStream::new()};
-            quote! {
-                if let Some(#binding) = self.streams.#method.take() {
-                    let _ = self.handler.abort_claim(
-                        stream.claim,
-                        #stream_no,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                    #notify
-                }
-            }
-        });
         quote! {
             impl<#bounds> ::core::ops::Drop for Serve<'_, H, P>
             where
                 #buffer_bound
             {
                 fn drop(&mut self) {
-                    #(#slots)*
+                    self.streams.stop(&mut self.handler);
+                }
+            }
+        }
+    });
+    let stop_slots = streams.iter().map(|call| {
+        let method = &call.member.method;
+        let stream_no = if call.upload() {
+            quote! { ::ridl_rt::contract::StreamNo(1) }
+        } else {
+            quote! { ::ridl_rt::port::REPLY_STREAM }
+        };
+        let binding=if call.upload() && !call.duplex(){quote! {mut stream}}else{quote! {stream}};
+        let notify=if call.query_upload(){
+            if call.duplex(){quote! {let _=h.abort_claim(stream.claim,::ridl_rt::port::REPLY_STREAM,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));}}
+            else {let consumer=if call.raw_stream(){quote! {::ridl_rt::face::ByteConsumer}}else{quote! {::ridl_rt::face::Consumer}};quote! {#consumer::failed(&mut stream.consumer,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));let _=h.settle(stream.claim,Err(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted)));}}
+        }else if call.upload(){let consumer=if call.raw_stream(){quote! {::ridl_rt::face::ByteConsumer}}else{quote! {::ridl_rt::face::Consumer}};quote! {#consumer::failed(&mut stream.consumer,::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Interrupted));}}else{TokenStream::new()};
+        quote! {
+            if let Some(#binding) = self.#method.take() {
+                let _ = h.abort_claim(
+                    stream.claim,
+                    #stream_no,
+                    ::ridl_rt::error::CallError::Transport(
+                        ::ridl_rt::error::Transport::Interrupted,
+                    ),
+                );
+                #notify
+            }
+        }
+    });
+    // The steps `serve` takes on the slots, as methods of `Streams`, so that
+    // each runs under the handler and the provider the caller passes and
+    // checks no interface number: `new` makes empty slots; `drive` drives
+    // every slot (forget check and driver) and answers whether the future
+    // must wake itself; `take_started` reads and clears the flag that
+    // `claim` sets when it starts a stream; `stop` interrupts every running
+    // stream. The first, third and fourth carry the bounds of `Serve`'s
+    // `Drop`; `drive` carries those of the `Future` impl.
+    let streams_impl = (!streams.is_empty()).then(|| {
+        quote! {
+            impl<#bounds> Streams<H, P>
+            where
+                #buffer_bound
+            {
+                pub(crate) fn new() -> Self {
+                    Streams {
+                        __started: false,
+                        __port: ::core::marker::PhantomData,
+                        #(#new_slots: None,)*
+                    }
+                }
+
+                pub(crate) fn take_started(&mut self) -> bool {
+                    ::core::mem::take(&mut self.__started)
+                }
+
+                pub(crate) fn stop(&mut self, h: &mut H) {
+                    #(#stop_slots)*
+                }
+            }
+
+            impl<#bounds> Streams<H, P>
+            where
+                #payload_bound
+            {
+                pub(crate) fn drive(
+                    &mut self,
+                    h: &mut H,
+                    #provider_param: &mut P,
+                    cx: &mut ::core::task::Context<'_>,
+                    budget: &mut usize,
+                ) -> bool {
+                    let mut again = false;
+                    #(#drive)*
+                    again
                 }
             }
         }
@@ -437,6 +499,7 @@ pub(super) fn serve(
         const SERVE_BUDGET: usize = #budget;
 
         #stream_items
+        #streams_impl
 
         #[doc = #serve_doc]
         #[track_caller]
@@ -511,8 +574,7 @@ pub(super) fn serve(
                     ServeState::Serving => {
                         #wake
                         let mut budget = SERVE_BUDGET;
-                        #again_init
-                        #(#drive)*
+                        #drive_call
                         match dispatch(
                             &mut this.handler,
                             &mut *this.provider,

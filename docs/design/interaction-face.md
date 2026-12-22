@@ -706,20 +706,25 @@ crate that `include!`s the fixture, so `pub(crate)` reaches it.
 the others. The handler bound adds `StreamHandler` for every supported reply or
 parameter stream, including byte and text streams and uploads. `dispatch` checks
 the arguments and `require` as for any query, calls the method, and keeps the
-source in the member's slot of `Serve` without settling the claim; the face
-drives one stream per member at a time, and a call of a member whose slot is
-held is settled `Transport::Busy`. Before driving each running stream slot,
-`serve` registers with `StreamHandler::wake_on_claim_forget`, then reads
-`claim_forget`. Either forgotten answer releases a reply source immediately,
-without polling it, and completes the claim through the existing stop path. The
-member is then available for the next call in that poll or the next. This works
-while the source answers `Pending` and after a parameter stream ended, because
-the registration is independent of stream state. A runtime that keeps the
-provided methods' defaults supplies no forget observation: over it a pending
-source still holds the member until its next push detects the forget. Each poll
-of `Serve` drives its streams before it takes claims. An element that found the
-stream's window full is kept, as a range of the element buffer inline in
-`Serve`, and pushed again on a later poll before the source is polled again;
+source in the member's slot of `Streams`, which `Serve` holds, without settling
+the claim; the face drives one stream per member at a time, and a call of a
+member whose slot is held is settled `Transport::Busy`. Before driving each
+running stream slot, `serve` registers with
+`StreamHandler::wake_on_claim_forget`, then reads `claim_forget`. Either
+forgotten answer releases a reply source immediately, without polling it, and
+completes the claim through the existing stop path. The member is then available
+for the next call in that poll or the next. This works while the source answers
+`Pending` and after a parameter stream ended, because the registration is
+independent of stream state. A runtime that keeps the provided methods' defaults
+supplies no forget observation: over it a pending source still holds the member
+until its next push detects the forget. The slots are kept in `Streams`, and
+each step on them is a method of it that checks no interface number: `claim` is
+the per-claim match that `dispatch` calls for the interface's own number,
+`drive` drives every slot, `take_started` reads the flag that `claim` sets when
+it starts a stream, and `stop` interrupts every running stream. Each poll of
+`Serve` drives its streams before it takes claims. An element that found the
+stream's window full is kept, as a range of the element buffer inline in its
+slot, and pushed again on a later poll before the source is polled again;
 otherwise the source is polled at most once per poll, and that poll counts as
 one of the 32. An element is encoded and checked against its type before
 `push_claim`; one that fails stops the stream with `Contract::InvalidValue` and

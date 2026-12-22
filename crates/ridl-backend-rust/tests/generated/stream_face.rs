@@ -7483,6 +7483,464 @@ pub mod log {
         ///Starts the upload consumer and reply source after argument validation.
         fn pipe(&mut self, args: &super::LogPipeParams) -> Self::Pipe;
     }
+    impl<H, P> Streams<H, P>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+        super::Log: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::LogUploadParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::LogSummarizeParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Summary: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::LogCheckedParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::LogPipeParams: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn claim(
+            &mut self,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError> {
+            let streams = self;
+            match claim.ord {
+                ::ridl_rt::contract::Ordinal(2u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::Level,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::LogClear as ::ridl_rt::contract::Command>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    let accepted = h.settle(claim.id, Ok(&[]));
+                                    p.clear(&__arg);
+                                    accepted
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(3u32) => {
+                    match match ::ridl_rt::payload::Ref::<
+                        super::LogUploadParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    } {
+                        Err(e) => h.settle(claim.id, Err(e)),
+                        Ok(__arg) => {
+                            match <super::LogUpload as ::ridl_rt::contract::Command>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.upload.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        let accepted = h.settle(claim.id, Ok(&[]));
+                                        if accepted.is_ok() {
+                                            streams.upload = Some(InputSlot {
+                                                claim: claim.id,
+                                                consumer: p.upload(&__arg),
+                                                buffer: <super::Reading as ::ridl_rt::payload::Payload<
+                                                    H::Encoding,
+                                                >>::BUFFER,
+                                                held: None,
+                                            });
+                                            streams.__started = true;
+                                        }
+                                        accepted
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(4u32) => {
+                    match match ::ridl_rt::payload::Ref::<
+                        super::LogSummarizeParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    } {
+                        Err(e) => h.settle(claim.id, Err(e)),
+                        Ok(__arg) => {
+                            match <super::LogSummarize as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.summarize.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.summarize = Some(__RidlSummarizeUpload {
+                                            claim: claim.id,
+                                            buffer: <super::Reading as ::ridl_rt::payload::Payload<
+                                                H::Encoding,
+                                            >>::BUFFER,
+                                            held: None,
+                                            consumer: p.summarize(&__arg),
+                                            args: __arg,
+                                            __port: ::core::marker::PhantomData,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(6u32) => {
+                    match match ::ridl_rt::payload::Ref::<
+                        super::LogCheckedParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    } {
+                        Err(e) => h.settle(claim.id, Err(e)),
+                        Ok(__arg) => {
+                            match <super::LogChecked as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.checked.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.checked = Some(__RidlCheckedUpload {
+                                            claim: claim.id,
+                                            buffer: <super::Reading as ::ridl_rt::payload::Payload<
+                                                H::Encoding,
+                                            >>::BUFFER,
+                                            held: None,
+                                            consumer: p.checked(&__arg),
+                                            args: __arg,
+                                            __port: ::core::marker::PhantomData,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(1u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::Level,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::LogHistory as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.history.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.history = Some(StreamSlot {
+                                            claim: claim.id,
+                                            source: p.history(&__arg),
+                                            buffer: <super::Reading as ::ridl_rt::payload::Payload<
+                                                H::Encoding,
+                                            >>::BUFFER,
+                                            held: None,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(5u32) => {
+                    match match ::ridl_rt::payload::Ref::<
+                        super::LogPipeParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    } {
+                        Err(e) => h.settle(claim.id, Err(e)),
+                        Ok(__arg) => {
+                            match <super::LogPipe as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.pipe.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.pipe = Some(__RidlPipeUpload {
+                                            claim: claim.id,
+                                            buffer: <super::Reading as ::ridl_rt::payload::Payload<
+                                                H::Encoding,
+                                            >>::BUFFER,
+                                            held: None,
+                                            reply: Some(StreamSlot {
+                                                claim: claim.id,
+                                                source: __RidlPipeSource {
+                                                    inner: p.pipe(&__arg),
+                                                    input_done: false,
+                                                },
+                                                buffer: <super::Reading as ::ridl_rt::payload::Payload<
+                                                    H::Encoding,
+                                                >>::BUFFER,
+                                                held: None,
+                                            }),
+                                            __port: ::core::marker::PhantomData,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    h.settle(
+                        claim.id,
+                        Err(
+                            ::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     pub(crate) fn dispatch<H, P>(
         h: &mut H,
         p: &mut P,
@@ -7541,452 +7999,7 @@ pub mod log {
                             ),
                         )
                     } else {
-                        match claim.ord {
-                            ::ridl_rt::contract::Ordinal(2u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::Level,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::LogClear as ::ridl_rt::contract::Command>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                let accepted = h.settle(claim.id, Ok(&[]));
-                                                p.clear(&__arg);
-                                                accepted
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(3u32) => {
-                                match match ::ridl_rt::payload::Ref::<
-                                    super::LogUploadParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                } {
-                                    Err(e) => h.settle(claim.id, Err(e)),
-                                    Ok(__arg) => {
-                                        match <super::LogUpload as ::ridl_rt::contract::Command>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.upload.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    let accepted = h.settle(claim.id, Ok(&[]));
-                                                    if accepted.is_ok() {
-                                                        streams.upload = Some(InputSlot {
-                                                            claim: claim.id,
-                                                            consumer: p.upload(&__arg),
-                                                            buffer: <super::Reading as ::ridl_rt::payload::Payload<
-                                                                H::Encoding,
-                                                            >>::BUFFER,
-                                                            held: None,
-                                                        });
-                                                        streams.__started = true;
-                                                    }
-                                                    accepted
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(4u32) => {
-                                match match ::ridl_rt::payload::Ref::<
-                                    super::LogSummarizeParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                } {
-                                    Err(e) => h.settle(claim.id, Err(e)),
-                                    Ok(__arg) => {
-                                        match <super::LogSummarize as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.summarize.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.summarize = Some(__RidlSummarizeUpload {
-                                                        claim: claim.id,
-                                                        buffer: <super::Reading as ::ridl_rt::payload::Payload<
-                                                            H::Encoding,
-                                                        >>::BUFFER,
-                                                        held: None,
-                                                        consumer: p.summarize(&__arg),
-                                                        args: __arg,
-                                                        __port: ::core::marker::PhantomData,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(6u32) => {
-                                match match ::ridl_rt::payload::Ref::<
-                                    super::LogCheckedParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                } {
-                                    Err(e) => h.settle(claim.id, Err(e)),
-                                    Ok(__arg) => {
-                                        match <super::LogChecked as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.checked.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.checked = Some(__RidlCheckedUpload {
-                                                        claim: claim.id,
-                                                        buffer: <super::Reading as ::ridl_rt::payload::Payload<
-                                                            H::Encoding,
-                                                        >>::BUFFER,
-                                                        held: None,
-                                                        consumer: p.checked(&__arg),
-                                                        args: __arg,
-                                                        __port: ::core::marker::PhantomData,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(1u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::Level,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::LogHistory as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.history.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.history = Some(StreamSlot {
-                                                        claim: claim.id,
-                                                        source: p.history(&__arg),
-                                                        buffer: <super::Reading as ::ridl_rt::payload::Payload<
-                                                            H::Encoding,
-                                                        >>::BUFFER,
-                                                        held: None,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(5u32) => {
-                                match match ::ridl_rt::payload::Ref::<
-                                    super::LogPipeParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                } {
-                                    Err(e) => h.settle(claim.id, Err(e)),
-                                    Ok(__arg) => {
-                                        match <super::LogPipe as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.pipe.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.pipe = Some(__RidlPipeUpload {
-                                                        claim: claim.id,
-                                                        buffer: <super::Reading as ::ridl_rt::payload::Payload<
-                                                            H::Encoding,
-                                                        >>::BUFFER,
-                                                        held: None,
-                                                        reply: Some(StreamSlot {
-                                                            claim: claim.id,
-                                                            source: __RidlPipeSource {
-                                                                inner: p.pipe(&__arg),
-                                                                input_done: false,
-                                                            },
-                                                            buffer: <super::Reading as ::ridl_rt::payload::Payload<
-                                                                H::Encoding,
-                                                            >>::BUFFER,
-                                                            held: None,
-                                                        }),
-                                                        __port: ::core::marker::PhantomData,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                h.settle(
-                                    claim.id,
-                                    Err(
-                                        ::ridl_rt::error::CallError::Contract(
-                                            ::ridl_rt::error::Contract::UnknownInteraction,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
+                        streams.claim(h, p, &claim, buf)
                     }
                 }
             };
@@ -9102,6 +9115,190 @@ pub mod log {
             _ => {}
         }
     }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::Log: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn new() -> Self {
+            Streams {
+                __started: false,
+                __port: ::core::marker::PhantomData,
+                history: None,
+                pipe: None,
+                upload: None,
+                summarize: None,
+                checked: None,
+            }
+        }
+        pub(crate) fn take_started(&mut self) -> bool {
+            ::core::mem::take(&mut self.__started)
+        }
+        pub(crate) fn stop(&mut self, h: &mut H) {
+            if let Some(stream) = self.history.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::port::REPLY_STREAM,
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+            }
+            if let Some(stream) = self.pipe.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::contract::StreamNo(1),
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::port::REPLY_STREAM,
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+            }
+            if let Some(mut stream) = self.upload.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::contract::StreamNo(1),
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+                ::ridl_rt::face::Consumer::failed(
+                    &mut stream.consumer,
+                    ::ridl_rt::error::CallError::Transport(
+                        ::ridl_rt::error::Transport::Interrupted,
+                    ),
+                );
+            }
+            if let Some(mut stream) = self.summarize.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::contract::StreamNo(1),
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+                ::ridl_rt::face::Consumer::failed(
+                    &mut stream.consumer,
+                    ::ridl_rt::error::CallError::Transport(
+                        ::ridl_rt::error::Transport::Interrupted,
+                    ),
+                );
+                let _ = h
+                    .settle(
+                        stream.claim,
+                        Err(
+                            ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Interrupted,
+                            ),
+                        ),
+                    );
+            }
+            if let Some(mut stream) = self.checked.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::contract::StreamNo(1),
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+                ::ridl_rt::face::Consumer::failed(
+                    &mut stream.consumer,
+                    ::ridl_rt::error::CallError::Transport(
+                        ::ridl_rt::error::Transport::Interrupted,
+                    ),
+                );
+                let _ = h
+                    .settle(
+                        stream.claim,
+                        Err(
+                            ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Interrupted,
+                            ),
+                        ),
+                    );
+            }
+        }
+    }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::Log: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::LogUploadParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::LogSummarizeParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Summary: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::LogCheckedParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::LogPipeParams: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn drive(
+            &mut self,
+            h: &mut H,
+            p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool {
+            let mut again = false;
+            if let Some(stream) = self.history.as_ref() {
+                let claim = stream.claim;
+                h.wake_on_claim_forget(claim, cx.waker());
+                if h.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
+                    stop_stream(
+                        h,
+                        claim,
+                        ::ridl_rt::port::PushError::Failed(
+                            ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Interrupted,
+                            ),
+                        ),
+                    );
+                    self.history = None;
+                }
+            }
+            again
+                |= drive_stream::<
+                    H,
+                    super::Reading,
+                    P::History,
+                >(h, &mut self.history, cx, budget);
+            again |= drive_input_pipe::<H, P>(h, &mut *p, &mut self.pipe, cx, budget);
+            again |= drive_input_upload::<H, P>(h, &mut self.upload, cx, budget);
+            again
+                |= drive_input_summarize::<
+                    H,
+                    P,
+                >(h, &mut *p, &mut self.summarize, cx, budget);
+            again
+                |= drive_input_checked::<
+                    H,
+                    P,
+                >(h, &mut *p, &mut self.checked, cx, budget);
+            again
+        }
+    }
     /// Serves interface `Log`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending` without waking it. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
     ///
     /// # Panics
@@ -9152,15 +9349,7 @@ pub mod log {
             provider: p,
             buf: <super::Log as ::ridl_rt::contract::Sizes<H::Encoding>>::CLAIM_BUFFER,
             state,
-            streams: Streams {
-                __started: false,
-                __port: ::core::marker::PhantomData,
-                history: None,
-                pipe: None,
-                upload: None,
-                summarize: None,
-                checked: None,
-            },
+            streams: Streams::new(),
         }
     }
     ///The future `serve` returns over interface `Log`. It holds the handler, the provider, and the claim buffer of `<Log as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the encoding the handler port carries. It never resolves to `Ok`, and polling it again after it resolved panics.
@@ -9250,69 +9439,9 @@ pub mod log {
                             cx.waker(),
                         );
                     let mut budget = SERVE_BUDGET;
-                    let mut again = false;
-                    if let Some(stream) = this.streams.history.as_ref() {
-                        let claim = stream.claim;
-                        this.handler.wake_on_claim_forget(claim, cx.waker());
-                        if this.handler.claim_forget(claim)
-                            != ::ridl_rt::port::ClaimForget::NotForgotten
-                        {
-                            stop_stream(
-                                &mut this.handler,
-                                claim,
-                                ::ridl_rt::port::PushError::Failed(
-                                    ::ridl_rt::error::CallError::Transport(
-                                        ::ridl_rt::error::Transport::Interrupted,
-                                    ),
-                                ),
-                            );
-                            this.streams.history = None;
-                        }
-                    }
-                    again
-                        |= drive_stream::<
-                            H,
-                            super::Reading,
-                            P::History,
-                        >(&mut this.handler, &mut this.streams.history, cx, &mut budget);
-                    again
-                        |= drive_input_pipe::<
-                            H,
-                            P,
-                        >(
-                            &mut this.handler,
-                            &mut *this.provider,
-                            &mut this.streams.pipe,
-                            cx,
-                            &mut budget,
-                        );
-                    again
-                        |= drive_input_upload::<
-                            H,
-                            P,
-                        >(&mut this.handler, &mut this.streams.upload, cx, &mut budget);
-                    again
-                        |= drive_input_summarize::<
-                            H,
-                            P,
-                        >(
-                            &mut this.handler,
-                            &mut *this.provider,
-                            &mut this.streams.summarize,
-                            cx,
-                            &mut budget,
-                        );
-                    again
-                        |= drive_input_checked::<
-                            H,
-                            P,
-                        >(
-                            &mut this.handler,
-                            &mut *this.provider,
-                            &mut this.streams.checked,
-                            cx,
-                            &mut budget,
-                        );
+                    let again = this
+                        .streams
+                        .drive(&mut this.handler, &mut *this.provider, cx, &mut budget);
                     match dispatch(
                         &mut this.handler,
                         &mut *this.provider,
@@ -9321,9 +9450,7 @@ pub mod log {
                         &mut this.streams,
                     ) {
                         Ok(_) => {
-                            if ::core::mem::take(&mut this.streams.__started)
-                                || budget == 0 || again
-                            {
+                            if this.streams.take_started() || budget == 0 || again {
                                 cx.waker().wake_by_ref();
                             }
                             ::core::task::Poll::Pending
@@ -9353,108 +9480,7 @@ pub mod log {
         super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
     {
         fn drop(&mut self) {
-            if let Some(stream) = self.streams.history.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::port::REPLY_STREAM,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-            }
-            if let Some(stream) = self.streams.pipe.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::contract::StreamNo(1),
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::port::REPLY_STREAM,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-            }
-            if let Some(mut stream) = self.streams.upload.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::contract::StreamNo(1),
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                ::ridl_rt::face::Consumer::failed(
-                    &mut stream.consumer,
-                    ::ridl_rt::error::CallError::Transport(
-                        ::ridl_rt::error::Transport::Interrupted,
-                    ),
-                );
-            }
-            if let Some(mut stream) = self.streams.summarize.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::contract::StreamNo(1),
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                ::ridl_rt::face::Consumer::failed(
-                    &mut stream.consumer,
-                    ::ridl_rt::error::CallError::Transport(
-                        ::ridl_rt::error::Transport::Interrupted,
-                    ),
-                );
-                let _ = self
-                    .handler
-                    .settle(
-                        stream.claim,
-                        Err(
-                            ::ridl_rt::error::CallError::Transport(
-                                ::ridl_rt::error::Transport::Interrupted,
-                            ),
-                        ),
-                    );
-            }
-            if let Some(mut stream) = self.streams.checked.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::contract::StreamNo(1),
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                ::ridl_rt::face::Consumer::failed(
-                    &mut stream.consumer,
-                    ::ridl_rt::error::CallError::Transport(
-                        ::ridl_rt::error::Transport::Interrupted,
-                    ),
-                );
-                let _ = self
-                    .handler
-                    .settle(
-                        stream.claim,
-                        Err(
-                            ::ridl_rt::error::CallError::Transport(
-                                ::ridl_rt::error::Transport::Interrupted,
-                            ),
-                        ),
-                    );
-            }
+            self.streams.stop(&mut self.handler);
         }
     }
     pub(crate) mod __ridl_face {
@@ -11654,6 +11680,178 @@ pub mod twin {
         ///   - range 0 ..= 100
         fn right(&mut self, limit: &super::Level) -> Self::Right;
     }
+    impl<H, P> Streams<H, P>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler,
+        P: Provider,
+        super::Twin: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn claim(
+            &mut self,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError> {
+            let streams = self;
+            match claim.ord {
+                ::ridl_rt::contract::Ordinal(1u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::Level,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::TwinLeft as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.left.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.left = Some(StreamSlot {
+                                            claim: claim.id,
+                                            source: p.left(&__arg),
+                                            buffer: <super::Reading as ::ridl_rt::payload::Payload<
+                                                H::Encoding,
+                                            >>::BUFFER,
+                                            held: None,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(2u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::Level,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::TwinRight as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.right.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.right = Some(StreamSlot {
+                                            claim: claim.id,
+                                            source: p.right(&__arg),
+                                            buffer: <super::Level as ::ridl_rt::payload::Payload<
+                                                H::Encoding,
+                                            >>::BUFFER,
+                                            held: None,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    h.settle(
+                        claim.id,
+                        Err(
+                            ::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     pub(crate) fn dispatch<H, P>(
         h: &mut H,
         p: &mut P,
@@ -11706,164 +11904,7 @@ pub mod twin {
                             ),
                         )
                     } else {
-                        match claim.ord {
-                            ::ridl_rt::contract::Ordinal(1u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::Level,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::TwinLeft as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.left.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.left = Some(StreamSlot {
-                                                        claim: claim.id,
-                                                        source: p.left(&__arg),
-                                                        buffer: <super::Reading as ::ridl_rt::payload::Payload<
-                                                            H::Encoding,
-                                                        >>::BUFFER,
-                                                        held: None,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(2u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::Level,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::TwinRight as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.right.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.right = Some(StreamSlot {
-                                                        claim: claim.id,
-                                                        source: p.right(&__arg),
-                                                        buffer: <super::Level as ::ridl_rt::payload::Payload<
-                                                            H::Encoding,
-                                                        >>::BUFFER,
-                                                        held: None,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                h.settle(
-                                    claim.id,
-                                    Err(
-                                        ::ridl_rt::error::CallError::Contract(
-                                            ::ridl_rt::error::Contract::UnknownInteraction,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
+                        streams.claim(h, p, &claim, buf)
                     }
                 }
             };
@@ -12049,6 +12090,115 @@ pub mod twin {
             _ => {}
         }
     }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::Twin: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn new() -> Self {
+            Streams {
+                __started: false,
+                __port: ::core::marker::PhantomData,
+                left: None,
+                right: None,
+            }
+        }
+        pub(crate) fn take_started(&mut self) -> bool {
+            ::core::mem::take(&mut self.__started)
+        }
+        pub(crate) fn stop(&mut self, h: &mut H) {
+            if let Some(stream) = self.left.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::port::REPLY_STREAM,
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+            }
+            if let Some(stream) = self.right.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::port::REPLY_STREAM,
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+            }
+        }
+    }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::Twin: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn drive(
+            &mut self,
+            h: &mut H,
+            _p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool {
+            let mut again = false;
+            if let Some(stream) = self.left.as_ref() {
+                let claim = stream.claim;
+                h.wake_on_claim_forget(claim, cx.waker());
+                if h.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
+                    stop_stream(
+                        h,
+                        claim,
+                        ::ridl_rt::port::PushError::Failed(
+                            ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Interrupted,
+                            ),
+                        ),
+                    );
+                    self.left = None;
+                }
+            }
+            again
+                |= drive_stream::<
+                    H,
+                    super::Reading,
+                    P::Left,
+                >(h, &mut self.left, cx, budget);
+            if let Some(stream) = self.right.as_ref() {
+                let claim = stream.claim;
+                h.wake_on_claim_forget(claim, cx.waker());
+                if h.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
+                    stop_stream(
+                        h,
+                        claim,
+                        ::ridl_rt::port::PushError::Failed(
+                            ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Interrupted,
+                            ),
+                        ),
+                    );
+                    self.right = None;
+                }
+            }
+            again
+                |= drive_stream::<
+                    H,
+                    super::Level,
+                    P::Right,
+                >(h, &mut self.right, cx, budget);
+            again
+        }
+    }
     /// Serves interface `Twin`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending` without waking it. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
     ///
     /// # Panics
@@ -12083,12 +12233,7 @@ pub mod twin {
             provider: p,
             buf: <super::Twin as ::ridl_rt::contract::Sizes<H::Encoding>>::CLAIM_BUFFER,
             state,
-            streams: Streams {
-                __started: false,
-                __port: ::core::marker::PhantomData,
-                left: None,
-                right: None,
-            },
+            streams: Streams::new(),
         }
     }
     ///The future `serve` returns over interface `Twin`. It holds the handler, the provider, and the claim buffer of `<Twin as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the encoding the handler port carries. It never resolves to `Ok`, and polling it again after it resolved panics.
@@ -12165,55 +12310,9 @@ pub mod twin {
                             cx.waker(),
                         );
                     let mut budget = SERVE_BUDGET;
-                    let mut again = false;
-                    if let Some(stream) = this.streams.left.as_ref() {
-                        let claim = stream.claim;
-                        this.handler.wake_on_claim_forget(claim, cx.waker());
-                        if this.handler.claim_forget(claim)
-                            != ::ridl_rt::port::ClaimForget::NotForgotten
-                        {
-                            stop_stream(
-                                &mut this.handler,
-                                claim,
-                                ::ridl_rt::port::PushError::Failed(
-                                    ::ridl_rt::error::CallError::Transport(
-                                        ::ridl_rt::error::Transport::Interrupted,
-                                    ),
-                                ),
-                            );
-                            this.streams.left = None;
-                        }
-                    }
-                    again
-                        |= drive_stream::<
-                            H,
-                            super::Reading,
-                            P::Left,
-                        >(&mut this.handler, &mut this.streams.left, cx, &mut budget);
-                    if let Some(stream) = this.streams.right.as_ref() {
-                        let claim = stream.claim;
-                        this.handler.wake_on_claim_forget(claim, cx.waker());
-                        if this.handler.claim_forget(claim)
-                            != ::ridl_rt::port::ClaimForget::NotForgotten
-                        {
-                            stop_stream(
-                                &mut this.handler,
-                                claim,
-                                ::ridl_rt::port::PushError::Failed(
-                                    ::ridl_rt::error::CallError::Transport(
-                                        ::ridl_rt::error::Transport::Interrupted,
-                                    ),
-                                ),
-                            );
-                            this.streams.right = None;
-                        }
-                    }
-                    again
-                        |= drive_stream::<
-                            H,
-                            super::Level,
-                            P::Right,
-                        >(&mut this.handler, &mut this.streams.right, cx, &mut budget);
+                    let again = this
+                        .streams
+                        .drive(&mut this.handler, &mut *this.provider, cx, &mut budget);
                     match dispatch(
                         &mut this.handler,
                         &mut *this.provider,
@@ -12222,9 +12321,7 @@ pub mod twin {
                         &mut this.streams,
                     ) {
                         Ok(_) => {
-                            if ::core::mem::take(&mut this.streams.__started)
-                                || budget == 0 || again
-                            {
+                            if this.streams.take_started() || budget == 0 || again {
                                 cx.waker().wake_by_ref();
                             }
                             ::core::task::Poll::Pending
@@ -12251,28 +12348,7 @@ pub mod twin {
         super::Level: ::ridl_rt::payload::Payload<H::Encoding>,
     {
         fn drop(&mut self) {
-            if let Some(stream) = self.streams.left.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::port::REPLY_STREAM,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-            }
-            if let Some(stream) = self.streams.right.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::port::REPLY_STREAM,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-            }
+            self.streams.stop(&mut self.handler);
         }
     }
     pub(crate) mod __ridl_face {
@@ -14295,6 +14371,322 @@ pub mod docs {
         ///   - range 0 ..= 100
         fn text(&mut self, id: &super::Id) -> Self::Text;
     }
+    impl<H, P> Streams<H, P>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+        super::Docs: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Info: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::DocsNoteParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Id: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn claim(
+            &mut self,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError> {
+            let streams = self;
+            match claim.ord {
+                ::ridl_rt::contract::Ordinal(3u32) => {
+                    match match ::ridl_rt::payload::Ref::<
+                        super::Info,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    } {
+                        Err(e) => h.settle(claim.id, Err(e)),
+                        Ok(__arg) => {
+                            match <super::DocsPut as ::ridl_rt::contract::Command>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.put.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        let accepted = h.settle(claim.id, Ok(&[]));
+                                        if accepted.is_ok() {
+                                            streams.put = Some(ByteInputSlot {
+                                                claim: claim.id,
+                                                consumer: p.put(&__arg),
+                                                buffer: [0u8; 16128],
+                                                held: None,
+                                            });
+                                            streams.__started = true;
+                                        }
+                                        accepted
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(4u32) => {
+                    match match ::ridl_rt::payload::Ref::<
+                        super::DocsNoteParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    } {
+                        Err(e) => h.settle(claim.id, Err(e)),
+                        Ok(__arg) => {
+                            match <super::DocsNote as ::ridl_rt::contract::Command>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.note.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        let accepted = h.settle(claim.id, Ok(&[]));
+                                        if accepted.is_ok() {
+                                            streams.note = Some(ByteInputSlot {
+                                                claim: claim.id,
+                                                consumer: p.note(&__arg),
+                                                buffer: [0u8; 16128],
+                                                held: None,
+                                            });
+                                            streams.__started = true;
+                                        }
+                                        accepted
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(1u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::Id,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::DocsFetch as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.fetch.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.fetch = Some(ByteStreamSlot {
+                                            claim: claim.id,
+                                            source: p.fetch(&__arg),
+                                            buffer: [0u8; 16128],
+                                            held: None,
+                                            len: 0,
+                                            terminal: None,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(2u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::Id,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::DocsText as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.text.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.text = Some(ByteStreamSlot {
+                                            claim: claim.id,
+                                            source: p.text(&__arg),
+                                            buffer: [0u8; 16128],
+                                            held: None,
+                                            len: 0,
+                                            terminal: None,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    h.settle(
+                        claim.id,
+                        Err(
+                            ::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     pub(crate) fn dispatch<H, P>(
         h: &mut H,
         p: &mut P,
@@ -14349,310 +14741,7 @@ pub mod docs {
                             ),
                         )
                     } else {
-                        match claim.ord {
-                            ::ridl_rt::contract::Ordinal(3u32) => {
-                                match match ::ridl_rt::payload::Ref::<
-                                    super::Info,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                } {
-                                    Err(e) => h.settle(claim.id, Err(e)),
-                                    Ok(__arg) => {
-                                        match <super::DocsPut as ::ridl_rt::contract::Command>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.put.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    let accepted = h.settle(claim.id, Ok(&[]));
-                                                    if accepted.is_ok() {
-                                                        streams.put = Some(ByteInputSlot {
-                                                            claim: claim.id,
-                                                            consumer: p.put(&__arg),
-                                                            buffer: [0u8; 16128],
-                                                            held: None,
-                                                        });
-                                                        streams.__started = true;
-                                                    }
-                                                    accepted
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(4u32) => {
-                                match match ::ridl_rt::payload::Ref::<
-                                    super::DocsNoteParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                } {
-                                    Err(e) => h.settle(claim.id, Err(e)),
-                                    Ok(__arg) => {
-                                        match <super::DocsNote as ::ridl_rt::contract::Command>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.note.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    let accepted = h.settle(claim.id, Ok(&[]));
-                                                    if accepted.is_ok() {
-                                                        streams.note = Some(ByteInputSlot {
-                                                            claim: claim.id,
-                                                            consumer: p.note(&__arg),
-                                                            buffer: [0u8; 16128],
-                                                            held: None,
-                                                        });
-                                                        streams.__started = true;
-                                                    }
-                                                    accepted
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(1u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::Id,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::DocsFetch as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.fetch.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.fetch = Some(ByteStreamSlot {
-                                                        claim: claim.id,
-                                                        source: p.fetch(&__arg),
-                                                        buffer: [0u8; 16128],
-                                                        held: None,
-                                                        len: 0,
-                                                        terminal: None,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(2u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::Id,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::DocsText as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.text.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.text = Some(ByteStreamSlot {
-                                                        claim: claim.id,
-                                                        source: p.text(&__arg),
-                                                        buffer: [0u8; 16128],
-                                                        held: None,
-                                                        len: 0,
-                                                        terminal: None,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                h.settle(
-                                    claim.id,
-                                    Err(
-                                        ::ridl_rt::error::CallError::Contract(
-                                            ::ridl_rt::error::Contract::UnknownInteraction,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
+                        streams.claim(h, p, &claim, buf)
                     }
                 }
             };
@@ -15044,6 +15133,147 @@ pub mod docs {
             _ => {}
         }
     }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::Docs: ::ridl_rt::contract::Sizes<H::Encoding>,
+    {
+        pub(crate) fn new() -> Self {
+            Streams {
+                __started: false,
+                __port: ::core::marker::PhantomData,
+                fetch: None,
+                text: None,
+                put: None,
+                note: None,
+            }
+        }
+        pub(crate) fn take_started(&mut self) -> bool {
+            ::core::mem::take(&mut self.__started)
+        }
+        pub(crate) fn stop(&mut self, h: &mut H) {
+            if let Some(stream) = self.fetch.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::port::REPLY_STREAM,
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+            }
+            if let Some(stream) = self.text.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::port::REPLY_STREAM,
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+            }
+            if let Some(mut stream) = self.put.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::contract::StreamNo(1),
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+                ::ridl_rt::face::ByteConsumer::failed(
+                    &mut stream.consumer,
+                    ::ridl_rt::error::CallError::Transport(
+                        ::ridl_rt::error::Transport::Interrupted,
+                    ),
+                );
+            }
+            if let Some(mut stream) = self.note.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::contract::StreamNo(1),
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+                ::ridl_rt::face::ByteConsumer::failed(
+                    &mut stream.consumer,
+                    ::ridl_rt::error::CallError::Transport(
+                        ::ridl_rt::error::Transport::Interrupted,
+                    ),
+                );
+            }
+        }
+    }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::Docs: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Info: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::DocsNoteParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Id: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn drive(
+            &mut self,
+            h: &mut H,
+            _p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool {
+            let mut again = false;
+            if let Some(stream) = self.fetch.as_ref() {
+                let claim = stream.claim;
+                h.wake_on_claim_forget(claim, cx.waker());
+                if h.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
+                    stop_stream(
+                        h,
+                        claim,
+                        ::ridl_rt::port::PushError::Failed(
+                            ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Interrupted,
+                            ),
+                        ),
+                    );
+                    self.fetch = None;
+                }
+            }
+            again
+                |= drive_bytes::<
+                    H,
+                    P::Fetch,
+                    16128,
+                    false,
+                >(h, &mut self.fetch, cx, budget);
+            if let Some(stream) = self.text.as_ref() {
+                let claim = stream.claim;
+                h.wake_on_claim_forget(claim, cx.waker());
+                if h.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
+                    stop_stream(
+                        h,
+                        claim,
+                        ::ridl_rt::port::PushError::Failed(
+                            ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Interrupted,
+                            ),
+                        ),
+                    );
+                    self.text = None;
+                }
+            }
+            again
+                |= drive_bytes::<H, P::Text, 16128, true>(h, &mut self.text, cx, budget);
+            again |= drive_input_put::<H, P>(h, &mut self.put, cx, budget);
+            again |= drive_input_note::<H, P>(h, &mut self.note, cx, budget);
+            again
+        }
+    }
     /// Serves interface `Docs`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending` without waking it. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
     ///
     /// # Panics
@@ -15092,14 +15322,7 @@ pub mod docs {
             provider: p,
             buf: <super::Docs as ::ridl_rt::contract::Sizes<H::Encoding>>::CLAIM_BUFFER,
             state,
-            streams: Streams {
-                __started: false,
-                __port: ::core::marker::PhantomData,
-                fetch: None,
-                text: None,
-                put: None,
-                note: None,
-            },
+            streams: Streams::new(),
         }
     }
     ///The future `serve` returns over interface `Docs`. It holds the handler, the provider, and the claim buffer of `<Docs as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the encoding the handler port carries. It never resolves to `Ok`, and polling it again after it resolved panics.
@@ -15176,67 +15399,9 @@ pub mod docs {
                             cx.waker(),
                         );
                     let mut budget = SERVE_BUDGET;
-                    let mut again = false;
-                    if let Some(stream) = this.streams.fetch.as_ref() {
-                        let claim = stream.claim;
-                        this.handler.wake_on_claim_forget(claim, cx.waker());
-                        if this.handler.claim_forget(claim)
-                            != ::ridl_rt::port::ClaimForget::NotForgotten
-                        {
-                            stop_stream(
-                                &mut this.handler,
-                                claim,
-                                ::ridl_rt::port::PushError::Failed(
-                                    ::ridl_rt::error::CallError::Transport(
-                                        ::ridl_rt::error::Transport::Interrupted,
-                                    ),
-                                ),
-                            );
-                            this.streams.fetch = None;
-                        }
-                    }
-                    again
-                        |= drive_bytes::<
-                            H,
-                            P::Fetch,
-                            16128,
-                            false,
-                        >(&mut this.handler, &mut this.streams.fetch, cx, &mut budget);
-                    if let Some(stream) = this.streams.text.as_ref() {
-                        let claim = stream.claim;
-                        this.handler.wake_on_claim_forget(claim, cx.waker());
-                        if this.handler.claim_forget(claim)
-                            != ::ridl_rt::port::ClaimForget::NotForgotten
-                        {
-                            stop_stream(
-                                &mut this.handler,
-                                claim,
-                                ::ridl_rt::port::PushError::Failed(
-                                    ::ridl_rt::error::CallError::Transport(
-                                        ::ridl_rt::error::Transport::Interrupted,
-                                    ),
-                                ),
-                            );
-                            this.streams.text = None;
-                        }
-                    }
-                    again
-                        |= drive_bytes::<
-                            H,
-                            P::Text,
-                            16128,
-                            true,
-                        >(&mut this.handler, &mut this.streams.text, cx, &mut budget);
-                    again
-                        |= drive_input_put::<
-                            H,
-                            P,
-                        >(&mut this.handler, &mut this.streams.put, cx, &mut budget);
-                    again
-                        |= drive_input_note::<
-                            H,
-                            P,
-                        >(&mut this.handler, &mut this.streams.note, cx, &mut budget);
+                    let again = this
+                        .streams
+                        .drive(&mut this.handler, &mut *this.provider, cx, &mut budget);
                     match dispatch(
                         &mut this.handler,
                         &mut *this.provider,
@@ -15245,9 +15410,7 @@ pub mod docs {
                         &mut this.streams,
                     ) {
                         Ok(_) => {
-                            if ::core::mem::take(&mut this.streams.__started)
-                                || budget == 0 || again
-                            {
+                            if this.streams.take_started() || budget == 0 || again {
                                 cx.waker().wake_by_ref();
                             }
                             ::core::task::Poll::Pending
@@ -15272,62 +15435,7 @@ pub mod docs {
         super::Docs: ::ridl_rt::contract::Sizes<H::Encoding>,
     {
         fn drop(&mut self) {
-            if let Some(stream) = self.streams.fetch.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::port::REPLY_STREAM,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-            }
-            if let Some(stream) = self.streams.text.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::port::REPLY_STREAM,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-            }
-            if let Some(mut stream) = self.streams.put.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::contract::StreamNo(1),
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                ::ridl_rt::face::ByteConsumer::failed(
-                    &mut stream.consumer,
-                    ::ridl_rt::error::CallError::Transport(
-                        ::ridl_rt::error::Transport::Interrupted,
-                    ),
-                );
-            }
-            if let Some(mut stream) = self.streams.note.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::contract::StreamNo(1),
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                ::ridl_rt::face::ByteConsumer::failed(
-                    &mut stream.consumer,
-                    ::ridl_rt::error::CallError::Transport(
-                        ::ridl_rt::error::Transport::Interrupted,
-                    ),
-                );
-            }
+            self.streams.stop(&mut self.handler);
         }
     }
     pub(crate) mod __ridl_face {
@@ -16712,6 +16820,187 @@ pub mod raw_queries {
         ///Starts the upload consumer and reply source after argument validation.
         fn pipe(&mut self, args: &super::RawQueriesPipeParams) -> Self::Pipe;
     }
+    impl<H, P> Streams<H, P>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler,
+        P: Provider,
+        super::RawQueries: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::RawQueriesSumParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Summary: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::RawQueriesPipeParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn claim(
+            &mut self,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError> {
+            let streams = self;
+            match claim.ord {
+                ::ridl_rt::contract::Ordinal(1u32) => {
+                    match match ::ridl_rt::payload::Ref::<
+                        super::RawQueriesSumParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    } {
+                        Err(e) => h.settle(claim.id, Err(e)),
+                        Ok(__arg) => {
+                            match <super::RawQueriesSum as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.sum.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.sum = Some(__RidlSumUpload {
+                                            claim: claim.id,
+                                            buffer: [0u8; 16128],
+                                            held: None,
+                                            consumer: p.sum(&__arg),
+                                            args: __arg,
+                                            __port: ::core::marker::PhantomData,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ::ridl_rt::contract::Ordinal(2u32) => {
+                    match match ::ridl_rt::payload::Ref::<
+                        super::RawQueriesPipeParams,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    } {
+                        Err(e) => h.settle(claim.id, Err(e)),
+                        Ok(__arg) => {
+                            match <super::RawQueriesPipe as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.pipe.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.pipe = Some(__RidlPipeUpload {
+                                            claim: claim.id,
+                                            buffer: [0u8; 16128],
+                                            held: None,
+                                            reply: Some(StreamSlot {
+                                                claim: claim.id,
+                                                source: __RidlPipeSource {
+                                                    inner: p.pipe(&__arg),
+                                                    input_done: false,
+                                                },
+                                                buffer: <super::Reading as ::ridl_rt::payload::Payload<
+                                                    H::Encoding,
+                                                >>::BUFFER,
+                                                held: None,
+                                            }),
+                                            __port: ::core::marker::PhantomData,
+                                        });
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    h.settle(
+                        claim.id,
+                        Err(
+                            ::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     pub(crate) fn dispatch<H, P>(
         h: &mut H,
         p: &mut P,
@@ -16768,171 +17057,7 @@ pub mod raw_queries {
                             ),
                         )
                     } else {
-                        match claim.ord {
-                            ::ridl_rt::contract::Ordinal(1u32) => {
-                                match match ::ridl_rt::payload::Ref::<
-                                    super::RawQueriesSumParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                } {
-                                    Err(e) => h.settle(claim.id, Err(e)),
-                                    Ok(__arg) => {
-                                        match <super::RawQueriesSum as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.sum.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.sum = Some(__RidlSumUpload {
-                                                        claim: claim.id,
-                                                        buffer: [0u8; 16128],
-                                                        held: None,
-                                                        consumer: p.sum(&__arg),
-                                                        args: __arg,
-                                                        __port: ::core::marker::PhantomData,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ::ridl_rt::contract::Ordinal(2u32) => {
-                                match match ::ridl_rt::payload::Ref::<
-                                    super::RawQueriesPipeParams,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                } {
-                                    Err(e) => h.settle(claim.id, Err(e)),
-                                    Ok(__arg) => {
-                                        match <super::RawQueriesPipe as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.pipe.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.pipe = Some(__RidlPipeUpload {
-                                                        claim: claim.id,
-                                                        buffer: [0u8; 16128],
-                                                        held: None,
-                                                        reply: Some(StreamSlot {
-                                                            claim: claim.id,
-                                                            source: __RidlPipeSource {
-                                                                inner: p.pipe(&__arg),
-                                                                input_done: false,
-                                                            },
-                                                            buffer: <super::Reading as ::ridl_rt::payload::Payload<
-                                                                H::Encoding,
-                                                            >>::BUFFER,
-                                                            held: None,
-                                                        }),
-                                                        __port: ::core::marker::PhantomData,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                h.settle(
-                                    claim.id,
-                                    Err(
-                                        ::ridl_rt::error::CallError::Contract(
-                                            ::ridl_rt::error::Contract::UnknownInteraction,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
+                        streams.claim(h, p, &claim, buf)
                     }
                 }
             };
@@ -17515,6 +17640,97 @@ pub mod raw_queries {
             _ => {}
         }
     }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::RawQueries: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn new() -> Self {
+            Streams {
+                __started: false,
+                __port: ::core::marker::PhantomData,
+                pipe: None,
+                sum: None,
+            }
+        }
+        pub(crate) fn take_started(&mut self) -> bool {
+            ::core::mem::take(&mut self.__started)
+        }
+        pub(crate) fn stop(&mut self, h: &mut H) {
+            if let Some(stream) = self.pipe.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::contract::StreamNo(1),
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::port::REPLY_STREAM,
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+            }
+            if let Some(mut stream) = self.sum.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::contract::StreamNo(1),
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+                ::ridl_rt::face::ByteConsumer::failed(
+                    &mut stream.consumer,
+                    ::ridl_rt::error::CallError::Transport(
+                        ::ridl_rt::error::Transport::Interrupted,
+                    ),
+                );
+                let _ = h
+                    .settle(
+                        stream.claim,
+                        Err(
+                            ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Interrupted,
+                            ),
+                        ),
+                    );
+            }
+        }
+    }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::RawQueries: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::RawQueriesSumParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Summary: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::RawQueriesPipeParams: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn drive(
+            &mut self,
+            h: &mut H,
+            p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool {
+            let mut again = false;
+            again |= drive_input_pipe::<H, P>(h, &mut *p, &mut self.pipe, cx, budget);
+            again |= drive_input_sum::<H, P>(h, &mut *p, &mut self.sum, cx, budget);
+            again
+        }
+    }
     /// Serves interface `RawQueries`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending` without waking it. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
     ///
     /// # Panics
@@ -17553,12 +17769,7 @@ pub mod raw_queries {
                 H::Encoding,
             >>::CLAIM_BUFFER,
             state,
-            streams: Streams {
-                __started: false,
-                __port: ::core::marker::PhantomData,
-                pipe: None,
-                sum: None,
-            },
+            streams: Streams::new(),
         }
     }
     ///The future `serve` returns over interface `RawQueries`. It holds the handler, the provider, and the claim buffer of `<RawQueries as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the encoding the handler port carries. It never resolves to `Ok`, and polling it again after it resolved panics.
@@ -17638,29 +17849,9 @@ pub mod raw_queries {
                             cx.waker(),
                         );
                     let mut budget = SERVE_BUDGET;
-                    let mut again = false;
-                    again
-                        |= drive_input_pipe::<
-                            H,
-                            P,
-                        >(
-                            &mut this.handler,
-                            &mut *this.provider,
-                            &mut this.streams.pipe,
-                            cx,
-                            &mut budget,
-                        );
-                    again
-                        |= drive_input_sum::<
-                            H,
-                            P,
-                        >(
-                            &mut this.handler,
-                            &mut *this.provider,
-                            &mut this.streams.sum,
-                            cx,
-                            &mut budget,
-                        );
+                    let again = this
+                        .streams
+                        .drive(&mut this.handler, &mut *this.provider, cx, &mut budget);
                     match dispatch(
                         &mut this.handler,
                         &mut *this.provider,
@@ -17669,9 +17860,7 @@ pub mod raw_queries {
                         &mut this.streams,
                     ) {
                         Ok(_) => {
-                            if ::core::mem::take(&mut this.streams.__started)
-                                || budget == 0 || again
-                            {
+                            if this.streams.take_started() || budget == 0 || again {
                                 cx.waker().wake_by_ref();
                             }
                             ::core::task::Poll::Pending
@@ -17697,53 +17886,7 @@ pub mod raw_queries {
         super::Reading: ::ridl_rt::payload::Payload<H::Encoding>,
     {
         fn drop(&mut self) {
-            if let Some(stream) = self.streams.pipe.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::contract::StreamNo(1),
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::port::REPLY_STREAM,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-            }
-            if let Some(mut stream) = self.streams.sum.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::contract::StreamNo(1),
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-                ::ridl_rt::face::ByteConsumer::failed(
-                    &mut stream.consumer,
-                    ::ridl_rt::error::CallError::Transport(
-                        ::ridl_rt::error::Transport::Interrupted,
-                    ),
-                );
-                let _ = self
-                    .handler
-                    .settle(
-                        stream.claim,
-                        Err(
-                            ::ridl_rt::error::CallError::Transport(
-                                ::ridl_rt::error::Transport::Interrupted,
-                            ),
-                        ),
-                    );
-            }
+            self.streams.stop(&mut self.handler);
         }
     }
     pub(crate) mod __ridl_face {
