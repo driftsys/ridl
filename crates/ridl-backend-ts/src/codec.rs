@@ -49,13 +49,15 @@
 //! for the named form, and whose `table` is the table of the nested interface,
 //! which the module declares before the table that names it.
 //! The class of an interface gets an accessor for each nested member whose
-//! interface has a client class in the same package: `name(): <Nested>Client`
+//! interface has a client class: `name(): <Nested>Client`
 //! for the named form, and `name(index: number): <Nested>Client | undefined`
 //! with the static count `NAME` for the indexed form, where any `index` that is
 //! not an integer from 0 to `NAME - 1` gives `undefined`. The returned view is
 //! the nested interface's own client class, made once in the outer constructor
 //! under the instance's number by a factory `new<Nested>ClientView`, which the
-//! nested class assigns in a static block and the module does not export. An
+//! nested class assigns in a static block. The module exports the factory of
+//! every client class, with the doc tag `@internal`, so that the module of
+//! another package can make the view; the constructor stays private. An
 //! interface with nested members only has a class too, unless no nested
 //! interface of it has a client class (a nested interface with `fixed` members
 //! only has none). `bind` registers each signal that has a client method of a
@@ -65,9 +67,20 @@
 //! (`{ event, inner }` for the named form) for each nested member whose
 //! interface has an event, which the outer `onEvent` delivers by listening
 //! through each view. A nested member whose interface has no client class gets
-//! no accessor, and a nested interface that another package declares
-//! is refused with a [`GenerateError`]: its factory is private to the module
-//! that declares the class. A nested member of an inline service body gets
+//! no accessor.
+//!
+//! A nested interface that another package of the build declares is generated
+//! the same way from the model of that package (`OtherPackage`), which gives
+//! the facts about the interface: its members, its signals, its port and
+//! whether it has a client class. Its names come from the namespace import of
+//! the codec module of that package, `<alias>_codec`, for the table, the class,
+//! the event type and the factory. A read of that table inside a function body
+//! goes through the module-level capture `$table_<alias>_<Name>`. The numbers of
+//! the interfaces are the numbers of their own package, which two packages can
+//! give to different interfaces, so the facts of one package are never read
+//! for an interface of another. A package that gets no codec module has nothing
+//! to import, and a nested member of an interface of it is refused with a
+//! [`GenerateError`]. A nested member of an inline service body gets
 //! nothing in the module, and nothing in the output says so, because an inline
 //! shape has no member table and no client class here (driftsys/ridl#1486).
 //!
@@ -99,58 +112,105 @@ const RULES: [&str; 7] = [
 /// The length of `Catalog.hash`.
 const HASH_LEN: usize = 32;
 
+/// Another package of the build, for a nested interface it declares: the
+/// codegen model of the package, lowered over the packages of the build, and
+/// the package itself.
+#[derive(Clone, Copy)]
+pub struct OtherPackage<'a> {
+    pub model: &'a v1::Model,
+    pub package: &'a v2::Package,
+}
+
+/// How the codec of a package treats a nested member whose interface another
+/// package declares.
+#[derive(Clone, Copy)]
+enum ForeignNested<'a, 'b> {
+    /// Refuse it: the caller has no model of the other package.
+    Refuse,
+    /// Leave it out of the facts of the codec: the caller asks about the
+    /// package's imports and its module, not about the module's text.
+    Skip,
+    /// Resolve it in the model of the package that declares the interface.
+    Resolve(&'b [OtherPackage<'a>]),
+}
+
 /// Generates `<artifact_base>.codec.ts` for the package `model` describes,
 /// or `None` for a package with neither a payload root that gets a codec,
-/// local or foreign, nor a supported stream call. The returned source
+/// local or foreign, nor a supported stream call, nor a nested member whose
+/// interface another package declares. The returned source
 /// starts at the imports; the caller writes the generated marker and the
 /// header above it.
 ///
 /// Without the IR package this cannot tell which payload types get an
 /// `init<Name>` function in `<base>.ts`, so it takes the `derivable` fact of
-/// the model for it, which is looser than the emitter's own rule. Use
-/// [`generate_codec_with`] when the package is at hand.
+/// the model for it, which is looser than the emitter's own rule. Without the
+/// models of the other packages it refuses a nested member whose interface
+/// another package declares. Use [`generate_codec_with`] when the package and
+/// the other packages are at hand.
 pub fn generate_codec(
     model: &v1::Model,
     artifact_base: &str,
 ) -> Result<Option<GeneratedTs>, GenerateError> {
-    generate_codec_inner(model, artifact_base, None)
+    generate_codec_inner(model, artifact_base, None, ForeignNested::Refuse)
 }
 
 /// [`generate_codec`] for the package `package` that `model` describes: a
 /// signal gets methods only when `<base>.ts` exports the `init<Name>` function
 /// of its payload type, which the domain emitter decides from `package`.
+///
+/// `others` holds the packages that declare the interfaces the package nests.
+/// A nested member whose interface another package declares is generated from
+/// the model of that package, through the namespace import of that package's
+/// codec module. It is refused when the package has no codec module.
 pub fn generate_codec_with(
     model: &v1::Model,
     package: &v2::Package,
+    others: &[OtherPackage<'_>],
     artifact_base: &str,
 ) -> Result<Option<GeneratedTs>, GenerateError> {
     let inits = crate::init_function_names(package, model);
-    generate_codec_inner(model, artifact_base, Some(&inits))
+    generate_codec_inner(
+        model,
+        artifact_base,
+        Some(&inits),
+        ForeignNested::Resolve(others),
+    )
 }
 
 fn generate_codec_inner(
     model: &v1::Model,
     artifact_base: &str,
     init_functions: Option<&BTreeSet<String>>,
+    foreign: ForeignNested<'_, '_>,
 ) -> Result<Option<GeneratedTs>, GenerateError> {
-    let mut codec = Codec::new(model, init_functions)?;
+    let mut codec = Codec::new(model, init_functions, foreign)?;
     if !codec.has_codec_payload() {
         return Ok(None);
     }
     codec.emit(artifact_base).map(Some)
 }
 
+/// Whether the package `model` describes gets a codec module, which is
+/// whether [`generate_codec_with`] returns one for it. A nested member whose
+/// interface another package declares counts as one, whatever that package
+/// gets.
+pub fn has_codec_module(model: &v1::Model, package: &v2::Package) -> Result<bool, GenerateError> {
+    let inits = crate::init_function_names(package, model);
+    Ok(Codec::new(model, Some(&inits), ForeignNested::Skip)?.has_codec_payload())
+}
+
 /// The packages whose codec modules the module of `model` imports: those of
-/// a payload type of another package that is a named scalar or an enum set.
-/// A foreign payload type is a payload root that gets a codec, so the set is
-/// non-empty only when [`generate_codec`] writes the module
-/// (`has_codec_payload`). `ridlc` reads it to write `ridl.std.codec.ts` only
-/// when a module imports it.
+/// a payload type of another package that is a named scalar or an enum set,
+/// and those that declare an interface the package nests. Each is a payload
+/// root that gets a codec or a nested member, so the set is non-empty only
+/// when [`generate_codec`] writes the module (`has_codec_payload`). `ridlc`
+/// reads it to write `ridl.std.codec.ts` only when a module imports it.
 pub fn codec_imports(model: &v1::Model) -> Result<BTreeSet<String>, GenerateError> {
-    Ok(Codec::new(model, None)?
-        .foreign_payloads
-        .values()
-        .map(|foreign| foreign.package.clone())
+    let codec = Codec::new(model, None, ForeignNested::Skip)?;
+    Ok(codec
+        .codec_import_packages()
+        .into_iter()
+        .map(str::to_string)
         .collect())
 }
 
@@ -292,13 +352,17 @@ struct StreamElement {
     element_type: String,
 }
 
-/// A nested interface member of a declared interface whose nested interface the
-/// model's package declares.
+/// A nested interface member of a declared interface.
 struct NestedMember<'a> {
     member: &'a str,
     ordinal: u32,
     slot: &'a v1::NestedSlot,
-    /// The nested interface, which the model of this package declares.
+    /// The package that declares the nested interface, when it is not the
+    /// package of the model. The numbers of `target` and the facts about it
+    /// are the ones of that package, so they are read from its own [`Codec`]
+    /// (`Codec::home`).
+    foreign: Option<&'a str>,
+    /// The nested interface, which the model of its package declares.
     target: &'a v1::Interface,
     /// The declared name of the nested interface.
     target_name: &'a str,
@@ -412,6 +476,12 @@ struct Codec<'a> {
     nested_members: BTreeMap<u32, Vec<NestedMember<'a>>>,
     /// The nested members of the `internal` interfaces, which get no class.
     internal_nested_members: BTreeMap<u32, Vec<NestedMember<'a>>>,
+    /// The codecs of the other packages that declare an interface this
+    /// package nests, by package name. The maps of a [`Codec`] are keyed by
+    /// interface number, which two packages can use for different interfaces,
+    /// so the facts of an interface of another package are read from the
+    /// codec of its own package, never from this one.
+    foreign_codecs: BTreeMap<String, Box<Codec<'a>>>,
     needs_domain: bool,
 }
 
@@ -419,6 +489,7 @@ impl<'a> Codec<'a> {
     fn new(
         model: &'a v1::Model,
         init_functions: Option<&BTreeSet<String>>,
+        foreign: ForeignNested<'a, '_>,
     ) -> Result<Self, GenerateError> {
         let hash_len = model
             .catalog
@@ -487,6 +558,7 @@ impl<'a> Codec<'a> {
             signal_members: BTreeMap::new(),
             nested_members: BTreeMap::new(),
             internal_nested_members: BTreeMap::new(),
+            foreign_codecs: BTreeMap::new(),
             needs_domain: false,
         };
         let roots = model
@@ -561,7 +633,7 @@ impl<'a> Codec<'a> {
                 codec.discover_call(interface, slot, interaction, &spelled.declared, &roles)?;
             }
         }
-        codec.discover_nested()?;
+        codec.discover_nested(foreign)?;
         let mut names = codec.check_names()?;
         for stream in codec.stream_calls.values_mut() {
             let mut binding = "streamEntry".to_string();
@@ -577,11 +649,10 @@ impl<'a> Codec<'a> {
     }
 
     /// Finds the nested members of each declared interface and the interface
-    /// each one nests; those of an `internal` interface are kept apart. A
-    /// nested interface that another package declares is refused: the view
-    /// factory of a class is private to the module that declares the class, so
-    /// another package's module cannot make the view.
-    fn discover_nested(&mut self) -> Result<(), GenerateError> {
+    /// each one nests; those of an `internal` interface are kept apart. An
+    /// interface that another package declares is read from the model of that
+    /// package, as `foreign` says.
+    fn discover_nested(&mut self, foreign: ForeignNested<'a, '_>) -> Result<(), GenerateError> {
         let model = self.model;
         for interface in &model.interfaces {
             let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity else {
@@ -600,32 +671,44 @@ impl<'a> Codec<'a> {
                         "malformed codegen model: the nested member `{path}` has no target"
                     ));
                 };
-                if target.package != self.package {
-                    return refuse(format!(
-                        "`{path}` in package `{}` nests `{}`, which package `{}` declares, and the \
-                         codec module generates a nested member only for an interface of its own \
-                         package",
-                        self.package, target.reference, target.package
-                    ));
-                }
                 let target_name = target.name.as_ref().map_or("", |n| n.declared.as_str());
-                let found = model.interfaces.iter().find(|candidate| {
-                    matches!(
-                        &candidate.identity,
-                        Some(v1::interface::Identity::Declared(name)) if name.declared == target_name
-                    )
-                });
+                let (foreign_package, found) = if target.package == self.package {
+                    let found = model.interfaces.iter().find(|candidate| {
+                        matches!(
+                            &candidate.identity,
+                            Some(v1::interface::Identity::Declared(name)) if name.declared == target_name
+                        )
+                    });
+                    (None, found)
+                } else {
+                    match foreign {
+                        ForeignNested::Refuse => {
+                            return refuse(format!(
+                                "`{path}` in package `{}` nests `{}`, which package `{}` declares, \
+                                 and `generate_codec` has no model of that package: use \
+                                 `generate_codec_with`",
+                                self.package, target.reference, target.package
+                            ));
+                        }
+                        ForeignNested::Skip => continue,
+                        ForeignNested::Resolve(others) => {
+                            let found = self.foreign_target(others, &path, target, target_name)?;
+                            (Some(target.package.as_str()), found)
+                        }
+                    }
+                };
                 let Some(found) = found else {
                     return refuse(format!(
-                        "malformed codegen model: the nested member `{path}` nests `{}`, which the \
-                         package does not declare",
-                        target.reference
+                        "malformed codegen model: the nested member `{path}` nests `{}`, which \
+                         package `{}` does not declare",
+                        target.reference, target.package
                     ));
                 };
                 members.push(NestedMember {
                     member,
                     ordinal: slot.ordinal,
                     slot: nested,
+                    foreign: foreign_package,
                     target: found,
                     target_name,
                 });
@@ -644,6 +727,129 @@ impl<'a> Codec<'a> {
             }
         }
         Ok(())
+    }
+
+    /// The interface `target_name` of the package that `target` names, which
+    /// the codec of that package declares, or `None` when it does not. The
+    /// first nested member of a package builds the codec of that package,
+    /// and refuses when the package gets no codec module, because this
+    /// module has nothing to import from it.
+    fn foreign_target(
+        &mut self,
+        others: &[OtherPackage<'a>],
+        path: &str,
+        target: &'a v1::NestedTarget,
+        target_name: &str,
+    ) -> Result<Option<&'a v1::Interface>, GenerateError> {
+        if !self.foreign_codecs.contains_key(&target.package) {
+            let Some(other) = others
+                .iter()
+                .find(|other| other.package.name == target.package)
+            else {
+                return refuse(format!(
+                    "`{path}` in package `{}` nests `{}`, which package `{}` declares, and the \
+                     models given hold no such package",
+                    self.package, target.reference, target.package
+                ));
+            };
+            let inits = crate::init_function_names(other.package, other.model);
+            // The package is left out of the models its own codec may read, so
+            // a model that nests across packages in a cycle ends in a refusal.
+            let rest: Vec<OtherPackage<'a>> = others
+                .iter()
+                .filter(|candidate| candidate.package.name != target.package)
+                .copied()
+                .collect();
+            let mut codec = Codec::new(other.model, Some(&inits), ForeignNested::Resolve(&rest))?;
+            if !codec.has_codec_payload() {
+                return refuse(format!(
+                    "`{path}` in package `{}` nests `{}`, but package `{}` gets no codec module \
+                     to import it from",
+                    self.package, target.reference, target.package
+                ));
+            }
+            // The module of that package is written once the entries of its
+            // member table are known: the emission records its signals.
+            codec.emit(&target.package)?;
+            self.foreign_codecs
+                .insert(target.package.clone(), Box::new(codec));
+        }
+        let model: &'a v1::Model = self.foreign_codecs[&target.package].model;
+        Ok(model.interfaces.iter().find(|candidate| {
+            matches!(
+                &candidate.identity,
+                Some(v1::interface::Identity::Declared(name)) if name.declared == target_name
+            )
+        }))
+    }
+
+    /// The codec that holds the facts about the nested interface of `nested`:
+    /// the one of the package that declares it.
+    fn home(&self, nested: &NestedMember<'a>) -> &Codec<'a> {
+        match nested.foreign {
+            Some(package) => &self.foreign_codecs[package],
+            None => self,
+        }
+    }
+
+    /// The identifier that names `ident` of the nested interface of `nested`
+    /// in this module: bare for an interface of this package, and through the
+    /// namespace import of the codec module of its package otherwise.
+    fn nested_name(nested: &NestedMember<'a>, ident: &str) -> String {
+        match nested.foreign {
+            Some(package) => format!("{}_codec.{ident}", package_alias(package)),
+            None => ident.to_string(),
+        }
+    }
+
+    /// The name of the module-level capture of the member table of the nested
+    /// interface of `nested`: `$table_<Name>` for an interface of this
+    /// package, `$table_<alias>_<Name>` for one of another package.
+    fn nested_capture(nested: &NestedMember<'a>) -> String {
+        Self::capture_of(nested.foreign, nested.target_name)
+    }
+
+    fn capture_of(foreign: Option<&str>, name: &str) -> String {
+        match foreign {
+            Some(package) => format!("$table_{}_{name}", package_alias(package)),
+            None => format!("$table_{name}"),
+        }
+    }
+
+    /// The packages the module imports the codec module of: those of a payload
+    /// type of another package, and those that declare an interface a nested
+    /// member names.
+    fn codec_import_packages(&self) -> BTreeSet<&str> {
+        let mut packages: BTreeSet<&str> = self
+            .foreign_payloads
+            .values()
+            .map(|foreign| foreign.package.as_str())
+            .collect();
+        packages.extend(self.foreign_nested_packages());
+        packages
+    }
+
+    /// The packages other than this one that declare an interface a nested
+    /// member of a declared interface of the model names.
+    fn foreign_nested_packages(&self) -> BTreeSet<&'a str> {
+        let model: &'a v1::Model = self.model;
+        model
+            .interfaces
+            .iter()
+            .filter(|interface| {
+                matches!(
+                    interface.identity,
+                    Some(v1::interface::Identity::Declared(_))
+                )
+            })
+            .flat_map(|interface| &interface.slots)
+            .filter_map(|slot| match &slot.occupant {
+                Some(v1::interaction_slot::Occupant::Nested(nested)) => nested.target.as_ref(),
+                _ => None,
+            })
+            .map(|target| target.package.as_str())
+            .filter(|package| *package != self.package)
+            .collect()
     }
 
     /// Whether the client class of `interface` carries a method for a command,
@@ -665,7 +871,7 @@ impl<'a> Codec<'a> {
             .map(|members| {
                 members
                     .iter()
-                    .filter(|nested| self.has_own_items(nested.target))
+                    .filter(|nested| self.home(nested).has_own_items(nested.target))
                     .collect()
             })
             .unwrap_or_default()
@@ -691,6 +897,18 @@ impl<'a> Codec<'a> {
         flags
     }
 
+    /// The ports the constructor of the client class of `interface` needs: the
+    /// ports of its own methods, and those of the view of each nested member
+    /// that gets an accessor, because the constructor hands its port to each
+    /// view.
+    fn class_ports(&self, interface: &v1::Interface) -> PortFlags {
+        self.accessors(interface)
+            .into_iter()
+            .fold(self.own_ports(interface), |flags, nested| {
+                flags.union(self.home(nested).class_ports(nested.target))
+            })
+    }
+
     /// The events a client class of `interface` carries as methods.
     fn has_event_methods(&self, interface: &v1::Interface) -> bool {
         interface.slots.iter().any(|slot| {
@@ -700,30 +918,34 @@ impl<'a> Codec<'a> {
         })
     }
 
-    /// The interfaces whose client class is the view of a nested member, in
-    /// declaration order of the model.
+    /// The interfaces of this package that have a client class, in
+    /// declaration order of the model. Each has a view factory, which the
+    /// module exports so that the module of another package can make the view
+    /// of an instance of a nested member.
     fn view_targets(&self) -> Vec<&'a v1::Interface> {
-        let mut numbers = BTreeSet::new();
-        for interface in &self.model.interfaces {
-            for nested in self.accessors(interface) {
-                numbers.insert(nested.target.number);
-            }
-        }
-        self.model
+        let model: &'a v1::Model = self.model;
+        model
             .interfaces
             .iter()
-            .filter(|interface| numbers.contains(&interface.number))
+            .filter(|interface| {
+                matches!(
+                    interface.identity,
+                    Some(v1::interface::Identity::Declared(_))
+                ) && self.has_client(interface)
+            })
             .collect()
     }
 
     /// Whether the module has anything to write: a payload root that gets a
     /// codec, local or foreign (an interface table over foreign scalars is
-    /// one), or a supported stream call. A package with neither gets no file;
+    /// one), a supported stream call, or a nested member whose interface
+    /// another package declares. A package with none of them gets no file;
     /// `ridl.std` is written only when another codec module imports it.
     fn has_codec_payload(&self) -> bool {
         self.has_local_payload()
             || !self.foreign_payloads.is_empty()
             || !self.stream_calls.is_empty()
+            || !self.foreign_nested_packages().is_empty()
     }
 
     /// Whether the package has a payload type of its own: the one case the
@@ -746,7 +968,27 @@ impl<'a> Codec<'a> {
                         if interaction.kind() == v1::Kind::Signal
                 )
             })
-        })
+        }) || self.has_foreign_nested_signals()
+    }
+
+    /// Whether a nested member of the module names an interface of another
+    /// package that has a signal with a member table entry, which
+    /// `signalChecks` checks under each instance number.
+    fn has_foreign_nested_signals(&self) -> bool {
+        self.nested_members
+            .values()
+            .chain(self.internal_nested_members.values())
+            .flatten()
+            .any(|nested| nested.foreign.is_some() && self.has_signal_entries(nested))
+    }
+
+    /// Whether the interface of `nested` has a signal with a member table
+    /// entry.
+    fn has_signal_entries(&self, nested: &NestedMember<'a>) -> bool {
+        self.home(nested)
+            .signal_members
+            .get(&nested.target.number)
+            .is_some_and(|signals| !signals.is_empty())
     }
 
     fn has_domain_types(&self) -> bool {
@@ -804,14 +1046,32 @@ impl<'a> Codec<'a> {
             let alias = package_alias(package);
             register(alias.clone(), alias)?;
         }
-        let foreign_codecs: BTreeSet<&str> = self
-            .foreign_payloads
-            .values()
-            .map(|foreign| foreign.package.as_str())
-            .collect();
-        for package in foreign_codecs {
+        for package in self.codec_import_packages() {
             let alias = format!("{}_codec", package_alias(package));
             register(alias.clone(), alias)?;
+        }
+        // The module-level captures of the member tables of the nested
+        // interfaces of other packages, and of the interfaces of this one: a
+        // name that one spells for a package of the other would collide.
+        for interface in &self.model.interfaces {
+            if let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity {
+                let capture = format!("$table_{}", spelled.declared);
+                register(capture.clone(), capture)?;
+            }
+        }
+        let captures: BTreeMap<String, &str> = self
+            .nested_members
+            .values()
+            .chain(self.internal_nested_members.values())
+            .flatten()
+            .filter(|nested| nested.foreign.is_some() && self.has_signal_entries(nested))
+            .map(|nested| (Self::nested_capture(nested), nested.target_name))
+            .collect();
+        for (capture, target) in captures {
+            register(
+                capture,
+                format!("the table capture of the nested interface {target}"),
+            )?;
         }
         for payload in self.payload_types() {
             if payload
@@ -931,7 +1191,7 @@ impl<'a> Codec<'a> {
                             .into_iter()
                             .find(|nested| nested.ordinal == slot.ordinal)
                         {
-                            has_event |= self.has_event_methods(nested.target);
+                            has_event |= self.home(nested).has_event_methods(nested.target);
                             if nested.slot.count.is_some() {
                                 let constant = count_constant(nested.member);
                                 if let Some(other) = counts.get(&constant) {
@@ -1741,13 +2001,15 @@ impl<'a> Codec<'a> {
         }
 
         // The view factories are declared before the first class, which
-        // assigns them in a static block. They are not exported.
+        // assigns them in a static block. Each is exported, so that the module
+        // of another package can make the view of an instance of a nested
+        // member; the constructor of the class stays private.
         for target in self.view_targets() {
             let name = declared_name_of_interface(target);
-            let port_type = self.own_ports(target).render();
+            let port_type = self.class_ports(target).render();
             let _ = writeln!(
                 body,
-                "\n/** Makes the view of one instance of a nested member. `{name}Client` sets it in a static block, and the module does not export it. */\nlet new{name}ClientView: (port: {port_type}, codec: $rt.Codec, iface: number) => {name}Client;"
+                "\n/**\n * Makes the view of one instance of `{name}`, for the generated module of a package that nests it.\n * `{name}Client` sets it in a static block. It is not part of the API of this package.\n *\n * @internal\n */\nexport let new{name}ClientView: (port: {port_type}, codec: $rt.Codec, iface: number) => {name}Client;"
             );
         }
         // A nested entry reads the table of its nested interface when the
@@ -1758,7 +2020,7 @@ impl<'a> Codec<'a> {
         for interface in &self.model.interfaces {
             self.emit_nested_first(&mut body, interface, &mut emitted)?;
         }
-        if !self.signal_entries.is_empty() {
+        if !self.signal_entries.is_empty() || self.has_foreign_nested_signals() {
             self.emit_signal_checks(&mut body);
         }
 
@@ -1772,6 +2034,12 @@ impl<'a> Codec<'a> {
         // of the package can collide with one. A module that uses only types
         // of the runtime imports it as a type.
         let uses_runtime_values = !self.signal_entries.is_empty()
+            || self.has_foreign_nested_signals()
+            || self
+                .model
+                .interfaces
+                .iter()
+                .any(|interface| !self.accessors(interface).is_empty())
             || !self.stream_calls.is_empty()
             || !self.call_members.is_empty()
             || !self.feed_members.is_empty()
@@ -1816,12 +2084,7 @@ impl<'a> Codec<'a> {
             out.push_str(comment);
             let _ = writeln!(out, "import * as fb from \"./{barrel}.js\";");
         }
-        let foreign_codecs: BTreeSet<&str> = self
-            .foreign_payloads
-            .values()
-            .map(|foreign| foreign.package.as_str())
-            .collect();
-        for package in foreign_codecs {
+        for package in self.codec_import_packages() {
             let _ = writeln!(
                 out,
                 "import * as {}_codec from \"./{package}.codec.js\";",
@@ -3130,21 +3393,34 @@ impl<'a> Codec<'a> {
     }
 
     /// The interface that the nested slot `nested` of the interface `outer`
-    /// names, which the model declares. This does not read `nested_members`,
-    /// which holds no entry for an `internal` outer interface, whose table the
-    /// module writes all the same.
+    /// names, with the package that declares it when that is not this one.
+    /// This does not read `nested_members`, which holds no entry for an
+    /// `internal` outer interface, whose table the module writes all the same.
     fn nested_target(
         &self,
         outer: &str,
-        nested: &v1::NestedSlot,
-    ) -> Result<&'a v1::Interface, GenerateError> {
+        nested: &'a v1::NestedSlot,
+    ) -> Result<(Option<&'a str>, &'a v1::Interface), GenerateError> {
         let member = nested.name.as_ref().map_or("", |n| n.declared.as_str());
-        let target = nested
-            .target
-            .as_ref()
+        let reference = nested.target.as_ref();
+        let target = reference
             .and_then(|target| target.name.as_ref())
             .map_or("", |name| name.declared.as_str());
-        let model: &'a v1::Model = self.model;
+        let foreign = reference
+            .map(|target| target.package.as_str())
+            .filter(|package| *package != self.package);
+        let model: &'a v1::Model = match foreign {
+            Some(package) => match self.foreign_codecs.get(package) {
+                Some(codec) => codec.model,
+                None => {
+                    return refuse(format!(
+                        "malformed codegen model: the nested member `{outer}.{member}` nests \
+                         `{target}`, whose package `{package}` the codec has no model of"
+                    ));
+                }
+            },
+            None => self.model,
+        };
         let Some(found) = model.interfaces.iter().find(|candidate| {
             matches!(
                 &candidate.identity,
@@ -3155,11 +3431,12 @@ impl<'a> Codec<'a> {
                 "malformed codegen model: the nested member `{outer}.{member}` nests `{target}`, which the package does not declare"
             ));
         };
-        Ok(found)
+        Ok((foreign, found))
     }
 
     /// Emits the interfaces that `interface` nests, then `interface`, unless
-    /// `emitted` holds its number already.
+    /// `emitted` holds its number already. An interface of another package
+    /// is not emitted: its module declares it.
     fn emit_nested_first(
         &mut self,
         out: &mut String,
@@ -3175,7 +3452,10 @@ impl<'a> Codec<'a> {
         let mut targets = Vec::new();
         for slot in &interface.slots {
             if let Some(v1::interaction_slot::Occupant::Nested(nested)) = &slot.occupant {
-                targets.push(self.nested_target(&spelled.declared, nested)?);
+                let (foreign, target) = self.nested_target(&spelled.declared, nested)?;
+                if foreign.is_none() {
+                    targets.push(target);
+                }
             }
         }
         for target in targets {
@@ -3209,8 +3489,12 @@ impl<'a> Codec<'a> {
                     .iter()
                     .map(|instance| instance.number.to_string())
                     .collect();
-                let table = self.nested_target(name, nested)?;
+                let (foreign, table) = self.nested_target(name, nested)?;
                 let table = declared_name_of_interface(table);
+                let table = match foreign {
+                    Some(package) => format!("{}_codec.{table}", package_alias(package)),
+                    None => table.to_string(),
+                };
                 let _ = writeln!(
                     out,
                     "  {member}: {{ ord: {}, kind: \"nested\", instances: [{}], table: {table} }},",
@@ -3393,21 +3677,23 @@ impl<'a> Codec<'a> {
                     signals: has_signals,
                     events: !events.is_empty(),
                 },
-                |flags, nested| flags.union(self.own_ports(nested.target)),
+                |flags, nested| flags.union(self.home(nested).class_ports(nested.target)),
             )
             .render();
         // The nested members whose nested interface has events, and the
         // signals each nested interface registers a check for.
         let nested_events: Vec<&&NestedMember<'a>> = accessors
             .iter()
-            .filter(|nested| self.has_event_methods(nested.target))
+            .filter(|nested| self.home(nested).has_event_methods(nested.target))
             .collect();
-        let nested_signals = Self::nested_signal_groups(name, &accessors, |target| {
+        let nested_signals = Self::nested_signal_groups(name, &accessors, |nested| {
+            let target = nested.target;
+            let home = self.home(nested);
             target
                 .slots
                 .iter()
                 .filter_map(|slot| {
-                    let feed = self.feed_members.get(&(target.number, slot.ordinal))?;
+                    let feed = home.feed_members.get(&(target.number, slot.ordinal))?;
                     (!feed.event).then(|| interaction_member(feed.interaction).to_string())
                 })
                 .collect()
@@ -3447,8 +3733,9 @@ impl<'a> Codec<'a> {
                     ""
                 };
                 variants.push(format!(
-                    "{{ readonly event: \"{}\";{index} readonly inner: {}Event }}",
-                    nested.member, nested.target_name
+                    "{{ readonly event: \"{}\";{index} readonly inner: {} }}",
+                    nested.member,
+                    Self::nested_name(nested, &format!("{}Event", nested.target_name))
                 ));
             }
             for (index, variant) in variants.iter().enumerate() {
@@ -3514,10 +3801,11 @@ impl<'a> Codec<'a> {
         // The private name has a prefix, so that no member name can take the
         // name of `#port`, `#codec`, `#iface` or `#ids`.
         for nested in &accessors {
+            let class = Self::nested_name(nested, &format!("{}Client", nested.target_name));
             let view = if nested.slot.count.is_some() {
-                format!("readonly {}Client[]", nested.target_name)
+                format!("readonly {class}[]")
             } else {
-                format!("{}Client", nested.target_name)
+                class
             };
             let _ = writeln!(out, "  readonly #nested_{}: {view};", nested.member);
         }
@@ -3590,7 +3878,8 @@ impl<'a> Codec<'a> {
         // The views are made once, here, so that every type id of a view is
         // resolved inside `bind`. The instance numbers come from the table.
         for nested in &accessors {
-            let factory = format!("new{}ClientView", nested.target_name);
+            let factory =
+                Self::nested_name(nested, &format!("new{}ClientView", nested.target_name));
             if nested.slot.count.is_some() {
                 let _ = writeln!(
                     out,
@@ -3631,24 +3920,18 @@ impl<'a> Codec<'a> {
         for (target, member, instances) in &nested_signals {
             let _ = writeln!(
                 out,
-                "    {{\n      const $type = codec.typeId($table_{target}.{member}.payload.type);\n      for (const $number of {instances}) {{\n        const entry = signalCheck(codec, $table_{target}.{member}, $type);\n        port.checkWith($number, entry.ord, entry.check);\n      }}\n    }}"
+                "    {{\n      const $type = codec.typeId({target}.{member}.payload.type);\n      for (const $number of {instances}) {{\n        const entry = signalCheck(codec, {target}.{member}, $type);\n        port.checkWith($number, entry.ord, entry.check);\n      }}\n    }}"
             );
         }
         out.push_str("    return client;\n  }\n");
         // The one place that can call the private constructor and hand it to
-        // another class of the module without an export.
-        if self
-            .view_targets()
-            .iter()
-            .any(|target| target.number == interface.number)
-        {
-            let _ = writeln!(
-                out,
-                "\n  static {{\n    new{name}ClientView = (port, codec, iface) => new {class}(port, codec, iface);\n  }}"
-            );
-        }
+        // another class or module through the exported factory.
+        let _ = writeln!(
+            out,
+            "\n  static {{\n    new{name}ClientView = (port, codec, iface) => new {class}(port, codec, iface);\n  }}"
+        );
         for nested in &accessors {
-            let target = nested.target_name;
+            let target = Self::nested_name(nested, &format!("{}Client", nested.target_name));
             let member = nested.member;
             let docs = {
                 let parts = crate::TsDocParts {
@@ -3686,12 +3969,12 @@ impl<'a> Codec<'a> {
             if nested.slot.count.is_some() {
                 let _ = writeln!(
                     out,
-                    "  {member}(index: number): {target}Client | undefined {{\n    return this.#nested_{member}[index];\n  }}"
+                    "  {member}(index: number): {target} | undefined {{\n    return this.#nested_{member}[index];\n  }}"
                 );
             } else {
                 let _ = writeln!(
                     out,
-                    "  {member}(): {target}Client {{\n    return this.#nested_{member};\n  }}"
+                    "  {member}(): {target} {{\n    return this.#nested_{member};\n  }}"
                 );
             }
         }
@@ -3869,7 +4152,7 @@ impl<'a> Codec<'a> {
             .into_iter()
             .flatten()
         {
-            if !self.has_own_items(nested.target) {
+            if !self.home(nested).has_own_items(nested.target) {
                 let _ = writeln!(
                     out,
                     "\n  // {} has no accessor: interface {} has no client class",
@@ -3927,21 +4210,23 @@ impl<'a> Codec<'a> {
     }
 
     /// The signals of nested interfaces that get a check per instance, grouped
-    /// by nested interface and signal: `(interface, signal, instances)`, where
-    /// `instances` is the expression of the instance numbers of every nested
-    /// member of `outer` that nests the interface. `signals_of` gives the
+    /// by nested interface and signal: `(capture, signal, instances)`, where
+    /// `capture` is the name of the capture of the member table of the nested
+    /// interface and `instances` is the expression of the instance numbers of
+    /// every nested member of `outer` that nests the interface. Two interfaces
+    /// of one name in two packages are two groups. `signals_of` gives the
     /// signals of a nested interface.
     fn nested_signal_groups(
         outer: &str,
         nested: &[&NestedMember<'a>],
-        signals_of: impl Fn(&v1::Interface) -> Vec<String>,
+        signals_of: impl Fn(&NestedMember<'a>) -> Vec<String>,
     ) -> Vec<(String, String, String)> {
+        let same = |left: &NestedMember<'a>, right: &NestedMember<'a>| {
+            left.foreign == right.foreign && left.target.number == right.target.number
+        };
         let mut targets: Vec<&NestedMember<'a>> = Vec::new();
         for member in nested {
-            if !targets
-                .iter()
-                .any(|seen| seen.target.number == member.target.number)
-            {
+            if !targets.iter().any(|seen| same(seen, member)) {
                 targets.push(member);
             }
         }
@@ -3949,7 +4234,7 @@ impl<'a> Codec<'a> {
         for first in targets {
             let spreads: Vec<String> = nested
                 .iter()
-                .filter(|member| member.target.number == first.target.number)
+                .filter(|member| same(member, first))
                 .map(|member| format!("$table_{outer}.{}.instances", member.member))
                 .collect();
             let instances = if let [only] = spreads.as_slice() {
@@ -3964,8 +4249,8 @@ impl<'a> Codec<'a> {
                         .join(", ")
                 )
             };
-            for signal in signals_of(first.target) {
-                groups.push((first.target_name.to_string(), signal, instances.clone()));
+            for signal in signals_of(first) {
+                groups.push((Self::nested_capture(first), signal, instances.clone()));
             }
         }
         groups
@@ -3989,6 +4274,9 @@ impl<'a> Codec<'a> {
         // interfaces through captures, which a client class declares. An
         // interface with no class has none yet.
         let mut captured = BTreeSet::new();
+        // The table of an interface of another package is read through a
+        // capture of the namespace import of its codec module, once.
+        let mut foreign_captured = BTreeSet::new();
         for interface in &self.model.interfaces {
             let has_signals = self
                 .signal_members
@@ -4004,18 +4292,27 @@ impl<'a> Codec<'a> {
                 continue;
             };
             for nested in members {
-                let has_signals = self
-                    .signal_members
-                    .get(&nested.target.number)
-                    .is_some_and(|signals| !signals.is_empty());
-                if !has_signals {
+                if !self.has_signal_entries(nested) {
                     continue;
                 }
-                for table in [interface, nested.target] {
+                let tables = [
+                    Some(interface),
+                    nested.foreign.is_none().then_some(nested.target),
+                ];
+                for table in tables.into_iter().flatten() {
                     if !self.has_client(table) && captured.insert(table.number) {
                         let name = declared_name_of_interface(table);
                         let _ = writeln!(out, "\nconst $table_{name} = {name};");
                     }
+                }
+                if nested.foreign.is_some() && foreign_captured.insert(Self::nested_capture(nested))
+                {
+                    let _ = writeln!(
+                        out,
+                        "\nconst {} = {};",
+                        Self::nested_capture(nested),
+                        Self::nested_name(nested, nested.target_name)
+                    );
                 }
             }
         }
@@ -4035,16 +4332,17 @@ impl<'a> Codec<'a> {
             };
             let outer = declared_name_of_interface(interface);
             let members: Vec<&NestedMember<'a>> = members.iter().collect();
-            let groups = Self::nested_signal_groups(outer, &members, |target| {
-                self.signal_members
-                    .get(&target.number)
+            let groups = Self::nested_signal_groups(outer, &members, |nested| {
+                self.home(nested)
+                    .signal_members
+                    .get(&nested.target.number)
                     .cloned()
                     .unwrap_or_default()
             });
             for (target, signal, instances) in groups {
                 let _ = writeln!(
                     out,
-                    "    ...{instances}.map(($number) => signalCheck(codec, {{ ...$table_{target}.{signal}, iface: $number }})),"
+                    "    ...{instances}.map(($number) => signalCheck(codec, {{ ...{target}.{signal}, iface: $number }})),"
                 );
             }
         }

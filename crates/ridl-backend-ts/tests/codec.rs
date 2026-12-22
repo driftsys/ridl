@@ -5,7 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use ridl_backend_ts::{GenerateError, generate_codec, generate_codec_with};
+use ridl_backend_ts::{
+    GenerateError, OtherPackage, generate_codec, generate_codec_with, has_codec_module,
+};
 use ridl_ir::codegen::{self, v1};
 use ridl_ir::v2;
 
@@ -1416,7 +1418,7 @@ fn a_signal_payload_without_an_emitted_init_has_no_method() {
     let (model, package) = fixture_parts("codec-no-init", "probe.gauge");
     let domain = ridl_backend_ts::generate(&package).unwrap().source;
     assert!(!domain.contains("function initHolder("), "{domain}");
-    let codec = generate_codec_with(&model, &package, "probe.gauge")
+    let codec = generate_codec_with(&model, &package, &[], "probe.gauge")
         .expect("the codec generates")
         .expect("the package has a payload type")
         .source;
@@ -1442,7 +1444,7 @@ fn every_init_function_the_codec_names_is_exported() {
     ] {
         let (model, parts) = fixture_parts(fixture, package);
         let domain = ridl_backend_ts::generate(&parts).unwrap().source;
-        let codec = generate_codec_with(&model, &parts, package)
+        let codec = generate_codec_with(&model, &parts, &[], package)
             .expect("the codec generates")
             .expect("the package has a payload type")
             .source;
@@ -1468,7 +1470,7 @@ fn a_signal_client_imports_the_types_module_as_a_value() {
         output.diagnostics
     );
     let model = codegen::lower(&output.package, &[]);
-    let source = generate_codec_with(&model, &output.package, "flag.demo")
+    let source = generate_codec_with(&model, &output.package, &[], "flag.demo")
         .expect("the codec generates")
         .expect("the package has a payload type")
         .source;
@@ -1500,7 +1502,7 @@ fn shadowing_module() -> String {
         output.diagnostics
     );
     let model = codegen::lower(&output.package, &[]);
-    generate_codec_with(&model, &output.package, "shadow.demo")
+    generate_codec_with(&model, &output.package, &[], "shadow.demo")
         .expect("the codec generates")
         .expect("the package has a payload type")
         .source
@@ -4059,7 +4061,7 @@ fn a_view_is_made_under_the_number_of_its_instance() {
         assert!(screen.contains(line), "no `{line}` in:\n{screen}");
     }
     assert!(source.contains(
-        "\nlet newWidgetClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;\n"
+        "\nexport let newWidgetClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;\n"
     ));
     let widget = class_text(&source, "WidgetClient");
     assert!(
@@ -4068,33 +4070,10 @@ fn a_view_is_made_under_the_number_of_its_instance() {
         ),
         "{widget}"
     );
-    // The factory is private to the module.
-    assert!(!source.contains("export let"), "{source}");
-}
-
-/// An outer interface whose nested interface is declared in another package is
-/// refused by a direct caller, because the factory of that class is private.
-///
-/// Mutation: remove the refusal.
-#[test]
-fn a_nested_interface_of_another_package_is_refused() {
-    let mut model = nested_model();
-    let package = "other.parts";
-    for interface in &mut model.interfaces {
-        for slot in &mut interface.slots {
-            if let Some(v1::interaction_slot::Occupant::Nested(nested)) = &mut slot.occupant
-                && nested.name.as_ref().map(|n| n.declared.as_str()) == Some("slot0")
-            {
-                nested.target.as_mut().expect("a target").package = package.to_string();
-            }
-        }
-    }
-    let message = refusal(&model);
-    assert!(
-        message.contains("`Screen.slot0` in package `nested.demo` nests")
-            && message.contains("which package `other.parts` declares"),
-        "{message}"
-    );
+    // The factory is exported for the modules of other packages, and the
+    // constructor of the class stays private.
+    assert!(source.contains("@internal"), "{source}");
+    assert!(widget.contains("private constructor("), "{widget}");
 }
 
 /// Renames the nested member `from` of the interface `name` to `to`.
@@ -4292,7 +4271,7 @@ fn an_internal_outer_interface_gets_no_class_for_its_nested_members() {
     ] {
         assert_eq!(source.matches(capture).count(), 1, "{capture}\n{source}");
     }
-    assert!(!source.contains("newWidgetClientView"), "{source}");
+    assert!(!source.contains("newWidgetClientView("), "{source}");
 }
 
 /// The source of a package whose nested interface `Widget` has two signals of
@@ -4448,26 +4427,6 @@ fn a_nested_member_named_iface_is_refused() {
     );
 }
 
-/// An internal outer interface also refuses a nested interface of another
-/// package.
-///
-/// Mutation: skip the package check for an internal outer interface.
-#[test]
-fn an_internal_outer_interface_refuses_a_nested_interface_of_another_package() {
-    let mut model = text_model(INTERNAL_SCREEN_SOURCE);
-    for slot in &mut interface(&mut model, "Screen").slots {
-        if let Some(v1::interaction_slot::Occupant::Nested(nested)) = &mut slot.occupant {
-            nested.target.as_mut().expect("a target").package = "other.parts".to_string();
-        }
-    }
-    let message = refusal(&model);
-    assert!(
-        message.contains("`Screen.slot` in package `only` nests")
-            && message.contains("which package `other.parts` declares"),
-        "{message}"
-    );
-}
-
 /// `bind` registers a nested signal only when the nested interface has a
 /// client method for it, while `signalChecks` covers every signal that has a
 /// table entry.
@@ -4525,8 +4484,756 @@ service Rack {\n\
   command ping(level: Level) @[..50ms]\n\
 }\n";
     let source = module(&text_model(text), "svc.demo");
-    assert!(!source.contains("newWidgetClientView"), "{source}");
+    assert!(!source.contains("newWidgetClientView("), "{source}");
     assert!(!source.contains("kind: \"nested\""), "{source}");
     assert!(!source.contains(".instances"), "{source}");
     assert!(!source.contains("$table_ "), "{source}");
+}
+
+/// Two packages of one unit, `other.demo` and `other.parts`, compiled
+/// together, with the codegen model of each lowered over the other. A nested
+/// member names an interface of its own unit only, so the two packages are
+/// the directories `demo` and `parts` of the unit `other`.
+struct Pair {
+    outer: v2::Package,
+    other: v2::Package,
+    outer_model: v1::Model,
+    other_model: v1::Model,
+}
+
+/// Compiles the packages `other.<dir>` of one unit named `other`, one per
+/// `(dir, source)` pair, and returns them in that order.
+fn compile_unit(sources: &[(&str, &str)]) -> Vec<v2::Package> {
+    let root = tempfile::tempdir().expect("a temp dir");
+    std::fs::write(
+        root.path().join("ridl.toml"),
+        "[package]\nname = \"other\"\nversion = \"1.0.0\"\n\n[backend.rust]\nencodings = \
+         [\"flatbuffers\"]\n\n[backend.typescript]\ncodec = true\n\n[lints]\nmissing-docs = \
+         \"allow\"\n",
+    )
+    .expect("write the manifest");
+    for (dir, source) in sources {
+        let member = root.path().join(dir);
+        std::fs::create_dir(&member).expect("create a package directory");
+        std::fs::write(member.join("src.ridl"), source).expect("write a source");
+    }
+    let mut db = ridl_core::RidlDatabase::default();
+    let output = ridlc::compile_workspace(&mut db, root.path()).expect("load the unit");
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != ridl_core::diag::Severity::Error),
+        "the unit must compile with no error, got: {:?}",
+        output.diagnostics,
+    );
+    sources
+        .iter()
+        .map(|(dir, _)| {
+            let name = format!("other.{dir}");
+            output
+                .checked
+                .iter()
+                .find(|checked| checked.ir.name == name)
+                .unwrap_or_else(|| panic!("the unit declares {name}"))
+                .ir
+                .clone()
+        })
+        .collect()
+}
+
+/// Compiles the package `other.demo`, whose source is `outer`, and the
+/// package `other.parts`, whose source is `other`, as one unit.
+fn pair(outer: &str, other: &str) -> Pair {
+    let mut packages = compile_unit(&[("demo", outer), ("parts", other)]).into_iter();
+    let (outer, other) = (packages.next().unwrap(), packages.next().unwrap());
+    Pair {
+        outer_model: codegen::lower(&outer, &[&other]),
+        other_model: codegen::lower(&other, &[&outer]),
+        outer,
+        other,
+    }
+}
+
+impl Pair {
+    fn generate_outer(&self) -> Result<Option<ridl_backend_ts::GeneratedTs>, GenerateError> {
+        generate_codec_with(
+            &self.outer_model,
+            &self.outer,
+            &[OtherPackage {
+                model: &self.other_model,
+                package: &self.other,
+            }],
+            "other.demo",
+        )
+    }
+
+    /// The codec module of `other.demo`.
+    fn outer_module(&self) -> String {
+        self.generate_outer()
+            .expect("the outer module generates")
+            .expect("the outer package has a codec module")
+            .source
+    }
+
+    /// The codec module of `other.parts`.
+    fn other_module(&self) -> String {
+        generate_codec_with(&self.other_model, &self.other, &[], "other.parts")
+            .expect("the other module generates")
+            .expect("the other package has a codec module")
+            .source
+    }
+}
+
+/// The package `other.parts`: a `Widget` with a signal, an event, a command and
+/// a query.
+const OTHER_PARTS: &str = "package other.parts\n\
+type Level: integer [0..100]\n\
+interface Widget {\n\
+  signal level: Level @10ms\n\
+  event moved: Level @[100ms..1s]\n\
+  command setLevel(level: Level) @[..50ms]\n\
+  query read(at: Level): Level @[..200ms]\n\
+}\n";
+
+/// A `Screen` of `nested.demo` that nests the `Widget` of `other.parts` as an
+/// indexed and as a named member.
+const SCREEN_OF_OTHER: &str = "package other.demo\n\
+import other.parts.Widget\n\
+interface Screen {\n\
+  slots : [Widget; 2]\n\
+  slot0 : Widget\n\
+}\n";
+
+#[test]
+fn a_nested_interface_of_another_package_is_generated() {
+    let source = pair(SCREEN_OF_OTHER, OTHER_PARTS).outer_module();
+    insta::assert_snapshot!("nested_foreign", &source);
+    for expected in [
+        "import * as other_parts_codec from \"./other.parts.codec.js\"",
+        "table: other_parts_codec.Widget",
+        "other_parts_codec.newWidgetClientView(",
+        "slots(index: number): other_parts_codec.WidgetClient | undefined",
+        "inner: other_parts_codec.WidgetEvent",
+    ] {
+        assert!(source.contains(expected), "no `{expected}` in:\n{source}");
+    }
+}
+
+#[test]
+fn each_view_factory_is_exported() {
+    let source = pair(SCREEN_OF_OTHER, OTHER_PARTS).other_module();
+    assert!(
+        source.contains("export let newWidgetClientView"),
+        "{source}"
+    );
+    assert!(source.contains("@internal"), "{source}");
+    assert!(
+        !source.contains("the module does not export it"),
+        "{source}"
+    );
+}
+
+/// The direct caller that has no model of another package still refuses.
+#[test]
+fn generate_codec_refuses_a_nested_interface_of_another_package() {
+    let pair = pair(SCREEN_OF_OTHER, OTHER_PARTS);
+    let message = refusal(&pair.outer_model);
+    assert!(
+        message.contains("`Screen.slots` in package `other.demo` nests")
+            && message.contains("which package `other.parts` declares")
+            && message.contains("generate_codec_with"),
+        "{message}"
+    );
+}
+
+/// The two interfaces are told apart by their package: each accessor has the
+/// class of its own interface, and each signal is checked under the instances
+/// of the member that nests it.
+#[test]
+fn two_nested_interfaces_with_one_name_stay_apart() {
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+type Gain: integer [0..10]\n\
+interface Widget {\n\
+  signal gain: Gain @10ms\n\
+}\n\
+interface Screen {\n\
+  near : Widget\n\
+  far : other.parts.Widget\n\
+}\n";
+    let source = pair(outer, OTHER_PARTS).outer_module();
+    insta::assert_snapshot!("nested_same_name", &source);
+    let screen = class_text(&source, "ScreenClient");
+    assert!(screen.contains("  near(): WidgetClient {"), "{screen}");
+    assert!(
+        screen.contains("  far(): other_parts_codec.WidgetClient {"),
+        "{screen}"
+    );
+    assert!(
+        screen.contains(
+            "this.#nested_near = newWidgetClientView(port, codec, $table_Screen.near.instances[0]);"
+        ),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("this.#nested_far = other_parts_codec.newWidgetClientView(port, codec, $table_Screen.far.instances[0]);"),
+        "{screen}"
+    );
+    let checks = &source[source
+        .find("export function signalChecks")
+        .expect("signalChecks")..];
+    assert!(
+        checks.contains(
+            "...$table_Screen.near.instances.map(($number) => signalCheck(codec, { ...$table_Widget.gain, iface: $number })),"
+        ),
+        "{checks}"
+    );
+    assert!(
+        checks.contains(
+            "...$table_Screen.far.instances.map(($number) => signalCheck(codec, { ...$table_other_parts_Widget.level, iface: $number })),"
+        ),
+        "{checks}"
+    );
+    assert!(
+        !checks.contains("$table_Widget.level")
+            && !checks.contains("$table_other_parts_Widget.gain"),
+        "{checks}"
+    );
+}
+
+/// The interface numbers of two packages are not unique across them, so the
+/// facts of one package are not read for an interface of the other.
+///
+/// `Screen` has members of its own at the same ordinals as `Widget`, and takes
+/// the number of `Plate`, which has a fixed member only and so has no client
+/// class. Reading the members of `Plate` from the maps of `Screen` would give
+/// `Plate` an accessor and the events of `Screen` to the nested view.
+///
+/// Mutation: read the members of the nested interface from the maps of the
+/// package that nests it (`self.has_own_items(nested.target)` in
+/// `accessors`).
+#[test]
+fn equal_interface_numbers_of_two_packages_do_not_mix() {
+    let other = format!("{OTHER_PARTS}interface Plate {{\n  fixed id: Level\n}}\n");
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+import other.parts.Plate\n\
+type Gain: integer [0..10]\n\
+interface Screen {\n\
+  command tune(gain: Gain) @[..50ms]\n\
+  query peek(): Gain @[..50ms]\n\
+  signal brightness: Gain @10ms\n\
+  event dimmed: Gain @[100ms..1s]\n\
+  far : Widget\n\
+  plate : Plate\n\
+}\n";
+    let mut pair = pair(outer, &other);
+    let number_of = |model: &v1::Model, name: &str| {
+        model
+            .interfaces
+            .iter()
+            .find(|interface| matches!(&interface.identity, Some(v1::interface::Identity::Declared(n)) if n.declared == name))
+            .unwrap_or_else(|| panic!("no interface {name}"))
+            .number
+    };
+    let plate = number_of(&pair.other_model, "Plate");
+    for interface in &mut pair.outer_model.interfaces {
+        if matches!(&interface.identity, Some(v1::interface::Identity::Declared(n)) if n.declared == "Screen")
+        {
+            interface.number = plate;
+        }
+    }
+    let source = pair.outer_module();
+    let screen = class_text(&source, "ScreenClient");
+    // The outer interface has the members of the outer interface only, and
+    // the nested view is the class of the other package.
+    for own in ["tune(", "peek(", "brightness(", "subscribeDimmed("] {
+        assert!(screen.contains(own), "no `{own}` in:\n{screen}");
+    }
+    for foreign in [
+        "setLevel(",
+        "read(",
+        "subscribeMoved(",
+        "subscribeLevel(",
+        "readLevel(",
+    ] {
+        assert!(
+            !screen.contains(&format!("  {foreign}"))
+                && !screen.contains(&format!("async {foreign}")),
+            "`{foreign}` in:\n{screen}"
+        );
+    }
+    assert!(
+        screen.contains("far(): other_parts_codec.WidgetClient {"),
+        "{screen}"
+    );
+    assert!(!screen.contains("plate()"), "{screen}");
+    assert!(!screen.contains("#nested_plate"), "{screen}");
+    assert!(
+        source.contains("inner: other_parts_codec.WidgetEvent"),
+        "{source}"
+    );
+    assert!(!source.contains("other_parts_codec.PlateEvent"), "{source}");
+}
+
+#[test]
+fn a_foreign_nested_interface_of_fixed_members_has_no_accessor() {
+    let other = "package other.parts\n\
+type Level: integer [0..100]\n\
+interface Plate {\n\
+  fixed id: Level\n\
+}\n";
+    let outer = "package other.demo\n\
+import other.parts.Plate\n\
+interface Screen {\n\
+  plate : Plate\n\
+}\n";
+    let source = pair(outer, other).outer_module();
+    assert!(
+        source.contains("plate: { ord: 1, kind: \"nested\", instances: ["),
+        "{source}"
+    );
+    assert!(
+        source.contains("table: other_parts_codec.Plate }"),
+        "{source}"
+    );
+    assert!(!source.contains("plate()"), "{source}");
+    assert!(!source.contains("ScreenClient"), "{source}");
+    assert!(!source.contains("$table_other_parts_Plate"), "{source}");
+}
+
+/// A package with no payload type and no stream call gets no codec module, so
+/// a nested interface of it cannot be imported.
+#[test]
+fn a_nested_interface_in_a_package_without_a_codec_module_is_refused() {
+    let other = "package other.parts\n\
+interface Marker {\n\
+}\n";
+    let outer = "package other.demo\n\
+import other.parts.Marker\n\
+interface Screen {\n\
+  marker : Marker\n\
+}\n";
+    let pair = pair(outer, other);
+    assert!(
+        !has_codec_module(&pair.other_model, &pair.other).expect("decides"),
+        "the other package has a codec module"
+    );
+    let message = match pair.generate_outer() {
+        Err(GenerateError::Unrepresentable(message)) => message,
+        other => panic!("the member must be refused, got {other:?}"),
+    };
+    assert!(
+        message.contains("`Screen.marker`")
+            && message.contains("other.parts")
+            && message.contains("gets no codec module"),
+        "{message}"
+    );
+}
+
+/// The files that the TypeScript backend writes for `package` with the option
+/// `codec`, built over the packages `others` of the build as `ridl build`
+/// does: the request holds no model, so the backend lowers the raw IR.
+fn backend_files(package: &v2::Package, others: &[&v2::Package]) -> Vec<(String, String)> {
+    use ridl_ir::codegen::Backend as _;
+
+    let request = v1::CodegenRequest {
+        model: None,
+        artifact_base: package.name.clone(),
+        options: vec![v1::BackendOption {
+            key: "codec".to_string(),
+            value: "true".to_string(),
+        }],
+        ..Default::default()
+    };
+    let backend = ridl_backend_ts::Backend::new(codegen::RawIr { package, others });
+    let response = backend.generate(&request);
+    assert!(
+        response.diagnostics.is_empty(),
+        "{:?}",
+        response.diagnostics
+    );
+    response
+        .files
+        .into_iter()
+        .filter_map(|file| match file.content {
+            Some(v1::generated_file::Content::Text(text)) => Some((file.path, text)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The backend gives the codec of a package that another one nests the models
+/// of every package it needs, not only the packages that the first one nests.
+///
+/// `other.demo` nests `Widget` of `other.parts` only. `Widget` has a signal
+/// whose payload type `Level` is declared in `other.extra`, and `Rack`, a
+/// second interface of `other.parts`, nests `Lamp` of `other.extra`.
+///
+/// Mutations: drop `wanted.extend(nested_packages(&model))` in
+/// `lowered_nested_packages` (the models given hold no `other.extra`), or
+/// leave the packages other than the lowered one out of the scope of the
+/// lowering of a package that is nested (the lowering of `other.parts` finds
+/// no package that declares `Level`).
+#[test]
+fn a_package_that_is_nested_is_lowered_over_every_other_package_of_the_build() {
+    let demo = "package other.demo\n\
+import other.parts.Widget\n\
+interface Screen {\n\
+  widget : Widget\n\
+}\n";
+    let parts = "package other.parts\n\
+import other.extra.Level\n\
+import other.extra.Lamp\n\
+interface Widget {\n\
+  signal level: Level @10ms\n\
+}\n\
+interface Rack {\n\
+  lamp : Lamp\n\
+}\n";
+    let extra = "package other.extra\n\
+type Level: integer [0..100]\n\
+interface Lamp {\n\
+  signal on: Level @10ms\n\
+}\n";
+    let mut packages =
+        compile_unit(&[("demo", demo), ("parts", parts), ("extra", extra)]).into_iter();
+    let (demo, parts, extra) = (
+        packages.next().unwrap(),
+        packages.next().unwrap(),
+        packages.next().unwrap(),
+    );
+    let files = backend_files(&demo, &[&parts, &extra]);
+    let names: Vec<&str> = files.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(names, ["other.demo.ts", "other.demo.codec.ts"]);
+    let source = &files[1].1;
+    assert!(
+        source
+            .contains("signalCheck(codec, { ...$table_other_parts_Widget.level, iface: $number })"),
+        "{source}"
+    );
+}
+
+/// The number of the interface `name` of `model`.
+fn interface_number(model: &v1::Model, name: &str) -> u32 {
+    model
+        .interfaces
+        .iter()
+        .find(|interface| matches!(&interface.identity, Some(v1::interface::Identity::Declared(n)) if n.declared == name))
+        .unwrap_or_else(|| panic!("no interface {name}"))
+        .number
+}
+
+/// Gives the interface `name` of `model` the number `number`, and the
+/// interface that held it the number `name` held.
+fn swap_interface_number(model: &mut v1::Model, name: &str, number: u32) {
+    let old = interface_number(model, name);
+    for interface in &mut model.interfaces {
+        if interface.number == number {
+            interface.number = old;
+        }
+    }
+    interface(model, name).number = number;
+}
+
+/// An own and a foreign nested interface that have one interface number are
+/// two groups of signal checks: the numbers of two packages are not unique
+/// across them, so a group is told apart by its package as well.
+///
+/// Mutation: drop `left.foreign == right.foreign` from `same` in
+/// `nested_signal_groups` (the check of the foreign signal is lost).
+#[test]
+fn nested_interfaces_of_two_packages_with_one_number_are_two_groups() {
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+type Gain: integer [0..10]\n\
+interface Widget {\n\
+  signal gain: Gain @10ms\n\
+}\n\
+interface Screen {\n\
+  near : Widget\n\
+  far : other.parts.Widget\n\
+}\n";
+    let mut pair = pair(outer, OTHER_PARTS);
+    let foreign = interface_number(&pair.other_model, "Widget");
+    swap_interface_number(&mut pair.outer_model, "Widget", foreign);
+    let source = pair.outer_module();
+    let checks = &source[source
+        .find("export function signalChecks")
+        .expect("signalChecks")..];
+    assert!(
+        checks.contains(
+            "...$table_Screen.near.instances.map(($number) => signalCheck(codec, { ...$table_Widget.gain, iface: $number })),"
+        ),
+        "{checks}"
+    );
+    assert!(
+        checks.contains(
+            "...$table_Screen.far.instances.map(($number) => signalCheck(codec, { ...$table_other_parts_Widget.level, iface: $number })),"
+        ),
+        "{checks}"
+    );
+}
+
+/// An `internal` interface that nests an interface of another package still
+/// has its signals checked under the instances: the module writes
+/// `signalChecks` for them, though no client class names the outer interface.
+///
+/// Mutation: drop `.chain(self.internal_nested_members.values())` in
+/// `has_foreign_nested_signals` (the module writes no `signalChecks`).
+#[test]
+fn an_internal_interface_with_a_foreign_nested_member_is_checked() {
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+internal interface Screen {\n\
+  widget : Widget\n\
+}\n";
+    let source = pair(outer, OTHER_PARTS).outer_module();
+    assert!(source.contains("export function signalChecks"), "{source}");
+    assert!(
+        source.contains(
+            "...$table_Screen.widget.instances.map(($number) => signalCheck(codec, { ...$table_other_parts_Widget.level, iface: $number })),"
+        ),
+        "{source}"
+    );
+    assert!(!source.contains("ScreenClient"), "{source}");
+}
+
+/// One module nests the interfaces of two other packages: it imports the
+/// codec module of each and checks the signals of each.
+///
+/// Mutation: take only the first package of `foreign_nested_packages()` in
+/// `codec_import_packages` (one import and one check are missing).
+#[test]
+fn a_module_that_nests_interfaces_of_two_packages_imports_both() {
+    let demo = "package other.demo\n\
+import other.parts.Widget\n\
+import other.extra.Lamp\n\
+interface Screen {\n\
+  widget : Widget\n\
+  lamp : Lamp\n\
+}\n";
+    let extra = "package other.extra\n\
+type Brightness: integer [0..9]\n\
+interface Lamp {\n\
+  signal on: Brightness @10ms\n\
+  command dim(level: Brightness) @[..50ms]\n\
+}\n";
+    let mut packages =
+        compile_unit(&[("demo", demo), ("parts", OTHER_PARTS), ("extra", extra)]).into_iter();
+    let (demo, parts, extra) = (
+        packages.next().unwrap(),
+        packages.next().unwrap(),
+        packages.next().unwrap(),
+    );
+    let files = backend_files(&demo, &[&parts, &extra]);
+    let source = &files[1].1;
+    for expected in [
+        "import * as other_parts_codec from \"./other.parts.codec.js\"",
+        "import * as other_extra_codec from \"./other.extra.codec.js\"",
+        "other_parts_codec.newWidgetClientView(",
+        "other_extra_codec.newLampClientView(",
+        "signalCheck(codec, { ...$table_other_parts_Widget.level, iface: $number })",
+        "signalCheck(codec, { ...$table_other_extra_Lamp.on, iface: $number })",
+    ] {
+        assert!(source.contains(expected), "no `{expected}` in:\n{source}");
+    }
+}
+
+/// The capture of the member table of a nested interface of another package
+/// is a module-level name, so an interface of this package that spells it is
+/// refused. A model can have this collision: the package `other.parts` and an
+/// interface `Widget` give `$table_other_parts_Widget`, and so does an
+/// interface named `other_parts_Widget`.
+///
+/// Mutation: skip the registration of the capture (wrap the loop over
+/// `captures` in `if false`).
+#[test]
+fn an_interface_named_as_the_table_capture_of_a_foreign_interface_is_refused() {
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+type Gain: integer [0..10]\n\
+interface Gauge {\n\
+  signal gain: Gain @10ms\n\
+}\n\
+interface Screen {\n\
+  widget : Widget\n\
+}\n";
+    let mut pair = pair(outer, OTHER_PARTS);
+    interface(&mut pair.outer_model, "Gauge").identity =
+        Some(v1::interface::Identity::Declared(v1::Spellings {
+            declared: "other_parts_Widget".to_string(),
+            ..Default::default()
+        }));
+    let message = match pair.generate_outer() {
+        Err(GenerateError::Unrepresentable(message)) => message,
+        other => panic!("the model must be refused, got {other:?}"),
+    };
+    assert!(
+        message.contains("`$table_other_parts_Widget`")
+            && message.contains("table capture of the nested interface Widget"),
+        "{message}"
+    );
+}
+
+/// The event union of an interface is named when a nested member of another
+/// package has an event, though the interface has none of its own events.
+///
+/// Mutation: read the events of the nested interface from this package
+/// (`self` in place of `self.home(nested)` in the registration of the event
+/// union name, in `check_names`).
+#[test]
+fn an_interface_named_as_the_event_union_of_a_foreign_nested_event_is_refused() {
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+type Gain: integer [0..10]\n\
+interface Gauge {\n\
+  signal gain: Gain @10ms\n\
+}\n\
+interface Screen {\n\
+  widget : Widget\n\
+}\n";
+    let mut pair = pair(outer, OTHER_PARTS);
+    interface(&mut pair.outer_model, "Gauge").identity =
+        Some(v1::interface::Identity::Declared(v1::Spellings {
+            declared: "ScreenEvent".to_string(),
+            ..Default::default()
+        }));
+    let message = match pair.generate_outer() {
+        Err(GenerateError::Unrepresentable(message)) => message,
+        other => panic!("the model must be refused, got {other:?}"),
+    };
+    assert!(
+        message.contains("`ScreenEvent`") && message.contains("Screen event union"),
+        "{message}"
+    );
+}
+
+/// The signal of a nested interface of another package gets a method in the
+/// view only when its payload type has an `init<Name>` function in the module
+/// of that package. A union whose first arm is declared in a third package has
+/// the init flag set in the model and no such function, so the signal gets no
+/// method, and the interface gets no accessor and no view.
+///
+/// Mutation: build the codec of the other package with `None` in place of
+/// `Some(&inits)` in `foreign_target` (the module nests a view of a class the
+/// other package does not write, with an accessor `widget()`).
+#[test]
+fn a_foreign_signal_whose_payload_type_has_no_init_function_has_no_accessor() {
+    let demo = "package other.demo\n\
+import other.parts.Widget\n\
+interface Screen {\n\
+  widget : Widget\n\
+}\n";
+    let parts = "package other.parts\n\
+import other.extra.Level\n\
+type Flag: integer [0..1]\n\
+union Choice {\n\
+  first: Level\n\
+  second: Flag\n\
+}\n\
+interface Widget {\n\
+  signal choice: Choice @10ms\n\
+}\n";
+    let extra = "package other.extra\n\
+type Level: integer [0..100]\n";
+    let mut packages =
+        compile_unit(&[("demo", demo), ("parts", parts), ("extra", extra)]).into_iter();
+    let (demo, parts, extra) = (
+        packages.next().unwrap(),
+        packages.next().unwrap(),
+        packages.next().unwrap(),
+    );
+    let files = backend_files(&demo, &[&parts, &extra]);
+    let source = &files[1].1;
+    assert!(!source.contains("widget()"), "{source}");
+    assert!(!source.contains("newWidgetClientView"), "{source}");
+    assert!(
+        source.contains("...$table_Screen.widget.instances.map(($number) => signalCheck(codec, { ...$table_other_parts_Widget.choice, iface: $number })),"),
+        "{source}"
+    );
+}
+
+/// A nested interface of another package that has no signal gets no check and
+/// no capture of its table: the module writes no `signalChecks`, and an
+/// interface of this package may spell the name that the capture would have.
+///
+/// Mutations: drop `self.has_signal_entries(nested)` in
+/// `has_foreign_nested_signals` (the module writes an empty `signalChecks`), or
+/// drop it from the filter of `captures` in `check_names` (the interface named
+/// `other_parts_Widget` is refused).
+#[test]
+fn a_foreign_nested_interface_without_a_signal_has_no_check_and_no_capture() {
+    let other = "package other.parts\n\
+type Level: integer [0..100]\n\
+interface Widget {\n\
+  command setLevel(level: Level) @[..50ms]\n\
+}\n";
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+type Gain: integer [0..10]\n\
+interface Gauge {\n\
+  command tune(gain: Gain) @[..50ms]\n\
+}\n\
+interface Screen {\n\
+  widget : Widget\n\
+}\n";
+    let mut pair = pair(outer, other);
+    interface(&mut pair.outer_model, "Gauge").identity =
+        Some(v1::interface::Identity::Declared(v1::Spellings {
+            declared: "other_parts_Widget".to_string(),
+            ..Default::default()
+        }));
+    let source = pair.outer_module();
+    assert!(!source.contains("signalChecks"), "{source}");
+    assert!(
+        !source.contains("$table_other_parts_Widget = other_parts_codec."),
+        "{source}"
+    );
+    assert!(
+        source.contains("other_parts_codec.newWidgetClientView("),
+        "{source}"
+    );
+}
+
+/// A nested member of an inline service body is skipped, so a foreign
+/// interface that it names adds no import of the codec module of its package.
+///
+/// Mutation: drop the filter on `Declared(_)` identities in
+/// `foreign_nested_packages` (the module imports `other_parts_codec`).
+#[test]
+fn a_foreign_nested_member_of_an_inline_service_adds_no_import() {
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+type Gain: integer [0..10]\n\
+interface Gauge {\n\
+  command tune(gain: Gain) @[..50ms]\n\
+}\n\
+service Rack {\n\
+  widget : Widget\n\
+  command ping(gain: Gain) @[..50ms]\n\
+}\n";
+    let source = pair(outer, OTHER_PARTS).outer_module();
+    assert!(!source.contains("other_parts_codec"), "{source}");
+    assert!(!source.contains("other.parts.codec"), "{source}");
+}
+
+/// A module that nests an interface of a package the caller gave no model of
+/// is refused, with the package named.
+///
+/// Mutation: return `Ok(None)` in place of the refusal in `foreign_target`.
+#[test]
+fn a_nested_interface_of_a_package_without_a_model_is_refused() {
+    let pair = pair(SCREEN_OF_OTHER, OTHER_PARTS);
+    let result = generate_codec_with(&pair.outer_model, &pair.outer, &[], "other.demo");
+    let message = match result {
+        Err(GenerateError::Unrepresentable(message)) => message,
+        other => panic!("the member must be refused, got {other:?}"),
+    };
+    assert!(
+        message.contains("`Screen.slots` in package `other.demo` nests")
+            && message.contains("the models given hold no such package"),
+        "{message}"
+    );
 }

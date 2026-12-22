@@ -259,6 +259,22 @@ const codecAverage: $rt.PayloadCodec<t.Average> = { type: "veh.cabin.Average", e
 const codecHealth: $rt.PayloadCodec<t.Health> = { type: "veh.cabin.Health", encode: encodeHealth, decode: decodeHealth };
 const codecWarning: $rt.PayloadCodec<t.Warning> = { type: "veh.cabin.Warning", encode: encodeWarning, decode: decodeWarning };
 
+/**
+ * Makes the view of one instance of `Cabin`, for the generated module of a package that nests it.
+ * `CabinClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newCabinClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => CabinClient;
+
+/**
+ * Makes the view of one instance of `Horn`, for the generated module of a package that nests it.
+ * `HornClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newHornClientView: (port: $rt.SignalReader, codec: $rt.Codec, iface: number) => HornClient;
+
 /** The members of interface `Cabin`, interface number `1`. */
 export const Cabin = {
   iface: 1,
@@ -308,6 +324,10 @@ export class CabinClient {
       port.checkWith(client.#iface, entry.ord, entry.check);
     }
     return client;
+  }
+
+  static {
+    newCabinClientView = (port, codec, iface) => new CabinClient(port, codec, iface);
   }
 
   /** Subscribes to signal `temperature`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
@@ -442,6 +462,10 @@ export class HornClient {
       port.checkWith(client.#iface, entry.ord, entry.check);
     }
     return client;
+  }
+
+  static {
+    newHornClientView = (port, codec, iface) => new HornClient(port, codec, iface);
   }
 
   /** Subscribes to signal `active`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */

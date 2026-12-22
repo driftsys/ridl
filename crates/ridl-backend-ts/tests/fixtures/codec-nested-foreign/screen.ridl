@@ -1,0 +1,9 @@
+package demo
+
+import demo.parts.Widget
+
+/// A screen with widgets that the package `demo.parts` declares.
+interface Screen {
+  /// The indexed widgets.
+  slots : [Widget; 2]
+}

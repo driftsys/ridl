@@ -1180,9 +1180,9 @@ to be cut when all three had landed:
   gives a view of an instance its own `commit` on a runtime that overrides
   `commit_interface` (over a timed port the view commits the whole port). The
   TypeScript client of a nested member (driftsys/ridl#1522) landed on
-  2026-12-17; streams and uploads of a nested interface (driftsys/ridl#1516), a
-  nested interface of another package in the TypeScript output
-  (driftsys/ridl#1540) and the bounded form are not built.
+  2026-12-17, and a nested interface of another package in the TypeScript output
+  (driftsys/ridl#1540) on 2026-12-22; streams and uploads of a nested interface
+  (driftsys/ridl#1516) and the bounded form are not built.
 - **E6.20, a partition under `machine`** (driftsys/ridl#1085). Not built, and no
   release is assigned to it.
 
@@ -1205,12 +1205,12 @@ Stage 1 of its second step, the Rust face over the per-instance numbers
 [ADR-0038](decisions/ADR-0038-nested-members-rust-face.md): the Rust face, the
 catalog rows, the attach table rows and the rsdl lowering, and the TypeScript
 client of a nested member (driftsys/ridl#1522) landed on 2026-12-17. Streams and
-uploads of a nested interface are driftsys/ridl#1516, a nested interface of
-another package in the TypeScript output is driftsys/ridl#1540, and the next
-step, the bounded form, is not in this release; none of the three has a row yet.
-Per-instance commit (driftsys/ridl#1518) gives a view of an instance its own
-`commit` on a runtime that overrides `commit_interface`; over a timed port the
-view commits the whole port.
+uploads of a nested interface are driftsys/ridl#1516, and the next step, the
+bounded form, is not in this release; neither has a row yet. A nested interface
+of another package in the TypeScript output (driftsys/ridl#1540) landed on
+2026-12-22. Per-instance commit (driftsys/ridl#1518) gives a view of an instance
+its own `commit` on a runtime that overrides `commit_interface`; over a timed
+port the view commits the whole port.
 
 **E6.20 reopens decision D-2.** D-2 of
 [`2026-09-12-rsdl-rewrite-decisions.md`](archive/2026-09-12-rsdl-rewrite-decisions.md)

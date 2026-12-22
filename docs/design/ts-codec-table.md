@@ -1,11 +1,10 @@
 # The generated TypeScript codec table
 
 With `[backend.typescript] codec = true`, `ridl-backend-ts` writes
-`<base>.codec.ts` beside `<base>.ts` for every package that has a payload root
-with a codec, its own or a foreign scalar its interfaces name, or a supported
-stream call, and for `ridl.std` when a package's codec file imports it. The file
-gives a TypeScript program the facts it needs to send and read the payloads of a
-package through the wasm codec of
+`<base>.codec.ts` beside `<base>.ts` for every package that gets a codec module,
+as [What is generated](#what-is-generated) states, and for `ridl.std` when a
+package's codec file imports it. The file gives a TypeScript program the facts
+it needs to send and read the payloads of a package through the wasm codec of
 [ADR-0020](../decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 7: one `encode<Name>` and one `decode<Name>` per payload type, over
 plain objects; one table per interface that gives each interaction its address,
@@ -72,6 +71,10 @@ Its exports:
   `Payload<FlatBuffers>` impl and an entry in `WASM_PAYLOAD_TYPES` (D-2). `Name`
   is the type `<base>.ts` exports. `flatc`'s classes, builders and `<Name>Box`
   tables never appear in a signature.
+- `new<Name>ClientView` for every interface that has a client class — the
+  factory that makes a view of the class under an instance number, which the
+  module of a package that nests the interface imports (D-36). Its doc comment
+  carries `@internal`.
 - `signalChecks(codec: Codec): readonly SignalCheckEntry[]` — written when at
   least one signal has a table entry. It returns one entry per such signal, and
   one more for each instance of a nested member whose interface has such a
@@ -127,19 +130,22 @@ the package's part of `WASM_PAYLOAD_TYPES`, but gets no `encode` or `decode`,
 because `<base>.ts` does not export its type; an interaction whose payload type
 is internal is refused (D-2).
 
-The file is written only where it can be used. A package gets one when it has at
-least one payload root that gets a codec, local or foreign (an interface whose
-one payload type is `ridl.std.Name` is enough), or a supported stream call. A
-raw-only parameterless stream can therefore cause a codec module to be written
-without a named payload root; a package with neither gets no file. The file
-imports the builder, `<base>.ts` and `flatc`'s barrel only when it has a local
-payload type, because a package without one has no table and `flatc` writes no
-barrel for it. `ridl.std` gets a file only when a package's codec file imports
-it, for a payload type that is a `ridl.std` scalar; `ridlc` asks the backend
-(`codec_imports`, which applies the same predicate as `generate_codec`) before
-it writes the standard package's emits. A private `codec<Name>` constant, the
-`PayloadCodec` an interface entry holds, is written only for a payload type an
-entry names, so that `deno lint` reports nothing unused in the file.
+The file is written only where it can be used. A package gets one when at least
+one of three holds: it has a payload root that gets a codec, local or foreign
+(an interface whose one payload type is `ridl.std.Name` is enough); it has a
+supported stream call; or it has a nested member whose interface another package
+declares (D-36). A raw-only parameterless stream can therefore cause a codec
+module to be written without a named payload root, and a nested member can cause
+one with no payload root and no stream call; a package with none of the three
+gets no file. The file imports the builder, `<base>.ts` and `flatc`'s barrel
+only when it has a local payload type, because a package without one has no
+table and `flatc` writes no barrel for it. `ridl.std` gets a file only when a
+package's codec file imports it, for a payload type that is a `ridl.std` scalar;
+`ridlc` asks the backend (`codec_imports`, which applies the same predicate as
+`generate_codec`) before it writes the standard package's emits. A private
+`codec<Name>` constant, the `PayloadCodec` an interface entry holds, is written
+only for a payload type an entry names, so that `deno lint` reports nothing
+unused in the file.
 
 The file starts with the generated marker and header that `<base>.ts` carries,
 then `/* eslint-disable */`. Payload functions and tables carry a one-sentence
@@ -296,24 +302,28 @@ consumer-side accessor of the outer class, as the Rust face has one
 ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
 There is no publisher and no provider in TypeScript.
 
-- **The accessor.** For a nested member whose interface has a client class in
-  the same module, the outer class has `name(): <Nested>Client` for the named
-  form, and `name(index: number): <Nested>Client | undefined` with the static
-  count `NAME` (the member's snake case name in upper case) for the indexed
-  form. An index that is not an integer from 0 to `NAME - 1` gives `undefined`.
-  A nested interface that has `fixed` members only has no client class, so its
-  member has no accessor, and the class of the outer interface holds a comment
-  that says so. The outer interface has a class when it has an accessor, even
-  with no member of its own that has a method; an outer interface that has
-  neither a method nor an accessor has no class, so the module holds no comment
-  for its nested interface.
+- **The accessor.** For a nested member whose interface has a client class, in
+  this module or in the codec module of the package that declares it, the outer
+  class has `name(): <Nested>Client` for the named form, and
+  `name(index: number): <Nested>Client | undefined` with the static count `NAME`
+  (the member's snake case name in upper case) for the indexed form. An index
+  that is not an integer from 0 to `NAME - 1` gives `undefined`. A nested
+  interface that has `fixed` members only has no client class, so its member has
+  no accessor, and the class of the outer interface holds a comment that says
+  so. The outer interface has a class when it has an accessor, even with no
+  member of its own that has a method; an outer interface that has neither a
+  method nor an accessor has no class, so the module holds no comment for its
+  nested interface.
 - **The view.** The view is the nested interface's own client class, made once
   in the outer constructor under each instance number, read from the `instances`
   of the member table entry, and returned by every call of the accessor. The
   module declares a factory `new<Nested>ClientView` for the class, which the
   class assigns in a static block, because a private constructor cannot be
   reached from another class and the factory is the only way to make a view
-  without a public constructor. The module does not export the factory.
+  without a public constructor. The module exports the factory, so that the
+  module of another package can make a view of a class that this module
+  declares; its doc comment carries `@internal`, and the constructor stays
+  private.
 - **The entry names its table.** A nested entry holds `table`, the table of the
   nested interface, so `connect({ interfaces: [Screen] })` needs the outer table
   only. The entry is a `NestedEntry` of `@driftsys/ridl-transport-ws`, and
@@ -355,15 +365,22 @@ There is no publisher and no provider in TypeScript.
   set of listeners for each interface number, so two listeners lose no
   occurrence. The Rust view's `next_event` returns `ReadError::Borrowed`
   instead, because its occurrences come from one shared stream.
+- **A nested interface of another package.** The module of the outer interface
+  imports the codec module of that package as `<alias>_codec`, where the alias
+  is the package name with each `.` replaced by `_`, and names the table, the
+  client class, the event type and the factory of the nested interface through
+  it. A read of the other table inside a function body goes through a
+  module-level capture `$table_<alias>_<Name>`. The facts of each package come
+  from its own model, so two packages that give one number to different
+  interfaces do not mix. `generate_codec_with` takes the other packages;
+  `generate_codec` has none, so it returns a `GenerateError` for such a member.
 - **Refusals.** A build that emits `typescript` draws RIDL-168 for a stream
   member or an upload of a nested interface (driftsys/ridl#1516), with or
-  without `codec = true`, and for a nested interface that another package
-  declares (driftsys/ridl#1540), because the factory is private to the module
-  that declares the class. The emitter also returns a `GenerateError` for the
-  second case, so a caller of `generate_codec` that skips `ridlc` gets an error
-  and no broken import. A nested member of an inline service body draws neither
-  refusal in a `typescript` build, because the module writes nothing for it; a
-  `rust` build keeps the stream refusal for it.
+  without `codec = true`, and, with `codec = true`, for a nested interface that
+  another package declares when that package gets no codec module, because the
+  module would import a file that is not written. A nested member of an inline
+  service body draws neither refusal in a `typescript` build, because the module
+  writes nothing for it; a `rust` build keeps the stream refusal for it.
 - **The wasm codec does not change.** Its functions take a payload type and
   bytes, never an interface number, and the payload types of the nested
   interface are roots of its own package whether it is nested or not.
@@ -786,9 +803,9 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
 - A nested member of an inline service body gets no accessor, no table entry and
   no class, and nothing in the output says so: the module writes no table and no
   class for an inline shape (driftsys/ridl#1486).
-- A nested member of a declared interface whose interface another package
-  declares, and a stream member or an upload of its nested interface, are
-  refused with RIDL-168 (D-36).
+- A stream member or an upload of a nested interface is refused with RIDL-168
+  (D-36), and so is a nested interface of another package that gets no codec
+  module.
 - The client does not check `require` clauses before it sends; the provider
   checks them (D-32). A clause translator for TypeScript is tracked by
   driftsys/ridl#1360.

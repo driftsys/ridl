@@ -2095,7 +2095,9 @@ mod codec;
 mod contract;
 mod instances;
 
-pub use codec::{codec_imports, generate_codec, generate_codec_with};
+pub use codec::{
+    OtherPackage, codec_imports, generate_codec, generate_codec_with, has_codec_module,
+};
 pub use contract::Backend;
 pub use instances::generate_instances_module;
 

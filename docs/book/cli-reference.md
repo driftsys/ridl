@@ -1073,8 +1073,10 @@ build fails with RIDL-168, which names the nested member, the nested interface
 and the reason it is skipped, and writes nothing. This holds even when the outer
 interface has a reason of its own to be skipped. A build that emits
 `typescript`, with or without `codec = true`, fails with RIDL-168 when a
-declared interface nests an interface that has a stream member or an upload, or
-that another package declares, and writes nothing
+declared interface nests an interface that has a stream member or an upload, and
+writes nothing. With `codec = true` it also fails with RIDL-168 when a declared
+interface nests an interface that another package declares and that package gets
+no codec module; without `codec = true` such a nested member draws no refusal
 ([Nested interface members](nested-members.md#what-is-generated)). A query whose
 reply is a stream of named elements, bytes or text is on the face, as are
 commands with one stream parameter and queries with one stream parameter and a
@@ -1158,15 +1160,16 @@ that an earlier build wrote, and a build with it on refuses to overwrite a
 has no manifest, so it has no `wasm` module.
 
 `[backend.typescript] codec = true` writes `<base>.codec.ts` beside the
-TypeScript module of every package that has a payload root with a codec (its
-own, or one of another package that its interfaces name) or a supported stream
-call, and turns the `wasm` module on when `[backend.rust]` writes no `wasm` key.
-A written `wasm = false`, and a manifest with no `[backend.rust]` table, are
-MANI-019. `[backend.rust] encodings` must still name `flatbuffers`, and the Rust
-backend refuses an implied `wasm` module otherwise. The codec module includes
-stream methods and stream metadata for supported interactions, in addition to
-payload converters and interface tables. The application runs `flatc` and builds
-and loads the matching Rust wasm codec; `ridl build` does not run `flatc`.
+TypeScript module of every package that has a codec payload root, a supported
+stream call, or a nested member of an interface that another package declares
+([the codec table record](../design/ts-codec-table.md) states the rule), and
+turns the `wasm` module on when `[backend.rust]` writes no `wasm` key. A written
+`wasm = false`, and a manifest with no `[backend.rust]` table, are MANI-019.
+`[backend.rust] encodings` must still name `flatbuffers`, and the Rust backend
+refuses an implied `wasm` module otherwise. The codec module includes stream
+methods and stream metadata for supported interactions, in addition to payload
+converters and interface tables. The application runs `flatc` and builds and
+loads the matching Rust wasm codec; `ridl build` does not run `flatc`.
 [Calling generated streams](generated-code.md#calling-generated-streams) gives
 the setup, return shapes and remaining limits.
 

@@ -833,27 +833,28 @@ other entry below is Accepted.
   and a stream member or an upload of a nested interface draws RIDL-168 in a
   `rust` build and, for a nested member of a declared interface, in a
   `typescript` build (driftsys/ridl#1516), as does a nested interface of another
-  package in a `typescript` build (driftsys/ridl#1540). The codegen model
-  carries a `NestedSlot`. The catalog lists one ordinary interface row per
-  instance, with a `nested_in` back reference, in (number, name) order with
-  every other row, and the catalog hash does not change. Every face holds its
-  interface number by value; an outer client or publisher hands out views of an
-  instance over `ridl_rt::port::Borrowed`, which borrow its port one call at a
-  time; the `commit` of a view publishes only its instance on a port that
-  overrides `commit_interface` (`ridl_rt_timed::Timed` does not), and the
-  `commit` of the outer publisher publishes everything staged on the face
-  (amended 2026-12-12, driftsys/ridl#1518); events are routed by interface
-  number into variants of the outer `Event`; the outer `Provider` composes one
-  nested provider for each nested member whose interface has a command or a
-  query. `Interface::NESTED` and the attach table list each instance.
-  `ridl-rt-timed` times the outer interface and its instances with one `Timed`
-  and one `TimedConsumer`, with additive items only (amended 2026-12-16,
-  driftsys/ridl#1528). Records the approved break of `ridl-descriptor`'s Rust
-  API. Amends the Scope, the Context, decisions 4 and 7, two alternatives and
-  the Consequences of ADR-0037, and adds amendment 24 and the 2026-12-12
-  amendment of decision 11 to ADR-0021. Amended 2026-12-19 (driftsys/ridl#1538):
-  the Rust output emits a marker type for each nested member that implements
-  `ridl_rt::contract::NestedMember`.
+  package that gets no codec module in a `typescript` build with `codec = true`
+  (amended 2026-12-22, driftsys/ridl#1540: any other nested interface of another
+  package is generated). The codegen model carries a `NestedSlot`. The catalog
+  lists one ordinary interface row per instance, with a `nested_in` back
+  reference, in (number, name) order with every other row, and the catalog hash
+  does not change. Every face holds its interface number by value; an outer
+  client or publisher hands out views of an instance over
+  `ridl_rt::port::Borrowed`, which borrow its port one call at a time; the
+  `commit` of a view publishes only its instance on a port that overrides
+  `commit_interface` (`ridl_rt_timed::Timed` does not), and the `commit` of the
+  outer publisher publishes everything staged on the face (amended 2026-12-12,
+  driftsys/ridl#1518); events are routed by interface number into variants of
+  the outer `Event`; the outer `Provider` composes one nested provider for each
+  nested member whose interface has a command or a query. `Interface::NESTED`
+  and the attach table list each instance. `ridl-rt-timed` times the outer
+  interface and its instances with one `Timed` and one `TimedConsumer`, with
+  additive items only (amended 2026-12-16, driftsys/ridl#1528). Records the
+  approved break of `ridl-descriptor`'s Rust API. Amends the Scope, the Context,
+  decisions 4 and 7, two alternatives and the Consequences of ADR-0037, and adds
+  amendment 24 and the 2026-12-12 amendment of decision 11 to ADR-0021. Amended
+  2026-12-19 (driftsys/ridl#1538): the Rust output emits a marker type for each
+  nested member that implements `ridl_rt::contract::NestedMember`.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

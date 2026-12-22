@@ -10,7 +10,8 @@
 //! table does not set the key (RIDL-167), and refuses, for the Rust and
 //! TypeScript emits, a nested member whose interface the generated face cannot
 //! reach (RIDL-168; for TypeScript, only a nested member of a declared
-//! interface), before any generator runs and before any artifact is written.
+//! interface, and a nested interface of another package that gets no codec
+//! module), before any generator runs and before any artifact is written.
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_ir::v2;
@@ -203,15 +204,16 @@ pub(crate) fn nested_skip_refusals(
 }
 
 /// One RIDL-168 for each nested member of `packages` whose interface is
-/// declared by another package than the member's own, at the member: the
-/// TypeScript client view of the nested interface is made by a factory that
-/// is private to the module that declares the client class, so a module of
-/// another package cannot reach it (driftsys/ridl#1540). A member of an inline
-/// service body is left out, because the TypeScript output writes nothing for
-/// it.
+/// declared by another package than the member's own, when that package gets
+/// no TypeScript codec module (`lacks_codec_module` holds for it), at the
+/// member: the module of the member's package imports the codec module of the
+/// package that declares the interface, and that module is not written. A
+/// member of an inline service body is left out, because the TypeScript output
+/// writes nothing for it.
 pub(crate) fn nested_package_refusals(
     packages: &[&v2::Package],
     sites: &SiteIndex,
+    lacks_codec_module: &dyn Fn(&v2::Package) -> bool,
 ) -> Vec<Diagnostic> {
     let mut refusals = Vec::new();
     for package in packages {
@@ -220,17 +222,17 @@ pub(crate) fn nested_package_refusals(
             else {
                 continue;
             };
-            if target_package.name == package.name {
+            if target_package.name == package.name || !lacks_codec_module(target_package) {
                 continue;
             }
             refusals.push(Diagnostic {
                 code: DiagCode::RIDL_168,
                 severity: Severity::Error,
                 message: format!(
-                    "`{shape}.{}` nests `{}`, which another package declares, and the \
-                     TypeScript output generates a nested member only for an interface of the \
-                     same package, so this build wrote nothing (driftsys/ridl#1540)",
-                    member.name, nested.interface_ref,
+                    "`{shape}.{}` nests `{}`, which package `{}` declares, and that package gets \
+                     no codec module because it has no payload type and no stream call, so the \
+                     TypeScript codec module of `{}` cannot reach it and this build wrote nothing",
+                    member.name, nested.interface_ref, target_package.name, package.name,
                 ),
                 primary: site(sites.member(&package.name, shape, &member.name)),
                 labels: Vec::new(),

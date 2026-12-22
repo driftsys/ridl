@@ -1,0 +1,136 @@
+---
+source: crates/ridl-backend-ts/tests/codec.rs
+expression: "&source"
+---
+import * as $rt from "@driftsys/ridl-runtime";
+import * as other_parts_codec from "./other.parts.codec.js";
+
+/** The name of the catalog unit this package belongs to. */
+export const CATALOG_NAME = "other";
+/** The hash of the catalog unit, which the wasm module carries. */
+export const CATALOG_HASH: Uint8Array = Uint8Array.from([79, 85, 166, 154, 203, 5, 94, 138, 215, 197, 179, 244, 198, 65, 250, 93, 51, 39, 109, 78, 138, 39, 230, 191, 116, 74, 95, 96, 184, 215, 47, 175]);
+/** The qualified names of the payload types of this package, which name the wasm type ids. */
+export const PAYLOAD_TYPES = [
+] as const;
+/** The text of each rule code the wasm module reports, rule code n at index n - 2. */
+export const RULES = ["length", "pattern", "range", "step", "unique", "utf8", "variant"] as const;
+
+
+/**
+ * Makes the view of one instance of `Screen`, for the generated module of a package that nests it.
+ * `ScreenClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newScreenClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => ScreenClient;
+
+/** The members of interface `Screen`, interface number `1`. */
+export const Screen = {
+  iface: 1,
+  slots: { ord: 1, kind: "nested", instances: [3, 4], table: other_parts_codec.Widget },
+  slot0: { ord: 2, kind: "nested", instances: [2], table: other_parts_codec.Widget },
+} as const;
+
+/** One occurrence of an event of interface `Screen`, as `ScreenClient.onEvent` delivers it. */
+export type ScreenEvent =
+  | { readonly event: "slots"; readonly index: number; readonly inner: other_parts_codec.WidgetEvent }
+  | { readonly event: "slot0"; readonly inner: other_parts_codec.WidgetEvent };
+
+const $table_Screen = Screen;
+
+/** The client of interface `Screen`. */
+export class ScreenClient {
+  readonly #port: $rt.Caller & $rt.SignalReader & $rt.EventSource;
+  readonly #codec: $rt.Codec;
+  readonly #iface: number;
+  readonly #nested_slots: readonly other_parts_codec.WidgetClient[];
+  readonly #nested_slot0: other_parts_codec.WidgetClient;
+
+  /** The number of instances of `slots`. */
+  static readonly SLOTS = 2;
+
+  private constructor(port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
+    this.#port = port;
+    this.#codec = codec;
+    this.#iface = $iface;
+    this.#nested_slots = $table_Screen.slots.instances.map(($number) => other_parts_codec.newWidgetClientView(port, codec, $number));
+    this.#nested_slot0 = other_parts_codec.newWidgetClientView(port, codec, $table_Screen.slot0.instances[0]);
+  }
+
+  /**
+   * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
+   * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
+   */
+  static bind<P extends $rt.Caller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): ScreenClient {
+    $rt.checkCatalog(CATALOG_HASH, port, codec);
+    const client = new ScreenClient(port, codec, $table_Screen.iface);
+    {
+      const $type = codec.typeId($table_other_parts_Widget.level.payload.type);
+      for (const $number of [...$table_Screen.slots.instances, ...$table_Screen.slot0.instances]) {
+        const entry = signalCheck(codec, $table_other_parts_Widget.level, $type);
+        port.checkWith($number, entry.ord, entry.check);
+      }
+    }
+    return client;
+  }
+
+  static {
+    newScreenClientView = (port, codec, iface) => new ScreenClient(port, codec, iface);
+  }
+
+  /**
+   * @returns The view of instance `index`, or `undefined` when `index` is not an integer from 0 to `SLOTS - 1`.
+   */
+  slots(index: number): other_parts_codec.WidgetClient | undefined {
+    return this.#nested_slots[index];
+  }
+
+  /** The view of the instance `slot0`. */
+  slot0(): other_parts_codec.WidgetClient {
+    return this.#nested_slot0;
+  }
+
+  /**
+   * Calls `listener` with every accepted occurrence of every subscribed event of the
+   * interface, in arrival order, and returns the function that removes it. An occurrence
+   * that the port refused, and one whose payload fails the verification of this class
+   * (a rule failure included), has `occurrence.detected` set to `"corrupt"` and no value.
+   * An event of an instance of a nested member arrives as the variant of the member, with
+   * the index of the instance for an indexed member.
+   */
+  onEvent(listener: (event: ScreenEvent) => void): () => void {
+    const $removals = [
+      ...this.#nested_slots.map(($view, $index) =>
+        $view.onEvent(($inner) => listener({ event: "slots", index: $index, inner: $inner }))
+      ),
+      this.#nested_slot0.onEvent(($inner) => listener({ event: "slot0", inner: $inner })),
+    ];
+    return () => {
+      for (const $remove of $removals) $remove();
+    };
+  }
+}
+
+const $table_other_parts_Widget = other_parts_codec.Widget;
+
+function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly ord: number; readonly payload: { readonly type: string } }, typeId: number = codec.typeId(entry.payload.type)): $rt.SignalCheckEntry {
+  return {
+    iface: entry.iface,
+    ord: entry.ord,
+    check: (bytes) => {
+      const result = codec.verify(typeId, bytes);
+      if (result.ok) return undefined;
+      if (result.kind !== "rule") return "corrupt";
+      const rule = (RULES as readonly string[]).find((known) => known === result.rule);
+      if (rule === undefined) throw new $rt.CodecError("unknown rule during signal verification");
+      return { rule: rule as (typeof RULES)[number] };
+    },
+  };
+}
+
+/** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */
+export function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {
+  return [
+    ...[...$table_Screen.slots.instances, ...$table_Screen.slot0.instances].map(($number) => signalCheck(codec, { ...$table_other_parts_Widget.level, iface: $number })),
+  ];
+}

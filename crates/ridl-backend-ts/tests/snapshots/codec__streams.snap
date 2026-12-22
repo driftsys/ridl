@@ -1137,6 +1137,102 @@ const codecElementTypeFetchParams: $rt.PayloadCodec<ElementTypeFetchParams> = { 
 const codecStreamEntryFetchParams: $rt.PayloadCodec<StreamEntryFetchParams> = { type: "streams.demo.StreamEntryFetchParams", encode: encodeStreamEntryFetchParams, decode: decodeStreamEntryFetchParams };
 const codecStreamEntry1FetchParams: $rt.PayloadCodec<StreamEntry1FetchParams> = { type: "streams.demo.StreamEntry1FetchParams", encode: encodeStreamEntry1FetchParams, decode: decodeStreamEntry1FetchParams };
 
+/**
+ * Makes the view of one instance of `Feed`, for the generated module of a package that nests it.
+ * `FeedClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newFeedClientView: (port: $rt.StreamCaller & $rt.SignalReader, codec: $rt.Codec, iface: number) => FeedClient;
+
+/**
+ * Makes the view of one instance of `Other`, for the generated module of a package that nests it.
+ * `OtherClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newOtherClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => OtherClient;
+
+/**
+ * Makes the view of one instance of `session`, for the generated module of a package that nests it.
+ * `sessionClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newsessionClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => sessionClient;
+
+/**
+ * Makes the view of one instance of `opts`, for the generated module of a package that nests it.
+ * `optsClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newoptsClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => optsClient;
+
+/**
+ * Makes the view of one instance of `entry`, for the generated module of a package that nests it.
+ * `entryClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newentryClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => entryClient;
+
+/**
+ * Makes the view of one instance of `args`, for the generated module of a package that nests it.
+ * `argsClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newargsClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => argsClient;
+
+/**
+ * Makes the view of one instance of `raw`, for the generated module of a package that nests it.
+ * `rawClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newrawClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => rawClient;
+
+/**
+ * Makes the view of one instance of `element`, for the generated module of a package that nests it.
+ * `elementClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newelementClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => elementClient;
+
+/**
+ * Makes the view of one instance of `requestType`, for the generated module of a package that nests it.
+ * `requestTypeClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newrequestTypeClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => requestTypeClient;
+
+/**
+ * Makes the view of one instance of `elementType`, for the generated module of a package that nests it.
+ * `elementTypeClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newelementTypeClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => elementTypeClient;
+
+/**
+ * Makes the view of one instance of `streamEntry`, for the generated module of a package that nests it.
+ * `streamEntryClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newstreamEntryClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => streamEntryClient;
+
+/**
+ * Makes the view of one instance of `streamEntry1`, for the generated module of a package that nests it.
+ * `streamEntry1Client` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newstreamEntry1ClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => streamEntry1Client;
+
 /** The members of interface `Feed`, interface number `1`. */
 export const Feed = {
   iface: 1,
@@ -1267,6 +1363,10 @@ export class FeedClient {
       port.checkWith(client.#iface, entry.ord, entry.check);
     }
     return client;
+  }
+
+  static {
+    newFeedClientView = (port, codec, iface) => new FeedClient(port, codec, iface);
   }
 
   /**
@@ -1769,6 +1869,10 @@ export class OtherClient {
     return client;
   }
 
+  static {
+    newOtherClientView = (port, codec, iface) => new OtherClient(port, codec, iface);
+  }
+
   /**
    * Reads bytes.
    *
@@ -1822,6 +1926,10 @@ export class sessionClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
     const client = new sessionClient(port, codec, $table_session.iface);
     return client;
+  }
+
+  static {
+    newsessionClientView = (port, codec, iface) => new sessionClient(port, codec, iface);
   }
 
   /**
@@ -1879,6 +1987,10 @@ export class optsClient {
     return client;
   }
 
+  static {
+    newoptsClientView = (port, codec, iface) => new optsClient(port, codec, iface);
+  }
+
   /**
    * Reads raw bytes.
    *
@@ -1932,6 +2044,10 @@ export class entryClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
     const client = new entryClient(port, codec, $table_entry.iface);
     return client;
+  }
+
+  static {
+    newentryClientView = (port, codec, iface) => new entryClient(port, codec, iface);
   }
 
   /**
@@ -1989,6 +2105,10 @@ export class argsClient {
     return client;
   }
 
+  static {
+    newargsClientView = (port, codec, iface) => new argsClient(port, codec, iface);
+  }
+
   /**
    * Reads raw bytes.
    *
@@ -2044,6 +2164,10 @@ export class rawClient {
     return client;
   }
 
+  static {
+    newrawClientView = (port, codec, iface) => new rawClient(port, codec, iface);
+  }
+
   /**
    * Reads raw bytes.
    *
@@ -2097,6 +2221,10 @@ export class elementClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
     const client = new elementClient(port, codec, $table_element.iface);
     return client;
+  }
+
+  static {
+    newelementClientView = (port, codec, iface) => new elementClient(port, codec, iface);
   }
 
   /**
@@ -2156,6 +2284,10 @@ export class requestTypeClient {
     return client;
   }
 
+  static {
+    newrequestTypeClientView = (port, codec, iface) => new requestTypeClient(port, codec, iface);
+  }
+
   /**
    * Reads raw bytes.
    *
@@ -2209,6 +2341,10 @@ export class elementTypeClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
     const client = new elementTypeClient(port, codec, $table_elementType.iface);
     return client;
+  }
+
+  static {
+    newelementTypeClientView = (port, codec, iface) => new elementTypeClient(port, codec, iface);
   }
 
   /**
@@ -2268,6 +2404,10 @@ export class streamEntryClient {
     return client;
   }
 
+  static {
+    newstreamEntryClientView = (port, codec, iface) => new streamEntryClient(port, codec, iface);
+  }
+
   /**
    * Reads raw bytes.
    *
@@ -2321,6 +2461,10 @@ export class streamEntry1Client {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
     const client = new streamEntry1Client(port, codec, $table_streamEntry1.iface);
     return client;
+  }
+
+  static {
+    newstreamEntry1ClientView = (port, codec, iface) => new streamEntry1Client(port, codec, iface);
   }
 
   /**

@@ -8,8 +8,9 @@
 //! reads the model only.
 
 use ridl_ir::codegen::{self, RawIr, v1};
+use ridl_ir::v2;
 
-use crate::{GenerateError, generate_codec_with, generate_with};
+use crate::{GenerateError, OtherPackage, generate_codec_with, generate_with};
 
 /// The option that asks for the codec file beside the module, as the
 /// manifest's `[backend.typescript] codec = true` sets it, with the value
@@ -19,10 +20,11 @@ pub const CODEC_OPTION: &str = "codec";
 /// The TypeScript backend as a [`codegen::Backend`]: the file
 /// `<artifact_base>.ts`, the module [`crate::generate`] emits with the doc
 /// comments read from the request's model, and, when the option
-/// `CODEC_OPTION` is `true` and the package has a payload root that gets a
-/// codec, local or foreign, or a supported stream call, the file
-/// `<artifact_base>.codec.ts` that
-/// [`crate::generate_codec_with`] emits.
+/// `CODEC_OPTION` is `true` and the package gets a codec module, the file
+/// `<artifact_base>.codec.ts` that [`crate::generate_codec_with`] emits. The
+/// package gets one when it has a payload root that gets a codec, local or
+/// foreign, a supported stream call, or a nested member whose interface
+/// another package declares.
 pub struct Backend<'a> {
     raw: RawIr<'a>,
 }
@@ -32,6 +34,58 @@ impl<'a> Backend<'a> {
     pub fn new(raw: RawIr<'a>) -> Self {
         Self { raw }
     }
+}
+
+impl Backend<'_> {
+    /// Each package of the build, other than the one of this backend, that
+    /// declares an interface which a nested member of `model` names, directly
+    /// or through another such package, with its model lowered over the other
+    /// packages of the build.
+    fn lowered_nested_packages(&self, model: &v1::Model) -> Vec<(&v2::Package, v1::Model)> {
+        let mut lowered: Vec<(&v2::Package, v1::Model)> = Vec::new();
+        let mut wanted = nested_packages(model);
+        while let Some(name) = wanted.pop() {
+            if name == self.raw.package.name || lowered.iter().any(|(p, _)| p.name == name) {
+                continue;
+            }
+            let Some(package) = self.raw.others.iter().find(|p| p.name == name) else {
+                continue;
+            };
+            let scope: Vec<&v2::Package> = std::iter::once(self.raw.package)
+                .chain(
+                    self.raw
+                        .others
+                        .iter()
+                        .copied()
+                        .filter(|other| other.name != name),
+                )
+                .collect();
+            let model = codegen::lower(package, &scope);
+            wanted.extend(nested_packages(&model));
+            lowered.push((package, model));
+        }
+        lowered
+    }
+}
+
+/// The packages other than the one `model` describes that declare an
+/// interface a nested member of `model` names.
+fn nested_packages(model: &v1::Model) -> Vec<String> {
+    let own = model
+        .scope
+        .as_ref()
+        .map_or("", |scope| scope.package.as_str());
+    model
+        .interfaces
+        .iter()
+        .flat_map(|interface| &interface.slots)
+        .filter_map(|slot| match &slot.occupant {
+            Some(v1::interaction_slot::Occupant::Nested(nested)) => nested.target.as_ref(),
+            _ => None,
+        })
+        .map(|target| target.package.clone())
+        .filter(|package| package != own)
+        .collect()
 }
 
 impl codegen::Backend for Backend<'_> {
@@ -79,13 +133,21 @@ impl codegen::Backend for Backend<'_> {
             format!("{preamble}/* eslint-disable */\n\n{}", generated.source),
         )];
         if codec {
-            match generate_codec_with(model, self.raw.package, &request.artifact_base) {
+            // The model of each package that declares an interface this
+            // package nests, which the codec module reads its facts from.
+            let lowered = self.lowered_nested_packages(model);
+            let others: Vec<OtherPackage<'_>> = lowered
+                .iter()
+                .map(|(package, model)| OtherPackage { model, package })
+                .collect();
+            match generate_codec_with(model, self.raw.package, &others, &request.artifact_base) {
                 Ok(Some(codec)) => files.push(codegen::text_file(
                     format!("{}.codec.ts", request.artifact_base),
                     format!("{preamble}/* eslint-disable */\n\n{}", codec.source),
                 )),
-                // A package with neither a usable payload root nor a supported
-                // stream call has no codec file.
+                // A package with no payload root that gets a codec, no supported
+                // stream call and no nested member of an interface of another
+                // package has no codec file.
                 Ok(None) => {}
                 Err(GenerateError::Unrepresentable(message)) => return refusal(message),
             }
