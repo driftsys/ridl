@@ -3382,6 +3382,60 @@ mod podbuf {
         assert!(remote_lines(&report).is_empty(), "{report:?}");
     }
 
+    #[test]
+    fn a_retired_and_redeclared_name_draws_no_remote_line_and_is_compatible() {
+        // The local rules treat the retirement as compatible and the new
+        // declaration as a new interface. Mutation: keep the old path for an
+        // unpaired shape.
+        let old = renamed_consumer("Old", 1, false);
+        let mut new = renamed_consumer("Old", 2, false);
+        new.retired = vec![super::retired("Old", 1)];
+        let report = checked_remote_between(
+            &old,
+            &new,
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        assert!(remote_lines(&report).is_empty(), "{report:?}");
+        assert_eq!(report.verdict, Verdict::Compatible, "{report:?}");
+    }
+
+    #[test]
+    fn remote_changes_follow_a_move_to_another_package_of_the_unit() {
+        // Mutation: keep the old package name in the path of a paired shape.
+        let holding = |name: &str| {
+            let mut package = renamed_consumer("Api", 1, false);
+            package.name = name.to_string();
+            package.unit = "app".to_string();
+            package
+        };
+        let empty = |name: &str| v2::Package {
+            name: name.to_string(),
+            unit: "app".to_string(),
+            ..Default::default()
+        };
+        for (from, to) in [("app", "app.sub"), ("app.sub", "app")] {
+            let report = crate::diff_refs_with_contexts(
+                &[&holding(from), &empty(to)],
+                &[&holding(to), &empty(from)],
+                &[&remote_enums(&[("A", 0)], true)],
+                &[&remote_enums(&[("A", 0)], false)],
+                &[],
+            )
+            .unwrap();
+            let path = format!("{to}/Api/current");
+            assert_eq!(
+                remote_lines(&report),
+                vec![
+                    (Category::EnumClosed, path.as_str()),
+                    (Category::EnumClosed, path.as_str()),
+                ],
+                "{from} -> {to}: {report:?}"
+            );
+        }
+    }
+
     /// The remote declaration `dep.types.Changed` as each kind.
     fn remote_of_kind(kind: &str) -> v2::Package {
         let decl = match kind {
@@ -3482,6 +3536,78 @@ mod podbuf {
             ],
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn a_remote_kind_change_reports_each_declaration_reached_by_one_path() {
+        // Mutation: key the line by the path and category only.
+        let kinds = |kind: &str| {
+            let mut remote = remote_of_kind(kind);
+            let mut second = remote.decls[0].clone();
+            second.name = "Second".to_string();
+            remote.decls.push(second);
+            remote.decls.push(struct_decl(
+                "Both",
+                vec![
+                    field("changed", 1, named("Changed")),
+                    field("second", 2, named("Second")),
+                ],
+            ));
+            remote
+        };
+        let local = remote_holder(named("dep.types.Both"));
+        let report = checked_remote(&local, &kinds("enum"), &kinds("type"), &[]);
+        let lines: Vec<_> = report
+            .changes
+            .iter()
+            .filter(|c| c.category == Category::KindChanged)
+            .map(|c| (c.path.as_str(), c.before.as_deref()))
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                ("app.api/Sample/reading", Some("dep.types.Changed: enum")),
+                ("app.api/Sample/reading", Some("dep.types.Second: enum")),
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_remote_kind_change_reaches_a_stream_element() {
+        // Mutation: skip the kind rule for a stream element.
+        let stream = v2::FieldType {
+            optional: false,
+            kind: Some(v2::field_type::Kind::Stream(v2::StreamType {
+                element: Some(v2::stream_type::Element::Named("dep.types.Changed".into())),
+            })),
+        };
+        for (interaction, path) in [
+            (
+                command("send", 1, vec![param("items", stream.clone())]),
+                "app.api/Api/send",
+            ),
+            (
+                query("receive", 1, vec![], stream.clone()),
+                "app.api/Api/receive",
+            ),
+        ] {
+            let mut local = package("app.api", vec![]);
+            local.interfaces = vec![super::interface("Api", vec![interaction])];
+            let report = checked_remote(
+                &local,
+                &remote_of_kind("struct"),
+                &remote_of_kind("enum"),
+                &[],
+            );
+            let lines: Vec<_> = report
+                .changes
+                .iter()
+                .filter(|c| c.category == Category::KindChanged)
+                .map(|c| c.path.as_str())
+                .collect();
+            assert_eq!(lines, vec![path], "{report:?}");
+        }
     }
 
     #[test]

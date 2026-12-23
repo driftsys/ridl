@@ -1501,7 +1501,10 @@ pub fn explain(category: Category) -> &'static str {
             "before and after (ADR-0031 decision 13). A side without remote context\n",
             "draws no remote line.\n",
             "  breaking    any direction — the kind selects the transport shape and\n",
-            "              the wire form of the value"
+            "              the wire form of the value. With `--encoding podbuf`, a\n",
+            "              remote struct that changes kind where it is held inline\n",
+            "              (struct field, tuple member, exact-length array element)\n",
+            "              exits 2 with no report"
         ),
         Category::PayloadChanged => concat!(
             "A signal, event, or fixed payload type changed.\n",

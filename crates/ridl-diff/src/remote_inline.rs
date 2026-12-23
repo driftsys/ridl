@@ -156,7 +156,8 @@ fn walk_holders<'a>(
                 };
                 // Streams are excluded from request heads. Visit their elements
                 // only for per-declaration checks (integer widths, strict enum
-                // appends and closed enums), not for inline growth, at the interaction's consumer path.
+                // appends, closed enums and kind changes), not for inline
+                // growth, at the interaction's consumer path.
                 roots.extend(params.iter().filter_map(|param| {
                     param
                         .r#type
