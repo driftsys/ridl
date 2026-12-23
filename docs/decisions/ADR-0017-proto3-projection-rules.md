@@ -42,6 +42,10 @@ declaration; appends that keep the scalar draw no such line.
 points to [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 for the
 catalog-history remote evidence rule; the remote-width rule itself is unchanged.
 
+**Amended 2026-12-23 — decision 9, from driftsys/ridl#1291.**
+`strict_enum_append` covers every append to a declaration unless it is open on
+both sides, and such an append draws no width line, compared or remote.
+
 This ADR was accepted under the delegated authority recorded in
 [ADR-0005](ADR-0005-agent-enablement.md)'s working model.
 
@@ -310,6 +314,13 @@ distinct reachable cases.
    `context.json`. **Amended 2026-11-09, from driftsys/ridl#1228:**
    [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the
    catalog-history remote evidence rule.
+
+   **Amended 2026-12-23, from driftsys/ridl#1291.** An enum-set append is
+   compatible only when the old and the new declaration are both open
+   ([ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 12). An append made
+   in the change that adds `open` is `strict_enum_append` and draws no width
+   line. This holds for the remote lines above too: a strict append draws no
+   width line at the consumer path.
 
 ## Alternatives considered
 

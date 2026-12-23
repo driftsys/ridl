@@ -241,7 +241,9 @@ other entry below is Accepted.
   changes through an import pin are reported at the surviving consumer path.
   Amended 2026-11-10 on decision 4 from driftsys/ridl#1215: struct field getters
   and derived `has_` and `_size` accessors are checked for C++ name collisions
-  after the pinned name transform and keyword escaping.
+  after the pinned name transform and keyword escaping. Amended 2026-12-23 on
+  decision 9 from driftsys/ridl#1291: an append made in the change that opens an
+  enum set is a strict append and draws no width line.
 
 - **ADR-0018 — The runtime core, two encodings, and what the backends emit.**
   _Proposed._ Retracts the interaction layer the language backends shipped and
@@ -288,7 +290,9 @@ other entry below is Accepted.
   2026-11-04 on decision 10 from driftsys/ridl#1211: remote integer changes
   through an import pin are reported at the surviving consumer path. Amended
   2026-11-11 from driftsys/ridl#1020: every enum is a fixed `int` (int32), so an
-  enum append never changes the FlatBuffers integer.
+  enum append never changes the FlatBuffers integer. Amended 2026-12-23 on
+  decision 10 from driftsys/ridl#1291: an append made in the change that opens
+  an enum set is a strict append and draws no width line.
 
 - **ADR-0020 — The third payload encoding, the runtime layering, and the codegen
   plugin system.** _Proposed._ `podbuf` joins proto3 and FlatBuffers as a
@@ -705,7 +709,10 @@ other entry below is Accepted.
   reported at surviving consumer paths, once per path and remote declaration
   (driftsys/ridl#1229). Amended 2026-11-09, decision 13: catalog history
   requires remote evidence under FlatBuffers and proto3 as well as podbuf
-  (driftsys/ridl#1228).
+  (driftsys/ridl#1228). Amended 2026-12-23, decisions 12 and 13: an append is
+  compatible only when the old and the new declaration are both open, and a
+  remote strict append made together with a reorder is reported
+  (driftsys/ridl#1291).
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;
