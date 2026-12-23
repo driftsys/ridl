@@ -695,13 +695,14 @@ pub(crate) fn hidden_package_reason(
     }
 }
 
-/// Whether the workspace holds a package of the remote unit at `url`. When it
-/// holds none, the loader has reported why the unit is not loaded, and
-/// nothing is known about the packages of that unit.
+/// Whether the remote unit at `url` is loaded: the loader recorded it, or the
+/// workspace holds a package of it. For a unit that is not loaded, the loader
+/// has reported why, and nothing is known about its packages.
 fn unit_is_loaded(db: &dyn salsa::Database, ws: Workspace, url: &str) -> bool {
-    ws.packages(db).iter().any(|package| {
-        matches!(package.origin(db), PackageOrigin::Remote { url: origin } if origin == url)
-    })
+    ws.loaded_remotes(db).contains(url)
+        || ws.packages(db).iter().any(|package| {
+            matches!(package.origin(db), PackageOrigin::Remote { url: origin } if origin == url)
+        })
 }
 
 /// ADR-0002 §5 step 4: the path names no member and no key pins it.
