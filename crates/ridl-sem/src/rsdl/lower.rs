@@ -2120,8 +2120,9 @@ mod tests {
             .collect()
     }
 
-    /// rsdl §3.2, §10: the line links the one instance to itself, on its own
-    /// machine, and draws no dependency between distributions.
+    /// rsdl §3.2, §10, §11: the line links the one instance to itself, on its
+    /// own machine, grants the component the catalog of the interface, and
+    /// draws no dependency between distributions.
     #[test]
     fn a_requirement_of_an_own_interface_links_an_instance_to_itself() {
         let system = lower_own_requirement("", "machine M { Lane }");
@@ -2133,7 +2134,34 @@ mod tests {
                 "same machine"
             )])
         );
+        assert_eq!(
+            grant_rows(&system),
+            [("veh.topology.Lane", false, vec!["veh.adas"])]
+        );
         assert_eq!(distribution_dependencies(&system), [Vec::<&str>::new()]);
+    }
+
+    /// rsdl §10, §11: an `external` component that requires an interface it
+    /// offers gets no link to itself, and its grant is still derived.
+    #[test]
+    fn an_external_component_gets_no_link_to_itself() {
+        // An external component is in no distribution (RSDL-907), so this
+        // test writes its own text.
+        let text = "package veh.topology\n\
+                    component Lane [ external ] {\n\
+                    \x20 offers veh.adas.LaneKeeping\n\
+                    \x20 requires veh.adas.LaneAssist\n\
+                    }\n\
+                    system Vehicle { Lane }\n\
+                    deployment Prod for Vehicle { machine M [ external ] { Lane } }\n";
+        let (checked, lowered) = lower_topology(&[("veh/topology/x.rsdl", text)]);
+        assert!(!checked.closure_has_errors, "{:?}", checked.diagnostics);
+        let system = lowered.expect("the closure lowers");
+        assert_eq!(link_rows(&system.deployments[0]), rows(&[]));
+        assert_eq!(
+            grant_rows(&system),
+            [("veh.topology.Lane", true, vec!["veh.adas"])]
+        );
     }
 
     /// rsdl §7, §8: with two instances, every instance is linked to every

@@ -1871,6 +1871,13 @@ service FaultAccess {
                 "component H { offers veh.body.Cabin, offers veh.body.DoorsService, requires veh.body.Doors }\nsystem S { H }",
                 &["RSDL-408"],
             ),
+            // RSDL-408: one of the two owning services is the component's own
+            // and the other is another component's.
+            (
+                "component H { offers veh.body.DoorsService, requires veh.body.Doors }\n\
+                 component O { offers veh.body.Cabin }\nsystem S { H, O }",
+                &["RSDL-408"],
+            ),
             // RSDL-409, a warning: the offering component has two instances.
             (
                 "component H [ instances = (left, right) ] { offers veh.body.HornService }\n\
@@ -2956,6 +2963,49 @@ deployment Bench for Vehicle {
                 "`depth = 3` on `Pair.b` in `Prod` is below the contract bound 10 of \
                  `veh.ev.Doors.opened` — the bound is `ceil(max / min)` over the event's timing, \
                  and a ring below it can drop occurrences alive at once (rsdl reference §5)",
+            ]
+        );
+    }
+
+    /// The closure of the two tests of a link from a component to itself:
+    /// `Own` offers and requires `veh.ev.Horn`, whose `honked` has the bound
+    /// 10 and whose `stuck` is half-open.
+    const OWN_EVENTS: &str = "component Own { offers veh.ev.Horn, requires veh.ev.Horn }\n\
+                              system Vehicle { Own }\n";
+
+    /// rsdl §3.2, §5: a link from a component to itself is checked as any
+    /// other link, so a `depth` below the bound of `honked` is RSDL-805.
+    #[test]
+    fn a_link_from_a_component_to_itself_draws_rsdl_805() {
+        let system = check_events(&format!(
+            "{OWN_EVENTS}deployment Prod for Vehicle {{ machine A {{ Own [ depth = 2 ] }} }}\n"
+        ));
+        assert_eq!(codes(&system), ["RSDL-805"]);
+        assert_eq!(
+            messages(&system),
+            [
+                "`depth = 2` on `Own` in `Prod` is below the contract bound 10 of \
+                 `veh.ev.Horn.honked` — the bound is `ceil(max / min)` over the event's timing, \
+                 and a ring below it can drop occurrences alive at once (rsdl reference §5)"
+            ]
+        );
+    }
+
+    /// rsdl §3.2, §5: with no `depth`, the half-open `stuck` of a link from a
+    /// component to itself is RSDL-806.
+    #[test]
+    fn a_link_from_a_component_to_itself_draws_rsdl_806() {
+        let system = check_events(&format!(
+            "{OWN_EVENTS}deployment Prod for Vehicle {{ machine A {{ Own }} }}\n"
+        ));
+        assert_eq!(codes(&system), ["RSDL-806"]);
+        assert_eq!(
+            messages(&system),
+            [
+                "`Own` in `Prod` declares no `depth` for `veh.ev.Horn.stuck`, whose timing is \
+                 an explicit half-open range — a link to an event with no derivable bound takes \
+                 its ring depth from `depth = <n>` on the placement line or on the deployment \
+                 (rsdl reference §5)"
             ]
         );
     }

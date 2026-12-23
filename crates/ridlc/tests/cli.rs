@@ -2281,6 +2281,35 @@ fn a_link_whose_encoding_is_not_emitted_warns_once() {
     );
 }
 
+/// A link from a component to itself is compared as any other link: it stays
+/// on one machine, carries `flatbuffers`, and a table that names only `proto3`
+/// draws one RSDL-807 for it.
+#[test]
+fn a_link_from_a_component_to_itself_warns_for_its_encoding() {
+    let topology = "package veh.bench\n\n\
+                    component Lane { offers veh.bench.LaneService requires LaneAssist }\n\n\
+                    system Vehicle { Lane }\n\n\
+                    deployment Bench for Vehicle {\n  \
+                      machine Head { Lane }\n\
+                    }\n";
+    let manifest = "[package]\nname = \"veh.bench\"\nversion = \"1.0.0\"\n\n\
+                    [backend.rust]\nencodings = [\"proto3\"]\n\n\
+                    [lints]\nmissing-docs = \"allow\"\n";
+    let dir = link_encodings_workspace("link-encoding-own-link", manifest, Some(topology));
+    let out = TempDir::new("link-encoding-own-link-out");
+    let (code, stderr) = build_rust(dir.path(), out.path(), Some("Bench"));
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stderr.matches("warning[RSDL-807]").count(),
+        1,
+        "the one link of `Lane` carries an encoding the table does not name, stderr:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("`Lane -> Lane`") && stderr.contains("carries `flatbuffers`"),
+        "the message names the link and the encoding, got:\n{stderr}"
+    );
+}
+
 /// The location is the consumer's own `requires` line, not its first: a
 /// consumer with two `requires`, of which only the second crosses machines,
 /// warns once, at the second line.
