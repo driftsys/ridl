@@ -2295,7 +2295,9 @@ field_type    = "boolean"
               ;
 
 bound         = int_lit | int_lit ".." int_lit ;
-key_type      = type_ref | "string" | "integer" ;
+key_type      = type_ref                            (* a named string type *)
+              | "boolean"
+              | ( "integer" | "float" | "string" | "bytes" ) constraint? ;
 tuple_type    = "(" [ named_field { "," named_field } ] ")" ;  (* "()" is the unit type — §11 *)
 named_field   = camelCase_id ":" field_type ;
 type_ref      = qualified_id ;                                     (* Type or pkg.Type *)

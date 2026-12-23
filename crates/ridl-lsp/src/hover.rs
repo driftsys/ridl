@@ -1698,11 +1698,11 @@ mod tests {
             kind: Some(v2::field_type::Kind::Map(Box::new(v2::MapType {
                 key: Some(Box::new(named("Label"))),
                 value: Some(Box::new(named("Speed"))),
-                min: 0,
+                min: 1,
                 max: 32,
             }))),
         };
-        assert_eq!(field_type_text(&map), "[Label: Speed; 0..32]?");
+        assert_eq!(field_type_text(&map), "[Label: Speed; 1..32]?");
     }
 
     #[test]

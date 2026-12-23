@@ -162,16 +162,21 @@
 //!   takes the registrations woken at once of each kind and the displacement
 //!   of a stored waker of each kind.
 //!
-//! A call offered through a short read and not yet taken. What happens to it
-//! when its caller forgets it, when the handler it was offered to is dropped
-//! and when another handler takes it is this runtime's choice:
+//! A call offered through `ShortClaim` and not yet taken. The port contract
+//! has it stay the next call, under the same id, until it is read with a large
+//! enough buffer or settled by that id. The suite's
+//! `an_oversized_claim_is_reported_with_its_id_and_is_not_consumed`,
+//! `an_unread_claim_is_settled_by_its_id`,
+//! `the_calls_behind_an_oversized_claim_are_presented_once_it_is_settled` and
+//! `forget_between_the_offer_and_the_settlement_leaves_the_settlement_valid`
+//! pin the port contract; these pin the rest:
 //! `a_forgotten_offered_call_is_presented_again_under_the_same_id_and_its_settlement_frees_the_slot`,
 //! `a_dropped_handlers_offered_claim_is_taken_once_by_another_handler_under_the_same_id`,
 //! `a_forgotten_offered_call_is_withdrawn_when_its_handler_drops` and
 //! `an_offered_call_taken_by_another_handler_moves_the_claim_to_it`.
 //!
 //! The claim-forget tests. The suite checks the contract under its
-//! `claim_forget` flag; these pin what it leaves open:
+//! `claim_forget` flag; these cover the rest:
 //!
 //! - **The drop of a handle.**
 //!   `claim_forget_is_independent_of_the_handler_identity_and_caller_drop` and

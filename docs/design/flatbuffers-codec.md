@@ -143,9 +143,9 @@ Decision 8 narrowed what the codec accepts, in one direction worth naming. The
 codec is emitted when the package's `encodings` list names `flatbuffers`
 (`generate_pipeline`, `generate_face_with`); `generate`, which emits the domain
 types only, does not apply the refusal below. A declaration whose box cannot be
-charged is now refused in its own right, over the box's own field: a named
-scalar with no width, a `string` or `bytes` one with no length bound, and an
-enum set with an unspecified width all answer
+charged is now refused in its own right, over the box's own field: an integer,
+float or unit named scalar with no width, a `string` or `bytes` one with no
+length bound, and an enum set with an unspecified width all answer
 `` `pkg.Name.value` has no finite FlatBuffers bound ``. A named scalar with **no
 backing at all** — what the front end leaves after a parse error such as
 `type X:` — is told apart from those and answers

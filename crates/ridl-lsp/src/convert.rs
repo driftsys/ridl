@@ -335,6 +335,22 @@ mod tests {
     }
 
     #[test]
+    fn a_drive_letter_is_a_letter() {
+        assert_eq!(path_to_uri_for("1:/x", true), None);
+        let uri = lt::Uri::from_str("file:///1%3A/x").expect("a URI");
+        assert_eq!(uri_to_path_for(&uri, true).as_deref(), Some("/1:/x"));
+    }
+
+    /// The public functions convert for the platform they are built for.
+    #[cfg(unix)]
+    #[test]
+    fn a_drive_form_is_not_converted_on_unix() {
+        assert_eq!(path_to_uri("c:/x"), None);
+        let uri = lt::Uri::from_str("file:///c%3A/x").expect("a URI");
+        assert_eq!(uri_to_path(&uri).as_deref(), Some("/c:/x"));
+    }
+
+    #[test]
     fn position_counts_utf16_units_on_a_multibyte_line() {
         let index = line_index(MULTIBYTE);
         // Byte offsets of the char boundaries: r=0, é=1, 🚀=3, x=7, \n=8.
