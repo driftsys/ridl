@@ -3065,8 +3065,17 @@ mod podbuf {
 
     #[test]
     fn remote_closing_reports_once_per_path_and_declaration() {
-        // Mutations: report per use; deduplicate across declarations.
-        let local = remote_holder(named("dep.types.Pair"));
+        // Mutations: report per use; deduplicate across paths or declarations.
+        let local = package(
+            "app.api",
+            vec![struct_decl(
+                "Sample",
+                vec![
+                    field("first", 1, named("dep.types.Pair")),
+                    field("second", 2, named("dep.types.Pair")),
+                ],
+            )],
+        );
         let report = checked_remote(
             &local,
             &remote_enums(&[("A", 0)], true),
@@ -3076,13 +3085,16 @@ mod podbuf {
         let lines: Vec<_> = report
             .changes
             .iter()
-            .map(|c| (c.category, c.before.as_deref()))
+            .map(|c| (c.category, c.path.as_str(), c.before.as_deref()))
             .collect();
+        let closed = |path, before| (Category::EnumClosed, path, Some(before));
         assert_eq!(
             lines,
             vec![
-                (Category::EnumClosed, Some("dep.types.Flags: open")),
-                (Category::EnumClosed, Some("dep.types.Mode: open")),
+                closed("app.api/Sample/first", "dep.types.Flags: open"),
+                closed("app.api/Sample/first", "dep.types.Mode: open"),
+                closed("app.api/Sample/second", "dep.types.Flags: open"),
+                closed("app.api/Sample/second", "dep.types.Mode: open"),
             ],
             "{report:?}"
         );
