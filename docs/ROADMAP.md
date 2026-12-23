@@ -899,9 +899,8 @@ at generation, as the FlatBuffers codec refuses one, so the ros2 corpus packages
 do not generate with proto3. Its as-built record is
 [the proto3 codec design record](design/proto3-codec.md). Follow-ups:
 driftsys/ridl#996 (a platform-wide payload ceiling for both codecs, which would
-cap such a bound instead of refusing it) and driftsys/ridl#997 (the codec does
-not reproduce the `.proto` emitter's name-collision refusals). The row stays in
-the table above, as the row of E11.7 does, because the section is not complete.
+cap such a bound instead of refusing it). The row stays in the table above, as
+the row of E11.7 does, because the section is not complete.
 
 **Known defects to clear with this work:** driftsys/ridl#302 (a union-arm
 retirement would shift FlatBuffers wire discriminants silently).

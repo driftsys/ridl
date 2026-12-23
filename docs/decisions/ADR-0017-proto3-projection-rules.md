@@ -61,6 +61,13 @@ are compared after the pinned name transform and C++ keyword escaping. A
 collision between getters, between a getter and a derived accessor, or between
 two derived accessors is refused. Decision 4 carries the amendment in place.
 
+**Amended 2026-12-23 — decision 4, from driftsys/ridl#997.** The name refusals
+of decision 4 also apply to the generated Rust proto3 codec: a package the
+`.proto` emitter refuses for a name collision is refused by a Rust build whose
+encodings name `proto3`, with the same message unless the Rust backend meets
+another refusal first, as when the generated Rust names collide too. Decision 4
+carries the amendment in place.
+
 ## Context
 
 ADR-0016 decision 6 ratified four properties every projection must satisfy, all
@@ -170,6 +177,18 @@ distinct reachable cases.
    keyword escaping, such as `class` and `class_`. Union arms and singular
    message-typed fields with implicit presence also get `has_` accessors; this
    check does not cover those cases.
+
+   **Amended 2026-12-23 by driftsys/ridl#997.** A Rust build with `proto3` among
+   its encodings refuses the name collisions this decision refuses, the
+   2026-11-10 accessor collisions included, with the proto backend's message.
+   The exception is a pair whose generated Rust names collide too, such as a
+   tuple message named like a declared type: the Rust backend's claim tables run
+   first and refuse it with their own message, as they did before. A package
+   with a second fault that the Rust backend meets first gets that message. The
+   Rust codec writes the bytes of the `.proto`, so a package with no valid
+   `.proto` gets no codec. Until this amendment such a package got one. The rule
+   is stated once, in `ridl_ir::codegen::proto3_names`, and both backends read
+   it. A Rust build without `proto3` refuses none of these names.
 
 5. **The name transform reached two namespaces without the paired check, and
    they are covered by decision 4 rather than by RIDL-149.** ADR-0016 decision 4
