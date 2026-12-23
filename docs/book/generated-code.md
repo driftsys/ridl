@@ -1345,7 +1345,9 @@ itself, then the `# Rules` section, then, for a command or a query, a
 `# Parameters` section (one bullet per parameter with its name and its doc, and
 the parameter's rules as nested bullets), then the `# See also` section and the
 `Available since` lines. The doc of an interface goes on its face module, in the
-same order around the module's own sentence.
+same order around the module's own sentence. In the codec module it goes on the
+interface's client class. For a `service` with an inline body, both carry the
+doc of the service.
 
 The call methods, the stream methods and the held-sample method of a signal
 (`temperature()`) in the codec module's client classes also carry the
