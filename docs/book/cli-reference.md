@@ -1892,10 +1892,10 @@ definitions. With explicit `--encoding podbuf`, inability to judge remote inline
 compatibility exits 2 with consumer paths and repair/reset guidance; it is not
 exit 1, which means a proved break. Without podbuf, the command returns its
 ordinary report without an affirmative remote inline or remote width
-compatibility judgment; a side without remote context draws no remote width or
-strict-append line. Malformed enriched context is exit 2 with or without that
-flag. See [baseline context](#baseline-context) for snapshot pairing and
-[recovery](#baseline-publication-and-recovery) for migration.
+compatibility judgment; a side without remote context draws no remote width,
+strict-append or `enum_closed` line. Malformed enriched context is exit 2 with
+or without that flag. See [baseline context](#baseline-context) for snapshot
+pairing and [recovery](#baseline-publication-and-recovery) for migration.
 
 ```sh
 ridl diff --explain podbuf_remote_inline_growth
@@ -1925,10 +1925,13 @@ without `--encoding`. For remote declarations reached through a pin change, see
 to a declaration that was already `open` and stays `open` is compatible. For a
 declaration of the compared workspace, `enum_opened` and `enum_closed` report
 the keyword gained or lost, so an append made in the change that adds `open`
-draws `enum_opened` and `strict_enum_append`. A remote declaration draws only
-`strict_enum_append`. A name outside the three is a usage error, exit 2. With
-`Reading` held inline by `Bounds` and an eight-byte field appended to it, which
-grows its head:
+draws `enum_opened` and `strict_enum_append`. A remote declaration that loses
+`open` draws `enum_closed` at each consumer path that reaches it, once per path
+and remote declaration, with `<remote declaration>: open` before and
+`<remote declaration>: strict` after. A remote declaration that gains `open`
+draws no line for the keyword. A name outside the three is a usage error,
+exit 2. With `Reading` held inline by `Bounds` and an eight-byte field appended
+to it, which grows its head:
 
 ```sh
 ridl diff --encoding podbuf v1.typl v2.typl

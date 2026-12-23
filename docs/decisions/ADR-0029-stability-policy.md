@@ -228,6 +228,17 @@ patch, and the release notes must state that both comparisons now exit 1 and end
 that history. [ADR-0031](ADR-0031-podbuf-projection-rules.md) decisions 12 and
 13 own the rules.
 
+**Amended 2026-12-23 — closed remote enums.** `ridl diff` reports an enum or
+enum set of a remote package that lost the `open` keyword as `enum_closed`,
+breaking, where the comparison through a changed import pin reported
+`identical`. This is a policy-frozen contract under decisions 1, 3 and 4; no
+dump row exists for it. The change also ends the compatible catalog history of
+the affected unit: `ridl build` lists no earlier catalog for it, and
+`ridl baseline` starts its history again at the current hash. This change must
+ship in a declared pre-1.0 minor release, never a patch, and the release notes
+must state that the comparison now exits 1 and ends that history.
+[ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rule.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first
