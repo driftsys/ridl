@@ -11,11 +11,12 @@ its specification.
 reference, and lowers the checked system to the IR beside the package IR.
 `ridl diff` compares two systems.
 
-**What is not built.** No runtime reads the lowered system. The links, the
+**What is not built.** No runtime reads the system artifact. The links, the
 routing table and the grants this chapter shows are facts the compiler writes
 down; nothing delivers a message along them. `ridl build --emit deployment`
-writes a deployment descriptor from the lowered system, but no runtime in this
-workspace reads it, and there is no transport.
+writes a deployment descriptor from the lowered system, and `Node` of
+`ridl-loopback` reads its machines, instances and catalogs. No runtime in this
+workspace delivers a message between two machines from it.
 
 ## Contracts first
 
@@ -368,9 +369,10 @@ locked instance number, which it reports as breaking.
 
 ## What is not here yet
 
-- **No runtime reads the lowered system.** `ridl build --emit deployment` writes
-  one deployment descriptor per deployment from it (see
-  `docs/design/deployment-descriptor.md`).
+- **No runtime reads the system artifact.** `ridl build --emit deployment`
+  writes one deployment descriptor per deployment from the lowered system (see
+  `docs/design/deployment-descriptor.md`), and `Node` of `ridl-loopback` reads
+  the descriptor, in one process.
 - **rsdl declares no transport, no network and no process.** A same-machine
   crossing says two instances share a machine, not how they talk. If a backend
   needs such a fact, it arrives as that backend's namespaced key.
