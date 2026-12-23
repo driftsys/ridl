@@ -282,9 +282,9 @@ member whose interface the Rust emitter skips, and a `typescript` build with
 `codec = true` refuses a nested member whose interface another package declares
 when that package gets no codec module (the package has no payload type, no
 stream call and no nested member of an interface of another package); both write
-nothing. A nested member of an inline service body is refused on the same terms
-as a nested member of an interface. The rest of the generation of nested members
-is tracked in [driftsys/ridl#1512][i1512].
+nothing. The same two refusals apply to a nested member of an inline service
+body. The rest of the generation of nested members is tracked in
+[driftsys/ridl#1512][i1512].
 
 A server object holds a buffer for a stream or an upload only while it runs.
 Each nested instance has its own slots, and an idle slot is one pointer. The

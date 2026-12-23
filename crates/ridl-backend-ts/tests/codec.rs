@@ -4562,7 +4562,7 @@ fn the_client_class_of_an_inline_service_body_carries_the_service_doc() {
 }
 
 /// Each inline service body of a package gets its own table and class, under
-/// its own declared name.
+/// its own declared name and with its own doc.
 ///
 /// Mutation: resolve every inline shape to the first service of the model.
 #[test]
@@ -4571,9 +4571,11 @@ fn two_inline_service_bodies_of_one_package_keep_their_own_names() {
         &text_model(
             "package svc.demo\n\
 type Level: integer [0..100]\n\
+/// The rack.\n\
 service Rack {\n\
   signal level: Level @10ms\n\
 }\n\
+/// The tank.\n\
 service Tank {\n\
   signal depth: Level @10ms\n\
 }\n",
@@ -4587,6 +4589,8 @@ service Tank {\n\
     assert!(tank.contains("subscribeDepth("), "{tank}");
     assert!(source.contains("export const Rack = {"), "{source}");
     assert!(source.contains("export const Tank = {"), "{source}");
+    assert!(class_doc(&source, "RackClient").contains("The rack."));
+    assert!(class_doc(&source, "TankClient").contains("The tank."));
 }
 
 /// A package whose only signals are in an inline service body gets
