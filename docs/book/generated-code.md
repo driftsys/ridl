@@ -58,12 +58,15 @@ interfaces of the services it offers, and requires the interfaces named by its
 `requires` lines; the table holds no other interface. An `InterfaceUse` carries
 the number, the name and the members of the interface, and the `Role` of the
 component: `Provided`, `Required`, or `Both` when the component provides and
-requires the same interface. A runtime client reads the table to learn what to
-attach for the component. The bytes of a catalog descriptor are the bytes that
-`--emit catalog` writes for it, held once for the crate as a constant of the
-module that is hidden from the documentation, and the build lowers the catalogs
-for the table even when `catalog` is not among the emits. A component that
-provides and requires no interface has no marker type.
+requires the same interface, which is a component with a `requires` line for an
+interface that a service it offers lists
+([Describing a system](rsdl.md#a-component-that-requires-an-interface-it-offers)).
+A runtime client reads the table to learn what to attach for the component. The
+bytes of a catalog descriptor are the bytes that `--emit catalog` writes for it,
+held once for the crate as a constant of the module that is hidden from the
+documentation, and the build lowers the catalogs for the table even when
+`catalog` is not among the emits. A component that provides and requires no
+interface has no marker type.
 
 The cabin program imports the package module as `api`, the face of the interface
 `Cabin` as `cabin`, and the face's `prelude`:
@@ -549,9 +552,10 @@ A `service` with an inline body gets the same descriptor and face as an
 `interface` with that body, named by the service's name: `service Panel { ... }`
 gives the descriptor `Panel` and the module `panel`, and `Interface::NAME` is
 `"Panel"`. A `service` that lists interfaces (`service Control: Cabin, Horn`)
-adds no item, because each listed interface has its own. The TypeScript backend
-emits no client class for an inline body
-([driftsys/ridl#1486](https://github.com/driftsys/ridl/issues/1486)).
+adds no item, because each listed interface has its own. With `codec = true`,
+the TypeScript backend also treats an inline body as an interface of the
+service's name: the codec module holds the table `Panel` and, when a member has
+a method or an accessor, the class `PanelClient`.
 
 An interface the face cannot carry gets none of these items and no interaction
 descriptor. In their place, the package module holds a `__RIDL_NO_FACE_<NAME>`
@@ -951,18 +955,18 @@ every package that gets a codec module (a payload root with a codec, a supported
 stream interaction, or a nested interface of another package): one
 `encode<Name>` and one `decode<Name>` function per payload type, which take and
 return the plain objects of `<base>.ts` and call the object API that `flatc`
-generates; one table per interface, which gives each interaction its interface
-number, its ordinal, its kind and the functions of its payloads; a client class,
-`<Interface>Client`, for each interface that has a member with a method or a
-nested member with an accessor, and stream metadata for supported stream
-interactions; for a package with a signal that has a table entry,
-`signalChecks(codec)`, which returns one `SignalCheckEntry` of
-`@driftsys/ridl-runtime` per signal that has a table entry, and one more for
-each instance of a nested member whose interface has such a signal, for a
-program that uses the transport without a client class; and the catalog's name
-and hash, the payload type names and the rule texts that the wasm codec takes at
-load. `ridl` does not run `flatc`. For a package with two or more name
-components, build the files in two steps:
+generates; one table per interface or inline service body (named by the
+service), which gives each interaction its interface number, its ordinal, its
+kind and the functions of its payloads; a client class, `<Interface>Client`, for
+each interface that has a member with a method or a nested member with an
+accessor, and stream metadata for supported stream interactions; for a package
+with a signal that has a table entry, `signalChecks(codec)`, which returns one
+`SignalCheckEntry` of `@driftsys/ridl-runtime` per signal that has a table
+entry, and one more for each instance of a nested member whose interface has
+such a signal, for a program that uses the transport without a client class; and
+the catalog's name and hash, the payload type names and the rule texts that the
+wasm codec takes at load. `ridl` does not run `flatc`. For a package with two or
+more name components, build the files in two steps:
 
 ```sh
 ridl build --emit typescript --emit flatbuffers --out-dir <out-dir>
@@ -1021,11 +1025,13 @@ that names both. An internal payload type has no `encode`/`decode`, because
 ### Calling generated clients
 
 Each interface that has a member with a method, or a nested member with an
-accessor, has a client class, `<Interface>Client`, in the codec module. A
-program loads the wasm codec, connects a transport, and binds the class to both
-with `<Interface>Client.bind(port, codec)`. The port is any object that
-implements the consumer ports of `@driftsys/ridl-runtime` that the interface's
-members need: `Caller` for a command or a query, `SignalReader` for a signal,
+accessor, has a client class, `<Interface>Client`, in the codec module. The
+inline body of a `service` counts as an interface named by the service:
+`service Climate { ... }` gives `ClimateClient`. A program loads the wasm codec,
+connects a transport, and binds the class to both with
+`<Interface>Client.bind(port, codec)`. The port is any object that implements
+the consumer ports of `@driftsys/ridl-runtime` that the interface's members
+need: `Caller` for a command or a query, `SignalReader` for a signal,
 `EventSource` for an event and `StreamCaller` for a stream member. An interface
 with only signals binds over a port that implements `SignalReader` alone. The
 `Session` of `@driftsys/ridl-transport-ws` implements all four. Neither the
@@ -1346,7 +1352,9 @@ itself, then the `# Rules` section, then, for a command or a query, a
 `# Parameters` section (one bullet per parameter with its name and its doc, and
 the parameter's rules as nested bullets), then the `# See also` section and the
 `Available since` lines. The doc of an interface goes on its face module, in the
-same order around the module's own sentence.
+same order around the module's own sentence. In the codec module it goes on the
+interface's client class. For a `service` with an inline body, both carry the
+doc of the service.
 
 The call methods, the stream methods and the held-sample method of a signal
 (`temperature()`) in the codec module's client classes also carry the

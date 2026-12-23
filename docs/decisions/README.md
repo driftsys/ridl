@@ -54,7 +54,8 @@ other entry below is Accepted.
   remote contexts report scalar constraint changes at consumer interaction
   paths. Amended 2026-11-18 by ADR-0034: RIDL-142, which decision 21 reserved,
   is minted for a service name that is not one `CamelCase_id`, and RIDL-140 is
-  retired.
+  retired. Decision 20 extended 2026-12-23: a duplicate `reserved` entry of an
+  interface body or an inline shape draws TYPL-211.
 - **ADR-0009 — Toolchain pin and gate parity.** The pinned Rust toolchain, the
   justfile as the single definition of every gate command, and what happens when
   a tool the gate needs is absent. Not epic-scoped: it binds every contributor.
@@ -245,6 +246,8 @@ other entry below is Accepted.
   decision 4 from driftsys/ridl#997: a Rust build with `proto3` refuses the same
   name collisions as the proto backend, with its message unless the Rust backend
   meets another refusal first, as when the generated Rust names collide too.
+  Amended 2026-12-23 on decision 9 from driftsys/ridl#1291: an append made in
+  the change that opens an enum set is a strict append and draws no width line.
 
 - **ADR-0018 — The runtime core, two encodings, and what the backends emit.**
   _Proposed._ Retracts the interaction layer the language backends shipped and
@@ -291,7 +294,9 @@ other entry below is Accepted.
   2026-11-04 on decision 10 from driftsys/ridl#1211: remote integer changes
   through an import pin are reported at the surviving consumer path. Amended
   2026-11-11 from driftsys/ridl#1020: every enum is a fixed `int` (int32), so an
-  enum append never changes the FlatBuffers integer.
+  enum append never changes the FlatBuffers integer. Amended 2026-12-23 on
+  decision 10 from driftsys/ridl#1291: an append made in the change that opens
+  an enum set is a strict append and draws no width line.
 
 - **ADR-0020 — The third payload encoding, the runtime layering, and the codegen
   plugin system.** _Proposed._ `podbuf` joins proto3 and FlatBuffers as a
@@ -411,7 +416,9 @@ other entry below is Accepted.
   `contract::NestedMember` and `contract::Instance<N>`, the typed handle of one
   instance of a nested member (driftsys/ridl#1538). Its 2026-12-22 amendment, on
   decision 8, records that a generated package with a stream member or an upload
-  needs an allocator for its server face (driftsys/ridl#1554).
+  needs an allocator for its server face (driftsys/ridl#1554). Its 2026-12-23
+  amendment, on decision 12, records that a participant is not excluded from
+  what it sends, also over two separate port values of one attached instance.
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact
@@ -708,7 +715,10 @@ other entry below is Accepted.
   reported at surviving consumer paths, once per path and remote declaration
   (driftsys/ridl#1229). Amended 2026-11-09, decision 13: catalog history
   requires remote evidence under FlatBuffers and proto3 as well as podbuf
-  (driftsys/ridl#1228).
+  (driftsys/ridl#1228). Amended 2026-12-23, decisions 12 and 13: an append is
+  compatible only when the old and the new declaration are both open, and a
+  remote strict append made together with a reorder is reported
+  (driftsys/ridl#1291).
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;
@@ -773,7 +783,8 @@ other entry below is Accepted.
   Amended 2026-11-29: decision 8 no longer holds for Rust, which emits the
   interaction face and the descriptors for an inline shape too
   (driftsys/ridl#1485); the TypeScript client classes stay for declared
-  interfaces only.
+  interfaces only. Amended 2026-12-23: the TypeScript codec module emits them
+  for an inline shape too (driftsys/ridl#1486).
 
 - **ADR-0035 — The authoring skill, its gates, its distribution and its evals.**
   _Accepted 2026-11-22._ The `ridl-authoring` skill is `SKILL.md` and
@@ -866,7 +877,9 @@ other entry below is Accepted.
   the Rust output emits a marker type for each nested member that implements
   `ridl_rt::contract::NestedMember`. Amended 2026-12-22 (driftsys/ridl#1554):
   each slot of a stream or an upload is boxed, so it holds a buffer only while
-  the stream runs; this adds an amendment of decision 8 to ADR-0021.
+  the stream runs; this adds an amendment of decision 8 to ADR-0021. Amended
+  2026-12-23 (driftsys/ridl#1486): the TypeScript output generates the nested
+  members of an inline service body, with RIDL-168 on the same terms.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

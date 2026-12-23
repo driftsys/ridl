@@ -65,6 +65,11 @@ live enum values are limited to int32 on every encoding. Podbuf still derives
 the narrowest integer, at most 32 bits for a declared enum; enum sets can still
 use 64 bits.
 
+**Amended 2026-12-23 — decisions 12 and 13, appends and the `open` keyword, from
+driftsys/ridl#1291.** An append is compatible only when the old and the new
+declaration are both open, and the remote rule reports a strict append made
+together with a reorder. Each decision carries the dated note.
+
 This record is the projection record that
 [ADR-0020](ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 4 asks for, in the shape of
@@ -883,6 +888,18 @@ a field is appended.
     would unwrap. An attribute or doc tag in place of a keyword: the openness
     changes the wire contract, so it belongs in the grammar.
 
+    **Note, 2026-12-23: the old declaration decides too** (driftsys/ridl#1291;
+    decided by the owner). An append to an enum or enum set is compatible only
+    when the old and the new declaration are both open. An append made in the
+    change that adds `open` is `strict_enum_append`, breaking for every
+    encoding, because a reader built from the old strict declaration refuses the
+    new value. For a declaration of the compared workspace, `ridl diff` reports
+    `enum_opened` beside it; the remote rule reports only the append. The append
+    draws no width line. Opening without an append stays compatible, and an
+    append made in the change that removes `open` stays breaking. Where
+    decisions 10 and 13 say "not `open`" or "strict" of an appended declaration,
+    this note defines it.
+
 13. **The checks.**
     - `ridl diff` reports each break of decision 10 as a podbuf break and each
       compatible change as compatible. Three changes are judged by encoding, all
@@ -954,6 +971,16 @@ a field is appended.
       remote pass. The remote rule uses the same old-use and surviving-use gates
       as remote width reporting. A strict append draws no width line, as for the
       local rule. The inline-growth rule is unchanged.
+
+      _Amended 2026-12-23, from driftsys/ridl#1291._ The remote rule reports the
+      append that the local rule reports: one made in the same change as a
+      reorder of the old members is `strict_enum_append`, and "pure" and
+      "Reorders ... draw no line" above no longer apply to it. A reorder without
+      an appended member, a removal and a value change still draw no line from
+      the remote rule. "Not `open`" here means every case except open on both
+      sides (decision 12, note of 2026-12-23). A struct of the remote package
+      that drops the member in the same change still draws the line, because the
+      consumer's use of the struct survives.
 
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
       context amendment of 2026-10-31 from driftsys/ridl#1141._ CLI and MCP
@@ -1247,6 +1274,14 @@ rationale are preserved in the
 | [`docs/specification/frame-specification.md`](../specification/frame-specification.md)         | amended 2026-11-09: compatible catalogs link to decision 13 for remote evidence requirements (driftsys/ridl#1228)                     |
 | [`ADR-0014`](ADR-0014-ir-encodings.md)                                                         | amended 2026-11-09: decision 15 links to decision 13 for remote evidence requirements (driftsys/ridl#1228)                            |
 | [`docs/decisions/README.md`](README.md)                                                        | amended 2026-11-09: decision summaries link to decision 13 for remote evidence requirements (driftsys/ridl#1228)                      |
+| [ADR-0017](ADR-0017-proto3-projection-rules.md)                                                | amended 2026-12-23: decision 9: the appends that draw no width line (driftsys/ridl#1291)                                              |
+| [ADR-0019](ADR-0019-flatbuffers-projection-rules.md)                                           | amended 2026-12-23: decision 10: the appends that draw no width line (driftsys/ridl#1291)                                             |
+| [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-23: the verdict changes and their release requirement (driftsys/ridl#1291)                                            |
+| [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-23: which appends are strict (driftsys/ridl#1291)                                                                     |
+| [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-23: which appends are strict (driftsys/ridl#1291)                                                                     |
+| [`docs/specification/typl-language-reference.md`](../specification/typl-language-reference.md) | amended 2026-12-23: §8.1 and §9: an append made in the change that opens a declaration (driftsys/ridl#1291)                           |
+| [`docs/design/podbuf-codec.md`](../design/podbuf-codec.md)                                     | amended 2026-12-23: the rule reads `open` on both sides (driftsys/ridl#1291)                                                          |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summaries of ADR-0017, ADR-0019 and ADR-0031 (driftsys/ridl#1291)                                             |
 
 ## Trace
 

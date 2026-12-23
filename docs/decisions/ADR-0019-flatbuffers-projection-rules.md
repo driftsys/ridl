@@ -206,6 +206,10 @@ Decisions 8 and 10, ruling 15, and the 2026-11-03 amendment edits are amended in
 place. Enum sets retain their current projection. This changes the shipped wire
 mapping; the stability chapter records the required minor release and migration.
 
+**Amended 2026-12-23 — decision 10, from driftsys/ridl#1291.**
+`strict_enum_append` covers every append to a declaration unless it is open on
+both sides, and such an append draws no width line, compared or remote.
+
 ## Context
 
 ADR-0016 decision 6 ratified four properties every projection must satisfy —
@@ -541,6 +545,13 @@ refused.
     2026-11-09, from driftsys/ridl#1228:**
     [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the
     catalog-history remote evidence rule.
+
+    **Amended 2026-12-23, from driftsys/ridl#1291.** An enum-set append is
+    compatible only when the old and the new declaration are both open
+    ([ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 12). An append
+    made in the change that adds `open` is `strict_enum_append` and draws no
+    width line. This holds for the remote lines above too: a strict append draws
+    no width line at the consumer path.
 
 ## Alternatives considered
 

@@ -1074,9 +1074,9 @@ and the reason it is skipped, and writes nothing. This holds even when the outer
 interface has a reason of its own to be skipped. A build that emits `rust`, or
 `typescript` with `codec = true`, generates the stream members and uploads of a
 nested interface. With `codec = true`, a `typescript` build fails with RIDL-168
-when a declared interface nests an interface that another package declares and
-that package gets no codec module; without `codec = true` such a nested member
-draws no refusal
+when an interface or an inline service body nests an interface that another
+package declares and that package gets no codec module; without `codec = true`
+such a nested member draws no refusal
 ([Nested interface members](nested-members.md#what-is-generated)). A query whose
 reply is a stream of named elements, bytes or text is on the face, as are
 commands with one stream parameter and queries with one stream parameter and a
@@ -1917,13 +1917,16 @@ changes are deferred; this category judges only remote inline growth.
   compatible  otherwise; listed under the heading "breaking under podbuf"
 ```
 
-An enum value or an enum-set flag appended to a declaration that is not `open`
-is `strict_enum_append`, reported once per compared declaration with the
-appended names and breaking under every encoding, with or without `--encoding`.
-For remote declarations reached through a pin change, see [ADR-0031][adr-0031]
-decision 13's remote strict enum amendment. The same append to an `open`
-declaration is compatible, and `enum_opened` and `enum_closed` report the
-keyword gained or lost. A name outside the three is a usage error, exit 2. With
+An enum value or an enum-set flag appended to a declaration, unless it is `open`
+in both versions, is `strict_enum_append`, reported once per compared
+declaration with the appended names and breaking under every encoding, with or
+without `--encoding`. For remote declarations reached through a pin change, see
+[ADR-0031][adr-0031] decision 13's remote strict enum amendment. The same append
+to a declaration that was already `open` and stays `open` is compatible. For a
+declaration of the compared workspace, `enum_opened` and `enum_closed` report
+the keyword gained or lost, so an append made in the change that adds `open`
+draws `enum_opened` and `strict_enum_append`. A remote declaration draws only
+`strict_enum_append`. A name outside the three is a usage error, exit 2. With
 `Reading` held inline by `Bounds` and an eight-byte field appended to it, which
 grows its head:
 

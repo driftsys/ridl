@@ -1300,15 +1300,6 @@ expression: log
               }
             },
             {
-              "id": "RSDL-308",
-              "shortDescription": {
-                "text": "a component requires an interface listed by a service it offers"
-              },
-              "defaultConfiguration": {
-                "level": "error"
-              }
-            },
-            {
               "id": "RSDL-309",
               "shortDescription": {
                 "text": "the same service on two `offers` lines, or the same interface on two `requires` lines, of one component"
@@ -2069,7 +2060,7 @@ expression: log
         },
         {
           "ruleId": "MANI-101",
-          "ruleIndex": 205,
+          "ruleIndex": 204,
           "level": "error",
           "message": {
             "text": "could not fetch `demo`"

@@ -268,10 +268,9 @@ deep.
   delivers the events of its instance. The Rust view cannot do this, because its
   occurrences come from one shared stream; the TypeScript session calls each
   listener of an interface number, so two listeners lose nothing.
-- **A nested member of an inline service body has nothing.** The codec module
-  writes no member table and no client class for the inline shape of a service,
-  so its nested members get no TypeScript surface, and nothing in the output
-  says so ([driftsys/ridl#1486][i1486]).
+- **An inline service body nests as an interface does.** For
+  `service Rack { widget: Widget }` the codec module writes the table `Rack` and
+  the class `RackClient` with the accessor `widget()`.
 
 The Rust output generates a stream member and an upload of a nested interface:
 the outer face keeps one set of stream slots for each instance, so two instances
@@ -283,9 +282,9 @@ member whose interface the Rust emitter skips, and a `typescript` build with
 `codec = true` refuses a nested member whose interface another package declares
 when that package gets no codec module (the package has no payload type, no
 stream call and no nested member of an interface of another package); both write
-nothing. A `typescript` build draws no refusal for a nested member of an inline
-service body, which it does not generate. The rest of the generation of nested
-members is tracked in [driftsys/ridl#1512][i1512].
+nothing. The same two refusals apply to a nested member of an inline service
+body. The rest of the generation of nested members is tracked in
+[driftsys/ridl#1512][i1512].
 
 A server object holds a buffer for a stream or an upload only while it runs.
 Each nested instance has its own slots, and an idle slot is one pointer. The
@@ -356,6 +355,5 @@ source side, and `ridl diff` exits 2 with that error before it compares.
 `ridl diff --explain <category>` prints the rule for each category named above.
 
 [adr-0037]: https://github.com/driftsys/ridl/blob/main/docs/decisions/ADR-0037-nested-interface-members.md
-[i1486]: https://github.com/driftsys/ridl/issues/1486
 [i1512]: https://github.com/driftsys/ridl/issues/1512
 [i1518]: https://github.com/driftsys/ridl/issues/1518

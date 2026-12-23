@@ -7,8 +7,8 @@
 //! changes are attributed to consumer interaction paths with consumer direction.
 //! A changed scalar backing or resolved wire width reports a breaking
 //! `width_changed` row at the consumer path, once per path and remote
-//! declaration, including send-only uses. Strict appends are breaking for every
-//! encoding. Local declarations use the local rules;
+//! declaration, including send-only uses. A strict append draws no width line.
+//! Local declarations use the local rules;
 //! missing per-side remote context supplies no remote comparison.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -375,15 +375,11 @@ impl Pass<'_> {
             }
             _ => None,
         };
-        // The local caller establishes additions. Here require a nonempty
-        // append that preserves the old names, values and order.
+        // The predicate accepts two bodies with the same members, which the
+        // local caller excludes by reading additions; here the lengths do.
         if let Some((before, after)) = values
             && crate::classify::is_strict_enum_append(decl, new_decl)
             && after.len() > before.len()
-            && before
-                .iter()
-                .zip(after)
-                .all(|(old, new)| old.name == new.name && old.value == new.value)
         {
             let names = |values: &[v2::EnumValue]| {
                 values

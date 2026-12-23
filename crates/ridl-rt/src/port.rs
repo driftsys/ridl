@@ -10,9 +10,19 @@
 //!
 //! A port is attached to one catalog ([`Attached`]), and the interface numbers
 //! and ordinals its methods take are scoped by that catalog. A port type may
-//! also state the encoding of the bytes it carries ([`Encoded`]); no port in
-//! this crate's workspace implements it yet, and the generated face does not
-//! read it yet.
+//! also state the encoding of the bytes it carries ([`Encoded`]), which is what
+//! the generated face reads.
+//!
+//! One participant may hold both sides of an interface, and it is not excluded
+//! from what it sends. A signal it publishes is readable by a signal reader of
+//! its own, and an event it raises reaches an event source of its own that
+//! subscribed. A command or a query it sends can be presented to a handler of
+//! its own that serves the member, on the same terms as to any other
+//! participant's handler, and is presented to it when no other handler serves
+//! the member. This holds also when the participant holds its provider port and
+//! its consumer port as two separate values of one attached instance. The rule
+//! promises no order between these sends, and no delivery before the sending
+//! call returns.
 //!
 //! [`ScannableSignals`], [`CoherentSignals`], [`SignalWake`] and
 //! [`EventRaiseAt`] are extensions.

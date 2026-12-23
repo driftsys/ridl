@@ -9,8 +9,8 @@
 //! emit generates a nested member, a stream member and an upload of the nested
 //! interface included, and one whose interface another package of the unit
 //! declares, and, with `codec = true`, refuses a nested interface of another
-//! package that gets no codec module, for a declared interface (RIDL-168). It writes nothing for a
-//! nested member of an inline service body and draws no refusal there.
+//! package that gets no codec module (RIDL-168). It treats a nested member of
+//! an inline service body as one of a declared interface.
 //! The rsdl lowering accepts a service that lists an interface that nests. A
 //! nested member that names an interface of another unit is RIDL-166. The Rust
 //! emit generates a nested member, a stream member and an upload of the nested
@@ -1075,9 +1075,9 @@ fn baseline_reads_a_nested_member() {
 
 /// A nested member of an inline service body, which names an interface with a
 /// stream member and an interface of another package. The Rust emit generates
-/// the member, stream member included. The TypeScript output writes nothing for
-/// the member, so it draws no refusal, and a build that asks for both emits
-/// succeeds.
+/// the member, stream member included. The TypeScript emit without `codec =
+/// true` writes no codec module, so it draws no refusal, and a build that asks
+/// for both emits succeeds.
 #[test]
 fn ridl_168_for_a_nested_member_of_an_inline_service_body() {
     let out = TempDir::new("inline-service");
@@ -1145,8 +1145,8 @@ fn a_stream_member_of_a_nested_interface_builds_with_the_codec_option() {
 }
 
 /// The TypeScript output of a unit whose inline service body nests an interface
-/// of another package builds with the codec option too: the codec module is
-/// written, and holds no entry for the member.
+/// of another package builds with the codec option too: the codec module holds
+/// the client class of the service and the entry of each nested member.
 #[test]
 fn an_inline_service_body_builds_with_the_codec_option() {
     let copies = TempDir::new("inline-service-codec");
@@ -1168,15 +1168,15 @@ fn an_inline_service_body_builds_with_the_codec_option() {
     ]);
     assert_eq!(code, 0, "stderr:\n{stderr}");
     let codec = std::fs::read_to_string(dir.join("app.codec.ts")).expect("the codec module");
-    assert!(!codec.contains("kind: \"nested\""), "{codec}");
+    assert!(codec.contains("export class PanelClient {"), "{codec}");
+    assert!(codec.contains("table: app_parts_codec.Gauge }"), "{codec}");
 }
 
-/// An inline service body that nests an interface of another package draws no
-/// RIDL-168 with the codec option, although that package gets no codec module
-/// (the interface has no member): the module writes nothing for the member, so
-/// it imports no module of that package.
+/// An inline service body that nests an interface of another package draws
+/// RIDL-168 with the codec option when that package gets no codec module (the
+/// interface has no member), as a named interface does.
 #[test]
-fn an_inline_service_body_draws_no_refusal_for_a_package_without_a_codec_module() {
+fn ridl_168_for_an_inline_service_body_and_a_package_without_a_codec_module() {
     let copies = TempDir::new("inline-service-no-codec-module");
     let root = copy_fixture("inline-service", copies.path());
     std::fs::write(
@@ -1190,13 +1190,15 @@ fn an_inline_service_body_draws_no_refusal_for_a_package_without_a_codec_module(
     std::fs::write(&manifest, text).expect("write the manifest");
     let dir = copies.path().join("out");
     let (code, _, stderr) = build(&root, &dir, "typescript");
-    assert_eq!(code, 0, "stderr:\n{stderr}");
-    assert!(!stderr.contains("RIDL-168"), "{stderr}");
-    assert!(dir.join("app.codec.ts").exists(), "the codec module");
+    assert_eq!(code, 1, "stderr:\n{stderr}");
+    assert_eq!(stderr.matches("RIDL-168").count(), 1, "stderr:\n{stderr}");
     assert!(
-        !dir.join("app.parts.codec.ts").exists(),
-        "the other package gets no codec module"
+        stderr.contains(
+            "`app.Panel.gauge` nests `app.parts.Gauge`, which package `app.parts` declares"
+        ),
+        "{stderr}"
     );
+    assert!(holds_nothing(&dir), "the build wrote a file");
 }
 
 /// A package that holds an inline service and a declared interface that both

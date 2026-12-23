@@ -62,8 +62,8 @@ decisions 8 and 9; the model's layout is described in
 consumers call the shared projection over their IR package scopes; diff uses the
 respective old and new resolution scopes. Nothing in the projection spells a
 Rust or C name. The `strict_enum_append` rule of `ridl diff` compares the
-declaration's members and whether it is `open`, without reading a layout. Remote
-reporting follows
+declaration's members and whether it is `open` on each side, without reading a
+layout. Remote reporting follows
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md)'s
 remote strict enum amendment.
 

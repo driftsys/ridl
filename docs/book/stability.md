@@ -146,6 +146,17 @@ parameters remains compatible; a narrowing remains breaking. The rule is in
 [ADR-0008 decision 14](../decisions/ADR-0008-e2-execution.md). See also
 [Evolving an interface](evolving-an-interface.md).
 
+## Strict enum append verdicts
+
+`ridl diff` now exits 1 for two comparisons that exited 0: an enum value or an
+enum-set flag appended in the change that declares the enum or the enum set
+`open`, and, through a changed import pin, a strict append made together with a
+reorder of the old members. Both also end the compatible catalog history:
+`ridl build` lists no earlier catalog for the affected unit, and `ridl baseline`
+starts its history again at the current hash. The rules are in
+[ADR-0031 decisions 12 and 13](../decisions/ADR-0031-podbuf-projection-rules.md).
+See also [Evolving an interface](evolving-an-interface.md).
+
 ## FlatBuffers enum width adoption
 
 The owner decision of 2026-11-11 on driftsys/ridl#1020 changes every emitted

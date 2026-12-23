@@ -1175,3 +1175,23 @@ fn the_desk_check_does_not_call_a_remote_typed_append_breaking_on_its_own() {
         "a remote type that holds 0 is not breaking on its own: {stderr}"
     );
 }
+
+/// A unit of one manifest and no source file is loaded and holds no package,
+/// so an import from it is still an error.
+#[test]
+fn an_import_from_a_loaded_unit_with_no_package_is_an_error() {
+    let dir = TempDir::new("empty-unit");
+    let stub = Stub::serving(unit_tar(&COMMON_UNIT[..1]));
+    let root = consumer(&dir, stub.url());
+    std::fs::write(
+        root.join("app.ridl"),
+        "package app\n\nimport veh.common.Speed\n",
+    )
+    .unwrap();
+    let (code, _, stderr) = ridl(&root, dir.path(), &["check"]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(
+        stderr.contains("`veh.common` is not a package of the remote unit at"),
+        "{stderr}"
+    );
+}

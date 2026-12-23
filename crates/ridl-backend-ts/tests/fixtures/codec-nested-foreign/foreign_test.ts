@@ -4,8 +4,10 @@
 // calls and uploads of two instances at once, and the `StreamCaller` port that
 // `bind` asks for. The instance numbers are the numbers of the fixture's
 // `interfaces.lock`: the instances of `Screen.slots` are 2 and 3, and
-// `Screen.pipe` is 5. The recipe `_codec-ts-check` copies this file beside the
-// generated files.
+// `Screen.pipe` is 5. It also runs `RackClient`, the client of the service
+// `Rack` of the package `demo.rack`, which has an inline body: `Rack` is 7,
+// its nested member `knob` is 8 and `widget` is 9. The recipe
+// `_codec-ts-check` copies this file beside the generated files.
 
 import assert from "node:assert/strict";
 import {
@@ -21,6 +23,8 @@ import { FakePort } from "@ridl-runtime-test/tests/fake_port.ts";
 import * as codec from "./demo.codec.ts";
 import * as parts from "./demo.parts.codec.ts";
 import * as pipes from "./demo.pipes.codec.ts";
+import * as rack from "./demo.rack.codec.ts";
+import type * as r from "./demo.rack.ts";
 import type * as t from "./demo.parts.ts";
 
 const SLOTS = [2, 3];
@@ -263,4 +267,90 @@ Deno.test("a nested interface of a package that declares no type streams its tex
   replies[0].enqueue(new TextEncoder().encode("flow"));
   replies[0].close();
   assert.equal((await tail).join(""), "flow");
+});
+
+const RACK = 7;
+const KNOB = 8;
+const RACK_WIDGET = 9;
+
+const gain = (value: number) => value as r.Gain;
+
+/** A port and a client of the service with an inline body. */
+function racked() {
+  const streams = streaming();
+  const codecOfRack: Codec = {
+    ...scripted(),
+    catalogHash: rack.CATALOG_HASH.slice(),
+  };
+  const client = rack.RackClient.bind(streams.fake, codecOfRack);
+  return { ...streams, client, codecOfRack };
+}
+
+Deno.test("the client of an inline service body sends its command, its query and its nested calls", async () => {
+  const { fake, client, made } = racked();
+  fake.onQuery = () => Promise.resolve(rack.Rack.echo.reply.encode(gain(3)));
+  await client.setGain(gain(2));
+  assert.equal(await client.echo(gain(1)), gain(3));
+  await client.knob().subscribeGain();
+  await client.widget().setLevel(level(5));
+  assert.deepEqual(made(), [
+    ["command", RACK, rack.Rack.setGain.ord],
+    ["query", RACK, rack.Rack.echo.ord],
+    ["subscribe", KNOB, rack.Knob.gain.ord],
+    ["command", RACK_WIDGET, parts.Widget.setLevel.ord],
+  ]);
+});
+
+Deno.test("signalChecks covers the signals of an inline service body and of its nested members", () => {
+  const { codecOfRack } = racked();
+  assert.deepEqual(
+    rack.signalChecks(codecOfRack).map((entry) =>
+      `${entry.iface}/${entry.ord}`
+    ),
+    [
+      `${rack.Knob.iface}/${rack.Knob.gain.ord}`,
+      `${RACK}/${rack.Rack.level.ord}`,
+      `${KNOB}/${rack.Knob.gain.ord}`,
+      `${RACK_WIDGET}/${parts.Widget.level.ord}`,
+    ],
+  );
+});
+
+Deno.test("the signal and the events of an inline service body are delivered", async () => {
+  const { fake, client } = racked();
+  await client.subscribeLevel();
+  fake.publish(
+    RACK,
+    rack.Rack.level.ord,
+    live(rack.Rack.level.payload.encode(gain(4))),
+  );
+  assert.equal(client.level().value, gain(4));
+  const seen: rack.RackEvent[] = [];
+  client.onEvent((event) => seen.push(event));
+  fake.occur({
+    iface: RACK,
+    ord: rack.Rack.tripped.ord,
+    envelope,
+    payload: rack.Rack.tripped.payload.encode(gain(6)),
+  });
+  fake.occur(moved(RACK_WIDGET, 40));
+  assert.deepEqual(seen.map((event) => event.event), ["tripped", "widget"]);
+});
+
+Deno.test("the stream and the upload of an inline service body reach its number", async () => {
+  const { replies, uploads, client, made } = racked();
+  const lines = Array.fromAsync(client.lines());
+  const put = client.put();
+  assert.deepEqual(made(), [
+    ["queryStream", RACK, rack.Rack.lines.ord],
+    ["commandStream", RACK, rack.Rack.put.ord],
+  ]);
+  replies[0].enqueue(new TextEncoder().encode("rack"));
+  replies[0].close();
+  const writer = put.upload.getWriter();
+  await writer.write(Uint8Array.of(9));
+  await writer.close();
+  await put.accepted;
+  assert.equal((await lines).join(""), "rack");
+  assert.deepEqual(uploads, [[Uint8Array.of(9)]]);
 });

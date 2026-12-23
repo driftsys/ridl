@@ -852,6 +852,12 @@ the packaged crate.
 
 ## The ports
 
+A participant that holds both sides of an interface is not excluded from what it
+sends ([ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) decision
+12, 2026-12-23 amendment). The `ridl_rt::port` module documentation states the
+rule, and [Writing a port](../book/writing-a-port.md) what it asks of a runtime
+author.
+
 Every port method returns without waiting, names no payload type, and takes no
 `now` — a runtime reads its own `Clock`. The stamp of `EventRaiseAt::raise_at`
 is the time an occurrence was raised, which the caller gives, not `now`. A

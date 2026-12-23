@@ -1198,6 +1198,11 @@ interface VehicleStatus {
 }
 ```
 
+A second `reserved` entry for one name or one integer in an interface, or in the
+inline shape of a service, is a warning (TYPL-211, the typl rule of §7.4). The
+second entry holds an ordinal of its own, so it shifts the ordinals of the
+interactions after it.
+
 - **Publication enforces the tombstone.** `ridl baseline` refuses to replace a
   published baseline when, in an interface body both declare, the replacement
   breaks the rule above in any of four shapes — **RIDL-408**, exit 1, the
@@ -1753,11 +1758,11 @@ service Display : Screen
   build with `codec = true`. A nested interface the Rust emitter skips draws
   RIDL-168 in a `rust` build (only when an encoding is listed), and the build
   writes nothing. A `typescript` build with `codec = true` also draws RIDL-168
-  when a declared interface nests an interface of another package that gets no
-  codec module; `ridl baseline` and `ridl diff` read the member, and the rsdl
-  lowering accepts a system whose service lists an interface that nests
-  (driftsys/ridl#1512). An rsdl component's `requires Widget` is not satisfied
-  by an instance.
+  when an interface or an inline service body nests an interface of another
+  package that gets no codec module; `ridl baseline` and `ridl diff` read the
+  member, and the rsdl lowering accepts a system whose service lists an
+  interface that nests (driftsys/ridl#1512). An rsdl component's
+  `requires Widget` is not satisfied by an instance.
 - **Not inheritance.** The member is composition by value, one level up from a
   struct that holds a struct. The nested interface keeps its own ordinal space,
   so an insertion in `Widget` renumbers nothing in `Screen`, and a service may
@@ -2192,7 +2197,7 @@ driftsys/ridl#172; the other items in that issue retain their own dispositions.
 | RIDL-165 | nested member count is 0 or above 255 (§14.1) — the count is one integer literal; a range such as `[Interface; 0..N]`, the bounded form, is a syntax error until a later release defines it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | error    |
 | RIDL-166 | nested member names an interface of another unit (§14.1) — `ridl diff` does not compare a remote package, so a change there would alter the wire with no row                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | error    |
 | RIDL-167 | nested interface members are not sent to a codegen plugin (§14.1) — raised for every codegen plugin whose table does not set `nested-members = true`, at the build entry point, where it names the member; nothing is written; `ridl check`, `ridl baseline` and `ridl diff` do not raise it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | error    |
-| RIDL-168 | nested member that the Rust or TypeScript output cannot generate (§14.1) — a nested interface the Rust emitter skips (`rust`), or a nested interface of another package that gets no codec module (`typescript` with `codec = true`, when a declared interface nests it), raised at the nested member with the reason; nothing is written                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | error    |
+| RIDL-168 | nested member that the Rust or TypeScript output cannot generate (§14.1) — a nested interface the Rust emitter skips (`rust`), or a nested interface of another package that gets no codec module (`typescript` with `codec = true`, when an interface or an inline service body nests it), raised at the nested member with the reason; nothing is written                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | error    |
 
 RIDL-141 and RIDL-143 apply **per interface in the service's list** (ADR-0015
 decision 18): neither rule changed when composition arrived, only the span each

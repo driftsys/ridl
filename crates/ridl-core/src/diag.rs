@@ -10,10 +10,10 @@
 //! # Namespaces (ADR-0007 decision 2)
 //!
 //! Codes are grouped by hundreds and never renumbered or reused; a code
-//! retired from the `RIDL-` or `TYPL-` catalogue is listed in
-//! [`RETIRED_RIDL_CODES`] or [`RETIRED_TYPL_CODES`], and a guard keeps it out;
-//! the lint name of a retired code is listed in [`RETIRED_LINT_NAMES`] and is
-//! never given to another row.
+//! retired from the `RIDL-`, `TYPL-` or `RSDL-` catalogue is listed in
+//! [`RETIRED_RIDL_CODES`], [`RETIRED_TYPL_CODES`] or [`RETIRED_RSDL_CODES`],
+//! and a guard keeps it out; the lint name of a retired code is listed in
+//! [`RETIRED_LINT_NAMES`] and is never given to another row.
 //! Five namespaces are in play across the family, one catalogue each:
 //!
 //! - `FORM-…` — the shared family grammar: lexical `0xx`, parse `1xx`, and the
@@ -212,6 +212,16 @@ pub const RETIRED_LINT_NAMES: &[&str] = &["payload-above-ceiling"];
 /// the corpus calibration did not ship; its number is never reused.
 /// `retired_typl_codes_are_never_redeclared` keeps it out of [`TYPL_CATALOG`].
 pub const RETIRED_TYPL_CODES: &[u16] = &[223];
+
+/// The `RSDL-` codes retired from the catalogue, which are the codes of rsdl
+/// reference §16.3. All except RSDL-308 were in force in rsdl v0.1. RSDL-308 (a
+/// component requires an interface listed by a service it offers) was removed
+/// when such a `requires` line became accepted (rsdl reference §3.2).
+/// `retired_rsdl_codes_are_never_redeclared` keeps each number out of
+/// [`RSDL_CATALOG`].
+pub const RETIRED_RSDL_CODES: &[u16] = &[
+    301, 302, 303, 304, 308, 401, 402, 404, 405, 407, 501, 503, 703, 802, 902, 950,
+];
 
 diag_codes! {
     /// The FORM catalogue (ADR-0007 decision 2): lexical `0xx`, parse `1xx`, and
@@ -1002,8 +1012,9 @@ diag_codes! {
         /// A nested member that the output of the build cannot generate (ridl
         /// §14.1), by emit. A nested member whose
         /// interface the Rust emitter skips, in a build that emits `rust`. A
-        /// nested member of a declared interface that names an interface of
-        /// another package that gets no codec module, in a build that emits
+        /// nested member of an interface or an inline service body that names
+        /// an interface of another package that gets no codec module, in a
+        /// build that emits
         /// `typescript` with `codec = true`. The build writes nothing. Error;
         /// as an error code it has no name and no level. Emitted by `ridlc`
         /// before any generator runs, on the nested member.
@@ -1299,11 +1310,6 @@ diag_codes! {
         /// the rsdl closure check.
         RSDL_307 = "RSDL-307", Error,
             "`Unit` written in source";
-
-        /// A component requires an interface listed by a service it offers
-        /// (rsdl §3.2, §16.1). Error. Raised by the rsdl closure check.
-        RSDL_308 = "RSDL-308", Error,
-            "a component requires an interface listed by a service it offers";
 
         /// The same service on two `offers` lines, or the same interface on two
         /// `requires` lines, of one component (rsdl §3.2, §16.1). Error. Raised
@@ -2548,6 +2554,23 @@ mod tests {
         }
     }
 
+    /// A retired `RSDL-` code is never declared again: every number in
+    /// [`RETIRED_RSDL_CODES`] stays out of the `RSDL-` catalogue.
+    #[test]
+    fn retired_rsdl_codes_are_never_redeclared() {
+        for entry in RSDL_CATALOG {
+            let code = entry.code.as_str();
+            let number: u16 = code
+                .strip_prefix("RSDL-")
+                .and_then(|digits| digits.parse().ok())
+                .unwrap_or_else(|| panic!("`{code}` is not spelled `RSDL-NNN`"));
+            assert!(
+                !RETIRED_RSDL_CODES.contains(&number),
+                "`{code}` is retired and must not be declared again",
+            );
+        }
+    }
+
     #[test]
     fn catalog_entries_are_well_formed_ordered_and_unique() {
         let mut seen: Vec<&str> = Vec::new();
@@ -2817,12 +2840,11 @@ mod tests {
     ///   declares — TYPL-107, TYPL-112, TYPL-205, TYPL-402 and TYPL-403 — so
     ///   widening the scan to `.md` would fail today. That inventory belongs to
     ///   issue #172, not to this guard;
-    /// - a catalogued code that nothing emits. FORM-001 to FORM-004 are declared
-    ///   and catalogued and no pass emits them;
+    /// - a catalogued code that nothing emits;
     /// - a code **withdrawn** from a catalogue. Deleting an entry deletes its
     ///   constant, so any code a pass emits through `DiagCode::` stops the build
-    ///   — but a code nothing references, such as FORM-001, can be removed and
-    ///   nothing here notices. The floor in
+    ///   — but a code nothing references can be removed and nothing here
+    ///   notices. The floor in
     ///   `catalog_entries_are_well_formed_ordered_and_unique` catches a bulk
     ///   withdrawal, not a single one;
     /// - a wrong severity, or a summary that describes the wrong rule, on an

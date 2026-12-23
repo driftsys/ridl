@@ -1739,9 +1739,7 @@ fn run_build_inner<E: From<std::io::Error>>(
         // gets none. Raised here, after RIDL-167 found nothing to refuse, over
         // the whole scope, because the nested interface may be declared by
         // another package of the unit, which the backend's request for one
-        // package does not show. A nested member of an inline service body is
-        // not refused for the TypeScript output, which writes nothing for it
-        // (driftsys/ridl#1486).
+        // package does not show.
         let for_rust = emits.contains(&Emit::Rust);
         let for_typescript = emits.contains(&Emit::TypeScript);
         if (for_rust || for_typescript) && design_lints::has_nested_member(&packages) {

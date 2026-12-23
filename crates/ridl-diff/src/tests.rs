@@ -2907,7 +2907,6 @@ mod podbuf {
         for values in [
             vec![("A", 0), ("B", 2)],
             vec![("B", 2), ("A", 0)],
-            vec![("B", 2), ("A", 0), ("C", 3)],
             vec![("A", 0), ("C", 3)],
             vec![("A", 0), ("B", 1), ("C", 3)],
             vec![("A", 0), ("B", 2), ("C", 1)],
@@ -2915,6 +2914,78 @@ mod podbuf {
             let report = checked_remote(&local, &old, &remote_enums(&values, false), &[]);
             assert!(strict_appends(&report).is_empty(), "{values:?}: {report:?}");
         }
+    }
+
+    #[test]
+    fn remote_strict_enum_append_reports_a_reorder_with_an_append() {
+        // Mutation: require the old values to keep their positions.
+        let local = remote_holder(named("dep.types.Pair"));
+        let old = remote_enums(&[("A", 0), ("B", 2)], false);
+        let new = remote_enums(&[("B", 2), ("A", 0), ("C", 3)], false);
+        let report = checked_remote(&local, &old, &new, &[]);
+        let lines: Vec<_> = strict_appends(&report)
+            .iter()
+            .map(|c| (c.before.as_deref(), c.after.as_deref(), c.verdict))
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                (
+                    Some("dep.types.Flags: A, B"),
+                    Some("dep.types.Flags: B, A, C"),
+                    Verdict::Breaking
+                ),
+                (
+                    Some("dep.types.Mode: A, B"),
+                    Some("dep.types.Mode: B, A, C"),
+                    Verdict::Breaking
+                ),
+            ],
+            "{report:?}"
+        );
+        assert_eq!(report.verdict, Verdict::Breaking);
+    }
+
+    #[test]
+    fn remote_strict_enum_append_reads_open_on_both_sides() {
+        // Mutations: read `open` on one side only.
+        let local = remote_holder(named("dep.types.Pair"));
+        for (old_open, new_open) in [(false, true), (true, false)] {
+            let report = checked_remote(
+                &local,
+                &remote_enums(&[("A", 0)], old_open),
+                &remote_enums(&[("A", 0), ("B", 1)], new_open),
+                &[],
+            );
+            let lines = strict_appends(&report);
+            assert_eq!(lines.len(), 2, "{old_open} -> {new_open}: {report:?}");
+            assert!(lines.iter().all(|c| c.verdict == Verdict::Breaking));
+            assert_eq!(report.changes.len(), 2, "{report:?}");
+            assert_eq!(report.verdict, Verdict::Breaking);
+        }
+    }
+
+    #[test]
+    fn remote_strict_enum_append_is_reported_when_the_new_remote_struct_drops_the_member() {
+        // Mutation: reach the old enum through the new struct's members. The
+        // consumer's use of the struct survives, so the append is reported.
+        let local = remote_holder(named("dep.types.Pair"));
+        let old = remote_enums(&[("A", 0)], false);
+        let mut new = remote_enums(&[("A", 0), ("B", 1)], false);
+        new.decls[2] = struct_decl("Pair", vec![]);
+        let report = checked_remote(&local, &old, &new, &[]);
+        let lines: Vec<_> = strict_appends(&report)
+            .iter()
+            .map(|c| (c.path.as_str(), c.before.as_deref()))
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                ("app.api/Sample/reading", Some("dep.types.Flags: A")),
+                ("app.api/Sample/reading", Some("dep.types.Mode: A")),
+            ],
+            "{report:?}"
+        );
     }
 
     #[test]
@@ -6882,21 +6953,37 @@ mod enum_open {
         }
     }
 
+    /// The counts widen the integer of the declaration, so that a width line
+    /// beside the strict append would show.
     #[test]
-    fn opening_with_an_append_reports_both_and_is_compatible() {
-        for (label, build) in shapes() {
-            let report = diff_refs_with(&[&build(3, false)], &[&build(4, true)], &[], &[]);
-            assert_eq!(
-                of_category(&report, Category::EnumOpened).len(),
-                1,
-                "{label}"
-            );
-            assert_eq!(
-                report.verdict,
-                Verdict::Compatible,
-                "{label}: {}",
-                render_text(&report)
-            );
+    fn opening_with_an_append_is_a_breaking_strict_append() {
+        for ((label, build), count) in shapes().into_iter().zip([256, 8]) {
+            for encodings in [&[][..], &["flatbuffers"], &["proto3"], &["podbuf"]] {
+                let (old, new) = (build(count, false), build(count + 1, true));
+                let report = diff_refs_with(&[&old], &[&new], &[], encodings);
+                let lines: Vec<_> = report
+                    .changes
+                    .iter()
+                    .map(|change| (change.category, change.path.as_str(), change.verdict))
+                    .collect();
+                assert_eq!(
+                    lines,
+                    vec![
+                        (
+                            Category::EnumOpened,
+                            "veh.cluster/Mode",
+                            Verdict::Compatible
+                        ),
+                        (
+                            Category::StrictEnumAppend,
+                            "veh.cluster/Mode",
+                            Verdict::Breaking
+                        ),
+                    ],
+                    "{label} {encodings:?}"
+                );
+                assert_eq!(report.verdict, Verdict::Breaking);
+            }
         }
     }
 

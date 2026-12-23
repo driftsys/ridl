@@ -91,7 +91,9 @@ REMOTE}`, so a runtime needs no compiler
 dependency. Then add a flag to `suite!`:
 
 - `identity` checks that a positive instance receives the catalogs it offers and
-  maps, and no other.
+  maps, and no other, and that an instance attached twice to one catalog
+  receives through one attachment what it sends through the other: a signal, an
+  event, a command and a query.
 - `identity_debug` adds the twin's grant, the exclusion of `N` and `-N` in both
   orders, the release of an identity on the last drop, the listener's read of
   every catalog, and the refusal of every write by the listener. It requires

@@ -1361,3 +1361,19 @@ provenance. Nothing here is normative — the current references live in
   [the interaction face record](../design/interaction-face.md),
   [the generated code chapter](../book/generated-code.md) and
   [the nested members chapter](../book/nested-members.md).
+- **2026-12-20-consume-own-interfaces-design.md** and
+  **2026-12-20-consume-own-interfaces-plan.md** — the design/plan pair for a
+  component that requires an interface of a service it offers, which retired
+  RSDL-308. Archived on 2026-12-23, after the implementation tests passed on the
+  development branch; this is not a merge or release claim. The files are
+  unchanged except for the path by which the plan names the design. The plan's
+  tasks are not a description of the as-built code. The durable records are §3.2
+  and §16.3 of
+  [the rsdl reference](../specification/rsdl-language-reference.md), which holds
+  the reasons and the rejected alternatives, decision 48 of
+  [the family overview](../specification/ridl-family-overview.md), the
+  2026-12-23 amendment of
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+  [Describing a system](../book/rsdl.md),
+  [the generated code chapter](../book/generated-code.md) and
+  [Writing a port](../book/writing-a-port.md).

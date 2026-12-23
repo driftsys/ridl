@@ -534,7 +534,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-ts/src/codec.rs",
-        lines: 16,
+        lines: 17,
         why: "the reads are of `ridl_ir::codegen::v1::Model::interfaces`, not \
               of `Package::interfaces`: the model's list is lowered from \
               `Package::shapes()`, so the codec module's interface tables and \
@@ -542,7 +542,8 @@ const ALLOWED: &[Allowed] = &[
               shape. The reads that find a nested interface or the packages \
               that a nested member names walk the same list, in the model of \
               the package that nests or in the model of the package that \
-              declares the interface",
+              declares the interface. One read checks that every shape of the \
+              list carries its declared name",
     },
     Allowed {
         path: "crates/ridl-backend-ts/src/contract.rs",

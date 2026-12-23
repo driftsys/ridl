@@ -10,8 +10,8 @@
 //! table does not set the key (RIDL-167), and refuses, for the Rust and
 //! TypeScript emits, a nested member whose interface the generated face cannot
 //! reach (RIDL-168; for TypeScript, only with `codec = true`, and only a nested
-//! member of a declared interface whose nested interface belongs to another
-//! package that gets no codec module), before any generator runs and before any artifact is written.
+//! member whose nested interface belongs to another package that gets no codec
+//! module), before any generator runs and before any artifact is written.
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_ir::v2;
@@ -77,31 +77,16 @@ pub(crate) fn nested_refusals(
 fn nested_members(
     package: &v2::Package,
 ) -> impl Iterator<Item = (&str, &v2::Decl, &v2::NestedMember)> {
-    nested_members_in(package, true)
-}
-
-/// The nested members of a package, as `nested_members` gives them. A member
-/// of an inline service body is left out unless `inline_services` is set: the
-/// TypeScript output writes nothing for it (driftsys/ridl#1486).
-fn nested_members_in(
-    package: &v2::Package,
-    inline_services: bool,
-) -> impl Iterator<Item = (&str, &v2::Decl, &v2::NestedMember)> {
-    package
-        .shapes()
-        .filter(move |shape| inline_services || shape.service.is_none())
-        .flat_map(|shape| {
-            shape
-                .interface
-                .interactions
-                .iter()
-                .filter_map(move |member| match &member.kind {
-                    Some(v2::decl::Kind::NestedMember(nested)) => {
-                        Some((shape.name, member, nested))
-                    }
-                    _ => None,
-                })
-        })
+    package.shapes().flat_map(|shape| {
+        shape
+            .interface
+            .interactions
+            .iter()
+            .filter_map(move |member| match &member.kind {
+                Some(v2::decl::Kind::NestedMember(nested)) => Some((shape.name, member, nested)),
+                _ => None,
+            })
+    })
 }
 
 /// One RIDL-168 for each nested member of `packages` whose interface the
@@ -149,9 +134,7 @@ pub(crate) fn nested_skip_refusals(
 /// declared by another package than the member's own, when that package gets
 /// no TypeScript codec module (`lacks_codec_module` holds for it), at the
 /// member: the module of the member's package imports the codec module of the
-/// package that declares the interface, and that module is not written. A
-/// member of an inline service body is left out, because the TypeScript output
-/// writes nothing for it.
+/// package that declares the interface, and that module is not written.
 pub(crate) fn nested_package_refusals(
     packages: &[&v2::Package],
     sites: &SiteIndex,
@@ -159,7 +142,7 @@ pub(crate) fn nested_package_refusals(
 ) -> Vec<Diagnostic> {
     let mut refusals = Vec::new();
     for package in packages {
-        for (shape, member, nested) in nested_members_in(package, false) {
+        for (shape, member, nested) in nested_members(package) {
             let Some((target_package, _)) = resolve(packages, package, &nested.interface_ref)
             else {
                 continue;
