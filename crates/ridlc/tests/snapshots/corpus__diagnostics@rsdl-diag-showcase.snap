@@ -281,12 +281,6 @@ error[RSDL-403]: no closure service lists `rsdl.showcase.Wiper`, which `Driver` 
 18 │   requires Wiper
    │            ^^^^^
 
-error[RSDL-308]: `Echo` requires `rsdl.showcase.EchoService`, which `rsdl.showcase.EchoService` lists, and `Echo` offers `rsdl.showcase.EchoService` — a component cannot be in its own provider set (rsdl reference §3.2)
-   ┌─ tests/corpus/rsdl-diag-showcase/resolution.rsdl:27:12
-   │
-27 │   requires EchoService
-   │            ^^^^^^^^^^^
-
 error[RSDL-901]: `Base` has tier `PLATFORM` and depends on `App`, which has tier `APPLICATION`: `Driver` requires `rsdl.showcase.Horn`, which `Hooter` offers — tier inversion (rsdl reference §3.3)
   ┌─ tests/corpus/rsdl-diag-showcase/distribution.rsdl:8:14
   │

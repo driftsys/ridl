@@ -2093,6 +2093,85 @@ mod tests {
         assert!(lowered.is_some());
     }
 
+    /// A component that requires an interface it offers, with the given
+    /// `instances` attribute, deployment and distribution, lowered.
+    fn lower_own_requirement(instances: &str, machines: &str) -> v2::System {
+        let text = format!(
+            "package veh.topology\n\
+             component Lane {instances} {{\n\
+             \x20 offers veh.adas.LaneKeeping\n\
+             \x20 requires veh.adas.LaneAssist\n\
+             }}\n\
+             system Vehicle {{ Lane }}\n\
+             distribution Adas {{ Lane }}\n\
+             deployment Prod for Vehicle {{ {machines} }}\n"
+        );
+        let (checked, lowered) = lower_topology(&[("veh/topology/x.rsdl", text.as_str())]);
+        assert!(!checked.closure_has_errors, "{:?}", checked.diagnostics);
+        lowered.expect("the closure lowers")
+    }
+
+    /// The distributions each distribution of `system` depends on.
+    fn distribution_dependencies(system: &v2::System) -> Vec<Vec<&str>> {
+        system
+            .distributions
+            .iter()
+            .map(|distribution| names(&distribution.depends_on))
+            .collect()
+    }
+
+    /// rsdl §3.2, §10: the line links the one instance to itself, on its own
+    /// machine, and draws no dependency between distributions.
+    #[test]
+    fn a_requirement_of_an_own_interface_links_an_instance_to_itself() {
+        let system = lower_own_requirement("", "machine M { Lane }");
+        assert_eq!(
+            link_rows(&system.deployments[0]),
+            rows(&[(
+                "veh.topology.Lane.Unit",
+                "veh.topology.Lane.Unit",
+                "same machine"
+            )])
+        );
+        assert_eq!(distribution_dependencies(&system), [Vec::<&str>::new()]);
+    }
+
+    /// rsdl §7, §8: with two instances, every instance is linked to every
+    /// instance, itself included.
+    #[test]
+    fn a_requirement_of_an_own_interface_links_every_instance_pair() {
+        let system = lower_own_requirement(
+            "[ instances = (left, right) ]",
+            "machine A { Lane.left } machine B { Lane.right }",
+        );
+        assert_eq!(
+            link_rows(&system.deployments[0]),
+            rows(&[
+                (
+                    "veh.topology.Lane.left",
+                    "veh.topology.Lane.left",
+                    "same machine"
+                ),
+                (
+                    "veh.topology.Lane.left",
+                    "veh.topology.Lane.right",
+                    "different machine"
+                ),
+                (
+                    "veh.topology.Lane.right",
+                    "veh.topology.Lane.left",
+                    "different machine"
+                ),
+                (
+                    "veh.topology.Lane.right",
+                    "veh.topology.Lane.right",
+                    "same machine"
+                ),
+            ])
+        );
+        assert_eq!(distribution_dependencies(&system), [Vec::<&str>::new()]);
+    }
+
     /// `SIZED_CLOSURE` with a one-machine deployment, lowered over the
     /// instance lock `instance_lock`, or over none.
     fn lower_sized_with_lock(instance_lock: Option<&str>) -> Option<v2::System> {

@@ -1845,10 +1845,31 @@ service FaultAccess {
                 "component D { offers veh.body.DoorsService }\ncomponent U { requires veh.body.Horn }\nsystem S { D, U }",
                 &["RSDL-403"],
             ),
-            // RSDL-308, a rule of one component: it holds with no system.
+            // A component may require an interface that a service it offers
+            // lists (rsdl §3.2), with no system, with one, and outside its
+            // closure.
             (
                 "component H { offers veh.body.HornService, requires veh.body.Horn }",
-                &["RSDL-308"],
+                &[],
+            ),
+            (
+                "component H { offers veh.body.HornService, requires veh.body.Horn }\nsystem S { H }",
+                &[],
+            ),
+            (
+                "component H { offers veh.body.HornService, requires veh.body.Horn }\nsystem S {}",
+                &[],
+            ),
+            // With two instances such a line draws RSDL-409 and nothing else.
+            (
+                "component H [ instances = (left, right) ] { offers veh.body.HornService, requires veh.body.Horn }\nsystem S { H }",
+                &["RSDL-409"],
+            ),
+            // RSDL-408: two services that the component offers list the
+            // interface, so the line has no one owning service.
+            (
+                "component H { offers veh.body.Cabin, offers veh.body.DoorsService, requires veh.body.Doors }\nsystem S { H }",
+                &["RSDL-408"],
             ),
             // RSDL-409, a warning: the offering component has two instances.
             (
@@ -1863,6 +1884,35 @@ service FaultAccess {
             let system = check(&[("veh.body", body), ("veh.topology", topology)]);
             assert_eq!(codes(&system), *expected, "`{decls}`");
         }
+
+        // A line on an interface the component offers resolves to the
+        // component itself (rsdl §8).
+        for decls in [
+            "component H { offers veh.body.HornService, requires veh.body.Horn }\nsystem S { H }",
+            "component H [ instances = (left, right) ] { offers veh.body.HornService, requires veh.body.Horn }\nsystem S { H }",
+        ] {
+            let text = format!("package veh.topology\n{decls}\n");
+            let topology: &[(&str, &str)] = &[("veh/topology/x.rsdl", text.as_str())];
+            let system = check(&[("veh.body", body), ("veh.topology", topology)]);
+            let closure = system.closure.as_ref().expect("a system is declared");
+            let resolved: Vec<(usize, usize, &str)> = closure
+                .requires
+                .iter()
+                .map(|require| (require.consumer, require.producer, require.service.as_str()))
+                .collect();
+            assert_eq!(resolved, [(0, 0, "veh.body.HornService")], "`{decls}`");
+        }
+
+        // With two owning services the line is not resolved.
+        let topology: &[(&str, &str)] = &[(
+            "veh/topology/x.rsdl",
+            "package veh.topology\n\
+             component H { offers veh.body.Cabin, offers veh.body.DoorsService, requires veh.body.Doors }\n\
+             system S { H }\n",
+        )];
+        let system = check(&[("veh.body", body), ("veh.topology", topology)]);
+        let closure = system.closure.as_ref().expect("a system is declared");
+        assert_eq!(closure.requires, []);
 
         // RSDL-403 names a component outside the closure that offers a service
         // listing the interface.

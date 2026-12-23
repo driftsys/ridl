@@ -36,10 +36,6 @@ service Lights {
   signal lit: Flag @[100ms..1s]
 }
 
-service EchoService {
-  signal ping: Flag @[100ms..1s]
-}
-
 // The events the depth rules of rsdl §5 read: `honked` has the contract bound
 // `ceil(1s / 100ms)` = 10; `released` is half-open and has none.
 interface Alerts {

@@ -10,10 +10,10 @@
 //! # Namespaces (ADR-0007 decision 2)
 //!
 //! Codes are grouped by hundreds and never renumbered or reused; a code
-//! retired from the `RIDL-` or `TYPL-` catalogue is listed in
-//! [`RETIRED_RIDL_CODES`] or [`RETIRED_TYPL_CODES`], and a guard keeps it out;
-//! the lint name of a retired code is listed in [`RETIRED_LINT_NAMES`] and is
-//! never given to another row.
+//! retired from the `RIDL-`, `TYPL-` or `RSDL-` catalogue is listed in
+//! [`RETIRED_RIDL_CODES`], [`RETIRED_TYPL_CODES`] or [`RETIRED_RSDL_CODES`],
+//! and a guard keeps it out; the lint name of a retired code is listed in
+//! [`RETIRED_LINT_NAMES`] and is never given to another row.
 //! Five namespaces are in play across the family, one catalogue each:
 //!
 //! - `FORM-…` — the shared family grammar: lexical `0xx`, parse `1xx`, and the
@@ -212,6 +212,13 @@ pub const RETIRED_LINT_NAMES: &[&str] = &["payload-above-ceiling"];
 /// the corpus calibration did not ship; its number is never reused.
 /// `retired_typl_codes_are_never_redeclared` keeps it out of [`TYPL_CATALOG`].
 pub const RETIRED_TYPL_CODES: &[u16] = &[223];
+
+/// The `RSDL-` codes retired from the catalogue. RSDL-308 (a component
+/// requires an interface listed by a service it offers) was removed when such
+/// a `requires` line became accepted (rsdl reference §3.2).
+/// `retired_rsdl_codes_are_never_redeclared` keeps it out of [`RSDL_CATALOG`].
+/// The codes of rsdl v0.1 are in rsdl reference §16.3.
+pub const RETIRED_RSDL_CODES: &[u16] = &[308];
 
 diag_codes! {
     /// The FORM catalogue (ADR-0007 decision 2): lexical `0xx`, parse `1xx`, and
@@ -1299,11 +1306,6 @@ diag_codes! {
         /// the rsdl closure check.
         RSDL_307 = "RSDL-307", Error,
             "`Unit` written in source";
-
-        /// A component requires an interface listed by a service it offers
-        /// (rsdl §3.2, §16.1). Error. Raised by the rsdl closure check.
-        RSDL_308 = "RSDL-308", Error,
-            "a component requires an interface listed by a service it offers";
 
         /// The same service on two `offers` lines, or the same interface on two
         /// `requires` lines, of one component (rsdl §3.2, §16.1). Error. Raised
@@ -2543,6 +2545,23 @@ mod tests {
                 .unwrap_or_else(|| panic!("`{code}` is not spelled `TYPL-NNN`"));
             assert!(
                 !RETIRED_TYPL_CODES.contains(&number),
+                "`{code}` is retired and must not be declared again",
+            );
+        }
+    }
+
+    /// A retired `RSDL-` code is never declared again: every number in
+    /// [`RETIRED_RSDL_CODES`] stays out of the `RSDL-` catalogue.
+    #[test]
+    fn retired_rsdl_codes_are_never_redeclared() {
+        for entry in RSDL_CATALOG {
+            let code = entry.code.as_str();
+            let number: u16 = code
+                .strip_prefix("RSDL-")
+                .and_then(|digits| digits.parse().ok())
+                .unwrap_or_else(|| panic!("`{code}` is not spelled `RSDL-NNN`"));
+            assert!(
+                !RETIRED_RSDL_CODES.contains(&number),
                 "`{code}` is retired and must not be declared again",
             );
         }

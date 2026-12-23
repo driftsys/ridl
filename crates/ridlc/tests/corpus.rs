@@ -1044,7 +1044,6 @@ const RSDL_PROFILE_CODES: &[(&str, Provoked)] = &[
     ("RSDL-305", Showcase),
     ("RSDL-306", Showcase),
     ("RSDL-307", Showcase),
-    ("RSDL-308", Showcase),
     ("RSDL-309", Showcase),
     ("RSDL-310", Showcase),
     ("RSDL-311", Showcase),

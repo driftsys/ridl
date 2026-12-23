@@ -20,9 +20,3 @@ component Driver {
   requires Alerts
 }
 component Wipers { offers WipersService }
-
-// RSDL-308 (§3.2): `Echo` requires the interface of the service it offers.
-component Echo {
-  offers EchoService
-  requires EchoService
-}
