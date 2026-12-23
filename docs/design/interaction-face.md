@@ -736,15 +736,16 @@ or stopped reading the stream, is `end_claim`, which settles the claim so that
 the caller's call slot is given back. The source is dropped with its slot. Each
 slot, of a stream, an upload or the reply of a duplex call, is an
 `Option<Box<_>>` (driftsys/ridl#1554): the start of the stream allocates it, its
-end or the drop of `Serve` frees it, and an idle slot is one pointer. A duplex
-call keeps one slot, with its upload buffer, until its reply stream ends. Every
-slot is built by the generated function `__ridl_boxed`, which is never inlined:
-the expression that builds a slot needs a stack frame of about the buffer, and
-only the start of a stream or an upload has that frame. Dropping `Serve` stops
-every stream it still drives with `abort_claim` and `Transport::Interrupted` and
-drops its source, so that `blocking::serve`, which drops the future when its
-timeout passes, leaves no claim held. `ensure` is not evaluated on a streamed
-reply. `tests/stream_face.rs` tests these paths over `ridl-loopback`.
+end or the drop of `Serve` frees it, and an idle slot is one pointer. A running
+duplex call holds two boxed slots, the upload slot with its upload buffer and,
+inside it, the reply slot; both are kept until the reply stream ends. Every slot
+is built by the generated function `__ridl_boxed`, which is never inlined: the
+expression that builds a slot needs a stack frame of about the buffer, and only
+the start of a stream or an upload has that frame. Dropping `Serve` stops every
+stream it still drives with `abort_claim` and `Transport::Interrupted` and drops
+its source, so that `blocking::serve`, which drops the future when its timeout
+passes, leaves no claim held. `ensure` is not evaluated on a streamed reply.
+`tests/stream_face.rs` tests these paths over `ridl-loopback`.
 
 Byte and text reply members instead return `ByteSource`; `serve` polls each
 source once per poll under the same shared budget and stages bytes up to
@@ -993,9 +994,9 @@ frame loop with an allocator writes the same small waker over
 `alloc::task::Wake` on an `Arc`; one without an allocator needs a hand-written
 `RawWaker`, which needs `unsafe`. That second case cannot use the generated
 crate: its `lib.rs` links `alloc` ([generated code](../book/generated-code.md)),
-so a program without a global allocator does not build with it, and a face with
-a stream or an upload allocates at each start. Inside this repository the
-fixture is `include!`d by the backend crate's own tests, and
+so a program without a global allocator does not build with it, and the server
+object of a face with a stream or an upload allocates at each start. Inside this
+repository the fixture is `include!`d by the backend crate's own tests, and
 `cfg(feature = "std")` is evaluated against the including crate, so
 `crates/ridl-backend-rust` declares a `std` feature of its own, on by default
 and read by nothing in the library, for that purpose alone.
@@ -1593,17 +1594,22 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   the sizes
   (`cargo test -p ridl-backend-rust --test nested_streams -- --nocapture
   server_object`).
-  The sizes follow the target, the provider type and the port type. They do not
-  follow the provider's `Source` and `Consumer` types, which are inside the
-  slots. The start of a stream or an upload needs more stack than a poll that
-  starts nothing, by about the size of the buffer in release. The measured case
-  is a byte reply stream, `query raw(): <bytes>`, with the default limit of
-  16,128 bytes and no upload, over `ridl-loopback`, on aarch64 macOS with rustc
-  1.98.1: a `Serve` poll that starts the stream uses about 17 KB of stack in
-  release and about 35 KB in debug, and a poll that starts nothing uses under 1
-  KB in release and about 4 KB in debug. An upload and a duplex call were not
-  measured. These figures change with the toolchain and the profile. Sharing a
-  pool of buffers among the slots is not built.
+  The sizes follow the target, the port type, which the server object holds by
+  value, and the claim buffer, sized for the largest argument or reply payload
+  of the interface in the port's encoding. The server object holds `&mut` of the
+  provider, so they do not follow the provider type, and the provider's `Source`
+  and `Consumer` types are inside the slots. The start of a stream or an upload
+  can need more stack than an idle poll, by about the size of the buffer in
+  release and about twice that in debug. The measured case is a byte reply
+  stream, `query raw(): <bytes>`, with the default limit of 16,128 bytes and no
+  upload, over `ridl-loopback`, on aarch64 macOS with rustc 1.98.1: a `Serve`
+  poll that starts the stream used about 17 KB of stack in release and about 35
+  KB in debug. In the same case an idle poll used under 1 KB in release and
+  about 4 KB in debug, and a poll refused `Busy` under 2 KB in release and about
+  7 KB in debug. An upload and a duplex call were not measured. These are not
+  fixed costs: they depend on the toolchain, the profile and the provider, and
+  where the compiler builds the slot directly in its box a start needs much
+  less. Sharing a pool of buffers among the slots is not built.
 - **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested member
   whose interface the emitter skips. The backend called directly returns an
   error for that case, and for the mismatch of instances named at the end of

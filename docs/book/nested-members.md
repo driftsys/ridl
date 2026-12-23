@@ -294,12 +294,13 @@ text (16,128 bytes by default) and for one element for a named element, and its
 end frees it. A duplex call keeps the upload buffer until its reply stream ends.
 The server therefore needs an allocator.
 
-The start of a stream also needs a stack of about the size of its buffer. In one
-measured case, a `<bytes>` reply stream of 16,128 bytes on aarch64 macOS with
-rustc 1.98.1, the poll that starts the stream used about 17 KB of stack in
-release and about 35 KB in debug, and a poll that starts nothing under 1 KB in
-release. Size the stack of the task that polls the server for the start of a
-stream.
+The start of a stream can also need a stack of about the size of its buffer in
+release, and about twice that in debug. In one measured case, a `<bytes>` reply
+stream of 16,128 bytes on aarch64 macOS with rustc 1.98.1, the poll that starts
+the stream used about 17 KB of stack in release and about 35 KB in debug, and an
+idle poll under 1 KB in release. The figures depend on the toolchain, the
+profile and the provider. Size the stack of the task that polls the server for
+the start of a stream.
 
 ## Evolving a nested member
 
