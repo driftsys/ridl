@@ -58,10 +58,10 @@
 //!   the fault of [`Factory::fail_next_settle`] reports beyond not being
 //!   `UnknownClaim`.
 //! - **A participant's own messages without the `identity` flag.** The rule
-//!   that a participant receives what it sends, over two separate port values
-//!   of one attached instance, is tested in the `identity` group, because
-//!   only [`identity::IdentityFactory`] can attach an instance twice. A
-//!   runtime that omits the flag tests that itself.
+//!   that a participant is not excluded from what it sends, over two separate
+//!   port values of one attached instance, is tested in the `identity` group,
+//!   because only [`identity::IdentityFactory`] can attach an instance twice.
+//!   A runtime that omits the flag tests that itself.
 //! - **A handler that has served nothing.** [`Handler::serve`] starts
 //!   presentation at the members listed, and every handler in the suite calls
 //!   it before it takes a claim. `ridl-loopback` deviates from that on

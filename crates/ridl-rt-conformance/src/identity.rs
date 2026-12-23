@@ -72,6 +72,9 @@ pub trait IdentityFactory {
     /// Builds the named machine from a verified deployment descriptor.
     fn node(bytes: &'static [u8], machine: &str) -> Self::Node;
     /// Reserves an identity on a granted catalog, or refuses it.
+    ///
+    /// A second attachment of one instance to one catalog is accepted while
+    /// the first is alive, because generated code takes one port per face.
     fn attach(
         node: &Self::Node,
         who: ridl_rt::contract::InstanceNo,
@@ -119,16 +122,18 @@ pub fn identity_positive_grants<F: IdentityFactory>() {
     assert!(F::attach(&node, id(1), &wrong).is_err());
 }
 
-/// One instance that offers a catalog and uses it receives what it sends,
-/// also when it holds its provider port and its consumer port as two separate
-/// values: a consumer attachment reads the signal the provider attachment
+/// One instance that offers a catalog and uses it is not excluded from what it
+/// sends, also when it holds its provider port and its consumer port as two
+/// separate values. No other handler serves the members here, so: a consumer attachment reads the signal the provider attachment
 /// publishes and receives the event it raises, and the provider attachment is
 /// presented the command and the query the consumer attachment sends.
 ///
 /// The `ridl_rt::port` module documentation states the rule. A system
 /// declares such an instance with a component that requires an interface
-/// listed by a service it offers. A runtime accepts a second attachment of
-/// one instance to one catalog, because generated code takes a port per face.
+/// listed by a service it offers. The two attachments rest on the requirement
+/// of [`IdentityFactory::attach`]. The test reads directly after each send, as
+/// the rest of the suite does, although the rule itself does not promise
+/// delivery before the sending call returns.
 pub fn identity_one_instance_receives_what_it_sends<F: IdentityFactory>() {
     let node = F::node(DESCRIPTOR, "Local");
     let mut provider = F::attach(&node, id(1), &ALPHA).unwrap();

@@ -124,14 +124,16 @@ as a `Claim`, and `settle` gives the claim its outcome: the reply bytes, or the
 a port error.
 
 **One participant, both sides.** A component that requires an interface it
-offers provides and consumes it, and the runtime delivers to it what it sends:
-it reads the signal it publishes, an event source of its own that subscribed
-receives the event it raises, and a handler of its own that serves the member is
-presented the command or the query it sends. This holds also when it holds its
-provider port and its consumer port as two separate values of one attached
-instance, which is what a `PortSource` hands out. A transport that suppresses a
-participant's own messages between its ports does not conform. The rule promises
-no order between these sends, and no delivery before the sending call returns.
+offers provides and consumes it, and it is not excluded from what it sends. A
+signal it publishes is readable by a signal reader of its own, and an event it
+raises reaches an event source of its own that subscribed. A command or a query
+it sends can be presented to a handler of its own that serves the member, on the
+same terms as to any other participant's handler, and is presented to it when no
+other handler serves the member. This holds also when it holds its provider port
+and its consumer port as two separate values of one attached instance, which is
+what a `PortSource` hands out. A transport that suppresses a participant's own
+messages between its ports does not conform. The rule promises no order between
+these sends, and no delivery before the sending call returns.
 
 **Fixed.** `FixedReader::read_fixed` copies a provisioned value into a buffer.
 It fails with `ReadError`. How a value is provisioned into the runtime is the
@@ -263,7 +265,9 @@ and that an instance attached twice receives through one attachment what it
 sends through the other, and `identity_debug` checks the twin, the exclusion of
 `N` and `-N`, and the listener's read-only access. `identity_debug` requires the
 `debug` feature of `ridl-rt-conformance`. The suite supplies the descriptor, so
-the runtime needs no compiler dependency. The original `Factory` is unchanged.
+the runtime needs no compiler dependency. The original `Factory` is unchanged. A
+runtime that runs these groups accepts a second attachment of one instance to
+one catalog, because generated code takes one port per face.
 
 The suite does not test every case. The one list of what it leaves out is the
 section [What the suite leaves out][leaves-out] of the crate documentation; a
