@@ -321,24 +321,18 @@ declare_categories! {
         /// reports it.
         PodbufStrictEnumAppend,
         /// An enum value or an enum-set flag appended to an enum or an enum
-        /// set that is not `open` (ADR-0031 decision 12). A reader built from
-        /// the old declaration refuses a value or a flag it does not name, in
-        /// the `verify` of podbuf and in the codec of every other encoding
-        /// that checks the declaration, so the append is breaking for every
-        /// encoding. Reported once per compared declaration, at
-        /// `<package>/<decl>`, with the appended names in the detail. With
-        /// per-side contexts, a remote append is reported once per consumer
-        /// path and remote declaration reached by a surviving old use, at the
-        /// consumer path,
-        /// with `<remote declaration>: <names>` values. A side without remote
-        /// context draws no remote strict-append line; shared-context entry
-        /// points do not report remote appends. The same append to an `open`
-        /// declaration is compatible.
+        /// set that is not `open` on both sides, breaking for every encoding.
+        /// ADR-0031 decision 12 states the rule and decision 13 the remote
+        /// one; `ridl diff --explain strict_enum_append` states both in full.
+        /// The path of a compared declaration is `<package>/<decl>`, with the
+        /// appended names in the detail. A remote line is at the consumer
+        /// path, with `<remote declaration>: <names>` values.
         StrictEnumAppend,
         /// An enum or an enum set that gained the `open` keyword: every
         /// reader of the old declaration already accepts the values it
-        /// named, so the change is compatible. Reported at
-        /// `<package>/<decl>`.
+        /// named, so the change is compatible. A value or flag appended in the
+        /// same change is a [`Category::StrictEnumAppend`] beside this line.
+        /// Reported at `<package>/<decl>`.
         EnumOpened,
         /// An enum or an enum set that lost the `open` keyword: a reader of
         /// the new declaration refuses a value that a producer of the old one
@@ -357,7 +351,7 @@ declare_categories! {
         /// declaration, at the consumer path, with
         /// `<remote declaration>: <integer>` values. A side without remote
         /// context draws no remote width line; shared-context entry points
-        /// do not report remote widths.
+        /// do not report remote widths. A strict append draws no width line.
         FlatbuffersWidthChange,
         /// An enum-set flag appended, compatible under the generic rule,
         /// after which the proto3 scalar of the enum set is a different
@@ -369,9 +363,9 @@ declare_categories! {
         /// With per-side contexts, a remote declaration reached by a surviving
         /// old consumer use is reported once per consumer path and remote
         /// declaration, at the consumer path, with
-        /// `<remote declaration>: <integer>` values. A side without remote
+        /// `<remote declaration>: <scalar>` values. A side without remote
         /// context draws no remote width line; shared-context entry points
-        /// do not report remote widths.
+        /// do not report remote widths. A strict append draws no width line.
         Proto3WidthChange,
     }
 }
@@ -602,7 +596,8 @@ pub fn diff_refs_in(old: &[&Package], new: &[&Package], context: &[&Package]) ->
 /// enum or the enum set or the union's tag is [`Category::PodbufWidthChange`];
 /// each is
 /// breaking when `podbuf` is in `encodings` and compatible otherwise. An enum
-/// value or an enum-set flag appended to a declaration that is not `open` is
+/// value or an enum-set flag appended to a declaration that is not `open` on
+/// both sides is
 /// [`Category::StrictEnumAppend`], breaking under every list. An enum value or
 /// an enum-set flag appended that changes the FlatBuffers integer is
 /// [`Category::FlatbuffersWidthChange`], breaking when `flatbuffers` is in
@@ -724,10 +719,10 @@ pub fn diff_refs_with_contexts(
 /// what an issue means for the units that own or reach it (ADR-0031 decision 13).
 /// Remote FlatBuffers and proto3 widths are reported once per consumer path
 /// and remote declaration reached by a surviving old consumer use, at the
-/// consumer path, with `<remote declaration>: <integer>` values. Only the
-/// per-side context entry points report remote widths. They also report remote
-/// strict enum and enum-set appends under the same consumer-use gates, always
-/// breaking, with `<remote declaration>: <names>` values (ADR-0031 decision 13).
+/// consumer path, with `<remote declaration>: <integer>` values under
+/// FlatBuffers and `<remote declaration>: <scalar>` values under proto3. Only
+/// the per-side context entry points report remote widths. They also report
+/// remote strict enum and enum-set appends (ADR-0031 decision 13).
 /// They also report scalar constraint changes at surviving consumer interaction
 /// paths, with the direction rule of `constraint_changed`. A side without remote
 /// context draws no remote width, constraint or strict-append lines.

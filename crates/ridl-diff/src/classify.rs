@@ -154,7 +154,8 @@ pub(crate) fn classify_in(
         // A reader built from a strict enum or enum set refuses a value it
         // does not name, under every encoding (ADR-0031 decision 12), so an
         // append to one is breaking, and so is closing an open declaration.
-        // Opening one only makes readers accept more.
+        // The `open` keyword gained only makes new readers accept more; an
+        // append beside it has its own `StrictEnumAppend` line.
         Category::StrictEnumAppend | Category::EnumClosed => Verdict::Breaking,
         Category::EnumOpened => Verdict::Compatible,
 
@@ -374,10 +375,9 @@ fn added(change: &Change, old: &v2::Package, new: &v2::Package, scope: &[&v2::Pa
                     &union_slots(new_def),
                 )
         }
-        // An append to an enum or enum set is compatible only when the new
-        // declaration is `open`: a reader built from a strict declaration
-        // refuses a value it does not name (ADR-0031 decision 12). The walk
-        // folds a strict append into `StrictEnumAppend` before this runs.
+        // The walk folds a strict append (`is_strict_enum_append`) into
+        // `StrictEnumAppend` before this runs, so an append that reaches here
+        // was open on both sides, and reading the new side is enough.
         (Some(Kind::EnumDef(old_def)), Some(Kind::EnumDef(new_def))) => {
             new_def.open
                 && appended_slot(
@@ -405,15 +405,14 @@ fn added(change: &Change, old: &v2::Package, new: &v2::Package, scope: &[&v2::Pa
     }
 }
 
-/// Whether `new_decl` is `old_decl` with values or flags appended, and it is an
-/// enum or an enum set that is not `open`: the append the generic rule would
-/// accept, were the declaration open, and that is [`Category::StrictEnumAppend`]
-/// instead.
+/// Whether `new_decl` is `old_decl` with values or flags appended, both enums or
+/// both enum sets, and either side is not `open`: the append that is
+/// [`Category::StrictEnumAppend`] (ADR-0031 decision 12).
 pub(crate) fn is_strict_enum_append(old_decl: &v2::Decl, new_decl: &v2::Decl) -> bool {
     use v2::decl::Kind;
     match (&old_decl.kind, &new_decl.kind) {
         (Some(Kind::EnumDef(old_def)), Some(Kind::EnumDef(new_def))) => {
-            !new_def.open
+            !(old_def.open && new_def.open)
                 && appended_slot(
                     &value_slots(&old_def.values),
                     &reserved_values(&old_def.reserved),
@@ -421,7 +420,7 @@ pub(crate) fn is_strict_enum_append(old_decl: &v2::Decl, new_decl: &v2::Decl) ->
                 )
         }
         (Some(Kind::EnumSetDef(old_def)), Some(Kind::EnumSetDef(new_def))) => {
-            !new_def.open
+            !(old_def.open && new_def.open)
                 && appended_slot(
                     &value_slots(&old_def.bits),
                     &[],
@@ -1740,20 +1739,23 @@ pub fn explain(category: Category) -> &'static str {
         ),
         Category::StrictEnumAppend => concat!(
             "An enum value or an enum-set flag appended to an enum or an enum set\n",
-            "that is not declared `open`. A reader built from the old declaration\n",
-            "refuses a value or a flag it does not name: the `verify` of podbuf\n",
-            "does, and so does the codec of every encoding that checks the\n",
-            "declaration, so the append is breaking whatever encodings the\n",
-            "comparison is judged for. To let readers accept values a later\n",
+            "that is not declared `open` on both sides: an append made in the\n",
+            "change that adds or removes `open` is one too. A reader built from a\n",
+            "strict declaration refuses a value or a flag it does not name: the\n",
+            "`verify` of podbuf does, and so does the codec of every encoding that\n",
+            "checks the declaration, so the append is breaking whatever encodings\n",
+            "the comparison is judged for. To let readers accept values a later\n",
             "version adds, declare an open enum or an open enum set (the `open`\n",
             "keyword) before the first release that readers depend on: an append\n",
-            "to an open enum or an open enum set is compatible. For a compared\n",
-            "declaration, the line is reported once at `<package>/<decl>`, with\n",
-            "the appended names. With per-side remote contexts, a surviving old\n",
-            "consumer use reports the line at its consumer path, once per path\n",
-            "and remote declaration, with `<remote declaration>: <names>` values\n",
-            "before and after (ADR-0031 decision 13). A side without remote\n",
-            "context draws no remote strict-append line.\n",
+            "to a declaration that was already open and stays open is compatible.\n",
+            "For a compared declaration, the line is reported once at\n",
+            "`<package>/<decl>`, with the appended names. With per-side remote\n",
+            "contexts, a surviving old consumer use reports the line at its\n",
+            "consumer path, once per path and remote declaration, with\n",
+            "`<remote declaration>: <names>` values before and after, also when the\n",
+            "new side reorders the old members (ADR-0031 decision 13). A side\n",
+            "without remote context draws no remote strict-append line. A strict\n",
+            "append draws no width line.\n",
             "  breaking    always, for every encoding\n",
             "  note        for a compared declaration, a value or flag that is\n",
             "              not an append (an insert below the highest number, or a\n",
@@ -1763,8 +1765,10 @@ pub fn explain(category: Category) -> &'static str {
             "An enum or an enum set that gained the `open` keyword. A reader built\n",
             "from the old declaration already refuses nothing that the new one\n",
             "names, and a reader built from the new declaration accepts any\n",
-            "integer, so no producer or reader of either side is refused by the\n",
-            "other. The path is the declaration's; there is no detail.\n",
+            "integer, so the keyword alone makes no producer or reader of either\n",
+            "side refused by the other. A value or flag appended in the same change\n",
+            "has its own `strict_enum_append` line, breaking. The path is the\n",
+            "declaration's; there is no detail.\n",
             "  compatible  always"
         ),
         Category::EnumClosed => concat!(
@@ -1789,7 +1793,8 @@ pub fn explain(category: Category) -> &'static str {
             "Only per-side context entry points report a remote declaration reached\n",
             "by a surviving old consumer use once per consumer path and remote\n",
             "declaration, at the consumer path with `<remote declaration>: <integer>`\n",
-            "values; a side without remote context draws no such line.\n",
+            "values; a side without remote context draws no such line. A strict\n",
+            "append (`strict_enum_append`) draws no width line at either path.\n",
             "  breaking    with `--encoding flatbuffers`: every table field and\n",
             "              vector element of the type changes its scalar, so a\n",
             "              reader of the new schema rejects or misreads an old\n",
@@ -1811,8 +1816,9 @@ pub fn explain(category: Category) -> &'static str {
             "new scalar. An append that keeps the scalar draws no such line.\n",
             "Only per-side context entry points report a remote declaration reached\n",
             "by a surviving old consumer use once per consumer path and remote\n",
-            "declaration, at the consumer path with `<remote declaration>: <integer>`\n",
-            "values; a side without remote context draws no such line.\n",
+            "declaration, at the consumer path with `<remote declaration>: <scalar>`\n",
+            "values; a side without remote context draws no such line. A strict\n",
+            "append (`strict_enum_append`) draws no width line at either path.\n",
             "  breaking    with `--encoding proto3`: a reader of the old schema\n",
             "              refuses the value (the generated Rust codec) or truncates\n",
             "              it to 32 bits and drops the flag\n",

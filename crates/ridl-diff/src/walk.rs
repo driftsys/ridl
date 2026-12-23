@@ -2889,7 +2889,7 @@ pub(crate) fn proto3_width_changes(
 }
 
 /// Replaces the [`Category::DeclAdded`] lines of the values or flags appended
-/// to a strict enum or enum set of `new` (one that is not `open`) with one
+/// that are a strict append ([`crate::classify::is_strict_enum_append`]) with one
 /// [`Category::StrictEnumAppend`] line per declaration, at the position of the
 /// first replaced line, with the appended names in the detail. The verdict is
 /// the placeholder [`emit`] stamps; the classifier settles it. A value or flag
