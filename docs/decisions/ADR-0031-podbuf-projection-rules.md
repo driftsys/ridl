@@ -1017,7 +1017,10 @@ a field is appended.
       the unit. A shape with no paired shape has no surviving use, also when the
       new side declares another interface under its name. Before this amendment
       a rename in the same step drew no remote line and did not end the catalog
-      history.
+      history. One comparison is now less strict: an interface retired and
+      declared again under the same name with a new number no longer draws the
+      remote lines of the old one, so the comparison can exit 0 where it exited
+      1, and the catalog history continues.
 
       _Amended 2026-12-23 — a remote declaration that changes kind._ A remote
       declaration replaced by one of another kind (scalar type, struct, enum,
@@ -1028,8 +1031,11 @@ a field is appended.
       type is a scalar type: a change between two scalar types draws the scalar
       lines of this decision and no `kind_changed`. Before this amendment some
       of these changes reported `identical` or `compatible`, while the local
-      rule reports every one of them as breaking. Shared-context entry points do
-      not report it.
+      rule reports every one of them as breaking. With `--encoding podbuf`, a
+      remote struct replaced by another kind where it is held inline (a struct
+      field, a tuple member or an element of an exact-length array) is a context
+      issue, so the comparison exits 2 with no report, as before. Shared-context
+      entry points do not report it.
 
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
       context amendment of 2026-10-31 from driftsys/ridl#1141._ CLI and MCP

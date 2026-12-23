@@ -1934,6 +1934,9 @@ draws no line for the keyword. A remote declaration replaced by one of another
 kind (scalar type, struct, enum, enum set, union) draws `kind_changed` at each
 consumer path that reaches it, once per path and remote declaration, with
 `<remote declaration>: <kind>` before and after, breaking under every encoding.
+With `--encoding podbuf`, a remote struct replaced by another kind where it is
+held inline (a struct field, a tuple member or an element of an exact-length
+array) exits 2 with no report, because podbuf compatibility cannot be judged.
 When an interface or an inline service is renamed with its interface number
 kept, or moved to another package of its unit, the remote lines are reported at
 its new path. A name outside the three is a usage error, exit 2. With `Reading`

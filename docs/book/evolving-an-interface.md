@@ -202,9 +202,12 @@ cases:
 - **Breaking, a remote declaration that changes kind**: a changed import pin
   that replaces a remote scalar type, struct, enum, enum set or union with a
   declaration of another of these kinds is `kind_changed` at each consumer path
-  that reaches it. The remote lines follow an interface or an inline service
-  that is renamed through the lock in the same step ([ADR-0031][adr-0031]
-  decision 13).
+  that reaches it ([ADR-0031][adr-0031] decision 13).
+- **Remote lines and renamed interfaces**: every line that `ridl diff` reports
+  for a remote declaration at the consumer path follows an interface or an
+  inline service that is renamed with its interface number kept, or moved to
+  another package of its unit, in the same step, and is reported at its new path
+  ([ADR-0031][adr-0031] decision 13).
 - **Compatible, for an `open` declaration**: an enum value or an enum-set flag
   appended to a declaration that was already `open` and stays `open` (no
   category of its own: the append is a compatible `decl_added`), under every
