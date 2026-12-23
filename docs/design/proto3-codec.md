@@ -40,12 +40,14 @@ third party writes.
 | The proto3 size bound of a root message                                              | `crates/ridl-ir/src/projection/size/proto3.rs`                                                            |
 | `Declaration.proto3` in the codegen model                                            | `crates/ridl-ir/proto/ridl/codegen/v1/model.proto`, filled by `crates/ridl-ir/src/codegen/lower.rs`       |
 | `Model.proto3`, the message layout and refusals                                      | `crates/ridl-ir/src/codegen/proto3.rs`, set by `crates/ridl-ir/src/codegen/lower.rs`                      |
+| The name collisions, shared by the `.proto` emitter and the codec                    | `crates/ridl-ir/src/codegen/proto3_names.rs`                                                              |
 | The `.proto` schema emitter                                                          | `crates/ridl-backend-proto/src/lib.rs`                                                                    |
 | The codec emitter                                                                    | `crates/ridl-backend-rust/src/codec_proto3.rs`                                                            |
 | The `Sizes<Proto3>` table                                                            | `crates/ridl-backend-rust/src/descriptors.rs`                                                             |
 | The `encodings` list (`WireEncoding::Proto3`)                                        | `crates/ridl-backend-rust/src/lib.rs`                                                                     |
 | The varint, tag, reader and writer helpers the emitted code calls, and `Verified`    | `crates/ridl-rt/src/proto3.rs`                                                                            |
 | The three `Malformed` variants                                                       | `crates/ridl-rt/src/payload.rs`                                                                           |
+| Both backends refuse a package whose names collide                                   | `crates/ridl-backend-rust/tests/proto3_name_refusal.rs`                                                   |
 | The round trip, the generation refusals and the `wasm32` check                       | `crates/ridl-backend-rust/tests/proto3_roundtrip.rs`                                                      |
 | The reader rules, the refusals and the absence rule, each beside `prost`'s verdict   | `crates/ridl-backend-rust/tests/proto3_reader.rs`                                                         |
 | Conformance against `prost`, the drift test, the property, robustness and the corpus | `crates/ridl-backend-rust/tests/proto3_conformance.rs`                                                    |
@@ -162,6 +164,25 @@ which the schema emits without presence (ADR-0019 review ruling 6), as the
 FlatBuffers codec does. An integer with no width, an enum with no value and a
 union with no arm are refused as malformed IR; the compiler produces none of
 them.
+
+**A package whose proto3 names collide is refused.** The `.proto` of such a
+package would define a name twice, or `protoc` would generate one C++ accessor
+twice for a struct, so no schema describes the bytes of its codec (ADR-0017,
+2026-11-10 and 2026-12-23 amendments). The collisions are a type, a root box, a
+tuple message or an ordinal table named like another, or like an enum value or
+an ordinal table's member; two tuple types under one message name; two enum
+values, or an enum value and an ordinal table's member, with one prefixed name;
+a reserved enum name equal to a live value; a union arm named `value`; and two
+struct fields whose C++ accessors collide. The rule and its messages are
+`ridl_ir::codegen::proto3_names::refusal`, which the `.proto` emitter and the
+codec both read, so `--emit rust` under `proto3` and `--emit proto` print the
+same message, with two exceptions. Where the generated Rust names collide too,
+as for a tuple message named like a declared type, the Rust backend's claim
+tables run first and refuse with their own message. And the codec checks the
+names after its other refusals, while the emitter reports whichever of its
+refusals its walk meets first, so for a package with several faults the two
+messages can differ. The same package still generates with no `proto3` in
+`encodings`. `Model.proto3.refused` does not list name collisions.
 
 **The ros2 corpus does not generate with proto3.** Every ros2 package that
 declares or reaches `RosString` is refused under `[Proto3]` with `NoBound`, and
@@ -623,7 +644,6 @@ regenerate byte for byte.
 | Gap                                                                                                                                                                                                               | Issue             |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | Neither codec generates a type with no finite bound, so the ros2 corpus packages do not generate with proto3; the cap of such bounds that ADR-0030 decision 3 proposed was withdrawn, and the question stays open | driftsys/ridl#996 |
-| The codec does not reproduce the proto backend's name-collision refusals: a package the `.proto` emitter refuses for a name reason still gets a Rust codec                                                        | driftsys/ridl#997 |
 | The `.proto` emitter and proto3 sizer still walk the raw IR independently of the model projection, and the emitter does not refuse field number 0; see [the wire mapping](#the-wire-mapping)                      | driftsys/ridl#690 |
 
 ## Alternatives considered
@@ -719,8 +739,8 @@ The codec design note also considered and rejected the following alternatives.
 - Related: driftsys/ridl#472 (the absence rule), driftsys/ridl#598 (the append
   rule of `ridl diff`), driftsys/ridl#690 (sharing the proto3 refusal rules),
   driftsys/ridl#713 (induced interaction tuples), driftsys/ridl#996 (the
-  platform-wide payload ceiling), driftsys/ridl#997 (the name-collision
-  refusals)
+  platform-wide payload ceiling), driftsys/ridl#997 (the name-collision refusals
+  in the codec)
 - Design records: [`flatbuffers-codec.md`](flatbuffers-codec.md),
   [`ridl-rt.md`](ridl-rt.md), [`interaction-face.md`](interaction-face.md),
   [`catalog-descriptor.md`](catalog-descriptor.md),

@@ -1,0 +1,182 @@
+//! The proto3 codec refuses a package whose projected proto3 names collide,
+//! and each source here gets the message `--emit proto` prints for it
+//! (driftsys/ridl#997): a codec for such a package would write bytes that no
+//! schema describes.
+
+use ridl_backend_rust::WireEncoding;
+use ridl_ir::v2;
+
+/// Compiles `source` and requires that no diagnostic is an error.
+fn package(source: &str) -> v2::Package {
+    let output = ridlc::compile("names.ridl", source);
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != ridl_core::diag::Severity::Error),
+        "the source compiles: {:?}\n{source}",
+        output.diagnostics
+    );
+    output.package
+}
+
+fn rust_build(
+    package: &v2::Package,
+    encodings: &[WireEncoding],
+) -> Result<ridl_backend_rust::Generated, ridl_backend_rust::GenerateError> {
+    ridl_backend_rust::generate_pipeline(package, encodings, false, &[])
+}
+
+/// One source per kind of name collision that the checker accepts and the
+/// `.proto` emitter refuses.
+const COLLISIONS: &[(&str, &str)] = &[
+    (
+        "a union arm named `value`",
+        "package p\nstruct A { x: integer [0..1] }\nunion U { value: A }\n",
+    ),
+    (
+        "a declared type named like a root box",
+        "package p\nenum E { A = 0 }\nstruct EBox { z: integer [0..1] }\n",
+    ),
+    (
+        "a declared type named like an ordinal table",
+        "package p\nstruct SOrdinal { z: integer [0..1] }\ninterface S {\n  signal reading: SOrdinal\n}\n",
+    ),
+    (
+        "an interaction named `unspecified`",
+        "package p\nstruct R { z: integer [0..1] }\ninterface S {\n  signal unspecified: R\n}\n",
+    ),
+    (
+        "an interaction of an inline service named `unspecified`",
+        "package p\nstruct R { z: integer [0..1] }\nservice Panel {\n  signal unspecified: R\n}\n",
+    ),
+    (
+        "two enums with one value prefix",
+        "package p\nenum FooBar { A = 1 }\nenum FOO_BAR { B = 1 }\n",
+    ),
+    (
+        "two enum values with one prefixed name",
+        "package p\nenum E { F_X = 1 }\nenum E_F { X = 1 }\n",
+    ),
+    (
+        "a declared value named like the synthesized zero",
+        "package p\nenum E { UNSPECIFIED = 1 }\n",
+    ),
+    (
+        "a field named like a C++ presence accessor",
+        "package p\nstruct S {\n  a: integer [0..1]?\n  has_a: integer [0..1]\n}\n",
+    ),
+    (
+        "a field named like a C++ size accessor",
+        "package p\nstruct S {\n  a: [integer [0..1]; 0..2]\n  a_size: integer [0..1]\n}\n",
+    ),
+    (
+        "two fields with one escaped C++ getter",
+        "package p\nstruct S {\n  class: integer [0..1]\n  class_: integer [0..1]\n}\n",
+    ),
+    (
+        "a struct named like an enum value",
+        "package p\nenum E { A = 0 }\nstruct E_A { z: integer [0..1] }\n",
+    ),
+    (
+        "an enum named like an enum value",
+        "package p\nenum E { A = 0 }\nenum E_A { B = 0 }\n",
+    ),
+    (
+        "a union named like an enum value",
+        "package p\nstruct R { z: integer [0..1] }\nenum E { A = 0 }\nunion E_A { first: R }\n",
+    ),
+    (
+        "an enum value named like the zero of an ordinal table",
+        "package p\nstruct R { z: integer [0..1] }\nenum Cabin_Ordinal { UNSPECIFIED = 0 }\ninterface Cabin {\n  signal reading: R\n}\n",
+    ),
+    (
+        "a reserved name equal to the synthesized zero",
+        "package p\nenum E {\n  A = 1\n  reserved UNSPECIFIED\n}\n",
+    ),
+    (
+        "two ordinal tables with one prefix, in a package with no message",
+        "package p\ninterface FooBar {}\ninterface Foo_Bar {}\n",
+    ),
+];
+
+#[test]
+fn a_rust_build_with_proto3_refuses_what_the_proto_emitter_refuses() {
+    let mut failures = Vec::new();
+    for (row, source) in COLLISIONS {
+        let package = package(source);
+        let schema = ridl_backend_proto::generate(&package)
+            .expect_err(row)
+            .message;
+        for encodings in [
+            &[WireEncoding::Proto3][..],
+            &[WireEncoding::FlatBuffers, WireEncoding::Proto3][..],
+        ] {
+            match rust_build(&package, encodings) {
+                Ok(_) => failures.push(format!("{row}: {encodings:?} generates")),
+                Err(err) if err.message != schema => failures.push(format!(
+                    "{row}: {encodings:?} refuses with `{}`, not `{schema}`",
+                    err.message
+                )),
+                Err(_) => {}
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_rust_build_without_proto3_accepts_a_colliding_package() {
+    for (row, source) in COLLISIONS {
+        let package = package(source);
+        for encodings in [&[][..], &[WireEncoding::FlatBuffers][..]] {
+            if let Err(err) = rust_build(&package, encodings) {
+                panic!("{row}: {encodings:?} refuses with `{}`", err.message);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_package_with_no_collision_gets_both_the_schema_and_the_codec() {
+    let package = package(
+        "package p\nenum E { A = 0 }\nstruct R {\n  a: integer [0..1]?\n  has_b: integer [0..1]\n  pair: (x: E, y: integer [0..1])\n}\nunion U { first: R }\ninterface S {\n  signal reading: R\n}\n",
+    );
+    ridl_backend_proto::generate(&package).expect("the schema is generated");
+    let generated = rust_build(&package, &[WireEncoding::Proto3]).expect("the codec is generated");
+    assert!(generated.rust_source.contains("Proto3"));
+}
+
+/// The codec's other refusals come first, the bound of a type included, so a
+/// package refused for one of them keeps its message.
+#[test]
+fn a_codec_refusal_is_reported_before_a_name_collision() {
+    let package = package(
+        "package p\ntype Big : string [0..18446744073709551615]\nstruct S { s: Big }\nenum E { UNSPECIFIED = 1 }\n",
+    );
+    let message = match rust_build(&package, &[WireEncoding::Proto3]) {
+        Ok(_) => panic!("the package is refused"),
+        Err(err) => err.message,
+    };
+    assert!(
+        message.starts_with("`p.Big` has no proto3 codec: "),
+        "{message}"
+    );
+}
+
+/// Under `flatbuffers` this source is refused for a FlatBuffers cause, so the
+/// row is apart from the ones above.
+#[test]
+fn a_collision_with_a_tuple_nested_in_a_tuple_is_refused() {
+    let package = package(
+        "package p\nstruct ABCField1 { z: integer [0..1] }\nstruct A { bC: (x: (y: integer [0..1]), w: integer [0..1]) }\n",
+    );
+    let schema = ridl_backend_proto::generate(&package)
+        .expect_err("the schema is refused")
+        .message;
+    match rust_build(&package, &[WireEncoding::Proto3]) {
+        Ok(_) => panic!("the codec is generated"),
+        Err(err) => assert_eq!(err.message, schema),
+    }
+    rust_build(&package, &[]).expect("a build without a codec is generated");
+}

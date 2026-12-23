@@ -80,6 +80,13 @@ const ALLOWED: &[Allowed] = &[
               what the drift test compares the emitted identity tables against",
     },
     Allowed {
+        path: "crates/ridl-backend-proto/tests/refusal_order.rs",
+        lines: 1,
+        why: "a test sets the ordinal of an interaction of the one interface \
+              its source declares, which needs `&mut` access `shapes()` cannot \
+              yield; the source declares no service",
+    },
+    Allowed {
         path: "crates/ridl-backend-proto/tests/stability.rs",
         lines: 4,
         why: "the stability property's mutations edit the generated fixture's \
@@ -130,6 +137,13 @@ const ALLOWED: &[Allowed] = &[
               of the declared interfaces of a fixture package, whose nested \
               interface and outer interface are both declared, so no inline \
               shape is missed",
+    },
+    Allowed {
+        path: "crates/ridl-ir/src/codegen/proto3_names.rs",
+        lines: 1,
+        why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, which \
+              is lowered from `Package::shapes()` and already holds an inline \
+              shape: the proto3 name check claims one ordinal table per shape",
     },
     Allowed {
         path: "crates/ridl-ir/src/codegen/uses.rs",

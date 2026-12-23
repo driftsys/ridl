@@ -126,8 +126,12 @@ The package module holds:
   with no length bound, is refused in either encoding, and `ridl build` fails
   with an error that names the type and the cause; the
   [proto3 codec record's known gaps][proto3-gaps] give the limit this sets and
-  its tracking issue. The face calls the codec; an application calls it only
-  when it moves payloads by itself.
+  its tracking issue. Under `proto3`, a package whose `.proto` names collide,
+  such as a union arm named `value` or an `enum E` beside a `struct EBox`, is
+  refused with the error `ridl build --emit proto` gives, unless the Rust
+  backend meets another refusal first, as when the generated Rust names collide
+  too. The face calls the codec; an application calls it only when it moves
+  payloads by itself.
 - **The interaction descriptors**: one unit type per interface (here
   `api::Cabin`) that implements `ridl_rt::contract::Interface` and carries the
   interface's `CATALOG`, `NUMBER` and `NAME`. Each interface also implements

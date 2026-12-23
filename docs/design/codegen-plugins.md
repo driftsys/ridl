@@ -886,6 +886,11 @@ projection".
   at its default only when the flag is true. This field has existed since
   `Model.proto3`, so every writer that writes a `Proto3Wire` sets it, and
   `false` always means the default is not legal.
+- **Name collisions.** A package whose proto3 names collide has no valid
+  `.proto`, and neither `messages` nor `refused` records it. The in-tree Rust
+  and proto backends read the rule from
+  `ridl_ir::codegen::proto3_names::refusal`
+  ([the proto3 codec record](proto3-codec.md)).
 - **Refusals.** A refused declaration or named tuple has no message; a tuple
   with no name in this package has neither a message nor a refusal here, because
   it comes from another package's declaration, whose projection lists it.
