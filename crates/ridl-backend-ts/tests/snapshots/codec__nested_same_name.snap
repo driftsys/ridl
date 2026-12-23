@@ -13,7 +13,7 @@ import * as other_parts_codec from "./other.parts.codec.js";
 /** The name of the catalog unit this package belongs to. */
 export const CATALOG_NAME = "other";
 /** The hash of the catalog unit, which the wasm module carries. */
-export const CATALOG_HASH: Uint8Array = Uint8Array.from([239, 181, 113, 217, 244, 199, 74, 0, 117, 71, 190, 59, 19, 205, 142, 177, 149, 182, 26, 70, 17, 233, 73, 30, 7, 108, 101, 208, 54, 97, 170, 125]);
+export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([239, 181, 113, 217, 244, 199, 74, 0, 117, 71, 190, 59, 19, 205, 142, 177, 149, 182, 26, 70, 17, 233, 73, 30, 7, 108, 101, 208, 54, 97, 170, 125]);
 /** The qualified names of the payload types of this package, which name the wasm type ids. */
 export const PAYLOAD_TYPES = [
   "other.demo.Gain",
@@ -22,13 +22,13 @@ export const PAYLOAD_TYPES = [
 export const RULES = ["length", "pattern", "range", "step", "unique", "utf8", "variant"] as const;
 
 /** Encodes a `other.demo.Gain` payload. */
-export function encodeGain(value: t.Gain): Uint8Array {
+export function encodeGain(value: t.Gain): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.GainBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `other.demo.Gain` payload the codec has verified. */
-export function decodeGain(bytes: Uint8Array): t.Gain {
+export function decodeGain(bytes: globalThis.Uint8Array): t.Gain {
   return t.makeGainUnchecked(fb.GainBox.getRootAsGainBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -93,7 +93,7 @@ export class WidgetClient {
   }
 
   /** Subscribes to signal `gain`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeGain(opts?: $rt.WaitOptions): Promise<void> {
+  subscribeGain(opts?: $rt.WaitOptions): globalThis.Promise<void> {
     return this.#port.subscribe(this.#iface, $table_Widget.gain.ord, opts);
   }
 
@@ -106,11 +106,11 @@ export class WidgetClient {
    */
   gain(): $rt.Sample<t.Gain> {
     const raw = this.#port.sample(this.#iface, $table_Widget.gain.ord);
-    return raw === undefined ? $rt.initSample(t.initGain) : $rt.decodeSample(this.#codec, $table_Widget.gain.payload, this.#ids.gain.payload, raw, t.initGain);
+    return raw === globalThis.undefined ? $rt.initSample(t.initGain) : $rt.decodeSample(this.#codec, $table_Widget.gain.payload, this.#ids.gain.payload, raw, t.initGain);
   }
 
   /** Waits for the next publish of signal `gain`. `opts.bound` and `opts.signal` limit the wait. */
-  async readGain(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Gain>> {
+  async readGain(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Gain>> {
     const raw = await this.#port.read(this.#iface, $table_Widget.gain.ord, opts);
     return $rt.decodeSample(this.#codec, $table_Widget.gain.payload, this.#ids.gain.payload, raw, t.initGain);
   }
@@ -214,10 +214,10 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
     ord: entry.ord,
     check: (bytes) => {
       const result = codec.verify(typeId, bytes);
-      if (result.ok) return undefined;
+      if (result.ok) return globalThis.undefined;
       if (result.kind !== "rule") return "corrupt";
       const rule = (RULES as readonly string[]).find((known) => known === result.rule);
-      if (rule === undefined) throw new $rt.CodecError("unknown rule during signal verification");
+      if (rule === globalThis.undefined) throw new $rt.CodecError("unknown rule during signal verification");
       return { rule: rule as (typeof RULES)[number] };
     },
   };

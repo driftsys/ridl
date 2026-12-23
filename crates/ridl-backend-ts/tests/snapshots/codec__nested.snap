@@ -12,7 +12,7 @@ import * as fb from "./nested/demo.js";
 /** The name of the catalog unit this package belongs to. */
 export const CATALOG_NAME = "nested.demo";
 /** The hash of the catalog unit, which the wasm module carries. */
-export const CATALOG_HASH: Uint8Array = Uint8Array.from([198, 4, 74, 32, 111, 169, 228, 46, 218, 209, 43, 59, 179, 226, 134, 148, 95, 195, 225, 127, 190, 143, 212, 98, 219, 150, 239, 29, 130, 211, 216, 146]);
+export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([198, 4, 74, 32, 111, 169, 228, 46, 218, 209, 43, 59, 179, 226, 134, 148, 95, 195, 225, 127, 190, 143, 212, 98, 219, 150, 239, 29, 130, 211, 216, 146]);
 /** The qualified names of the payload types of this package, which name the wasm type ids. */
 export const PAYLOAD_TYPES = [
   "nested.demo.Level",
@@ -25,33 +25,33 @@ export const PAYLOAD_TYPES = [
 export const RULES = ["length", "pattern", "range", "step", "unique", "utf8", "variant"] as const;
 
 /** The induced tuple of `Widget.lines`. */
-export type WidgetLinesParams = Record<string, never>;
+export type WidgetLinesParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Widget.put`. */
-export type WidgetPutParams = Record<string, never>;
+export type WidgetPutParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Widget.send`. */
-export type WidgetSendParams = Record<string, never>;
+export type WidgetSendParams = globalThis.Record<string, never>;
 
 /** Encodes a `nested.demo.Level` payload. */
-export function encodeLevel(value: t.Level): Uint8Array {
+export function encodeLevel(value: t.Level): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.LevelBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `nested.demo.Level` payload the codec has verified. */
-export function decodeLevel(bytes: Uint8Array): t.Level {
+export function decodeLevel(bytes: globalThis.Uint8Array): t.Level {
   return t.makeLevelUnchecked(fb.LevelBox.getRootAsLevelBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `nested.demo.Pair` payload. */
-export function encodePair(value: t.Pair): Uint8Array {
+export function encodePair(value: t.Pair): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packPair(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `nested.demo.Pair` payload the codec has verified. */
-export function decodePair(bytes: Uint8Array): t.Pair {
+export function decodePair(bytes: globalThis.Uint8Array): t.Pair {
   return unpackPair(fb.Pair.getRootAsPair(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -69,13 +69,13 @@ function unpackPair(object: fb.PairT): t.Pair {
 }
 
 /** Encodes a `nested.demo.WidgetLinesParams` payload. */
-export function encodeWidgetLinesParams(value: WidgetLinesParams): Uint8Array {
+export function encodeWidgetLinesParams(value: WidgetLinesParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packWidgetLinesParams(value, "nested.demo.WidgetLinesParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `nested.demo.WidgetLinesParams` payload the codec has verified. */
-export function decodeWidgetLinesParams(bytes: Uint8Array): WidgetLinesParams {
+export function decodeWidgetLinesParams(bytes: globalThis.Uint8Array): WidgetLinesParams {
   return unpackWidgetLinesParams(fb.WidgetLinesParams.getRootAsWidgetLinesParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -88,13 +88,13 @@ function unpackWidgetLinesParams(_object: fb.WidgetLinesParamsT): WidgetLinesPar
 }
 
 /** Encodes a `nested.demo.WidgetPutParams` payload. */
-export function encodeWidgetPutParams(value: WidgetPutParams): Uint8Array {
+export function encodeWidgetPutParams(value: WidgetPutParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packWidgetPutParams(value, "nested.demo.WidgetPutParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `nested.demo.WidgetPutParams` payload the codec has verified. */
-export function decodeWidgetPutParams(bytes: Uint8Array): WidgetPutParams {
+export function decodeWidgetPutParams(bytes: globalThis.Uint8Array): WidgetPutParams {
   return unpackWidgetPutParams(fb.WidgetPutParams.getRootAsWidgetPutParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -107,13 +107,13 @@ function unpackWidgetPutParams(_object: fb.WidgetPutParamsT): WidgetPutParams {
 }
 
 /** Encodes a `nested.demo.WidgetSendParams` payload. */
-export function encodeWidgetSendParams(value: WidgetSendParams): Uint8Array {
+export function encodeWidgetSendParams(value: WidgetSendParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packWidgetSendParams(value, "nested.demo.WidgetSendParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `nested.demo.WidgetSendParams` payload the codec has verified. */
-export function decodeWidgetSendParams(bytes: Uint8Array): WidgetSendParams {
+export function decodeWidgetSendParams(bytes: globalThis.Uint8Array): WidgetSendParams {
   return unpackWidgetSendParams(fb.WidgetSendParams.getRootAsWidgetSendParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -234,7 +234,7 @@ export class WidgetClient {
   }
 
   /** Subscribes to signal `level`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeLevel(opts?: $rt.WaitOptions): Promise<void> {
+  subscribeLevel(opts?: $rt.WaitOptions): globalThis.Promise<void> {
     return this.#port.subscribe(this.#iface, $table_Widget.level.ord, opts);
   }
 
@@ -249,11 +249,11 @@ export class WidgetClient {
    */
   level(): $rt.Sample<t.Level> {
     const raw = this.#port.sample(this.#iface, $table_Widget.level.ord);
-    return raw === undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Widget.level.payload, this.#ids.level.payload, raw, t.initLevel);
+    return raw === globalThis.undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Widget.level.payload, this.#ids.level.payload, raw, t.initLevel);
   }
 
   /** Waits for the next publish of signal `level`. `opts.bound` and `opts.signal` limit the wait. */
-  async readLevel(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Level>> {
+  async readLevel(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Level>> {
     const raw = await this.#port.read(this.#iface, $table_Widget.level.ord, opts);
     return $rt.decodeSample(this.#codec, $table_Widget.level.payload, this.#ids.level.payload, raw, t.initLevel);
   }
@@ -264,7 +264,7 @@ export class WidgetClient {
   }
 
   /** Subscribes to event `moved`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeMoved(opts?: $rt.WaitOptions): Promise<void> {
+  subscribeMoved(opts?: $rt.WaitOptions): globalThis.Promise<void> {
     return this.#port.subscribe(this.#iface, $table_Widget.moved.ord, opts);
   }
 
@@ -280,7 +280,7 @@ export class WidgetClient {
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. `opts.signal` aborts the call; a provider that already received the command may still run it.
    * @returns Resolves when the provider accepted the command.
    */
-  async setLevel(level: t.Level, opts?: Partial<$rt.CallOptions>): Promise<void> {
+  async setLevel(level: t.Level, opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<void> {
     const args = $rt.encodeRequest(this.#codec, $table_Widget.setLevel.request, this.#ids.setLevel.request, level);
     await this.#port.command(this.#iface, $table_Widget.setLevel.ord, args, { ...opts, bound: opts?.bound ?? 50 });
   }
@@ -296,7 +296,7 @@ export class WidgetClient {
    * - range 0 ..= 100
    * @param opts - The bound defaults to the declared maximum response time, 200 ms. `opts.signal` aborts the call.
    */
-  async read(at: t.Level, opts?: Partial<$rt.CallOptions>): Promise<t.Pair> {
+  async read(at: t.Level, opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<t.Pair> {
     const args = $rt.encodeRequest(this.#codec, $table_Widget.read.request, this.#ids.read.request, at);
     const raw = await this.#port.query(this.#iface, $table_Widget.read.ord, args, { ...opts, bound: opts?.bound ?? 200 });
     return $rt.decodeReply(this.#codec, $table_Widget.read.reply, this.#ids.read.reply, raw);
@@ -311,11 +311,11 @@ export class WidgetClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  chunks(from: t.Level, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.Pair> {
+  chunks(from: t.Level, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.Pair> {
     const entry = streamEntry;
     const element = entry.streams[0].element;
     const elementType = this.#ids.chunks.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.chunks.request, from, undefined);
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.chunks.request, from, globalThis.undefined);
     const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
     return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
   }
@@ -329,9 +329,9 @@ export class WidgetClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  lines(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<string> {
+  lines(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<string> {
     const entry = streamEntry1;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.lines.request, {}, undefined);
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.lines.request, {}, globalThis.undefined);
     const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
     return raw.pipeThrough($rt.decodeTextStream());
   }
@@ -345,9 +345,9 @@ export class WidgetClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts at the request and ends when the provider accepts the command. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  put(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<Uint8Array>; accepted: Promise<void> } {
+  put(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<globalThis.Uint8Array>; accepted: globalThis.Promise<void> } {
     const entry = streamEntry2;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.put.request, {}, undefined);
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.put.request, {}, globalThis.undefined);
     const raw = this.#port.commandStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
     const upload = $rt.byteUpload(raw.upload, 16128);
     return { upload, accepted: raw.accepted };
@@ -362,11 +362,11 @@ export class WidgetClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts when the upload closes and ends at the reply. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  send(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<t.Pair>; reply: Promise<t.Level> } {
+  send(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<t.Pair>; reply: globalThis.Promise<t.Level> } {
     const entry = streamEntry3;
     const element = entry.streams[0].element;
     const elementType = this.#ids.send.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.send.request, {}, undefined);
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.send.request, {}, globalThis.undefined);
     const raw = this.#port.queryWithUpload(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
     const upload = $rt.encodeUpload(raw.upload, (value: t.Pair) => element.encode(value), (bytes) => this.#codec.verify(elementType, bytes), 16128);
     const reply = raw.reply.then((bytes) => $rt.decodeReply(this.#codec, entry.reply, this.#ids.send.reply, bytes));
@@ -438,7 +438,7 @@ export class GaugeClient {
   }
 
   /** Subscribes to signal `value`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeValue(opts?: $rt.WaitOptions): Promise<void> {
+  subscribeValue(opts?: $rt.WaitOptions): globalThis.Promise<void> {
     return this.#port.subscribe(this.#iface, $table_Gauge.value.ord, opts);
   }
 
@@ -453,11 +453,11 @@ export class GaugeClient {
    */
   value(): $rt.Sample<t.Level> {
     const raw = this.#port.sample(this.#iface, $table_Gauge.value.ord);
-    return raw === undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel);
+    return raw === globalThis.undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel);
   }
 
   /** Waits for the next publish of signal `value`. `opts.bound` and `opts.signal` limit the wait. */
-  async readValue(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Level>> {
+  async readValue(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Level>> {
     const raw = await this.#port.read(this.#iface, $table_Gauge.value.ord, opts);
     return $rt.decodeSample(this.#codec, $table_Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel);
   }
@@ -577,7 +577,7 @@ export class ScreenClient {
   }
 
   /** Subscribes to signal `brightness`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeBrightness(opts?: $rt.WaitOptions): Promise<void> {
+  subscribeBrightness(opts?: $rt.WaitOptions): globalThis.Promise<void> {
     return this.#port.subscribe(this.#iface, $table_Screen.brightness.ord, opts);
   }
 
@@ -592,11 +592,11 @@ export class ScreenClient {
    */
   brightness(): $rt.Sample<t.Level> {
     const raw = this.#port.sample(this.#iface, $table_Screen.brightness.ord);
-    return raw === undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel);
+    return raw === globalThis.undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel);
   }
 
   /** Waits for the next publish of signal `brightness`. `opts.bound` and `opts.signal` limit the wait. */
-  async readBrightness(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Level>> {
+  async readBrightness(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Level>> {
     const raw = await this.#port.read(this.#iface, $table_Screen.brightness.ord, opts);
     return $rt.decodeSample(this.#codec, $table_Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel);
   }
@@ -607,7 +607,7 @@ export class ScreenClient {
   }
 
   /** Subscribes to event `dimmed`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeDimmed(opts?: $rt.WaitOptions): Promise<void> {
+  subscribeDimmed(opts?: $rt.WaitOptions): globalThis.Promise<void> {
     return this.#port.subscribe(this.#iface, $table_Screen.dimmed.ord, opts);
   }
 
@@ -731,10 +731,10 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
     ord: entry.ord,
     check: (bytes) => {
       const result = codec.verify(typeId, bytes);
-      if (result.ok) return undefined;
+      if (result.ok) return globalThis.undefined;
       if (result.kind !== "rule") return "corrupt";
       const rule = (RULES as readonly string[]).find((known) => known === result.rule);
-      if (rule === undefined) throw new $rt.CodecError("unknown rule during signal verification");
+      if (rule === globalThis.undefined) throw new $rt.CodecError("unknown rule during signal verification");
       return { rule: rule as (typeof RULES)[number] };
     },
   };

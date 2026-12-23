@@ -65,6 +65,14 @@ check helpers of `@driftsys/ridl-runtime` with or without it. The public
 `generate(package)` of the crate does not write the file: only the request's
 model carries the catalog hash of the unit that the wasm module is built from.
 
+The codec file and `<base>.ts` write each JavaScript global they use as
+`globalThis.<Name>`, as a value and as a type, for example
+`globalThis.Uint8Array`, `globalThis.Promise` and `globalThis.undefined`. A
+declaration of the package may take such a name — `interface Uint8Array` writes
+`export const Uint8Array` — and the qualified form still reads the global. The
+fixtures `codec-globals` and `codec-global-types` of the backend are
+type-checked with declarations named this way.
+
 Its exports:
 
 - `CATALOG_NAME` and `CATALOG_HASH` (32 bytes) — the unit's catalog.
@@ -832,6 +840,12 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
   so the file cannot leave the field out of the buffer. The generated Rust codec
   keeps absent and empty apart, so a buffer it wrote with the field absent reads
   as empty in TypeScript.
+- A declaration named `globalThis` is accepted, and the module that declares it
+  does not type-check, because it hides the object that the qualified names
+  start from.
+- `flatc`'s TypeScript output does not qualify globals. A struct named
+  `Uint8Array` or `BigInt` that another table holds gives `flatc` output that
+  does not type-check.
 - A foreign struct, union or enum reached from a payload is refused. The
   designed path is to emit self-contained converters for it into the reaching
   package's file from `model.foreign`, with an import of the foreign package's

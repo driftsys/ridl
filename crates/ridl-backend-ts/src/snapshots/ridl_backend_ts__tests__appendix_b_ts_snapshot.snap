@@ -355,7 +355,7 @@ export interface SensorBounds {
    *
    * @bounds 0..32
    */
-  meta: ReadonlyArray<readonly [ridl_std.Label, ridl_std.Name]>;
+  meta: globalThis.ReadonlyArray<readonly [ridl_std.Label, ridl_std.Name]>;
 }
 
 export type SensorResult =
@@ -397,5 +397,5 @@ interface RawWheelFrame {
    * Rules:
    * - length 8
    */
-  frame: Uint8Array;
+  frame: globalThis.Uint8Array;
 }

@@ -1,0 +1,198 @@
+package globals
+
+/// A measured value.
+type Percent : integer [0..100] = 1
+
+/// A mode that a newer publisher may extend.
+open enum Mode {
+  /// Off.
+  OFF = 0
+}
+
+/// Flags that a newer publisher may extend, 64 bits wide.
+open enumset Flags {
+  /// Ready.
+  READY = 0
+  /// Late.
+  LATE = 63
+}
+
+/// A struct named like a JavaScript built-in.
+struct Record {
+  /// The value.
+  value: Percent
+}
+
+/// A struct named like a JavaScript built-in.
+struct Partial {
+  /// The value.
+  value: Percent
+}
+
+/// A struct named like a JavaScript built-in.
+struct Omit {
+  /// The value.
+  value: Percent
+}
+
+/// A struct named like a JavaScript built-in.
+struct Promise {
+  /// The value.
+  value: Percent
+}
+
+/// A struct named like a JavaScript built-in.
+struct ReadableStream {
+  /// The value.
+  value: Percent
+}
+
+/// A struct named like a JavaScript built-in.
+struct WritableStream {
+  /// The value.
+  value: Percent
+}
+
+/// A struct named like a JavaScript built-in.
+struct ReadonlyArray {
+  /// The value.
+  value: Percent
+}
+
+/// A measured value.
+struct Reading {
+  /// The value, in percent.
+  value: Percent
+  /// The raw bytes.
+  raw: bytes [0..8]
+  /// The history.
+  past: [Percent; 0..4]
+  /// The values by key.
+  keyed: [integer: Percent; 0..2]
+  /// The mode.
+  mode: Mode
+  /// The flags.
+  flags: Flags
+  /// The Record value.
+  item0: Record
+  /// The Partial value.
+  item1: Partial
+  /// The Omit value.
+  item2: Omit
+  /// The Promise value.
+  item3: Promise
+  /// The ReadableStream value.
+  item4: ReadableStream
+  /// The WritableStream value.
+  item5: WritableStream
+  /// The ReadonlyArray value.
+  item6: ReadonlyArray
+}
+
+/// An interface named like a JavaScript built-in.
+interface Uint8Array {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+  /// Clears the reading.
+  command clear() @[..50ms]
+  /// Reads readings.
+  query history(): <Reading> @[..50ms]
+  /// Sends readings.
+  command upload(readings: <Reading>)
+}
+
+/// An interface named like a JavaScript built-in.
+interface Array {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+  /// Clears the reading.
+  command clear() @[..50ms]
+  /// Reads readings.
+  query history(): <Reading> @[..50ms]
+  /// Sends readings.
+  command upload(readings: <Reading>)
+}
+
+/// An interface named like a JavaScript built-in.
+interface BigInt {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+  /// Clears the reading.
+  command clear() @[..50ms]
+  /// Reads readings.
+  query history(): <Reading> @[..50ms]
+  /// Sends readings.
+  command upload(readings: <Reading>)
+}
+
+/// An interface named like a JavaScript built-in.
+interface Number {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+  /// Clears the reading.
+  command clear() @[..50ms]
+  /// Reads readings.
+  query history(): <Reading> @[..50ms]
+  /// Sends readings.
+  command upload(readings: <Reading>)
+}
+
+/// An interface named like a JavaScript built-in.
+interface undefined {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+  /// Clears the reading.
+  command clear() @[..50ms]
+  /// Reads readings.
+  query history(): <Reading> @[..50ms]
+  /// Sends readings.
+  command upload(readings: <Reading>)
+}
+
+/// An inline service named like a JavaScript built-in.
+service RangeError {
+  /// Reports a reading.
+  signal level : Reading @1s
+  /// Reports a change.
+  event changed : Reading @[100ms..1s]
+  /// Accepts a reading.
+  command report(reading: Reading) @[..50ms]
+  /// Asks for a reading.
+  query read(): Reading @[..50ms]
+  /// Clears the reading.
+  command clear() @[..50ms]
+  /// Reads readings.
+  query history(): <Reading> @[..50ms]
+  /// Sends readings.
+  command upload(readings: <Reading>)
+}

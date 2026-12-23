@@ -592,7 +592,9 @@ fn the_common_codec_module() {
     assert!(source.contains("object.meta = value.meta.map(([key, value]) => { const entry = new fb.SensorBoundsMetaEntryT(); entry.key = $rt.checkWellFormed(key, \"veh.common.SensorBounds.meta.key\"); entry.value = $rt.checkWellFormed(value, \"veh.common.SensorBounds.meta.value\"); return entry; });"), "{source}");
     assert!(source.contains("meta: object.meta.map((entry) => [ridl_std.makeLabelUnchecked(entry.key as string), ridl_std.makeNameUnchecked(entry.value as string)] as const),"), "{source}");
     assert!(
-        source.contains("object.override = value.override === undefined ? null : value.override;"),
+        source.contains(
+            "object.override = value.override === globalThis.undefined ? null : value.override;"
+        ),
         "{source}"
     );
     assert!(
@@ -614,7 +616,7 @@ fn the_common_codec_module() {
     let span = induced_name(&model, "span", "Reply");
     assert!(
         source.contains(&format!(
-            "export function encode{span}(value: {span}): Uint8Array"
+            "export function encode{span}(value: {span}): globalThis.Uint8Array"
         )),
         "{source}"
     );
@@ -956,17 +958,17 @@ fn the_extras_and_pick_conversions() {
     for line in [
         "function packExtrasWide(value: { big: bigint; sparse: readonly t.Speed[] }, _at: string): fb.ExtrasWideT {",
         "  tuple.field2 = [...value.sparse];",
-        "  object.blob = Array.from(value.blob);",
-        "    blob: Uint8Array.from(object.blob) as Uint8Array,",
+        "  object.blob = globalThis.Array.from(value.blob);",
+        "    blob: globalThis.Uint8Array.from(object.blob) as globalThis.Uint8Array,",
         "  object.readings = value.readings.map((element) => packSensorReading(element));",
         "    readings: object.readings.map((element) => unpackSensorReading(element)),",
         "  object.gears = [...value.gears];",
         "    gears: object.gears.map((element) => unpackGearPosition(element)),",
-        "  object.maybe = value.maybe === undefined ? [] : [...value.maybe];",
+        "  object.maybe = value.maybe === globalThis.undefined ? [] : [...value.maybe];",
         "    maybe: object.maybe.map((element) => t.makeSpeedUnchecked(element)),",
-        "  object.tag = value.tag === undefined ? [] : Array.from(value.tag);",
-        "    tag: Uint8Array.from(object.tag) as Uint8Array,",
-        "  object.notes = value.notes === undefined ? [] : value.notes.map(([key, value]) => { const entry = new fb.ExtrasNotesEntryT(); entry.key = $rt.checkWellFormed(key, \"veh.common.Extras.notes.key\"); entry.value = $rt.checkWellFormed(value, \"veh.common.Extras.notes.value\"); return entry; });",
+        "  object.tag = value.tag === globalThis.undefined ? [] : globalThis.Array.from(value.tag);",
+        "    tag: globalThis.Uint8Array.from(object.tag) as globalThis.Uint8Array,",
+        "  object.notes = value.notes === globalThis.undefined ? [] : value.notes.map(([key, value]) => { const entry = new fb.ExtrasNotesEntryT(); entry.key = $rt.checkWellFormed(key, \"veh.common.Extras.notes.key\"); entry.value = $rt.checkWellFormed(value, \"veh.common.Extras.notes.value\"); return entry; });",
         "    notes: object.notes.map((entry) => [ridl_std.makeLabelUnchecked(entry.key as string), ridl_std.makeNameUnchecked(entry.value as string)] as const),",
         "  object.pair = packPairsPair(value.pair, \"veh.common.Pairs.pair\");",
         "  object.list = value.list.map((element) => packPairsListElement(element, \"veh.common.Pairs.list[]\"));",
@@ -1657,7 +1659,7 @@ fn a_call_bound_comes_from_the_recorded_maximum() {
         match bound {
             Some(ms) => {
                 assert!(
-                    method.contains("opts?: Partial<$rt.CallOptions>"),
+                    method.contains("opts?: globalThis.Partial<$rt.CallOptions>"),
                     "{method}"
                 );
                 let call = format!("{{ ...opts, bound: opts?.bound ?? {ms} }});");
@@ -2304,7 +2306,7 @@ fn a_foreign_strict_set_alone_exports_the_rule_error() {
     field(&mut model, "Holder", 0).kind = Some(v1::r#type::Kind::Named(reference));
     let source = module(&model, "only");
     assert!(
-        source.contains("export class RuleError extends RangeError {"),
+        source.contains("export class RuleError extends globalThis.RangeError {"),
         "{source}"
     );
     assert!(
@@ -2391,7 +2393,7 @@ fn a_foreign_open_set_alone_exports_the_rule_error() {
     field(&mut model, "Holder", 0).kind = Some(v1::r#type::Kind::Named(reference));
     let source = module(&model, "only");
     assert!(
-        source.contains("export class RuleError extends RangeError {"),
+        source.contains("export class RuleError extends globalThis.RangeError {"),
         "{source}"
     );
     assert!(
@@ -2505,11 +2507,11 @@ fn foreign_open_sets_of_one_name_check_their_own_width() {
     field(&mut model, "Holder", 1).kind = Some(v1::r#type::Kind::Named(second));
     let source = module(&model, "only");
     assert!(
-        source.contains("function pack_veh_a_Flags(value: veh_a.Flags): number {\n  if (!Number.isInteger(value) || value < 0 || value > 255) {"),
+        source.contains("function pack_veh_a_Flags(value: veh_a.Flags): number {\n  if (!globalThis.Number.isInteger(value) || value < 0 || value > 255) {"),
         "{source}"
     );
     assert!(
-        source.contains("function pack_veh_b_Flags(value: veh_b.Flags): number {\n  if (!Number.isInteger(value) || value < 0 || value > 65535) {"),
+        source.contains("function pack_veh_b_Flags(value: veh_b.Flags): number {\n  if (!globalThis.Number.isInteger(value) || value < 0 || value > 65535) {"),
         "{source}"
     );
 }
@@ -2568,7 +2570,7 @@ fn reply_stream_methods(source: &str) -> BTreeMap<String, String> {
         } else if let Some(class) = &class
             && let Some(rest) = line.strip_prefix("  ")
             && let Some((member, rest)) = rest.split_once('(')
-            && let Some((_, ty)) = rest.split_once("): ReadableStream<")
+            && let Some((_, ty)) = rest.split_once("): globalThis.ReadableStream<")
             && let Some(ty) = ty.strip_suffix("> {")
         {
             methods.insert(format!("{class}.{member}"), ty.to_string());
@@ -2589,21 +2591,21 @@ fn stream_reply_exports_match_model() {
         ("Feed.statuses", "t.StatusValue"),
         ("Feed.data", "t.Data"),
         ("Feed.labels", "t.Text"),
-        ("Feed.readBytes", "Uint8Array"),
+        ("Feed.readBytes", "globalThis.Uint8Array"),
         ("Feed.text", "string"),
-        ("Feed.zero", "Uint8Array"),
-        ("Feed.fetch", "Uint8Array"),
-        ("Other.fetch", "Uint8Array"),
-        ("session.fetch", "Uint8Array"),
-        ("opts.fetch", "Uint8Array"),
-        ("entry.fetch", "Uint8Array"),
-        ("args.fetch", "Uint8Array"),
-        ("raw.fetch", "Uint8Array"),
+        ("Feed.zero", "globalThis.Uint8Array"),
+        ("Feed.fetch", "globalThis.Uint8Array"),
+        ("Other.fetch", "globalThis.Uint8Array"),
+        ("session.fetch", "globalThis.Uint8Array"),
+        ("opts.fetch", "globalThis.Uint8Array"),
+        ("entry.fetch", "globalThis.Uint8Array"),
+        ("args.fetch", "globalThis.Uint8Array"),
+        ("raw.fetch", "globalThis.Uint8Array"),
         ("element.fetch", "t.Chunk"),
-        ("requestType.fetch", "Uint8Array"),
+        ("requestType.fetch", "globalThis.Uint8Array"),
         ("elementType.fetch", "t.Chunk"),
-        ("streamEntry.fetch", "Uint8Array"),
-        ("streamEntry1.fetch", "Uint8Array"),
+        ("streamEntry.fetch", "globalThis.Uint8Array"),
+        ("streamEntry1.fetch", "globalThis.Uint8Array"),
     ];
     assert_eq!(
         reply_stream_methods(&source),
@@ -2730,7 +2732,7 @@ fn stream_names_and_unsupported_shapes_are_explicit() {
     }
     assert!(
         source.contains(
-            "session: t.Count, session1: t.Count, opts1: t.Count | undefined, opts?: Partial<Omit<$rt.CallOptions, \"signal\">>"
+            "session: t.Count, session1: t.Count, opts1: t.Count | undefined, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, \"signal\">>"
         ),
         "{source}"
     );
@@ -3103,15 +3105,27 @@ fn stream_doc_links_qualify_every_local_target_spelling() {
 fn generated_upload_encodes_only_plain_arguments() {
     let source = module(&streams_model(), "streams.demo");
     for (name, ty, result) in [
-        ("upload", "Uint8Array", "accepted: Promise<void>"),
-        ("uploadNamed", "t.Chunk", "accepted: Promise<void>"),
-        ("uploadData", "t.Data", "accepted: Promise<void>"),
-        ("uploadText", "string", "accepted: Promise<void>"),
-        ("uploadChoice", "t.Chunk", "reply: Promise<t.UploadResult>"),
+        (
+            "upload",
+            "globalThis.Uint8Array",
+            "accepted: globalThis.Promise<void>",
+        ),
+        (
+            "uploadNamed",
+            "t.Chunk",
+            "accepted: globalThis.Promise<void>",
+        ),
+        ("uploadData", "t.Data", "accepted: globalThis.Promise<void>"),
+        ("uploadText", "string", "accepted: globalThis.Promise<void>"),
+        (
+            "uploadChoice",
+            "t.Chunk",
+            "reply: globalThis.Promise<t.UploadResult>",
+        ),
         (
             "uploadTuple",
-            "Uint8Array",
-            "reply: Promise<FeedUploadTupleReply>",
+            "globalThis.Uint8Array",
+            "reply: globalThis.Promise<FeedUploadTupleReply>",
         ),
     ] {
         let signature = source
@@ -3120,7 +3134,9 @@ fn generated_upload_encodes_only_plain_arguments() {
         assert!(signature.is_some(), "missing generated upload {name}");
         let signature = signature.unwrap();
         assert!(
-            signature.contains(&format!("upload: WritableStream<{ty}>; {result}")),
+            signature.contains(&format!(
+                "upload: globalThis.WritableStream<{ty}>; {result}"
+            )),
             "{signature}"
         );
         assert!(!signature.contains("values:"), "{signature}");
@@ -3131,7 +3147,7 @@ fn generated_upload_encodes_only_plain_arguments() {
         .unwrap();
     assert!(
         signature.contains(
-            "seed: t.Count, tail: t.Count, opts?: Partial<Omit<$rt.CallOptions, \"signal\">>"
+            "seed: t.Count, tail: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, \"signal\">>"
         ),
         "{signature}"
     );
@@ -3239,17 +3255,17 @@ fn an_interface_named_as_the_old_stream_function_is_free() {
 fn generated_duplex_functions() {
     let source = module(&streams_model(), "streams.demo");
     for (member, upload, reply) in [
-        ("duplex", "Uint8Array", "t.Chunk"),
+        ("duplex", "globalThis.Uint8Array", "t.Chunk"),
         ("duplexNamed", "t.Chunk", "t.Chunk"),
         ("duplexText", "string", "string"),
-        ("duplexBytes", "t.Chunk", "Uint8Array"),
+        ("duplexBytes", "t.Chunk", "globalThis.Uint8Array"),
     ] {
         let start = source.find(&format!("\n  {member}("));
         assert!(start.is_some(), "missing duplex method {member}");
         let body = source[start.unwrap()..].split("\n  }\n").next().unwrap();
         assert!(
             body.contains(&format!(
-                "upload: WritableStream<{upload}>; stream: ReadableStream<{reply}>"
+                "upload: globalThis.WritableStream<{upload}>; stream: globalThis.ReadableStream<{reply}>"
             )),
             "{body}"
         );

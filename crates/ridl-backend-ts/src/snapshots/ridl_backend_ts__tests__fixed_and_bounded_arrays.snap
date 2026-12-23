@@ -67,7 +67,7 @@ export interface Samples {
 
 export function initSamples(): Samples {
   return {
-    readings: Array.from({ length: 8 }, () => initSpeed()),
-    history: Array.from({ length: 2 }, () => initSpeed()),
+    readings: globalThis.Array.from({ length: 8 }, () => initSpeed()),
+    history: globalThis.Array.from({ length: 2 }, () => initSpeed()),
   };
 }
