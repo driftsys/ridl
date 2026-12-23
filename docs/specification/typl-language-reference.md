@@ -398,10 +398,17 @@ three are hard errors.
 
 **An import of a declaration that is not there.** When the imported package is
 loaded and has no declaration of that name, or the declaration is `internal`,
-the import binds nothing. It is a warning, TYPL-007, when nothing uses the name,
-or when a local declaration or `ridl.std` answers the name; the message says
-which of the two cases it is. Otherwise the use draws TYPL-011 and the import
-draws nothing. An import whose package does not resolve is an error of its own.
+the import binds nothing. It is a warning, TYPL-007, when no reference uses the
+name, or when a local declaration or `ridl.std` answers it; the message says
+whether the declaration is missing or `internal`. Otherwise the import draws
+nothing, and the error, if there is one, is at the use. One limit: a bare
+identifier in a value or a contract clause counts as a use without being
+resolved, so the use of a parameter with the same name as the import counts as a
+use of the import, which then draws nothing.
+
+An import whose package does not resolve is an error of its own. An import under
+a pinned `[imports]` key whose unit was not loaded draws nothing at the import:
+the loader's diagnostic for the unit is the report.
 
 **Implicit imports** — always available: all definitions in the same package,
 and all definitions in `ridl.std` (Appendix A).

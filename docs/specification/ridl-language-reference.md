@@ -1198,10 +1198,10 @@ interface VehicleStatus {
 }
 ```
 
-A second `reserved` entry for one name in an interface, or in the inline shape
-of a service, is a warning (TYPL-211, the typl rule of §7.4). The second entry
-holds an ordinal of its own, so it shifts the ordinals of the interactions after
-it.
+A second `reserved` entry for one name or one integer in an interface, or in the
+inline shape of a service, is a warning (TYPL-211, the typl rule of §7.4). The
+second entry holds an ordinal of its own, so it shifts the ordinals of the
+interactions after it.
 
 - **Publication enforces the tombstone.** `ridl baseline` refuses to replace a
   published baseline when, in an interface body both declare, the replacement
