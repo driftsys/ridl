@@ -166,23 +166,32 @@ union with no arm are refused as malformed IR; the compiler produces none of
 them.
 
 **A package whose proto3 names collide is refused.** The `.proto` of such a
-package would define a name twice, or `protoc` would generate one C++ accessor
-twice for a struct, so no schema describes the bytes of its codec (ADR-0017,
-2026-11-10 and 2026-12-23 amendments). The collisions are a type, a root box, a
-tuple message or an ordinal table named like another, or like an enum value or
-an ordinal table's member; two tuple types under one message name; two enum
-values, or an enum value and an ordinal table's member, with one prefixed name;
-a reserved enum name equal to a live value; a union arm named `value`; and two
-struct fields whose C++ accessors collide. The rule and its messages are
-`ridl_ir::codegen::proto3_names::refusal`, which the `.proto` emitter and the
-codec both read, so `--emit rust` under `proto3` and `--emit proto` print the
-same message, with two exceptions. Where the generated Rust names collide too,
-as for a tuple message named like a declared type, the Rust backend's claim
-tables run first and refuse with their own message. And the codec checks the
-names after its other refusals, while the emitter reports whichever of its
-refusals its walk meets first, so for a package with several faults the two
-messages can differ. The same package still generates with no `proto3` in
-`encodings`. `Model.proto3.refused` does not list name collisions.
+package would define a name twice, give two fields of one message one default
+JSON name, refer to a type by the name of a map entry message, or make `protoc`
+generate one C++ accessor twice for a struct, so no schema describes the bytes
+of its codec (ADR-0017, 2026-11-10 and 2026-12-23 amendments). The collisions
+are a type, a root box, a tuple message or an ordinal table named like another,
+or like an enum value or an ordinal table's member; two tuple types under one
+message name; two enum values, or an enum value and an ordinal table's member,
+with one prefixed name; a reserved enum name equal to a live value; a union arm
+named `value`; two struct fields, or two union arms, with one default JSON name
+(the name with the underscores removed and each following character
+upper-cased), as `x1` and `x_1` have; a message that names a struct, enum, union
+or tuple message `<Field>Entry` while it declares the map field `<field>`,
+because `protoc` nests an entry message of that name inside it and resolves the
+name to that; and two struct fields whose C++ accessors collide. A tuple message
+writes its fields as `field_1`, `field_2` and so on, so the typl names of its
+fields do not collide, but its own map fields have entry messages. A type named
+like an entry message that no message with the map field names is accepted. The
+rule and its messages are `ridl_ir::codegen::proto3_names::refusal`, which the
+`.proto` emitter and the codec both read, so `--emit rust` under `proto3` and
+`--emit proto` print the same message, with two exceptions. Where the generated
+Rust names collide too, as for a tuple message named like a declared type, the
+Rust backend's claim tables run first and refuse with their own message. And the
+codec checks the names after its other refusals, while the emitter reports
+whichever of its refusals its walk meets first, so for a package with several
+faults the two messages can differ. The same package still generates with no
+`proto3` in `encodings`. `Model.proto3.refused` does not list name collisions.
 
 **The ros2 corpus does not generate with proto3.** Every ros2 package that
 declares or reaches `RosString` is refused under `[Proto3]` with `NoBound`, and

@@ -246,8 +246,11 @@ other entry below is Accepted.
   decision 4 from driftsys/ridl#997: a Rust build with `proto3` refuses the same
   name collisions as the proto backend, with its message unless the Rust backend
   meets another refusal first, as when the generated Rust names collide too.
-  Amended 2026-12-23 on decision 9 from driftsys/ridl#1291: an append made in
-  the change that opens an enum set is a strict append and draws no width line.
+  Amended 2026-12-23 on decision 4: two fields of one message with one default
+  JSON name, and a message that names a type by the name of the entry message of
+  one of its map fields, are refused. Amended 2026-12-23 on decision 9 from
+  driftsys/ridl#1291: an append made in the change that opens an enum set is a
+  strict append and draws no width line.
 
 - **ADR-0018 — The runtime core, two encodings, and what the backends emit.**
   _Proposed._ Retracts the interaction layer the language backends shipped and
