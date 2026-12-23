@@ -14,8 +14,8 @@
 //! emitted crate with plain `rustc`, compiles
 //! `examples/cabin/consumer/src/main.rs`
 //! against it, runs the program, and requires it to exit zero having
-//! completed one round trip of every interaction kind that carries a payload
-//! — a signal, an event, a command and a query — through the generated
+//! completed one round trip of a signal, an event, a command and a query
+//! through the generated
 //! `Client`, `Publisher`, `Provider` and `serve` over `Loopback`. It also
 //! requires one more round trip: a `Publisher` and a `Client` bound through the
 //! generated component markers (`Provides` and `Requires` impls of the

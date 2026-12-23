@@ -3,9 +3,10 @@
 //! The port contract tests that any runtime can run live in
 //! `crates/ridl-rt-conformance`, and `tests/conformance.rs` runs them over
 //! this runtime (driftsys/ridl#514). They came from this file.
-//! What stays here, and why each test is not in the suite. Each reason is an
-//! item of the list "What the suite leaves out" in that crate's
-//! documentation, or a choice of this runtime alone:
+//! What stays here, by test or by section, and why. The reason is an item of
+//! the list "What the suite leaves out" in that crate's documentation, a
+//! choice of this runtime alone, or a detail of this runtime beside a rule
+//! that the suite pins:
 //!
 //! - `two_runtimes_start_at_the_same_logical_time` — where a clock starts is
 //!   left to a runtime. The suite asks only that the clock move through the

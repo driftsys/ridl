@@ -43,7 +43,7 @@ struct Warning {
 }
 
 /// The cabin's own interface: a signal, an event, a command and a query, so
-/// the proof covers every interaction kind that carries a payload.
+/// the proof covers each of these four interaction kinds.
 interface Cabin {
   /// The current cabin air temperature.
   signal temperature: Temperature @10ms
