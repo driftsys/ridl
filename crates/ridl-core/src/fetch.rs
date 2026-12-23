@@ -386,7 +386,8 @@ pub(crate) enum TreeOrigin {
 /// `Some(())` when `dir` hashes to `expected`; `None` after a MANI-107 that
 /// names the non-regular file, the read failure, or the mismatch. For a
 /// mismatch of [`TreeOrigin::Vendor`] the message names `ridl vendor` as the
-/// fix, and of [`TreeOrigin::Cache`] deleting the entry and fetching again.
+/// fix, of [`TreeOrigin::Cache`] deleting the entry and fetching again, and of
+/// [`TreeOrigin::Fetched`] removing the wrong pin.
 /// The one compare of a tree against a pinned `tree`, whichever
 /// directory the unit is read from.
 pub(crate) fn verify_tree(
@@ -402,11 +403,11 @@ pub(crate) fn verify_tree(
     }
     let message = match origin {
         TreeOrigin::Cache => format!(
-            "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{url}`; delete that directory and run `ridl check` without `--frozen` to fetch it again",
+            "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{url}`; delete that directory and run `ridl check` without `--frozen` to fetch it again; if the mismatch is reported again after that, the `tree` pin in `ridl.lock` is wrong",
             dir.display()
         ),
         TreeOrigin::Fetched => format!(
-            "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{url}`",
+            "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{url}`; the content was just fetched, so the `tree` pin is wrong: remove the `tree` line of this URL from `ridl.lock` and run `ridl check` without `--frozen`",
             dir.display()
         ),
         TreeOrigin::Vendor => format!(
@@ -938,7 +939,7 @@ mod tests {
             assert_eq!(
                 diags[0].message,
                 format!(
-                    "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{}`; delete that directory and run `ridl check` without `--frozen` to fetch it again",
+                    "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{}`; delete that directory and run `ridl check` without `--frozen` to fetch it again; if the mismatch is reported again after that, the `tree` pin in `ridl.lock` is wrong",
                     entry.display(),
                     stub.url()
                 )
@@ -986,11 +987,29 @@ mod tests {
         assert_eq!(stub.hits(), 1, "the empty cache is a miss");
         assert_eq!(codes(&diags), vec!["MANI-107"]);
         assert!(
-            !diags[0].message.contains("delete"),
-            "the content was just fetched, so fetching it again repairs nothing: {}",
+            diags[0].message.ends_with(
+                "; the content was just fetched, so the `tree` pin is wrong: remove the `tree` line of this URL from `ridl.lock` and run `ridl check` without `--frozen`"
+            ),
+            "{}",
             diags[0].message
         );
         assert!(units.is_empty());
+        // The step the message names writes the right pin.
+        let right = pinned.entries[stub.url()].sha256.clone();
+        pinned.entries.get_mut(stub.url()).unwrap().tree = None;
+        let (units, regenerated, diags) = materialize_imports(
+            &imports_of(stub.url()),
+            Some(&pinned),
+            &cache(&fresh),
+            Frozen::No,
+            None,
+        );
+        assert!(diags.is_empty(), "{diags:?}");
+        assert_eq!(regenerated.entries[stub.url()].sha256, right);
+        assert_eq!(
+            regenerated.entries[stub.url()].tree.as_deref(),
+            Some(units[0].tree.as_str())
+        );
     }
 
     /// A fresh fetch whose unpacked tree hashes to the pinned `tree` draws no
