@@ -98,6 +98,71 @@ component PhoneApp [ external ] {
   realizable": every link is lowered to each instance, and there is no
   arbitration. The fence above allows RSDL-409 for that reason.
 
+### A component that requires an interface it offers
+
+A component is one program. The code behind one of its services can read an
+interface that another of its services lists, as a consumer in another component
+would. The component says so with a `requires` line for that interface:
+
+```ridl
+package veh.lamps
+
+type Percent: integer [0..100]
+
+interface AmbientLight {
+  signal ambient: Percent @[100ms..1s]
+}
+
+interface Lamp {
+  signal brightness: Percent @[100ms..1s]
+}
+
+service Sensing: AmbientLight
+
+service Dimming: Lamp
+```
+
+```rsdl
+package veh.lamps
+
+/// Measures the light and drives the lamps.
+component Lighting {
+  offers Sensing
+  offers Dimming
+  requires AmbientLight
+}
+```
+
+The line resolves like any other `requires` line, and the component that offers
+the interface is `Lighting` itself. When `Lighting` is in the system, each
+deployment holds a link from its instance to itself, with the crossing kind
+`same machine`, and the grant of `Lighting` holds the catalog of `AmbientLight`.
+The generated marker type of the component binds both the provider face and the
+consumer face of the interface (see [Generated code](generated-code.md)).
+Without the line it binds only the provider face.
+
+When the two services move into two components, the `requires` line moves with
+the code that reads the interface:
+
+```rsdl
+package veh.lamps
+
+component LightSensor {
+  offers Sensing
+}
+
+component LampDriver {
+  offers Dimming
+  requires AmbientLight
+}
+```
+
+With several `instances`, every instance of the component is linked to every
+instance, so an instance receives what every instance publishes, its own
+included. It cannot ask for its own values only, because no instance identifier
+travels on the wire. The line draws RSDL-409, as above. An `external` component
+has no link to itself, because both ends of the link are external.
+
 ## The system
 
 A `system` is the closure — the components the build is about. A workspace

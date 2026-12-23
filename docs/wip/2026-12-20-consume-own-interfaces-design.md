@@ -110,10 +110,12 @@ No change to the lowering. A component with one instance has, in each
 deployment, one link from the instance to itself, with the crossing kind
 `same machine`. With several instances there is a link from every instance to
 every instance, and the crossing kind of each follows the machines of its two
-ends. The grant of the component is unchanged, because it already reaches the
-catalog of every interface it offers (§11). A link inside one distribution draws
-no dependency between distributions. The event depth checks (RSDL-805, RSDL-806)
-and the encoding check (RSDL-807) run on the link as on any other.
+ends. The grant of the component holds the catalog of `X`, because a grant is
+the set of catalogs that the `requires` lines reach (§11). Without the line the
+grant does not hold that catalog, unless another `requires` line reaches it. A
+link inside one distribution draws no dependency between distributions. The
+event depth checks (RSDL-805, RSDL-806) and the encoding check (RSDL-807) run on
+the link as on any other.
 
 ### Generated Rust
 

@@ -58,12 +58,15 @@ interfaces of the services it offers, and requires the interfaces named by its
 `requires` lines; the table holds no other interface. An `InterfaceUse` carries
 the number, the name and the members of the interface, and the `Role` of the
 component: `Provided`, `Required`, or `Both` when the component provides and
-requires the same interface. A runtime client reads the table to learn what to
-attach for the component. The bytes of a catalog descriptor are the bytes that
-`--emit catalog` writes for it, held once for the crate as a constant of the
-module that is hidden from the documentation, and the build lowers the catalogs
-for the table even when `catalog` is not among the emits. A component that
-provides and requires no interface has no marker type.
+requires the same interface, which is a component with a `requires` line for an
+interface that a service it offers lists
+([Describing a system](rsdl.md#a-component-that-requires-an-interface-it-offers)).
+A runtime client reads the table to learn what to attach for the component. The
+bytes of a catalog descriptor are the bytes that `--emit catalog` writes for it,
+held once for the crate as a constant of the module that is hidden from the
+documentation, and the build lowers the catalogs for the table even when
+`catalog` is not among the emits. A component that provides and requires no
+interface has no marker type.
 
 The cabin program imports the package module as `api`, the face of the interface
 `Cabin` as `cabin`, and the face's `prelude`:

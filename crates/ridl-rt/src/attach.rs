@@ -27,7 +27,9 @@ pub enum Role {
     Provided,
     /// The component requires the interface.
     Required,
-    /// The component both provides and requires the interface.
+    /// The component both provides and requires the interface. In generated
+    /// code this is a component that requires an interface listed by a service
+    /// it offers.
     Both,
 }
 
