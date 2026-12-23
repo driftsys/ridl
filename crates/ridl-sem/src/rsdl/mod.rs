@@ -1910,16 +1910,20 @@ service FaultAccess {
             assert_eq!(resolved, [(0, 0, "veh.body.HornService")], "`{decls}`");
         }
 
-        // With two owning services the line is not resolved.
-        let topology: &[(&str, &str)] = &[(
-            "veh/topology/x.rsdl",
-            "package veh.topology\n\
-             component H { offers veh.body.Cabin, offers veh.body.DoorsService, requires veh.body.Doors }\n\
-             system S { H }\n",
-        )];
-        let system = check(&[("veh.body", body), ("veh.topology", topology)]);
-        let closure = system.closure.as_ref().expect("a system is declared");
-        assert_eq!(closure.requires, []);
+        // With two owning services the line is not resolved, also when only
+        // one of them is the component's own.
+        for decls in [
+            "component H { offers veh.body.Cabin, offers veh.body.DoorsService, requires veh.body.Doors }\n\
+             system S { H }",
+            "component H { offers veh.body.DoorsService, requires veh.body.Doors }\n\
+             component O { offers veh.body.Cabin }\nsystem S { H, O }",
+        ] {
+            let text = format!("package veh.topology\n{decls}\n");
+            let topology: &[(&str, &str)] = &[("veh/topology/x.rsdl", text.as_str())];
+            let system = check(&[("veh.body", body), ("veh.topology", topology)]);
+            let closure = system.closure.as_ref().expect("a system is declared");
+            assert_eq!(closure.requires, [], "`{decls}`");
+        }
 
         // RSDL-403 names a component outside the closure that offers a service
         // listing the interface.

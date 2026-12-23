@@ -124,11 +124,12 @@ as a `Claim`, and `settle` gives the claim its outcome: the reply bytes, or the
 a port error.
 
 **One participant, both sides.** A component that requires an interface it
-offers provides and consumes it. A runtime delivers to it what it sends itself,
-also between two port values of one attached instance, which is what a
-`PortSource` hands out. A transport that suppresses a participant's own messages
-between its ports does not conform. The
-[`ridl_rt::port` module documentation][port-docs] states the rule.
+offers provides and consumes it. A runtime does not exclude it from what it
+sends itself, also between two port values of one attached instance, which is
+what a `PortSource` hands out. When another handler serves the same command or
+query, the runtime can present the call to that handler instead. A transport
+that suppresses a participant's own messages between its ports does not conform.
+The [`ridl_rt::port` module documentation][port-docs] states the rule.
 
 **Fixed.** `FixedReader::read_fixed` copies a provisioned value into a buffer.
 It fails with `ReadError`. How a value is provisioned into the runtime is the
