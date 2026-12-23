@@ -25,6 +25,7 @@
 //!   [`crate::init`]. A named type whose init is neither declared nor derivable
 //!   is marked `{ derivable: false }` and reported as TYPL-115 (info).
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -4071,6 +4072,73 @@ impl Checker<'_> {
     //   AST accessors read each child wherever it sits, and the postfix-order
     //   question is recorded in the tracker.
 
+    /// The reserved names of an interaction body, each with the span of its
+    /// first entry, which RIDL-401 points at. A later entry for one name or
+    /// one value is TYPL-211: it holds an ordinal of its own, as every entry
+    /// does (ridl §11).
+    fn reserved_slots(
+        &mut self,
+        members: impl Iterator<Item = ast::InterfaceMember>,
+    ) -> HashMap<String, TextRange> {
+        let mut names: HashMap<String, TextRange> = HashMap::new();
+        let mut values: HashMap<i64, TextRange> = HashMap::new();
+        for member in members {
+            let ast::InterfaceMember::Reserved(entry) = member else {
+                continue;
+            };
+            let range = member_name_range(entry.name(), entry.syntax());
+            let (written, first) = if let Some(name) = member_name(entry.name()) {
+                match names.entry(name.clone()) {
+                    Entry::Occupied(first) => (name, *first.get()),
+                    Entry::Vacant(slot) => {
+                        slot.insert(range);
+                        continue;
+                    }
+                }
+            } else if let Some(value) =
+                entry
+                    .literal()
+                    .and_then(|literal| match literal_kind(&literal) {
+                        LitKind::Number { value } => exact_to_i64(&value),
+                        _ => None,
+                    })
+            {
+                match values.entry(value) {
+                    Entry::Occupied(first) => (value.to_string(), *first.get()),
+                    Entry::Vacant(slot) => {
+                        slot.insert(
+                            entry
+                                .literal()
+                                .map_or(range, |literal| literal.syntax().text_range()),
+                        );
+                        continue;
+                    }
+                }
+            } else {
+                continue;
+            };
+            let file = self.file_ids[self.current_file];
+            self.diagnostics.push(Diagnostic {
+                code: DiagCode::TYPL_211,
+                severity: Severity::Warning,
+                message: format!(
+                    "duplicate `reserved` entry `{written}`: the second entry holds an ordinal \
+                     of its own"
+                ),
+                primary: Span {
+                    file,
+                    range: entry.syntax().text_range(),
+                },
+                labels: vec![Label {
+                    span: Span { file, range: first },
+                    message: format!("`{written}` is first reserved here"),
+                }],
+                fixits: Vec::new(),
+            });
+        }
+        names
+    }
+
     /// RIDL-401: an interaction re-declaring a name a `reserved` tombstone
     /// retired. The secondary label points at the tombstone, so the reader does
     /// not have to search the body for what the message is talking about.
@@ -4228,27 +4296,8 @@ impl Checker<'_> {
         // and raises the code there. Raising it a second time here paired every
         // RIDL-107 with a contradicting FORM-102 at the same span.
 
-        // Pre-pass: the reserved tombstone names (ridl §11). Recorded debt
-        // (issue #172, M1): duplicate `reserved` tombstones in one interface
-        // are silent here although each occupies an ordinal slot and shifts
-        // the later ordinals — whether that deserves a diagnostic (TYPL-211
-        // is the struct-side precedent) is decided in a later task.
-        // The tombstone's own span is kept, not just its name: RIDL-401 points
-        // the reader at the `reserved` entry that retired the name.
-        let mut reserved: HashMap<String, TextRange> = HashMap::new();
-        for member in def.members() {
-            if let ast::InterfaceMember::Reserved(entry) = &member
-                && let Some(name) = member_name(entry.name())
-            {
-                // `or_insert_with`, not `insert`: `HashSet::insert` kept the
-                // existing entry and `HashMap::insert` overwrites it, so a
-                // second tombstone for one name would move RIDL-401's label
-                // onto the later `reserved` line for no reason.
-                reserved
-                    .entry(name)
-                    .or_insert_with(|| member_name_range(entry.name(), entry.syntax()));
-            }
-        }
+        // Pre-pass: the reserved tombstone names (ridl §11).
+        let reserved = self.reserved_slots(def.members());
 
         // Pre-pass: the interface's own signals, typed for the contract
         // environment. A `require` on any interaction may read them (ridl §13),
@@ -5012,20 +5061,7 @@ impl Checker<'_> {
             })
             .collect();
 
-        let mut reserved: HashMap<String, TextRange> = HashMap::new();
-        for member in service.inline_members() {
-            if let ast::InterfaceMember::Reserved(entry) = &member
-                && let Some(name) = member_name(entry.name())
-            {
-                // `or_insert_with`, not `insert`: `HashSet::insert` kept the
-                // existing entry and `HashMap::insert` overwrites it, so a
-                // second tombstone for one name would move RIDL-401's label
-                // onto the later `reserved` line for no reason.
-                reserved
-                    .entry(name)
-                    .or_insert_with(|| member_name_range(entry.name(), entry.syntax()));
-            }
-        }
+        let reserved = self.reserved_slots(service.inline_members());
 
         // The winner's span is kept so RIDL-402 can point at it.
         let mut seen: HashMap<String, TextRange> = HashMap::new();
@@ -13443,6 +13479,11 @@ mod tests {
             // three declarations of one name there are two RIDL-402s, and it
             // was the second one whose label was wrong.
             for diagnostic in &checked.diagnostics {
+                // The two-tombstone rows also draw TYPL-211, which has its
+                // own label and its own test.
+                if diagnostic.code == DiagCode::TYPL_211 {
+                    continue;
+                }
                 assert_eq!(
                     diagnostic.labels.len(),
                     1,
@@ -13481,6 +13522,53 @@ mod tests {
                     "{name}: the label must point at the first declaration of `{bare}`, \
                      and {earlier_mentions} mention(s) already stand before it",
                 );
+            }
+        }
+    }
+
+    /// TYPL-211 on an interface and on a service's inline shape: the second
+    /// entry holds an ordinal of its own, so the next interaction is at 3.
+    #[test]
+    fn a_duplicate_reserved_entry_of_an_interface_is_typl_211() {
+        for (body, entry) in [("reserved old", "old"), ("reserved 3", "3")] {
+            for head in ["interface I", "service Svc"] {
+                let source = format!(
+                    "{PRELUDE}{head} {{\n  {body}\n  {body}\n  signal speed : Speed @10ms\n}}\n"
+                );
+                let checked = without_missing_docs(check_ridl("app", &source));
+                assert_eq!(codes(&checked), vec!["TYPL-211"], "{source}");
+                let warning = &checked.diagnostics[0];
+                assert_eq!(warning.severity, Severity::Warning);
+                assert_eq!(
+                    warning.message,
+                    format!(
+                        "duplicate `reserved` entry `{entry}`: the second entry holds an ordinal \
+                         of its own"
+                    ),
+                );
+                assert_eq!(
+                    usize::from(warning.primary.range.start()),
+                    source.rfind(body).unwrap(),
+                    "the warning is at the second entry: {source}",
+                );
+                assert_eq!(warning.labels.len(), 1);
+                assert_eq!(
+                    warning.labels[0].message,
+                    format!("`{entry}` is first reserved here")
+                );
+                assert_eq!(
+                    usize::from(warning.labels[0].span.range.start()),
+                    source.find(body).unwrap() + "reserved ".len(),
+                    "the label is at the first entry: {source}",
+                );
+                let shape = checked.ir.shapes().next().expect("one body");
+                let ordinals: Vec<u32> = shape
+                    .interface
+                    .interactions
+                    .iter()
+                    .map(|decl| decl.ordinal)
+                    .collect();
+                assert_eq!(ordinals, vec![1, 2, 3], "{source}");
             }
         }
     }

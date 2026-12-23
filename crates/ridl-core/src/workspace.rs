@@ -585,6 +585,12 @@ fn load_inner(
     };
     let instance_lock = loader.read_instance_lock(&instance_lock_dir)?;
     let workspace = Workspace::new(&*db, loader.packages, loader.workspace_imports);
+    let loaded_remotes = loader
+        .remote_units
+        .values()
+        .map(|unit| unit.url.clone())
+        .collect();
+    salsa::Setter::to(workspace.set_loaded_remotes(db), loaded_remotes);
     Ok(LoadedWorkspace {
         workspace,
         diagnostics: loader.diagnostics,
