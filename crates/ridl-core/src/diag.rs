@@ -1000,16 +1000,13 @@ diag_codes! {
             "nested interface members are not sent to a codegen plugin";
 
         /// A nested member that the output of the build cannot generate (ridl
-        /// §14.1), by emit. A stream member or an upload of an interface that
-        /// a nested member names, in a build that emits `typescript` and the
-        /// member belongs to a declared interface. A nested member whose
+        /// §14.1), by emit. A nested member whose
         /// interface the Rust emitter skips, in a build that emits `rust`. A
         /// nested member of a declared interface that names an interface of
         /// another package that gets no codec module, in a build that emits
         /// `typescript` with `codec = true`. The build writes nothing. Error;
         /// as an error code it has no name and no level. Emitted by `ridlc`
-        /// before any generator runs, on the stream member or on the nested
-        /// member (driftsys/ridl#1552 for streams and uploads).
+        /// before any generator runs, on the nested member.
         RIDL_168 = "RIDL-168", Error,
             "nested member that the Rust or TypeScript output cannot generate";
 

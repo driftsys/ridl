@@ -374,13 +374,17 @@ There is no publisher and no provider in TypeScript.
   from its own model, so two packages that give one number to different
   interfaces do not mix. `generate_codec_with` takes the other packages;
   `generate_codec` has none, so it returns a `GenerateError` for such a member.
-- **Refusals.** A build that emits `typescript` draws RIDL-168 for a stream
-  member or an upload of a nested interface (driftsys/ridl#1552), with or
-  without `codec = true`, and, with `codec = true`, for a nested interface that
-  another package declares when that package gets no codec module, because the
-  module would import a file that is not written. A nested member of an inline
-  service body draws neither refusal in a `typescript` build, because the module
-  writes nothing for it.
+- **Streams and uploads.** A stream member or an upload of a nested interface is
+  a method of the view, as of any client class (D-17 and D-18), and sends its
+  call under the instance number that the view holds. The port of the outer
+  class includes those of its views, so `bind` asks for `StreamCaller` when a
+  nested interface needs it, also when the outer interface has no call of its
+  own.
+- **Refusals.** A build that emits `typescript` with `codec = true` draws
+  RIDL-168 for a nested interface that another package declares when that
+  package gets no codec module, because the module would import a file that is
+  not written. A nested member of an inline service body draws no refusal in a
+  `typescript` build, because the module writes nothing for it.
 - **The wasm codec does not change.** Its functions take a payload type and
   bytes, never an interface number, and the payload types of the nested
   interface are roots of its own package whether it is nested or not.
@@ -428,6 +432,7 @@ Alternatives considered:
 | indexed copies of the nested methods on the outer class, `screen.slotsLevel(i)` | rejected | every method of the nested interface would be copied once per nested member, each copy needs a collision check, and code written for the nested interface's own class could not work with an instance (D-36)                |
 | a second view class per nested interface with a public constructor              | rejected | two classes would have to stay in step, and a public constructor bypasses `bind` (D-36)                                                                                                                                     |
 | the outer `onEvent` listens under each instance number and decodes the event    | rejected | it needs the type ids of the nested interface, which are private fields of its class; delegating to the `onEvent` of each view needs no access to another class's fields (D-36)                                             |
+| keep RIDL-168 for nested streams until a test over a real server exists         | rejected | the fake port shows the interface number of each call, which is the only part that nesting changes, so a server adds nothing (D-36)                                                                                         |
 
 ## Stream functions
 
@@ -803,9 +808,8 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
 - A nested member of an inline service body gets no accessor, no table entry and
   no class, and nothing in the output says so: the module writes no table and no
   class for an inline shape (driftsys/ridl#1486).
-- A stream member or an upload of a nested interface is refused with RIDL-168
-  (D-36, driftsys/ridl#1552), and so is a nested interface of another package
-  that gets no codec module.
+- With `codec = true`, a nested interface of another package that gets no codec
+  module is refused with RIDL-168 (D-36).
 - The client does not check `require` clauses before it sends; the provider
   checks them (D-32). A clause translator for TypeScript is tracked by
   driftsys/ridl#1360.

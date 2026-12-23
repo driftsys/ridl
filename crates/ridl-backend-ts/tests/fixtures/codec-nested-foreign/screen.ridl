@@ -1,9 +1,13 @@
 package demo
 
 import demo.parts.Widget
+import demo.pipes.Pipe
 
-/// A screen with widgets that the package `demo.parts` declares.
+/// A screen with widgets that the package `demo.parts` declares, and a pipe
+/// that the package `demo.pipes` declares.
 interface Screen {
   /// The indexed widgets.
   slots : [Widget; 2]
+  /// The pipe.
+  pipe : Pipe
 }

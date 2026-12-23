@@ -21,6 +21,14 @@ interface Widget {
   command setLevel(level: Level) @[..50ms]
   /// Reads two levels at `at`.
   query read(at: Level): Pair @[..200ms]
+  /// Streams the level pairs from `from`.
+  query chunks(from: Level): <Pair> @[..200ms]
+  /// Streams the widget's log lines.
+  query lines(): <string> @[..200ms]
+  /// Uploads the widget's image.
+  command put(data: <bytes>) @[..200ms]
+  /// Uploads level pairs and replies with their highest level.
+  query send(values: <Pair>): Level @[..200ms]
 }
 
 /// A gauge, which has a signal only.
