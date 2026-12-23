@@ -111,11 +111,11 @@ pub struct Package {
 /// Every loaded package plus the workspace root's own `[imports]` map.
 ///
 /// `imports` is ADR-0002 §5 step 3 only — the shared default for every
-/// member. It is **not** merged with member maps: the task 9 resolver walks
-/// the order itself — workspace member ([`package_of`]) → the referencing
+/// member. It is **not** merged with member maps: the resolver in `ridl-sem`
+/// walks the order itself — workspace member ([`package_of`]) → the referencing
 /// package's own [`Package::imports`] → this map → error. In a standalone
-/// package load the manifest's `[imports]` ride on the packages and this map
-/// is empty.
+/// package load the manifest's `[imports]` ride on the packages and this map is
+/// empty.
 #[salsa::input(debug)]
 pub struct Workspace {
     #[returns(ref)]

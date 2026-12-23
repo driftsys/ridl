@@ -547,8 +547,9 @@ Every stage emits coded `Diagnostic` values, concatenated in pipeline order
 (load, parse, resolve, check, backend). The package-scoped passes stamp spans
 with a `FileId` local to the package's file list; `remap_diagnostics` rewrites
 them onto the caller's `SourceMap` before rendering. One diagnostic value maps
-two ways: to the terminal via `codespan-reporting`, and to
-`lsp_types::Diagnostic` via the LSP's `convert` module.
+to several forms: to the terminal via `codespan-reporting`, to JSON or SARIF for
+`ridl check --format`, and to `lsp_types::Diagnostic` via the LSP's `convert`
+module.
 
 Two consumers hang off the IR rather than off the pipeline: `ridl-diff` reads
 two `.ir.json` snapshots, and `ridl test` reads the checker's resolution plus

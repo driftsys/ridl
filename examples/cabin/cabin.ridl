@@ -2,12 +2,12 @@
 // carrying one of every interaction kind that has a payload, plus a second,
 // smaller interface.
 //
-// `crates/ridlc/tests/cabin_example.rs` builds this package with
-// `ridl build --emit rust`, compiles the emitted crate and a consumer program
-// against it with plain `rustc`, runs the program, and asserts the six round
-// trips. It is the proof that what the CLI writes is a crate an application
-// outside this workspace can link and run, which `ridl build --emit rust` makes
-// true (driftsys/ridl#444).
+// `crates/ridlc/tests/cabin_example.rs` builds this package with `ridl build
+// --emit rust`, compiles the emitted crate and a consumer program against it
+// with plain `rustc`, runs the program, and asserts a round trip of each
+// interaction kind that has a payload. It is the proof that what the CLI writes
+// is a crate an application outside this workspace can link and run, which
+// `ridl build --emit rust` makes true (driftsys/ridl#444).
 // ANCHOR: schema
 package veh.cabin
 

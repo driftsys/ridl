@@ -157,9 +157,8 @@ communicating peers together, or use a separately versioned interface during
 migration. TypeScript enum wrappers now use numbers without bigint conversion.
 Enum sets keep their existing mapping.
 
-The plugin-visible `FbEnum.width_bytes` changes from 8 to 4. The `wire` and
-`generated-crate` freeze rows are removed until the follow-up restores them
-after this change merges.
+The plugin-visible `FbEnum.width_bytes` changes from 8 to 4. The change breaks
+the `wire` and `generated-crate` [frozen surfaces](#how-the-promise-is-checked).
 
 ## Service declaration names
 
@@ -202,8 +201,8 @@ To migrate a workspace:
    removed and added, which is breaking. Expect that verdict once, then publish
    a new baseline with `ridl baseline`.
 
-The `diagnostics`, `accepted-sources`, `wire` and `generated-crate` freeze rows
-are removed until the follow-up restores them.
+The change breaks the `diagnostics`, `accepted-sources`, `wire` and
+`generated-crate` [frozen surfaces](#how-the-promise-is-checked).
 
 ## Match pattern migration
 

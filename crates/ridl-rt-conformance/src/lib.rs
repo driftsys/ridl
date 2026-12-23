@@ -28,9 +28,9 @@
 //!
 //! `ridl-loopback` is the first runtime to run it
 //! (`crates/ridl-loopback/tests/conformance.rs`). The tests came from that
-//! crate's `tests/ports.rs` (driftsys/ridl#514), which keeps
-//! the tests only the loopback can express, each listed with its reason in
-//! that file's module documentation.
+//! crate's `tests/ports.rs` (driftsys/ridl#514). The module documentation of
+//! that file lists the tests it keeps, by name or by section, with the reason
+//! each one stays there.
 //!
 //! The opt-in `identity` flag uses [`identity::IdentityFactory`] and the packaged
 //! deployment fixture instead of the base factory's descriptor-free runtime.

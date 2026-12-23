@@ -18,8 +18,10 @@ use crate::v2;
 /// a declaration that has a bound it still names a cause. `packages.package`
 /// is the package that declares `decl`, and a reference resolves through
 /// `packages` (the module doc): a reference the scope does not hold is a
-/// member it cannot judge, and a declaration whose other members are all
-/// bounded is attributed `Exempt`, not to that member.
+/// member it cannot judge, and such a member is never named as the cause.
+/// When the layout is accepted and no member is unbounded, the declaration is
+/// attributed `Exempt`, or `Aggregate` for a struct that has no bound even
+/// with each such member counted at its lower bound.
 pub fn attribute(packages: fb::Packages<'_>, decl: &v2::Decl) -> v1::FbUnbounded {
     let mut any_exempt = false;
     match &decl.kind {

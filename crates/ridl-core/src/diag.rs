@@ -3012,7 +3012,7 @@ mod tests {
     ///
     /// TYPL and RIDL have no counterpart here: their tables live in their own
     /// language references, and those tables carry codes no constant declares
-    /// yet (typl §16 documents six, recorded in issue #172), so the same
+    /// yet (typl §16 documents five, recorded in issue #172), so the same
     /// equality would fail today for a reason that is not drift.
     #[test]
     fn the_overview_form_and_mani_tables_mirror_the_catalogues() {

@@ -492,10 +492,13 @@ them.
   `docs/specification/` — out of the harness. A fence you want verified must sit
   in a `docs/book/` file directly. See `CONTRIBUTING.md`, "Writing examples in
   the book".
-- **Diagnostic codes written in Markdown are unguarded.** The catalogue drift
-  check (issue #189) scans `.rs` sources only, so a `TYPL-`/`RIDL-` code cited
-  in `docs/` — including an `allow=<CODE>` fence marker — is not checked against
-  the catalogue. Recorded on driftsys/ridl#191.
+- **Diagnostic codes written in Markdown are checked only in part.** The
+  catalogue drift check (issue #189) scans `.rs` sources only. Tests check the
+  lint table of `docs/book/lints.md` (`book_lints.rs`), the diagnostic tables of
+  the typl, ridl and rsdl references (`crates/ridlc/tests/corpus.rs`), the
+  `FORM-` and `MANI-` tables of the family overview (`ridl-core`'s `diag.rs`),
+  and that each `allow=<CODE>` fence marker of the book names a code its block
+  draws (`book_examples.rs`). A code cited elsewhere in `docs/` is not checked.
 - **The book describes the system as built.** The one runtime in this workspace
   is `ridl-loopback`, which runs in process, is reached only from a test or a
   program that links it, and is not reachable from anything the CLI emits (the

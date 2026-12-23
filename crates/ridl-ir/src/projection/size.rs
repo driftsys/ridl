@@ -154,9 +154,10 @@ fn payload_name<'a>(shape: &PayloadShape<'a>) -> Result<&'a str, AbsentCause> {
 }
 
 /// The named type a field position is, or the cause of its absent state. A
-/// `string` or `bytes` with no length bound and a type def with no width have
-/// no size under any encoding, which is [`AbsentCause::NoBound`]; every other
-/// shape that is not one named type has no defined encoding.
+/// `string` or `bytes` with no length bound, an integer, float or unit type def
+/// with no width, and a type def with no backing have no size under any
+/// encoding, which is [`AbsentCause::NoBound`]; every other shape that is not
+/// one named type has no defined encoding.
 fn named_field(ty: &FieldType) -> Result<&str, AbsentCause> {
     match ty.kind.as_ref() {
         Some(field_type::Kind::Named(name)) => Ok(name),
@@ -236,10 +237,11 @@ pub enum AbsentCause {
     /// [`AbsentCause::Overflow`]. This variant's text is the normative
     /// statement of the cause; the proto3 sizer's `state` implements it.
     RefusedMember,
-    /// A `string` or `bytes` with no length bound, or a type def with no
-    /// width: the value itself has no size. Under proto3 also a message or a
-    /// collection whose first failing member is one, so a type that holds an
-    /// unbounded string is `NoBound`, not `RefusedMember`.
+    /// A `string` or `bytes` with no length bound, an integer, float or unit
+    /// type def with no width, or a type def with no backing: the value itself
+    /// has no size. Under proto3 also a message or a collection whose first
+    /// failing member is one, so a type that holds an unbounded string is
+    /// `NoBound`, not `RefusedMember`.
     NoBound,
     /// The bound does not fit in a `u32`, or the nesting passes the sizer's
     /// depth limit, or, under proto3, a `u64` sum or product inside the walk

@@ -327,9 +327,9 @@ fn overlay_key(path: &Path) -> Option<PathBuf> {
 /// `[imports]` of the manifest governing its directory tree (step 2), and
 /// [`Workspace::imports`] holds only the workspace root's `[imports]` (step
 /// 3, the shared default). Nothing is merged — a member's pin never leaks to
-/// a sibling member; the task 9 resolver walks the order itself. In a
-/// standalone package load the manifest's `[imports]` ride on its packages
-/// and [`Workspace::imports`] is empty.
+/// a sibling member; the resolver in `ridl-sem` walks the order itself. In a
+/// standalone package load the manifest's `[imports]` ride on its packages and
+/// [`Workspace::imports`] is empty.
 pub fn load_workspace(
     db: &mut RidlDatabase,
     entry: &Path,
