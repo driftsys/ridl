@@ -282,7 +282,8 @@ component Backend [ external ] { requires CruiseControl }
   itself. With one instance, the instance is linked to itself. With several
   instances, every instance is linked to every instance, so an instance receives
   what every instance publishes, its own included; the line draws RSDL-409, as
-  does any `requires` line that resolves to such a component (§7).
+  does any `requires` line that resolves to such a component (§7). An `external`
+  component has no such link, because both ends of it are external (§10).
 - A component with no lines is legal and lowers to an instance with no links.
 - `instances` gives the component named copies (§7); `external` marks a
   component with no implementation in this workspace (§9, §13). An external

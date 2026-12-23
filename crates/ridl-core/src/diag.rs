@@ -213,12 +213,15 @@ pub const RETIRED_LINT_NAMES: &[&str] = &["payload-above-ceiling"];
 /// `retired_typl_codes_are_never_redeclared` keeps it out of [`TYPL_CATALOG`].
 pub const RETIRED_TYPL_CODES: &[u16] = &[223];
 
-/// The `RSDL-` codes retired from the catalogue. RSDL-308 (a component
-/// requires an interface listed by a service it offers) was removed when such
-/// a `requires` line became accepted (rsdl reference §3.2).
-/// `retired_rsdl_codes_are_never_redeclared` keeps it out of [`RSDL_CATALOG`].
-/// The codes of rsdl v0.1 are in rsdl reference §16.3.
-pub const RETIRED_RSDL_CODES: &[u16] = &[308];
+/// The `RSDL-` codes retired from the catalogue, which are the codes of rsdl
+/// reference §16.3. All except RSDL-308 were in force in rsdl v0.1. RSDL-308 (a
+/// component requires an interface listed by a service it offers) was removed
+/// when such a `requires` line became accepted (rsdl reference §3.2).
+/// `retired_rsdl_codes_are_never_redeclared` keeps each number out of
+/// [`RSDL_CATALOG`].
+pub const RETIRED_RSDL_CODES: &[u16] = &[
+    301, 302, 303, 304, 308, 401, 402, 404, 405, 407, 501, 503, 703, 802, 902, 950,
+];
 
 diag_codes! {
     /// The FORM catalogue (ADR-0007 decision 2): lexical `0xx`, parse `1xx`, and
