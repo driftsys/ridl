@@ -314,7 +314,7 @@ fn from_cache_or_fetch(
             // unpacked tree must be.
             let tree = match pinned.and_then(|entry| entry.tree.as_deref()) {
                 Some(expected) => {
-                    verify_tree(url, &dir, expected, TreeOrigin::Cache, diagnostics)?;
+                    verify_tree(url, &dir, expected, TreeOrigin::Fetched, diagnostics)?;
                     expected.to_string()
                 }
                 None => hash_tree(url, &dir, diagnostics)?,
@@ -373,8 +373,11 @@ fn hash_tree(url: &str, dir: &Path, diagnostics: &mut Vec<Diagnostic>) -> Option
 /// of the MANI-107 message and the fix it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TreeOrigin {
-    /// A cache entry (`<cache root>/<url hash>/<sha256>/`).
+    /// A cache entry (`<cache root>/<url hash>/<sha256>/`) that an earlier
+    /// run left. Deleting it makes the next run fetch the content again.
     Cache,
+    /// A cache entry this run has just fetched and unpacked.
+    Fetched,
     /// A vendored directory (`<manifest root>/vendor/<key>/`), which
     /// `ridl vendor` rewrites.
     Vendor,
@@ -383,7 +386,8 @@ pub(crate) enum TreeOrigin {
 /// `Some(())` when `dir` hashes to `expected`; `None` after a MANI-107 that
 /// names the non-regular file, the read failure, or the mismatch. For a
 /// mismatch of [`TreeOrigin::Vendor`] the message names `ridl vendor` as the
-/// fix. The one compare of a tree against a pinned `tree`, whichever
+/// fix, and of [`TreeOrigin::Cache`] deleting the entry and fetching again.
+/// The one compare of a tree against a pinned `tree`, whichever
 /// directory the unit is read from.
 pub(crate) fn verify_tree(
     url: &str,
@@ -398,6 +402,10 @@ pub(crate) fn verify_tree(
     }
     let message = match origin {
         TreeOrigin::Cache => format!(
+            "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{url}`; delete that directory and run `ridl check` without `--frozen` to fetch it again",
+            dir.display()
+        ),
+        TreeOrigin::Fetched => format!(
             "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{url}`",
             dir.display()
         ),
@@ -922,12 +930,32 @@ mod tests {
         let (units, lock, _) =
             materialize_imports(&imports_of(stub.url()), None, &cache, Frozen::No, None);
         std::fs::write(units[0].dir.join("extra.typl"), b"package remote.pkg\n").unwrap();
+        let entry = units[0].dir.clone();
         for frozen in [Frozen::Yes, Frozen::No] {
             let (units, _, diags) =
                 materialize_imports(&imports_of(stub.url()), Some(&lock), &cache, frozen, None);
             assert_eq!(codes(&diags), vec!["MANI-107"], "{frozen:?}");
+            assert_eq!(
+                diags[0].message,
+                format!(
+                    "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{}`; delete that directory and run `ridl check` without `--frozen` to fetch it again",
+                    entry.display(),
+                    stub.url()
+                )
+            );
             assert!(units.is_empty());
         }
+        // The step the message names repairs the entry.
+        std::fs::remove_dir_all(&entry).unwrap();
+        let (units, _, diags) = materialize_imports(
+            &imports_of(stub.url()),
+            Some(&lock),
+            &cache,
+            Frozen::No,
+            None,
+        );
+        assert!(diags.is_empty(), "{diags:?}");
+        assert_eq!(units.len(), 1);
     }
 
     /// A fresh fetch is verified against a pinned `tree` as a cache hit is:
@@ -957,6 +985,11 @@ mod tests {
         );
         assert_eq!(stub.hits(), 1, "the empty cache is a miss");
         assert_eq!(codes(&diags), vec!["MANI-107"]);
+        assert!(
+            !diags[0].message.contains("delete"),
+            "the content was just fetched, so fetching it again repairs nothing: {}",
+            diags[0].message
+        );
         assert!(units.is_empty());
     }
 

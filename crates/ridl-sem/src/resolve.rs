@@ -150,10 +150,23 @@ pub fn resolve_package(
     // Local names win over imports, which win over the implicit `ridl.std`.
     let locals: HashSet<String> = symbols.keys().cloned().collect();
 
+    let std_names: HashSet<String> = declared_symbols(db, std)
+        .into_iter()
+        .filter(|(_, symbol)| !symbol.internal)
+        .map(|(name, _)| name)
+        .collect();
+
     // 2. Imports: collect, then analyse collisions/usage/cycles.
     let records = collect_imports(db, ws, pkg, &file_ids, &mut diagnostics);
     let used = collect_used_names(db, files);
-    apply_imports(&records, &locals, &used, &mut symbols, &mut diagnostics);
+    apply_imports(
+        &records,
+        &locals,
+        &std_names,
+        &used,
+        &mut symbols,
+        &mut diagnostics,
+    );
     detect_cycles(db, ws, pkg, &records, &mut diagnostics);
 
     // 3. Implicit `ridl.std` names, where nothing already binds.
@@ -189,8 +202,11 @@ struct ImportRecord {
     /// The loaded package the path resolves to, member or remote (for cycle
     /// detection).
     target: Option<Package>,
-    /// The URL of the remote unit the path's key pins, when that unit holds
-    /// no package named by the path.
+    /// Why the path names a loaded package and yet binds nothing
+    /// ([`unbound_reason`]).
+    unbound: Option<String>,
+    /// The URL of the remote unit the path's key pins, when that unit is
+    /// loaded and holds no package named by the path.
     missing_remote: Option<String>,
     /// The path resolves nowhere (ADR-0002 §5 step 4).
     unknown: bool,
@@ -251,11 +267,20 @@ fn collect_imports(
                                 None,
                                 false,
                             ),
-                            PackageSource::Remote { url, package: None } => {
-                                (None, None, Some(url), false)
-                            }
+                            PackageSource::Remote { url, package: None } => (
+                                None,
+                                None,
+                                unit_is_loaded(db, ws, &url).then_some(url),
+                                false,
+                            ),
                             PackageSource::Unknown => (None, None, None, true),
                         };
+                    let unbound = match (&bound, target) {
+                        (None, Some(target)) => {
+                            unbound_reason(db, pkg, target, &package_path, &symbol_name)
+                        }
+                        _ => None,
+                    };
                     records.push(ImportRecord {
                         local_name,
                         base_name: symbol_name,
@@ -265,6 +290,7 @@ fn collect_imports(
                         range,
                         bound,
                         target,
+                        unbound,
                         missing_remote,
                         unknown,
                     });
@@ -283,13 +309,63 @@ fn exposed(db: &dyn salsa::Database, package: Package, name: &str) -> Option<Sym
         .cloned()
 }
 
+/// Why `package_path.name` binds nothing although `target`, the package of
+/// `package_path`, is loaded: `target` has no declaration `name`, or the
+/// declaration is `internal` to another package. `None` when `name` is a
+/// declaration that `pkg` owns, or one of `.rsdl`, which is not a symbol of
+/// this resolver.
+fn unbound_reason(
+    db: &dyn salsa::Database,
+    pkg: Package,
+    target: Package,
+    package_path: &str,
+    name: &str,
+) -> Option<String> {
+    match declared_symbols(db, target).get(name) {
+        Some(symbol) if symbol.internal && target != pkg => {
+            Some(format!("`{package_path}.{name}` is declared `internal`"))
+        }
+        Some(_) => None,
+        None if declares_in_rsdl(db, target, name) => None,
+        None => Some(format!(
+            "package `{package_path}` has no declaration `{name}`"
+        )),
+    }
+}
+
+/// Whether `package` declares `name` as a system, a component, a
+/// distribution or a deployment (rsdl §3).
+fn declares_in_rsdl(db: &dyn salsa::Database, package: Package, name: &str) -> bool {
+    package.files(db).iter().any(|file| {
+        source_file(db, *file)
+            .syntax()
+            .children()
+            .filter(|node| {
+                matches!(
+                    node.kind(),
+                    SyntaxKind::SystemDef
+                        | SyntaxKind::ComponentDef
+                        | SyntaxKind::DistributionDef
+                        | SyntaxKind::DeploymentDef
+                )
+            })
+            .any(|node| {
+                node.children()
+                    .find_map(ast::Name::cast)
+                    .and_then(|name| name.ident_token())
+                    .is_some_and(|token| token.text() == name)
+            })
+    })
+}
+
 /// Analyses the collected imports: binds the winners, and raises the
 /// collision (TYPL-006), needless-alias (TYPL-008), unused (TYPL-007),
-/// missing-remote-package (a path the pinned remote unit does not hold), and
+/// missing-remote-package (a path the loaded remote unit does not hold), and
 /// unresolved-package (§5 step 4) diagnostics.
 fn apply_imports(
     records: &[ImportRecord],
     locals: &HashSet<String>,
+    std_names: &HashSet<String>,
     used: &HashSet<String>,
     symbols: &mut HashMap<String, Symbol>,
     diagnostics: &mut Vec<Diagnostic>,
@@ -399,6 +475,23 @@ fn apply_imports(
                 record.file_id,
                 record.range,
                 format!("unused import `{}`", record.local_name),
+            ));
+        }
+
+        // TYPL-007: an import that binds nothing in a loaded package. When
+        // the name is used and nothing else answers it, the use draws
+        // TYPL-011 and the import draws nothing.
+        if let Some(reason) = &record.unbound
+            && (!used.contains(&record.local_name)
+                || locals.contains(&record.local_name)
+                || std_names.contains(&record.local_name))
+        {
+            diagnostics.push(diagnostic(
+                DiagCode::TYPL_007,
+                Severity::Warning,
+                record.file_id,
+                record.range,
+                format!("unused import `{}`: {reason}", record.local_name),
             ));
         }
 
@@ -600,6 +693,15 @@ pub(crate) fn hidden_package_reason(
         }
         PackageSource::Unknown => Some(not_a_member_and_not_pinned(package_path)),
     }
+}
+
+/// Whether the workspace holds a package of the remote unit at `url`. When it
+/// holds none, the loader has reported why the unit is not loaded, and
+/// nothing is known about the packages of that unit.
+fn unit_is_loaded(db: &dyn salsa::Database, ws: Workspace, url: &str) -> bool {
+    ws.packages(db).iter().any(|package| {
+        matches!(package.origin(db), PackageOrigin::Remote { url: origin } if origin == url)
+    })
 }
 
 /// ADR-0002 §5 step 4: the path names no member and no key pins it.
@@ -1394,14 +1496,27 @@ mod package_tests {
             "the member declaration is the binding",
         );
 
-        // Step 2: drop the member — `app`'s own `[imports]` alias wins. No
-        // unit is loaded for either URL, so the import binds nothing and the
-        // error names the URL the step resolved.
-        ws.set_packages(&mut db).to(vec![app]);
+        // Step 2: drop the member — `app`'s own `[imports]` alias wins. Each
+        // loaded unit holds no `veh.common`, so the import binds nothing and
+        // the error names the URL the step resolved.
+        let pinned = remote_package(
+            &db,
+            "veh.other",
+            "https://registry.example.com/pkg@v1",
+            "package veh.other\n",
+        );
+        let workspace_pinned = remote_package(
+            &db,
+            "veh.other",
+            "https://registry.example.com/ws@v1",
+            "package veh.other\n",
+        );
+        ws.set_packages(&mut db)
+            .to(vec![app, pinned, workspace_pinned]);
         let package_import = resolve_package(&db, ws, app, std);
         assert!(
             !package_import.symbols.contains_key("Speed"),
-            "no unit is loaded for the URL",
+            "the unit holds no such package",
         );
         assert!(
             package_import
@@ -1526,6 +1641,126 @@ mod package_tests {
         let resolution = resolve_package(&db, ws, a, std);
         assert_eq!(codes(&resolution), vec!["TYPL-007"]);
         assert_eq!(resolution.diagnostics[0].severity, Severity::Warning);
+    }
+
+    /// Resolves `app`, holding `source`, beside a package `x` holding `x`.
+    fn resolve_against(source: &str, x: &str) -> Resolution {
+        resolve_against_file(source, "x.typl", x)
+    }
+
+    fn resolve_against_file(source: &str, path: &str, x: &str) -> Resolution {
+        let mut db = RidlDatabase::default();
+        let std = std_package(&mut db);
+        let app = package(&db, "app", source);
+        let x = Package::new(
+            &db,
+            "x".to_string(),
+            "x".to_string(),
+            vec![input(&db, path, x)],
+            PackageOrigin::WorkspaceMember,
+            BTreeMap::new(),
+            TimingDefaults::default(),
+            None,
+        );
+        let ws = Workspace::new(&db, vec![app, x], BTreeMap::new());
+        resolve_package(&db, ws, app, std)
+    }
+
+    fn messages(resolution: &Resolution) -> Vec<(&str, &str)> {
+        resolution
+            .diagnostics
+            .iter()
+            .map(|d| (d.code.as_str(), d.message.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn an_unused_import_of_a_missing_declaration_is_typl_007() {
+        let resolution = resolve_against("package app\nimport x.Nope\n", "package x\n");
+        assert_eq!(
+            messages(&resolution),
+            vec![(
+                "TYPL-007",
+                "unused import `Nope`: package `x` has no declaration `Nope`"
+            )]
+        );
+        assert_eq!(resolution.diagnostics[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn an_unused_import_of_an_internal_declaration_is_typl_007() {
+        let resolution = resolve_against(
+            "package app\nimport x.Speed\n",
+            "package x\ninternal type Speed: km/h\n",
+        );
+        assert_eq!(
+            messages(&resolution),
+            vec![(
+                "TYPL-007",
+                "unused import `Speed`: `x.Speed` is declared `internal`"
+            )]
+        );
+    }
+
+    /// A used name draws TYPL-011 at its use, from the checker, and no
+    /// second line at the import.
+    #[test]
+    fn a_used_import_of_a_missing_declaration_draws_nothing_at_the_import() {
+        let resolution = resolve_against(
+            "package app\nimport x.Nope\nstruct S { p: Nope }\n",
+            "package x\n",
+        );
+        assert_eq!(messages(&resolution), vec![]);
+    }
+
+    /// The name is used, but a local declaration or `ridl.std` answers it, so
+    /// the import is unused and no TYPL-011 follows.
+    #[test]
+    fn a_missing_import_whose_name_something_else_answers_is_typl_007() {
+        for source in [
+            "package app\nimport x.Nope\ntype Nope: m\nstruct S { p: Nope }\n",
+            "package app\nimport x.Timestamp\nstruct S { p: Timestamp }\n",
+        ] {
+            let resolution = resolve_against(source, "package x\n");
+            assert_eq!(
+                resolution
+                    .diagnostics
+                    .iter()
+                    .map(|d| d.code.as_str())
+                    .collect::<Vec<_>>(),
+                vec!["TYPL-007"],
+                "{source}"
+            );
+        }
+    }
+
+    /// A package's own `internal` declaration is visible to it, and an
+    /// `.rsdl` declaration is not a symbol of the resolver but is a
+    /// declaration: neither is reported as missing.
+    #[test]
+    fn an_import_of_an_existing_declaration_is_not_reported_as_missing() {
+        for (source, x) in [
+            (
+                "package app\nimport app.Hid\ninternal type Hid: m\nstruct S { p: Hid }\n",
+                "package x\n",
+            ),
+            (
+                "package app\nimport x.Unit\n",
+                "package x\ncomponent Unit {}\n",
+            ),
+            ("package app\nimport x.Car\n", "package x\nsystem Car {}\n"),
+            (
+                "package app\nimport x.Zone\n",
+                "package x\ndistribution Zone {}\n",
+            ),
+            (
+                "package app\nimport x.Bench\n",
+                "package x\ndeployment Bench for Car {}\n",
+            ),
+        ] {
+            let resolution = resolve_against_file(source, "x.rsdl", x);
+            assert_eq!(messages(&resolution), vec![], "{source}{x}");
+        }
     }
 
     #[test]
@@ -2400,7 +2635,12 @@ mod package_tests {
             "package app\nimport veh.common.Speed\nstruct Fast { v: Speed }\n",
             &[("veh.common", "https://r.example.com/a@v2")],
         );
-        let ws = Workspace::new(&db, vec![app, mine], imports_map(&[("veh.common", URL)]));
+        let other = remote_package(&db, "veh.other", URL, "package veh.other\n");
+        let ws = Workspace::new(
+            &db,
+            vec![app, mine, other],
+            imports_map(&[("veh.common", URL)]),
+        );
         let resolution = resolve_package(&db, ws, app, std);
         assert_eq!(resolution.symbols["Speed"].package, "veh.common");
         assert!(
@@ -2481,6 +2721,22 @@ mod package_tests {
             "got: {:?}",
             resolution.diagnostics
         );
+    }
+
+    /// When no unit is loaded for the URL, the loader's own diagnostic says
+    /// why, and the resolver cannot know which packages the unit holds.
+    #[test]
+    fn a_unit_that_is_not_loaded_draws_no_import_diagnostic() {
+        let mut db = RidlDatabase::default();
+        let std = std_package(&mut db);
+        let app = app_package(
+            &db,
+            "package app\nimport veh.common.Speed\n",
+            &[("veh.common", URL)],
+        );
+        let ws = Workspace::new(&db, vec![app], BTreeMap::new());
+        let resolution = resolve_package(&db, ws, app, std);
+        assert_eq!(messages(&resolution), vec![]);
     }
 
     /// A remote unit may import one of the consumer's members (ADR-0002 §5
