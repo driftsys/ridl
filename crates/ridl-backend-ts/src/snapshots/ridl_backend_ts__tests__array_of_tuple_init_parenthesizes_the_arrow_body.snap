@@ -61,6 +61,6 @@ export interface SpanTable {
 export function initSpanTable(): SpanTable {
   return {
     range: { min: initSpeed(), max: initSpeed() },
-    spans: Array.from({ length: 2 }, () => ({ min: initSpeed(), max: initSpeed() })),
+    spans: globalThis.Array.from({ length: 2 }, () => ({ min: initSpeed(), max: initSpeed() })),
   };
 }

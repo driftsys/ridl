@@ -1,0 +1,69 @@
+package global.types
+
+/// Named like the value that stands for an absent element.
+const undefined : integer = 1
+
+/// Named like the global that builds the initial arrays.
+enum Array {
+  /// None.
+  NONE = 0
+}
+
+/// Named like the global that wraps the bits of a wide open set.
+const BigInt : integer = 1
+
+/// Named like the type and the constructor of a byte string.
+enum Uint8Array {
+  /// None.
+  NONE = 0
+}
+
+/// Named like the type of a map.
+struct ReadonlyArray {
+  /// A value.
+  value: integer [0..1]
+}
+
+/// Flags that a newer publisher may extend, 64 bits wide.
+open enumset Flags {
+  /// Ready.
+  READY = 0
+  /// Late.
+  LATE = 63
+}
+
+/// Uses the type of a byte string and builds its initial value.
+struct Blob {
+  /// The bytes.
+  data: bytes [0..8]
+}
+
+/// Builds an initial array.
+struct Items {
+  /// Several values.
+  items: [integer [0..1]; 2..2]
+}
+
+/// Builds an initial array of absent values.
+struct Gaps {
+  /// Values that may be absent.
+  maybe: [integer [0..1]?; 2..2]
+}
+
+/// Uses the type of a map.
+struct Keyed {
+  /// The values by key.
+  keyed: [integer: integer [0..1]; 0..2]
+  /// The flags.
+  flags: Flags
+}
+
+/// Uses each named declaration.
+struct Frame {
+  /// Each named declaration.
+  a: Array
+  /// Each named declaration.
+  b: Uint8Array
+  /// Each named declaration.
+  c: ReadonlyArray
+}

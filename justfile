@@ -3925,6 +3925,28 @@ _codec-ts-check:
     deno check --config "$shadow/deno.json" "$shadow/shadow.codec.ts" "$shadow/shadow.ts" "$shadow/shadow_test.ts"
     deno test --config "$shadow/deno.json" "$shadow/shadow_test.ts"
 
+    # Declarations named like the JavaScript globals that generated code uses:
+    # interfaces and an inline service in the codec module, and types and
+    # constants in the types module. Generated code writes each global as
+    # `globalThis.<Name>`. `deno lint` reports the name `undefined` itself, so
+    # both configurations turn that rule off.
+    globals="$tmp/globals"
+    mkdir -p "$globals"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-globals --emit typescript --emit flatbuffers --out-dir "$globals"
+    mkdir -p "$globals/flatc_out"
+    flatc --ts --gen-object-api -I "$globals" -o "$globals/flatc_out" "$globals/globals.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/ridl-runtime/#$PWD/packages/ridl-runtime/#" crates/ridl-backend-ts/tests/fixtures/codec-globals/deno.json > "$globals/deno.json"
+    deno lint --config "$globals/deno.json" "$globals/globals.codec.ts" "$globals/globals.ts"
+    deno check --config "$globals/deno.json" "$globals/globals.codec.ts" "$globals/globals.ts"
+    # The types module alone: `flatc`'s output does not type-check for a table
+    # named like a global that it uses itself.
+    types="$tmp/global-types"
+    mkdir -p "$types"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-global-types --emit typescript --out-dir "$types"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-global-types/deno.json "$types/deno.json"
+    deno lint --config "$types/deno.json" "$types/global.types.ts"
+    deno check --config "$types/deno.json" "$types/global.types.ts"
+
     # A signal whose payload type has no init function in the types module:
     # the codec module must not reference one.
     noinit="$tmp/no-init"

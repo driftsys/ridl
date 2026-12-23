@@ -76,7 +76,7 @@ export interface Table {
    *
    * @bounds 0..32
    */
-  meta: ReadonlyArray<readonly [Counter, Speed]>;
+  meta: globalThis.ReadonlyArray<readonly [Counter, Speed]>;
 }
 
 export function initTable(): Table {

@@ -2503,7 +2503,7 @@ fn veh_cluster_generated_typescript_type_checks() {
             // proof goes quiet if `RawWheelSpan.bursts` is ever dropped from
             // the corpus: the remaining source still type-checks, so only the
             // snapshot would move, and `cargo insta accept` would take it.
-            "bursts: Array.from({ length: 2 }, () => ({",
+            "bursts: globalThis.Array.from({ length: 2 }, () => ({",
         ],
     );
 }

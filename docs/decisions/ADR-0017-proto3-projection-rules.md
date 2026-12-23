@@ -72,6 +72,12 @@ encodings name `proto3`, with the same message unless the Rust backend meets
 another refusal first, as when the generated Rust names collide too. Decision 4
 carries the amendment in place.
 
+**Amended 2026-12-23 — decision 4, JSON names, map entry messages and enum value
+names.** Two fields or `oneof` arms of one message with one default JSON name
+are refused, so is a message that names a type by the name of the entry message
+of one of its map fields, and so are two values of one enum that `protoc`
+compares as one name. Decision 4 carries the amendment in place.
+
 ## Context
 
 ADR-0016 decision 6 ratified four properties every projection must satisfy, all
@@ -193,6 +199,33 @@ distinct reachable cases.
    `.proto` gets no codec. Until this amendment such a package got one. The rule
    is stated once, in `ridl_ir::codegen::proto3_names`, and both backends read
    it. A Rust build without `proto3` refuses none of these names.
+
+   **Amended 2026-12-23, JSON names, map entry messages and enum value names.**
+   `protoc` rejects three more names that the three scopes above do not
+   describe, and both backends refuse them. First, two fields of one message,
+   `oneof` arms included, whose default JSON names are equal: the JSON name is
+   the field name with each underscore removed and the character after it
+   upper-cased, so `x1` and `x_1` share `x1`. The comparison is case-sensitive,
+   so `a_b` and `ab` are accepted. Second, `protoc` nests an entry message named
+   `<Field>Entry` inside a message for each of its map fields, and resolves that
+   name, written anywhere in the message, to the entry message. A message is
+   therefore refused when it names a struct, an enum, a union or a tuple message
+   of the package by the name of one of its own entry messages. The same name
+   declared and not named there, named only by another message, or qualified by
+   a foreign package is accepted. A named scalar is written as its backing type
+   and is not a name in the schema. Third, two values of one enum, the
+   synthesized `UNSPECIFIED` included, whose names are equal in the form
+   `protoc` compares: the enum name is removed from the front, ignoring case and
+   underscores, unless nothing would be left, and the rest is written in
+   PascalCase, where a digit uses up the upper case an underscore asks for. So
+   the interactions `x_1` and `x1` of one interface are refused, and so is an
+   interaction `unspecified_` beside the synthesized zero of its ordinal table.
+   This holds for a declared enum and for an ordinal table; an enum set is
+   written as an integer and has no value names. `protoc` accepts two such
+   values with one number, which the language refuses (TYPL-203). Where the
+   generated Rust names of the pair collide too, as those of the descriptors of
+   `x_1` and `x1` do, the Rust backend refuses with its own message. Until this
+   amendment both backends wrote such a package.
 
 5. **The name transform reached two namespaces without the paired check, and
    they are covered by decision 4 rather than by RIDL-149.** ADR-0016 decision 4

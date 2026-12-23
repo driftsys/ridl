@@ -1581,7 +1581,9 @@ impl<'a> Codec<'a> {
                     Some(value) => self.ts_type(value, qualified)?,
                     None => "unknown".to_string(),
                 };
-                Ok(format!("ReadonlyArray<readonly [{key}, {value}]>"))
+                Ok(format!(
+                    "globalThis.ReadonlyArray<readonly [{key}, {value}]>"
+                ))
             }
             Some(Kind::Stream(_)) | None => refuse(not_converted(qualified, "a stream")),
         }
@@ -1672,7 +1674,7 @@ impl<'a> Codec<'a> {
                     Some(Kind::Scalar(scalar)) if scalar.class() == v1::ScalarClass::Bytes => {
                         match self.unchecked_call(nested, home, name, scalar) {
                             Some(call) => Rule {
-                                unpack: format!("{call}(Uint8Array.from({{}}))"),
+                                unpack: format!("{call}(globalThis.Uint8Array.from({{}}))"),
                                 ..bytes_rule(&spelled)
                             },
                             None => bytes_rule(&spelled),
@@ -1706,13 +1708,13 @@ impl<'a> Codec<'a> {
             }
             Some(TypeKind::Primitive(primitive)) => {
                 Ok(match v1::PrimitiveType::try_from(*primitive) {
-                    Ok(v1::PrimitiveType::Bytes) => bytes_rule("Uint8Array"),
+                    Ok(v1::PrimitiveType::Bytes) => bytes_rule("globalThis.Uint8Array"),
                     Ok(v1::PrimitiveType::String) => string_rule(qualified),
                     _ => copy_rule(),
                 })
             }
             Some(TypeKind::Inline(scalar)) => Ok(match scalar.class() {
-                v1::ScalarClass::Bytes => bytes_rule("Uint8Array"),
+                v1::ScalarClass::Bytes => bytes_rule("globalThis.Uint8Array"),
                 v1::ScalarClass::String => string_rule(qualified),
                 _ => copy_rule(),
             }),
@@ -1861,7 +1863,7 @@ impl<'a> Codec<'a> {
         body.push_str("/** The hash of the catalog unit, which the wasm module carries. */\n");
         let _ = writeln!(
             body,
-            "export const CATALOG_HASH: Uint8Array = Uint8Array.from([{}]);",
+            "export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([{}]);",
             hash.join(", ")
         );
         let payloads = self.payload_types();
@@ -2083,13 +2085,13 @@ impl<'a> Codec<'a> {
             out.push_str(
                 "/** Throws for a required field the buffer leaves out. */\n\
                  function absent(type: string, field: string): never {\n  \
-                 throw new RangeError(`field ${field} of ${type} is absent`);\n}\n\n",
+                 throw new globalThis.RangeError(`field ${field} of ${type} is absent`);\n}\n\n",
             );
         }
         if self.needs_rule_error() {
             out.push_str(
                 "/** Thrown for a value the codec refuses, with the text of the rule it breaks. */\n\
-                 export class RuleError extends RangeError {\n  \
+                 export class RuleError extends globalThis.RangeError {\n  \
                  readonly rule: (typeof RULES)[number];\n  \
                  constructor(rule: (typeof RULES)[number], message: string) {\n    \
                  super(message);\n    \
@@ -2130,7 +2132,10 @@ impl<'a> Codec<'a> {
         if tuple.fields.is_empty() {
             // An empty `interface` is what `deno lint` refuses as
             // `no-empty-interface`; the alias names the same object type.
-            let _ = writeln!(out, "export type {name} = Record<string, never>;");
+            let _ = writeln!(
+                out,
+                "export type {name} = globalThis.Record<string, never>;"
+            );
             return Ok(());
         }
         let _ = writeln!(out, "export interface {name} {{");
@@ -2185,7 +2190,7 @@ impl<'a> Codec<'a> {
         let _ = writeln!(out, "/** Encodes a `{qualified}` payload. */");
         let _ = writeln!(
             out,
-            "export function encode{name}(value: {spelled}): Uint8Array {{"
+            "export function encode{name}(value: {spelled}): globalThis.Uint8Array {{"
         );
         out.push_str("  const builder = new flatbuffers.Builder();\n");
         let _ = writeln!(
@@ -2199,7 +2204,7 @@ impl<'a> Codec<'a> {
         );
         let _ = writeln!(
             out,
-            "export function decode{name}(bytes: Uint8Array): {spelled} {{"
+            "export function decode{name}(bytes: globalThis.Uint8Array): {spelled} {{"
         );
         let _ = writeln!(
             out,
@@ -2232,9 +2237,9 @@ impl<'a> Codec<'a> {
             Some(Kind::Enum(_)) => (format!("new fb.{name}BoxT(value)"), Read::Strict),
             Some(Kind::EnumSet(_)) => (format!("new fb.{name}BoxT(value)"), Read::Strict),
             Some(Kind::Scalar(scalar)) if scalar.class() == v1::ScalarClass::Bytes => (
-                format!("new fb.{name}BoxT(Array.from(value))"),
+                format!("new fb.{name}BoxT(globalThis.Array.from(value))"),
                 match self.unchecked_call(true, "", name, scalar) {
-                    Some(call) => Read::Unchecked(call, "Uint8Array.from({})"),
+                    Some(call) => Read::Unchecked(call, "globalThis.Uint8Array.from({})"),
                     None => Read::Bytes,
                 },
             ),
@@ -2265,7 +2270,7 @@ impl<'a> Codec<'a> {
         let _ = writeln!(out, "/** Encodes a `{qualified}` payload. */");
         let _ = writeln!(
             out,
-            "export function encode{name}(value: {spelled}): Uint8Array {{"
+            "export function encode{name}(value: {spelled}): globalThis.Uint8Array {{"
         );
         out.push_str("  const builder = new flatbuffers.Builder();\n");
         let _ = writeln!(out, "  builder.finish({packed}.pack(builder));");
@@ -2276,7 +2281,7 @@ impl<'a> Codec<'a> {
         );
         let _ = writeln!(
             out,
-            "export function decode{name}(bytes: Uint8Array): {spelled} {{"
+            "export function decode{name}(bytes: globalThis.Uint8Array): {spelled} {{"
         );
         let read = format!(
             "fb.{name}Box.getRootAs{name}Box(new flatbuffers.ByteBuffer(bytes)).unpack().value"
@@ -2292,7 +2297,10 @@ impl<'a> Codec<'a> {
                 let _ = writeln!(out, "  return {read} as t.{name};");
             }
             Read::Bytes => {
-                let _ = writeln!(out, "  return Uint8Array.from({read}) as t.{name};");
+                let _ = writeln!(
+                    out,
+                    "  return globalThis.Uint8Array.from({read}) as t.{name};"
+                );
             }
             Read::Unchecked(call, argument) => {
                 let _ = writeln!(out, "  return {call}({});", argument.replace("{}", &read));
@@ -2374,7 +2382,7 @@ impl<'a> Codec<'a> {
                     out,
                     "function pack{name}(value: t.{name}Value): number {{\n  \
                      const raw = typeof value === \"number\" ? value : value.unknown;\n  \
-                     if (!Number.isInteger(raw) || raw < -2147483648 || raw > 2147483647) {{\n    \
+                     if (!globalThis.Number.isInteger(raw) || raw < -2147483648 || raw > 2147483647) {{\n    \
                      throw new RuleError(\"variant\", `value ${{raw}} of {qualified} is not an \
                      int32`);\n  }}\n  \
                      return raw;\n}}"
@@ -2565,7 +2573,7 @@ impl<'a> Codec<'a> {
                 let absent = if field.rule.vector { "[]" } else { "null" };
                 let _ = writeln!(
                     out,
-                    "  {object}.{} = value.{} === undefined ? {absent} : {packed};",
+                    "  {object}.{} = value.{} === globalThis.undefined ? {absent} : {packed};",
                     field.accessor, field.declared
                 );
             } else {
@@ -2707,7 +2715,7 @@ impl<'a> Codec<'a> {
         }
         let _ = writeln!(
             out,
-            "    default:\n      throw new RangeError(\"union {qualified} carries no arm\");"
+            "    default:\n      throw new globalThis.RangeError(\"union {qualified} carries no arm\");"
         );
         out.push_str("  }\n}\n");
         Ok(())
@@ -3128,7 +3136,7 @@ impl<'a> Codec<'a> {
                 )?;
                 ("elements", Some(element), ty)
             }
-            v1::StreamForm::Bytes => ("bytes", None, "Uint8Array".to_string()),
+            v1::StreamForm::Bytes => ("bytes", None, "globalThis.Uint8Array".to_string()),
             v1::StreamForm::Text => ("text", None, "string".to_string()),
             v1::StreamForm::Unspecified => unreachable!("validated form"),
         })
@@ -3154,12 +3162,12 @@ impl<'a> Codec<'a> {
         let mut signature: Vec<String> = params.collect();
         let (opts_param, bound_value, note) = match &stream.bound_ms {
             Some(ms) => (
-                "opts?: Partial<Omit<$rt.CallOptions, \"signal\">>",
+                "opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, \"signal\">>",
                 format!("{{ bound: opts?.bound ?? {ms} }}"),
                 format!("The bound defaults to the declared maximum response time, {ms} ms."),
             ),
             None => (
-                "opts: Omit<$rt.CallOptions, \"signal\">",
+                "opts: globalThis.Omit<$rt.CallOptions, \"signal\">",
                 "opts".to_string(),
                 "The member has no maximum response time inside the range of a port bound, so `opts.bound` is required."
                     .to_string(),
@@ -3189,19 +3197,19 @@ impl<'a> Codec<'a> {
         ));
         let returns = if stream.upload {
             let result = if let Some(reply) = &stream.duplex_reply {
-                format!("stream: ReadableStream<{}>", reply.element_type)
+                format!("stream: globalThis.ReadableStream<{}>", reply.element_type)
             } else {
                 stream.reply.as_ref().map_or_else(
-                    || "accepted: Promise<void>".to_string(),
-                    |(_, ty)| format!("reply: Promise<{ty}>"),
+                    || "accepted: globalThis.Promise<void>".to_string(),
+                    |(_, ty)| format!("reply: globalThis.Promise<{ty}>"),
                 )
             };
             format!(
-                "{{ upload: WritableStream<{}>; {result} }}",
+                "{{ upload: globalThis.WritableStream<{}>; {result} }}",
                 stream.element_type
             )
         } else {
-            format!("ReadableStream<{}>", stream.element_type)
+            format!("globalThis.ReadableStream<{}>", stream.element_type)
         };
         let _ = writeln!(out, "  {member}({}): {returns} {{", signature.join(", "));
         let entry_binding = &stream.entry_binding;
@@ -3210,7 +3218,7 @@ impl<'a> Codec<'a> {
         let limit = if stream.interaction.limit.is_some() {
             "entry.limit"
         } else {
-            "undefined"
+            "globalThis.undefined"
         };
         if stream.element.is_some() {
             let index = usize::from(stream.duplex_reply.is_some());
@@ -3979,7 +3987,7 @@ impl<'a> Codec<'a> {
                         .collect();
                     let (opts, bound, note) = match &call.bound_ms {
                     Some(ms) => (
-                        "opts?: Partial<$rt.CallOptions>",
+                        "opts?: globalThis.Partial<$rt.CallOptions>",
                         format!("{{ ...opts, bound: opts?.bound ?? {ms} }}"),
                         format!("The bound defaults to the declared maximum response time, {ms} ms."),
                     ),
@@ -4014,7 +4022,7 @@ impl<'a> Codec<'a> {
                     let returns = call.reply_type.as_deref().unwrap_or("void");
                     let _ = writeln!(
                         out,
-                        "  async {member}({}): Promise<{returns}> {{",
+                        "  async {member}({}): globalThis.Promise<{returns}> {{",
                         signature.join(", ")
                     );
                     let value = if call.named_request {
@@ -4158,7 +4166,7 @@ impl<'a> Codec<'a> {
         out.push('\n');
         let _ = writeln!(
             out,
-            "  /** Subscribes to {kind} `{member}`. {subscribe_note} */\n  subscribe{pascal}(opts?: $rt.WaitOptions): Promise<void> {{\n    return this.#port.subscribe({target}, opts);\n  }}"
+            "  /** Subscribes to {kind} `{member}`. {subscribe_note} */\n  subscribe{pascal}(opts?: $rt.WaitOptions): globalThis.Promise<void> {{\n    return this.#port.subscribe({target}, opts);\n  }}"
         );
         let Some(init) = &feed.init else {
             return;
@@ -4180,11 +4188,11 @@ impl<'a> Codec<'a> {
         ));
         let _ = writeln!(
             out,
-            "  {member}(): $rt.Sample<{ty}> {{\n    const raw = this.#port.sample({target});\n    return raw === undefined ? $rt.initSample({init}) : {decode};\n  }}"
+            "  {member}(): $rt.Sample<{ty}> {{\n    const raw = this.#port.sample({target});\n    return raw === globalThis.undefined ? $rt.initSample({init}) : {decode};\n  }}"
         );
         let _ = writeln!(
             out,
-            "\n  /** Waits for the next publish of signal `{member}`. `opts.bound` and `opts.signal` limit the wait. */\n  async read{pascal}(opts?: $rt.WaitOptions): Promise<$rt.Sample<{ty}>> {{\n    const raw = await this.#port.read({target}, opts);\n    return {decode};\n  }}"
+            "\n  /** Waits for the next publish of signal `{member}`. `opts.bound` and `opts.signal` limit the wait. */\n  async read{pascal}(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<{ty}>> {{\n    const raw = await this.#port.read({target}, opts);\n    return {decode};\n  }}"
         );
         let _ = writeln!(
             out,
@@ -4302,7 +4310,7 @@ impl<'a> Codec<'a> {
             }
         }
         out.push_str(
-            "\nfunction signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly ord: number; readonly payload: { readonly type: string } }, typeId: number = codec.typeId(entry.payload.type)): $rt.SignalCheckEntry {\n  return {\n    iface: entry.iface,\n    ord: entry.ord,\n    check: (bytes) => {\n      const result = codec.verify(typeId, bytes);\n      if (result.ok) return undefined;\n      if (result.kind !== \"rule\") return \"corrupt\";\n      const rule = (RULES as readonly string[]).find((known) => known === result.rule);\n      if (rule === undefined) throw new $rt.CodecError(\"unknown rule during signal verification\");\n      return { rule: rule as (typeof RULES)[number] };\n    },\n  };\n}\n",
+            "\nfunction signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly ord: number; readonly payload: { readonly type: string } }, typeId: number = codec.typeId(entry.payload.type)): $rt.SignalCheckEntry {\n  return {\n    iface: entry.iface,\n    ord: entry.ord,\n    check: (bytes) => {\n      const result = codec.verify(typeId, bytes);\n      if (result.ok) return globalThis.undefined;\n      if (result.kind !== \"rule\") return \"corrupt\";\n      const rule = (RULES as readonly string[]).find((known) => known === result.rule);\n      if (rule === globalThis.undefined) throw new $rt.CodecError(\"unknown rule during signal verification\");\n      return { rule: rule as (typeof RULES)[number] };\n    },\n  };\n}\n",
         );
         out.push_str(
             "\n/** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */\nexport function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {\n  return [\n",
@@ -4614,6 +4622,7 @@ fn stream_bindings(params: &[&v1::Param], entry_binding: &str) -> Vec<String> {
         "raw",
         "bytes",
         "undefined",
+        "globalThis",
         "t",
         "await",
         "yield",
@@ -4748,7 +4757,7 @@ fn emit_set_pack(
     let (suffix, base, check) = if wide {
         ("n", "bigint", "")
     } else {
-        ("", "number", "!Number.isInteger(value) || ")
+        ("", "number", "!globalThis.Number.isInteger(value) || ")
     };
     let _ = writeln!(
         out,
@@ -4791,7 +4800,7 @@ fn emit_strict_set_unpack(
     let (base, undeclared) = if wide {
         (
             "bigint",
-            format!("(BigInt.asUintN(64, value) & ~{mask}n) !== 0n"),
+            format!("(globalThis.BigInt.asUintN(64, value) & ~{mask}n) !== 0n"),
         )
     } else {
         ("number", format!("(value & ~{mask}) !== 0"))
@@ -4887,8 +4896,8 @@ fn fill_pack(template: &str, read: &str, path: &str) -> String {
 /// Bytes: `flatc` holds a `[ubyte]` as `number[]`.
 fn bytes_rule(spelled: &str) -> Rule {
     Rule {
-        pack: "Array.from({})".to_string(),
-        unpack: format!("Uint8Array.from({{}}) as {spelled}"),
+        pack: "globalThis.Array.from({})".to_string(),
+        unpack: format!("globalThis.Uint8Array.from({{}}) as {spelled}"),
         plain: false,
         nullable: false,
         vector: true,
@@ -4907,7 +4916,7 @@ fn primitive_ts(primitive: i32) -> &'static str {
         Ok(v1::PrimitiveType::Integer) => "bigint",
         Ok(v1::PrimitiveType::Float) => "number",
         Ok(v1::PrimitiveType::String) => "string",
-        Ok(v1::PrimitiveType::Bytes) => "Uint8Array",
+        Ok(v1::PrimitiveType::Bytes) => "globalThis.Uint8Array",
         _ => "unknown",
     }
 }
@@ -4927,7 +4936,7 @@ fn scalar_ts(scalar: &v1::Scalar) -> &'static str {
         },
         v1::ScalarClass::Boolean => "boolean",
         v1::ScalarClass::String => "string",
-        v1::ScalarClass::Bytes => "Uint8Array",
+        v1::ScalarClass::Bytes => "globalThis.Uint8Array",
         v1::ScalarClass::Unspecified => "unknown",
     }
 }

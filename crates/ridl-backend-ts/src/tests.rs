@@ -617,7 +617,7 @@ fn array_of_tuple_init_parenthesizes_the_arrow_body() {
     let source = ts_for(decls);
     assert!(
         source.contains(
-            "spans: Array.from({ length: 2 }, () => ({ min: initSpeed(), max: initSpeed() })),"
+            "spans: globalThis.Array.from({ length: 2 }, () => ({ min: initSpeed(), max: initSpeed() })),"
         ),
         "an array-of-tuple init must parenthesise its arrow body, got:\n{source}"
     );
@@ -660,7 +660,7 @@ fn bounded_map() {
     ];
     let source = ts_for(decls);
     assert!(
-        source.contains("ReadonlyArray<readonly [Counter, Speed]>"),
+        source.contains("globalThis.ReadonlyArray<readonly [Counter, Speed]>"),
         "maps must be deterministic readonly entry lists, got:\n{source}"
     );
     insta::assert_snapshot!(source);
@@ -703,7 +703,7 @@ fn a_map_init_with_a_non_zero_minimum_keeps_its_array_literal_arrow_body() {
     let source = ts_for(decls);
     assert!(
         source.contains(
-            "meta: Array.from({ length: 3 }, () => [initCounter(), initSpeed()] as const),"
+            "meta: globalThis.Array.from({ length: 3 }, () => [initCounter(), initSpeed()] as const),"
         ),
         "a map init must build its entries as `[k, v] as const`, got:\n{source}"
     );

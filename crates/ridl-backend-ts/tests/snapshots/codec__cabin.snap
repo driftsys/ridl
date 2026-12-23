@@ -10,7 +10,7 @@ import * as t from "./veh.cabin.js";
 import * as fb from "./veh/cabin.js";
 
 /** Thrown for a value the codec refuses, with the text of the rule it breaks. */
-export class RuleError extends RangeError {
+export class RuleError extends globalThis.RangeError {
   readonly rule: (typeof RULES)[number];
   constructor(rule: (typeof RULES)[number], message: string) {
     super(message);
@@ -22,7 +22,7 @@ export class RuleError extends RangeError {
 /** The name of the catalog unit this package belongs to. */
 export const CATALOG_NAME = "veh.cabin";
 /** The hash of the catalog unit, which the wasm module carries. */
-export const CATALOG_HASH: Uint8Array = Uint8Array.from([89, 185, 249, 36, 131, 82, 68, 160, 215, 181, 151, 232, 10, 255, 27, 31, 234, 139, 7, 172, 241, 146, 116, 74, 247, 242, 3, 62, 203, 41, 66, 222]);
+export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([89, 185, 249, 36, 131, 82, 68, 160, 215, 181, 151, 232, 10, 255, 27, 31, 234, 139, 7, 172, 241, 146, 116, 74, 247, 242, 3, 62, 203, 41, 66, 222]);
 /** The qualified names of the payload types of this package, which name the wasm type ids. */
 export const PAYLOAD_TYPES = [
   "veh.cabin.Average",
@@ -45,57 +45,57 @@ export const PAYLOAD_TYPES = [
 export const RULES = ["length", "pattern", "range", "step", "unique", "utf8", "variant"] as const;
 
 /** Encodes a `veh.cabin.Temperature` payload. */
-export function encodeTemperature(value: t.Temperature): Uint8Array {
+export function encodeTemperature(value: t.Temperature): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.TemperatureBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Temperature` payload the codec has verified. */
-export function decodeTemperature(bytes: Uint8Array): t.Temperature {
+export function decodeTemperature(bytes: globalThis.Uint8Array): t.Temperature {
   return t.makeTemperatureUnchecked(fb.TemperatureBox.getRootAsTemperatureBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.cabin.Level` payload. */
-export function encodeLevel(value: t.Level): Uint8Array {
+export function encodeLevel(value: t.Level): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.LevelBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Level` payload the codec has verified. */
-export function decodeLevel(bytes: Uint8Array): t.Level {
+export function decodeLevel(bytes: globalThis.Uint8Array): t.Level {
   return t.makeLevelUnchecked(fb.LevelBox.getRootAsLevelBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.cabin.Window` payload. */
-export function encodeWindow(value: t.Window): Uint8Array {
+export function encodeWindow(value: t.Window): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.WindowBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Window` payload the codec has verified. */
-export function decodeWindow(bytes: Uint8Array): t.Window {
+export function decodeWindow(bytes: globalThis.Uint8Array): t.Window {
   return t.makeWindowUnchecked(fb.WindowBox.getRootAsWindowBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.cabin.Average` payload. */
-export function encodeAverage(value: t.Average): Uint8Array {
+export function encodeAverage(value: t.Average): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.AverageBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Average` payload the codec has verified. */
-export function decodeAverage(bytes: Uint8Array): t.Average {
+export function decodeAverage(bytes: globalThis.Uint8Array): t.Average {
   return t.makeAverageUnchecked(fb.AverageBox.getRootAsAverageBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.cabin.Health` payload. */
-export function encodeHealth(value: t.Health): Uint8Array {
+export function encodeHealth(value: t.Health): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.HealthBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Health` payload the codec has verified. */
-export function decodeHealth(bytes: Uint8Array): t.Health {
+export function decodeHealth(bytes: globalThis.Uint8Array): t.Health {
   return unpackHealth(fb.HealthBox.getRootAsHealthBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -108,13 +108,13 @@ function unpackHealth(raw: number): t.Health {
 }
 
 /** Encodes a `veh.cabin.Warning` payload. */
-export function encodeWarning(value: t.Warning): Uint8Array {
+export function encodeWarning(value: t.Warning): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packWarning(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Warning` payload the codec has verified. */
-export function decodeWarning(bytes: Uint8Array): t.Warning {
+export function decodeWarning(bytes: globalThis.Uint8Array): t.Warning {
   return unpackWarning(fb.Warning.getRootAsWarning(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -132,13 +132,13 @@ function unpackWarning(object: fb.WarningT): t.Warning {
 }
 
 /** Encodes a `veh.cabin.Subsystems` payload. */
-export function encodeSubsystems(value: t.Subsystems): Uint8Array {
+export function encodeSubsystems(value: t.Subsystems): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.SubsystemsBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Subsystems` payload the codec has verified. */
-export function decodeSubsystems(bytes: Uint8Array): t.Subsystems {
+export function decodeSubsystems(bytes: globalThis.Uint8Array): t.Subsystems {
   return unpackSubsystems(fb.SubsystemsBox.getRootAsSubsystemsBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -150,13 +150,13 @@ function unpackSubsystems(value: number): t.Subsystems {
 }
 
 /** Encodes a `veh.cabin.Diagnostic` payload. */
-export function encodeDiagnostic(value: t.Diagnostic): Uint8Array {
+export function encodeDiagnostic(value: t.Diagnostic): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packDiagnostic(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Diagnostic` payload the codec has verified. */
-export function decodeDiagnostic(bytes: Uint8Array): t.Diagnostic {
+export function decodeDiagnostic(bytes: globalThis.Uint8Array): t.Diagnostic {
   return unpackDiagnostic(fb.Diagnostic.getRootAsDiagnostic(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -176,80 +176,80 @@ function unpackDiagnostic(object: fb.DiagnosticT): t.Diagnostic {
 }
 
 /** Encodes a `veh.cabin.Setpoint` payload. */
-export function encodeSetpoint(value: t.Setpoint): Uint8Array {
+export function encodeSetpoint(value: t.Setpoint): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.SetpointBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Setpoint` payload the codec has verified. */
-export function decodeSetpoint(bytes: Uint8Array): t.Setpoint {
+export function decodeSetpoint(bytes: globalThis.Uint8Array): t.Setpoint {
   return t.makeSetpointUnchecked(fb.SetpointBox.getRootAsSetpointBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.cabin.Tenth` payload. */
-export function encodeTenth(value: t.Tenth): Uint8Array {
+export function encodeTenth(value: t.Tenth): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.TenthBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Tenth` payload the codec has verified. */
-export function decodeTenth(bytes: Uint8Array): t.Tenth {
+export function decodeTenth(bytes: globalThis.Uint8Array): t.Tenth {
   return t.makeTenthUnchecked(fb.TenthBox.getRootAsTenthBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.cabin.Tag` payload. */
-export function encodeTag(value: t.Tag): Uint8Array {
+export function encodeTag(value: t.Tag): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.TagBoxT($rt.checkWellFormed(value, "veh.cabin.Tag")).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Tag` payload the codec has verified. */
-export function decodeTag(bytes: Uint8Array): t.Tag {
+export function decodeTag(bytes: globalThis.Uint8Array): t.Tag {
   return t.makeTagUnchecked(fb.TagBox.getRootAsTagBox(new flatbuffers.ByteBuffer(bytes)).unpack().value as string);
 }
 
 /** Encodes a `veh.cabin.Code` payload. */
-export function encodeCode(value: t.Code): Uint8Array {
+export function encodeCode(value: t.Code): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.CodeBoxT($rt.checkWellFormed(value, "veh.cabin.Code")).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Code` payload the codec has verified. */
-export function decodeCode(bytes: Uint8Array): t.Code {
+export function decodeCode(bytes: globalThis.Uint8Array): t.Code {
   return t.makeCodeUnchecked(fb.CodeBox.getRootAsCodeBox(new flatbuffers.ByteBuffer(bytes)).unpack().value as string);
 }
 
 /** Encodes a `veh.cabin.Glyph` payload. */
-export function encodeGlyph(value: t.Glyph): Uint8Array {
+export function encodeGlyph(value: t.Glyph): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.GlyphBoxT($rt.checkWellFormed(value, "veh.cabin.Glyph")).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Glyph` payload the codec has verified. */
-export function decodeGlyph(bytes: Uint8Array): t.Glyph {
+export function decodeGlyph(bytes: globalThis.Uint8Array): t.Glyph {
   return t.makeGlyphUnchecked(fb.GlyphBox.getRootAsGlyphBox(new flatbuffers.ByteBuffer(bytes)).unpack().value as string);
 }
 
 /** Encodes a `veh.cabin.Digited` payload. */
-export function encodeDigited(value: t.Digited): Uint8Array {
+export function encodeDigited(value: t.Digited): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.DigitedBoxT($rt.checkWellFormed(value, "veh.cabin.Digited")).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Digited` payload the codec has verified. */
-export function decodeDigited(bytes: Uint8Array): t.Digited {
+export function decodeDigited(bytes: globalThis.Uint8Array): t.Digited {
   return t.makeDigitedUnchecked(fb.DigitedBox.getRootAsDigitedBox(new flatbuffers.ByteBuffer(bytes)).unpack().value as string);
 }
 
 /** Encodes a `veh.cabin.Block` payload. */
-export function encodeBlock(value: t.Block): Uint8Array {
+export function encodeBlock(value: t.Block): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
-  builder.finish(new fb.BlockBoxT(Array.from(value)).pack(builder));
+  builder.finish(new fb.BlockBoxT(globalThis.Array.from(value)).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.cabin.Block` payload the codec has verified. */
-export function decodeBlock(bytes: Uint8Array): t.Block {
-  return t.makeBlockUnchecked(Uint8Array.from(fb.BlockBox.getRootAsBlockBox(new flatbuffers.ByteBuffer(bytes)).unpack().value));
+export function decodeBlock(bytes: globalThis.Uint8Array): t.Block {
+  return t.makeBlockUnchecked(globalThis.Uint8Array.from(fb.BlockBox.getRootAsBlockBox(new flatbuffers.ByteBuffer(bytes)).unpack().value));
 }
 
 const codecTemperature: $rt.PayloadCodec<t.Temperature> = { type: "veh.cabin.Temperature", encode: encodeTemperature, decode: decodeTemperature };
@@ -331,7 +331,7 @@ export class CabinClient {
   }
 
   /** Subscribes to signal `temperature`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeTemperature(opts?: $rt.WaitOptions): Promise<void> {
+  subscribeTemperature(opts?: $rt.WaitOptions): globalThis.Promise<void> {
     return this.#port.subscribe(this.#iface, $table_Cabin.temperature.ord, opts);
   }
 
@@ -346,11 +346,11 @@ export class CabinClient {
    */
   temperature(): $rt.Sample<t.Temperature> {
     const raw = this.#port.sample(this.#iface, $table_Cabin.temperature.ord);
-    return raw === undefined ? $rt.initSample(t.initTemperature) : $rt.decodeSample(this.#codec, $table_Cabin.temperature.payload, this.#ids.temperature.payload, raw, t.initTemperature);
+    return raw === globalThis.undefined ? $rt.initSample(t.initTemperature) : $rt.decodeSample(this.#codec, $table_Cabin.temperature.payload, this.#ids.temperature.payload, raw, t.initTemperature);
   }
 
   /** Waits for the next publish of signal `temperature`. `opts.bound` and `opts.signal` limit the wait. */
-  async readTemperature(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Temperature>> {
+  async readTemperature(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Temperature>> {
     const raw = await this.#port.read(this.#iface, $table_Cabin.temperature.ord, opts);
     return $rt.decodeSample(this.#codec, $table_Cabin.temperature.payload, this.#ids.temperature.payload, raw, t.initTemperature);
   }
@@ -361,7 +361,7 @@ export class CabinClient {
   }
 
   /** Subscribes to event `warning`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeWarning(opts?: $rt.WaitOptions): Promise<void> {
+  subscribeWarning(opts?: $rt.WaitOptions): globalThis.Promise<void> {
     return this.#port.subscribe(this.#iface, $table_Cabin.warning.ord, opts);
   }
 
@@ -378,7 +378,7 @@ export class CabinClient {
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. `opts.signal` aborts the call; a provider that already received the command may still run it.
    * @returns Resolves when the provider accepted the command.
    */
-  async setLevel(level: t.Level, opts?: Partial<$rt.CallOptions>): Promise<void> {
+  async setLevel(level: t.Level, opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<void> {
     const args = $rt.encodeRequest(this.#codec, $table_Cabin.setLevel.request, this.#ids.setLevel.request, level);
     await this.#port.command(this.#iface, $table_Cabin.setLevel.ord, args, { ...opts, bound: opts?.bound ?? 50 });
   }
@@ -396,7 +396,7 @@ export class CabinClient {
    * - range 0 ..= 100000
    * @param opts - The bound defaults to the declared maximum response time, 200 ms. `opts.signal` aborts the call.
    */
-  async average(window: t.Window, opts?: Partial<$rt.CallOptions>): Promise<t.Average> {
+  async average(window: t.Window, opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<t.Average> {
     const args = $rt.encodeRequest(this.#codec, $table_Cabin.average.request, this.#ids.average.request, window);
     const raw = await this.#port.query(this.#iface, $table_Cabin.average.ord, args, { ...opts, bound: opts?.bound ?? 200 });
     return $rt.decodeReply(this.#codec, $table_Cabin.average.reply, this.#ids.average.reply, raw);
@@ -469,7 +469,7 @@ export class HornClient {
   }
 
   /** Subscribes to signal `active`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeActive(opts?: $rt.WaitOptions): Promise<void> {
+  subscribeActive(opts?: $rt.WaitOptions): globalThis.Promise<void> {
     return this.#port.subscribe(this.#iface, $table_Horn.active.ord, opts);
   }
 
@@ -484,11 +484,11 @@ export class HornClient {
    */
   active(): $rt.Sample<t.Health> {
     const raw = this.#port.sample(this.#iface, $table_Horn.active.ord);
-    return raw === undefined ? $rt.initSample(t.initHealth) : $rt.decodeSample(this.#codec, $table_Horn.active.payload, this.#ids.active.payload, raw, t.initHealth);
+    return raw === globalThis.undefined ? $rt.initSample(t.initHealth) : $rt.decodeSample(this.#codec, $table_Horn.active.payload, this.#ids.active.payload, raw, t.initHealth);
   }
 
   /** Waits for the next publish of signal `active`. `opts.bound` and `opts.signal` limit the wait. */
-  async readActive(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Health>> {
+  async readActive(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Health>> {
     const raw = await this.#port.read(this.#iface, $table_Horn.active.ord, opts);
     return $rt.decodeSample(this.#codec, $table_Horn.active.payload, this.#ids.active.payload, raw, t.initHealth);
   }
@@ -505,10 +505,10 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
     ord: entry.ord,
     check: (bytes) => {
       const result = codec.verify(typeId, bytes);
-      if (result.ok) return undefined;
+      if (result.ok) return globalThis.undefined;
       if (result.kind !== "rule") return "corrupt";
       const rule = (RULES as readonly string[]).find((known) => known === result.rule);
-      if (rule === undefined) throw new $rt.CodecError("unknown rule during signal verification");
+      if (rule === globalThis.undefined) throw new $rt.CodecError("unknown rule during signal verification");
       return { rule: rule as (typeof RULES)[number] };
     },
   };

@@ -9,7 +9,7 @@ export const WideFlagsBits = {
   TOP: 9223372036854775808n,
   /** The bits of `value` that no bit of this set declares. */
   unknownBits(value: WideFlags): WideFlags {
-    return BigInt.asIntN(64, value & ~9223372036854775809n) as WideFlags;
+    return globalThis.BigInt.asIntN(64, value & ~9223372036854775809n) as WideFlags;
   },
 } as const;
 

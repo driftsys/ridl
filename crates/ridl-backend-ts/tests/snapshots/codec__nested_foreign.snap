@@ -8,7 +8,7 @@ import * as other_parts_codec from "./other.parts.codec.js";
 /** The name of the catalog unit this package belongs to. */
 export const CATALOG_NAME = "other";
 /** The hash of the catalog unit, which the wasm module carries. */
-export const CATALOG_HASH: Uint8Array = Uint8Array.from([79, 85, 166, 154, 203, 5, 94, 138, 215, 197, 179, 244, 198, 65, 250, 93, 51, 39, 109, 78, 138, 39, 230, 191, 116, 74, 95, 96, 184, 215, 47, 175]);
+export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([79, 85, 166, 154, 203, 5, 94, 138, 215, 197, 179, 244, 198, 65, 250, 93, 51, 39, 109, 78, 138, 39, 230, 191, 116, 74, 95, 96, 184, 215, 47, 175]);
 /** The qualified names of the payload types of this package, which name the wasm type ids. */
 export const PAYLOAD_TYPES = [
 ] as const;
@@ -119,10 +119,10 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
     ord: entry.ord,
     check: (bytes) => {
       const result = codec.verify(typeId, bytes);
-      if (result.ok) return undefined;
+      if (result.ok) return globalThis.undefined;
       if (result.kind !== "rule") return "corrupt";
       const rule = (RULES as readonly string[]).find((known) => known === result.rule);
-      if (rule === undefined) throw new $rt.CodecError("unknown rule during signal verification");
+      if (rule === globalThis.undefined) throw new $rt.CodecError("unknown rule during signal verification");
       return { rule: rule as (typeof RULES)[number] };
     },
   };
