@@ -9,7 +9,8 @@
 //! tool-qualification boundary, ADR-0008 decision 9).
 //!
 //! Per-side context entry points also attribute remote layout growth, integer
-//! width changes, scalar constraint changes and strict enum appends to
+//! width changes, scalar constraint changes, strict enum appends and closed
+//! enums to
 //! surviving old consumer uses (ADR-0031 decision 13; ADR-0008 decision 14 for
 //! scalar constraints).
 //!
@@ -336,8 +337,11 @@ declare_categories! {
         EnumOpened,
         /// An enum or an enum set that lost the `open` keyword: a reader of
         /// the new declaration refuses a value that a producer of the old one
-        /// may still send, so the change is breaking. Reported at
-        /// `<package>/<decl>`.
+        /// may still send, so the change is breaking. The path of a compared
+        /// declaration is `<package>/<decl>`. A remote line is at the consumer
+        /// path, once per path and remote declaration, with
+        /// `<remote declaration>: open` and `<remote declaration>: strict`
+        /// values (ADR-0031 decision 13).
         EnumClosed,
         /// An enum-set flag appended, compatible under the generic rule, after
         /// which the FlatBuffers integer of the enum set is a different integer
@@ -722,10 +726,12 @@ pub fn diff_refs_with_contexts(
 /// consumer path, with `<remote declaration>: <integer>` values under
 /// FlatBuffers and `<remote declaration>: <scalar>` values under proto3. Only
 /// the per-side context entry points report remote widths. They also report
-/// remote strict enum and enum-set appends (ADR-0031 decision 13).
+/// remote strict enum and enum-set appends and remote enums and enum sets that
+/// lost the `open` keyword (ADR-0031 decision 13).
 /// They also report scalar constraint changes at surviving consumer interaction
 /// paths, with the direction rule of `constraint_changed`. A side without remote
-/// context draws no remote width, constraint or strict-append lines.
+/// context draws no remote width, constraint, strict-append or closed-enum
+/// lines.
 /// A remote scalar's changed backing or resolved width also reports a breaking
 /// `width_changed` at each surviving consumer interaction path, even on send-only
 /// uses, once per path and remote declaration.

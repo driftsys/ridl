@@ -1768,14 +1768,21 @@ pub fn explain(category: Category) -> &'static str {
             "integer, so the keyword alone makes no producer or reader of either\n",
             "side refused by the other. A value or flag appended in the same change\n",
             "has its own `strict_enum_append` line, breaking. The path is the\n",
-            "declaration's; there is no detail.\n",
+            "declaration's; there is no detail. A remote declaration reached\n",
+            "through a changed import pin draws no line for this.\n",
             "  compatible  always"
         ),
         Category::EnumClosed => concat!(
             "An enum or an enum set that lost the `open` keyword. A reader built\n",
             "from the new declaration refuses a value that a producer of the old\n",
             "declaration may still send, because the old declaration accepted any\n",
-            "integer. The path is the declaration's; there is no detail.\n",
+            "integer. For a compared declaration, the path is the declaration's\n",
+            "and there is no detail. With per-side remote contexts, a surviving\n",
+            "old consumer use of a remote declaration reports the line at its\n",
+            "consumer path, once per path and remote declaration, with\n",
+            "`<remote declaration>: open` before and `<remote declaration>: strict`\n",
+            "after (ADR-0031 decision 13). A side without remote context draws no\n",
+            "remote line.\n",
             "  breaking    always"
         ),
         Category::FlatbuffersWidthChange => concat!(

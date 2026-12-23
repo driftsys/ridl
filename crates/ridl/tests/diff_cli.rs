@@ -1649,6 +1649,39 @@ fn remote_pin_only_strict_enum_append_breaks_sources_and_enriched_baselines() {
     }
 }
 
+/// A changed import pin that closes a remote `open` enum or enum set is
+/// `enum_closed` at the consumer path, exit 1.
+#[test]
+fn remote_pin_only_closing_an_open_enum_is_breaking() {
+    let dir = TempDir::new("remote-enum-closed");
+    for kind in ["enum", "enumset"] {
+        let open = format!("open {kind}");
+        let old = remote_strict_enum_source(&dir, &format!("{kind}-old"), &open, false);
+        let new = remote_strict_enum_source(&dir, &format!("{kind}-new"), kind, false);
+        let baseline = dir.path().join(format!("{kind}-baseline"));
+        remote_inline_baseline(&old, &baseline, true);
+        for before in [&old, &baseline] {
+            let (code, stdout, stderr) = ridl(&[
+                "diff".as_ref(),
+                before.as_os_str(),
+                new.as_os_str(),
+                "--format".as_ref(),
+                "json".as_ref(),
+            ]);
+            assert_eq!(code, 1, "{kind}: {stdout}\n{stderr}");
+            let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+            assert_eq!(report["verdict"], "breaking");
+            let changes = report["changes"].as_array().unwrap();
+            assert_eq!(changes.len(), 1, "{report}");
+            assert_eq!(changes[0]["category"], "enum_closed");
+            assert_eq!(changes[0]["path"], "app/Sample/flags");
+            assert_eq!(changes[0]["verdict"], "breaking");
+            assert_eq!(changes[0]["before"], "dep.Flags: open");
+            assert_eq!(changes[0]["after"], "dep.Flags: strict");
+        }
+    }
+}
+
 fn remote_flags_source(dir: &TempDir, side: &str, widened: bool) -> PathBuf {
     let root = dir.path().join(side);
     let vendor = root.join("vendor/dep");
