@@ -852,9 +852,10 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
   - A `struct`, `enum` or `union` named `Object`, in the codec file: `flatc`
     names its class `Object_`, and the codec file writes `Object`.
 - `flatc`'s TypeScript output does not qualify globals. A `struct`, `enum` or
-  `union` named `Uint8Array` or `BigInt` that a table holds gives `flatc` output
-  that does not type-check when the same table also has, for `Uint8Array`, a
-  `bytes` field, and for `BigInt`, a 64-bit integer field.
+  `union` named `Uint8Array` or `BigInt` gives `flatc` output that does not
+  type-check when a table that holds it also has, for `Uint8Array`, a `bytes`
+  field, and for `BigInt`, a required 64-bit integer field. A `struct` of one of
+  these names that has such a field itself fails too, with no holder.
 - A foreign struct, union or enum reached from a payload is refused. The
   designed path is to emit self-contained converters for it into the reaching
   package's file from `model.foreign`, with an import of the foreign package's
