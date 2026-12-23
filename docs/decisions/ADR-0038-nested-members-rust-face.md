@@ -162,6 +162,14 @@ only was not taken, because it keeps the buffer of a named element. The
 generated face of an interface with a stream member or an upload therefore needs
 `alloc`; `ridl-rt` still allocates nothing.
 
+**Amended 2026-12-23 (driftsys/ridl#1486).** The TypeScript codec module writes
+the member table and the client class for the inline body of a service, so the
+nested members of an inline body get the entry, the accessor, the views, the
+checks and the events that those of a declared interface get. A `typescript`
+build with `codec = true` raises RIDL-168 for them on the same terms. This
+replaces the sentences of this record that say such a member gets nothing in the
+TypeScript output. Decisions 1 and 10 carry the dated change.
+
 With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
 accepts a nested member from 2026-12-17, and the refusal of a codegen plugin
 whose table does not set `nested-members = true` is the only RIDL-167 left.
@@ -238,6 +246,11 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    **Amended 2026-12-22 (driftsys/ridl#1552).** A `typescript` build no longer
    raises RIDL-168 for a stream member or an upload of a nested interface,
    because the TypeScript client generates them.
+
+   **Amended 2026-12-23 (driftsys/ridl#1486).** A `typescript` build writes the
+   nested members of an inline service body, so the refusal of the amendment of
+   2026-12-22 (driftsys/ridl#1540) applies to them as to those of a declared
+   interface.
 
    **Amended 2026-12-17 (driftsys/ridl#1526).** `codegen-request` accepts the
    member, so `typescript` is the only emit that stays refused. A codegen plugin
@@ -456,7 +469,9 @@ table, the rsdl lowering and the Rust face. The design for the stage is
     `event_sink_in`, as `MemberMargins::member_in` does: each checks the member
     against the nested member at compile time, and `signal_sink` and
     `event_sink` still require a member of the interface itself
-    (driftsys/ridl#1538).
+    (driftsys/ridl#1538). Amended 2026-12-23 (driftsys/ridl#1486): a nested
+    member of an inline service body is generated in the TypeScript output, and
+    draws RIDL-168 on the same terms as one of a declared interface.
 
 ## Alternatives considered
 
@@ -685,6 +700,7 @@ picked: A).
 | ADR-0037, the codec table record, interaction face, the nested members chapter, the CLI reference, ridl §14.1                                                                         | the TypeScript client generates streams and uploads of a nested interface (2026-12-22)                                                                                                              |
 | [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 8                                                                                                                | the allocator that a package with a stream or an upload needs (2026-12-22)                                                                                                                          |
 | [interaction face](../design/interaction-face.md), [the book chapter](../book/nested-members.md), [generated code](../book/generated-code.md)                                         | the slots on the heap while a stream or an upload runs, the allocator, the stack of a start (2026-12-22)                                                                                            |
+| ADR-0034, ADR-0037, the codec table record, the nested members and generated code chapters, the CLI reference, ridl §14.1 and §16                                                     | the TypeScript client of an inline service body, its nested members and RIDL-168 for them (2026-12-23)                                                                                              |
 
 ## References
 

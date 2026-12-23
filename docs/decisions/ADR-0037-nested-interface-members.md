@@ -44,6 +44,13 @@ when a declared interface nests an interface that has a stream member or an
 upload, or that another package declares
 ([ADR-0038](ADR-0038-nested-members-rust-face.md), decision 1).
 
+**Amended 2026-12-23 (driftsys/ridl#1486).** The `typescript` emit generates the
+nested members of an inline service body too, and raises RIDL-168 for them on
+the same terms as for a declared interface
+([ADR-0038](ADR-0038-nested-members-rust-face.md), decision 1). The sentences on
+RIDL-168 in a `typescript` build that name a declared interface apply to an
+inline service body as well.
+
 **Amended 2026-12-22 (driftsys/ridl#1540).** The `typescript` emit generates a
 nested member whose interface another package of the unit declares. A
 `typescript` build with `codec = true` draws RIDL-168 for one only when that

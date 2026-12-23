@@ -15,6 +15,15 @@ and the catalog name, the catalog hash, the payload type names and the rule
 texts that the wasm module is loaded with. `@driftsys/ridl-runtime` resolves the
 wasm type ids from those names.
 
+In this record an _interface_ is an interface shape: a declared interface, or
+the inline body of a `service`. An inline body gets the table, the client class,
+the signal checks, the stream and call methods and the nested members that a
+declared interface gets, under the service's declared name
+([ADR-0034](../decisions/ADR-0034-service-declaration-names.md)), so
+`service Climate { ... }` gives the table `Climate` and the class
+`ClimateClient`. It cannot be nested, so it has no `new<Name>ClientView`
+factory. A model that does not carry the declared name of a shape is refused.
+
 This is the design as built. The code and its tests are the source of truth;
 where this record and the code differ, this record is corrected. The original
 decisions keep their numbers D-1 to D-15; the stream decisions and the client
@@ -71,8 +80,8 @@ Its exports:
   `Payload<FlatBuffers>` impl and an entry in `WASM_PAYLOAD_TYPES` (D-2). `Name`
   is the type `<base>.ts` exports. `flatc`'s classes, builders and `<Name>Box`
   tables never appear in a signature.
-- `new<Name>ClientView` for every interface that has a client class — the
-  factory that makes a view of the class under an instance number, which the
+- `new<Name>ClientView` for every declared interface that has a client class —
+  the factory that makes a view of the class under an instance number, which the
   module of a package that nests the interface imports (D-36). Its doc comment
   carries `@internal`.
 - `signalChecks(codec: Codec): readonly SignalCheckEntry[]` — written when at
@@ -383,8 +392,8 @@ There is no publisher and no provider in TypeScript.
 - **Refusals.** A build that emits `typescript` with `codec = true` draws
   RIDL-168 for a nested interface that another package declares when that
   package gets no codec module, because the module would import a file that is
-  not written. A nested member of an inline service body draws no refusal in a
-  `typescript` build, because the module writes nothing for it.
+  not written. The nested members of an inline service body are refused on the
+  same terms.
 - **The wasm codec does not change.** Its functions take a payload type and
   bytes, never an interface number, and the payload types of the nested
   interface are roots of its own package whether it is nested or not.
@@ -805,9 +814,6 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
 
 ## Known gaps
 
-- A nested member of an inline service body gets no accessor, no table entry and
-  no class, and nothing in the output says so: the module writes no table and no
-  class for an inline shape (driftsys/ridl#1486).
 - With `codec = true`, a nested interface of another package that gets no codec
   module is refused with RIDL-168 (D-36).
 - The client does not check `require` clauses before it sends; the provider

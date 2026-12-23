@@ -770,7 +770,8 @@ other entry below is Accepted.
   Amended 2026-11-29: decision 8 no longer holds for Rust, which emits the
   interaction face and the descriptors for an inline shape too
   (driftsys/ridl#1485); the TypeScript client classes stay for declared
-  interfaces only.
+  interfaces only. Amended 2026-12-23: the TypeScript codec module emits them
+  for an inline shape too (driftsys/ridl#1486).
 
 - **ADR-0035 — The authoring skill, its gates, its distribution and its evals.**
   _Accepted 2026-11-22._ The `ridl-authoring` skill is `SKILL.md` and
@@ -863,7 +864,9 @@ other entry below is Accepted.
   the Rust output emits a marker type for each nested member that implements
   `ridl_rt::contract::NestedMember`. Amended 2026-12-22 (driftsys/ridl#1554):
   each slot of a stream or an upload is boxed, so it holds a buffer only while
-  the stream runs; this adds an amendment of decision 8 to ADR-0021.
+  the stream runs; this adds an amendment of decision 8 to ADR-0021. Amended
+  2026-12-23 (driftsys/ridl#1486): the TypeScript output generates the nested
+  members of an inline service body, with RIDL-168 on the same terms.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

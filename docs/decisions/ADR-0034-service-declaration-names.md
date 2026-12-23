@@ -19,6 +19,10 @@ well as for a declared interface, and they name it by the service's declared
 name. The TypeScript client classes are still emitted for declared interfaces
 only (driftsys/ridl#1486).
 
+Decision 8 was amended on 2026-12-23 (driftsys/ridl#1486): the TypeScript codec
+module emits the member table and the client class for the inline shape of a
+service too, under the service's declared name.
+
 Scope: the name a `service` declaration carries, the namespace that name lives
 in, how every other declaration refers to a service, the diagnostic for the
 dotted form, the `interfaces.lock` key of an inline shape, and every generated
@@ -289,6 +293,12 @@ TYPL-009.
    not change: it reads the declared interfaces under their catalog names and no
    service (ADR-0014 decision 15).
 
+   _Amended 2026-12-23 (driftsys/ridl#1486)._ The TypeScript client classes are
+   now emitted for the inline shape of a service too, and they derive from its
+   declared name, not from the global name: the member table `HvacCabin`, the
+   class `HvacCabinClient` and the event union `HvacCabinEvent`. This is the
+   same exception to the lead sentence of this decision as the Rust items below.
+
    _Amended 2026-11-29 (driftsys/ridl#1485)._ This paragraph first listed the
    Rust interaction face and the Rust descriptors with the TypeScript client
    classes. The Rust backend now emits both for the inline shape of a service.
@@ -423,6 +433,7 @@ TYPL-009.
 | ADR-0022 decision 4                                                                 | dated note: no case rule for the implicit component; an inline shape and an interface cannot share a name  |
 | ADR-0016 decision 8                                                                 | dated note: the service catalog is not a flat global namespace                                             |
 | the book: getting started, rsdl, CLI reference, documenting, stability              | the new form in every example; a migration section in the stability chapter                                |
+| the generated code chapter, the TypeScript codec table record                       | the TypeScript table and client class of an inline shape (2026-12-23)                                      |
 
 ## References
 
