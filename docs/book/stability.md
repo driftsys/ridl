@@ -151,7 +151,9 @@ parameters remains compatible; a narrowing remains breaking. The rule is in
 `ridl diff` now exits 1 for two comparisons that exited 0: an enum value or an
 enum-set flag appended in the change that declares the enum or the enum set
 `open`, and, through a changed import pin, a strict append made together with a
-reorder of the old members. The rules are in
+reorder of the old members. Both also end the compatible catalog history:
+`ridl build` lists no earlier catalog for the affected unit, and `ridl baseline`
+starts its history again at the current hash. The rules are in
 [ADR-0031 decisions 12 and 13](../decisions/ADR-0031-podbuf-projection-rules.md).
 See also [Evolving an interface](evolving-an-interface.md).
 

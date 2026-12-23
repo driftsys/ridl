@@ -893,11 +893,12 @@ a field is appended.
     when the old and the new declaration are both open. An append made in the
     change that adds `open` is `strict_enum_append`, breaking for every
     encoding, because a reader built from the old strict declaration refuses the
-    new value. `ridl diff` reports `enum_opened` beside it, and the append draws
-    no width line. Opening without an append stays compatible, and an append
-    made in the change that removes `open` stays breaking. Where decisions 10
-    and 13 say "not `open`" or "strict" of an appended declaration, this note
-    defines it.
+    new value. For a declaration of the compared workspace, `ridl diff` reports
+    `enum_opened` beside it; the remote rule reports only the append. The append
+    draws no width line. Opening without an append stays compatible, and an
+    append made in the change that removes `open` stays breaking. Where
+    decisions 10 and 13 say "not `open`" or "strict" of an appended declaration,
+    this note defines it.
 
 13. **The checks.**
     - `ridl diff` reports each break of decision 10 as a podbuf break and each
@@ -976,10 +977,10 @@ a field is appended.
       reorder of the old members is `strict_enum_append`, and "pure" and
       "Reorders ... draw no line" above no longer apply to it. A reorder without
       an appended member, a removal and a value change still draw no line from
-      the remote rule. "Not `open`" means not open on both sides (decision 12,
-      note of 2026-12-23). A struct of the remote package that drops the member
-      in the same change still draws the line, because the consumer's use of the
-      struct survives.
+      the remote rule. "Not `open`" here means every case except open on both
+      sides (decision 12, note of 2026-12-23). A struct of the remote package
+      that drops the member in the same change still draws the line, because the
+      consumer's use of the struct survives.
 
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
       context amendment of 2026-10-31 from driftsys/ridl#1141._ CLI and MCP
@@ -1280,6 +1281,7 @@ rationale are preserved in the
 | [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-23: which appends are strict (driftsys/ridl#1291)                                                                     |
 | [`docs/specification/typl-language-reference.md`](../specification/typl-language-reference.md) | amended 2026-12-23: §8.1 and §9: an append made in the change that opens a declaration (driftsys/ridl#1291)                           |
 | [`docs/design/podbuf-codec.md`](../design/podbuf-codec.md)                                     | amended 2026-12-23: the rule reads `open` on both sides (driftsys/ridl#1291)                                                          |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summaries of ADR-0017, ADR-0019 and ADR-0031 (driftsys/ridl#1291)                                             |
 
 ## Trace
 

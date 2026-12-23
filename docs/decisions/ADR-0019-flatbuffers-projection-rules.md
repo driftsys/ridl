@@ -207,7 +207,7 @@ place. Enum sets retain their current projection. This changes the shipped wire
 mapping; the stability chapter records the required minor release and migration.
 
 **Amended 2026-12-23 — decision 10, from driftsys/ridl#1291.**
-`strict_enum_append` covers every append to a declaration that is not open on
+`strict_enum_append` covers every append to a declaration unless it is open on
 both sides, and such an append draws no width line, compared or remote.
 
 ## Context

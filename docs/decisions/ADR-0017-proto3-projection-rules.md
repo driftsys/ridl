@@ -43,7 +43,7 @@ points to [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 for the
 catalog-history remote evidence rule; the remote-width rule itself is unchanged.
 
 **Amended 2026-12-23 — decision 9, from driftsys/ridl#1291.**
-`strict_enum_append` covers every append to a declaration that is not open on
+`strict_enum_append` covers every append to a declaration unless it is open on
 both sides, and such an append draws no width line, compared or remote.
 
 This ADR was accepted under the delegated authority recorded in

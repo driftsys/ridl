@@ -220,11 +220,13 @@ only in `surfaces.toml`.
 approved two changes to the verdicts of `ridl diff`: an enum value or enum-set
 flag appended in the change that opens the declaration is breaking, and a remote
 strict append made together with a reorder is reported. These are policy-frozen
-contracts under decisions 1, 3 and 4; no dump row exists for them. This change
-must ship in a declared pre-1.0 minor release, never a patch, and the release
-notes must state that both comparisons now exit 1.
-[ADR-0031](ADR-0031-podbuf-projection-rules.md) decisions 12 and 13 own the
-rules.
+contracts under decisions 1, 3 and 4; no dump row exists for them. Each also
+ends the compatible catalog history of the affected unit: `ridl build` lists no
+earlier catalog for it, and `ridl baseline` starts its history again at the
+current hash. This change must ship in a declared pre-1.0 minor release, never a
+patch, and the release notes must state that both comparisons now exit 1 and end
+that history. [ADR-0031](ADR-0031-podbuf-projection-rules.md) decisions 12 and
+13 own the rules.
 
 ## Context
 
