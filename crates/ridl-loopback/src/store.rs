@@ -379,6 +379,9 @@ pub(crate) struct Store {
     /// a source that steps back.
     now: Timestamp,
     source: ClockSource,
+    /// The time the store was created, which is the time every channel of the
+    /// runtime was created. A signal with no publication is stamped with it.
+    created: Timestamp,
     signals: BTreeMap<Key, SignalEntry>,
     checks: BTreeMap<Key, Check>,
     generations: BTreeMap<InterfaceNo, u64>,
@@ -430,9 +433,10 @@ pub(crate) struct Store {
 
 impl Store {
     pub(crate) fn new(source: ClockSource) -> Self {
-        Store {
+        let mut store = Store {
             now: Timestamp(0),
             source,
+            created: Timestamp(0),
             last_event_stamp: BTreeMap::new(),
             signals: BTreeMap::new(),
             checks: BTreeMap::new(),
@@ -457,7 +461,9 @@ impl Store {
             handlers: BTreeMap::new(),
             next_handler_id: 0,
             fail_next_settle: false,
-        }
+        };
+        store.created = store.now();
+        store
     }
 
     // -- the member timings ------------------------------------------------
@@ -564,7 +570,7 @@ impl Store {
     ) -> Result<RawSample, ReadError> {
         let now = self.now();
         let Some(entry) = self.signals.get(&(iface, ord)) else {
-            return Ok(unpublished());
+            return Ok(unpublished(self.created));
         };
         if out.len() < entry.bytes.len() {
             return Err(ReadError::Short {
@@ -733,7 +739,7 @@ impl Store {
         let mut written = 0usize;
         for (index, ord) in ords.iter().enumerate() {
             match self.signals.get(&(iface, *ord)) {
-                None => samples[index] = unpublished(),
+                None => samples[index] = unpublished(self.created),
                 Some(entry) => {
                     out[written..written + entry.bytes.len()].copy_from_slice(&entry.bytes);
                     written += entry.bytes.len();
@@ -2230,14 +2236,15 @@ fn register(
 
 /// The sample a channel with no publication answers with: the consumer's
 /// binding supplies the init value, so the port reports `Init` and copies
-/// nothing (ridl §4.4). It has no stamp to measure, so its freshness is
-/// `Unbounded` whatever the member's timing is.
-fn unpublished() -> RawSample {
+/// nothing (ridl §4.4). It has no publication to measure, so its freshness is
+/// `Unbounded` whatever the member's timing is. The envelope carries sequence
+/// number 0 and `created`, the time of the channel's creation.
+fn unpublished(created: Timestamp) -> RawSample {
     RawSample {
         provenance: Provenance::Init,
         freshness: Freshness::Unbounded,
         envelope: Envelope {
-            stamp: Timestamp(0),
+            stamp: created,
             seq: 0,
         },
         len: 0,

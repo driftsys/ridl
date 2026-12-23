@@ -57,6 +57,11 @@
 //!   what [`Factory::advance`] does with a negative duration, and which error
 //!   the fault of [`Factory::fail_next_settle`] reports beyond not being
 //!   `UnknownClaim`.
+//! - **The exact creation stamp of a signal with no publication.** The suite
+//!   cannot observe when a runtime created its channels, so it only requires
+//!   the stamp to be no later than the clock reading taken after
+//!   [`Factory::runtime`] returns. A runtime that stamps an earlier time
+//!   passes.
 //! - **A participant's own messages without the `identity` flag.** The rule
 //!   that a participant is not excluded from what it sends, over two separate
 //!   port values of one attached instance, is tested in the `identity` group,

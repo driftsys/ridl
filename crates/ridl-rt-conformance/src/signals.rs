@@ -2,7 +2,7 @@
 //! (`SignalWriter` and `SignalReader`).
 
 use ridl_rt::port::{Clock, ReadError, SignalReader, SignalWriter, WriteError};
-use ridl_rt::sample::{Cause, Duration, Envelope, Provenance};
+use ridl_rt::sample::{Cause, Duration, Provenance};
 
 use crate::{later, runtime, Factory, IFACE, ORD, OTHER, OTHER_IFACE};
 
@@ -21,6 +21,11 @@ pub fn a_signal_publish_and_read_round_trips<F: Factory>() {
 /// Before its first publication a signal reads as `Init`, copies nothing, and
 /// carries sequence number 0, stamped when the channel was created (ADR-0021
 /// decision 5). The consumer's binding supplies the init value (ridl §4.4).
+///
+/// The suite cannot observe the creation time: a factory may move the clock
+/// between the creation of the channels and the return of the runtime. So the
+/// stamp is only required to be no later than the clock reading taken after
+/// [`Factory::runtime`] returns, not equal to it.
 pub fn a_signal_with_no_publication_reads_as_init_and_copies_nothing<F: Factory>() {
     let rt = runtime::<F>();
     let start = rt.now();
@@ -28,12 +33,11 @@ pub fn a_signal_with_no_publication_reads_as_init_and_copies_nothing<F: Factory>
     let raw = rt.read(IFACE, ORD, &mut out).expect("read");
     assert_eq!(raw.provenance, Provenance::Init);
     assert_eq!(raw.len, 0);
-    assert_eq!(
-        raw.envelope,
-        Envelope {
-            stamp: start,
-            seq: 0
-        }
+    assert_eq!(raw.envelope.seq, 0);
+    assert!(
+        raw.envelope.stamp <= start,
+        "the channel was created at {:?}, after the start {start:?}",
+        raw.envelope.stamp
     );
 }
 

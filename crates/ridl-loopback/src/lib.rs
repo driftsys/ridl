@@ -302,8 +302,14 @@ impl Loopback<FlatBuffers> {
     ///
     /// [`Loopback::new`] is this with [`ClockSource::Manual`]. The runtime
     /// never returns a time earlier than the last one it returned, whatever
-    /// the source does. A supplied clock is called while the runtime holds
-    /// its lock, so it must not call back into the runtime.
+    /// the source does. A supplied clock must not call back into the runtime,
+    /// because the runtime calls it while it holds its lock.
+    ///
+    /// The runtime also reads the clock once here, so the clock must be ready
+    /// and synchronized at this call. That reading is the stamp of every signal
+    /// with no publication, and [`Clock::now`](ridl_rt::port::Clock::now) is
+    /// never earlier than it: if the source steps back afterwards, the time
+    /// stays at that reading until the source passes it.
     ///
     /// # Panics
     ///
@@ -498,7 +504,7 @@ impl<E: Encoding> Loopback<E> {
     /// calling it again for the same interface number replaces the entries
     /// fully. A member with no timing keeps no entry. A signal reads
     /// `Unbounded` when its timing declares no `max`, and when nothing has
-    /// published it yet, because it then has no stamp to measure.
+    /// published it yet, because there is then no publication to measure.
     ///
     /// It takes `&self` because the store is shared: registering through one
     /// attached aggregate affects every aggregate on that store.
