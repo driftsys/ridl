@@ -501,7 +501,9 @@ fn refuse_optional_repeated(
 /// collide under it (ADR-0016 decision 4), and the name check ([`Names`])
 /// refuses the same collision for IR handed to this backend directly, so
 /// totality does not depend on the caller having run the semantic pass. The
-/// name check also refuses two fields whose C++ accessors collide.
+/// name check also refuses two fields whose default JSON names or C++ accessors
+/// collide, and a type reference that `protoc` would resolve to the entry
+/// message of a map field of the struct.
 fn emit_struct(
     out: &mut String,
     packages: Packages,

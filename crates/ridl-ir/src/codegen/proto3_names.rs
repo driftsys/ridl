@@ -1,7 +1,9 @@
 //! The proto3 name collisions of a lowered package: the names the `.proto`
-//! of the package would define twice, and the C++ accessors `protoc` would
-//! generate twice for one struct (ADR-0017, 2026-11-10 and 2026-12-23
-//! amendments).
+//! of the package would define twice, the default JSON names two fields of
+//! one message would share, the names a message refers to that `protoc` would
+//! resolve to the entry message of one of its own map fields, and the C++
+//! accessors `protoc` would generate twice for one struct (ADR-0017,
+//! 2026-11-10 and 2026-12-23 amendments).
 //!
 //! The `.proto` emitter and the generated Rust proto3 codec both refuse a
 //! package for which [`refusal`] returns one, so the rule and its text are
@@ -129,6 +131,9 @@ struct Scope {
     /// Each projected name, to the description of the construct that claimed
     /// it.
     claimed: HashMap<String, String>,
+    /// Each default JSON name of a field of a message, to the description of
+    /// the field.
+    json: HashMap<String, String>,
 }
 
 impl Scope {
@@ -136,6 +141,32 @@ impl Scope {
         Self {
             scope,
             claimed: HashMap::new(),
+            json: HashMap::new(),
+        }
+    }
+
+    /// Claims the name of a field or a `oneof` arm, and its default JSON
+    /// name, which `protoc` requires to be unique among the fields and arms
+    /// of one message.
+    fn claim_field(&mut self, at: Site, name: &str, source: &str) -> Result<(), Refusal> {
+        self.claim(at, name, source)?;
+        self.claim_json(at, name, source)
+    }
+
+    /// Claims the default JSON name of the field or arm `name`.
+    fn claim_json(&mut self, at: Site, name: &str, source: &str) -> Result<(), Refusal> {
+        let json = json_name(name);
+        match self.json.insert(json.clone(), source.to_string()) {
+            None => Ok(()),
+            Some(previous) => Err(Refusal {
+                at,
+                message: format!(
+                    "`{json}` is the default JSON name of two fields of {}: {previous}, and \
+                     {source}. protoc rejects that, so rename one of the two so their \
+                     JSON names differ.",
+                    self.scope
+                ),
+            }),
         }
     }
 
@@ -177,18 +208,18 @@ fn walk(model: &v1::Model) -> Result<(), Refusal> {
         }
     }
 
-    let interaction_tuples = model.tuples.iter().filter(|tuple| {
+    let interaction_tuples = model.tuples.iter().enumerate().filter(|(_, tuple)| {
         matches!(
             tuple.origin,
             Some(v1::induced_tuple::Origin::Interaction(_))
         )
     });
-    for (offset, tuple) in interaction_tuples.enumerate() {
-        names.claim(
-            Site::Declaration(model.declarations.len() + offset),
-            tuple.name.as_ref().map_or("", |name| name.wire.as_str()),
-            "an interaction tuple named by lowering",
-        )?;
+    for (offset, (index, tuple)) in interaction_tuples.enumerate() {
+        let site = Site::Declaration(model.declarations.len() + offset);
+        let name = tuple.name.as_ref().map_or("", |name| name.wire.as_str());
+        names.claim(site, name, "an interaction tuple named by lowering")?;
+        // A tuple nested in an interaction tuple is one of these too.
+        tuple_map_entries(model, site, name, index)?;
     }
 
     for (index, declaration) in model.declarations.iter().enumerate() {
@@ -219,8 +250,9 @@ fn snake(name: Option<&v1::Spellings>) -> &str {
     name.map_or("", |name| name.snake.as_str())
 }
 
-/// The field names of one struct, then the C++ accessors `protoc` derives
-/// from them. Union arms and the implicit presence of singular message-typed
+/// The field names of one struct, then the C++ accessors `protoc` derives from
+/// them, then their JSON names and the map entry messages of the map fields.
+/// Union arms and the implicit presence of singular message-typed
 /// fields are outside the accessor check (ADR-0017 decision 4,
 /// driftsys/ridl#1215).
 fn walk_struct(
@@ -232,6 +264,8 @@ fn walk_struct(
 ) -> Result<(), Refusal> {
     let mut members = Scope::new(format!("message `{name}`"));
     let mut fields = Vec::new();
+    // The proto name and the tuple name hint of each field of `fields`.
+    let mut hints = Vec::new();
     for (slot, member) in def.slots.iter().enumerate() {
         let Some(v1::slot::Occupant::Field(field)) = member.occupant.as_ref() else {
             continue;
@@ -242,10 +276,11 @@ fn walk_struct(
         );
         let projected = snake(field.name.as_ref());
         members.claim(Site::Member(index, slot), projected, &source)?;
+        let hint = field_tuple_name(name, declared(field.name.as_ref()));
         if let Some(ty) = field.r#type.as_ref() {
-            let hint = field_tuple_name(name, declared(field.name.as_ref()));
             reach(model, &hint, ty, tuples);
         }
+        hints.push((projected.to_string(), hint));
         fields.push((
             slot,
             cpp_field_name(projected),
@@ -296,7 +331,24 @@ fn walk_struct(
             });
         }
     }
-    Ok(())
+
+    // After the accessors, so that a pair both rules refuse, such as `class`
+    // and `class_`, is reported for its accessors.
+    let written: Vec<Written> = fields
+        .iter()
+        .zip(&hints)
+        .map(|((slot, _, source, ty), (proto_name, hint))| Written {
+            at: Site::Member(index, *slot),
+            proto_name: proto_name.clone(),
+            source: source.clone(),
+            hint: hint.clone(),
+            ty: *ty,
+        })
+        .collect();
+    for field in &written {
+        members.claim_json(field.at, &field.proto_name, &field.source)?;
+    }
+    map_entries(model, name, &written)
 }
 
 /// An enum's name and its value names. Every value is prefixed with the
@@ -352,7 +404,7 @@ fn walk_enum(names: &mut Scope, index: usize, name: &str, def: &v1::Enum) -> Res
 }
 
 /// A union's name, then the names in its message body: the `oneof value`
-/// wrapper and the arms.
+/// wrapper, the arms and the JSON names of the arms.
 fn walk_union(names: &mut Scope, index: usize, name: &str, def: &v1::Union) -> Result<(), Refusal> {
     names.claim(Site::Declaration(index), name, &format!("union `{name}`"))?;
     if def.arms.is_empty() {
@@ -365,7 +417,7 @@ fn walk_union(names: &mut Scope, index: usize, name: &str, def: &v1::Union) -> R
         "the `oneof value` wrapper every union message carries",
     )?;
     for (member, arm) in def.arms.iter().enumerate() {
-        members.claim(
+        members.claim_field(
             Site::Member(index, member),
             snake(arm.name.as_ref()),
             &format!("arm `{}` of union `{name}`", declared(arm.name.as_ref())),
@@ -398,6 +450,113 @@ fn reach(model: &v1::Model, hint: &str, ty: &v1::Type, tuples: &mut Reached) {
     }
 }
 
+/// One field of a message, as [`map_entries`] reads it.
+struct Written<'a> {
+    at: Site,
+    proto_name: String,
+    /// Named in the refusal.
+    source: String,
+    /// The message name a tuple written at this field takes.
+    hint: String,
+    ty: Option<&'a v1::Type>,
+}
+
+/// Refuses a message that refers by name to the entry message `protoc`
+/// synthesizes for one of its map fields: `protoc` nests that message, named
+/// `<Field>Entry`, inside the message, so the name resolves to it and not to
+/// the type of the package. Only the message that declares the map is
+/// affected, and a named scalar is not a reference, because it is written as
+/// its backing type.
+fn map_entries(model: &v1::Model, message: &str, fields: &[Written]) -> Result<(), Refusal> {
+    // Each name the message refers to, to the first field that names it.
+    let mut references: HashMap<String, &str> = HashMap::new();
+    for field in fields {
+        if let Some(ty) = field.ty {
+            referred(model, &field.hint, ty, &mut |name| {
+                references.entry(name.to_string()).or_insert(&field.source);
+            });
+        }
+    }
+    for field in fields {
+        let Some(v1::r#type::Kind::Map(_)) = field.ty.and_then(|ty| ty.kind.as_ref()) else {
+            continue;
+        };
+        let entry = format!("{}Entry", crate::name::camel_case(&field.proto_name));
+        if let Some(source) = references.get(&entry) {
+            return Err(Refusal {
+                at: field.at,
+                message: format!(
+                    "`{entry}` is claimed twice in message `{message}`: once by the entry \
+                     message protoc synthesizes for the map {}, and again by the type that \
+                     {source} names. protoc resolves the name to the entry message, so \
+                     rename the type or the map field so their names differ.",
+                    field.source
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Passes to `visit` each message or enum name that the `.proto` writes at a
+/// type position whose tuple name hint is `hint`. A foreign type is written
+/// qualified by its package, so its name is never that of an entry message.
+fn referred(model: &v1::Model, hint: &str, ty: &v1::Type, visit: &mut impl FnMut(&str)) {
+    match ty.kind.as_ref() {
+        Some(v1::r#type::Kind::Named(reference)) => {
+            if matches!(
+                reference.kind(),
+                v1::DeclKind::Struct | v1::DeclKind::Enum | v1::DeclKind::Union
+            ) {
+                visit(&reference.reference);
+            }
+        }
+        Some(v1::r#type::Kind::Tuple(tuple)) => {
+            if (tuple.index as usize) < model.tuples.len() {
+                visit(hint);
+            }
+        }
+        Some(v1::r#type::Kind::Array(array)) => {
+            if let Some(element) = array.element.as_deref() {
+                referred(model, &element_tuple_name(hint), element, visit);
+            }
+        }
+        Some(v1::r#type::Kind::Map(map)) => {
+            if let Some(value) = map.value.as_deref() {
+                referred(model, &value_tuple_name(hint), value, visit);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// [`map_entries`] of the message of the tuple `index`, which is written as
+/// `message` with the fields `field_1`, `field_2` and so on. Those names
+/// cannot share a default JSON name.
+fn tuple_map_entries(
+    model: &v1::Model,
+    at: Site,
+    message: &str,
+    index: usize,
+) -> Result<(), Refusal> {
+    let Some(tuple) = model.tuples.get(index) else {
+        return Ok(());
+    };
+    let fields: Vec<Written> = tuple
+        .fields
+        .iter()
+        .enumerate()
+        .map(|(position, field)| Written {
+            at,
+            proto_name: format!("field_{}", position + 1),
+            source: format!("field `{}` of the tuple", declared(field.name.as_ref())),
+            hint: nested_tuple_name(message, position),
+            ty: field.r#type.as_ref(),
+        })
+        .collect();
+    map_entries(model, message, &fields)
+}
+
 /// The messages of the tuples that struct fields reach. Two paths that spell
 /// one name share one message when the tuples have one shape.
 fn walk_tuples(model: &v1::Model, names: &mut Scope, mut tuples: Reached) -> Result<(), Refusal> {
@@ -427,6 +586,7 @@ fn walk_tuples(model: &v1::Model, names: &mut Scope, mut tuples: Reached) -> Res
             &name,
             "a message generated for a tuple, named for the field path that reaches it",
         )?;
+        tuple_map_entries(model, site, &name, index)?;
         for (position, field) in model.tuples[index].fields.iter().enumerate() {
             if let Some(ty) = field.r#type.as_ref() {
                 let hint = nested_tuple_name(&name, position);
@@ -516,6 +676,25 @@ fn walk_tables(model: &v1::Model, names: &mut Scope) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// The default JSON name `protoc` 29.3 gives the field `name` (`ToJsonName`
+/// in `descriptor.cc`): the underscores are removed, and a character that
+/// follows one is upper-cased.
+fn json_name(name: &str) -> String {
+    let mut json = String::with_capacity(name.len());
+    let mut upper = false;
+    for character in name.chars() {
+        if character == '_' {
+            upper = true;
+        } else if upper {
+            json.push(character.to_ascii_uppercase());
+            upper = false;
+        } else {
+            json.push(character);
+        }
+    }
+    json
 }
 
 // Follows protoc 29.3's kKeywordList and FieldName in
