@@ -2817,12 +2817,11 @@ mod tests {
     ///   declares — TYPL-107, TYPL-112, TYPL-205, TYPL-402 and TYPL-403 — so
     ///   widening the scan to `.md` would fail today. That inventory belongs to
     ///   issue #172, not to this guard;
-    /// - a catalogued code that nothing emits. FORM-001 to FORM-004 are declared
-    ///   and catalogued and no pass emits them;
+    /// - a catalogued code that nothing emits;
     /// - a code **withdrawn** from a catalogue. Deleting an entry deletes its
     ///   constant, so any code a pass emits through `DiagCode::` stops the build
-    ///   — but a code nothing references, such as FORM-001, can be removed and
-    ///   nothing here notices. The floor in
+    ///   — but a code nothing references can be removed and nothing here
+    ///   notices. The floor in
     ///   `catalog_entries_are_well_formed_ordered_and_unique` catches a bulk
     ///   withdrawal, not a single one;
     /// - a wrong severity, or a summary that describes the wrong rule, on an
