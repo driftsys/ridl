@@ -3001,7 +3001,9 @@ fn dense(path: &Path) -> String {
 /// over the store of `ridl-loopback` and once over a `Node` of the deployment
 /// descriptor the same build wrote. A participant receives its own signals and
 /// events, and its own provider serves the command it sends. A participant
-/// that drops one of its two faces keeps the other.
+/// that drops its consumer face keeps its handler and its other
+/// subscriptions, and one that drops its provider face keeps the event
+/// subscription and the signal of its consumer face.
 const OWN_INTERFACE_PROGRAM: &str = r#"
 use std::future::Future;
 use std::pin::Pin;
@@ -3088,21 +3090,63 @@ macro_rules! round_trip {
                 "{}: its own provider did not serve the command",
                 $name
             );
-        }
-        assert_eq!(provider.0, [23], "{}: the command", $name);
-        println!("{} command {}", $name, provider.0[0]);
+            drop(call);
+            println!("{} command 23", $name);
 
-        // Without the consumer face the provider face still publishes, and
-        // without the provider face a consumer face still reads.
-        drop(client);
-        publisher.temperature(level(24)).expect("publish again");
-        publisher.commit();
-        let reader: inside::Client<_> =
-            Combined::require(&source).expect("a second consumer face");
-        drop(publisher);
-        let sample = reader.temperature().expect("read after the drop");
-        assert_eq!(sample.value.get(), 24, "{}: after the drops", $name);
-        println!("{} after drop {}", $name, sample.value.get());
+            // A second consumer face subscribes, and the first one is
+            // dropped while the provider face and the handler stay.
+            let mut other: inside::Client<_> =
+                Combined::require(&source).expect("a second consumer face");
+            other.subscribe_changed().expect("subscribe");
+            drop(client);
+
+            publisher.temperature(level(24)).expect("publish again");
+            publisher.commit();
+            publisher.changed(level(25)).expect("raise again");
+            {
+                let mut next = other.next_event();
+                let Poll::Ready(event) = poll_once(&mut next) else {
+                    panic!("{}: a subscription was lost with a consumer face", $name);
+                };
+                let inside::Event::Changed(occurrence) = event.expect("next_event");
+                let value = occurrence.payload.expect("the payload verifies").get();
+                assert_eq!(value, 25, "{}: after the consumer drop", $name);
+                println!("{} after consumer drop event {}", $name, value);
+            }
+            {
+                let mut call = other.set_level(level(26));
+                assert!(poll_once(&mut call).is_pending(), "{}: not served yet", $name);
+                assert!(poll_once(&mut serve).is_pending(), "{}: serve runs on", $name);
+                assert_eq!(
+                    poll_once(&mut call),
+                    Poll::Ready(Ok(())),
+                    "{}: the handler was lost with a consumer face",
+                    $name
+                );
+            }
+            println!("{} after consumer drop command 26", $name);
+
+            // The provider face and the handler are dropped, and the
+            // consumer face keeps its signal and its subscription.
+            drop(publisher);
+            drop(serve);
+            let sample = other.temperature().expect("read after the drop");
+            assert_eq!(sample.value.get(), 24, "{}: after the provider drop", $name);
+            println!("{} after provider drop signal {}", $name, sample.value.get());
+
+            let mut again: inside::Publisher<_> =
+                Combined::provide(&source).expect("a second provider face");
+            again.changed(level(27)).expect("raise once more");
+            let mut next = other.next_event();
+            let Poll::Ready(event) = poll_once(&mut next) else {
+                panic!("{}: a subscription was lost with a provider face", $name);
+            };
+            let inside::Event::Changed(occurrence) = event.expect("next_event");
+            let value = occurrence.payload.expect("the payload verifies").get();
+            assert_eq!(value, 27, "{}: after the provider drop", $name);
+            println!("{} after provider drop event {}", $name, value);
+        }
+        assert_eq!(provider.0, [23, 26], "{}: the commands", $name);
     }};
 }
 
@@ -3218,8 +3262,16 @@ fn a_component_that_requires_an_interface_it_offers_binds_both_faces() {
     let expected: Vec<String> = ["store", "node"]
         .iter()
         .flat_map(|name| {
-            ["signal 21", "event 22", "command 23", "after drop 24"]
-                .map(|line| format!("{name} {line}"))
+            [
+                "signal 21",
+                "event 22",
+                "command 23",
+                "after consumer drop event 25",
+                "after consumer drop command 26",
+                "after provider drop signal 24",
+                "after provider drop event 27",
+            ]
+            .map(|line| format!("{name} {line}"))
         })
         .collect();
     assert_eq!(stdout.lines().collect::<Vec<_>>(), expected, "{stdout}");
