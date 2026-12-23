@@ -183,26 +183,30 @@ cases:
   or removed; a struct field, a union arm or an enum value removed, an enum
   value renumbered, or an interface number changed (`decl_removed`,
   `member_reordered`, `interface_number_changed`).
-- **Breaking, for a declaration that is not `open`**: an enum value or an
-  enum-set flag appended to an enum or an enum set (`strict_enum_append`, once
-  per compared declaration, with the appended names). The rule applies to every
-  enum and enum set of the compared package, whether or not an interface reaches
-  it and whether or not it is `internal`. Remote reporting follows
-  [ADR-0031][adr-0031] decision 13's remote strict enum amendment. The Rust
-  codecs built from the old declaration refuse a value it does not name, under
-  every encoding, so the verdict does not depend on `--encoding`. The generated
-  TypeScript codec module, which reads FlatBuffers only, refuses it too. Declare
-  the enum or the enum set `open` to make the same append compatible. Closing an
-  `open` declaration is breaking (`enum_closed`), because a producer of the old
-  version may still send a value the new reader refuses.
+- **Breaking, for a declaration that is not `open` in both versions**: an enum
+  value or an enum-set flag appended to an enum or an enum set
+  (`strict_enum_append`, once per compared declaration, with the appended
+  names). The rule applies to every enum and enum set of the compared package,
+  whether or not an interface reaches it and whether or not it is `internal`.
+  Remote reporting follows [ADR-0031][adr-0031] decision 13's remote strict enum
+  amendment. The Rust codecs built from the old declaration refuse a value it
+  does not name, under every encoding, so the verdict does not depend on
+  `--encoding`. The generated TypeScript codec module, which reads FlatBuffers
+  only, refuses it too. Declare the enum or the enum set `open` in a version
+  before the append to make a later append compatible: an append made in the
+  change that adds `open` is still breaking, because a reader of the old version
+  refuses the value. Closing an `open` declaration is breaking (`enum_closed`),
+  because a producer of the old version may still send a value the new reader
+  refuses.
 - **Compatible, for an `open` declaration**: an enum value or an enum-set flag
-  appended (no category of its own: the append is a compatible `decl_added`),
-  under every encoding, podbuf included, when the podbuf integer of the
-  declaration, the FlatBuffers scalar and the proto3 scalar stay the same (the
-  next items give the cases where they change), and the `open` keyword gained
-  (`enum_opened`). Opening is a source break for Rust callers: the generated
-  enum gains an unknown variant and `#[non_exhaustive]`, so a `match` over it
-  needs a wildcard arm.
+  appended to a declaration that was already `open` and stays `open` (no
+  category of its own: the append is a compatible `decl_added`), under every
+  encoding, podbuf included, when the podbuf integer of the declaration, the
+  FlatBuffers scalar and the proto3 scalar stay the same (the next items give
+  the cases where they change), and the `open` keyword gained (`enum_opened`).
+  Opening is a source break for Rust callers: the generated enum gains an
+  unknown variant and `#[non_exhaustive]`, so a `match` over it needs a wildcard
+  arm.
 - **Breaking under podbuf**: a struct field appended that grows the podbuf head
   of a struct another head of the old side holds inline (`podbuf_inline_append`;
   the line names each inline use); growth of a remote declaration held inline by

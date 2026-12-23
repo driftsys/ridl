@@ -1918,12 +1918,14 @@ changes are deferred; this category judges only remote inline growth.
 ```
 
 An enum value or an enum-set flag appended to a declaration that is not `open`
-is `strict_enum_append`, reported once per compared declaration with the
-appended names and breaking under every encoding, with or without `--encoding`.
-For remote declarations reached through a pin change, see [ADR-0031][adr-0031]
-decision 13's remote strict enum amendment. The same append to an `open`
-declaration is compatible, and `enum_opened` and `enum_closed` report the
-keyword gained or lost. A name outside the three is a usage error, exit 2. With
+in both versions is `strict_enum_append`, reported once per compared declaration
+with the appended names and breaking under every encoding, with or without
+`--encoding`. For remote declarations reached through a pin change, see
+[ADR-0031][adr-0031] decision 13's remote strict enum amendment. The same append
+to a declaration that was already `open` and stays `open` is compatible.
+`enum_opened` and `enum_closed` report the keyword gained or lost, so an append
+made in the change that adds `open` draws `enum_opened` and
+`strict_enum_append`. A name outside the three is a usage error, exit 2. With
 `Reading` held inline by `Bounds` and an eight-byte field appended to it, which
 grows its head:
 

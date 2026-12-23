@@ -1072,10 +1072,10 @@ open enum DtcStatus {
 
 **Evolution.**
 
-- Appending a value to an open enum is compatible, except under the podbuf
-  encoding when the value changes the integer width or the signedness of the
-  enum: that append is breaking (`ridl diff` reports it as
-  `podbuf_width_change`).
+- Appending a value to an enum that was already open and stays open is
+  compatible, except under the podbuf encoding when the value changes the
+  integer width or the signedness of the enum: that append is breaking
+  (`ridl diff` reports it as `podbuf_width_change`).
 - Appending a value to a strict enum is breaking for every encoding, because a
   reader that was built before the append refuses the new value.
 - Removing a value, or giving a value another number, is breaking, open or
@@ -1083,7 +1083,8 @@ open enum DtcStatus {
 - Changing a strict enum to an open enum is compatible on the wire, because
   every value that was valid stays valid. A consumer that matches the enum
   exhaustively in a language with exhaustive matching must handle the unknown
-  case.
+  case. A value appended in the same change is breaking, because a reader of the
+  strict enum refuses it.
 - Changing an open enum to a strict enum is breaking, because a producer may
   already send a value that the strict reader refuses.
 
@@ -1122,12 +1123,12 @@ An `enumset` is **strict** by default: a bit that the declaration does not name
 is invalid. The modifier `open` before `enumset` makes it **open**: any bit that
 fits the width is valid, an undeclared bit is kept, and the named flags are the
 declared bits that are set. The rules of §8.1 for evolution apply to bits in
-place of values: appending a bit to an open enumset is compatible (except under
-the podbuf encoding when the bit changes the integer width, which is breaking
-and reported by `ridl diff` as `podbuf_width_change`, and under the FlatBuffers
-encoding when the bit changes the FlatBuffers scalar
-(`flatbuffers_width_change`), and under the proto3 encoding when a bit at
-position 32 changes the field from `uint32` to `uint64`
+place of values: appending a bit to an enumset that was already open and stays
+open is compatible (except under the podbuf encoding when the bit changes the
+integer width, which is breaking and reported by `ridl diff` as
+`podbuf_width_change`, and under the FlatBuffers encoding when the bit changes
+the FlatBuffers scalar (`flatbuffers_width_change`), and under the proto3
+encoding when a bit at position 32 changes the field from `uint32` to `uint64`
 (`proto3_width_change`)), appending a bit to a strict enumset is breaking for
 every encoding, and removing a bit or moving it to another position is breaking.
 

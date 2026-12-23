@@ -216,6 +216,16 @@ Baseline column.** The column copied the `baseline` values of
 baseline, so most of its cells were out of date. The baselines are now stated
 only in `surfaces.toml`.
 
+**Amended 2026-12-23 — strict enum appends, from driftsys/ridl#1291.** The owner
+approved two changes to the verdicts of `ridl diff`: an enum value or enum-set
+flag appended in the change that opens the declaration is breaking, and a remote
+strict append made together with a reorder is reported. These are policy-frozen
+contracts under decisions 1, 3 and 4; no dump row exists for them. This change
+must ship in a declared pre-1.0 minor release, never a patch, and the release
+notes must state that both comparisons now exit 1.
+[ADR-0031](ADR-0031-podbuf-projection-rules.md) decisions 12 and 13 own the
+rules.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first
