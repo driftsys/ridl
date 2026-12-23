@@ -14415,7 +14415,7 @@ pub mod fault_log {
                                         )
                                     } else {
                                         streams.faults = Some(
-                                            ::std::boxed::Box::new(StreamSlot {
+                                            __ridl_boxed(|| StreamSlot {
                                                 claim: claim.id,
                                                 source: p.faults(&__arg),
                                                 buffer: <super::FaultResult as ::ridl_rt::payload::Payload<
@@ -14512,6 +14512,10 @@ pub mod fault_log {
     }
     const SERVE_BUDGET: usize = 32;
     type __RidlSlot<S> = ::core::option::Option<::std::boxed::Box<S>>;
+    #[inline(never)]
+    fn __ridl_boxed<S>(make: impl ::core::ops::FnOnce() -> S) -> ::std::boxed::Box<S> {
+        ::std::boxed::Box::new(make())
+    }
     type ElementBuffer<H, T> = <T as ::ridl_rt::payload::Payload<
         <H as ::ridl_rt::port::Encoded>::Encoding,
     >>::Buffer;
