@@ -5,9 +5,13 @@
 //! `proto3_width_change`, `strict_enum_append` and `enum_closed` at consumer
 //! paths, once per path and remote declaration reached by a surviving old use. Scalar constraint
 //! changes are attributed to consumer interaction paths with consumer direction.
+//! A remote declaration replaced by one of another kind reports a breaking
+//! `kind_changed` row, once per path and remote declaration.
 //! A changed scalar backing or resolved wire width reports a breaking
 //! `width_changed` row at the consumer path, once per path and remote
 //! declaration, including send-only uses. A strict append draws no width line.
+//! An interaction of an interface or inline service that is paired with one of
+//! another name or package is reported at the new side's path.
 //! Local declarations use the local rules;
 //! missing per-side remote context supplies no remote comparison.
 
@@ -49,8 +53,9 @@ pub(crate) fn compare(
             Verdict::Compatible
         },
     };
+    let matching = crate::walk::Matching::new(old_holders, new_holders);
     let mut new_uses: BTreeMap<String, Vec<v2::FieldType>> = BTreeMap::new();
-    walk_holders(new_holders, |_, ty, path, _| {
+    walk_holders(new_holders, None, |_, ty, path, _, _| {
         new_uses
             .entry(path.to_string())
             .or_default()
@@ -61,8 +66,11 @@ pub(crate) fn compare(
         (ContextSide::New, new_holders),
     ] {
         pass.locals = holders.iter().map(|p| p.name.as_str()).collect();
-        walk_holders(holders, |home, ty, path, fixed| {
-            pass.require_new = new_uses.get(path).is_some_and(|types| types.contains(ty));
+        // An old use is read at the path that carries it on the new side.
+        let renamed = (side == ContextSide::Old).then_some((&matching, new_holders));
+        walk_holders(holders, renamed, |home, ty, path, fixed, survives| {
+            pass.require_new =
+                survives && new_uses.get(path).is_some_and(|types| types.contains(ty));
             pass.visit(home, ty, path, fixed, side, &mut BTreeSet::new());
         });
     }
@@ -70,17 +78,28 @@ pub(crate) fn compare(
         pass.changes
             .into_values()
             .chain(pass.width_changes.into_values())
-            .chain(constraint_changes(old_holders, new_holders, old, new))
+            .chain(constraint_changes(
+                &matching,
+                old_holders,
+                new_holders,
+                old,
+                new,
+            ))
             .collect(),
         pass.issues.into_iter().collect(),
     )
 }
 
-fn walk_holders(
-    holders: &[&v2::Package],
-    mut visit: impl FnMut(&v2::Package, &v2::FieldType, &str, bool),
+/// Visits each holder of a type with its consumer path. With `renamed`, the
+/// matching and the new side of the comparison, an interaction's path carries
+/// the package and name of the paired shape, as `constraint_changes` does. The
+/// last argument of `visit` is false for a shape that has no paired shape.
+fn walk_holders<'a>(
+    holders: &[&'a v2::Package],
+    renamed: Option<(&crate::walk::Matching<'a>, &[&'a v2::Package])>,
+    mut visit: impl FnMut(&v2::Package, &v2::FieldType, &str, bool, bool),
 ) {
-    for home in holders {
+    for &home in holders {
         for decl in &home.decls {
             if let Some(v2::decl::Kind::StructDef(def)) = &decl.kind {
                 for slot in &def.members {
@@ -91,6 +110,7 @@ fn walk_holders(
                             home,
                             ty,
                             &format!("{}/{}/{}", home.name, decl.name, field.name),
+                            true,
                             true,
                         );
                     }
@@ -107,11 +127,26 @@ fn walk_holders(
                         &ty,
                         &format!("{}/{}/{}", home.name, decl.name, arm.name),
                         false,
+                        true,
                     );
                 }
             }
         }
+        let pairs = renamed.map(|(matching, new_holders)| {
+            matching.pairs_for(
+                home,
+                new_holders.iter().copied().find(|p| p.name == home.name),
+            )
+        });
         for shape in home.shapes() {
+            let pair = pairs
+                .as_ref()
+                .map(|pairs| pairs.get(&(shape.is_inline(), shape.name)));
+            let survives = !matches!(pair, Some(None));
+            let (package, name) = match pair.flatten() {
+                Some((new_home, new_shape)) => (new_home.name.as_str(), new_shape.name),
+                None => (home.name.as_str(), shape.name),
+            };
             for interaction in &shape.interface.interactions {
                 let mut roots = crate::walk::interaction_payloads(interaction);
                 let params = match &interaction.kind {
@@ -121,7 +156,8 @@ fn walk_holders(
                 };
                 // Streams are excluded from request heads. Visit their elements
                 // only for per-declaration checks (integer widths, strict enum
-                // appends and closed enums), not for inline growth, at the interaction's consumer path.
+                // appends, closed enums and kind changes), not for inline
+                // growth, at the interaction's consumer path.
                 roots.extend(params.iter().filter_map(|param| {
                     param
                         .r#type
@@ -153,8 +189,9 @@ fn walk_holders(
                     visit(
                         home,
                         root,
-                        &format!("{}/{}/{}", home.name, shape.name, interaction.name),
+                        &format!("{package}/{name}/{}", interaction.name),
                         false,
+                        survives,
                     );
                 }
             }
@@ -366,6 +403,30 @@ impl Pass<'_> {
         else {
             return;
         };
+        // A declaration of another kind has no member or width to compare.
+        let variant = |decl: &v2::Decl| decl.kind.as_ref().map(std::mem::discriminant);
+        if variant(decl) != variant(new_decl) {
+            let category = Category::KindChanged;
+            let kind =
+                |decl: &v2::Decl| format!("{identity}: {}", crate::walk::kind_name_opt(&decl.kind));
+            self.width_changes.insert(
+                (
+                    path.to_string(),
+                    identity.to_string(),
+                    category_word(category),
+                ),
+                Change {
+                    old_ordinal: None,
+                    old_was_tombstone: false,
+                    path: path.to_string(),
+                    category,
+                    verdict: Verdict::Breaking,
+                    before: Some(kind(decl)),
+                    after: Some(kind(new_decl)),
+                },
+            );
+            return;
+        }
         let values = match (&decl.kind, &new_decl.kind) {
             (Some(Kind::EnumDef(old)), Some(Kind::EnumDef(new))) => {
                 Some((&old.values, &new.values))
@@ -520,15 +581,15 @@ impl Pass<'_> {
 /// A remote scalar that no interaction reaches draws no row even when narrowed,
 /// while a local unreached scalar change is breaking.
 /// Layout reporting retains its separate nearest-field attribution.
-fn constraint_changes(
-    old_holders: &[&v2::Package],
-    new_holders: &[&v2::Package],
+fn constraint_changes<'a>(
+    matching: &crate::walk::Matching<'a>,
+    old_holders: &[&'a v2::Package],
+    new_holders: &[&'a v2::Package],
     old: &[&v2::Package],
     new: &[&v2::Package],
 ) -> Vec<Change> {
     let mut directions = crate::direction::DirectionCache::default();
     let mut changes = BTreeMap::new();
-    let matching = crate::walk::Matching::new(old_holders, new_holders);
     for home in old_holders {
         let pairs = matching.pairs_for(
             home,

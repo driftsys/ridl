@@ -2618,6 +2618,98 @@ fn remote_pin_closing_an_open_enum_empties_history() {
     assert_eq!(history_lines_of(root, UNIT), vec![new_hash]);
 }
 
+#[test]
+fn remote_pin_closing_an_open_enum_under_a_renamed_interface_empties_history() {
+    let dir = TempDir::new("remote-renamed-history");
+    let home = TempDir::new("remote-renamed-home");
+    let out = TempDir::new("remote-renamed-out");
+    let source = |name: &str| {
+        format!(
+            "package veh.cluster\nimport dep.Mode\ninterface {name} {{ signal read: Mode @10ms }}\n"
+        )
+    };
+    vendored_pin(&dir, "open enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("Old"));
+    let root = dir.path();
+    remote_command(root, home.path(), &["lock"]);
+    remote_command(root, home.path(), &["baseline"]);
+    let old_hash = history_lines_of(root, UNIT)[0].clone();
+    vendored_pin(&dir, "enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("New"));
+    remote_command(root, home.path(), &["lock", "--rename", "Old=New"]);
+    remote_command(
+        root,
+        home.path(),
+        &[
+            "build",
+            "--emit",
+            "catalog",
+            "--out-dir",
+            out.path().to_str().unwrap(),
+        ],
+    );
+    let new_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
+    assert_ne!(new_hash, old_hash);
+    assert_eq!(compatible_of(out.path(), UNIT), Vec::<String>::new());
+    remote_command(root, home.path(), &["baseline"]);
+    assert_eq!(history_lines_of(root, UNIT), vec![new_hash]);
+}
+
+/// An interface retired and declared again under its name is a new interface:
+/// a remote change that only the retired one used draws no line, so the
+/// comparison passes and the history is carried.
+#[test]
+fn remote_pin_closing_an_enum_of_a_retired_and_redeclared_interface_carries_history() {
+    let dir = TempDir::new("remote-retired-history");
+    let home = TempDir::new("remote-retired-home");
+    let out = TempDir::new("remote-retired-out");
+    let source = |name: &str| {
+        format!(
+            "package veh.cluster\nimport dep.Mode\ninterface {name} {{ signal read: Mode @10ms }}\n"
+        )
+    };
+    vendored_pin(&dir, "open enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("Old"));
+    let root = dir.path();
+    remote_command(root, home.path(), &["lock"]);
+    remote_command(root, home.path(), &["baseline"]);
+    let old_hash = history_lines_of(root, UNIT)[0].clone();
+    dir.write("cluster.ridl", "package veh.cluster\n");
+    remote_command(root, home.path(), &["lock", "--retire", "Old"]);
+    vendored_pin(&dir, "enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("Old"));
+    remote_command(root, home.path(), &["lock"]);
+    let baseline = baseline_dir(root);
+    let diff = remote_command_output(
+        root,
+        home.path(),
+        &["diff", baseline.to_str().unwrap(), root.to_str().unwrap()],
+    );
+    assert!(diff.starts_with("compatible"), "{diff}");
+    remote_command(
+        root,
+        home.path(),
+        &[
+            "build",
+            "--emit",
+            "catalog",
+            "--out-dir",
+            out.path().to_str().unwrap(),
+        ],
+    );
+    assert_eq!(compatible_of(out.path(), UNIT), vec![old_hash.clone()]);
+    let new_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
+    remote_command(root, home.path(), &["baseline"]);
+    assert_eq!(history_lines_of(root, UNIT), vec![new_hash, old_hash]);
+}
+
+/// `ridl` with a `HOME` of its own, returning stdout of a run that exits 0.
+fn remote_command_output(root: &Path, home: &Path, args: &[&str]) -> String {
+    let (code, stdout, stderr) = remote_support::ridl(root, home, args);
+    assert_eq!(code, 0, "{args:?}: {stdout}\n{stderr}");
+    stdout
+}
+
 /// An open enum set whose highest flag is bit 7, held by the payload of the
 /// interface's signal: its FlatBuffers integer is one byte wide.
 const FLAGS_BIT_7: &str = "package veh.cluster

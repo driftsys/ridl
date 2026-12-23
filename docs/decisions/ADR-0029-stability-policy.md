@@ -236,10 +236,27 @@ dump row exists for it. The change also ends the compatible catalog history of
 the affected unit: `ridl build` lists no earlier catalog for it, and
 `ridl baseline` starts its history again at the current hash. This change must
 ship in a declared pre-1.0 minor release, never a patch, and the release notes
-must state that the comparison now exits 1 and ends that history. Neither
-happens at the paths of an interface renamed through the lock in the same step,
-a known limit that also applies to the remote strict append above.
+must state that the comparison now exits 1 and ends that history.
 [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rule.
+
+**Amended 2026-12-23 — renamed interfaces and remote kind changes.** Two changes
+to the verdicts of `ridl diff` through a changed import pin. The remote lines of
+an interface or inline service that is renamed or moved in the same step are now
+reported at its new path, where none was drawn. A remote declaration replaced by
+one of another kind is `kind_changed`, breaking, where some of these comparisons
+reported `identical` or `compatible`. Both are policy-frozen contracts under
+decisions 1, 3 and 4; no dump row exists for them. Each also ends the compatible
+catalog history of the affected unit: `ridl build` lists no earlier catalog for
+it, and `ridl baseline` starts its history again at the current hash. One
+comparison is now less strict: an interface that is retired and declared again
+under the same name with a new number no longer draws the remote lines of the
+old one, so the comparison can exit 0 where it exited 1, and the catalog history
+continues, because the local rules treat the retirement as compatible and the
+new declaration as a new interface. This change must ship in a declared pre-1.0
+minor release, never a patch, and the release notes must state that the stricter
+comparisons now exit 1 and end that history, and that the comparison of a
+retired and declared-again interface can now exit 0.
+[ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rules.
 
 ## Context
 

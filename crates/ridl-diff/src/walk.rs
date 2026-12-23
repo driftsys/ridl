@@ -2251,7 +2251,7 @@ fn nested_desc(nested: &v2::NestedMember) -> String {
     }
 }
 
-fn kind_name_opt(kind: &Option<v2::decl::Kind>) -> &'static str {
+pub(crate) fn kind_name_opt(kind: &Option<v2::decl::Kind>) -> &'static str {
     use v2::decl::Kind;
     match kind {
         Some(Kind::TypeDef(_)) => "type",

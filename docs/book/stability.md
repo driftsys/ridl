@@ -163,10 +163,33 @@ See also [Evolving an interface](evolving-an-interface.md).
 import pin, an enum or an enum set of the remote package that was `open` and is
 strict now (`enum_closed`). The change also ends the compatible catalog history:
 `ridl build` lists no earlier catalog for the affected unit, and `ridl baseline`
-starts its history again at the current hash. One known limit applies to this
-verdict and to the remote strict append above: when an interface is renamed
-through the lock in the same step, neither is reported at that interface's
-paths, and those paths do not end the history. The rule is in
+starts its history again at the current hash. The rule is in
+[ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md). See
+also [Evolving an interface](evolving-an-interface.md).
+
+## Renamed interfaces and remote kind changes
+
+Through a changed import pin, `ridl diff` now reports more remote lines. When an
+interface or an inline service is renamed with its interface number kept, or
+moved to another package of its unit, in the same step as the change of the
+remote package, these lines are reported at its new path: `enum_closed`,
+`strict_enum_append`, `kind_changed` and, under the matching encoding,
+`podbuf_remote_inline_growth`, `flatbuffers_width_change` and
+`proto3_width_change`. A remote change that none of the remote rules reports,
+such as a removed struct field, still draws no line. A remote declaration
+replaced by one of another kind (`kind_changed`), for example an enum replaced
+by a scalar type, is breaking. A comparison that exited 0 can therefore exit 1,
+and a breaking verdict ends the compatible catalog history: `ridl build` lists
+no earlier catalog for the affected unit, and `ridl baseline` starts its history
+again at the current hash.
+
+One comparison is now less strict: an interface that is retired and declared
+again under the same name with a new number no longer draws the remote lines of
+the old one, so the comparison can exit 0 where it exited 1, and the catalog
+history continues. The local rules treat the retirement as compatible and the
+new declaration as a new interface.
+
+The rules are in
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md). See
 also [Evolving an interface](evolving-an-interface.md).
 

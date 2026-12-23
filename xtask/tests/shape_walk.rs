@@ -631,7 +631,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-diff/src/tests.rs",
-        lines: 18,
+        lines: 24,
         why: "a test mutating one fixture interface, two lines in the \
               name-stability test indexing into the single fixture interface \
               both the old and new packages share, three lines in the \
@@ -647,7 +647,10 @@ const ALLOWED: &[Allowed] = &[
               remote-width stream fixtures set the consumer package's \
               named interfaces the same way; two more lines set a fixture \
               package's named interfaces in the remote strict-append fixtures; \
-              one more line does the same in the remote closed-enum fixtures",
+              one more line does the same in the remote closed-enum fixtures; \
+              five more lines set a fixture package's named interfaces in the \
+              remote rename and kind-change fixtures; one more line does the same \
+              in the stream-element kind-change fixture",
     },
     Allowed {
         path: "crates/ridl-diff/src/unit_verdict.rs",

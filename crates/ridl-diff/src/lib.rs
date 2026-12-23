@@ -209,7 +209,9 @@ declare_categories! {
         /// An interaction removed and replaced by a `reserved` tombstone in the
         /// same slot (ridl §11).
         InteractionRetired,
-        /// A surviving interaction whose kind changed (signal ↔ event, etc.).
+        /// A surviving interaction or declaration whose kind changed (signal to
+        /// event, enum to scalar, etc.). Also a remote declaration reached by a
+        /// surviving consumer use.
         KindChanged,
         /// The count of an indexed nested member (`[Widget; N]`) was raised.
         /// Each added index takes a fresh interface number (ADR-0037). The
@@ -727,14 +729,18 @@ pub fn diff_refs_with_contexts(
 /// FlatBuffers and `<remote declaration>: <scalar>` values under proto3. Only
 /// the per-side context entry points report remote widths. They also report
 /// remote strict enum and enum-set appends and remote enums and enum sets that
-/// lost the `open` keyword (ADR-0031 decision 13).
+/// lost the `open` keyword (ADR-0031 decision 13), and a breaking
+/// `kind_changed` for a remote declaration replaced by one of another kind.
 /// They also report scalar constraint changes at surviving consumer interaction
 /// paths, with the direction rule of `constraint_changed`. A side without remote
-/// context draws no remote width, constraint, strict-append or closed-enum
-/// lines.
+/// context draws no remote width, constraint, strict-append, closed-enum or
+/// kind lines.
 /// A remote scalar's changed backing or resolved width also reports a breaking
 /// `width_changed` at each surviving consumer interaction path, even on send-only
 /// uses, once per path and remote declaration.
+/// An interface or inline service that was renamed with its frozen number, or
+/// moved to another package of its unit, keeps its uses: each of these remote
+/// lines is reported at the new side's path.
 pub fn diff_refs_with_contexts_partial(
     old: &[&Package],
     new: &[&Package],

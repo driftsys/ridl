@@ -724,6 +724,9 @@ other entry below is Accepted.
   remote strict append made together with a reorder is reported
   (driftsys/ridl#1291). Amended 2026-12-23, decision 13: a remote enum or enum
   set that lost `open` is reported as `enum_closed` at surviving consumer paths.
+  Amended 2026-12-23, decision 13: the remote lines follow a renamed or moved
+  interface to its new path, and a remote declaration that changes kind is
+  `kind_changed`.
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;
