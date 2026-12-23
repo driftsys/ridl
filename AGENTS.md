@@ -340,9 +340,10 @@ member; rsdl is the apex.
                          type-check and test the generated TypeScript
                          codec modules of the fixtures under
                          crates/ridl-backend-ts/tests/fixtures/ against
-                         flatc's output (_codec-ts-check; its ctor fixture
-                         builds no codec module and runs no flatc), run the
-                         unit tests of the check (check_test.ts),
+                         flatc's output (_codec-ts-check; its instances,
+                         codec-global-types and ctor cases build no codec
+                         module and run no flatc), run the unit tests of the
+                         check (check_test.ts),
                          then run the Deno program of examples/cabin/web,
                          which binds the generated CabinClient to a session over
                          the server: it sends setLevel with 30 and with 51, calls

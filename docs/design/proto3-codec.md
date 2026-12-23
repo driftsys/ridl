@@ -167,15 +167,19 @@ them.
 
 **A package whose proto3 names collide is refused.** The `.proto` of such a
 package would define a name twice, give two fields of one message one default
-JSON name, refer to a type by the name of a map entry message, or make `protoc`
-generate one C++ accessor twice for a struct, so no schema describes the bytes
-of its codec (ADR-0017, 2026-11-10 and 2026-12-23 amendments). The collisions
-are a type, a root box, a tuple message or an ordinal table named like another,
-or like an enum value or an ordinal table's member; two tuple types under one
+JSON name, give two values of one enum names that `protoc` compares as one,
+refer to a type by the name of a map entry message, or make `protoc` generate
+one C++ accessor twice for a struct, so no schema describes the bytes of its
+codec (ADR-0017, 2026-11-10 and 2026-12-23 amendments). The collisions are a
+type, a root box, a tuple message or an ordinal table named like another, or
+like an enum value or an ordinal table's member; two tuple types under one
 message name; two enum values, or an enum value and an ordinal table's member,
-with one prefixed name; a reserved enum name equal to a live value; a union arm
-named `value`; two struct fields, or two union arms, with one default JSON name
-(the name with the underscores removed and each following character
+with one prefixed name; two values of one declared enum or of one ordinal table,
+the synthesized `UNSPECIFIED` included, whose names are equal once the enum name
+is removed from the front and the rest is written in PascalCase, as those of the
+interactions `x_1` and `x1` are; a reserved enum name equal to a live value; a
+union arm named `value`; two struct fields, or two union arms, with one default
+JSON name (the name with the underscores removed and each following character
 upper-cased), as `x1` and `x_1` have; a message that names a struct, enum, union
 or tuple message `<Field>Entry` while it declares the map field `<field>`,
 because `protoc` nests an entry message of that name inside it and resolves the

@@ -69,7 +69,8 @@ The codec file and `<base>.ts` write each JavaScript global they use as
 `globalThis.<Name>`, as a value and as a type, for example
 `globalThis.Uint8Array`, `globalThis.Promise` and `globalThis.undefined`. A
 declaration of the package may take such a name — `interface Uint8Array` writes
-`export const Uint8Array` — and the qualified form still reads the global. The
+`export const Uint8Array` — and the qualified form still reads the global;
+[Known gaps](#known-gaps) lists the names that still do not type-check. The
 fixtures `codec-globals` and `codec-global-types` of the backend are
 type-checked with declarations named this way.
 
@@ -840,12 +841,20 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
   so the file cannot leave the field out of the buffer. The generated Rust codec
   keeps absent and empty apart, so a buffer it wrote with the field absent reads
   as empty in TypeScript.
-- A declaration named `globalThis` is accepted, and the module that declares it
-  does not type-check, because it hides the object that the qualified names
-  start from.
-- `flatc`'s TypeScript output does not qualify globals. A struct named
-  `Uint8Array` or `BigInt` that another table holds gives `flatc` output that
-  does not type-check.
+- Some declaration names are accepted and give a module that does not
+  type-check:
+  - `const globalThis` or `enum globalThis`, in `<base>.ts`, when the module
+    reads a global, and `interface globalThis`, in the codec file. The
+    declaration is a value that hides the object the qualified names start from.
+    A `struct`, `union` or `type` named `globalThis` type-checks.
+  - A `struct`, `enum`, `union` or `type` named `undefined`, in `<base>.ts`:
+    TypeScript does not allow a type of that name.
+  - A `struct`, `enum` or `union` named `Object`, in the codec file: `flatc`
+    names its class `Object_`, and the codec file writes `Object`.
+- `flatc`'s TypeScript output does not qualify globals. A `struct`, `enum` or
+  `union` named `Uint8Array` or `BigInt` that a table holds gives `flatc` output
+  that does not type-check when the same table also has, for `Uint8Array`, a
+  `bytes` field, and for `BigInt`, a 64-bit integer field.
 - A foreign struct, union or enum reached from a payload is refused. The
   designed path is to emit self-contained converters for it into the reaching
   package's file from `model.foreign`, with an import of the foreign package's
