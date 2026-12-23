@@ -5,6 +5,8 @@
 //! `proto3_width_change`, `strict_enum_append` and `enum_closed` at consumer
 //! paths, once per path and remote declaration reached by a surviving old use. Scalar constraint
 //! changes are attributed to consumer interaction paths with consumer direction.
+//! A remote declaration replaced by one of another kind reports a breaking
+//! `kind_changed` row, once per path and remote declaration.
 //! A changed scalar backing or resolved wire width reports a breaking
 //! `width_changed` row at the consumer path, once per path and remote
 //! declaration, including send-only uses. A strict append draws no width line.
@@ -400,6 +402,30 @@ impl Pass<'_> {
         else {
             return;
         };
+        // A declaration of another kind has no member or width to compare.
+        let variant = |decl: &v2::Decl| decl.kind.as_ref().map(std::mem::discriminant);
+        if variant(decl) != variant(new_decl) {
+            let category = Category::KindChanged;
+            let kind =
+                |decl: &v2::Decl| format!("{identity}: {}", crate::walk::kind_name_opt(&decl.kind));
+            self.width_changes.insert(
+                (
+                    path.to_string(),
+                    identity.to_string(),
+                    category_word(category),
+                ),
+                Change {
+                    old_ordinal: None,
+                    old_was_tombstone: false,
+                    path: path.to_string(),
+                    category,
+                    verdict: Verdict::Breaking,
+                    before: Some(kind(decl)),
+                    after: Some(kind(new_decl)),
+                },
+            );
+            return;
+        }
         let values = match (&decl.kind, &new_decl.kind) {
             (Some(Kind::EnumDef(old)), Some(Kind::EnumDef(new))) => {
                 Some((&old.values, &new.values))

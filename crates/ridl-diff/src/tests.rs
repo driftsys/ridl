@@ -3216,7 +3216,11 @@ mod podbuf {
         report
             .changes
             .iter()
-            .filter(|c| c.before.as_deref().is_some_and(|b| b.starts_with("dep.")))
+            .filter(|c| {
+                c.before
+                    .as_deref()
+                    .is_some_and(|b| b.starts_with("dep.") && b.contains(": "))
+            })
             .map(|c| (c.category, c.path.as_str()))
             .collect()
     }
@@ -3376,6 +3380,142 @@ mod podbuf {
             &[],
         );
         assert!(remote_lines(&report).is_empty(), "{report:?}");
+    }
+
+    /// The remote declaration `dep.types.Changed` as each kind.
+    fn remote_of_kind(kind: &str) -> v2::Package {
+        let decl = match kind {
+            "enum" => super::enum_def(&[("A", 0)]),
+            "enum set" => super::enum_set_def(&[("A", 0)]),
+            "type" => v2::decl::Kind::TypeDef(v2::TypeDef::default()),
+            "struct" => v2::decl::Kind::StructDef(v2::StructDef::default()),
+            "union" => v2::decl::Kind::UnionDef(v2::UnionDef::default()),
+            other => panic!("no kind {other}"),
+        };
+        package("dep.types", vec![typl_decl("Changed", decl)])
+    }
+
+    const REMOTE_KINDS: [&str; 5] = ["enum", "enum set", "type", "struct", "union"];
+
+    #[test]
+    fn a_remote_kind_change_is_breaking_at_each_consumer_path() {
+        // Mutations: compare within one kind only; skip a position; make the
+        // verdict depend on the selected encoding.
+        for before in REMOTE_KINDS {
+            for after in REMOTE_KINDS {
+                for (local, path) in remote_enum_consumers("dep.types.Changed") {
+                    for encodings in [&[][..], &["flatbuffers"], &["proto3"]] {
+                        let report = checked_remote(
+                            &local,
+                            &remote_of_kind(before),
+                            &remote_of_kind(after),
+                            encodings,
+                        );
+                        let lines: Vec<_> = report
+                            .changes
+                            .iter()
+                            .filter(|c| c.category == Category::KindChanged)
+                            .map(|c| {
+                                (
+                                    c.path.as_str(),
+                                    c.before.clone(),
+                                    c.after.clone(),
+                                    c.verdict,
+                                )
+                            })
+                            .collect();
+                        let expected = if before == after {
+                            vec![]
+                        } else {
+                            vec![(
+                                path,
+                                Some(format!("dep.types.Changed: {before}")),
+                                Some(format!("dep.types.Changed: {after}")),
+                                Verdict::Breaking,
+                            )]
+                        };
+                        assert_eq!(lines, expected, "{before} -> {after} {encodings:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_remote_kind_change_reports_once_per_path_and_declaration() {
+        // Mutations: report per use; deduplicate across paths.
+        let pair = |name: &str| {
+            struct_decl(
+                name,
+                vec![
+                    field("first", 1, named("dep.types.Changed")),
+                    field("second", 2, named("dep.types.Changed")),
+                ],
+            )
+        };
+        let mut local = package("app.api", vec![pair("Sample")]);
+        local.interfaces = vec![super::interface(
+            "Api",
+            vec![super::signal("current", 1, "Sample")],
+        )];
+        let mut holder = remote_of_kind("enum");
+        holder.decls.push(pair("Both"));
+        let mut changed = remote_of_kind("type");
+        changed.decls.push(pair("Both"));
+        local.decls.push(struct_decl(
+            "Outer",
+            vec![field("both", 1, named("dep.types.Both"))],
+        ));
+        let report = checked_remote(&local, &holder, &changed, &[]);
+        let paths: Vec<_> = report
+            .changes
+            .iter()
+            .filter(|c| c.category == Category::KindChanged)
+            .map(|c| c.path.as_str())
+            .collect();
+        assert_eq!(
+            paths,
+            vec![
+                "app.api/Outer/both",
+                "app.api/Sample/first",
+                "app.api/Sample/second"
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_remote_kind_change_follows_a_rename_and_needs_a_surviving_use() {
+        // Mutations: report a retargeted use; report at the old name.
+        let consumer = |name: &str, reference: &str| {
+            let mut consumer = package("app.api", vec![]);
+            consumer.interfaces = vec![super::frozen(
+                name,
+                1,
+                vec![super::signal("current", 1, reference)],
+            )];
+            consumer
+        };
+        let renamed = checked_remote_between(
+            &consumer("Old", "dep.types.Changed"),
+            &consumer("New", "dep.types.Changed"),
+            &remote_of_kind("enum"),
+            &remote_of_kind("type"),
+            &[],
+        );
+        assert_eq!(
+            remote_lines(&renamed),
+            vec![(Category::KindChanged, "app.api/New/current")],
+            "{renamed:?}"
+        );
+        let retargeted = checked_remote_between(
+            &consumer("Old", "dep.types.Changed"),
+            &consumer("Old", "dep.types.Other"),
+            &remote_of_kind("enum"),
+            &remote_of_kind("type"),
+            &[],
+        );
+        assert!(remote_lines(&retargeted).is_empty(), "{retargeted:?}");
     }
 
     fn remote_flags(count: u64, width: v2::IntWidth) -> v2::Package {

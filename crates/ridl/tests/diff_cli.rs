@@ -1702,6 +1702,54 @@ fn remote_mode_source(dir: &TempDir, side: &str, app: &str, declaration: &str) -
     root
 }
 
+/// A changed import pin that changes the kind of a remote declaration is
+/// `kind_changed` at the consumer path, exit 1.
+#[test]
+fn remote_pin_only_changing_a_declarations_kind_is_breaking() {
+    let dir = TempDir::new("remote-kind-changed");
+    let app = "package app\nimport dep.Mode\ninterface I {\n command c(m: Mode)\n}\n";
+    for (label, before, after, kinds) in [
+        (
+            "open",
+            "open enum Mode {\n  A = 0\n}",
+            "type Mode: integer [0..3]",
+            ("enum", "type"),
+        ),
+        (
+            "strict",
+            "enum Mode {\n  A = 0\n}",
+            "type Mode: integer [0..3]",
+            ("enum", "type"),
+        ),
+        (
+            "scalar",
+            "type Mode: integer [0..3]",
+            "enum Mode {\n  A = 0\n}",
+            ("type", "enum"),
+        ),
+    ] {
+        let old = remote_mode_source(&dir, &format!("{label}-old"), app, before);
+        let new = remote_mode_source(&dir, &format!("{label}-new"), app, after);
+        let (code, stdout, stderr) = ridl(&[
+            "diff".as_ref(),
+            old.as_os_str(),
+            new.as_os_str(),
+            "--format".as_ref(),
+            "json".as_ref(),
+        ]);
+        assert_eq!(code, 1, "{label}: {stdout}\n{stderr}");
+        let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(report["verdict"], "breaking");
+        let changes = report["changes"].as_array().unwrap();
+        assert_eq!(changes.len(), 1, "{label}: {report}");
+        assert_eq!(changes[0]["category"], "kind_changed");
+        assert_eq!(changes[0]["path"], "app/I/c");
+        assert_eq!(changes[0]["verdict"], "breaking");
+        assert_eq!(changes[0]["before"], format!("dep.Mode: {}", kinds.0));
+        assert_eq!(changes[0]["after"], format!("dep.Mode: {}", kinds.1));
+    }
+}
+
 /// A rename through `ridl lock --rename` in the same step as a change of the
 /// remote pin keeps the remote lines, at the new path. A rename alone, and
 /// one beside a compatible remote change, draw no remote line.

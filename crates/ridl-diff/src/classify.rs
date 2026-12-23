@@ -1492,8 +1492,16 @@ pub fn explain(category: Category) -> &'static str {
             "              interaction_appended, breaking for the reused identity"
         ),
         Category::KindChanged => concat!(
-            "An interaction whose kind changed (signal, event, command, query, fixed).\n",
-            "  breaking    any direction — the kind selects the transport shape"
+            "An interaction whose kind changed (signal, event, command, query, fixed),\n",
+            "or a declaration that is now of another kind (type, struct, enum, enum\n",
+            "set, union, const). For a compared declaration, the path is the\n",
+            "declaration's. With per-side remote contexts, a surviving old consumer\n",
+            "use of a remote declaration reports the line at its consumer path, once\n",
+            "per path and remote declaration, with `<remote declaration>: <kind>`\n",
+            "before and after (ADR-0031 decision 13). A side without remote context\n",
+            "draws no remote line.\n",
+            "  breaking    any direction — the kind selects the transport shape and\n",
+            "              the wire form of the value"
         ),
         Category::PayloadChanged => concat!(
             "A signal, event, or fixed payload type changed.\n",
