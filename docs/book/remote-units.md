@@ -112,7 +112,7 @@ instead, because they never write.
 
 ### Repair a `MANI-107` on a cache entry
 
-Delete the directory that the message names and run the command again without
+Delete the directory that the message names and run `ridl check` without
 `--frozen`, which fetches the unit again. A unit that `vendor/<key>/` holds and
 `ridl.lock` pins with a `tree` is read from `vendor/`: `ridl check` does not
 read its cache entry, and `ridl vendor` is the command that reports the entry

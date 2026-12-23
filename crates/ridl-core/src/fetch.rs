@@ -403,7 +403,7 @@ pub(crate) fn verify_tree(
     }
     let message = match origin {
         TreeOrigin::Cache => format!(
-            "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{url}`; delete that directory and run `ridl check` without `--frozen` to fetch it again; if the mismatch is reported again after that, the `tree` pin in `ridl.lock` is wrong",
+            "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{url}`; delete that directory and run `ridl check` without `--frozen`, or `ridl vendor` for a vendored unit, to fetch it again; if the mismatch is reported again after that, the `tree` pin in `ridl.lock` is wrong",
             dir.display()
         ),
         TreeOrigin::Fetched => format!(
@@ -939,7 +939,7 @@ mod tests {
             assert_eq!(
                 diags[0].message,
                 format!(
-                    "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{}`; delete that directory and run `ridl check` without `--frozen` to fetch it again; if the mismatch is reported again after that, the `tree` pin in `ridl.lock` is wrong",
+                    "the tree of `{}` does not match the `tree` hash `ridl.lock` pins for `{}`; delete that directory and run `ridl check` without `--frozen`, or `ridl vendor` for a vendored unit, to fetch it again; if the mismatch is reported again after that, the `tree` pin in `ridl.lock` is wrong",
                     entry.display(),
                     stub.url()
                 )
