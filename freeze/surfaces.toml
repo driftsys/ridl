@@ -66,3 +66,7 @@ baseline = "ac64fc2a844371bc8c6099b94284a42641783044"
 [[surface]]
 name = "accepted-sources"
 baseline = "ac64fc2a844371bc8c6099b94284a42641783044"
+
+[[surface]]
+name = "diagnostics"
+baseline = "2bd5fa19b0ac3566e6c45a7a5269ae7940cc47c8"
