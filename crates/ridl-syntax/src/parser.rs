@@ -4265,6 +4265,69 @@ interface I {{
         assert_eq!(error_codes("\u{1}\ntype A : boolean\n"), ["FORM-104"]);
     }
 
+    // One U+FEFF at offset 0, which some editors write, is trivia. It stays
+    // in the tree, so every offset counts it.
+    #[test]
+    fn a_leading_byte_order_mark_is_accepted_under_every_profile() {
+        for profile in [Profile::Typl, Profile::Ridl, Profile::Rsdl] {
+            for rest in [
+                "package p\n",
+                "// a comment\npackage p\n",
+                "/// A doc.\npackage p\n",
+                "/* c */package p\n",
+                "\r\npackage p\n",
+            ] {
+                let source = format!("\u{feff}{rest}");
+                assert_eq!(codes_at(profile, &source), [], "{profile:?} {source:?}");
+                assert_eq!(
+                    parse(&source, profile).syntax().text().to_string(),
+                    source,
+                    "{profile:?}"
+                );
+            }
+        }
+    }
+
+    // A file that holds the mark and nothing else reads as an empty file.
+    #[test]
+    fn a_byte_order_mark_alone_reads_as_an_empty_file() {
+        for profile in [Profile::Typl, Profile::Ridl, Profile::Rsdl] {
+            let errors = parse("\u{feff}", profile).errors().to_vec();
+            let codes: Vec<_> = errors.iter().map(|error| error.code).collect();
+            assert_eq!(codes, ["FORM-104"], "{profile:?}");
+            assert_eq!(errors[0].range, TextRange::empty(3.into()), "{profile:?}");
+        }
+    }
+
+    #[test]
+    fn a_leading_byte_order_mark_keeps_the_spans() {
+        let source = "\u{feff}package p\n$\n";
+        let errors = parse(source, Profile::Typl).errors().to_vec();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].range, TextRange::new(13.into(), 14.into()));
+    }
+
+    // Only the mark at offset 0 is accepted.
+    #[test]
+    fn a_byte_order_mark_elsewhere_is_an_invalid_character() {
+        for profile in [Profile::Typl, Profile::Ridl, Profile::Rsdl] {
+            for source in ["package p\n\u{feff}\n", "\u{feff}package p\n\u{feff}\n"] {
+                assert_eq!(
+                    codes_at(profile, source),
+                    [("FORM-001", "\u{feff}")],
+                    "{profile:?} {source:?}"
+                );
+            }
+            // A second mark at the start reports what any other invalid
+            // character reports there.
+            assert_eq!(
+                codes_at(profile, "\u{feff}\u{feff}package p\n"),
+                [("FORM-104", "\u{feff}")],
+                "{profile:?}"
+            );
+        }
+    }
+
     // A skipped run draws one diagnostic, however many lexical errors it holds.
     #[test]
     fn a_run_of_invalid_characters_draws_one_diagnostic() {

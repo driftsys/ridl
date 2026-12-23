@@ -2566,6 +2566,26 @@ mod tests {
     }
 
     #[test]
+    fn a_leading_byte_order_mark_is_removed() {
+        for (input, expected) in [
+            ("\u{feff}package p\n", "package p\n"),
+            (
+                "\u{feff}// a comment\npackage p\n",
+                "// a comment\npackage p\n",
+            ),
+            ("\u{feff}/// A doc.\npackage p\n", "/// A doc.\npackage p\n"),
+            (
+                "\u{feff}// lint: allow missing-docs -- r\npackage p\n",
+                "// lint: allow missing-docs -- r\npackage p\n",
+            ),
+        ] {
+            let output = formatted(input);
+            assert_eq!(output, expected, "{input:?}");
+            assert_eq!(formatted(&output), output, "{input:?}");
+        }
+    }
+
+    #[test]
     fn several_match_clauses_are_spaced_and_idempotent() {
         let input = "package p\ntype T:string[1..8 match /a/ match /b/]\n";
         let expected = "package p\n\ntype T: string [1..8 match /a/ match /b/]\n";

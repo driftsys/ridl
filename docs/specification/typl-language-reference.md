@@ -203,7 +203,12 @@ here because typl is the foundation document.
 Source files are encoded in **UTF-8**
 ([Unicode 15.0](https://www.unicode.org/versions/Unicode15.0.0/),
 [RFC 3629](https://www.rfc-editor.org/rfc/rfc3629)). Non-ASCII characters are
-permitted only inside string literals and doc comments.
+permitted only inside comments (line, block, and doc comments), string literals,
+and regex literals. Anywhere else a non-ASCII character is an invalid character,
+with one exception: a file may start with one byte order mark (U+FEFF), which
+some editors write. The mark at the start of the file carries no meaning, and
+`ridl fmt` removes it. A second U+FEFF after it is an invalid character. A
+diagnostic column on the first line counts the leading mark as one character.
 
 ### 2.2 Whitespace, Line Endings, Separators
 
