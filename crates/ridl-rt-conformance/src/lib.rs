@@ -43,6 +43,10 @@
 //! as `streams` and adds no factory hook. A runtime using the methods' defaults
 //! omits this flag and retains its existing stream tests.
 //!
+//! The base suite includes the test of one participant with both roles on an
+//! interface (the `roles` module). It needs no flag, because every
+//! [`Factory::Runtime`] implements the ports of both sides.
+//!
 //! # What the suite leaves out
 //!
 //! This is the one list of what the suite does not test. A runtime that
@@ -55,6 +59,11 @@
 //!   what [`Factory::advance`] does with a negative duration, and which error
 //!   the fault of [`Factory::fail_next_settle`] reports beyond not being
 //!   `UnknownClaim`.
+//! - **One participant over separate handles.** The test of a participant
+//!   with both roles sends and receives through one [`Factory::Runtime`]
+//!   value. A runtime that hands a participant one port for the provider face
+//!   and another for the consumer face, as `ridl-loopback`'s `Node` does,
+//!   tests that itself.
 //! - **A handler that has served nothing.** [`Handler::serve`] starts
 //!   presentation at the members listed, and every handler in the suite calls
 //!   it before it takes a claim. `ridl-loopback` deviates from that on
@@ -145,6 +154,7 @@ pub mod clock;
 pub mod coherent;
 pub mod events;
 pub mod raise_at;
+pub mod roles;
 pub mod scannable;
 pub mod signal_wake;
 pub mod signals;
@@ -352,6 +362,7 @@ macro_rules! suite {
             calls::a_handler_cannot_settle_another_handlers_claim,
             calls::two_handlers_each_receive_only_what_they_served,
             calls::a_call_sent_without_a_context_arrives_without_one,
+            roles::one_participant_receives_what_it_provides,
         );
     };
     ($factory:ty; $($extension:ident),+ $(,)?) => {

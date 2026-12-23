@@ -2951,3 +2951,305 @@ fn a_system_built_with_no_encodings_draws_no_untyped_interface_lint() {
     let instances = std::fs::read_to_string(silent.path().join("__ridl_instances.rs")).unwrap();
     assert!(!instances.contains("pub struct"), "{instances}");
 }
+
+/// Writes a system of one component, `Combined`, that offers the services `A`
+/// and `B` and requires `Inside`, the interface `B` lists. `component` is the
+/// text of the attribute list of the component, and `machines` the machine
+/// lines of the deployment.
+fn write_own_interface_system(dir: &Path, component: &str, machines: &str) -> PathBuf {
+    let source = "package veh.own\n\
+        type Level: integer [0..100]\n\
+        interface Outside { signal level: Level @10ms }\n\
+        interface Inside {\n\
+          signal temperature: Level @10ms\n\
+          event changed: Level @[100ms..1s]\n\
+          command setLevel(level: Level) @[..50ms]\n\
+        }\n\
+        service A: Outside\n\
+        service B: Inside\n";
+    let package = write_package_fixture(dir, "veh.own", "package veh.own\n");
+    std::fs::write(package.join("own.ridl"), source).expect("the interfaces are written");
+    let manifest = package.join("ridl.toml");
+    let mut text = std::fs::read_to_string(&manifest).expect("the manifest");
+    text.push_str("\n[backend.rust]\nencodings = [\"flatbuffers\", \"proto3\", \"podbuf\"]\n");
+    std::fs::write(&manifest, text).expect("the manifest is written");
+    std::fs::write(
+        package.join("system.rsdl"),
+        format!(
+            "package veh.own\n\
+             component Combined {component} {{\n  offers A\n  offers B\n  requires Inside\n}}\n\
+             system Own {{ Combined }}\n\
+             deployment Bench for Own {{\n{machines}}}\n"
+        ),
+    )
+    .expect("the system is written");
+    package
+}
+
+/// `text` without its whitespace, so that an assertion does not depend on how
+/// a generated file is wrapped.
+fn dense(path: &Path) -> String {
+    std::fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect()
+}
+
+/// The program over the generated crate of [`write_own_interface_system`]. It
+/// binds the two faces of `Inside` through the marker type `Combined`, once
+/// over the store of `ridl-loopback` and once over a `Node` of the deployment
+/// descriptor the same build wrote. A participant receives its own signals and
+/// events, and its own provider serves the command it sends. A participant
+/// that drops one of its two faces keeps the other.
+const OWN_INTERFACE_PROGRAM: &str = r#"
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+use ridl_loopback::{Loopback, Node};
+use ridl_rt::attach::{Component, PortSource};
+use ridl_rt::contract::{CatalogRef, InstanceNo, Interface};
+use veh_own::instances::veh::own::combined::{Combined, UNIT};
+use veh_own::veh::own::inside::prelude::*;
+use veh_own::veh::own::{inside, Inside, Level};
+
+struct Store<'a>(&'a Loopback);
+
+impl PortSource for Store<'_> {
+    type Port = Loopback;
+    type Error = std::convert::Infallible;
+
+    fn producer<I: Interface>(&self) -> Result<Loopback, Self::Error> {
+        Ok(self.0.attach())
+    }
+
+    fn consumer(&self, _catalog: &CatalogRef) -> Result<Loopback, Self::Error> {
+        Ok(self.0.attach())
+    }
+}
+
+#[derive(Default)]
+struct Provider(Vec<i64>);
+
+impl inside::Provider for Provider {
+    fn set_level(&mut self, level: &Level) {
+        self.0.push(level.get());
+    }
+}
+
+fn poll_once<F: Future + Unpin>(future: &mut F) -> Poll<F::Output> {
+    let waker = ridl_rt::task::noop_waker();
+    Pin::new(future).poll(&mut Context::from_waker(&waker))
+}
+
+fn level(value: i64) -> Level {
+    Level::new(value).expect("inside the range of Level")
+}
+
+macro_rules! round_trip {
+    ($name:literal, $source:expr) => {{
+        let source = $source;
+        let mut publisher: inside::Publisher<_> =
+            Combined::provide(&source).expect("a provider face");
+        let mut client: inside::Client<_> =
+            Combined::require(&source).expect("a consumer face");
+
+        publisher.temperature(level(21)).expect("publish");
+        publisher.commit();
+        let sample = client.temperature().expect("read its own signal");
+        assert_eq!(sample.value.get(), 21, "{}: its own signal", $name);
+        println!("{} signal {}", $name, sample.value.get());
+
+        client.subscribe_changed().expect("subscribe");
+        publisher.changed(level(22)).expect("raise");
+        {
+            let mut next = client.next_event();
+            let Poll::Ready(event) = poll_once(&mut next) else {
+                panic!("{}: its own event did not arrive", $name);
+            };
+            let inside::Event::Changed(occurrence) = event.expect("next_event");
+            let value = occurrence.payload.expect("the payload verifies").get();
+            assert_eq!(value, 22, "{}: its own event", $name);
+            println!("{} event {}", $name, value);
+        }
+
+        let mut provider = Provider::default();
+        {
+            let handler =
+                Combined::producer_port::<Inside, _>(&source).expect("a handler port");
+            let mut serve = inside::serve(handler, &mut provider);
+            let mut call = client.set_level(level(23));
+            assert!(poll_once(&mut call).is_pending(), "{}: not served yet", $name);
+            assert!(poll_once(&mut serve).is_pending(), "{}: serve runs on", $name);
+            assert_eq!(
+                poll_once(&mut call),
+                Poll::Ready(Ok(())),
+                "{}: its own provider did not serve the command",
+                $name
+            );
+        }
+        assert_eq!(provider.0, [23], "{}: the command", $name);
+        println!("{} command {}", $name, provider.0[0]);
+
+        // Without the consumer face the provider face still publishes, and
+        // without the provider face a consumer face still reads.
+        drop(client);
+        publisher.temperature(level(24)).expect("publish again");
+        publisher.commit();
+        let reader: inside::Client<_> =
+            Combined::require(&source).expect("a second consumer face");
+        drop(publisher);
+        let sample = reader.temperature().expect("read after the drop");
+        assert_eq!(sample.value.get(), 24, "{}: after the drops", $name);
+        println!("{} after drop {}", $name, sample.value.get());
+    }};
+}
+
+fn main() {
+    let catalog = *<Inside as Interface>::CATALOG;
+    let store = Loopback::new(catalog);
+    round_trip!("store", Store(&store));
+
+    let node = Node::from_descriptor(
+        include_bytes!("../../generated/veh.own.bench.deployment.binfb"),
+        "Hpc",
+    )
+    .expect("the node of the machine");
+    let unit = InstanceNo::new(UNIT).expect("a positive instance number");
+    round_trip!("node", node.source(unit));
+}
+"#;
+
+/// The whole pipeline for a component that requires an interface it offers:
+/// the attach table holds the role `Both`, the marker type implements
+/// `Provides` and `Requires`, the system and the deployment descriptor hold
+/// the link from the instance to itself, and a program over the crate binds
+/// both faces and exchanges a signal, an event and a command with itself.
+#[test]
+fn a_component_that_requires_an_interface_it_offers_binds_both_faces() {
+    let fixture = tempfile::tempdir().expect("temp fixture dir");
+    let entry = write_own_interface_system(fixture.path(), "", "  machine Hpc { Combined }\n");
+    let workspace = tempfile::tempdir().expect("temp dir");
+    let out = workspace.path().join("generated");
+    let run = ridlc::run_build(
+        &entry,
+        &out,
+        &[Emit::Rust, Emit::IrText, Emit::Deployment],
+        false.into(),
+    )
+    .expect("build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+
+    let instances = dense(&out.join("__ridl_instances.rs"));
+    for expected in [
+        "InterfaceUse::of::<crate::veh::own::Inside,>(::ridl_rt::attach::Role::Both)",
+        "impl::ridl_rt::attach::Provides<crate::veh::own::Inside>forCombined{}",
+        "impl::ridl_rt::attach::Requires<crate::veh::own::Inside>forCombined{}",
+    ] {
+        assert!(instances.contains(expected), "`{expected}` in {instances}");
+    }
+    assert!(
+        !instances.contains("Requires<crate::veh::own::Outside>"),
+        "{instances}"
+    );
+
+    let system = dense(&out.join("veh.own.Own.system.txtpb"));
+    let end = r#"{component:"veh.own.Combined"instance:"Unit"machine:"Hpc"}"#;
+    let link = format!(r#"service:"veh.own.B"consumer{end}producer{end}"#);
+    assert!(system.contains(&link), "`{link}` in {system}");
+
+    let bytes = std::fs::read(out.join("veh.own.bench.deployment.binfb")).expect("the descriptor");
+    let view = ridl_descriptor::deployment::verify(&bytes).expect("the descriptor verifies");
+    let json = ridl_descriptor::deployment::to_json(view).expect("the descriptor prints");
+    let links = json["links"].as_array().expect("links");
+    assert_eq!(links.len(), 1, "{json}");
+    for side in ["consumer", "producer"] {
+        assert_eq!(links[0][side]["component"], "veh.own.Combined", "{json}");
+    }
+
+    let program = workspace.path().join("program");
+    std::fs::create_dir_all(program.join("src")).expect("the program directory");
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let runtime = crates.join("ridl-rt");
+    std::fs::write(
+        workspace.path().join("Cargo.toml"),
+        format!(
+            "[workspace]\nresolver = \"2\"\nmembers = [\"generated\", \"program\"]\n\n\
+             [patch.crates-io]\nridl-rt = {{ path = {runtime:?} }}\n"
+        ),
+    )
+    .expect("the workspace manifest");
+    std::fs::write(
+        program.join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"program\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+             [dependencies]\nveh_own = {{ path = \"../generated\" }}\n\
+             ridl-rt = {{ path = {runtime:?}, features = [\"std\"] }}\n\
+             ridl-loopback = {{ path = {:?}, features = [\"node\"] }}\n",
+            crates.join("ridl-loopback")
+        ),
+    )
+    .expect("the program manifest");
+    std::fs::write(program.join("src/main.rs"), OWN_INTERFACE_PROGRAM).expect("the program");
+    // The registry versions are the ones this repository's lockfile holds.
+    std::fs::copy(
+        crates.join("../Cargo.lock"),
+        workspace.path().join("Cargo.lock"),
+    )
+    .expect("the lockfile is copied");
+
+    let output = std::process::Command::new(env!("CARGO"))
+        .current_dir(workspace.path())
+        .args(["run", "--quiet", "--offline", "-p", "program"])
+        .env(
+            "CARGO_TARGET_DIR",
+            Path::new(env!("CARGO_TARGET_TMPDIR")).join("own-interface"),
+        )
+        .env("RUSTC_WRAPPER", "")
+        .output()
+        .expect("cargo runs");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "the program must complete:\n{stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let expected: Vec<String> = ["store", "node"]
+        .iter()
+        .flat_map(|name| {
+            ["signal 21", "event 22", "command 23", "after drop 24"]
+                .map(|line| format!("{name} {line}"))
+        })
+        .collect();
+    assert_eq!(stdout.lines().collect::<Vec<_>>(), expected, "{stdout}");
+}
+
+/// The crate of the same component with two instances compiles with every
+/// warning denied, and the line draws RSDL-409 and no other RSDL diagnostic.
+#[test]
+fn a_component_with_two_instances_that_requires_its_own_interface_compiles() {
+    let fixture = tempfile::tempdir().expect("temp fixture dir");
+    let entry = write_own_interface_system(
+        fixture.path(),
+        "[ instances = (left, right) ]",
+        "  machine M { Combined.left }\n  machine N { Combined.right }\n",
+    );
+    let out = tempfile::tempdir().expect("temp dir");
+    let run =
+        ridlc::run_build(&entry, out.path(), &[Emit::Rust], false.into()).expect("build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    let rsdl: Vec<&str> = run
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.code.as_str())
+        .filter(|code| code.starts_with("RSDL-"))
+        .collect();
+    assert_eq!(rsdl, ["RSDL-409"]);
+    let instances = dense(&out.path().join("__ridl_instances.rs"));
+    assert!(
+        instances.contains("Role::Both") && instances.contains("RIGHT"),
+        "{instances}"
+    );
+    compile_crate_root_denying_warnings(out.path());
+}
