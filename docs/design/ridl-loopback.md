@@ -797,6 +797,10 @@ that needs a time it can state uses the manual clock; a program that needs time
 to pass uses another source. The stamp of `raise` and the time of a read are
 both this clock's `now`.
 
+The store reads the clock once when it is created, and that time is the creation
+time of every channel. A signal with no publication reads with `seq` 0 and that
+stamp (ADR-0021 decision 5).
+
 The loopback implements `EventRaiseAt`, and refuses a stamp by the rule that
 [the `ridl-rt` design record](ridl-rt.md#the-ports) states.
 
@@ -969,7 +973,7 @@ driftsys/ridl#381 the constructor the Rust backend emits makes that check and
 panics on a mismatch (ADR-0023 decision 8). The check is the face's and not the
 runtime's.
 
-Three more that are the runtime's own shape rather than the descriptor's:
+Two more that are the runtime's own shape rather than the descriptor's:
 
 - **A settled outcome is kept until the caller releases it.** A call holds its
   slot of the call table until it is forgotten or its caller handle is dropped.
@@ -991,10 +995,6 @@ Three more that are the runtime's own shape rather than the descriptor's:
   [pass-1 dispositions on driftsys/ridl#553](https://github.com/driftsys/ridl/pull/553#issuecomment-5848559640)).
   The generated face's poll methods are `pub(crate)` since the async client, so
   a program that calls through the generated face never holds a correlation.
-- **An unpublished channel's envelope is stamped `Timestamp(0)`, not the time
-  the channel was created.** `Envelope`'s own documentation gives the creation
-  time; this runtime has no channel-creation event — a channel exists when
-  something publishes to it — so 0 is the only answer it has.
 - **`serve` with an empty slice records nothing**, so it leaves the handler
   unfiltered, the same as never having called it.
 

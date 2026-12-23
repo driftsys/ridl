@@ -27,9 +27,9 @@ pub enum ClockSource {
     /// lifetimes expire in real time. `advance` panics on this source.
     System,
     /// A clock the runtime implementer supplies, for example one read from a
-    /// gPTP hardware clock. `advance` panics on this source. The runtime calls
-    /// the clock while it holds its own lock, so the clock must not call back
-    /// into the runtime.
+    /// gPTP hardware clock. `advance` panics on this source. The runtime reads
+    /// the clock once when it is created, and after that while it holds its
+    /// own lock, so the clock must not call back into the runtime.
     Supplied(Box<dyn Clock + Send + Sync>),
 }
 

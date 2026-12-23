@@ -223,8 +223,8 @@ ridl-rt-conformance = {{ path = {dependency:?}, features = {features:?} }}
     }
 }
 
-/// The `raise_at` group over a loopback whose clock starts at 5 000 µs, so a
-/// test that raises at a stamp not relative to the start fails.
+/// The whole suite, with the same extensions, over a loopback whose clock
+/// starts at 5 000 µs, so a test that assumes a clock that starts at 0 fails.
 mod late_start {
     use super::*;
 
@@ -263,44 +263,25 @@ mod late_start {
         fn fail_next_settle(runtime: &mut Loopback) {
             runtime.fail_next_settle();
         }
+
+        fn expiry_allowance() -> Option<Duration> {
+            Some(Duration(0))
+        }
     }
 
-    // The base suite assumes a clock that starts at 0, so only the `raise_at`
-    // group runs here.
-    use ridl_rt_conformance::raise_at;
-
+    /// Without the late start these tests repeat the main run, and without the
+    /// allowance the tests of a call settled after its deadline return without
+    /// running.
     #[test]
-    fn raise_at_delivers_the_given_stamp() {
-        raise_at::raise_at_delivers_the_given_stamp::<LateFactory>();
+    fn the_late_factory_starts_late_and_names_an_expiry_allowance() {
+        let catalog = CatalogRef {
+            name: "late-start",
+            hash: ridl_rt::contract::CatalogHash([0; 32]),
+        };
+        let runtime = LateFactory::runtime(catalog);
+        assert!(ridl_rt::port::Clock::now(&runtime) > ridl_rt::sample::Timestamp(0));
+        assert!(LateFactory::expiry_allowance().is_some());
     }
 
-    #[test]
-    fn a_stamp_later_than_now_is_refused() {
-        raise_at::a_stamp_later_than_now_is_refused::<LateFactory>();
-    }
-
-    #[test]
-    fn a_stamp_earlier_than_the_previous_is_refused() {
-        raise_at::a_stamp_earlier_than_the_previous_is_refused::<LateFactory>();
-    }
-
-    #[test]
-    fn an_equal_stamp_is_accepted() {
-        raise_at::an_equal_stamp_is_accepted::<LateFactory>();
-    }
-
-    #[test]
-    fn the_order_rule_is_per_event() {
-        raise_at::the_order_rule_is_per_event::<LateFactory>();
-    }
-
-    #[test]
-    fn a_refused_stamp_draws_no_sequence_number() {
-        raise_at::a_refused_stamp_draws_no_sequence_number::<LateFactory>();
-    }
-
-    #[test]
-    fn raise_follows_the_same_rule() {
-        raise_at::raise_follows_the_same_rule::<LateFactory>();
-    }
+    ridl_rt_conformance::suite!(LateFactory; scannable, coherent, signal_wake, raise_at, wakeable, trace, streams, claim_forget);
 }
