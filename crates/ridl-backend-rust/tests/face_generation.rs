@@ -1390,6 +1390,15 @@ fn every_slot_is_built_by_a_helper_that_is_never_inlined() {
             1,
             "only the helper of `{name}` calls `Box::new`:\n{face}"
         );
+        // The buffer is built inside the closure. One that is built before the
+        // call, and moved into the closure, is in the frame of the caller.
+        for slot in face.split("__ridl_boxed(||").skip(1) {
+            let literal = slot.split_once("held:None").map(|(literal, _)| literal);
+            assert!(
+                literal.is_some_and(|l| l.contains("buffer:<") || l.contains("buffer:[0u8;")),
+                "a slot of `{name}` builds its buffer in the closure:\n{slot:.300}"
+            );
+        }
     }
 }
 

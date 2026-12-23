@@ -531,6 +531,9 @@ fn a_put_after_the_end_of_the_previous_one_runs() {
             pending(&mut serve);
         }
         assert_eq!(s.borrow().ends, number, "put {number} ended once");
+        // A slot that is kept after the end is freed later, when the port
+        // reports the call as forgotten, and the consumer is then failed.
+        assert!(s.borrow().failed.is_empty(), "put {number} did not fail");
     }
     assert_eq!(s.borrow().bytes, b"firstagain");
 }
