@@ -292,7 +292,7 @@ const $table_Cabin = Cabin;
 
 /**
  * The cabin's own interface: a signal, an event, a command and a query, so
- * the proof covers every interaction kind that carries a payload.
+ * the proof covers each of these four interaction kinds.
  */
 export class CabinClient {
   readonly #port: $rt.Caller & $rt.SignalReader & $rt.EventSource;

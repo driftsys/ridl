@@ -207,14 +207,27 @@ pub fn quick_fixes<'a>(
 
 /// The `file://` URI for an absolute filesystem path, percent-encoding every
 /// byte outside the unreserved set and `/`. Returns `None` for a path that is
-/// not absolute (a URI needs a rooted path).
+/// not absolute (a URI needs a rooted path). On Windows a path with a drive
+/// letter (`c:/x` or `c:\x`) is absolute too and gives `file:///c%3A/x`. A UNC
+/// path written with backslashes is not converted and gives `None`.
 pub fn path_to_uri(path: &str) -> Option<lt::Uri> {
-    if !path.starts_with('/') {
+    path_to_uri_for(path, cfg!(windows))
+}
+
+/// [`path_to_uri`] for a named platform, so that both forms are tested on
+/// every platform.
+fn path_to_uri_for(path: &str, windows: bool) -> Option<lt::Uri> {
+    let rooted = if windows && starts_with_drive(path) {
+        format!("/{}", path.replace('\\', "/"))
+    } else {
+        path.to_string()
+    };
+    if !rooted.starts_with('/') {
         return None;
     }
-    let mut encoded = String::with_capacity(path.len() + "file://".len());
+    let mut encoded = String::with_capacity(rooted.len() + "file://".len());
     encoded.push_str("file://");
-    for byte in path.bytes() {
+    for byte in rooted.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
                 encoded.push(byte as char);
@@ -225,9 +238,22 @@ pub fn path_to_uri(path: &str) -> Option<lt::Uri> {
     lt::Uri::from_str(&encoded).ok()
 }
 
+/// Whether `path` starts with a drive letter, a colon and a separator, as an
+/// absolute Windows path does.
+fn starts_with_drive(path: &str) -> bool {
+    matches!(path.as_bytes(), [letter, b':', b'/' | b'\\', ..] if letter.is_ascii_alphabetic())
+}
+
 /// The filesystem path of a `file://` URI, percent-decoded. Returns `None`
-/// for a non-`file` scheme or a path that does not decode to UTF-8.
+/// for a non-`file` scheme or a path that does not decode to UTF-8. On
+/// Windows `file:///c%3A/x` gives `c:/x`. The host of a UNC URI
+/// (`file://server/share`) is not part of the result.
 pub fn uri_to_path(uri: &lt::Uri) -> Option<String> {
+    uri_to_path_for(uri, cfg!(windows))
+}
+
+/// [`uri_to_path`] for a named platform.
+fn uri_to_path_for(uri: &lt::Uri, windows: bool) -> Option<String> {
     if uri.scheme()?.as_str() != "file" {
         return None;
     }
@@ -245,7 +271,11 @@ pub fn uri_to_path(uri: &lt::Uri) -> Option<String> {
             bytes.push(byte);
         }
     }
-    String::from_utf8(bytes).ok()
+    let mut path = String::from_utf8(bytes).ok()?;
+    if windows && path.strip_prefix('/').is_some_and(starts_with_drive) {
+        path.remove(0);
+    }
+    Some(path)
 }
 
 #[cfg(test)]
@@ -264,6 +294,60 @@ mod tests {
 
     fn pos(line: u32, character: u32) -> lt::Position {
         lt::Position { line, character }
+    }
+
+    #[test]
+    fn a_windows_drive_uri_is_a_drive_path() {
+        let uri = lt::Uri::from_str("file:///c%3A/ws/a.typl").expect("a URI");
+        assert_eq!(uri_to_path_for(&uri, true).as_deref(), Some("c:/ws/a.typl"));
+        let bare_colon = lt::Uri::from_str("file:///C:/ws").expect("a URI");
+        assert_eq!(uri_to_path_for(&bare_colon, true).as_deref(), Some("C:/ws"));
+        // Unix keeps the leading slash: `c:` is a directory name there.
+        assert_eq!(
+            uri_to_path_for(&uri, false).as_deref(),
+            Some("/c:/ws/a.typl")
+        );
+    }
+
+    #[test]
+    fn a_windows_drive_path_is_a_drive_uri() {
+        for path in ["c:/ws/a b.typl", "c:\\ws\\a b.typl", "c:/ws\\a b.typl"] {
+            let uri = path_to_uri_for(path, true);
+            assert_eq!(
+                uri.as_ref().map(|uri| uri.as_str()),
+                Some("file:///c%3A/ws/a%20b.typl"),
+                "{path}"
+            );
+            assert_eq!(path_to_uri_for(path, false), None, "{path} on Unix");
+        }
+    }
+
+    #[test]
+    fn only_a_drive_path_is_rewritten_on_windows() {
+        for windows in [false, true] {
+            let uri = path_to_uri_for("/ws/a\\b", windows).expect("a rooted path");
+            assert_eq!(uri.as_str(), "file:///ws/a%5Cb");
+            assert_eq!(uri_to_path_for(&uri, windows).as_deref(), Some("/ws/a\\b"));
+            // A UNC path and a drive-relative path have no URI.
+            assert_eq!(path_to_uri_for("\\\\server\\share", windows), None);
+            assert_eq!(path_to_uri_for("c:a.typl", windows), None);
+        }
+    }
+
+    #[test]
+    fn a_drive_letter_is_a_letter() {
+        assert_eq!(path_to_uri_for("1:/x", true), None);
+        let uri = lt::Uri::from_str("file:///1%3A/x").expect("a URI");
+        assert_eq!(uri_to_path_for(&uri, true).as_deref(), Some("/1:/x"));
+    }
+
+    /// The public functions convert for the platform they are built for.
+    #[cfg(unix)]
+    #[test]
+    fn a_drive_form_is_not_converted_on_unix() {
+        assert_eq!(path_to_uri("c:/x"), None);
+        let uri = lt::Uri::from_str("file:///c%3A/x").expect("a URI");
+        assert_eq!(uri_to_path(&uri).as_deref(), Some("/c:/x"));
     }
 
     #[test]

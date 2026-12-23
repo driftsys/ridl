@@ -374,10 +374,9 @@ the boundary a domain meaning rather than a width.
 Struct fields are more permissive. An inline constrained primitive is accepted
 there, including `string [1..10]` and `bytes [64]` — what the compiler rejects
 in a field is a **bare** `string` or `bytes` with no constraint at all
-(`TYPL-208`). The typl reference states the rule without that qualification, so
-trust the compiler here: the constraint is what the check is about, and the
-reference's own Appendix B writes `frame : bytes [8]`. Named types remain the
-recommendation everywhere, and they are mandatory on a boundary.
+(`TYPL-208`). The typl reference states the same rule, and its own Appendix B
+writes `frame : bytes [8]`. Named types remain the recommendation everywhere,
+and they are mandatory on a boundary.
 
 Add a second file, `veh/common/scalars.ridl`.
 

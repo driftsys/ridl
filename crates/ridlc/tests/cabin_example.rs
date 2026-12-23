@@ -5,17 +5,17 @@
 //! What is new here is the **path**, not the running. Other proofs already run
 //! generated code: `crates/ridl-backend-rust/tests/flatbuffers_roundtrip.rs`
 //! runs a program built from the codec's output, and
-//! `crates/ridl-backend-rust/tests/interaction_face.rs` already runs these
-//! same six round trips over `ridl-loopback`. Each of those runs the
-//! backend's own output, in this workspace's own test crate.
+//! `crates/ridl-backend-rust/tests/interaction_face.rs` already runs round
+//! trips of the same interaction kinds over `ridl-loopback`. Each of those runs
+//! the backend's own output, in this workspace's own test crate.
 //!
 //! This one runs what **the CLI wrote**, linked as a separate crate into a
 //! separate process. It runs the build over `examples/cabin/`, compiles the
 //! emitted crate with plain `rustc`, compiles
 //! `examples/cabin/consumer/src/main.rs`
 //! against it, runs the program, and requires it to exit zero having
-//! completed one round trip of every interaction kind that carries a payload
-//! — a signal, an event, a command and a query — through the generated
+//! completed one round trip of a signal, an event, a command and a query
+//! through the generated
 //! `Client`, `Publisher`, `Provider` and `serve` over `Loopback`. It also
 //! requires one more round trip: a `Publisher` and a `Client` bound through the
 //! generated component markers (`Provides` and `Requires` impls of the

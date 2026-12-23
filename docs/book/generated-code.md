@@ -1413,7 +1413,10 @@ In the Rust column:
   set at the width its declared values infer, so its `encode` refuses with the
   range error an `open` value whose integer does not fit that width when it is
   below 64 bits; at 64 bits the raw value is the bit pattern of the wire
-  integer, so every value is written back unchanged.
+  integer, so every value is written back unchanged. The FlatBuffers codec
+  carries an enum as an int32 and an enum set at the width its highest declared
+  bit infers, so below 64 bits its `encode` refuses with the range error an
+  `open` value whose integer does not fit that width.
 - Each pattern clause is checked only when the crate is built with the
   `validate-pattern` feature (see [Cargo features](#cargo-features)). One static
   `regex::Regex` per clause uses the

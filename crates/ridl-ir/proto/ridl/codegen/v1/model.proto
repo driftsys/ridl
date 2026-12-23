@@ -751,8 +751,9 @@ enum AbsentCause {
   // OVERFLOW. The normative statement is the rustdoc of
   // `ridl_ir::projection::size::AbsentCause::RefusedMember`.
   ABSENT_CAUSE_REFUSED_MEMBER = 3;
-  // A string or bytes with no length bound, or a type def with no width;
-  // under proto3 also a message or a collection that holds one.
+  // A string or bytes with no length bound, an integer, float or unit type def
+  // with no width, or a type def with no backing; under proto3 also a message
+  // or a collection that holds one.
   ABSENT_CAUSE_NO_BOUND = 4;
   // proto3 only: the bound exceeds `u32::MAX`, the nesting passes the
   // sizer's depth limit, or a `u64` sum or product inside the walk does not

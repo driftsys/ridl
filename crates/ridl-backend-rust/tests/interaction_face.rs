@@ -995,7 +995,9 @@ fn no_buffer_is_sized_by_an_array_length() {
         !FIXTURE.contains("MAX_SIZE]"),
         "no array length names MAX_SIZE"
     );
-    for needle in ["::BUFFER", "CLAIM_BUFFER", "EVENT_BUFFER"] {
+    // `::` selects a use of a buffer constant: its declaration is
+    // `const CLAIM_BUFFER:`.
+    for needle in ["::BUFFER", "::CLAIM_BUFFER", "::EVENT_BUFFER"] {
         assert!(FIXTURE.contains(needle), "the face names {needle}");
     }
 }

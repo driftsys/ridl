@@ -39,8 +39,9 @@
 //! proto3 has no unbounded state: typl bounds every collection, so a message
 //! is bounded or absent, and the cause of an absence says why. A member the
 //! projection refuses is [`AbsentCause::RefusedMember`]. A member that has
-//! no finite bound — a `string` or `bytes` with no length maximum, a type def
-//! with no width, or a collection of such a member — is
+//! no finite bound — a `string` or `bytes` with no length maximum, an integer,
+//! float or unit type def with no width, a type def with no backing, or a
+//! collection of such a member — is
 //! [`AbsentCause::NoBound`]. Every addition and multiplication is checked, so
 //! a bound the `u64` arithmetic cannot hold is [`AbsentCause::Overflow`], and
 //! so is a bound above `u32::MAX`, as in the FlatBuffers projection's
@@ -210,9 +211,10 @@ impl<'a> Walk<'a, '_> {
 /// cause of the absence. No declaration kind gives `NoMessage`.
 ///
 /// `NoBound` for a named scalar that no proto3 leaf bounds — a `string` or
-/// `bytes` with no length bound, a type def with no width — and for a message
-/// whose first failing member is one, or a collection of one. `Unresolved`
-/// for a name that does not resolve and for a declaration that has no message
+/// `bytes` with no length bound, an integer, float or unit type def with no
+/// width, a type def with no backing — and for a message whose first failing
+/// member is one, or a collection of one. `Unresolved` for a name that does not
+/// resolve and for a declaration that has no message
 /// at all, such as a constant or an interaction. `Overflow` when the nesting
 /// passes `MAX_DEPTH`, the bound is above `u32::MAX`, or a `u64` sum or
 /// product inside the walk does not fit. `RefusedMember` for every other
