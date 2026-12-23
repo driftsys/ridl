@@ -597,3 +597,15 @@ amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
 [the codec table record](../design/ts-codec-table.md) and
 [the nested members chapter](../book/nested-members.md) are their durable
 records.
+
+The stream slot memory design and plan
+(`2026-12-22-stream-slot-memory-{design,plan}.md`) were archived on 2026-12-23,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1554); this is not a merge or release claim. The 2026-12-22
+amendment of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md), the
+2026-12-22 amendment of
+[ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+[the interaction face record](../design/interaction-face.md),
+[the generated code chapter](../book/generated-code.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.

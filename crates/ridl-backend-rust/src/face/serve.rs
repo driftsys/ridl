@@ -551,10 +551,10 @@ pub(super) fn serve(
              {SERVE_BUDGET}. A source is polled at most once for each running call and \
              spends one budget unit. A chunk held while the port window is full is \
              retried before another source poll.\n\nA named-element source uses \
-             Source::poll_next: each element is encoded and checked in an inline \
+             Source::poll_next: each element is encoded and checked in a \
              Payload buffer before transmission. Ready(None) ends it; \
              Ready(Some(Err(Interrupted))) interrupts it. A byte or text source uses \
-             ByteSource::poll_read and fills an inline byte buffer without element \
+             ByteSource::poll_read and fills a byte buffer without element \
              encoding: Ready(Ok(0)) ends it and Ready(Err(Interrupted)) interrupts it. \
              A partial buffer is pushed when the source is pending or ends. Text chunks \
              preserve complete code points; invalid text or an incomplete code point at \
@@ -563,7 +563,8 @@ pub(super) fn serve(
              interruption stops it with Transport::Interrupted. PushError::TooLarge \
              stops it with Transport::Interrupted, and PushError::Failed ends the claim \
              with the caller's outcome. The source is dropped when its stream ends or \
-             stops. One stream runs per member; a concurrent call is settled \
+             stops. The buffer of a stream is allocated when the stream starts and \
+             freed when the source is dropped. One stream runs per member; a concurrent call is settled \
              Transport::Busy. Before driving a source, serve registers for the \
              caller's forget and queries the claim. A reported forget drops the \
              source without polling it and frees the member. On a runtime using \
@@ -584,8 +585,8 @@ pub(super) fn serve(
              again, after it registered its interest in the stream, and polls \
              its source only once the element was taken; otherwise the source \
              is polled once, which counts as one of the {SERVE_BUDGET} claims \
-             of the poll. An element is encoded into a buffer inline in the \
-             future and checked against its type before it is pushed; one \
+             of the poll. An element is encoded into the buffer of its running \
+             stream and checked against its type before it is pushed; one \
              that fails stops the stream with `Contract::InvalidValue` and is \
              not sent. `Ready(None)` ends the stream, and the claim is settled \
              `Ok`; `Ready(Some(Err(Interrupted)))` stops it with \
@@ -593,7 +594,8 @@ pub(super) fn serve(
              (`PushError::TooLarge`) stops it with `Transport::Interrupted`; a \
              push the caller refused or stopped reading (`PushError::Failed`) \
              ends the claim. The source is dropped once its stream ended or \
-             stopped. The future drives one stream per member at a time: a \
+             stopped. The buffer of a stream is allocated when the stream \
+             starts and freed when the source is dropped. The future drives one stream per member at a time: a \
              call of a member whose stream is still running is settled \
              `Transport::Busy`. Before driving a source, the future registers \
              with `wake_on_claim_forget` and queries `claim_forget`. A reported \
@@ -612,7 +614,10 @@ pub(super) fn serve(
              for bytes and text. Commands acknowledge delivery before driving the \
              consumer. A plain query reply is computed after the upload ends; a \
              duplex query drives the consumer and its named-element reply Source \
-             concurrently. Each member has one active slot. Checked elements wait \
+             concurrently. Each member has one active slot, allocated when its upload starts and \
+             freed when the upload ends or its call stops; the slot of a duplex \
+             query, with its upload buffer, is freed when its reply stream ends or \
+             the call stops. Checked elements wait \
              for readiness; a held element or byte suffix is offered before another \
              pull. With nothing held, end and failure are delivered immediately, \
              regardless of readiness. Terminal notifications occur once. Dropping \
@@ -776,14 +781,15 @@ pub(super) fn serve(
 ///
 /// `StreamSlot` is one running stream: the claim it answers, the source the
 /// provider returned, the element buffer the source's elements are encoded
-/// into, inline (`Payload::BUFFER`, so the face allocates nothing), and
-/// `held`, the range of that buffer an element that found the window full
+/// into (`Payload::BUFFER`), and `held`, the range of that buffer an element that found the window full
 /// still occupies. The encoded bytes are a subslice of the buffer and not
 /// always a prefix (a FlatBuffers builder fills it from its end), so the
 /// range is kept and not a length.
 ///
 /// `Streams` holds one optional slot per stream member, named by the
-/// member's method, and `__started`, set by `dispatch` when it starts a
+/// member's method. A slot is boxed: the start of a stream allocates it, and
+/// its end or the drop of `Serve` frees it, so an idle slot is one pointer in
+/// the server object. It also holds `__started`, set by `dispatch` when it starts a
 /// stream and taken by the poll of `Serve`, which then wakes itself so that
 /// the new source is polled. The flag's name starts with an underscore, which
 /// no ridl identifier can, so no member's slot is named like it.
@@ -842,10 +848,10 @@ fn stream_items(streams: &[&Call], nested_streams: &[&Nested]) -> TokenStream {
         if call.upload() { let slot=super::upload::slot_type(call); return quote! { pub(super) #method: #slot, }; }
         if call.raw_stream() {
             let limit = Literal::usize_unsuffixed(call.limit);
-            quote! { pub(super) #method: Option<ByteStreamSlot<P::#source, #limit>>, }
+            quote! { pub(super) #method: __RidlSlot<ByteStreamSlot<P::#source, #limit>>, }
         } else {
             let path = ty(call.reply_type.unwrap_or(call.arg_type));
-            quote! { pub(super) #method: ::core::option::Option<StreamSlot<P::#source, ElementBuffer<H, #path>>>, }
+            quote! { pub(super) #method: __RidlSlot<StreamSlot<P::#source, ElementBuffer<H, #path>>>, }
         }
     });
     let failures = encode_failure_arms("a stream element", "its buffer");
@@ -876,7 +882,7 @@ fn stream_items(streams: &[&Call], nested_streams: &[&Nested]) -> TokenStream {
     let element_driver = has_reply_elements.then(|| quote! {
         fn drive_stream<H, T, S>(
             h: &mut H,
-            slot: &mut ::core::option::Option<StreamSlot<S, ElementBuffer<H, T>>>,
+            slot: &mut __RidlSlot<StreamSlot<S, ElementBuffer<H, T>>>,
             cx: &mut ::core::task::Context<'_>,
             budget: &mut usize,
         ) -> bool
@@ -1065,7 +1071,27 @@ fn stream_items(streams: &[&Call], nested_streams: &[&Nested]) -> TokenStream {
             #(#nested_fields)*
         }
     });
+    // Each slot of a stream, of an upload and of the reply of a duplex call is
+    // one of these: the start of the stream allocates it, and its end or the
+    // drop of `Serve` frees it. The alias also keeps the slot types short
+    // enough for clippy's `type_complexity`.
+    //
+    // `__ridl_boxed` builds every slot. A slot holds its buffer inline, so the
+    // expression that builds one needs a stack frame of about that buffer. It
+    // is never inlined, so that the frame exists only while a stream or an
+    // upload starts, and not in each poll of `Serve`.
+    let slot_alias = (!streams.is_empty()).then(|| {
+        quote! {
+            type __RidlSlot<S> = ::core::option::Option<::std::boxed::Box<S>>;
+
+            #[inline(never)]
+            fn __ridl_boxed<S>(make: impl ::core::ops::FnOnce() -> S) -> ::std::boxed::Box<S> {
+                ::std::boxed::Box::new(make())
+            }
+        }
+    });
     quote! {
+        #slot_alias
         #input_items
         #element_types
         #byte_items
@@ -1080,7 +1106,8 @@ fn stream_items(streams: &[&Call], nested_streams: &[&Nested]) -> TokenStream {
 }
 
 /// Byte sources are read within the shared claim budget. One staged chunk
-/// and up to three carried bytes remain inline while a push is blocked.
+/// and up to three carried bytes remain in the slot's buffer while a push is
+/// blocked.
 fn byte_stream_items() -> TokenStream {
     quote! {
         struct ByteStreamSlot<S, const N: usize> {
@@ -1094,7 +1121,7 @@ fn byte_stream_items() -> TokenStream {
 
         fn drive_bytes<H, S, const N: usize, const TEXT: bool>(
             h: &mut H,
-            slot: &mut Option<ByteStreamSlot<S, N>>,
+            slot: &mut __RidlSlot<ByteStreamSlot<S, N>>,
             cx: &mut ::core::task::Context<'_>,
             budget: &mut usize,
         ) -> bool

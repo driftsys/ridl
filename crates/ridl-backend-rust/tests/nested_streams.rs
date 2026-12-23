@@ -526,17 +526,6 @@ fn dropping_serve_interrupts_every_instance() {
 /// that has many: the tiles of `Wall`.
 #[test]
 fn dropping_serve_interrupts_the_streams_of_the_tiles_of_a_wall() {
-    // The future holds the slots of sixteen instances inline, which is more
-    // than the default stack of a test thread holds.
-    std::thread::Builder::new()
-        .stack_size(64 << 20)
-        .spawn(dropping_a_wall)
-        .expect("a thread")
-        .join()
-        .expect("the thread finished");
-}
-
-fn dropping_a_wall() {
     let rt = loopback();
     let make = |index| WidgetProvider {
         index,
@@ -787,17 +776,6 @@ impl ridl_rt::port::Wakeable for Crowded {
 /// run: the first 32 instances could not be starved by a smaller number.
 #[test]
 fn the_streams_of_sixteen_instances_do_not_spend_the_budget_of_the_claims() {
-    // The future holds the slots of sixteen instances inline, which is more
-    // than the default stack of a test thread holds.
-    std::thread::Builder::new()
-        .stack_size(64 << 20)
-        .spawn(sixteen_instances)
-        .expect("a thread")
-        .join()
-        .expect("the thread finished");
-}
-
-fn sixteen_instances() {
     let rt = loopback();
     let extra = Rc::new(Cell::new(0));
     let taken = Rc::new(Cell::new(0));
@@ -1420,17 +1398,6 @@ impl ridl_rt::port::Wakeable for Fan {
 /// the future through `Fan`.
 #[test]
 fn the_instances_of_a_member_do_not_share_one_budget() {
-    // The future holds the slots of 33 instances inline, which is more than
-    // the default stack of a test thread holds.
-    std::thread::Builder::new()
-        .stack_size(128 << 20)
-        .spawn(thirty_three_instances)
-        .expect("a thread")
-        .join()
-        .expect("the thread finished");
-}
-
-fn thirty_three_instances() {
     let loopbacks: Vec<Loopback> = (0..3).map(|_| loopback()).collect();
     let handler = Fan {
         inners: loopbacks.iter().map(Loopback::handler).collect(),
@@ -1568,48 +1535,68 @@ fn an_own_stream_started_beside_nested_ones_wakes_serve_again() {
     );
 }
 
-/// Prints the size in bytes of the server object of `Widget` and of the
-/// interfaces that nest it, as the records quote it: `size_of_val` of what
-/// `serve` returns, over the handler of `ridl-loopback` and the providers of
-/// this file. The sizes follow the target and the provider types, so the test
-/// asserts nothing. Run it with
-/// `cargo test -p ridl-backend-rust --test nested_streams -- --ignored --nocapture server_object_sizes`.
+/// A server object holds a pointer for each idle stream slot, and no buffer.
+/// The test bounds `size_of_val` of what `serve` returns, over the handler of
+/// `ridl-loopback` and the providers of this file, for `Widget` and for each
+/// further instance of a nested member, and prints the sizes the records quote.
+/// The bounds are above the sizes of a 64-bit target and below those sizes
+/// plus one buffer of 512 bytes, so a buffer of that size or more held inline
+/// fails them.
+/// Run it with `--nocapture` to read them:
+/// `cargo test -p ridl-backend-rust --test nested_streams -- --nocapture server_object`.
 #[test]
-#[ignore = "prints the sizes of the server objects"]
-fn server_object_sizes() {
-    // Building a server object needs stack space of about its size.
-    std::thread::Builder::new()
-        .stack_size(256 << 20)
-        .spawn(|| {
-            let rt = loopback();
-            let make = |index| WidgetProvider {
-                index,
-                stuck: false,
-                seen: Rc::default(),
-            };
-            let mut widget = make(0);
-            let serve = generated::widget::serve(rt.handler(), &mut widget);
-            println!("Widget: {}", std::mem::size_of_val(&serve));
-            drop(serve);
-            let mut screen = ScreenProvider::new();
-            let serve = generated::screen::serve(rt.handler(), &mut screen);
-            println!("Screen (3 widgets): {}", std::mem::size_of_val(&serve));
-            drop(serve);
-            let mut wall = WallProvider {
-                tiles: (0..16).map(make).collect(),
-            };
-            let serve = generated::wall::serve(rt.handler(), &mut wall);
-            println!("Wall (16 widgets): {}", std::mem::size_of_val(&serve));
-            drop(serve);
-            let mut hall = HallProvider {
-                tiles: (0..HALL).map(make).collect(),
-            };
-            let serve = generated::hall::serve(rt.handler(), &mut hall);
-            println!("Hall ({HALL} widgets): {}", std::mem::size_of_val(&serve));
-        })
-        .expect("a thread")
-        .join()
-        .expect("the thread finished");
+fn an_idle_server_object_holds_no_stream_buffer() {
+    // `Widget` is measured and checked first, in a frame of its own: with a
+    // buffer inline, the objects of the larger interfaces can overflow the
+    // stack of the test thread before any assertion runs.
+    let widget_size = widget_server_size();
+    println!("Widget: {widget_size}");
+    assert!(widget_size <= 512, "Widget takes {widget_size} bytes");
+    nested_server_sizes();
+}
+
+/// A widget provider of instance `index`.
+fn widget_provider(index: usize) -> WidgetProvider {
+    WidgetProvider {
+        index,
+        stuck: false,
+        seen: Rc::default(),
+    }
+}
+
+fn widget_server_size() -> usize {
+    let rt = loopback();
+    let mut widget = widget_provider(0);
+    let serve = generated::widget::serve(rt.handler(), &mut widget);
+    std::mem::size_of_val(&serve)
+}
+
+/// Prints the sizes of the servers that nest `Widget`, and bounds the growth
+/// for each further instance.
+fn nested_server_sizes() {
+    let rt = loopback();
+    let mut screen = ScreenProvider::new();
+    let serve = generated::screen::serve(rt.handler(), &mut screen);
+    println!("Screen (3 widgets): {}", std::mem::size_of_val(&serve));
+    drop(serve);
+    let mut wall = WallProvider {
+        tiles: (0..16).map(widget_provider).collect(),
+    };
+    let serve = generated::wall::serve(rt.handler(), &mut wall);
+    let wall_size = std::mem::size_of_val(&serve);
+    println!("Wall (16 widgets): {wall_size}");
+    drop(serve);
+    let mut hall = HallProvider {
+        tiles: (0..HALL).map(widget_provider).collect(),
+    };
+    let serve = generated::hall::serve(rt.handler(), &mut hall);
+    let hall_size = std::mem::size_of_val(&serve);
+    println!("Hall ({HALL} widgets): {hall_size}");
+    let per_instance = (hall_size - wall_size) / (HALL - 16);
+    assert!(
+        per_instance <= 128,
+        "each instance takes {per_instance} bytes"
+    );
 }
 
 /// The wakes of the poll of `serve` that takes the one claim of a call to tile
@@ -1650,17 +1637,10 @@ fn wakes_of_a_wall_claim(stream: bool) -> usize {
 /// future again, as on the instances of `Screen`.
 #[test]
 fn a_stream_started_on_a_tile_of_a_wall_wakes_serve_again() {
-    std::thread::Builder::new()
-        .stack_size(64 << 20)
-        .spawn(|| {
-            assert_eq!(
-                wakes_of_a_wall_claim(true),
-                wakes_of_a_wall_claim(false) + 1
-            );
-        })
-        .expect("a thread")
-        .join()
-        .expect("the thread finished");
+    assert_eq!(
+        wakes_of_a_wall_claim(true),
+        wakes_of_a_wall_claim(false) + 1
+    );
 }
 
 /// The three streams of one instance of `Screen` advance together: the poll

@@ -1309,6 +1309,99 @@ fn a_streamed_reply_of_named_elements_gets_a_provider_source_and_a_serve_arm() {
     );
 }
 
+/// Every slot of a stream or an upload is boxed, so an idle slot is one
+/// pointer in the server object whatever the limit of its member. The five
+/// forms of slot and the slot of a duplex reply are named here; a slot held
+/// inline fails its line.
+#[test]
+fn every_slot_of_a_stream_or_an_upload_is_boxed() {
+    let source = stream_face();
+    let log = dense(&module(&source, "log"));
+    let docs = dense(&module(&source, "docs"));
+    let boxed = |field: &str, slot: &str| format!("{field}:__RidlSlot<{slot}<");
+    for face in [&log, &docs] {
+        assert!(
+            face.contains("type__RidlSlot<S>=::core::option::Option<::std::boxed::Box<S>>;"),
+            "a slot is boxed:\n{face}"
+        );
+    }
+    for (face, field, slot) in [
+        (&log, "history", "StreamSlot"),
+        (&log, "upload", "InputSlot"),
+        (&log, "summarize", "__RidlSummarizeUpload"),
+        (&log, "pipe", "__RidlPipeUpload"),
+        (&log, "reply", "__RidlPipeReply"),
+        (&docs, "fetch", "ByteStreamSlot"),
+        (&docs, "put", "ByteInputSlot"),
+    ] {
+        let line = boxed(field, slot);
+        assert!(face.contains(&line), "`{line}` is in the face:\n{face}");
+    }
+}
+
+/// A member with a limit above the default ceiling of a call has a boxed slot
+/// as any other member does, for a byte stream and for a stream of named
+/// elements, so its limit adds nothing to an idle server object.
+#[test]
+fn a_slot_of_a_member_with_a_raised_limit_is_boxed() {
+    let mut package = ir::compile_fixture("stream_face.ridl");
+    for (interface, member) in [("Docs", "fetch"), ("Log", "history")] {
+        package
+            .interfaces
+            .iter_mut()
+            .find(|i| i.name == interface)
+            .and_then(|i| i.interactions.iter_mut().find(|m| m.name == member))
+            .expect("the member of the fixture")
+            .limit = Some(40_000);
+    }
+    let source = generate_face_with(&package, &[WireEncoding::FlatBuffers])
+        .expect("generate_face_with")
+        .rust_source;
+    let docs = dense(&module(&source, "docs"));
+    let log = dense(&module(&source, "log"));
+    for (face, line) in [
+        (&docs, "fetch:__RidlSlot<ByteStreamSlot<P::Fetch,40000>>"),
+        (&docs, "streams.fetch=Some(__ridl_boxed(||ByteStreamSlot{"),
+        (&log, "history:__RidlSlot<StreamSlot<"),
+        (&log, "streams.history=Some(__ridl_boxed(||StreamSlot{"),
+    ] {
+        assert!(face.contains(line), "`{line}` is in the face:\n{face}");
+    }
+}
+
+/// A slot holds its buffer inline, so the expression that builds one needs a
+/// stack frame of about that buffer. Every slot is built by one helper that is
+/// never inlined, so that only the start of a stream or an upload has the frame.
+#[test]
+fn every_slot_is_built_by_a_helper_that_is_never_inlined() {
+    let source = stream_face();
+    for (name, starts) in [("log", 6), ("docs", 4)] {
+        let face = dense(&module(&source, name));
+        let helper = "#[inline(never)]fn__ridl_boxed<S>(make:impl::core::ops::FnOnce()->S)\
+                      ->::std::boxed::Box<S>{::std::boxed::Box::new(make())}";
+        assert!(face.contains(helper), "the helper of `{name}`:\n{face}");
+        assert_eq!(
+            face.matches("__ridl_boxed(||").count(),
+            starts,
+            "each slot of `{name}` is built by the helper:\n{face}"
+        );
+        assert_eq!(
+            face.matches("::std::boxed::Box::new(").count(),
+            1,
+            "only the helper of `{name}` calls `Box::new`:\n{face}"
+        );
+        // The buffer is built inside the closure. One that is built before the
+        // call, and moved into the closure, is in the frame of the caller.
+        for slot in face.split("__ridl_boxed(||").skip(1) {
+            let literal = slot.split_once("held:None").map(|(literal, _)| literal);
+            assert!(
+                literal.is_some_and(|l| l.contains("buffer:<") || l.contains("buffer:[0u8;")),
+                "a slot of `{name}` builds its buffer in the closure:\n{slot:.300}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_pipeline_generate_emits_no_face_module() {
     let package = ir::compile_fixture("interaction_face.ridl");
@@ -1686,13 +1779,13 @@ fn each_upload_sink_uses_its_members_limit_without_byte_staging() {
             let generated = dense(&source);
             assert!(
                 generated.contains(&format!(
-                    "{member}:Option<ByteInputSlot<P::{consumer},[u8;{expected}]>>,"
+                    "{member}:__RidlSlot<ByteInputSlot<P::{consumer},[u8;{expected}]>>,"
                 )),
                 "{member}'s provider slot uses its own limit"
             );
             let initializer = between(
                 &generated,
-                &format!("streams.{member}=Some(ByteInputSlot{{"),
+                &format!("streams.{member}=Some(__ridl_boxed(||ByteInputSlot{{"),
                 "streams.__started=true;",
             );
             assert!(

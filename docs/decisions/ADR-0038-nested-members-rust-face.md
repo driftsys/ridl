@@ -29,7 +29,8 @@ deployment descriptor (2026-12-17), the Rust interaction face, the additions to
 `ridl-rt`, the attach table and the rsdl lowering. It amends the Scope, the
 Context, decisions 4 and 7, two alternatives and the Consequences of ADR-0037,
 and adds amendment 24, and the 2026-12-12 amendment of decision 11, to
-[ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md).
+[ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md). The 2026-12-22 amendment
+for driftsys/ridl#1554 also amends decision 8 of ADR-0021.
 
 **Amended 2026-12-12 (driftsys/ridl#1518).** The Rust face gives the view of a
 nested instance its own `commit`: it publishes only the changes staged under
@@ -148,6 +149,18 @@ carry the dated change.
 a view sends each stream call under its instance number, and the port of an
 outer class includes those of its views. No build raises RIDL-168 for them.
 Decisions 1 and 10 carry the dated change.
+
+**Amended 2026-12-22 (driftsys/ridl#1554).** A slot holds no buffer while its
+stream does not run. Each slot of a stream, of an upload and of the reply of a
+duplex call is an `Option<Box<_>>`: the start of the stream allocates it, and
+its end or the drop of the server object frees it. A duplex call keeps the
+upload buffer until its reply stream ends. This replaces the sentences of the
+driftsys/ridl#1516 amendment above on the buffers of the slots, for an interface
+with or without nested members. A shared pool was not taken, because a stream
+could be refused as `Busy` because of another instance; boxing the byte buffer
+only was not taken, because it keeps the buffer of a named element. The
+generated face of an interface with a stream member or an upload therefore needs
+`alloc`; `ridl-rt` still allocates nothing.
 
 With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
 accepts a nested member from 2026-12-17, and the refusal of a codegen plugin
@@ -595,6 +608,22 @@ every row, so that the catalog's row order rule does not change; `nested_in`
 names the outer interface of a row instead. The archived design records that
 ruling (section 2, "Catalog rows keep number order").
 
+The memory of the stream slots, amendment of 2026-12-22 (driftsys/ridl#1554;
+picked: A).
+
+- **A. The whole slot on the heap while its stream runs.** Chosen. One rule
+  covers bytes, text, named elements, uploads and the reply of a duplex call.
+- B. Only the byte buffer on the heap. It saves as much for bytes and text, but
+  keeps the buffer of a named element, which can be as large as the limit of the
+  member, and the driver of an upload would still move that slot out and back on
+  every poll.
+- C. A fixed pool shared by the slots. It allocates nothing while a stream runs
+  and fits a target that forbids allocation after start, but a stream can be
+  refused as `Busy` because of another instance, and the generated code already
+  allocates on such a target for strings and lists.
+- D. A cargo feature that selects the layout. It gives two layouts to test, for
+  a configuration that no target needs, because there is always an allocator.
+
 ## Consequences
 
 - **`ridl-descriptor`'s Rust API breaks.** The planus-owned struct
@@ -654,6 +683,8 @@ ruling (section 2, "Catalog rows keep number order").
 | [interaction face](../design/interaction-face.md), "Nested members", [the book chapter](../book/nested-members.md), [writing a port](../book/writing-a-port.md)                       | the streams and uploads of an instance, the per-instance budget, the memory and the stack of the server object, the blocking accessor of a stream query, the ports an outer face needs (2026-12-22) |
 | [the CLI reference](../book/cli-reference.md), ridl reference §14.1, [the codec table record](../design/ts-codec-table.md), [the design of the plugins](../design/codegen-plugins.md) | RIDL-168 for a stream member or an upload of a nested interface only in a `typescript` build, with driftsys/ridl#1552 (2026-12-22)                                                                  |
 | ADR-0037, the codec table record, interaction face, the nested members chapter, the CLI reference, ridl §14.1                                                                         | the TypeScript client generates streams and uploads of a nested interface (2026-12-22)                                                                                                              |
+| [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 8                                                                                                                | the allocator that a package with a stream or an upload needs (2026-12-22)                                                                                                                          |
+| [interaction face](../design/interaction-face.md), [the book chapter](../book/nested-members.md), [generated code](../book/generated-code.md)                                         | the slots on the heap while a stream or an upload runs, the allocator, the stack of a start (2026-12-22)                                                                                            |
 
 ## References
 

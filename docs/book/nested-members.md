@@ -287,14 +287,20 @@ nothing. A `typescript` build draws no refusal for a nested member of an inline
 service body, which it does not generate. The rest of the generation of nested
 members is tracked in [driftsys/ridl#1512][i1512].
 
-A server object holds one inline buffer for each stream or upload slot of each
-nested instance, whether or not the stream runs. A byte or text stream and an
-upload of bytes or text have a buffer sized by the member's limit, 16,128 bytes
-by default; a stream of named elements has a buffer for one element. Each nested
-instance has its own slots, so the memory of an outer face grows with the count
-of its nested members. `serve` builds that object by value on the stack, also
-inside `Box::pin`, so a program with a small stack builds it on a thread or a
-task with a large stack; driftsys/ridl#1554 tracks both.
+A server object holds a buffer for a stream or an upload only while it runs.
+Each nested instance has its own slots, and an idle slot is one pointer. The
+start of a stream allocates its buffer, sized by the member's limit for bytes or
+text (16,128 bytes by default) and for one element for a named element, and its
+end frees it. A duplex call keeps the upload buffer until its reply stream ends.
+The server therefore needs an allocator.
+
+The start of a stream can also need a stack of about the size of its buffer in
+release, and about twice that in debug. In one measured case, a `<bytes>` reply
+stream of 16,128 bytes on aarch64 macOS with rustc 1.98.1, the poll that starts
+the stream used about 17 KB of stack in release and about 35 KB in debug, and an
+idle poll under 1 KB in release. The figures depend on the toolchain, the
+profile and the provider. Size the stack of the task that polls the server for
+the start of a stream.
 
 ## Evolving a nested member
 

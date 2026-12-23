@@ -199,11 +199,13 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_generation.rs",
-        lines: 5,
+        lines: 6,
         why: "a test fixture: each test finds a named, declared interface of \
               a compiled package (`Docs`, to set the limit of one stream member \
-              and check the stream limit the face emits; `Screen`, to edit the \
-              instance numbers of its nested member), never an inline body",
+              and check the stream limit the face emits; `Docs` and `Log`, to \
+              raise the limit of one stream member above the default ceiling; \
+              `Screen`, to edit the instance numbers of its nested member), \
+              never an inline body",
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/induced_call_refusals.rs",

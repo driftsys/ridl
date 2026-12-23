@@ -1349,3 +1349,15 @@ provenance. Nothing here is normative — the current references live in
   [ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
   [the codec table record](../design/ts-codec-table.md) and
   [the nested members chapter](../book/nested-members.md).
+- **2026-12-22-stream-slot-memory-design.md** and
+  **2026-12-22-stream-slot-memory-plan.md** — the design/plan pair for the
+  memory of the stream slots of a generated Rust server (driftsys/ridl#1554).
+  Archived verbatim on 2026-12-23, after the implementation tests passed on the
+  development branch; this is not a merge or release claim. The plan's tasks are
+  not a description of the as-built code. The durable records are the 2026-12-22
+  amendment of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md),
+  the 2026-12-22 amendment of
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+  [the interaction face record](../design/interaction-face.md),
+  [the generated code chapter](../book/generated-code.md) and
+  [the nested members chapter](../book/nested-members.md).

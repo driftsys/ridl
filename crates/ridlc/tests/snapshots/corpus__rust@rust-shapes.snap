@@ -14562,12 +14562,14 @@ pub mod station {
                                     } else {
                                         let accepted = h.settle(claim.id, Ok(&[]));
                                         if accepted.is_ok() {
-                                            streams.load = Some(ByteInputSlot {
-                                                claim: claim.id,
-                                                consumer: p.load(&__arg),
-                                                buffer: [0u8; 16128],
-                                                held: None,
-                                            });
+                                            streams.load = Some(
+                                                __ridl_boxed(|| ByteInputSlot {
+                                                    claim: claim.id,
+                                                    consumer: p.load(&__arg),
+                                                    buffer: [0u8; 16128],
+                                                    held: None,
+                                                }),
+                                            );
                                             streams.__started = true;
                                         }
                                         accepted
@@ -14633,14 +14635,16 @@ pub mod station {
                                     } else {
                                         let accepted = h.settle(claim.id, Ok(&[]));
                                         if accepted.is_ok() {
-                                            streams.feed = Some(InputSlot {
-                                                claim: claim.id,
-                                                consumer: p.feed(&__arg),
-                                                buffer: <super::Inner as ::ridl_rt::payload::Payload<
-                                                    H::Encoding,
-                                                >>::BUFFER,
-                                                held: None,
-                                            });
+                                            streams.feed = Some(
+                                                __ridl_boxed(|| InputSlot {
+                                                    claim: claim.id,
+                                                    consumer: p.feed(&__arg),
+                                                    buffer: <super::Inner as ::ridl_rt::payload::Payload<
+                                                        H::Encoding,
+                                                    >>::BUFFER,
+                                                    held: None,
+                                                }),
+                                            );
                                             streams.__started = true;
                                         }
                                         accepted
@@ -15272,14 +15276,16 @@ pub mod station {
                                             ),
                                         )
                                     } else {
-                                        streams.dump = Some(ByteStreamSlot {
-                                            claim: claim.id,
-                                            source: p.dump(&__arg),
-                                            buffer: [0u8; 16128],
-                                            held: None,
-                                            len: 0,
-                                            terminal: None,
-                                        });
+                                        streams.dump = Some(
+                                            __ridl_boxed(|| ByteStreamSlot {
+                                                claim: claim.id,
+                                                source: p.dump(&__arg),
+                                                buffer: [0u8; 16128],
+                                                held: None,
+                                                len: 0,
+                                                terminal: None,
+                                            }),
+                                        );
                                         streams.__started = true;
                                         Ok(())
                                     }
@@ -15342,25 +15348,29 @@ pub mod station {
                                             ),
                                         )
                                     } else {
-                                        streams.blend = Some(__RidlBlendUpload {
-                                            claim: claim.id,
-                                            buffer: <super::Inner as ::ridl_rt::payload::Payload<
-                                                H::Encoding,
-                                            >>::BUFFER,
-                                            held: None,
-                                            reply: Some(StreamSlot {
+                                        streams.blend = Some(
+                                            __ridl_boxed(|| __RidlBlendUpload {
                                                 claim: claim.id,
-                                                source: __RidlBlendSource {
-                                                    inner: p.blend(&__arg),
-                                                    input_done: false,
-                                                },
                                                 buffer: <super::Inner as ::ridl_rt::payload::Payload<
                                                     H::Encoding,
                                                 >>::BUFFER,
                                                 held: None,
+                                                reply: Some(
+                                                    __ridl_boxed(|| StreamSlot {
+                                                        claim: claim.id,
+                                                        source: __RidlBlendSource {
+                                                            inner: p.blend(&__arg),
+                                                            input_done: false,
+                                                        },
+                                                        buffer: <super::Inner as ::ridl_rt::payload::Payload<
+                                                            H::Encoding,
+                                                        >>::BUFFER,
+                                                        held: None,
+                                                    }),
+                                                ),
+                                                __port: ::core::marker::PhantomData,
                                             }),
-                                            __port: ::core::marker::PhantomData,
-                                        });
+                                        );
                                         streams.__started = true;
                                         Ok(())
                                     }
@@ -15465,6 +15475,11 @@ pub mod station {
         Ok(settled)
     }
     const SERVE_BUDGET: usize = 32;
+    type __RidlSlot<S> = ::core::option::Option<::std::boxed::Box<S>>;
+    #[inline(never)]
+    fn __ridl_boxed<S>(make: impl ::core::ops::FnOnce() -> S) -> ::std::boxed::Box<S> {
+        ::std::boxed::Box::new(make())
+    }
     enum __RidlUploadStep {
         Pending,
         Progress,
@@ -15520,7 +15535,7 @@ pub mod station {
         claim: ::ridl_rt::port::ClaimId,
         buffer: <super::Inner as ::ridl_rt::payload::Payload<H::Encoding>>::Buffer,
         held: Option<usize>,
-        reply: Option<__RidlBlendReply<H, P>>,
+        reply: __RidlSlot<__RidlBlendReply<H, P>>,
         __port: ::core::marker::PhantomData<H>,
     }
     fn step_upload_blend<H, P>(
@@ -15660,7 +15675,7 @@ pub mod station {
     fn drive_input_blend<H, P>(
         h: &mut H,
         _p: &mut P,
-        slot: &mut Option<__RidlBlendUpload<H, P>>,
+        slot: &mut __RidlSlot<__RidlBlendUpload<H, P>>,
         cx: &mut ::core::task::Context<'_>,
         budget: &mut usize,
     ) -> bool
@@ -15748,7 +15763,7 @@ pub mod station {
     }
     fn drive_input_load<H, P>(
         h: &mut H,
-        slot: &mut Option<ByteInputSlot<P::Load, [u8; 16128]>>,
+        slot: &mut __RidlSlot<ByteInputSlot<P::Load, [u8; 16128]>>,
         cx: &mut ::core::task::Context<'_>,
         budget: &mut usize,
     ) -> bool
@@ -15849,7 +15864,7 @@ pub mod station {
     }
     fn drive_input_feed<H, P>(
         h: &mut H,
-        slot: &mut Option<InputSlot<P::Feed, InputBuffer<H, super::Inner>>>,
+        slot: &mut __RidlSlot<InputSlot<P::Feed, InputBuffer<H, super::Inner>>>,
         cx: &mut ::core::task::Context<'_>,
         budget: &mut usize,
     ) -> bool
@@ -16023,7 +16038,7 @@ pub mod station {
     }
     fn drive_bytes<H, S, const N: usize, const TEXT: bool>(
         h: &mut H,
-        slot: &mut Option<ByteStreamSlot<S, N>>,
+        slot: &mut __RidlSlot<ByteStreamSlot<S, N>>,
         cx: &mut ::core::task::Context<'_>,
         budget: &mut usize,
     ) -> bool
@@ -16150,10 +16165,10 @@ pub mod station {
         {
             pub(super) __started: bool,
             pub(super) __port: ::core::marker::PhantomData<H>,
-            pub(super) dump: Option<ByteStreamSlot<P::Dump, 16128>>,
-            pub(super) blend: Option<__RidlBlendUpload<H, P>>,
-            pub(super) load: Option<ByteInputSlot<P::Load, [u8; 16128]>>,
-            pub(super) feed: Option<
+            pub(super) dump: __RidlSlot<ByteStreamSlot<P::Dump, 16128>>,
+            pub(super) blend: __RidlSlot<__RidlBlendUpload<H, P>>,
+            pub(super) load: __RidlSlot<ByteInputSlot<P::Load, [u8; 16128]>>,
+            pub(super) feed: __RidlSlot<
                 InputSlot<P::Feed, InputBuffer<H, super::super::Inner>>,
             >,
         }
@@ -16161,7 +16176,7 @@ pub mod station {
     use __ridl_streams::Streams;
     fn drive_stream<H, T, S>(
         h: &mut H,
-        slot: &mut ::core::option::Option<StreamSlot<S, ElementBuffer<H, T>>>,
+        slot: &mut __RidlSlot<StreamSlot<S, ElementBuffer<H, T>>>,
         cx: &mut ::core::task::Context<'_>,
         budget: &mut usize,
     ) -> bool
@@ -16467,13 +16482,13 @@ pub mod station {
     ///
     /// Each query with a streamed reply and no upload returns its reply source after the arguments and require clauses pass. Each serve poll first drives running streams, then takes claims, sharing a budget of 32. A source is polled at most once for each running call and spends one budget unit. A chunk held while the port window is full is retried before another source poll.
     ///
-    /// A named-element source uses Source::poll_next: each element is encoded and checked in an inline Payload buffer before transmission. Ready(None) ends it; Ready(Some(Err(Interrupted))) interrupts it. A byte or text source uses ByteSource::poll_read and fills an inline byte buffer without element encoding: Ready(Ok(0)) ends it and Ready(Err(Interrupted)) interrupts it. A partial buffer is pushed when the source is pending or ends. Text chunks preserve complete code points; invalid text or an incomplete code point at normal end is refused with Contract::InvalidValue and Rule::Utf8, after the valid prefix.
+    /// A named-element source uses Source::poll_next: each element is encoded and checked in a Payload buffer before transmission. Ready(None) ends it; Ready(Some(Err(Interrupted))) interrupts it. A byte or text source uses ByteSource::poll_read and fills a byte buffer without element encoding: Ready(Ok(0)) ends it and Ready(Err(Interrupted)) interrupts it. A partial buffer is pushed when the source is pending or ends. Text chunks preserve complete code points; invalid text or an incomplete code point at normal end is refused with Contract::InvalidValue and Rule::Utf8, after the valid prefix.
     ///
-    /// An end settles the reply claim successfully; an interruption stops it with Transport::Interrupted. PushError::TooLarge stops it with Transport::Interrupted, and PushError::Failed ends the claim with the caller's outcome. The source is dropped when its stream ends or stops. One stream runs per member; a concurrent call is settled Transport::Busy. Before driving a source, serve registers for the caller's forget and queries the claim. A reported forget drops the source without polling it and frees the member. On a runtime using the provided defaults, the next failed push detects the forget. Ready progress wakes serve for another poll; a pending source registers its own waker. Dropping serve interrupts every running stream and drops its source.
+    /// An end settles the reply claim successfully; an interruption stops it with Transport::Interrupted. PushError::TooLarge stops it with Transport::Interrupted, and PushError::Failed ends the claim with the caller's outcome. The source is dropped when its stream ends or stops. The buffer of a stream is allocated when the stream starts and freed when the source is dropped. One stream runs per member; a concurrent call is settled Transport::Busy. Before driving a source, serve registers for the caller's forget and queries the claim. A reported forget drops the source without polling it and frees the member. On a runtime using the provided defaults, the next failed push detects the forget. Ready progress wakes serve for another poll; a pending source registers its own waker. Dropping serve interrupts every running stream and drops its source.
     ///
     /// # Parameter streams
     ///
-    /// Commands and queries with one parameter stream return a Consumer for named elements or a ByteConsumer for bytes and text. Commands acknowledge delivery before driving the consumer. A plain query reply is computed after the upload ends; a duplex query drives the consumer and its named-element reply Source concurrently. Each member has one active slot. Checked elements wait for readiness; a held element or byte suffix is offered before another pull. With nothing held, end and failure are delivered immediately, regardless of readiness. Terminal notifications occur once. Dropping serve interrupts unfinished uploads. Before driving an upload, serve queries the caller's forget. A query registers before querying; a command queries first, then registers and queries again only on NotForgotten. A forgotten query or abandoned command drops its consumer without polling it. A command forgotten after its parameter stream ended normally keeps consuming the queued chunks through End. ByteConsumer::poll_write must accept between one byte and the offered length for nonempty input; violating this contract panics.
+    /// Commands and queries with one parameter stream return a Consumer for named elements or a ByteConsumer for bytes and text. Commands acknowledge delivery before driving the consumer. A plain query reply is computed after the upload ends; a duplex query drives the consumer and its named-element reply Source concurrently. Each member has one active slot, allocated when its upload starts and freed when the upload ends or its call stops; the slot of a duplex query, with its upload buffer, is freed when its reply stream ends or the call stops. Checked elements wait for readiness; a held element or byte suffix is offered before another pull. With nothing held, end and failure are delivered immediately, regardless of readiness. Terminal notifications occur once. Dropping serve interrupts unfinished uploads. Before driving an upload, serve queries the caller's forget. A query registers before querying; a command queries first, then registers and queries again only on NotForgotten. A forgotten query or abandoned command drops its consumer without polling it. A command forgotten after its parameter stream ended normally keeps consuming the queued chunks through End. ByteConsumer::poll_write must accept between one byte and the offered length for nonempty input; violating this contract panics.
     #[track_caller]
     pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
     where

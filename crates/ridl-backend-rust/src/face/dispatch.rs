@@ -583,13 +583,13 @@ fn claim_arms(commands: &[Call], queries: &[Call], streams: &[Call]) -> TokenStr
                                         )),
                                     )
                                 } else {
-                                    streams.#method = Some(#slot {
+                                    streams.#method = Some(__ridl_boxed(|| #slot {
                                         claim: claim.id,
                                         source: p.#method(&__arg),
                                         buffer: #buffer,
                                         held: None,
                                         #raw_fields
-                                    });
+                                    }));
                                     streams.__started = true;
                                     Ok(())
                                 }
