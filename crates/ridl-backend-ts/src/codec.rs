@@ -354,7 +354,7 @@ struct StreamElement {
     element_type: String,
 }
 
-/// A nested interface member of a declared interface.
+/// A nested interface member of an interface shape.
 struct NestedMember<'a> {
     member: &'a str,
     ordinal: u32,
@@ -3687,14 +3687,7 @@ impl<'a> Codec<'a> {
                 .collect()
         });
         let has_ids = !items.is_empty();
-        let parts = crate::TsDocParts {
-            doc: &interface.doc,
-            links: &interface.links,
-            see: &interface.see,
-            since: &interface.since,
-            rules: &interface.rules,
-            deprecated: interface.deprecated.as_deref(),
-        };
+        let parts = shape_doc_parts(self.model, interface);
         let mut docs = self.with_doc_ctx(|ctx| crate::jsdoc(ctx, "", &parts, &[]));
         if docs.is_empty() {
             docs = format!("/** The client of {kind} `{name}`. */\n");
@@ -4517,6 +4510,35 @@ fn shape_name<'m>(model: &'m v1::Model, interface: &'m v1::Interface) -> Option<
 /// [`shape_name`] of a shape that [`Codec::new`] has accepted.
 fn declared_name_of_interface<'m>(model: &'m v1::Model, interface: &'m v1::Interface) -> &'m str {
     shape_name(model, interface).unwrap_or_default()
+}
+
+/// The doc fields of one interface shape of `model`: the service's for an
+/// inline body, whose shape carries none, and the interface's otherwise.
+fn shape_doc_parts<'m>(
+    model: &'m v1::Model,
+    interface: &'m v1::Interface,
+) -> crate::TsDocParts<'m> {
+    let service = interface
+        .inline_of_service
+        .and_then(|index| model.services.get(usize::try_from(index).ok()?));
+    match service {
+        Some(service) => crate::TsDocParts {
+            doc: &service.doc,
+            links: &service.links,
+            see: &service.see,
+            since: &service.since,
+            rules: &service.rules,
+            deprecated: service.deprecated.as_deref(),
+        },
+        None => crate::TsDocParts {
+            doc: &interface.doc,
+            links: &interface.links,
+            see: &interface.see,
+            since: &interface.since,
+            rules: &interface.rules,
+            deprecated: interface.deprecated.as_deref(),
+        },
+    }
 }
 
 /// Whether `interface` is the inline body of a service.

@@ -4519,6 +4519,171 @@ fn an_inline_service_body_gets_a_table_and_a_client_class() {
     assert!(!source.contains("newRackClientView"), "{source}");
 }
 
+/// The `/** */` comment directly above `export class <name>` in `source`.
+fn class_doc<'a>(source: &'a str, name: &str) -> &'a str {
+    let class = source
+        .find(&format!("export class {name} {{"))
+        .unwrap_or_else(|| panic!("no class {name} in:\n{source}"));
+    let head = &source[..class];
+    let start = head.rfind("/**").expect("a comment before the class");
+    &head[start..]
+}
+
+/// The client class of an inline service body carries the service's doc: the
+/// text, its links, `@see`, `@since` and `@deprecated`, as the class of a named
+/// interface carries the interface's. The model keeps them on the service and
+/// leaves the doc fields of the shape empty.
+///
+/// Mutation: read the doc fields of the shape.
+#[test]
+fn the_client_class_of_an_inline_service_body_carries_the_service_doc() {
+    let doc = "/// The climate of the cabin, as a [Level].\n\
+/// @see Level\n\
+/// @since 1.2\n\
+/// @deprecated use Other\n";
+    let body = "{\n  signal level: Level @10ms\n}\n";
+    let source = module(
+        &text_model(&format!(
+            "package svc.demo\ntype Level: integer [0..100]\n\
+{doc}interface Cabin {body}{doc}service Climate {body}"
+        )),
+        "svc.demo",
+    );
+    let named = class_doc(&source, "CabinClient");
+    for expected in [
+        "The climate of the cabin, as a {@link t.Level}.",
+        "@see {@link t.Level}",
+        "@since 1.2",
+        "@deprecated use Other",
+    ] {
+        assert!(named.contains(expected), "{expected}\n{named}");
+    }
+    assert_eq!(class_doc(&source, "ClimateClient"), named);
+}
+
+/// Each inline service body of a package gets its own table and class, under
+/// its own declared name.
+///
+/// Mutation: resolve every inline shape to the first service of the model.
+#[test]
+fn two_inline_service_bodies_of_one_package_keep_their_own_names() {
+    let source = module(
+        &text_model(
+            "package svc.demo\n\
+type Level: integer [0..100]\n\
+service Rack {\n\
+  signal level: Level @10ms\n\
+}\n\
+service Tank {\n\
+  signal depth: Level @10ms\n\
+}\n",
+        ),
+        "svc.demo",
+    );
+    let rack = class_text(&source, "RackClient");
+    let tank = class_text(&source, "TankClient");
+    assert!(rack.contains("subscribeLevel("), "{rack}");
+    assert!(!rack.contains("subscribeDepth("), "{rack}");
+    assert!(tank.contains("subscribeDepth("), "{tank}");
+    assert!(source.contains("export const Rack = {"), "{source}");
+    assert!(source.contains("export const Tank = {"), "{source}");
+}
+
+/// A package whose only signals are in an inline service body gets
+/// `signalChecks`.
+///
+/// Mutation: leave the inline bodies out of `has_signals` (the collision check
+/// no longer reserves the helper names), or out of the loops that write the
+/// checks.
+#[test]
+fn a_package_whose_only_signals_are_in_an_inline_body_reserves_the_check_helpers() {
+    let text = "package svc.demo\n\
+type Level: integer [0..100]\n\
+service Rack {\n\
+  signal level: Level @10ms\n\
+}\n";
+    let source = module(&text_model(text), "svc.demo");
+    assert!(source.contains("export function signalChecks("), "{source}");
+    assert!(
+        source.contains("signalCheck(codec, $table_Rack.level),"),
+        "{source}"
+    );
+    // An induced tuple named `signalCheck` cannot come from a source, so the
+    // model is renamed.
+    let mut model = text_model(&format!(
+        "{text}interface Valve {{\n  query read(a: Level, b: Level): Level @[..50ms]\n}}\n"
+    ));
+    let tuple = model.tuples.first_mut().expect("the parameter tuple");
+    tuple.name.as_mut().expect("its name").rust = "signalCheck".to_string();
+    let message = refusal(&model);
+    assert!(
+        message.contains("collides with `runtime signal helper signalCheck`"),
+        "{message}"
+    );
+}
+
+/// The table, the client class and the event union of an inline service body
+/// collide with another export of the module as those of a named interface do.
+/// Each pair below is accepted by the compiler, and the named interface is
+/// emitted first, so the refusal comes from the inline body's registration.
+///
+/// Mutations: leave out, for an inline body, the registration of the table
+/// name, of the client class name, or of the event union name.
+#[test]
+fn the_exports_of_an_inline_service_body_collide_as_those_of_an_interface() {
+    let source = |interface: &str, service: &str, member: &str| {
+        format!(
+            "package svc.demo\n\
+type Level: integer [0..100]\n\
+interface {interface} {{\n  signal other: Level @10ms\n}}\n\
+service {service} {{\n  {member}\n}}\n"
+        )
+    };
+    let signal = "signal level: Level @10ms";
+    let event = "event tripped: Level @[100ms..1s]";
+    for (text, label) in [
+        (source("Cab", "CabClient", signal), "CabClient"),
+        (source("CabClient", "Cab", signal), "Cab client class"),
+        (source("CabEvent", "Cab", event), "Cab event union"),
+    ] {
+        let message = refusal(&text_model(&text));
+        assert!(
+            message.contains(&format!("`{label}` in package `svc.demo` collides with")),
+            "{label}: {message}"
+        );
+    }
+}
+
+/// The `$table_` capture of an inline service body collides with the capture of
+/// a nested interface of another package. A source cannot spell the pair, since
+/// a service name starts with an upper-case letter and the capture of another
+/// package starts with its package name, so the model is renamed.
+///
+/// Mutation: leave the capture of an inline body out of `check_names`.
+#[test]
+fn the_table_capture_of_an_inline_service_body_is_reserved() {
+    let outer = "package other.demo\n\
+import other.parts.Widget\n\
+type Gain: integer [0..10]\n\
+service Gauge {\n\
+  command tune(gain: Gain) @[..50ms]\n\
+}\n\
+interface Screen {\n\
+  widget : Widget\n\
+}\n";
+    let mut pair = pair(outer, OTHER_PARTS);
+    let spellings = pair.outer_model.services[0]
+        .declared
+        .as_mut()
+        .expect("the spellings");
+    spellings.declared = "other_parts_Widget".to_string();
+    let message = match pair.generate_outer() {
+        Err(GenerateError::Unrepresentable(message)) => message,
+        other => panic!("the capture must be refused, got {other:?}"),
+    };
+    assert!(message.contains("$table_other_parts_Widget"), "{message}");
+}
+
 /// A nested member of an inline service body gets the entry, the accessor, the
 /// view and the signal checks that one of a named interface gets.
 ///
