@@ -999,7 +999,12 @@ a field is appended.
       that also appends a member draws `strict_enum_append` beside it, as for a
       local declaration. A remote declaration that gained `open` draws no line,
       where the local rule reports `enum_opened` (compatible). Shared-context
-      entry points do not report it.
+      entry points do not report it. Known limits, both older than this
+      amendment: when an interface is renamed through `ridl lock --rename` in
+      the same step, no remote line is drawn at that interface's consumer paths
+      (closing, strict append, width and inline growth alike) and those paths do
+      not end the catalog history, while a use through a local struct keeps its
+      line; and a remote enum replaced by a scalar type draws no line.
 
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
       context amendment of 2026-10-31 from driftsys/ridl#1141._ CLI and MCP
