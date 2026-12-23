@@ -54,7 +54,8 @@ other entry below is Accepted.
   remote contexts report scalar constraint changes at consumer interaction
   paths. Amended 2026-11-18 by ADR-0034: RIDL-142, which decision 21 reserved,
   is minted for a service name that is not one `CamelCase_id`, and RIDL-140 is
-  retired.
+  retired. Decision 20 extended 2026-12-23: a duplicate `reserved` entry of an
+  interface body or an inline shape draws TYPL-211.
 - **ADR-0009 — Toolchain pin and gate parity.** The pinned Rust toolchain, the
   justfile as the single definition of every gate command, and what happens when
   a tool the gate needs is absent. Not epic-scoped: it binds every contributor.

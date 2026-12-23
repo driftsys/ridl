@@ -103,7 +103,9 @@ tree = "<the hash of the unpacked tree>"
   its path and length. It is what the compiler checks on a cache entry and on a
   vendored directory. A tree that does not match is `MANI-107`. A tree that
   holds a symbolic link or another file that is not a regular file is also
-  `MANI-107`, and the message names the file.
+  `MANI-107`, and the message names the file. When a cache entry that an earlier
+  run left does not match, delete the directory that the message names and run
+  `ridl check` without `--frozen`, which fetches the unit again.
 
 Commit `ridl.lock`. It is generated: do not edit it by hand. A `ridl.lock`
 written before the `tree` hash existed has no `tree`. A run without `--frozen`

@@ -5,19 +5,21 @@
 Accepted (agent-taken, maintainer-reviewable); decisions 15 to 21 are later
 amendments, each dated in its own text. Decision 20 was extended on 2026-10-02
 to close the M2 init-validation gap (driftsys/ridl#172); its earlier narrowing
-is historical. Decision 14 was amended in place on 2026-09-30, from the decision
-on driftsys/ridl#598: an appended non-optional struct field is breaking unless
-its type is a scalar, enum or enum set that allows the value 0. `ridl diff`
-resolves the field's type against the new snapshot and the built-in `ridl.std`,
-and any other type it cannot resolve is reported as breaking. Decision 14 was
-also amended in place on 2026-11-09, from the decision on driftsys/ridl#926:
-scalar widening is judged by consumer direction, and reached remote scalar
-constraint and representation changes are reported at consumer interaction
-paths. Each numbered decision below was taken to unblock the epic E2 execution
-plan, which lives at `docs/archive/2026-07-19-e2-ridl-interface-layer-plan.md`
-(moved from `docs/wip/` at epic close), and is reversible at the cost of a small
-refactor before a later epic builds on it. This ADR follows the pattern of
-ADR-0006 (E0) and ADR-0007 (E1).
+is historical. It was extended again on 2026-12-23: a duplicate `reserved` entry
+of an interface body (M1) now draws TYPL-211. Decision 14 was amended in place
+on 2026-09-30, from the decision on driftsys/ridl#598: an appended non-optional
+struct field is breaking unless its type is a scalar, enum or enum set that
+allows the value 0. `ridl diff` resolves the field's type against the new
+snapshot and the built-in `ridl.std`, and any other type it cannot resolve is
+reported as breaking. Decision 14 was also amended in place on 2026-11-09, from
+the decision on driftsys/ridl#926: scalar widening is judged by consumer
+direction, and reached remote scalar constraint and representation changes are
+reported at consumer interaction paths. Each numbered decision below was taken
+to unblock the epic E2 execution plan, which lives at
+`docs/archive/2026-07-19-e2-ridl-interface-layer-plan.md` (moved from
+`docs/wip/` at epic close), and is reversible at the cost of a small refactor
+before a later epic builds on it. This ADR follows the pattern of ADR-0006 (E0)
+and ADR-0007 (E1).
 
 **Editing note.** Revisions to this document have repeatedly left behind a
 sentence describing the state they replaced, or written a new one that was false
@@ -1185,6 +1187,14 @@ disagreeing sources is the correct one.
     row is widened accordingly. This closes M2, not the other items carried by
     driftsys/ridl#172. Step's grid and NaN domain are specified in typl §4.3 and
     §5.5 (driftsys/ridl#469 and #421).
+
+    **Extended (2026-12-23): M1 is closed.** The July reproduction of M1 above
+    records the state at its date. A second `reserved` entry for one name or one
+    value, in an interface or in the inline shape of a service, now draws the
+    TYPL-211 warning that a struct, enum or union body draws, with a label on
+    the first entry. The ordinals are unchanged: each entry still holds one,
+    because an ordinal is wire identity. M3 and the other items carried by
+    driftsys/ridl#172 keep their own dispositions.
 
 21. **Amendment (2026-07-25) — RIDL-142 and RIDL-111 are allocated for the two
     uncoded E2 errors, and `ridl-core` gains a `RIDL_CATALOG` and a
