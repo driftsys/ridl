@@ -3017,7 +3017,7 @@ pub mod widget {
                                         let accepted = h.settle(claim.id, Ok(&[]));
                                         if accepted.is_ok() {
                                             streams.put = Some(
-                                                ::std::boxed::Box::new(ByteInputSlot {
+                                                __ridl_boxed(|| ByteInputSlot {
                                                     claim: claim.id,
                                                     consumer: p.put(&__arg),
                                                     buffer: [0u8; 16128],
@@ -3202,7 +3202,7 @@ pub mod widget {
                                         )
                                     } else {
                                         streams.history = Some(
-                                            ::std::boxed::Box::new(StreamSlot {
+                                            __ridl_boxed(|| StreamSlot {
                                                 claim: claim.id,
                                                 source: p.history(&__arg),
                                                 buffer: <super::Pair as ::ridl_rt::payload::Payload<
@@ -3299,6 +3299,10 @@ pub mod widget {
     }
     const SERVE_BUDGET: usize = 32;
     type __RidlSlot<S> = ::core::option::Option<::std::boxed::Box<S>>;
+    #[inline(never)]
+    fn __ridl_boxed<S>(make: impl ::core::ops::FnOnce() -> S) -> ::std::boxed::Box<S> {
+        ::std::boxed::Box::new(make())
+    }
     struct ByteInputSlot<C, B> {
         claim: ::ridl_rt::port::ClaimId,
         consumer: C,

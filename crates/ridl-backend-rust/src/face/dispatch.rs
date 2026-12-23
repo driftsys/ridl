@@ -583,7 +583,7 @@ fn claim_arms(commands: &[Call], queries: &[Call], streams: &[Call]) -> TokenStr
                                         )),
                                     )
                                 } else {
-                                    streams.#method = Some(::std::boxed::Box::new(#slot {
+                                    streams.#method = Some(__ridl_boxed(|| #slot {
                                         claim: claim.id,
                                         source: p.#method(&__arg),
                                         buffer: #buffer,

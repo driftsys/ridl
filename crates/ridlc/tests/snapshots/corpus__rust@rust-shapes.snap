@@ -14563,7 +14563,7 @@ pub mod station {
                                         let accepted = h.settle(claim.id, Ok(&[]));
                                         if accepted.is_ok() {
                                             streams.load = Some(
-                                                ::std::boxed::Box::new(ByteInputSlot {
+                                                __ridl_boxed(|| ByteInputSlot {
                                                     claim: claim.id,
                                                     consumer: p.load(&__arg),
                                                     buffer: [0u8; 16128],
@@ -14636,7 +14636,7 @@ pub mod station {
                                         let accepted = h.settle(claim.id, Ok(&[]));
                                         if accepted.is_ok() {
                                             streams.feed = Some(
-                                                ::std::boxed::Box::new(InputSlot {
+                                                __ridl_boxed(|| InputSlot {
                                                     claim: claim.id,
                                                     consumer: p.feed(&__arg),
                                                     buffer: <super::Inner as ::ridl_rt::payload::Payload<
@@ -15277,7 +15277,7 @@ pub mod station {
                                         )
                                     } else {
                                         streams.dump = Some(
-                                            ::std::boxed::Box::new(ByteStreamSlot {
+                                            __ridl_boxed(|| ByteStreamSlot {
                                                 claim: claim.id,
                                                 source: p.dump(&__arg),
                                                 buffer: [0u8; 16128],
@@ -15349,14 +15349,14 @@ pub mod station {
                                         )
                                     } else {
                                         streams.blend = Some(
-                                            ::std::boxed::Box::new(__RidlBlendUpload {
+                                            __ridl_boxed(|| __RidlBlendUpload {
                                                 claim: claim.id,
                                                 buffer: <super::Inner as ::ridl_rt::payload::Payload<
                                                     H::Encoding,
                                                 >>::BUFFER,
                                                 held: None,
                                                 reply: Some(
-                                                    ::std::boxed::Box::new(StreamSlot {
+                                                    __ridl_boxed(|| StreamSlot {
                                                         claim: claim.id,
                                                         source: __RidlBlendSource {
                                                             inner: p.blend(&__arg),
@@ -15476,6 +15476,10 @@ pub mod station {
     }
     const SERVE_BUDGET: usize = 32;
     type __RidlSlot<S> = ::core::option::Option<::std::boxed::Box<S>>;
+    #[inline(never)]
+    fn __ridl_boxed<S>(make: impl ::core::ops::FnOnce() -> S) -> ::std::boxed::Box<S> {
+        ::std::boxed::Box::new(make())
+    }
     enum __RidlUploadStep {
         Pending,
         Progress,

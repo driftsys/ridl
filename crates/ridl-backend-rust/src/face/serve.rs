@@ -1075,8 +1075,20 @@ fn stream_items(streams: &[&Call], nested_streams: &[&Nested]) -> TokenStream {
     // one of these: the start of the stream allocates it, and its end or the
     // drop of `Serve` frees it. The alias also keeps the slot types short
     // enough for clippy's `type_complexity`.
+    //
+    // `__ridl_boxed` builds every slot. A slot holds its buffer inline, so the
+    // expression that builds one needs a stack frame of about that buffer. It
+    // is never inlined, so that the frame exists only while a stream or an
+    // upload starts, and not in each poll of `Serve`.
     let slot_alias = (!streams.is_empty()).then(|| {
-        quote! { type __RidlSlot<S> = ::core::option::Option<::std::boxed::Box<S>>; }
+        quote! {
+            type __RidlSlot<S> = ::core::option::Option<::std::boxed::Box<S>>;
+
+            #[inline(never)]
+            fn __ridl_boxed<S>(make: impl ::core::ops::FnOnce() -> S) -> ::std::boxed::Box<S> {
+                ::std::boxed::Box::new(make())
+            }
+        }
     });
     quote! {
         #slot_alias

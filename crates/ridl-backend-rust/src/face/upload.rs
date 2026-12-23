@@ -413,7 +413,7 @@ pub(super) fn dispatch(call: &Call) -> TokenStream {
                     Ok(())=>if streams.#method.is_some(){h.settle(claim.id,Err(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Busy)))}else{
                         let accepted=h.settle(claim.id,Ok(&[]));
                         if accepted.is_ok(){
-                            streams.#method=Some(::std::boxed::Box::new(#slot{claim:claim.id,consumer:p.#method(&__arg),buffer:#buffer,#held}));
+                            streams.#method=Some(__ridl_boxed(|| #slot{claim:claim.id,consumer:p.#method(&__arg),buffer:#buffer,#held}));
                             streams.__started=true;
                         }
                         accepted

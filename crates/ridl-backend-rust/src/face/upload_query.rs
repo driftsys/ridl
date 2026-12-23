@@ -455,7 +455,7 @@ pub(super) fn dispatch(call: &Call) -> TokenStream {
         let wrapper = wrapper_name(call);
         let out = super::payload_buffer(call.reply_type.unwrap(), &ident("H"));
         quote! {
-            reply:Some(::std::boxed::Box::new(StreamSlot{claim:claim.id,source:#wrapper{inner:p.#method(&__arg),input_done:false},buffer:#out,held:None})),
+            reply:Some(__ridl_boxed(|| StreamSlot{claim:claim.id,source:#wrapper{inner:p.#method(&__arg),input_done:false},buffer:#out,held:None})),
         }
     } else {
         quote! {consumer:p.#method(&__arg),args:__arg,}
@@ -466,7 +466,7 @@ pub(super) fn dispatch(call: &Call) -> TokenStream {
             Ok(__arg)=>match <#descriptor as ::ridl_rt::contract::Query>::require(&__arg){
                 Err(())=>h.settle(claim.id,Err(::ridl_rt::error::CallError::Contract(::ridl_rt::error::Contract::PreconditionFailed))),
                 Ok(())=>if streams.#method.is_some(){h.settle(claim.id,Err(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Busy)))}else{
-                    streams.#method=Some(::std::boxed::Box::new(#name{claim:claim.id,buffer:#buffer,#held #owner __port: ::core::marker::PhantomData}));streams.__started=true;Ok(())
+                    streams.#method=Some(__ridl_boxed(|| #name{claim:claim.id,buffer:#buffer,#held #owner __port: ::core::marker::PhantomData}));streams.__started=true;Ok(())
                 }
             }
         },
