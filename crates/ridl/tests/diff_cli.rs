@@ -1682,6 +1682,103 @@ fn remote_pin_only_closing_an_open_enum_is_breaking() {
     }
 }
 
+/// The pin fixture of `remote_flags_source` with `app.ridl` as the consumer
+/// source and `declaration` as the remote `dep.Mode`.
+fn remote_mode_source(dir: &TempDir, side: &str, app: &str, declaration: &str) -> PathBuf {
+    let root = remote_flags_source(dir, side, false);
+    std::fs::remove_file(root.join("app.typl")).unwrap();
+    dir.write(&format!("{side}/app.ridl"), app);
+    dir.write(
+        &format!("{side}/vendor/dep/types.typl"),
+        &format!("package dep\n{declaration}\n"),
+    );
+    let lock_path = root.join("ridl.lock");
+    let mut lock = ridl_core::lock::read_lockfile(&lock_path).0.unwrap();
+    lock.entries
+        .get_mut("https://example.invalid/dep.tar")
+        .unwrap()
+        .tree = Some(ridl_core::tree_hash(&root.join("vendor/dep")).unwrap());
+    ridl_core::lock::write_lockfile(&lock_path, &lock).unwrap();
+    root
+}
+
+/// A rename through `ridl lock --rename` in the same step as a change of the
+/// remote pin keeps the remote lines, at the new path. A rename alone, and
+/// one beside a compatible remote change, draw no remote line.
+#[test]
+fn remote_pin_changes_follow_a_renamed_interface() {
+    const OPEN: &str = "open enum Mode {\n  A = 0\n}";
+    const STRICT: &str = "enum Mode {\n  A = 0\n}";
+    let cases = [
+        (
+            "declared",
+            "package app\nimport dep.Mode\ninterface Old {\n signal s: Mode @10ms\n}\n",
+            "Old",
+            "New",
+            "app/New/s",
+            (0, "compatible"),
+        ),
+        // Renaming a service also removes it under its old name, which is
+        // breaking without any change of the remote package.
+        (
+            "inline",
+            "package app\nimport dep.Mode\nservice Old {\n signal s: Mode @10ms\n}\n",
+            "service:app.Old",
+            "service:app.New",
+            "app/app.New/s",
+            (1, "breaking"),
+        ),
+        (
+            "nested",
+            "package app\nimport dep.Mode\ninterface Old {\n signal s: Mode @10ms\n}\n\
+             interface Outer {\n inner: Old\n}\n",
+            "Old",
+            "New",
+            "app/New/s",
+            (0, "compatible"),
+        ),
+    ];
+    for (label, app, old_name, new_name, path, unchanged) in cases {
+        let dir = TempDir::new(&format!("remote-rename-{label}"));
+        let old = remote_mode_source(&dir, "old", app, OPEN);
+        lock(&old);
+        for (side, declaration, (code, verdict), closes) in [
+            ("closed", STRICT, (1, "breaking"), true),
+            ("same", OPEN, unchanged, false),
+        ] {
+            let new = remote_mode_source(&dir, side, &app.replace("Old", "New"), declaration);
+            std::fs::copy(old.join("interfaces.lock"), new.join("interfaces.lock")).unwrap();
+            let rename = format!("{old_name}={new_name}");
+            let (locked, _, stderr) = ridl(&[
+                "lock".as_ref(),
+                new.as_os_str(),
+                "--rename".as_ref(),
+                rename.as_ref(),
+            ]);
+            assert_eq!(locked, 0, "{label}: {stderr}");
+            let (actual, stdout, stderr) = ridl(&[
+                "diff".as_ref(),
+                old.as_os_str(),
+                new.as_os_str(),
+                "--format".as_ref(),
+                "json".as_ref(),
+            ]);
+            assert_eq!(actual, code, "{label} {side}: {stdout}\n{stderr}");
+            let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+            assert_eq!(report["verdict"], verdict, "{label} {side}: {report}");
+            let closed: Vec<_> = report["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|change| change["category"] == "enum_closed")
+                .map(|change| change["path"].as_str().unwrap())
+                .collect();
+            let expected: &[&str] = if closes { &[path] } else { &[] };
+            assert_eq!(closed, expected, "{label} {side}: {report}");
+        }
+    }
+}
+
 fn remote_flags_source(dir: &TempDir, side: &str, widened: bool) -> PathBuf {
     let root = dir.path().join(side);
     let vendor = root.join("vendor/dep");

@@ -735,6 +735,9 @@ pub fn diff_refs_with_contexts(
 /// A remote scalar's changed backing or resolved width also reports a breaking
 /// `width_changed` at each surviving consumer interaction path, even on send-only
 /// uses, once per path and remote declaration.
+/// An interface or inline service that was renamed with its frozen number, or
+/// moved to another package of its unit, keeps its uses: each of these remote
+/// lines is reported at the new side's path.
 pub fn diff_refs_with_contexts_partial(
     old: &[&Package],
     new: &[&Package],

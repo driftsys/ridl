@@ -3198,6 +3198,186 @@ mod podbuf {
         assert!(strict_appends(&report).is_empty(), "{report:?}");
     }
 
+    /// A consumer whose one interface holds the signal `current`, and the same
+    /// shape as the inline body of a service.
+    fn renamed_consumer(name: &str, number: u32, inline: bool) -> v2::Package {
+        let signal = super::signal("current", 1, "dep.types.Pair");
+        let mut consumer = package("app.api", vec![]);
+        if inline {
+            consumer.services = vec![super::inline_service(name, number, vec![signal])];
+        } else {
+            consumer.interfaces = vec![super::frozen(name, number, vec![signal])];
+        }
+        consumer
+    }
+
+    /// The remote lines of a report: category and path.
+    fn remote_lines(report: &crate::DiffReport) -> Vec<(Category, &str)> {
+        report
+            .changes
+            .iter()
+            .filter(|c| c.before.as_deref().is_some_and(|b| b.starts_with("dep.")))
+            .map(|c| (c.category, c.path.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn remote_changes_follow_a_renamed_interface_or_inline_service() {
+        // Mutations: key the surviving uses by the old name; report at the old
+        // path; follow declared interfaces only.
+        for inline in [false, true] {
+            let report = crate::diff_refs_with_contexts(
+                &[&renamed_consumer("Old", 1, inline)],
+                &[&renamed_consumer("New", 1, inline)],
+                &[&remote_enums(&[("A", 0)], true)],
+                &[&remote_enums(&[("A", 0), ("B", 1)], false)],
+                &[],
+            )
+            .unwrap();
+            let path = "app.api/New/current";
+            assert_eq!(
+                remote_lines(&report),
+                vec![
+                    (Category::EnumClosed, path),
+                    (Category::StrictEnumAppend, path),
+                    (Category::EnumClosed, path),
+                    (Category::StrictEnumAppend, path),
+                ],
+                "inline {inline}: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn remote_growth_and_width_follow_a_renamed_interface() {
+        // Mutation: translate the path for the enum rules only.
+        let remote = |grown: bool| {
+            let mut members = vec![field("value", 1, wide())];
+            if grown {
+                members.push(field("extra", 2, wide()));
+            }
+            let mut remote = remote_flags(
+                if grown { 9 } else { 8 },
+                if grown {
+                    v2::IntWidth::U16
+                } else {
+                    v2::IntWidth::U8
+                },
+            );
+            remote.decls.push(struct_decl("Reading", members));
+            remote.decls.push(struct_decl(
+                "Pair",
+                vec![
+                    field("reading", 1, named("Reading")),
+                    field("flags", 2, named("Flags")),
+                ],
+            ));
+            remote
+        };
+        let report = checked_remote_between(
+            &renamed_consumer("Old", 1, false),
+            &renamed_consumer("New", 1, false),
+            &remote(false),
+            &remote(true),
+            &["podbuf", "flatbuffers"],
+        );
+        let lines = remote_lines(&report);
+        for category in [
+            Category::PodbufRemoteInlineGrowth,
+            Category::FlatbuffersWidthChange,
+        ] {
+            assert!(
+                lines.contains(&(category, "app.api/New/current")),
+                "{category:?}: {report:?}"
+            );
+        }
+        assert!(
+            lines.iter().all(|(_, path)| *path == "app.api/New/current"),
+            "{report:?}"
+        );
+    }
+
+    fn checked_remote_between(
+        old_local: &v2::Package,
+        new_local: &v2::Package,
+        old: &v2::Package,
+        new: &v2::Package,
+        encodings: &[&str],
+    ) -> crate::DiffReport {
+        crate::diff_refs_with_contexts(&[old_local], &[new_local], &[old], &[new], encodings)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_rename_with_an_unchanged_or_compatible_remote_draws_no_remote_line() {
+        // Mutation: report every use under a renamed interface.
+        for (old_open, new_open) in [(true, true), (false, false), (false, true)] {
+            let report = checked_remote_between(
+                &renamed_consumer("Old", 1, false),
+                &renamed_consumer("New", 1, false),
+                &remote_enums(&[("A", 0)], old_open),
+                &remote_enums(&[("A", 0)], new_open),
+                &["podbuf", "flatbuffers", "proto3"],
+            );
+            assert!(remote_lines(&report).is_empty(), "{report:?}");
+            assert_eq!(report.verdict, Verdict::Compatible, "{report:?}");
+        }
+    }
+
+    #[test]
+    fn a_rename_without_a_frozen_number_stays_a_removal_and_an_addition() {
+        // Mutation: pair interfaces by their uses, not by number.
+        let report = checked_remote_between(
+            &renamed_consumer("Old", 0, false),
+            &renamed_consumer("New", 0, false),
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        assert!(remote_lines(&report).is_empty(), "{report:?}");
+        assert_eq!(report.verdict, Verdict::Breaking, "{report:?}");
+    }
+
+    #[test]
+    fn a_new_interface_with_the_old_name_is_not_the_renamed_one() {
+        // Mutation: fall back to the old path when the number is paired.
+        let old = renamed_consumer("Old", 1, false);
+        let mut new = renamed_consumer("New", 1, false);
+        new.interfaces
+            .extend(renamed_consumer("Old", 2, false).interfaces);
+        let report = checked_remote_between(
+            &old,
+            &new,
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        assert_eq!(
+            remote_lines(&report),
+            vec![
+                (Category::EnumClosed, "app.api/New/current"),
+                (Category::EnumClosed, "app.api/New/current"),
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_retired_interface_has_no_surviving_use_under_its_name() {
+        // Mutation: keep the old path for an unpaired shape.
+        let old = renamed_consumer("Old", 1, false);
+        let mut new = renamed_consumer("Old", 2, false);
+        new.retired = vec![super::retired("Gone", 1)];
+        let report = checked_remote_between(
+            &old,
+            &new,
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        assert!(remote_lines(&report).is_empty(), "{report:?}");
+    }
+
     fn remote_flags(count: u64, width: v2::IntWidth) -> v2::Package {
         package(
             "dep.types",

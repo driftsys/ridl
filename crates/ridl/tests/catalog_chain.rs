@@ -2618,6 +2618,43 @@ fn remote_pin_closing_an_open_enum_empties_history() {
     assert_eq!(history_lines_of(root, UNIT), vec![new_hash]);
 }
 
+#[test]
+fn remote_pin_closing_an_open_enum_under_a_renamed_interface_empties_history() {
+    let dir = TempDir::new("remote-renamed-history");
+    let home = TempDir::new("remote-renamed-home");
+    let out = TempDir::new("remote-renamed-out");
+    let source = |name: &str| {
+        format!(
+            "package veh.cluster\nimport dep.Mode\ninterface {name} {{ signal read: Mode @10ms }}\n"
+        )
+    };
+    vendored_pin(&dir, "open enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("Old"));
+    let root = dir.path();
+    remote_command(root, home.path(), &["lock"]);
+    remote_command(root, home.path(), &["baseline"]);
+    let old_hash = history_lines_of(root, UNIT)[0].clone();
+    vendored_pin(&dir, "enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("New"));
+    remote_command(root, home.path(), &["lock", "--rename", "Old=New"]);
+    remote_command(
+        root,
+        home.path(),
+        &[
+            "build",
+            "--emit",
+            "catalog",
+            "--out-dir",
+            out.path().to_str().unwrap(),
+        ],
+    );
+    let new_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
+    assert_ne!(new_hash, old_hash);
+    assert_eq!(compatible_of(out.path(), UNIT), Vec::<String>::new());
+    remote_command(root, home.path(), &["baseline"]);
+    assert_eq!(history_lines_of(root, UNIT), vec![new_hash]);
+}
+
 /// An open enum set whose highest flag is bit 7, held by the payload of the
 /// interface's signal: its FlatBuffers integer is one byte wide.
 const FLAGS_BIT_7: &str = "package veh.cluster
