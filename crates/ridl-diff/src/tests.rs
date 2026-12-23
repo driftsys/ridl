@@ -2950,7 +2950,8 @@ mod podbuf {
     fn remote_strict_enum_append_reads_open_on_both_sides() {
         // Mutations: read `open` on one side only.
         let local = remote_holder(named("dep.types.Pair"));
-        for (old_open, new_open) in [(false, true), (true, false)] {
+        // Closing also draws `enum_closed` for each of the two declarations.
+        for (old_open, new_open, count) in [(false, true, 2), (true, false, 4)] {
             let report = checked_remote(
                 &local,
                 &remote_enums(&[("A", 0)], old_open),
@@ -2960,7 +2961,7 @@ mod podbuf {
             let lines = strict_appends(&report);
             assert_eq!(lines.len(), 2, "{old_open} -> {new_open}: {report:?}");
             assert!(lines.iter().all(|c| c.verdict == Verdict::Breaking));
-            assert_eq!(report.changes.len(), 2, "{report:?}");
+            assert_eq!(report.changes.len(), count, "{report:?}");
             assert_eq!(report.verdict, Verdict::Breaking);
         }
     }
@@ -2986,6 +2987,163 @@ mod podbuf {
             ],
             "{report:?}"
         );
+    }
+
+    /// The consumers of the remote declaration `reference`, one per position,
+    /// each with the path its line is reported at.
+    fn remote_enum_consumers(reference: &str) -> Vec<(v2::Package, &'static str)> {
+        let union = typl_decl(
+            "Choice",
+            v2::decl::Kind::UnionDef(v2::UnionDef {
+                arms: vec![v2::UnionArm {
+                    name: "picked".into(),
+                    ordinal: 1,
+                    type_ref: reference.into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+        );
+        let mut interaction = package("app.api", vec![]);
+        interaction.interfaces = vec![super::interface(
+            "Api",
+            vec![super::signal("current", 1, reference)],
+        )];
+        vec![
+            (remote_holder(named(reference)), "app.api/Sample/reading"),
+            (
+                remote_holder(array(named(reference), 0, 4)),
+                "app.api/Sample/reading",
+            ),
+            (package("app.api", vec![union]), "app.api/Choice/picked"),
+            (interaction, "app.api/Api/current"),
+        ]
+    }
+
+    #[test]
+    fn remote_closing_an_enum_or_enum_set_is_breaking_at_each_consumer_path() {
+        // Mutations: skip enum sets; skip a position; make the verdict depend
+        // on the selected encoding.
+        for declaration in ["dep.types.Mode", "dep.types.Flags"] {
+            for (local, path) in remote_enum_consumers(declaration) {
+                for encodings in [&[][..], &["flatbuffers"], &["proto3"], &["podbuf"]] {
+                    let report = checked_remote(
+                        &local,
+                        &remote_enums(&[("A", 0)], true),
+                        &remote_enums(&[("A", 0)], false),
+                        encodings,
+                    );
+                    let lines: Vec<_> = report
+                        .changes
+                        .iter()
+                        .map(|c| {
+                            (
+                                c.category,
+                                c.path.as_str(),
+                                c.before.clone(),
+                                c.after.clone(),
+                                c.verdict,
+                            )
+                        })
+                        .collect();
+                    assert_eq!(
+                        lines,
+                        vec![(
+                            Category::EnumClosed,
+                            path,
+                            Some(format!("{declaration}: open")),
+                            Some(format!("{declaration}: strict")),
+                            Verdict::Breaking,
+                        )],
+                        "{declaration} {encodings:?}"
+                    );
+                    assert_eq!(report.verdict, Verdict::Breaking);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn remote_closing_reports_once_per_path_and_declaration() {
+        // Mutations: report per use; deduplicate across paths or declarations.
+        let local = package(
+            "app.api",
+            vec![struct_decl(
+                "Sample",
+                vec![
+                    field("first", 1, named("dep.types.Pair")),
+                    field("second", 2, named("dep.types.Pair")),
+                ],
+            )],
+        );
+        let report = checked_remote(
+            &local,
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        let lines: Vec<_> = report
+            .changes
+            .iter()
+            .map(|c| (c.category, c.path.as_str(), c.before.as_deref()))
+            .collect();
+        let closed = |path, before| (Category::EnumClosed, path, Some(before));
+        assert_eq!(
+            lines,
+            vec![
+                closed("app.api/Sample/first", "dep.types.Flags: open"),
+                closed("app.api/Sample/first", "dep.types.Mode: open"),
+                closed("app.api/Sample/second", "dep.types.Flags: open"),
+                closed("app.api/Sample/second", "dep.types.Mode: open"),
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn remote_closing_with_an_append_reports_both() {
+        // Mutations: let the strict append replace the closing line, or the
+        // closing line replace the strict append.
+        for declaration in ["dep.types.Mode", "dep.types.Flags"] {
+            let local = remote_holder(named(declaration));
+            let report = checked_remote(
+                &local,
+                &remote_enums(&[("A", 0)], true),
+                &remote_enums(&[("A", 0), ("B", 1)], false),
+                &[],
+            );
+            let lines: Vec<_> = report
+                .changes
+                .iter()
+                .map(|c| (c.category, c.verdict))
+                .collect();
+            assert_eq!(
+                lines,
+                vec![
+                    (Category::EnumClosed, Verdict::Breaking),
+                    (Category::StrictEnumAppend, Verdict::Breaking),
+                ],
+                "{declaration}: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn remote_unchanged_or_opened_enums_draw_nothing() {
+        // Mutations: report every openness change; read one side only.
+        let local = remote_holder(named("dep.types.Pair"));
+        for (old_open, new_open) in [(true, true), (false, false), (false, true)] {
+            let report = checked_remote(
+                &local,
+                &remote_enums(&[("A", 0)], old_open),
+                &remote_enums(&[("A", 0)], new_open),
+                &[],
+            );
+            assert!(
+                report.changes.is_empty(),
+                "{old_open} -> {new_open}: {report:?}"
+            );
+        }
     }
 
     #[test]

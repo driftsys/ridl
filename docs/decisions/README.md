@@ -718,7 +718,8 @@ other entry below is Accepted.
   (driftsys/ridl#1228). Amended 2026-12-23, decisions 12 and 13: an append is
   compatible only when the old and the new declaration are both open, and a
   remote strict append made together with a reorder is reported
-  (driftsys/ridl#1291).
+  (driftsys/ridl#1291). Amended 2026-12-23, decision 13: a remote enum or enum
+  set that lost `open` is reported as `enum_closed` at surviving consumer paths.
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;

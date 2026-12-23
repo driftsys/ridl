@@ -70,6 +70,10 @@ driftsys/ridl#1291.** An append is compatible only when the old and the new
 declaration are both open, and the remote rule reports a strict append made
 together with a reorder. Each decision carries the dated note.
 
+**Amended 2026-12-23 — decision 13, a remote enum that lost `open`.** The remote
+rule reports `enum_closed` at the consumer path. Decision 13 carries the dated
+note.
+
 This record is the projection record that
 [ADR-0020](ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 4 asks for, in the shape of
@@ -982,6 +986,26 @@ a field is appended.
       that drops the member in the same change still draws the line, because the
       consumer's use of the struct survives.
 
+      _Amended 2026-12-23 — a remote `open` declaration that becomes strict._
+      The remote rule reports an enum or enum set of a remote package that was
+      `open` and is not `open` any more as `enum_closed`, breaking for every
+      encoding, even when only the consumer's import pin changes: a reader built
+      from the strict declaration refuses a value that a producer of the old one
+      may still send. Before this amendment the comparison reported `identical`.
+      Report it at the consumer path, once per path and remote declaration
+      reached by a surviving old consumer use, under the gates of the remote
+      strict enum amendment. The before/after values are
+      `<remote declaration>: open` and `<remote declaration>: strict`. A change
+      that also appends a member draws `strict_enum_append` beside it, as for a
+      local declaration. A remote declaration that gained `open` draws no line,
+      where the local rule reports `enum_opened` (compatible). Shared-context
+      entry points do not report it. Known limits, both older than this
+      amendment: when an interface is renamed through `ridl lock --rename` in
+      the same step, no remote line is drawn at that interface's consumer paths
+      (closing, strict append, width and inline growth alike) and those paths do
+      not end the catalog history, while a use through a local struct keeps its
+      line; and a remote enum replaced by a scalar type draws no line.
+
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
       context amendment of 2026-10-31 from driftsys/ridl#1141._ CLI and MCP
       comparisons use distinct old/new resolution contexts. Remote packages
@@ -1282,6 +1306,10 @@ rationale are preserved in the
 | [`docs/specification/typl-language-reference.md`](../specification/typl-language-reference.md) | amended 2026-12-23: §8.1 and §9: an append made in the change that opens a declaration (driftsys/ridl#1291)                           |
 | [`docs/design/podbuf-codec.md`](../design/podbuf-codec.md)                                     | amended 2026-12-23: the rule reads `open` on both sides (driftsys/ridl#1291)                                                          |
 | [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summaries of ADR-0017, ADR-0019 and ADR-0031 (driftsys/ridl#1291)                                             |
+| [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-23: the verdict change for a remote enum that lost `open`, and its release requirement                                |
+| [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-23: `enum_closed` for a remote declaration                                                                            |
+| [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-23: `enum_closed` for a remote declaration                                                                            |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summary of ADR-0031: a remote enum that lost `open`                                                           |
 
 ## Trace
 

@@ -157,6 +157,19 @@ starts its history again at the current hash. The rules are in
 [ADR-0031 decisions 12 and 13](../decisions/ADR-0031-podbuf-projection-rules.md).
 See also [Evolving an interface](evolving-an-interface.md).
 
+## Closed remote enum verdicts
+
+`ridl diff` now exits 1 for one more comparison that exited 0: through a changed
+import pin, an enum or an enum set of the remote package that was `open` and is
+strict now (`enum_closed`). The change also ends the compatible catalog history:
+`ridl build` lists no earlier catalog for the affected unit, and `ridl baseline`
+starts its history again at the current hash. One known limit applies to this
+verdict and to the remote strict append above: when an interface is renamed
+through the lock in the same step, neither is reported at that interface's
+paths, and those paths do not end the history. The rule is in
+[ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md). See
+also [Evolving an interface](evolving-an-interface.md).
+
 ## FlatBuffers enum width adoption
 
 The owner decision of 2026-11-11 on driftsys/ridl#1020 changes every emitted

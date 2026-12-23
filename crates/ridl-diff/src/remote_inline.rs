@@ -1,9 +1,9 @@
-//! Remote layout growth, integer widths and strict enum appends attributed to
-//! published consumer uses (ADR-0031 decision 13).
+//! Remote layout growth, integer widths, strict enum appends and closed enums
+//! attributed to published consumer uses (ADR-0031 decision 13).
 //!
 //! Reports `podbuf_remote_inline_growth`, `flatbuffers_width_change`,
-//! `proto3_width_change` and `strict_enum_append` at consumer paths, once per
-//! path and remote declaration reached by a surviving old use. Scalar constraint
+//! `proto3_width_change`, `strict_enum_append` and `enum_closed` at consumer
+//! paths, once per path and remote declaration reached by a surviving old use. Scalar constraint
 //! changes are attributed to consumer interaction paths with consumer direction.
 //! A changed scalar backing or resolved wire width reports a breaking
 //! `width_changed` row at the consumer path, once per path and remote
@@ -120,8 +120,8 @@ fn walk_holders(
                     _ => &[],
                 };
                 // Streams are excluded from request heads. Visit their elements
-                // only for per-declaration checks (integer widths and strict enum
-                // appends), not for inline growth, at the interaction's consumer path.
+                // only for per-declaration checks (integer widths, strict enum
+                // appends and closed enums), not for inline growth, at the interaction's consumer path.
                 roots.extend(params.iter().filter_map(|param| {
                     param
                         .r#type
@@ -375,6 +375,32 @@ impl Pass<'_> {
             }
             _ => None,
         };
+        // Reported beside the strict append or the width lines below, as the
+        // local rule does. Opening draws no remote line.
+        let closed = match (&decl.kind, &new_decl.kind) {
+            (Some(Kind::EnumDef(old)), Some(Kind::EnumDef(new))) => old.open && !new.open,
+            (Some(Kind::EnumSetDef(old)), Some(Kind::EnumSetDef(new))) => old.open && !new.open,
+            _ => false,
+        };
+        if closed {
+            let category = Category::EnumClosed;
+            self.width_changes.insert(
+                (
+                    path.to_string(),
+                    identity.to_string(),
+                    category_word(category),
+                ),
+                Change {
+                    old_ordinal: None,
+                    old_was_tombstone: false,
+                    path: path.to_string(),
+                    category,
+                    verdict: Verdict::Breaking,
+                    before: Some(format!("{identity}: open")),
+                    after: Some(format!("{identity}: strict")),
+                },
+            );
+        }
         // The predicate accepts two bodies with the same members, which the
         // local caller excludes by reading additions; here the lengths do.
         if let Some((before, after)) = values

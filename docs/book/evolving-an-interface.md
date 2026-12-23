@@ -196,7 +196,9 @@ cases:
   append compatible: an append made in the change that adds `open` is still
   breaking, because a reader of the old version refuses the value. Closing an
   `open` declaration is breaking (`enum_closed`), because a producer of the old
-  version may still send a value the new reader refuses.
+  version may still send a value the new reader refuses. This applies also to a
+  remote declaration that a changed import pin closes: `enum_closed` is reported
+  at each consumer path that reaches it ([ADR-0031][adr-0031] decision 13).
 - **Compatible, for an `open` declaration**: an enum value or an enum-set flag
   appended to a declaration that was already `open` and stays `open` (no
   category of its own: the append is a compatible `decl_added`), under every
