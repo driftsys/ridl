@@ -321,7 +321,7 @@ declare_categories! {
         /// reports it.
         PodbufStrictEnumAppend,
         /// An enum value or an enum-set flag appended to an enum or an enum
-        /// set that is not `open` on both sides, breaking for every encoding.
+        /// set, unless it is `open` on both sides; breaking for every encoding.
         /// ADR-0031 decision 12 states the rule and decision 13 the remote
         /// one; `ridl diff --explain strict_enum_append` states both in full.
         /// The path of a compared declaration is `<package>/<decl>`, with the
@@ -596,8 +596,8 @@ pub fn diff_refs_in(old: &[&Package], new: &[&Package], context: &[&Package]) ->
 /// enum or the enum set or the union's tag is [`Category::PodbufWidthChange`];
 /// each is
 /// breaking when `podbuf` is in `encodings` and compatible otherwise. An enum
-/// value or an enum-set flag appended to a declaration that is not `open` on
-/// both sides is
+/// value or an enum-set flag appended to a declaration, unless it is `open` on
+/// both sides, is
 /// [`Category::StrictEnumAppend`], breaking under every list. An enum value or
 /// an enum-set flag appended that changes the FlatBuffers integer is
 /// [`Category::FlatbuffersWidthChange`], breaking when `flatbuffers` is in

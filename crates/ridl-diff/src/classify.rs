@@ -406,7 +406,7 @@ fn added(change: &Change, old: &v2::Package, new: &v2::Package, scope: &[&v2::Pa
 }
 
 /// Whether `new_decl` is `old_decl` with values or flags appended, both enums or
-/// both enum sets, and either side is not `open`: the append that is
+/// both enum sets, unless both sides are `open`: the append that is
 /// [`Category::StrictEnumAppend`] (ADR-0031 decision 12).
 pub(crate) fn is_strict_enum_append(old_decl: &v2::Decl, new_decl: &v2::Decl) -> bool {
     use v2::decl::Kind;
@@ -1739,7 +1739,7 @@ pub fn explain(category: Category) -> &'static str {
         ),
         Category::StrictEnumAppend => concat!(
             "An enum value or an enum-set flag appended to an enum or an enum set\n",
-            "that is not declared `open` on both sides: an append made in the\n",
+            "unless it is declared `open` on both sides: an append made in the\n",
             "change that adds or removes `open` is one too. A reader built from a\n",
             "strict declaration refuses a value or a flag it does not name: the\n",
             "`verify` of podbuf does, and so does the codec of every encoding that\n",
