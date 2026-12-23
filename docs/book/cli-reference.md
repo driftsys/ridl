@@ -1893,9 +1893,10 @@ compatibility exits 2 with consumer paths and repair/reset guidance; it is not
 exit 1, which means a proved break. Without podbuf, the command returns its
 ordinary report without an affirmative remote inline or remote width
 compatibility judgment; a side without remote context draws no remote width,
-strict-append or `enum_closed` line. Malformed enriched context is exit 2 with
-or without that flag. See [baseline context](#baseline-context) for snapshot
-pairing and [recovery](#baseline-publication-and-recovery) for migration.
+strict-append, `enum_closed` or `kind_changed` line. Malformed enriched context
+is exit 2 with or without that flag. See [baseline context](#baseline-context)
+for snapshot pairing and [recovery](#baseline-publication-and-recovery) for
+migration.
 
 ```sh
 ridl diff --explain podbuf_remote_inline_growth
@@ -1929,9 +1930,15 @@ draws `enum_opened` and `strict_enum_append`. A remote declaration that loses
 `open` draws `enum_closed` at each consumer path that reaches it, once per path
 and remote declaration, with `<remote declaration>: open` before and
 `<remote declaration>: strict` after. A remote declaration that gains `open`
-draws no line for the keyword. A name outside the three is a usage error,
-exit 2. With `Reading` held inline by `Bounds` and an eight-byte field appended
-to it, which grows its head:
+draws no line for the keyword. A remote declaration replaced by one of another
+kind (scalar type, struct, enum, enum set, union) draws `kind_changed` at each
+consumer path that reaches it, once per path and remote declaration, with
+`<remote declaration>: <kind>` before and after, breaking under every encoding.
+When an interface or an inline service is renamed with its interface number
+kept, or moved to another package of its unit, the remote lines are reported at
+its new path. A name outside the three is a usage error, exit 2. With `Reading`
+held inline by `Bounds` and an eight-byte field appended to it, which grows its
+head:
 
 ```sh
 ridl diff --encoding podbuf v1.typl v2.typl

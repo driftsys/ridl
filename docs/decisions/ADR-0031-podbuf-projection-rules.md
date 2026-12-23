@@ -74,6 +74,11 @@ together with a reorder. Each decision carries the dated note.
 rule reports `enum_closed` at the consumer path. Decision 13 carries the dated
 note.
 
+**Amended 2026-12-23 — decision 13, renamed interfaces and remote kind
+changes.** The remote rules follow a renamed or moved interface, and report a
+remote declaration that changes kind as `kind_changed`. Decision 13 carries the
+dated notes.
+
 This record is the projection record that
 [ADR-0020](ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 4 asks for, in the shape of
@@ -999,12 +1004,32 @@ a field is appended.
       that also appends a member draws `strict_enum_append` beside it, as for a
       local declaration. A remote declaration that gained `open` draws no line,
       where the local rule reports `enum_opened` (compatible). Shared-context
-      entry points do not report it. Known limits, both older than this
-      amendment: when an interface is renamed through `ridl lock --rename` in
-      the same step, no remote line is drawn at that interface's consumer paths
-      (closing, strict append, width and inline growth alike) and those paths do
-      not end the catalog history, while a use through a local struct keeps its
-      line; and a remote enum replaced by a scalar type draws no line.
+      entry points do not report it.
+
+      _Amended 2026-12-23 — renamed interfaces._ The remote rules pair each
+      interface and inline service of the old side with its new shape the way
+      the remote constraint rule does: by frozen interface number within the
+      unit, and by name for a shape without a frozen number. A use survives when
+      the paired shape's interaction of the same name still holds the same type,
+      and every remote line, a context issue included, is reported at the new
+      side's path. This covers a rename through `ridl lock --rename`, of an
+      interface that nests or is nested too, and a move to another package of
+      the unit. A shape with no paired shape has no surviving use, also when the
+      new side declares another interface under its name. Before this amendment
+      a rename in the same step drew no remote line and did not end the catalog
+      history.
+
+      _Amended 2026-12-23 — a remote declaration that changes kind._ A remote
+      declaration replaced by one of another kind (scalar type, struct, enum,
+      enum set, union) is `kind_changed`, breaking for every encoding, at the
+      consumer path, once per path and remote declaration reached by a surviving
+      old consumer use, with `<remote declaration>: <kind>` before and after,
+      where `<kind>` is `type`, `struct`, `enum`, `enum set` or `union`. A unit
+      type is a scalar type: a change between two scalar types draws the scalar
+      lines of this decision and no `kind_changed`. Before this amendment some
+      of these changes reported `identical` or `compatible`, while the local
+      rule reports every one of them as breaking. Shared-context entry points do
+      not report it.
 
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
       context amendment of 2026-10-31 from driftsys/ridl#1141._ CLI and MCP
@@ -1310,6 +1335,10 @@ rationale are preserved in the
 | [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-23: `enum_closed` for a remote declaration                                                                            |
 | [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-23: `enum_closed` for a remote declaration                                                                            |
 | [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summary of ADR-0031: a remote enum that lost `open`                                                           |
+| [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-23: the verdict changes for renamed interfaces and remote kind changes, and their release requirement                 |
+| [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-23: remote lines under a renamed interface, and `kind_changed` for a remote declaration                               |
+| [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-23: remote kind changes and renamed interfaces                                                                        |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summary of ADR-0031: renamed interfaces and remote kind changes                                               |
 
 ## Trace
 

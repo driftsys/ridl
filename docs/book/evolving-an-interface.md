@@ -199,6 +199,12 @@ cases:
   version may still send a value the new reader refuses. This applies also to a
   remote declaration that a changed import pin closes: `enum_closed` is reported
   at each consumer path that reaches it ([ADR-0031][adr-0031] decision 13).
+- **Breaking, a remote declaration that changes kind**: a changed import pin
+  that replaces a remote scalar type, struct, enum, enum set or union with a
+  declaration of another of these kinds is `kind_changed` at each consumer path
+  that reaches it. The remote lines follow an interface or an inline service
+  that is renamed through the lock in the same step ([ADR-0031][adr-0031]
+  decision 13).
 - **Compatible, for an `open` declaration**: an enum value or an enum-set flag
   appended to a declaration that was already `open` and stays `open` (no
   category of its own: the append is a compatible `decl_added`), under every

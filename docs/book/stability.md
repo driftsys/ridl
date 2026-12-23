@@ -163,10 +163,20 @@ See also [Evolving an interface](evolving-an-interface.md).
 import pin, an enum or an enum set of the remote package that was `open` and is
 strict now (`enum_closed`). The change also ends the compatible catalog history:
 `ridl build` lists no earlier catalog for the affected unit, and `ridl baseline`
-starts its history again at the current hash. One known limit applies to this
-verdict and to the remote strict append above: when an interface is renamed
-through the lock in the same step, neither is reported at that interface's
-paths, and those paths do not end the history. The rule is in
+starts its history again at the current hash. The rule is in
+[ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md). See
+also [Evolving an interface](evolving-an-interface.md).
+
+## Renamed interfaces and remote kind changes
+
+`ridl diff` now exits 1 for two more kinds of comparison that exited 0, each
+through a changed import pin. The first is a breaking change of the remote
+package made in the same step as a rename of the interface or inline service
+that uses it; the line is reported at the new path. The second is a remote
+declaration replaced by one of another kind (`kind_changed`), for example an
+enum replaced by a scalar type. Both also end the compatible catalog history:
+`ridl build` lists no earlier catalog for the affected unit, and `ridl baseline`
+starts its history again at the current hash. The rules are in
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md). See
 also [Evolving an interface](evolving-an-interface.md).
 
