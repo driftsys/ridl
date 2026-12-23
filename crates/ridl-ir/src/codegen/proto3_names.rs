@@ -1,6 +1,7 @@
 //! The proto3 name collisions of a lowered package: the names the `.proto`
 //! of the package would define twice, the default JSON names two fields of
-//! one message would share, the names a message refers to that `protoc` would
+//! one message would share, the values of one enum that `protoc` reads as one
+//! name, the names a message refers to that `protoc` would
 //! resolve to the entry message of one of its own map fields, and the C++
 //! accessors `protoc` would generate twice for one struct (ADR-0017,
 //! 2026-11-10 and 2026-12-23 amendments).
@@ -186,6 +187,82 @@ impl Scope {
     }
 }
 
+/// The values of one enum, or of one ordinal table, by the key `protoc`
+/// compares them with ([`enum_value_key`]). Two values of one enum with equal
+/// keys are refused by `protoc`.
+struct ValueKeys<'a> {
+    enum_name: &'a str,
+    /// Each key, to the value name that claimed it and the description of the
+    /// value.
+    claimed: HashMap<String, (String, String)>,
+}
+
+impl<'a> ValueKeys<'a> {
+    fn new(enum_name: &'a str) -> Self {
+        Self {
+            enum_name,
+            claimed: HashMap::new(),
+        }
+    }
+
+    fn claim(&mut self, at: Site, value_name: &str, source: &str) -> Result<(), Refusal> {
+        let key = enum_value_key(self.enum_name, value_name);
+        match self
+            .claimed
+            .insert(key, (value_name.to_string(), source.to_string()))
+        {
+            None => Ok(()),
+            Some((previous_name, previous)) => Err(Refusal {
+                at,
+                message: format!(
+                    "`{previous_name}` and `{value_name}` are one value name to protoc in \
+                     enum `{}`: {previous}, and {source}. protoc ignores case, underscores \
+                     and the enum name at the front when it compares them, so rename one so \
+                     their names differ.",
+                    self.enum_name
+                ),
+            }),
+        }
+    }
+}
+
+/// The key `protoc` compares two values of one enum by: `value_name` with the
+/// enum's name removed from the front, ignoring case and underscores, and the
+/// rest in PascalCase. The name is kept whole when it does not start with the
+/// enum's name, or when nothing follows it. In the PascalCase, an underscore is
+/// removed and makes the next character upper case, which a digit uses up.
+///
+/// `protoc` accepts two values with equal keys when they have one number. The
+/// language refuses two values with one number (TYPL-203).
+fn enum_value_key(enum_name: &str, value_name: &str) -> String {
+    let mut rest = value_name.char_indices();
+    let prefixed = enum_name.chars().filter(|&c| c != '_').all(|wanted| {
+        rest.find(|&(_, c)| c != '_')
+            .is_some_and(|(_, c)| c.eq_ignore_ascii_case(&wanted))
+    });
+    let stripped = rest.as_str().trim_start_matches('_');
+    let name = if prefixed && !stripped.is_empty() {
+        stripped
+    } else {
+        value_name
+    };
+    let mut key = String::with_capacity(name.len());
+    let mut upper = true;
+    for c in name.chars() {
+        if c == '_' {
+            upper = true;
+        } else {
+            key.push(if upper {
+                c.to_ascii_uppercase()
+            } else {
+                c.to_ascii_lowercase()
+            });
+            upper = false;
+        }
+    }
+    key
+}
+
 /// A tuple a field reaches: the message name it takes, and its index in
 /// `Model.tuples`.
 type Reached = Vec<(String, usize)>;
@@ -358,16 +435,15 @@ fn walk_enum(names: &mut Scope, index: usize, name: &str, def: &v1::Enum) -> Res
     names.claim(Site::Declaration(index), name, &format!("enum `{name}`"))?;
     // The values of this enum alone: a reserved name conflicts only with them.
     let mut value_names: HashSet<String> = HashSet::new();
+    let mut keys = ValueKeys::new(name);
     if !def.values.iter().any(|value| value.value == 0) {
         let unspecified = prefixed_name(name, "UNSPECIFIED");
-        names.claim(
-            Site::Synthesized(index),
-            &unspecified,
-            &format!(
-                "the `{unspecified} = 0` member synthesized for enum `{name}` (proto3 \
-                 requires a zero-valued first member)"
-            ),
-        )?;
+        let source = format!(
+            "the `{unspecified} = 0` member synthesized for enum `{name}` (proto3 \
+             requires a zero-valued first member)"
+        );
+        names.claim(Site::Synthesized(index), &unspecified, &source)?;
+        keys.claim(Site::Synthesized(index), &unspecified, &source)?;
         value_names.insert(unspecified);
     }
     // A declared zero is written first.
@@ -375,11 +451,9 @@ fn walk_enum(names: &mut Scope, index: usize, name: &str, def: &v1::Enum) -> Res
     let others = def.values.iter().enumerate().filter(|(_, v)| v.value != 0);
     for (member, value) in zeros.chain(others) {
         let projected = prefixed_name(name, declared(value.name.as_ref()));
-        names.claim(
-            Site::Member(index, member),
-            &projected,
-            &format!("value `{}` of enum `{name}`", declared(value.name.as_ref())),
-        )?;
+        let source = format!("value `{}` of enum `{name}`", declared(value.name.as_ref()));
+        names.claim(Site::Member(index, member), &projected, &source)?;
+        keys.claim(Site::Member(index, member), &projected, &source)?;
         value_names.insert(projected);
     }
     for (slot, reserved) in def.retired.iter().enumerate() {
@@ -650,29 +724,27 @@ fn walk_tables(model: &v1::Model, names: &mut Scope) -> Result<(), Refusal> {
             &enum_name,
             &format!("the ordinal table generated for `{shape}` (ADR-0013 decision 3)"),
         )?;
+        let mut keys = ValueKeys::new(&enum_name);
         let unspecified = prefixed_name(&enum_name, "UNSPECIFIED");
-        names.claim(
-            Site::TableZero(index),
-            &unspecified,
-            &format!(
-                "the `{unspecified} = 0` member synthesized for `{enum_name}` (ridl \
-                 ordinals are 1-based)"
-            ),
-        )?;
+        let source = format!(
+            "the `{unspecified} = 0` member synthesized for `{enum_name}` (ridl \
+             ordinals are 1-based)"
+        );
+        names.claim(Site::TableZero(index), &unspecified, &source)?;
+        keys.claim(Site::TableZero(index), &unspecified, &source)?;
         for (slot, member) in interface.slots.iter().enumerate() {
             let Some(v1::interaction_slot::Occupant::Interaction(interaction)) =
                 member.occupant.as_ref()
             else {
                 continue;
             };
-            names.claim(
-                Site::Slot(index, slot),
-                &prefixed_name(&enum_name, declared(interaction.name.as_ref())),
-                &format!(
-                    "interaction `{}` of `{shape}`",
-                    declared(interaction.name.as_ref())
-                ),
-            )?;
+            let projected = prefixed_name(&enum_name, declared(interaction.name.as_ref()));
+            let source = format!(
+                "interaction `{}` of `{shape}`",
+                declared(interaction.name.as_ref())
+            );
+            names.claim(Site::Slot(index, slot), &projected, &source)?;
+            keys.claim(Site::Slot(index, slot), &projected, &source)?;
         }
     }
     Ok(())
@@ -802,5 +874,27 @@ fn cpp_field_name(name: &str) -> String {
         format!("{name}_")
     } else {
         name.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::enum_value_key;
+
+    #[test]
+    fn the_enum_value_key_follows_protoc() {
+        for (enum_name, value_name, key) in [
+            ("E", "E_UNSPECIFIED", "Unspecified"),
+            ("IOrdinal", "I_ORDINAL_X_1", "X1"),
+            // The enum name is not at the front, so the name is kept whole.
+            ("Ab", "A_CD", "ACd"),
+            // Nothing follows the enum name, so the name is kept whole.
+            ("Ab", "A_B_", "AB"),
+            // A digit uses up the upper case an underscore asks for.
+            ("E", "E_X_1A", "X1a"),
+            ("E", "E_X1_A", "X1A"),
+        ] {
+            assert_eq!(enum_value_key(enum_name, value_name), key, "{value_name}");
+        }
     }
 }

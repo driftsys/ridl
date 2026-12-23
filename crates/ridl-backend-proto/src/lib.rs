@@ -358,7 +358,9 @@ fn strictness_comment(open: bool) -> &'static str {
 /// values of one enum colliding after it, or two enums whose names share one
 /// SCREAMING_SNAKE prefix each synthesize the same `UNSPECIFIED` member, and
 /// each would emit a redefinition `protoc` rejects, so each is refused
-/// instead ([`Names`]).
+/// instead ([`Names`]). Two values of the enum that `protoc` compares as one
+/// name, ignoring case, underscores and the enum's name at the front, are
+/// refused too.
 ///
 /// A tombstone that retires a *name* rather than a value (`reserved retired`,
 /// typl §7.4) carries no number, and none is invented for it — a fabricated
@@ -1147,7 +1149,8 @@ fn render_constraint(constraint: &v2::Constraint) -> String {
 /// name collisions ([`Names`]): a declared type named `<Interface>Ordinal`, an
 /// interaction named `unspecified`, or two interactions whose names collide
 /// after the transform would each emit a redefinition `protoc` rejects, so
-/// each is refused instead.
+/// each is refused instead. So are two member names that `protoc` compares as
+/// one, such as those of the interactions `x_1` and `x1`.
 fn emit_identity_tables(
     out: &mut String,
     package: &v2::Package,
