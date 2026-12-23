@@ -6,11 +6,11 @@
 //! member, and a plugin whose table sets the key receives it. The proto3,
 //! FlatBuffers and podbuf emits accept a nested member and write nothing for
 //! it. The deployment emit accepts it and lists each instance. The TypeScript
-//! emit generates a nested member, including one whose interface another
-//! package of the unit declares, and refuses a stream member or an upload of
-//! the nested interface, and a nested interface of another package that gets
-//! no codec module, for a declared interface (RIDL-168). It writes nothing for
-//! a nested member of an inline service body and draws neither refusal there.
+//! emit generates a nested member, a stream member and an upload of the nested
+//! interface included, and one whose interface another package of the unit
+//! declares, and, with `codec = true`, refuses a nested interface of another
+//! package that gets no codec module, for a declared interface (RIDL-168). It writes nothing for a
+//! nested member of an inline service body and draws no refusal there.
 //! The rsdl lowering accepts a service that lists an interface that nests. A
 //! nested member that names an interface of another unit is RIDL-166. The Rust
 //! emit generates a nested member, a stream member and an upload of the nested
@@ -243,7 +243,7 @@ fn the_rust_emit_accepts_a_stream_member_of_a_nested_interface() {
 }
 
 /// The catalog descriptor carries a nested interface's stream members, so
-/// the catalog build raises no RIDL-168, which the TypeScript emit raises.
+/// the catalog build raises no RIDL-168.
 #[test]
 fn ridl_168_is_not_raised_for_the_catalog() {
     let out = TempDir::new("streamed-catalog");
@@ -253,8 +253,7 @@ fn ridl_168_is_not_raised_for_the_catalog() {
 }
 
 /// The deployment descriptor carries the rows of a nested interface and no
-/// payload, so RIDL-168 is not raised for it either, although the nested
-/// interface has a stream member and an upload.
+/// payload, so RIDL-168 is not raised for it.
 #[test]
 fn ridl_168_is_not_raised_for_the_deployment() {
     let out = TempDir::new("streamed-deployment");
@@ -333,30 +332,17 @@ fn build_writes_typescript_for_a_nested_unit() {
     assert!(codec.contains("kind: \"nested\""), "{codec}");
 }
 
-/// RIDL-168 for the TypeScript emit names each stream member and each upload
-/// of an interface that a nested member names, and the build writes nothing. A
-/// build that asks for both emits draws the same two diagnostics and writes
-/// nothing, also for the Rust emit.
+/// `--emit typescript` accepts a nested interface that has a stream member and
+/// an upload, alone and beside `--emit rust`. The unit has no codec option, so
+/// the TypeScript output is the domain module only.
 #[test]
-fn ridl_168_refuses_each_stream_member_of_a_nested_interface_for_typescript() {
+fn the_typescript_emit_accepts_a_stream_member_of_a_nested_interface() {
     let out = TempDir::new("streamed-typescript");
     let dir = out.path().join("out");
     let (code, _, stderr) = build(&fixture("streamed"), &dir, "typescript");
-    assert_eq!(code, 1, "stderr:\n{stderr}");
-    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
-    assert!(
-        stderr.contains("`Widget.feed` is a stream member of `Widget`"),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("`Widget.put` is an upload of `Widget`"),
-        "{stderr}"
-    );
-    assert!(stderr.contains("`Screen.slots` nests"), "{stderr}");
-    assert!(stderr.contains("driftsys/ridl#1552"), "{stderr}");
-    assert!(stderr.contains("screen.ridl:7"), "at `feed`:\n{stderr}");
-    assert!(stderr.contains("screen.ridl:8"), "at `put`:\n{stderr}");
-    assert!(holds_nothing(&dir), "the build wrote a file");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+    assert!(dir.join("app.ts").exists(), "the domain module");
 
     let both = out.path().join("both");
     let (code, _, stderr) = ridl(&[
@@ -369,9 +355,10 @@ fn ridl_168_refuses_each_stream_member_of_a_nested_interface_for_typescript() {
         "--emit".as_ref(),
         "typescript".as_ref(),
     ]);
-    assert_eq!(code, 1, "stderr:\n{stderr}");
-    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
-    assert!(holds_nothing(&both), "the build wrote a file");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+    assert!(both.join("app.ts").exists(), "the domain module");
+    assert!(both.join("app.rs").exists(), "the generated crate");
 }
 
 /// A nested interface that another package of the unit declares builds for the
@@ -1089,8 +1076,8 @@ fn baseline_reads_a_nested_member() {
 /// A nested member of an inline service body, which names an interface with a
 /// stream member and an interface of another package. The Rust emit generates
 /// the member, stream member included. The TypeScript output writes nothing for
-/// the member, so it refuses neither the stream member nor the other package,
-/// and a build that asks for both emits succeeds.
+/// the member, so it draws no refusal, and a build that asks for both emits
+/// succeeds.
 #[test]
 fn ridl_168_for_a_nested_member_of_an_inline_service_body() {
     let out = TempDir::new("inline-service");
@@ -1123,11 +1110,10 @@ fn ridl_168_for_a_nested_member_of_an_inline_service_body() {
     assert!(!stderr.contains("RIDL-168"), "{stderr}");
 }
 
-/// RIDL-168 for the TypeScript emit does not depend on the codec option: a
-/// build with `codec = true` refuses a stream member of a nested interface
-/// before it writes anything.
+/// The codec option writes the codec module of a unit whose nested interface
+/// has a stream member and an upload, and the module holds their entries.
 #[test]
-fn ridl_168_for_typescript_with_the_codec_option() {
+fn a_stream_member_of_a_nested_interface_builds_with_the_codec_option() {
     let copies = TempDir::new("streamed-codec");
     let root = copy_fixture("streamed", copies.path());
     let manifest = root.join("ridl.toml");
@@ -1145,9 +1131,17 @@ fn ridl_168_for_typescript_with_the_codec_option() {
         "--emit".as_ref(),
         "flatbuffers".as_ref(),
     ]);
-    assert_eq!(code, 1, "stderr:\n{stderr}");
-    assert_eq!(stderr.matches("RIDL-168").count(), 2, "stderr:\n{stderr}");
-    assert!(holds_nothing(&dir), "the build wrote a file");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let codec = std::fs::read_to_string(dir.join("app.codec.ts")).expect("the codec module");
+    assert!(codec.contains("kind: \"nested\""), "{codec}");
+    assert!(codec.contains(".queryStream("), "{codec}");
+    assert!(codec.contains(".commandStream("), "{codec}");
+    // `Screen` has no stream member of its own: its `bind` asks for
+    // `StreamCaller` because of the views of its nested members.
+    assert!(
+        codec.contains("static bind<P extends $rt.StreamCaller & $rt.SignalReader>(port: P, codec: $rt.Codec): ScreenClient"),
+        "{codec}"
+    );
 }
 
 /// The TypeScript output of a unit whose inline service body nests an interface
@@ -1177,31 +1171,64 @@ fn an_inline_service_body_builds_with_the_codec_option() {
     assert!(!codec.contains("kind: \"nested\""), "{codec}");
 }
 
-/// A package that holds an inline service and a declared interface keeps the
-/// `typescript` refusals of the declared interface, and the `rust` build
-/// builds, because the Rust face generates the stream member.
+/// An inline service body that nests an interface of another package draws no
+/// RIDL-168 with the codec option, although that package gets no codec module
+/// (the interface has no member): the module writes nothing for the member, so
+/// it imports no module of that package.
 #[test]
-fn ridl_168_for_a_package_with_an_inline_service_and_a_declared_interface() {
+fn an_inline_service_body_draws_no_refusal_for_a_package_without_a_codec_module() {
+    let copies = TempDir::new("inline-service-no-codec-module");
+    let root = copy_fixture("inline-service", copies.path());
+    std::fs::write(
+        root.join("parts/gauge.ridl"),
+        "package app.parts\n\ninterface Gauge {}\n",
+    )
+    .expect("write the interface with no member");
+    let manifest = root.join("ridl.toml");
+    let mut text = std::fs::read_to_string(&manifest).expect("read the manifest");
+    text.push_str("\n[backend.typescript]\ncodec = true\n");
+    std::fs::write(&manifest, text).expect("write the manifest");
+    let dir = copies.path().join("out");
+    let (code, _, stderr) = build(&root, &dir, "typescript");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+    assert!(dir.join("app.codec.ts").exists(), "the codec module");
+    assert!(
+        !dir.join("app.parts.codec.ts").exists(),
+        "the other package gets no codec module"
+    );
+}
+
+/// A package that holds an inline service and a declared interface that both
+/// nest a streaming interface builds for the `typescript` emit and the `rust`
+/// emit.
+#[test]
+fn a_package_with_an_inline_service_and_a_declared_interface_builds() {
     let out = TempDir::new("inline-and-declared");
     let dir = out.path().join("typescript");
     let (code, _, stderr) = build(&fixture("inline-and-declared"), &dir, "typescript");
-    assert_eq!(code, 1, "stderr:\n{stderr}");
-    assert_eq!(stderr.matches("RIDL-168").count(), 1, "stderr:\n{stderr}");
-    assert!(
-        stderr.contains("`Widget.feed` is a stream member of `Widget`, which `Screen.slots` nests"),
-        "{stderr}"
-    );
-    assert!(
-        !stderr.contains("which another package declares"),
-        "{stderr}"
-    );
-    assert!(!stderr.contains("Panel"), "{stderr}");
-    assert!(holds_nothing(&dir), "the build wrote a file");
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(!stderr.contains("RIDL-168"), "{stderr}");
+    assert!(dir.join("app.ts").exists(), "the domain module");
 
     let dir = out.path().join("rust");
     let (code, _, stderr) = build(&fixture("inline-and-declared"), &dir, "rust");
     assert_eq!(code, 0, "stderr:\n{stderr}");
     assert!(!stderr.contains("RIDL-168"), "{stderr}");
+
+    let dir = out.path().join("both");
+    let (code, _, stderr) = ridl(&[
+        "build".as_ref(),
+        fixture("inline-and-declared").as_os_str(),
+        "--out-dir".as_ref(),
+        dir.as_os_str(),
+        "--emit".as_ref(),
+        "rust".as_ref(),
+        "--emit".as_ref(),
+        "typescript".as_ref(),
+    ]);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert!(dir.join("app.ts").exists() && dir.join("app.rs").exists());
 }
 
 /// RIDL-167 covers a nested member of an inline service body, as it covers

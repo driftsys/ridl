@@ -588,6 +588,16 @@ amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
 [the nested members chapter](../book/nested-members.md) are their durable
 records.
 
+The design and plan of streams of nested interface members for TypeScript
+(`2026-12-22-ts-nested-streams-{design,plan}.md`) were archived on 2026-12-22,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1552); this is not a merge or release claim. The 2026-12-22
+amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+[ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
+[the codec table record](../design/ts-codec-table.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.
+
 The stream slot memory design and plan
 (`2026-12-22-stream-slot-memory-{design,plan}.md`) were archived on 2026-12-23,
 after the implementation tests passed on the development branch

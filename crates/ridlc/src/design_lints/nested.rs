@@ -9,9 +9,9 @@
 //! entry point refuses a unit that holds one when the build runs a plugin whose
 //! table does not set the key (RIDL-167), and refuses, for the Rust and
 //! TypeScript emits, a nested member whose interface the generated face cannot
-//! reach (RIDL-168; for TypeScript, only a nested member of a declared
-//! interface, and a nested interface of another package that gets no codec
-//! module), before any generator runs and before any artifact is written.
+//! reach (RIDL-168; for TypeScript, only with `codec = true`, and only a nested
+//! member of a declared interface whose nested interface belongs to another
+//! package that gets no codec module), before any generator runs and before any artifact is written.
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_ir::v2;
@@ -102,64 +102,6 @@ fn nested_members_in(
                     _ => None,
                 })
         })
-}
-
-/// One RIDL-168 for each stream member and each upload of an interface that a
-/// nested member of `packages` names, at the stream member: the TypeScript
-/// client of a nested interface carries no stream yet (driftsys/ridl#1552). The
-/// Rust face generates them. A target member is reported once, however many
-/// nested members name its interface; the message names the first of them. A
-/// nested member of an inline service body does not count: the TypeScript
-/// output writes nothing for it (driftsys/ridl#1486).
-pub(crate) fn nested_stream_refusals(
-    packages: &[&v2::Package],
-    sites: &SiteIndex,
-) -> Vec<Diagnostic> {
-    let mut reported: Vec<(String, String, String)> = Vec::new();
-    let mut refusals = Vec::new();
-    for package in packages {
-        for (shape, member, nested) in nested_members_in(package, false) {
-            let Some((target_package, target)) = resolve(packages, package, &nested.interface_ref)
-            else {
-                continue;
-            };
-            for interaction in &target.interface.interactions {
-                let Some(what) = stream_kind(interaction) else {
-                    continue;
-                };
-                let key = (
-                    target_package.name.clone(),
-                    target.name.to_string(),
-                    interaction.name.clone(),
-                );
-                if reported.contains(&key) {
-                    continue;
-                }
-                reported.push(key);
-                refusals.push(Diagnostic {
-                    code: DiagCode::RIDL_168,
-                    severity: Severity::Error,
-                    message: format!(
-                        "`{target}.{stream}` is {what} of `{target}`, which `{shape}.{nested}` \
-                         nests, and stream members and uploads of a nested interface are not \
-                         generated for the TypeScript output yet, so this build wrote nothing \
-                         (driftsys/ridl#1552)",
-                        target = target.name,
-                        stream = interaction.name,
-                        nested = member.name,
-                    ),
-                    primary: site(sites.member(
-                        &target_package.name,
-                        target.name,
-                        &interaction.name,
-                    )),
-                    labels: Vec::new(),
-                    fixits: Vec::new(),
-                });
-            }
-        }
-    }
-    refusals
 }
 
 /// One RIDL-168 for each nested member of `packages` whose interface the
@@ -267,31 +209,4 @@ fn resolve<'p>(
         .shapes()
         .find(|shape| shape.service.is_none() && shape.name == name)?;
     Some((package, shape))
-}
-
-/// How a RIDL-168 names `interaction` when it carries a stream: `a stream
-/// member` for a query whose reply is a stream, `an upload` for a call with a
-/// stream parameter, and `None` for a member with no stream.
-fn stream_kind(interaction: &v2::Decl) -> Option<&'static str> {
-    let is_stream = |ty: Option<&v2::FieldType>| {
-        ty.is_some_and(|ty| matches!(ty.kind, Some(v2::field_type::Kind::Stream(_))))
-    };
-    let (params, reply) = match interaction.kind.as_ref()? {
-        v2::decl::Kind::CommandDef(command) => (&command.params, false),
-        v2::decl::Kind::QueryDef(query) => (
-            &query.params,
-            matches!(
-                query.return_type.as_ref().and_then(|ret| ret.kind.as_ref()),
-                Some(v2::return_type::Kind::Value(ty)) if is_stream(Some(ty))
-            ),
-        ),
-        _ => return None,
-    };
-    if params.iter().any(|param| is_stream(param.r#type.as_ref())) {
-        Some("an upload")
-    } else if reply {
-        Some("a stream member")
-    } else {
-        None
-    }
 }

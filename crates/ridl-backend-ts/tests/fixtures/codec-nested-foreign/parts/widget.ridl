@@ -3,6 +3,14 @@ package demo.parts
 /// A level.
 type Level : integer [0..100]
 
+/// Two levels.
+struct Pair {
+  /// The first level.
+  a : Level
+  /// The second level.
+  b : Level
+}
+
 /// One widget of a screen.
 interface Widget {
   /// The widget's level.
@@ -11,4 +19,12 @@ interface Widget {
   event moved : Level @[100ms..1s]
   /// Sets the widget's level.
   command setLevel(level: Level) @[..50ms]
+  /// Streams the level pairs from `from`.
+  query chunks(from: Level): <Pair> @[..200ms]
+  /// Streams the widget's log lines.
+  query lines(): <string> @[..200ms]
+  /// Uploads the widget's image.
+  command put(data: <bytes>) @[..200ms]
+  /// Uploads level pairs and replies with their highest level.
+  query send(values: <Pair>): Level @[..200ms]
 }

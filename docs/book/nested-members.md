@@ -275,17 +275,17 @@ deep.
 
 The Rust output generates a stream member and an upload of a nested interface:
 the outer face keeps one set of stream slots for each instance, so two instances
-of one interface run their streams and uploads at the same time. The TypeScript
-output does not generate them yet. A build that emits `typescript` refuses each
-stream member and each upload of a nested interface of a declared interface with
-RIDL-168 and writes nothing; it is tracked in [driftsys/ridl#1552][i1552]. A
-`rust` build refuses a nested member whose interface the Rust emitter skips, and
-a `typescript` build with `codec = true` refuses a nested member whose interface
-another package declares when that package gets no codec module (the package has
-no payload type, no stream call and no nested member of an interface of another
-package); both write nothing. A `typescript` build refuses neither for a nested
-member of an inline service body, which it does not generate. The rest of the
-generation of nested members is tracked in [driftsys/ridl#1512][i1512].
+of one interface run their streams and uploads at the same time. With
+`codec = true`, the TypeScript output generates them as methods of each view,
+which send each stream call under the number of the instance; the `bind` of the
+outer class then asks for a `StreamCaller` port. A `rust` build refuses a nested
+member whose interface the Rust emitter skips, and a `typescript` build with
+`codec = true` refuses a nested member whose interface another package declares
+when that package gets no codec module (the package has no payload type, no
+stream call and no nested member of an interface of another package); both write
+nothing. A `typescript` build draws no refusal for a nested member of an inline
+service body, which it does not generate. The rest of the generation of nested
+members is tracked in [driftsys/ridl#1512][i1512].
 
 A server object holds a buffer for a stream or an upload only while it runs.
 Each nested instance has its own slots, and an idle slot is one pointer. The
@@ -358,5 +358,4 @@ source side, and `ridl diff` exits 2 with that error before it compares.
 [adr-0037]: https://github.com/driftsys/ridl/blob/main/docs/decisions/ADR-0037-nested-interface-members.md
 [i1486]: https://github.com/driftsys/ridl/issues/1486
 [i1512]: https://github.com/driftsys/ridl/issues/1512
-[i1552]: https://github.com/driftsys/ridl/issues/1552
 [i1518]: https://github.com/driftsys/ridl/issues/1518
