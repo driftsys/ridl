@@ -736,12 +736,15 @@ or stopped reading the stream, is `end_claim`, which settles the claim so that
 the caller's call slot is given back. The source is dropped with its slot. Each
 slot, of a stream, an upload or the reply of a duplex call, is an
 `Option<Box<_>>` (driftsys/ridl#1554): the start of the stream allocates it, its
-end or the drop of `Serve` frees it, and an idle slot is one pointer. Dropping
-`Serve` stops every stream it still drives with `abort_claim` and
-`Transport::Interrupted` and drops its source, so that `blocking::serve`, which
-drops the future when its timeout passes, leaves no claim held. `ensure` is not
-evaluated on a streamed reply. `tests/stream_face.rs` tests these paths over
-`ridl-loopback`.
+end or the drop of `Serve` frees it, and an idle slot is one pointer. A duplex
+call keeps one slot, with its upload buffer, until its reply stream ends. Every
+slot is built by the generated function `__ridl_boxed`, which is never inlined:
+the expression that builds a slot needs a stack frame of about the buffer, and
+only the start of a stream or an upload has that frame. Dropping `Serve` stops
+every stream it still drives with `abort_claim` and `Transport::Interrupted` and
+drops its source, so that `blocking::serve`, which drops the future when its
+timeout passes, leaves no claim held. `ensure` is not evaluated on a streamed
+reply. `tests/stream_face.rs` tests these paths over `ridl-loopback`.
 
 Byte and text reply members instead return `ByteSource`; `serve` polls each
 source once per poll under the same shared budget and stages bytes up to
@@ -988,11 +991,14 @@ while the flag was set, up to the loop's own limit of polls per frame, so that
 `Serve`'s self-wake at 32 claims is not lost until the next frame. A `no_std`
 frame loop with an allocator writes the same small waker over
 `alloc::task::Wake` on an `Arc`; one without an allocator needs a hand-written
-`RawWaker`, which needs `unsafe`. Inside this repository the fixture is
-`include!`d by the backend crate's own tests, and `cfg(feature = "std")` is
-evaluated against the including crate, so `crates/ridl-backend-rust` declares a
-`std` feature of its own, on by default and read by nothing in the library, for
-that purpose alone.
+`RawWaker`, which needs `unsafe`. That second case cannot use the generated
+crate: its `lib.rs` links `alloc` ([generated code](../book/generated-code.md)),
+so a program without a global allocator does not build with it, and a face with
+a stream or an upload allocates at each start. Inside this repository the
+fixture is `include!`d by the backend crate's own tests, and
+`cfg(feature = "std")` is evaluated against the including crate, so
+`crates/ridl-backend-rust` declares a `std` feature of its own, on by default
+and read by nothing in the library, for that purpose alone.
 
 ## The encoding and the ports
 
@@ -1408,19 +1414,21 @@ the place is how `ridlc` names the crate and its module tree, for every
 workspace alike, and not a special case for one.
 
 **Every face method sizes its payload buffer from `MAX_SIZE` and puts it on the
-stack.** That follows from two decisions the records already hold: these methods
-allocate nothing
-([ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md)), and the
-declared bound is the buffer size ([the codec design](flatbuffers-codec.md)).
-The face carries a method, and so a `BUFFER`, for a signal, an event, a command
-and a query only; a fixed is provisioned, not interacted with, so the face has
-no method for it, `MAX_BUFFER_SIZE` counts no fixed, and its payload, up to
-65,280 bytes, is read through the view in place. Every other payload keeps its
-default ceiling, 16,128 bytes or less, unless a `[limits.interaction]` entry
-raises its member, so generated code puts no `BUFFER` larger than 16,128 bytes
-on the stack for a member that keeps its default. A member raised above 16,128
-bytes, up to 65,280, pays for its own stack buffer: a target with a small stack
-uses the encode API that takes a caller's buffer, or does not raise the member
+stack.** That follows from two decisions the records already hold: the methods
+of a signal, an event, a command and a query allocate nothing for the buffer
+([ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md); the server
+object does allocate the slot of a stream or an upload when it starts one), and
+the declared bound is the buffer size
+([the codec design](flatbuffers-codec.md)). The face carries a method, and so a
+`BUFFER`, for a signal, an event, a command and a query only; a fixed is
+provisioned, not interacted with, so the face has no method for it,
+`MAX_BUFFER_SIZE` counts no fixed, and its payload, up to 65,280 bytes, is read
+through the view in place. Every other payload keeps its default ceiling, 16,128
+bytes or less, unless a `[limits.interaction]` entry raises its member, so
+generated code puts no `BUFFER` larger than 16,128 bytes on the stack for a
+member that keeps its default. A member raised above 16,128 bytes, up to 65,280,
+pays for its own stack buffer: a target with a small stack uses the encode API
+that takes a caller's buffer, or does not raise the member
 ([ADR-0030](../decisions/ADR-0030-transfer-and-bound-limits.md) decision 5). The
 face itself refuses no payload for its size: the one refusal on send is the
 port's `TooLarge { cap }`, which the runtime raises against the member's limit
@@ -1567,9 +1575,13 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   slot: a byte or text stream and an upload of bytes or text with a buffer of
   the member's limit, 16,128 bytes by default, and a stream of named elements
   with a buffer for one element. The end of the stream or the drop of the server
-  object frees it. Running out of memory there aborts, as for the `String` and
-  `Vec` that a request decodes to. The server object therefore grows by pointers
-  and by the other fields of each instance, not by buffers. The sizes below are
+  object frees it; a duplex call keeps the upload buffer until its reply stream
+  ends. A face with a stream or an upload therefore needs an allocator. A
+  `no_std` program with no global allocator does not build with the generated
+  crate: rustc reports `no global memory allocator found but one is required`.
+  Running out of memory there aborts, as for the `String` and `Vec` that a
+  request decodes to. The server object therefore grows by pointers and by the
+  other fields of each instance, not by buffers. The sizes below are
   `size_of_val` of the value that `serve` returns, over the handler of
   `ridl-loopback` and the providers of
   `crates/ridl-backend-rust/tests/nested_streams.rs`, on a 64-bit target
@@ -1577,12 +1589,21 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   `Widget` has three stream queries and one byte upload: `Widget` 208 bytes,
   `Screen` with three widgets 296, `Wall` with 16 widgets 816 and `Hall` with 33
   widgets 1,496. The test `an_idle_server_object_holds_no_stream_buffer` of that
-  file bounds `Widget` at 2,048 bytes and each further instance at 1,024, and
-  prints the sizes
+  file bounds `Widget` at 512 bytes and each further instance at 128, and prints
+  the sizes
   (`cargo test -p ridl-backend-rust --test nested_streams -- --nocapture
   server_object`).
-  The sizes follow the target and the provider and port types. Sharing a pool of
-  buffers among the slots is not built.
+  The sizes follow the target, the provider type and the port type. They do not
+  follow the provider's `Source` and `Consumer` types, which are inside the
+  slots. The start of a stream or an upload needs more stack than a poll that
+  starts nothing, by about the size of the buffer in release. The measured case
+  is a byte reply stream, `query raw(): <bytes>`, with the default limit of
+  16,128 bytes and no upload, over `ridl-loopback`, on aarch64 macOS with rustc
+  1.98.1: a `Serve` poll that starts the stream uses about 17 KB of stack in
+  release and about 35 KB in debug, and a poll that starts nothing uses under 1
+  KB in release and about 4 KB in debug. An upload and a duplex call were not
+  measured. These figures change with the toolchain and the profile. Sharing a
+  pool of buffers among the slots is not built.
 - **Refusals.** `ridl build --emit rust` refuses with RIDL-168 a nested member
   whose interface the emitter skips. The backend called directly returns an
   error for that case, and for the mismatch of instances named at the end of

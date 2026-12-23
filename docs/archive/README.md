@@ -1355,9 +1355,9 @@ provenance. Nothing here is normative — the current references live in
   Archived verbatim on 2026-12-23, after the implementation tests passed on the
   development branch; this is not a merge or release claim. The plan's tasks are
   not a description of the as-built code. The durable records are the 2026-12-22
-  and 2026-12-23 amendments of
-  [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md), the 2026-12-22
-  amendment of [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+  amendment of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md),
+  the 2026-12-22 amendment of
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
   [the interaction face record](../design/interaction-face.md),
   [the generated code chapter](../book/generated-code.md) and
   [the nested members chapter](../book/nested-members.md).
