@@ -510,6 +510,30 @@ fn a_second_put_while_one_runs_is_busy() {
     );
     assert_eq!(s.borrow().ends, 0);
 }
+/// The end of a byte upload frees its slot: the next `put` is acknowledged,
+/// not answered `Busy`, and its bytes reach a consumer that ends once more.
+#[test]
+fn a_put_after_the_end_of_the_previous_one_runs() {
+    let rt = docs();
+    let (s, mut p) = state();
+    let mut serve = generated::docs::serve(rt.handler(), &mut p);
+    for (number, bytes) in [(1, b"first"), (2, b"again")] {
+        let mut client = generated::docs::Client::new(rt.caller());
+        let (mut call, mut sink) = client.put(info());
+        pending(&mut serve);
+        assert_eq!(poll(&mut call), Poll::Ready(Ok(())), "put {number}");
+        assert_eq!(
+            cx_write(|cx| sink.poll_write(cx, bytes)),
+            Poll::Ready(Ok(bytes.len()))
+        );
+        assert_eq!(cx_write(|cx| sink.poll_end(cx)), Poll::Ready(Ok(())));
+        for _ in 0..6 {
+            pending(&mut serve);
+        }
+        assert_eq!(s.borrow().ends, number, "put {number} ended once");
+    }
+    assert_eq!(s.borrow().bytes, b"firstagain");
+}
 #[test]
 fn empty_byte_and_text_writes_make_no_port_call() {
     let rt = docs();

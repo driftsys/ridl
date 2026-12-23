@@ -1361,17 +1361,35 @@ fn a_slot_of_a_member_with_a_raised_limit_is_boxed() {
     let log = dense(&module(&source, "log"));
     for (face, line) in [
         (&docs, "fetch:__RidlSlot<ByteStreamSlot<P::Fetch,40000>>"),
-        (
-            &docs,
-            "streams.fetch=Some(::std::boxed::Box::new(ByteStreamSlot{",
-        ),
+        (&docs, "streams.fetch=Some(__ridl_boxed(||ByteStreamSlot{"),
         (&log, "history:__RidlSlot<StreamSlot<"),
-        (
-            &log,
-            "streams.history=Some(::std::boxed::Box::new(StreamSlot{",
-        ),
+        (&log, "streams.history=Some(__ridl_boxed(||StreamSlot{"),
     ] {
         assert!(face.contains(line), "`{line}` is in the face:\n{face}");
+    }
+}
+
+/// A slot holds its buffer inline, so the expression that builds one needs a
+/// stack frame of about that buffer. Every slot is built by one helper that is
+/// never inlined, so that only the start of a stream or an upload has the frame.
+#[test]
+fn every_slot_is_built_by_a_helper_that_is_never_inlined() {
+    let source = stream_face();
+    for (name, starts) in [("log", 6), ("docs", 4)] {
+        let face = dense(&module(&source, name));
+        let helper = "#[inline(never)]fn__ridl_boxed<S>(make:impl::core::ops::FnOnce()->S)\
+                      ->::std::boxed::Box<S>{::std::boxed::Box::new(make())}";
+        assert!(face.contains(helper), "the helper of `{name}`:\n{face}");
+        assert_eq!(
+            face.matches("__ridl_boxed(||").count(),
+            starts,
+            "each slot of `{name}` is built by the helper:\n{face}"
+        );
+        assert_eq!(
+            face.matches("::std::boxed::Box::new(").count(),
+            1,
+            "only the helper of `{name}` calls `Box::new`:\n{face}"
+        );
     }
 }
 
@@ -1758,7 +1776,7 @@ fn each_upload_sink_uses_its_members_limit_without_byte_staging() {
             );
             let initializer = between(
                 &generated,
-                &format!("streams.{member}=Some(::std::boxed::Box::new(ByteInputSlot{{"),
+                &format!("streams.{member}=Some(__ridl_boxed(||ByteInputSlot{{"),
                 "streams.__started=true;",
             );
             assert!(

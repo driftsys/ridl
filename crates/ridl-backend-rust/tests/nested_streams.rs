@@ -1539,6 +1539,9 @@ fn an_own_stream_started_beside_nested_ones_wakes_serve_again() {
 /// The test bounds `size_of_val` of what `serve` returns, over the handler of
 /// `ridl-loopback` and the providers of this file, for `Widget` and for each
 /// further instance of a nested member, and prints the sizes the records quote.
+/// The bounds are above the sizes of a 64-bit target and below those sizes
+/// plus one buffer of 512 bytes, so a buffer of that size or more held inline
+/// fails them.
 /// Run it with `--nocapture` to read them:
 /// `cargo test -p ridl-backend-rust --test nested_streams -- --nocapture server_object`.
 #[test]
@@ -1548,7 +1551,7 @@ fn an_idle_server_object_holds_no_stream_buffer() {
     // stack of the test thread before any assertion runs.
     let widget_size = widget_server_size();
     println!("Widget: {widget_size}");
-    assert!(widget_size <= 2048, "Widget takes {widget_size} bytes");
+    assert!(widget_size <= 512, "Widget takes {widget_size} bytes");
     nested_server_sizes();
 }
 
@@ -1591,7 +1594,7 @@ fn nested_server_sizes() {
     println!("Hall ({HALL} widgets): {hall_size}");
     let per_instance = (hall_size - wall_size) / (HALL - 16);
     assert!(
-        per_instance <= 1024,
+        per_instance <= 128,
         "each instance takes {per_instance} bytes"
     );
 }
