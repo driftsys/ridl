@@ -408,7 +408,9 @@ other entry below is Accepted.
   `contract::NestedMember` and `contract::Instance<N>`, the typed handle of one
   instance of a nested member (driftsys/ridl#1538). Its 2026-12-22 amendment, on
   decision 8, records that a generated package with a stream member or an upload
-  needs an allocator for its server face (driftsys/ridl#1554).
+  needs an allocator for its server face (driftsys/ridl#1554). Its 2026-12-23
+  amendment, on decision 12, records that a participant receives what it sends,
+  also over two separate port values of one attached instance.
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact

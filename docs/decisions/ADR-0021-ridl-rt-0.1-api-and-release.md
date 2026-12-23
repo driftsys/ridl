@@ -329,6 +329,17 @@ decision 10. Tracked as driftsys/ridl#1516.
 **Amended 2026-12-22 — decision 8:** a generated package with a stream member or
 an upload needs an allocator for its server face (driftsys/ridl#1554).
 
+**Amended 2026-12-23 — decision 12:** one participant may hold both sides of an
+interface, and it receives what it sends: the signals it publishes, the events
+it raises, and the commands and queries it sends. This holds also when it holds
+its provider port and its consumer port as two separate values of one attached
+instance. The rule promises no order between these sends, and no delivery before
+the sending call returns. No signature changes. The `ridl_rt::port` module
+documentation states the rule, and the `identity` group of `ridl-rt-conformance`
+tests it, because a system can now declare a component that requires an
+interface it offers
+([rsdl reference](../specification/rsdl-language-reference.md) §3.2).
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -1619,6 +1630,9 @@ with no `unsafe` and no second verification pass.
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalReader` listing includes the provided `tolerance`, and a section states the rule of the consumer tolerance. (2026-12-16, decision 11)                                                                                                                                                                                 |
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `SignalWriter` sketch includes `commit_interface`. (2026-12-12, decision 11)                                                                                                                                                                                                                                                 |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptor listing and the nested-instance paragraph name `NestedMember` and `Instance`. (2026-12-19, decision 24)                                                                                                                                                                                         |
+| `crates/ridl-rt/src/port.rs`                                                                     | the module documentation states that a participant receives what it sends (2026-12-23, decision 12)                                                                                                                                                                                                                              |
+| [writing-a-port.md](../book/writing-a-port.md)                                                   | "The port traits" states the same rule, and "Testing a port" names its test (2026-12-23, decision 12)                                                                                                                                                                                                                            |
+| `crates/ridl-rt-conformance`                                                                     | the `identity` group gains `identity_one_instance_receives_what_it_sends` (2026-12-23, decision 12)                                                                                                                                                                                                                              |
 
 ## References
 

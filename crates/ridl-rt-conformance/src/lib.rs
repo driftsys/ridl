@@ -34,6 +34,8 @@
 //!
 //! The opt-in `identity` flag uses [`identity::IdentityFactory`] and the packaged
 //! deployment fixture instead of the base factory's descriptor-free runtime.
+//! It checks the grants of a positive instance, and that an instance attached
+//! twice receives through one attachment what it sends through the other.
 //! `identity_debug` adds twin exclusion, reservation lifetime and listener
 //! permissions; enable this crate's `debug` feature to select it. Both flags
 //! leave the original [`Factory`] hooks unchanged.
@@ -42,10 +44,6 @@
 //! `StreamHandler` for runtimes that override both. It has the same port bounds
 //! as `streams` and adds no factory hook. A runtime using the methods' defaults
 //! omits this flag and retains its existing stream tests.
-//!
-//! The base suite includes the test of one participant with both roles on an
-//! interface (the `roles` module). It needs no flag, because every
-//! [`Factory::Runtime`] implements the ports of both sides.
 //!
 //! # What the suite leaves out
 //!
@@ -59,11 +57,11 @@
 //!   what [`Factory::advance`] does with a negative duration, and which error
 //!   the fault of [`Factory::fail_next_settle`] reports beyond not being
 //!   `UnknownClaim`.
-//! - **One participant over separate handles.** The test of a participant
-//!   with both roles sends and receives through one [`Factory::Runtime`]
-//!   value. A runtime that hands a participant one port for the provider face
-//!   and another for the consumer face, as `ridl-loopback`'s `Node` does,
-//!   tests that itself.
+//! - **A participant's own messages without the `identity` flag.** The rule
+//!   that a participant receives what it sends, over two separate port values
+//!   of one attached instance, is tested in the `identity` group, because
+//!   only [`identity::IdentityFactory`] can attach an instance twice. A
+//!   runtime that omits the flag tests that itself.
 //! - **A handler that has served nothing.** [`Handler::serve`] starts
 //!   presentation at the members listed, and every handler in the suite calls
 //!   it before it takes a claim. `ridl-loopback` deviates from that on
@@ -154,7 +152,6 @@ pub mod clock;
 pub mod coherent;
 pub mod events;
 pub mod raise_at;
-pub mod roles;
 pub mod scannable;
 pub mod signal_wake;
 pub mod signals;
@@ -362,7 +359,6 @@ macro_rules! suite {
             calls::a_handler_cannot_settle_another_handlers_claim,
             calls::two_handlers_each_receive_only_what_they_served,
             calls::a_call_sent_without_a_context_arrives_without_one,
-            roles::one_participant_receives_what_it_provides,
         );
     };
     ($factory:ty; $($extension:ident),+ $(,)?) => {
@@ -490,6 +486,7 @@ macro_rules! suite {
     (@identity $factory:ty) => {
         $crate::suite!(@tests $factory;
             identity::identity_positive_grants,
+            identity::identity_one_instance_receives_what_it_sends,
         );
     };
     (@identity_debug $factory:ty) => {
@@ -713,11 +710,17 @@ mod tests {
                     asked.push(Arm::Trace);
                 }
                 if module == "identity" {
-                    asked.push(if name == "identity_positive_grants" {
-                        Arm::Identity
-                    } else {
-                        Arm::IdentityDebug
-                    });
+                    asked.push(
+                        if matches!(
+                            name,
+                            "identity_positive_grants"
+                                | "identity_one_instance_receives_what_it_sends"
+                        ) {
+                            Arm::Identity
+                        } else {
+                            Arm::IdentityDebug
+                        },
+                    );
                 }
                 let arm = match asked[..] {
                     [] => Arm::Base,

@@ -6,7 +6,6 @@
 //! or compiler dependency is needed.
 
 use ridl_rt::contract::{CatalogHash, CatalogRef};
-#[cfg(feature = "debug")]
 use ridl_rt::contract::{InterfaceNo, Ordinal};
 use ridl_rt::port::*;
 
@@ -84,18 +83,13 @@ fn id(number: i32) -> ridl_rt::contract::InstanceNo {
     ridl_rt::contract::InstanceNo::new(number).unwrap()
 }
 
-#[cfg(feature = "debug")]
 const IFACE: InterfaceNo = InterfaceNo(1);
-#[cfg(feature = "debug")]
 // fixtures/identity/{alpha,beta,mapped,remote}/face.ridl declares Face members
 // in ordinal order: value (signal) 1, changed (event) 2, put(value) (command) 3,
 // get() -> Value (query) 4. Keep these constants and call signatures in sync.
 const SIGNAL: Ordinal = Ordinal(1);
-#[cfg(feature = "debug")]
 const EVENT: Ordinal = Ordinal(2);
-#[cfg(feature = "debug")]
 const COMMAND: Ordinal = Ordinal(3);
-#[cfg(feature = "debug")]
 const QUERY: Ordinal = Ordinal(4);
 
 /// Local instances receive only their offered and mapped catalogs.
@@ -123,6 +117,64 @@ pub fn identity_positive_grants<F: IdentityFactory>() {
         ..ALPHA
     };
     assert!(F::attach(&node, id(1), &wrong).is_err());
+}
+
+/// One instance that offers a catalog and uses it receives what it sends,
+/// also when it holds its provider port and its consumer port as two separate
+/// values: a consumer attachment reads the signal the provider attachment
+/// publishes and receives the event it raises, and the provider attachment is
+/// presented the command and the query the consumer attachment sends.
+///
+/// The `ridl_rt::port` module documentation states the rule. A system
+/// declares such an instance with a component that requires an interface
+/// listed by a service it offers. A runtime accepts a second attachment of
+/// one instance to one catalog, because generated code takes a port per face.
+pub fn identity_one_instance_receives_what_it_sends<F: IdentityFactory>() {
+    let node = F::node(DESCRIPTOR, "Local");
+    let mut provider = F::attach(&node, id(1), &ALPHA).unwrap();
+    let mut consumer = F::attach(&node, id(1), &ALPHA).unwrap();
+    let mut out = [0; 8];
+
+    provider.set(IFACE, SIGNAL, &[1]).unwrap();
+    provider.commit();
+    let sample = consumer.read(IFACE, SIGNAL, &mut out).unwrap();
+    assert_eq!(
+        &out[..sample.len],
+        &[1],
+        "an instance reads the signal it publishes"
+    );
+
+    consumer.subscribe(IFACE, &[EVENT]).unwrap();
+    provider.raise(IFACE, EVENT, &[2], None).unwrap();
+    let occurrence = consumer
+        .next(&mut out)
+        .unwrap()
+        .expect("an instance receives the event it raises");
+    assert_eq!((occurrence.iface, occurrence.ord), (IFACE, EVENT));
+    assert_eq!(&out[..occurrence.len], &[2]);
+
+    provider.serve(IFACE, &[COMMAND, QUERY]).unwrap();
+    let command = consumer.command(IFACE, COMMAND, &[3], None).unwrap();
+    let claim = provider
+        .next_claim(&mut out)
+        .unwrap()
+        .expect("an instance is presented the command it sends");
+    assert_eq!((claim.iface, claim.ord), (IFACE, COMMAND));
+    assert_eq!(&out[..claim.len], &[3]);
+    provider.settle(claim.id, Ok(&[])).unwrap();
+    assert_eq!(consumer.ack(command), Some(Ok(())));
+
+    let query = consumer.query(IFACE, QUERY, &[4], None).unwrap();
+    let claim = provider
+        .next_claim(&mut out)
+        .unwrap()
+        .expect("an instance is presented the query it sends");
+    assert_eq!((claim.iface, claim.ord), (IFACE, QUERY));
+    provider.settle(claim.id, Ok(&[5])).unwrap();
+    let Ok(Some(Ok(len))) = consumer.reply(query, &mut out) else {
+        panic!("an instance reads the reply to its own query");
+    };
+    assert_eq!(&out[..len], &[5]);
 }
 
 /// A twin receives exactly the grants of its positive counterpart.

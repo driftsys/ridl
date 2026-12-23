@@ -14,6 +14,15 @@
 //! this crate's workspace implements it yet, and the generated face does not
 //! read it yet.
 //!
+//! One participant may hold both sides of an interface, and it receives what it
+//! sends. A signal it publishes is readable through a signal reader of its own,
+//! an event it raises is delivered to an event source of its own that
+//! subscribed, and a command or a query it sends is presented to a handler of
+//! its own that serves the member, as another participant's would be. This
+//! holds also when the participant holds its provider port and its consumer
+//! port as two separate values of one attached instance. The rule promises no
+//! order between these sends, and no delivery before the sending call returns.
+//!
 //! [`ScannableSignals`], [`CoherentSignals`], [`SignalWake`] and
 //! [`EventRaiseAt`] are extensions.
 //! They describe mechanisms some runtimes have, not interaction semantics every
