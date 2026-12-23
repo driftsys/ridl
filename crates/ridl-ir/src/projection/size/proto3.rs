@@ -26,22 +26,15 @@
 //! but shared: an optional array or map field of a struct or a tuple
 //! (`emit_struct`, `emit_induced_tuple`, ADR-0013 decision 7) is the rule
 //! [`proto3_projection::optional_repeated`], which the backend and this sizer
-//! both call. The backend's name-collision
-//! refusals, at member and package scope, are **not** reproduced: two struct
-//! field names that coincide after `snake_case` (`emit_struct`); two enum
-//! values that coincide after `SCREAMING_SNAKE_CASE`, one that spells the
-//! synthesized `<PREFIX>_UNSPECIFIED`, or a reserved enum name equal to a
-//! live value (`emit_enum`); a union arm named `value`, the name of the
-//! `oneof` every union message carries, or two arms that project to one name
-//! (`emit_union`); an induced tuple message named as another tuple or as a
-//! declared type (`emit_induced_tuples`); and every other package-scope
-//! claim that clashes, such as a declared type named as a generated
-//! `<Interface>Ordinal` table (`SymbolScope::claim`). A payload in a package
-//! the backend refuses on a name collision still gets a proto3 bound here: the
-//! wire size does not depend on the names. Sharing the remaining refusal rules
-//! between the schema backend, this sizer and the model projection is tracked
-//! by driftsys/ridl#690; `docs/design/proto3-codec.md` records the remaining
-//! independent walks.
+//! both call.
+//!
+//! The name-collision refusals of the `.proto` emitter and the Rust proto3
+//! codec, `crate::codegen::proto3_names`, are **not** reproduced: a payload in
+//! a package refused on a name collision still gets a proto3 bound here,
+//! because the wire size does not depend on the names. Sharing the remaining
+//! refusal rules between the schema backend, this sizer and the model
+//! projection is tracked by driftsys/ridl#690;
+//! `docs/design/proto3-codec.md` records the remaining independent walks.
 //!
 //! proto3 has no unbounded state: typl bounds every collection, so a message
 //! is bounded or absent, and the cause of an absence says why. A member the
@@ -398,10 +391,10 @@ fn struct_size<'a>(
 }
 
 /// The message of the union `name` declared in `home`: its largest arm, as
-/// a field of the `oneof` at the arm's ordinal. The backend's name-collision
-/// refusals in `emit_union` — an arm named `value`, the `oneof`'s own name,
-/// and two arms that project to one name — are not reproduced (module doc,
-/// driftsys/ridl#690).
+/// a field of the `oneof` at the arm's ordinal. The name-collision refusals
+/// of a union in `crate::codegen::proto3_names` — an arm named `value`, the
+/// `oneof`'s own name, and two arms that project to one name — are not
+/// reproduced (module doc, driftsys/ridl#690).
 fn union_size<'a>(
     name: &'a str,
     def: &'a UnionDef,

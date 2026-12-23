@@ -1173,6 +1173,14 @@ impl<'a> Codec<'a> {
                     .map(|item| allow_dead_code_if_internal(message.visibility, item)),
             );
         }
+        // A package whose proto3 names collide has no `.proto`, so it gets no
+        // codec either. The check follows every other refusal of this codec,
+        // so a package it refuses for another cause keeps that message.
+        if let Some(refused) = ridl_ir::codegen::proto3_names::refusal(self.ctx.model) {
+            return Err(GenerateError {
+                message: refused.message,
+            });
+        }
         Ok((items, owners))
     }
 
