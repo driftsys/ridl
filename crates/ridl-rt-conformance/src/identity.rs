@@ -175,6 +175,7 @@ pub fn identity_one_instance_receives_what_it_sends<F: IdentityFactory>() {
         .unwrap()
         .expect("an instance is presented the query it sends");
     assert_eq!((claim.iface, claim.ord), (IFACE, QUERY));
+    assert_eq!(&out[..claim.len], &[4]);
     provider.settle(claim.id, Ok(&[5])).unwrap();
     let Ok(Some(Ok(len))) = consumer.reply(query, &mut out) else {
         panic!("an instance reads the reply to its own query");

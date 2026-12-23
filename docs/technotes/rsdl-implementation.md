@@ -191,8 +191,9 @@ simply a diagnostic the fence did not allow. `CONTRIBUTING.md` and `AGENTS.md`
 state the rule.
 
 The chapter is [`docs/book/rsdl.md`](../book/rsdl.md), written as built: it says
-there is no runtime, and every fact it states about the lowered system and about
-`ridl diff` is pinned by a test.
+that no runtime reads the system artifact and what `ridl-loopback` reads from
+the deployment descriptor, and every fact it states about the lowered system and
+about `ridl diff` is pinned by a test.
 
 ## What is not built yet
 

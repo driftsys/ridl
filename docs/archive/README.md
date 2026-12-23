@@ -1367,8 +1367,8 @@ provenance. Nothing here is normative — the current references live in
   RSDL-308. Archived on 2026-12-23, after the implementation tests passed on the
   development branch; this is not a merge or release claim. The files are
   unchanged except for the path by which the plan names the design. The plan's
-  tasks are not a description of the as-built code. The durable records are
-  §3.2, §12 and §16.3 of
+  tasks are not a description of the as-built code. The durable records are §3.2
+  and §16.3 of
   [the rsdl reference](../specification/rsdl-language-reference.md), which holds
   the reasons and the rejected alternatives, decision 48 of
   [the family overview](../specification/ridl-family-overview.md), the

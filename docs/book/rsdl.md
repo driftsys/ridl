@@ -101,9 +101,10 @@ component PhoneApp [ external ] {
 
 ### A component that requires an interface it offers
 
-A component is one program. The code behind one of its services can read an
-interface that another of its services lists, as a consumer in another component
-would. The component says so with a `requires` line for that interface:
+A component is one execution context. The code behind one of its services can
+read an interface that another of its services lists, as a consumer in another
+component would. The component says so with a `requires` line for that
+interface:
 
 ```ridl
 package veh.lamps

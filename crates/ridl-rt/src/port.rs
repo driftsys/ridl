@@ -10,9 +10,8 @@
 //!
 //! A port is attached to one catalog ([`Attached`]), and the interface numbers
 //! and ordinals its methods take are scoped by that catalog. A port type may
-//! also state the encoding of the bytes it carries ([`Encoded`]); no port in
-//! this crate's workspace implements it yet, and the generated face does not
-//! read it yet.
+//! also state the encoding of the bytes it carries ([`Encoded`]), which is what
+//! the generated face reads.
 //!
 //! One participant may hold both sides of an interface, and it is not excluded
 //! from what it sends. A signal it publishes is readable by a signal reader of

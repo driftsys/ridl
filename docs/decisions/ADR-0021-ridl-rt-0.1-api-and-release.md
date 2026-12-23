@@ -330,18 +330,11 @@ decision 10. Tracked as driftsys/ridl#1516.
 an upload needs an allocator for its server face (driftsys/ridl#1554).
 
 **Amended 2026-12-23 — decision 12:** one participant may hold both sides of an
-interface, and it is not excluded from what it sends. A signal it publishes is
-readable by its own signal reader, and an event it raises reaches its own
-subscribed event source. A command or a query it sends can be presented to its
-own serving handler, on the same terms as to any other participant's handler,
-and is presented to it when no other handler serves the member. This holds also
-when it holds its provider port and its consumer port as two separate values of
-one attached instance. The rule promises no order between these sends, and no
-delivery before the sending call returns. No signature changes. The
-`ridl_rt::port` module documentation states the rule, and the `identity` group
-of `ridl-rt-conformance` tests it, because a system can now declare a component
-that requires an interface it offers
-([rsdl reference](../specification/rsdl-language-reference.md) §3.2).
+interface and is not excluded from what it sends, because a system can now
+declare a component that requires an interface it offers
+([rsdl reference](../specification/rsdl-language-reference.md) §3.2). The
+`ridl_rt::port` module documentation states the rule in full and the `identity`
+group of `ridl-rt-conformance` tests it; no signature changes.
 
 ## Context
 
@@ -1634,7 +1627,7 @@ with no `unsafe` and no second verification pass.
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `SignalWriter` sketch includes `commit_interface`. (2026-12-12, decision 11)                                                                                                                                                                                                                                                 |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptor listing and the nested-instance paragraph name `NestedMember` and `Instance`. (2026-12-19, decision 24)                                                                                                                                                                                         |
 | `crates/ridl-rt/src/port.rs`                                                                     | the module documentation states that a participant is not excluded from what it sends (2026-12-23, decision 12)                                                                                                                                                                                                                  |
-| [writing-a-port.md](../book/writing-a-port.md)                                                   | "The port traits" states the same rule, and "Testing a port" names its test (2026-12-23, decision 12)                                                                                                                                                                                                                            |
+| [writing-a-port.md](../book/writing-a-port.md)                                                   | "The port traits" states what a runtime does for such a participant, and "Testing a port" the second attachment (2026-12-23, decision 12)                                                                                                                                                                                        |
 | `crates/ridl-rt-conformance`                                                                     | the `identity` group gains `identity_one_instance_receives_what_it_sends` (2026-12-23, decision 12)                                                                                                                                                                                                                              |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The ports section states that a participant is not excluded from what it sends. (2026-12-23, decision 12)                                                                                                                                                                                                                        |
 

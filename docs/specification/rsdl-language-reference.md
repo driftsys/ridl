@@ -289,9 +289,9 @@ component Backend [ external ] { requires CruiseControl }
   component with no implementation in this workspace (§9, §13). An external
   component has the same body and keys as any other.
 
-**Why the line is written.** A component is one program, and the code behind one
-of its services can read an interface of another through the runtime, as a
-consumer in another component would. Two uses follow. When the two services
+**Why the line is written.** A component is one execution context, and the code
+behind one of its services can read an interface of another through the runtime,
+as a consumer in another component would. Two uses follow. When the two services
 later move into two components, that code does not change and the `requires`
 line moves with it. A component can also read back what it publishes, as a
 check. The line belongs to the component: rsdl does not describe the inside of
@@ -305,9 +305,9 @@ from the source, the lowered system and the deployment descriptor: a runtime
 that delivers only to the listed consumers would not deliver, the checks that
 run per link would skip it, and with several instances an instance would receive
 what the others publish with no diagnostic. It gains nothing at run time or in
-generated code. The other keeps RSDL-308 and splits the program into two
+generated code. The other keeps RSDL-308 and splits the component into two
 components placed on one machine; it declares two execution contexts where there
-is one program.
+is one.
 
 ### 3.3 `distribution`
 
