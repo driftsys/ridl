@@ -11,11 +11,12 @@ its specification.
 reference, and lowers the checked system to the IR beside the package IR.
 `ridl diff` compares two systems.
 
-**What is not built.** No runtime reads the lowered system. The links, the
+**What is not built.** No runtime reads the system artifact. The links, the
 routing table and the grants this chapter shows are facts the compiler writes
 down; nothing delivers a message along them. `ridl build --emit deployment`
-writes a deployment descriptor from the lowered system, but no runtime in this
-workspace reads it, and there is no transport.
+writes a deployment descriptor from the lowered system, and `Node` of
+`ridl-loopback` reads its machines, instances and catalogs. No runtime in this
+workspace delivers a message between two machines from it.
 
 ## Contracts first
 
@@ -97,6 +98,72 @@ component PhoneApp [ external ] {
   `Dashboard`'s and `PhoneApp`'s `requires Climate` each draw RSDL-409, "not yet
   realizable": every link is lowered to each instance, and there is no
   arbitration. The fence above allows RSDL-409 for that reason.
+
+### A component that requires an interface it offers
+
+A component is one execution context. The code behind one of its services can
+read an interface that another of its services lists, as a consumer in another
+component would. The component says so with a `requires` line for that
+interface:
+
+```ridl
+package veh.lamps
+
+type Percent: integer [0..100]
+
+interface AmbientLight {
+  signal ambient: Percent @[100ms..1s]
+}
+
+interface Lamp {
+  signal brightness: Percent @[100ms..1s]
+}
+
+service Sensing: AmbientLight
+
+service Dimming: Lamp
+```
+
+```rsdl
+package veh.lamps
+
+/// Measures the light and drives the lamps.
+component Lighting {
+  offers Sensing
+  offers Dimming
+  requires AmbientLight
+}
+```
+
+The line resolves like any other `requires` line, and the component that offers
+the interface is `Lighting` itself. When `Lighting` is in the system, each
+deployment holds a link from its instance to itself, with the crossing kind
+`same machine`, and the grant of `Lighting` holds the catalog of `AmbientLight`.
+The generated marker type of the component binds both the provider face and the
+consumer face of the interface (see [Generated code](generated-code.md)).
+Without the line it binds only the provider face.
+
+When the two services move into two components, the `requires` line moves with
+the code that reads the interface:
+
+```rsdl
+package veh.lamps
+
+component LightSensor {
+  offers Sensing
+}
+
+component LampDriver {
+  offers Dimming
+  requires AmbientLight
+}
+```
+
+With several `instances`, every instance of the component is linked to every
+instance, so an instance receives what every instance publishes, its own
+included. It cannot ask for its own values only, because no instance identifier
+travels on the wire. The line draws RSDL-409, as above. An `external` component
+has no link to itself, because both ends of the link are external.
 
 ## The system
 
@@ -303,9 +370,10 @@ locked instance number, which it reports as breaking.
 
 ## What is not here yet
 
-- **No runtime reads the lowered system.** `ridl build --emit deployment` writes
-  one deployment descriptor per deployment from it (see
-  `docs/design/deployment-descriptor.md`).
+- **No runtime reads the system artifact.** `ridl build --emit deployment`
+  writes one deployment descriptor per deployment from the lowered system (see
+  `docs/design/deployment-descriptor.md`), and `Node` of `ridl-loopback` reads
+  the descriptor, in one process.
 - **rsdl declares no transport, no network and no process.** A same-machine
   crossing says two instances share a machine, not how they talk. If a backend
   needs such a fact, it arrives as that backend's namespaced key.

@@ -113,7 +113,6 @@ RIDL-418 error
 RSDL-305 error
 RSDL-306 error
 RSDL-307 error
-RSDL-308 error
 RSDL-309 error
 RSDL-310 error
 RSDL-311 error

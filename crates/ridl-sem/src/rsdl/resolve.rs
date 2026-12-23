@@ -7,15 +7,11 @@
 //! (RSDL-403 for none, RSDL-408 for two). A line those rules leave without one
 //! answer is not resolved, so the lowering never reads half a link. Links are
 //! per deployment (§8 step 3) and are the lowering's (§13).
-//!
-//! RSDL-308 is a rule of one component (§3.2). It runs on every declared
-//! component with the other line rules (see `closure.rs`), through
-//! [`requires_own_service`].
 
 use ridl_core::diag::DiagCode;
 
 use super::closure::{Closure, ComponentLines, InterfaceId, Lookup, service_interfaces};
-use super::{CheckedSystem, ComponentDecl, MemberRef, Reporter, Site};
+use super::{CheckedSystem, Reporter, Site};
 
 /// One resolved `requires` line of a closure component (rsdl §8 steps 1 and
 /// 2).
@@ -31,35 +27,6 @@ pub struct ResolvedRequire {
     pub service: String,
     /// The offering component, as an index into `Closure::components`.
     pub producer: usize,
-}
-
-/// RSDL-308 (rsdl §3.2): whether `interface`, which `line` of `component`
-/// requires, is listed by a service the component offers — `offers` holds its
-/// resolved `offers` lines. Reports it when it is.
-pub(super) fn requires_own_service(
-    lookup: &Lookup,
-    component: &ComponentDecl,
-    offers: &[Option<String>],
-    line: &MemberRef,
-    interface: &InterfaceId,
-    reporter: &mut Reporter,
-) -> bool {
-    let Some(service) = offers.iter().flatten().find(|service| {
-        service_interfaces(service, &lookup.catalog.entries[*service]).contains(interface)
-    }) else {
-        return false;
-    };
-    reporter.error(
-        DiagCode::RSDL_308,
-        line.reference.site,
-        format!(
-            "`{name}` requires `{interface}`, which `{service}` lists, and `{name}` offers \
-             `{service}` — a component cannot be in its own provider set (rsdl reference §3.2)",
-            name = component.name.name,
-            interface = interface.text(),
-        ),
-    );
-    true
 }
 
 /// Checks the two closure rules and resolves every `requires` line of every

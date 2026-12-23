@@ -191,19 +191,20 @@ simply a diagnostic the fence did not allow. `CONTRIBUTING.md` and `AGENTS.md`
 state the rule.
 
 The chapter is [`docs/book/rsdl.md`](../book/rsdl.md), written as built: it says
-there is no runtime, and every fact it states about the lowered system and about
-`ridl diff` is pinned by a test.
+that no runtime reads the system artifact and what `ridl-loopback` reads from
+the deployment descriptor, and every fact it states about the lowered system and
+about `ridl diff` is pinned by a test.
 
 ## What is not built yet
 
-- **A runtime that reads the deployment descriptor.** The per-deployment
-  descriptor is built
+- **A runtime that delivers along the deployment descriptor.** The
+  per-deployment descriptor is built
   ([the deployment descriptor record](../design/deployment-descriptor.md);
-  ADR-0022 decision 12). No runtime in this workspace reads it: `ridl-loopback`
-  is given its catalog by its caller and reads no descriptor at all. A codegen
-  request also reads the lowered system: its deployment section is an emitter
-  over it ([the codegen plugin design](../design/codegen-plugins.md), "The
-  deployment section"). The only plugin that reads that section is the test
-  plugin of `crates/ridlc/tests/layout.rs`; no backend of this workspace reads
-  it.
+  ADR-0022 decision 12). `Node` of `ridl-loopback` reads its machines, instances
+  and catalogs; no runtime in this workspace delivers a message between two
+  machines from it. A codegen request also reads the lowered system: its
+  deployment section is an emitter over it
+  ([the codegen plugin design](../design/codegen-plugins.md), "The deployment
+  section"). The only plugin that reads that section is the test plugin of
+  `crates/ridlc/tests/layout.rs`; no backend of this workspace reads it.
 - **Backend namespace claims.** See RSDL-804 above.

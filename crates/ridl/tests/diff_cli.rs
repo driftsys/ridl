@@ -1225,6 +1225,73 @@ fn a_member_moved_between_distributions_is_listed_under_composition_changed() {
     assert_eq!(stdout, expected);
 }
 
+/// A workspace whose component `Own` requires `interface`, or nothing.
+/// `Own` offers the service of `Horn`, and `Other` the service of `Doors`.
+fn requirement_workspace(dir: &TempDir, root: &str, interface: Option<&str>) -> PathBuf {
+    dir.write(
+        &format!("{root}/ridl.toml"),
+        "[package]\nname = \"app\"\nversion = \"1.0.0\"\n",
+    );
+    dir.write(
+        &format!("{root}/contracts.ridl"),
+        "package app\n\n\
+         type Flag: boolean\n\
+         interface Horn {\n  signal sounding: Flag @[100ms..1s]\n}\n\
+         interface Doors {\n  signal locked: Flag @[100ms..1s]\n}\n\
+         service HornService : Horn\n\
+         service DoorsService : Doors\n",
+    );
+    let line = interface
+        .map(|interface| format!("  requires {interface}\n"))
+        .unwrap_or_default();
+    dir.write(
+        &format!("{root}/main.rsdl"),
+        &format!(
+            "package app\n\n\
+             component Own {{\n  offers HornService\n{line}}}\n\
+             component Other {{ offers DoorsService }}\n\
+             system S {{ Own, Other }}\n"
+        ),
+    );
+    dir.path().join(root)
+}
+
+/// rsdl reference §14: a `requires` line on an interface the component itself
+/// offers has the verdict of a line on an interface another component offers,
+/// when it is added and when it is removed.
+#[test]
+fn a_requires_line_on_an_own_interface_has_the_verdict_of_any_other() {
+    let dir = TempDir::new("own-requirement");
+    let none = requirement_workspace(&dir, "none", None);
+    let own = requirement_workspace(&dir, "own", Some("Horn"));
+    let other = requirement_workspace(&dir, "other", Some("Doors"));
+    let diff = |old: &Path, new: &Path| ridl(&["diff".as_ref(), old.as_os_str(), new.as_os_str()]);
+
+    for (workspace, interface) in [(&own, "app.Horn"), (&other, "app.Doors")] {
+        let (code, stdout, stderr) = diff(&none, workspace);
+        assert_eq!(code, 0, "stdout:\n{stdout}\nstderr:\n{stderr}");
+        assert_eq!(
+            stdout,
+            format!(
+                "identical\n\
+                 composition changed\n\
+                 \x20 app.Own/requires/{interface}: (absent) -> requires {interface}\n"
+            )
+        );
+
+        let (code, stdout, stderr) = diff(workspace, &none);
+        assert_eq!(code, 0, "stdout:\n{stdout}\nstderr:\n{stderr}");
+        assert_eq!(
+            stdout,
+            format!(
+                "identical\n\
+                 composition changed\n\
+                 \x20 app.Own/requires/{interface}: requires {interface} -> (removed)\n"
+            )
+        );
+    }
+}
+
 /// `--format json` prints the stable schema and still keys the exit code on
 /// the verdict.
 #[test]

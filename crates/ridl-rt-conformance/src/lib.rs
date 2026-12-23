@@ -34,6 +34,8 @@
 //!
 //! The opt-in `identity` flag uses [`identity::IdentityFactory`] and the packaged
 //! deployment fixture instead of the base factory's descriptor-free runtime.
+//! It checks the grants of a positive instance, and that an instance attached
+//! twice receives through one attachment what it sends through the other.
 //! `identity_debug` adds twin exclusion, reservation lifetime and listener
 //! permissions; enable this crate's `debug` feature to select it. Both flags
 //! leave the original [`Factory`] hooks unchanged.
@@ -55,6 +57,11 @@
 //!   what [`Factory::advance`] does with a negative duration, and which error
 //!   the fault of [`Factory::fail_next_settle`] reports beyond not being
 //!   `UnknownClaim`.
+//! - **A participant's own messages without the `identity` flag.** The rule
+//!   that a participant is not excluded from what it sends, over two separate
+//!   port values of one attached instance, is tested in the `identity` group,
+//!   because only [`identity::IdentityFactory`] can attach an instance twice.
+//!   A runtime that omits the flag tests that itself.
 //! - **A handler that has served nothing.** [`Handler::serve`] starts
 //!   presentation at the members listed, and every handler in the suite calls
 //!   it before it takes a claim. `ridl-loopback` deviates from that on
@@ -479,6 +486,7 @@ macro_rules! suite {
     (@identity $factory:ty) => {
         $crate::suite!(@tests $factory;
             identity::identity_positive_grants,
+            identity::identity_one_instance_receives_what_it_sends,
         );
     };
     (@identity_debug $factory:ty) => {
@@ -702,11 +710,17 @@ mod tests {
                     asked.push(Arm::Trace);
                 }
                 if module == "identity" {
-                    asked.push(if name == "identity_positive_grants" {
-                        Arm::Identity
-                    } else {
-                        Arm::IdentityDebug
-                    });
+                    asked.push(
+                        if matches!(
+                            name,
+                            "identity_positive_grants"
+                                | "identity_one_instance_receives_what_it_sends"
+                        ) {
+                            Arm::Identity
+                        } else {
+                            Arm::IdentityDebug
+                        },
+                    );
                 }
                 let arm = match asked[..] {
                     [] => Arm::Base,

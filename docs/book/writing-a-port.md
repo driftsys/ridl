@@ -123,6 +123,14 @@ as a `Claim`, and `settle` gives the claim its outcome: the reply bytes, or the
 `SettleError`. The outcome of a call is a `CallError` from `ridl_rt::error`, not
 a port error.
 
+**One participant, both sides.** A component that requires an interface it
+offers provides and consumes it. A runtime does not exclude it from what it
+sends itself, also between two port values of one attached instance, which is
+what a `PortSource` hands out. When another handler serves the same command or
+query, the runtime can present the call to that handler instead. A transport
+that suppresses a participant's own messages between its ports does not conform.
+The [`ridl_rt::port` module documentation][port-docs] states the rule.
+
 **Fixed.** `FixedReader::read_fixed` copies a provisioned value into a buffer.
 It fails with `ReadError`. How a value is provisioned into the runtime is the
 runtime's own API, not a port.
@@ -249,10 +257,13 @@ descriptor can also run two opt-in groups. Implement
 `ridl_rt_conformance::identity::IdentityFactory` on the same type, which adds
 the `Node`, `Attachment` and `Error` types and the functions `node` and
 `attach`, and name a flag: `identity` checks the grant of a positive instance,
-and `identity_debug` checks the twin, the exclusion of `N` and `-N`, and the
-listener's read-only access. `identity_debug` requires the `debug` feature of
-`ridl-rt-conformance`. The suite supplies the descriptor, so the runtime needs
-no compiler dependency. The original `Factory` is unchanged.
+and that an instance attached twice receives through one attachment what it
+sends through the other, and `identity_debug` checks the twin, the exclusion of
+`N` and `-N`, and the listener's read-only access. `identity_debug` requires the
+`debug` feature of `ridl-rt-conformance`. The suite supplies the descriptor, so
+the runtime needs no compiler dependency. The original `Factory` is unchanged. A
+runtime that runs these groups accepts a second attachment of one instance to
+one catalog, because generated code takes one port per face.
 
 The suite does not test every case. The one list of what it leaves out is the
 section [What the suite leaves out][leaves-out] of the crate documentation; a
