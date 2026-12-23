@@ -16,7 +16,9 @@
 //! `Record<string, never>` when it has no field. The module also exports the
 //! `RuleError` class when it reaches an enum or an enum set, the catalog's name
 //! and hash, the qualified names of the payload types, the text of the rule
-//! codes of the wasm module, and one member table per declared interface,
+//! codes of the wasm module, and one member table per interface shape (each
+//! declared interface and each inline service body, the latter under the
+//! service's declared name),
 //! whose entry carries the member's payload limit when the model records one.
 //! A package with a signal that has a member table entry also gets
 //! `signalChecks(codec)`, which returns one `SignalCheckEntry` of the runtime
@@ -56,8 +58,9 @@
 //! the nested interface's own client class, made once in the outer constructor
 //! under the instance's number by a factory `new<Nested>ClientView`, which the
 //! nested class assigns in a static block. The module exports the factory of
-//! every client class, with the doc tag `@internal`, so that the module of
-//! another package can make the view; the constructor stays private. An
+//! every client class of a declared interface, with the doc tag `@internal`, so
+//! that the module of another package can make the view; the constructor stays
+//! private. An
 //! interface with nested members only has a class too, unless no nested
 //! interface of it has a client class (a nested interface with `fixed` members
 //! only has none). `bind` registers each signal that has a client method of a
@@ -67,7 +70,8 @@
 //! (`{ event, inner }` for the named form) for each nested member whose
 //! interface has an event, which the outer `onEvent` delivers by listening
 //! through each view. A nested member whose interface has no client class gets
-//! no accessor.
+//! no accessor. An inline service body is a shape like a named interface, with
+//! one difference: it cannot be nested, so it has no view factory.
 //!
 //! A nested interface that another package of the build declares is generated
 //! the same way from the model of that package (`OtherPackage`), which gives
@@ -80,9 +84,7 @@
 //! give to different interfaces, so the facts of one package are never read
 //! for an interface of another. A package that gets no codec module has nothing
 //! to import, and a nested member of an interface of it is refused with a
-//! [`GenerateError`]. A nested member of an inline service body gets
-//! nothing in the module, and nothing in the output says so, because an inline
-//! shape has no member table and no client class here (driftsys/ridl#1486).
+//! [`GenerateError`].
 //!
 //! A named scalar converts through the `make<Name>Unchecked` of its package's
 //! domain module when the module emits one (the codec has verified the bytes,
@@ -352,7 +354,7 @@ struct StreamElement {
     element_type: String,
 }
 
-/// A nested interface member of a declared interface.
+/// A nested interface member of an interface shape.
 struct NestedMember<'a> {
     member: &'a str,
     ordinal: u32,
@@ -471,7 +473,7 @@ struct Codec<'a> {
     /// The members that have a signal entry in the member table, by interface
     /// number, in declaration order.
     signal_members: BTreeMap<u32, Vec<String>>,
-    /// The nested members of each declared, non-internal interface, by
+    /// The nested members of each non-internal interface shape, by
     /// interface number, in declaration order.
     nested_members: BTreeMap<u32, Vec<NestedMember<'a>>>,
     /// The nested members of the `internal` interfaces, which get no class.
@@ -508,6 +510,16 @@ impl<'a> Codec<'a> {
                 collision.first_fields.join(", "),
                 collision.second_fields.join(", "),
             ));
+        }
+        if model
+            .interfaces
+            .iter()
+            .any(|interface| shape_name(model, interface).is_none())
+        {
+            return refuse(
+                "malformed codegen model: an interface shape has no `declared` spelling"
+                    .to_string(),
+            );
         }
         let declared: HashSet<&str> = model
             .declarations
@@ -613,24 +625,22 @@ impl<'a> Codec<'a> {
             }
         }
         for interface in &model.interfaces {
-            let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity else {
-                continue;
-            };
+            let name = declared_name_of_interface(model, interface);
             for slot in &interface.slots {
                 let Some(v1::interaction_slot::Occupant::Interaction(interaction)) = &slot.occupant
                 else {
                     continue;
                 };
                 if !interaction.streams.is_empty() {
-                    codec.discover_stream(interface, slot, interaction, &spelled.declared)?;
+                    codec.discover_stream(interface, slot, interaction, name)?;
                     continue;
                 }
                 let member = interaction
                     .name
                     .as_ref()
                     .map_or("", |name| name.declared.as_str());
-                let roles = codec.roles(interaction, &spelled.declared, member)?;
-                codec.discover_call(interface, slot, interaction, &spelled.declared, &roles)?;
+                let roles = codec.roles(interaction, name, member)?;
+                codec.discover_call(interface, slot, interaction, name, &roles)?;
             }
         }
         codec.discover_nested(foreign)?;
@@ -648,16 +658,14 @@ impl<'a> Codec<'a> {
         Ok(codec)
     }
 
-    /// Finds the nested members of each declared interface and the interface
+    /// Finds the nested members of each interface shape and the interface
     /// each one nests; those of an `internal` interface are kept apart. An
     /// interface that another package declares is read from the model of that
     /// package, as `foreign` says.
     fn discover_nested(&mut self, foreign: ForeignNested<'a, '_>) -> Result<(), GenerateError> {
         let model = self.model;
         for interface in &model.interfaces {
-            let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity else {
-                continue;
-            };
+            let name = declared_name_of_interface(model, interface);
             let internal = interface.visibility() == v1::Visibility::Internal;
             let mut members = Vec::new();
             for slot in &interface.slots {
@@ -665,7 +673,7 @@ impl<'a> Codec<'a> {
                     continue;
                 };
                 let member = nested.name.as_ref().map_or("", |n| n.declared.as_str());
-                let path = format!("{}.{member}", spelled.declared);
+                let path = format!("{name}.{member}");
                 let Some(target) = &nested.target else {
                     return refuse(format!(
                         "malformed codegen model: the nested member `{path}` has no target"
@@ -830,18 +838,12 @@ impl<'a> Codec<'a> {
     }
 
     /// The packages other than this one that declare an interface a nested
-    /// member of a declared interface of the model names.
+    /// member of an interface shape of the model names.
     fn foreign_nested_packages(&self) -> BTreeSet<&'a str> {
         let model: &'a v1::Model = self.model;
         model
             .interfaces
             .iter()
-            .filter(|interface| {
-                matches!(
-                    interface.identity,
-                    Some(v1::interface::Identity::Declared(_))
-                )
-            })
             .flat_map(|interface| &interface.slots)
             .filter_map(|slot| match &slot.occupant {
                 Some(v1::interaction_slot::Occupant::Nested(nested)) => nested.target.as_ref(),
@@ -918,21 +920,17 @@ impl<'a> Codec<'a> {
         })
     }
 
-    /// The interfaces of this package that have a client class, in
+    /// The named interfaces of this package that have a client class, in
     /// declaration order of the model. Each has a view factory, which the
     /// module exports so that the module of another package can make the view
-    /// of an instance of a nested member.
+    /// of an instance of a nested member. An inline service body has none,
+    /// because it cannot be nested.
     fn view_targets(&self) -> Vec<&'a v1::Interface> {
         let model: &'a v1::Model = self.model;
         model
             .interfaces
             .iter()
-            .filter(|interface| {
-                matches!(
-                    interface.identity,
-                    Some(v1::interface::Identity::Declared(_))
-                ) && self.has_client(interface)
-            })
+            .filter(|interface| !is_inline(interface) && self.has_client(interface))
             .collect()
     }
 
@@ -954,14 +952,11 @@ impl<'a> Codec<'a> {
         !self.payload_types().is_empty()
     }
 
-    /// Whether a declared interface has a signal, which gets a check in
+    /// Whether an interface shape has a signal, which gets a check in
     /// `signalChecks`.
     fn has_signals(&self) -> bool {
         self.model.interfaces.iter().any(|interface| {
-            matches!(
-                interface.identity,
-                Some(v1::interface::Identity::Declared(_))
-            ) && interface.slots.iter().any(|slot| {
+            interface.slots.iter().any(|slot| {
                 matches!(
                     &slot.occupant,
                     Some(v1::interaction_slot::Occupant::Interaction(interaction))
@@ -1054,10 +1049,11 @@ impl<'a> Codec<'a> {
         // interfaces of other packages, and of the interfaces of this one: a
         // name that one spells for a package of the other would collide.
         for interface in &self.model.interfaces {
-            if let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity {
-                let capture = format!("$table_{}", spelled.declared);
-                register(capture.clone(), capture)?;
-            }
+            let capture = format!(
+                "$table_{}",
+                declared_name_of_interface(self.model, interface)
+            );
+            register(capture.clone(), capture)?;
         }
         let captures: BTreeMap<String, &str> = self
             .nested_members
@@ -1141,124 +1137,115 @@ impl<'a> Codec<'a> {
             )?;
         }
         for interface in &self.model.interfaces {
-            if let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity {
-                register(spelled.declared.clone(), spelled.declared.clone())?;
-                register(
-                    format!("{}.iface", spelled.declared),
-                    format!("{} interface-table metadata key `iface`", spelled.declared),
-                )?;
-                if self.has_client(interface) {
-                    let class = format!("{}Client", spelled.declared);
-                    register(class.clone(), format!("{} client class", spelled.declared))?;
-                    // The method names of the class, each with what took it:
-                    // `Err` names the member that generates it, `Ok` the
-                    // method of the class that the module writes for another
-                    // purpose.
-                    let mut taken: BTreeMap<String, Result<&str, String>> = BTreeMap::from([
-                        ("bind".to_string(), Ok("the static method `bind`")),
-                        ("constructor".to_string(), Ok("the constructor")),
-                        ("onEvent".to_string(), Ok("the method `onEvent`")),
-                    ]);
-                    // The count constants of the indexed nested members, each
-                    // with the member that generates it.
-                    let mut counts: BTreeMap<String, &str> = BTreeMap::new();
-                    let mut has_event = false;
-                    for slot in &interface.slots {
-                        let key = (interface.number, slot.ordinal);
-                        let (member, methods) = if let Some(call) = self.call_members.get(&key) {
-                            let member = interaction_member(call.interaction);
-                            (member, vec![member.to_string()])
-                        } else if let Some(stream) = self.stream_calls.get(&key) {
-                            let member = interaction_member(stream.interaction);
-                            (member, vec![member.to_string()])
-                        } else if let Some(feed) = self.feed_members.get(&key) {
-                            let member = interaction_member(feed.interaction);
-                            let pascal = pascal_member(member);
-                            has_event |= feed.event;
-                            let methods = if feed.event {
-                                vec![format!("subscribe{pascal}")]
-                            } else {
-                                vec![
-                                    format!("subscribe{pascal}"),
-                                    member.to_string(),
-                                    format!("read{pascal}"),
-                                    format!("watch{pascal}"),
-                                ]
-                            };
-                            (member, methods)
-                        } else if let Some(nested) = self
-                            .accessors(interface)
-                            .into_iter()
-                            .find(|nested| nested.ordinal == slot.ordinal)
-                        {
-                            has_event |= self.home(nested).has_event_methods(nested.target);
-                            if nested.slot.count.is_some() {
-                                let constant = count_constant(nested.member);
-                                if let Some(other) = counts.get(&constant) {
-                                    return refuse(format!(
-                                        "`{}.{}` in package `{}` generates the constant `{constant}`, \
-                                         which collides with the constant `{constant}` that \
-                                         `{}.{other}` generates in the client class `{class}`",
-                                        spelled.declared,
-                                        nested.member,
-                                        self.package,
-                                        spelled.declared
-                                    ));
-                                }
-                                counts.insert(constant, nested.member);
-                            }
-                            (nested.member, vec![nested.member.to_string()])
-                        } else {
-                            continue;
-                        };
-                        for method in methods {
-                            match taken.get(&method) {
-                                Some(Ok(reserved)) => {
-                                    return refuse(format!(
-                                        "`{}.{member}` in package `{}` collides with {reserved} of the \
-                                         client class `{class}`, which the codec module also declares",
-                                        spelled.declared, self.package
-                                    ));
-                                }
-                                Some(Err(other)) => {
-                                    return refuse(format!(
-                                        "`{}.{member}` in package `{}` generates the method \
-                                         `{method}`, which collides with the method `{method}` that \
-                                         `{}.{other}` generates in the client class `{class}`",
-                                        spelled.declared, self.package, spelled.declared
-                                    ));
-                                }
-                                None => {
-                                    taken.insert(method, Err(member.to_string()));
-                                }
-                            }
-                        }
-                    }
-                    if has_event {
-                        register(
-                            format!("{}Event", spelled.declared),
-                            format!("{} event union", spelled.declared),
-                        )?;
-                    }
-                }
+            let name = declared_name_of_interface(self.model, interface);
+            register(name.to_string(), name.to_string())?;
+            register(
+                format!("{}.iface", name),
+                format!("{} interface-table metadata key `iface`", name),
+            )?;
+            if self.has_client(interface) {
+                let class = format!("{}Client", name);
+                register(class.clone(), format!("{} client class", name))?;
+                // The method names of the class, each with what took it:
+                // `Err` names the member that generates it, `Ok` the
+                // method of the class that the module writes for another
+                // purpose.
+                let mut taken: BTreeMap<String, Result<&str, String>> = BTreeMap::from([
+                    ("bind".to_string(), Ok("the static method `bind`")),
+                    ("constructor".to_string(), Ok("the constructor")),
+                    ("onEvent".to_string(), Ok("the method `onEvent`")),
+                ]);
+                // The count constants of the indexed nested members, each
+                // with the member that generates it.
+                let mut counts: BTreeMap<String, &str> = BTreeMap::new();
+                let mut has_event = false;
                 for slot in &interface.slots {
-                    let member = match &slot.occupant {
-                        Some(v1::interaction_slot::Occupant::Interaction(interaction)) => {
-                            interaction.name.as_ref()
+                    let key = (interface.number, slot.ordinal);
+                    let (member, methods) = if let Some(call) = self.call_members.get(&key) {
+                        let member = interaction_member(call.interaction);
+                        (member, vec![member.to_string()])
+                    } else if let Some(stream) = self.stream_calls.get(&key) {
+                        let member = interaction_member(stream.interaction);
+                        (member, vec![member.to_string()])
+                    } else if let Some(feed) = self.feed_members.get(&key) {
+                        let member = interaction_member(feed.interaction);
+                        let pascal = pascal_member(member);
+                        has_event |= feed.event;
+                        let methods = if feed.event {
+                            vec![format!("subscribe{pascal}")]
+                        } else {
+                            vec![
+                                format!("subscribe{pascal}"),
+                                member.to_string(),
+                                format!("read{pascal}"),
+                                format!("watch{pascal}"),
+                            ]
+                        };
+                        (member, methods)
+                    } else if let Some(nested) = self
+                        .accessors(interface)
+                        .into_iter()
+                        .find(|nested| nested.ordinal == slot.ordinal)
+                    {
+                        has_event |= self.home(nested).has_event_methods(nested.target);
+                        if nested.slot.count.is_some() {
+                            let constant = count_constant(nested.member);
+                            if let Some(other) = counts.get(&constant) {
+                                return refuse(format!(
+                                    "`{}.{}` in package `{}` generates the constant `{constant}`, \
+                                     which collides with the constant `{constant}` that \
+                                     `{}.{other}` generates in the client class `{class}`",
+                                    name, nested.member, self.package, name
+                                ));
+                            }
+                            counts.insert(constant, nested.member);
                         }
-                        Some(v1::interaction_slot::Occupant::Nested(nested)) => {
-                            nested.name.as_ref()
-                        }
-                        _ => continue,
+                        (nested.member, vec![nested.member.to_string()])
+                    } else {
+                        continue;
                     };
-                    let member = member.map_or("", |n| n.declared.as_str());
-                    let path = format!("{}.{member}", spelled.declared);
-                    register(path.clone(), path)?;
+                    for method in methods {
+                        match taken.get(&method) {
+                            Some(Ok(reserved)) => {
+                                return refuse(format!(
+                                    "`{}.{member}` in package `{}` collides with {reserved} of the \
+                                     client class `{class}`, which the codec module also declares",
+                                    name, self.package
+                                ));
+                            }
+                            Some(Err(other)) => {
+                                return refuse(format!(
+                                    "`{}.{member}` in package `{}` generates the method \
+                                     `{method}`, which collides with the method `{method}` that \
+                                     `{}.{other}` generates in the client class `{class}`",
+                                    name, self.package, name
+                                ));
+                            }
+                            None => {
+                                taken.insert(method, Err(member.to_string()));
+                            }
+                        }
+                    }
                 }
+                if has_event {
+                    register(format!("{}Event", name), format!("{} event union", name))?;
+                }
+            }
+            for slot in &interface.slots {
+                let member = match &slot.occupant {
+                    Some(v1::interaction_slot::Occupant::Interaction(interaction)) => {
+                        interaction.name.as_ref()
+                    }
+                    Some(v1::interaction_slot::Occupant::Nested(nested)) => nested.name.as_ref(),
+                    _ => continue,
+                };
+                let member = member.map_or("", |n| n.declared.as_str());
+                let path = format!("{}.{member}", name);
+                register(path.clone(), path)?;
             }
         }
         for target in self.view_targets() {
-            let name = declared_name_of_interface(target);
+            let name = declared_name_of_interface(self.model, target);
             register(
                 format!("new{name}ClientView"),
                 format!("the view factory of the client class of {name}"),
@@ -2005,7 +1992,7 @@ impl<'a> Codec<'a> {
         // of another package can make the view of an instance of a nested
         // member; the constructor of the class stays private.
         for target in self.view_targets() {
-            let name = declared_name_of_interface(target);
+            let name = declared_name_of_interface(self.model, target);
             let port_type = self.class_ports(target).render();
             let _ = writeln!(
                 body,
@@ -3443,16 +3430,14 @@ impl<'a> Codec<'a> {
         interface: &'a v1::Interface,
         emitted: &mut BTreeSet<u32>,
     ) -> Result<(), GenerateError> {
-        let Some(v1::interface::Identity::Declared(spelled)) = &interface.identity else {
-            return Ok(());
-        };
+        let name = declared_name_of_interface(self.model, interface);
         if !emitted.insert(interface.number) {
             return Ok(());
         }
         let mut targets = Vec::new();
         for slot in &interface.slots {
             if let Some(v1::interaction_slot::Occupant::Nested(nested)) = &slot.occupant {
-                let (foreign, target) = self.nested_target(&spelled.declared, nested)?;
+                let (foreign, target) = self.nested_target(name, nested)?;
                 if foreign.is_none() {
                     targets.push(target);
                 }
@@ -3461,7 +3446,7 @@ impl<'a> Codec<'a> {
         for target in targets {
             self.emit_nested_first(out, target, emitted)?;
         }
-        self.emit_interface(out, interface, &spelled.declared)
+        self.emit_interface(out, interface, name)
     }
 
     fn emit_interface(
@@ -3474,7 +3459,8 @@ impl<'a> Codec<'a> {
         out.push('\n');
         let _ = writeln!(
             out,
-            "/** The members of interface `{name}`, interface number `{number}`. */"
+            "/** The members of {kind} `{name}`, interface number `{number}`. */",
+            kind = shape_kind(interface)
         );
         let _ = writeln!(out, "export const {name} = {{");
         let _ = writeln!(out, "  iface: {number},");
@@ -3490,7 +3476,8 @@ impl<'a> Codec<'a> {
                     .map(|instance| instance.number.to_string())
                     .collect();
                 let (foreign, table) = self.nested_target(name, nested)?;
-                let table = declared_name_of_interface(table);
+                // A nested interface is named: an inline body cannot be nested.
+                let table = declared_name_of_interface(self.model, table);
                 let table = match foreign {
                     Some(package) => format!("{}_codec.{table}", package_alias(package)),
                     None => table.to_string(),
@@ -3639,6 +3626,7 @@ impl<'a> Codec<'a> {
         if items.is_empty() && accessors.is_empty() {
             return;
         }
+        let kind = shape_kind(interface);
         let class = format!("{name}Client");
         let member_of = |interaction: &v1::Interaction| -> String {
             interaction
@@ -3699,22 +3687,15 @@ impl<'a> Codec<'a> {
                 .collect()
         });
         let has_ids = !items.is_empty();
-        let parts = crate::TsDocParts {
-            doc: &interface.doc,
-            links: &interface.links,
-            see: &interface.see,
-            since: &interface.since,
-            rules: &interface.rules,
-            deprecated: interface.deprecated.as_deref(),
-        };
+        let parts = shape_doc_parts(self.model, interface);
         let mut docs = self.with_doc_ctx(|ctx| crate::jsdoc(ctx, "", &parts, &[]));
         if docs.is_empty() {
-            docs = format!("/** The client of interface `{name}`. */\n");
+            docs = format!("/** The client of {kind} `{name}`. */\n");
         }
         if !events.is_empty() || !nested_events.is_empty() {
             let _ = writeln!(
                 out,
-                "\n/** One occurrence of an event of interface `{name}`, as `{class}.onEvent` delivers it. */\nexport type {name}Event ="
+                "\n/** One occurrence of an event of {kind} `{name}`, as `{class}.onEvent` delivers it. */\nexport type {name}Event ="
             );
             let mut variants: Vec<String> = events
                 .iter()
@@ -3926,10 +3907,12 @@ impl<'a> Codec<'a> {
         out.push_str("    return client;\n  }\n");
         // The one place that can call the private constructor and hand it to
         // another class or module through the exported factory.
-        let _ = writeln!(
-            out,
-            "\n  static {{\n    new{name}ClientView = (port, codec, iface) => new {class}(port, codec, iface);\n  }}"
-        );
+        if !is_inline(interface) {
+            let _ = writeln!(
+                out,
+                "\n  static {{\n    new{name}ClientView = (port, codec, iface) => new {class}(port, codec, iface);\n  }}"
+            );
+        }
         for nested in &accessors {
             let target = Self::nested_name(nested, &format!("{}Client", nested.target_name));
             let member = nested.member;
@@ -4283,7 +4266,7 @@ impl<'a> Codec<'a> {
                 .get(&interface.number)
                 .is_some_and(|signals| !signals.is_empty());
             if has_signals && !self.has_client(interface) && captured.insert(interface.number) {
-                let name = declared_name_of_interface(interface);
+                let name = declared_name_of_interface(self.model, interface);
                 let _ = writeln!(out, "\nconst $table_{name} = {name};");
             }
         }
@@ -4301,7 +4284,9 @@ impl<'a> Codec<'a> {
                 ];
                 for table in tables.into_iter().flatten() {
                     if !self.has_client(table) && captured.insert(table.number) {
-                        let name = declared_name_of_interface(table);
+                        // `table` is `interface` or a named interface of
+                        // this package.
+                        let name = declared_name_of_interface(self.model, table);
                         let _ = writeln!(out, "\nconst $table_{name} = {name};");
                     }
                 }
@@ -4330,7 +4315,7 @@ impl<'a> Codec<'a> {
             let Some(members) = self.signal_check_members(interface) else {
                 continue;
             };
-            let outer = declared_name_of_interface(interface);
+            let outer = declared_name_of_interface(self.model, interface);
             let members: Vec<&NestedMember<'a>> = members.iter().collect();
             let groups = Self::nested_signal_groups(outer, &members, |nested| {
                 self.home(nested)
@@ -4506,11 +4491,70 @@ impl<'a> Codec<'a> {
     }
 }
 
-/// The declared name of a declared interface.
-fn declared_name_of_interface(interface: &v1::Interface) -> &str {
-    match &interface.identity {
-        Some(v1::interface::Identity::Declared(spelled)) => spelled.declared.as_str(),
-        _ => "",
+/// The declared name of one interface shape of `model`: that of the interface
+/// declaration, or, for the inline body of a service, `Service.declared`
+/// (ADR-0034). `None` when the model does not carry it, which [`Codec::new`]
+/// refuses for every shape.
+fn shape_name<'m>(model: &'m v1::Model, interface: &'m v1::Interface) -> Option<&'m str> {
+    let spellings = match interface.identity.as_ref()? {
+        v1::interface::Identity::Declared(spellings) => spellings,
+        v1::interface::Identity::Service(_) => model
+            .services
+            .get(usize::try_from(interface.inline_of_service?).ok()?)?
+            .declared
+            .as_ref()?,
+    };
+    Some(spellings.declared.as_str()).filter(|name| !name.is_empty())
+}
+
+/// [`shape_name`] of a shape that [`Codec::new`] has accepted.
+fn declared_name_of_interface<'m>(model: &'m v1::Model, interface: &'m v1::Interface) -> &'m str {
+    shape_name(model, interface).unwrap_or_default()
+}
+
+/// The doc fields of one interface shape of `model`: the service's for an
+/// inline body, whose shape carries none, and the interface's otherwise.
+fn shape_doc_parts<'m>(
+    model: &'m v1::Model,
+    interface: &'m v1::Interface,
+) -> crate::TsDocParts<'m> {
+    let service = interface
+        .inline_of_service
+        .and_then(|index| model.services.get(usize::try_from(index).ok()?));
+    match service {
+        Some(service) => crate::TsDocParts {
+            doc: &service.doc,
+            links: &service.links,
+            see: &service.see,
+            since: &service.since,
+            rules: &service.rules,
+            deprecated: service.deprecated.as_deref(),
+        },
+        None => crate::TsDocParts {
+            doc: &interface.doc,
+            links: &interface.links,
+            see: &interface.see,
+            since: &interface.since,
+            rules: &interface.rules,
+            deprecated: interface.deprecated.as_deref(),
+        },
+    }
+}
+
+/// Whether `interface` is the inline body of a service.
+fn is_inline(interface: &v1::Interface) -> bool {
+    matches!(
+        interface.identity,
+        Some(v1::interface::Identity::Service(_))
+    )
+}
+
+/// The word a generated doc comment uses for the shape.
+fn shape_kind(interface: &v1::Interface) -> &'static str {
+    if is_inline(interface) {
+        "service"
+    } else {
+        "interface"
     }
 }
 

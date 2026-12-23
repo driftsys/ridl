@@ -1012,8 +1012,9 @@ diag_codes! {
         /// A nested member that the output of the build cannot generate (ridl
         /// §14.1), by emit. A nested member whose
         /// interface the Rust emitter skips, in a build that emits `rust`. A
-        /// nested member of a declared interface that names an interface of
-        /// another package that gets no codec module, in a build that emits
+        /// nested member of an interface or an inline service body that names
+        /// an interface of another package that gets no codec module, in a
+        /// build that emits
         /// `typescript` with `codec = true`. The build writes nothing. Error;
         /// as an error code it has no name and no level. Emitted by `ridlc`
         /// before any generator runs, on the nested member.
