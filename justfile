@@ -3760,7 +3760,9 @@ _cabin-web-generate name:
 # asks for. The codec-nested-foreign fixture's foreign_test.ts covers nested
 # interfaces of other packages, one of them with a stream member only: the
 # instance numbers, `signalChecks`, the events on the outer client, the stream
-# calls and uploads of two instances at once, and the `StreamCaller` port.
+# calls and uploads of two instances at once, and the `StreamCaller` port. It
+# also runs the client of a service with an inline body, in the package
+# `demo.rack`.
 [private]
 _codec-ts-check:
     #!/usr/bin/env bash
@@ -3892,11 +3894,11 @@ _codec-ts-check:
     foreign="$tmp/nested-foreign"
     mkdir -p "$foreign"
     "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign --emit typescript --emit flatbuffers --out-dir "$foreign"
-    flatc --ts --gen-object-api -I "$foreign" -o "$foreign" "$foreign/demo.fbs" "$foreign/demo.parts.fbs" "$foreign/demo.pipes.fbs"
+    flatc --ts --gen-object-api -I "$foreign" -o "$foreign" "$foreign/demo.fbs" "$foreign/demo.parts.fbs" "$foreign/demo.pipes.fbs" "$foreign/demo.rack.fbs"
     sed "s#\.\./\.\./\.\./\.\./\.\./packages/#$PWD/packages/#" crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign/deno.json > "$foreign/deno.json"
     cp crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign/foreign_test.ts "$foreign/foreign_test.ts"
-    deno lint --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/demo.pipes.codec.ts" "$foreign/foreign_test.ts"
-    deno check --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/demo.pipes.codec.ts" "$foreign/demo.ts" "$foreign/demo.parts.ts" "$foreign/foreign_test.ts"
+    deno lint --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/demo.pipes.codec.ts" "$foreign/demo.rack.codec.ts" "$foreign/foreign_test.ts"
+    deno check --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/demo.pipes.codec.ts" "$foreign/demo.rack.codec.ts" "$foreign/demo.ts" "$foreign/demo.parts.ts" "$foreign/demo.rack.ts" "$foreign/foreign_test.ts"
     deno test --config "$foreign/deno.json" "$foreign/foreign_test.ts"
 
     # A package whose declarations take the names the runtime package exports.

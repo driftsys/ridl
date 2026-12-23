@@ -4463,31 +4463,127 @@ fn bind_skips_a_nested_signal_without_a_client_method() {
     );
 }
 
-/// A nested member of an inline service body is skipped: the module writes
-/// no accessor, no table entry and no view for it.
-///
-/// The nested interface has a signal, so a member stored as an internal one
-/// would write a check for it in `signalChecks`.
-///
-/// Mutations: refuse the member in `discover_nested` instead of skipping it,
-/// or store it as the member of an internal outer interface.
-#[test]
-fn a_nested_member_of_an_inline_service_body_is_skipped() {
-    let text = "package svc.demo\n\
+/// The source of `svc.demo`: the service `Rack` with an inline body of a
+/// signal, an event, a command, a query, a stream, an upload and a nested
+/// member of the package's own `Widget`.
+const INLINE_SOURCE: &str = "package svc.demo\n\
 type Level: integer [0..100]\n\
 interface Widget {\n\
   signal level: Level @10ms\n\
   command set(level: Level) @[..50ms]\n\
 }\n\
 service Rack {\n\
-  widget: Widget\n\
+  signal level: Level @10ms\n\
+  event tripped: Level @[100ms..1s]\n\
   command ping(level: Level) @[..50ms]\n\
+  query echo(level: Level): Level @[..200ms]\n\
+  query tail(): <string> @[..200ms]\n\
+  command put(data: <bytes>) @[..200ms]\n\
+  widget: Widget\n\
 }\n";
-    let source = module(&text_model(text), "svc.demo");
-    assert!(!source.contains("newWidgetClientView("), "{source}");
-    assert!(!source.contains("kind: \"nested\""), "{source}");
-    assert!(!source.contains(".instances"), "{source}");
-    assert!(!source.contains("$table_ "), "{source}");
+
+/// An inline service body gets the member table, the client class, the signal
+/// checks and the event union that a named interface gets, under the service's
+/// declared name. It gets no view factory, because it cannot be nested.
+///
+/// Mutations: read only `Identity::Declared` at any of the sites that walk the
+/// shapes of the model, or name the shape by the service's global name.
+#[test]
+fn an_inline_service_body_gets_a_table_and_a_client_class() {
+    let source = module(&text_model(INLINE_SOURCE), "svc.demo");
+    for expected in [
+        "/** The members of service `Rack`, interface number `",
+        "export const Rack = {",
+        "export type RackEvent =",
+        "export class RackClient {",
+        "/** The client of service `Rack`. */",
+        "const streamEntry = Rack.tail;",
+        "this.#port.queryStream(",
+        "this.#port.commandStream(",
+        "signalCheck(codec, $table_Rack.level),",
+    ] {
+        assert!(source.contains(expected), "{expected}\n{source}");
+    }
+    let class = class_text(&source, "RackClient");
+    for method in [
+        "async ping(",
+        "async echo(",
+        "tail(",
+        "put(",
+        "subscribeLevel(",
+        "subscribeTripped(",
+        "onEvent(",
+    ] {
+        assert!(class.contains(method), "{method}\n{class}");
+    }
+    assert!(!source.contains("newRackClientView"), "{source}");
+}
+
+/// A nested member of an inline service body gets the entry, the accessor, the
+/// view and the signal checks that one of a named interface gets.
+///
+/// Mutation: leave the inline body out of `discover_nested`.
+#[test]
+fn a_nested_member_of_an_inline_service_body_is_generated() {
+    let source = module(&text_model(INLINE_SOURCE), "svc.demo");
+    assert!(source.contains("table: Widget },"), "{source}");
+    let widget = source.find("export const Widget = {").expect("Widget");
+    let rack = source.find("export const Rack = {").expect("Rack");
+    assert!(widget < rack, "{source}");
+    let class = class_text(&source, "RackClient");
+    assert!(class.contains("widget(): WidgetClient {"), "{class}");
+    assert!(
+        class.contains("newWidgetClientView(port, codec, $table_Rack.widget.instances[0]);"),
+        "{class}"
+    );
+    assert!(
+        source.contains("...$table_Rack.widget.instances.map(($number) => signalCheck(codec, { ...$table_Widget.level, iface: $number })),"),
+        "{source}"
+    );
+}
+
+/// A member of an inline service body that takes a method name of the client
+/// class is refused, as for a named interface.
+///
+/// Mutation: leave the inline body out of the client class part of
+/// `check_names`.
+#[test]
+fn a_member_of_an_inline_service_body_named_as_a_method_of_the_class_is_refused() {
+    let model = text_model(
+        "package svc.demo\n\
+type Level: integer [0..100]\n\
+service Climate {\n\
+  signal bind: Level @10ms\n\
+}\n",
+    );
+    let message = refusal(&model);
+    assert!(
+        message.contains("`Climate.bind` in package `svc.demo` collides with the static method `bind` of the client class `ClimateClient`"),
+        "{message}"
+    );
+}
+
+/// A model whose inline service shape has no `declared` spelling is refused.
+///
+/// Mutation: skip the shape, or name it by the service's global name.
+#[test]
+fn an_inline_service_body_without_a_declared_spelling_is_refused() {
+    let mut absent = text_model(INLINE_SOURCE);
+    absent.services[0].declared = None;
+    let mut empty = text_model(INLINE_SOURCE);
+    empty.services[0]
+        .declared
+        .as_mut()
+        .expect("the spellings")
+        .declared
+        .clear();
+    for model in [absent, empty] {
+        let message = refusal(&model);
+        assert!(
+            message.contains("an interface shape has no `declared` spelling"),
+            "{message}"
+        );
+    }
 }
 
 /// Two packages of one unit, `other.demo` and `other.parts`, compiled
@@ -5197,26 +5293,28 @@ interface Screen {\n\
     );
 }
 
-/// A nested member of an inline service body is skipped, so a foreign
-/// interface that it names adds no import of the codec module of its package.
+/// A nested member of an inline service body that names an interface of
+/// another package imports the codec module of that package, and gets its
+/// table, its view and its signal checks.
 ///
-/// Mutation: drop the filter on `Declared(_)` identities in
-/// `foreign_nested_packages` (the module imports `other_parts_codec`).
+/// Mutation: leave the inline body out of `foreign_nested_packages`.
 #[test]
-fn a_foreign_nested_member_of_an_inline_service_adds_no_import() {
+fn a_foreign_nested_member_of_an_inline_service_imports_the_codec_module() {
     let outer = "package other.demo\n\
 import other.parts.Widget\n\
-type Gain: integer [0..10]\n\
-interface Gauge {\n\
-  command tune(gain: Gain) @[..50ms]\n\
-}\n\
 service Rack {\n\
   widget : Widget\n\
-  command ping(gain: Gain) @[..50ms]\n\
 }\n";
     let source = pair(outer, OTHER_PARTS).outer_module();
-    assert!(!source.contains("other_parts_codec"), "{source}");
-    assert!(!source.contains("other.parts.codec"), "{source}");
+    for expected in [
+        "import * as other_parts_codec from \"./other.parts.codec.js\"",
+        "table: other_parts_codec.Widget },",
+        "other_parts_codec.newWidgetClientView(",
+        "export class RackClient {",
+        "...$table_Rack.widget.instances.map(($number) => signalCheck(codec, { ...$table_other_parts_Widget.level, iface: $number })),",
+    ] {
+        assert!(source.contains(expected), "{expected}\n{source}");
+    }
 }
 
 /// A module that nests an interface of a package the caller gave no model of

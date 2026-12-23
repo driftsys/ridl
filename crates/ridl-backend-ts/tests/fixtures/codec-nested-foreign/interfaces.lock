@@ -1,8 +1,12 @@
 # interfaces.lock — written by ridl lock; do not edit by hand.
-next 7
+next 11
 Screen 1
 Screen.slots.0 2
 Screen.slots.1 3
 parts.Widget 4
 Screen.pipe 5
 pipes.Pipe 6
+service:demo.rack.Rack 7
+service:demo.rack.Rack.knob 8
+service:demo.rack.Rack.widget 9
+rack.Knob 10
