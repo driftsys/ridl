@@ -1,6 +1,6 @@
 # A component requires an interface it offers — design
 
-Status: draft, awaiting approval. Date: 2026-12-20.
+Status: approved by the owner on 2026-12-23. Date: 2026-12-20.
 
 ## Intent
 
