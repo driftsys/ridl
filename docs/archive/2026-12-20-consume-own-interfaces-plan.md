@@ -12,7 +12,7 @@ thing that refuses the source. Its removal lets the existing resolution,
 lowering and generator handle the line. The rest of the work is tests on the
 paths that no test reaches today, and the records.
 
-**Spec:** `docs/wip/2026-12-20-consume-own-interfaces-design.md`.
+**Spec:** `docs/archive/2026-12-20-consume-own-interfaces-design.md`.
 
 ## Global constraints
 
