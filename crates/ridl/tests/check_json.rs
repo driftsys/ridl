@@ -104,3 +104,19 @@ fn json_format_reports_a_manifest_inside_a_unit_tree() {
     assert_eq!(diagnostics.len(), 1, "{stdout}");
     assert_eq!(diagnostics[0]["code"], "MANI-013");
 }
+
+/// A file that starts with a byte order mark checks without a diagnostic.
+#[test]
+fn a_leading_byte_order_mark_is_accepted() {
+    let dir = TempDir::new("bom");
+    let path = dir.write("bom.typl", "\u{feff}package p\n");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_ridl"))
+        .args(["check", "--format", "json"])
+        .arg(&path)
+        .output()
+        .expect("run ridl check");
+
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "[]");
+}
