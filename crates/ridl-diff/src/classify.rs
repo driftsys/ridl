@@ -1283,7 +1283,11 @@ pub fn explain(category: Category) -> &'static str {
             "              design 7): a frozen number the old side never held is a new\n",
             "              interface, and so is every provisional one — a declaration\n",
             "              with no lock entry carries no identity, and a rename keeps its\n",
-            "              number, so it is never a renamed interface (interface_renamed)"
+            "              number, so it is never a renamed interface (interface_renamed)\n",
+            "  remote      with per-side remote contexts, a member added to a used remote\n",
+            "              declaration, where that is breaking, is reported at the consumer\n",
+            "              path, with `<remote declaration>/<member>` after (ADR-0031\n",
+            "              decision 13)"
         ),
         Category::DeclRemoved => concat!(
             "A declaration, interface, or service present only in the old snapshot.\n",
@@ -1310,7 +1314,10 @@ pub fn explain(category: Category) -> &'static str {
             "              cannot yet tell that retirement from a bare deletion. This\n",
             "              errs on the safe side; carried as debt, see the note on\n",
             "              `diff_composite`. The interaction-level tombstone IS\n",
-            "              recognised — see interaction_retired"
+            "              recognised — see interaction_retired\n",
+            "  remote      with per-side remote contexts, a member removed from a used\n",
+            "              remote declaration is reported at the consumer path, with\n",
+            "              `<remote declaration>/<member>` before (ADR-0031 decision 13)"
         ),
         Category::InterfaceRenamed => concat!(
             "An interface whose interfaces.lock number is the same on both sides and\n",
@@ -1396,7 +1403,11 @@ pub fn explain(category: Category) -> &'static str {
             "              in the same edit as an in-place change to the body is\n",
             "              reported with constraint_changed on the container as well.\n",
             "              An enum or enum-set body whose only differences are changed\n",
-            "              numbers, in any order, reports member_reordered alone"
+            "              numbers, in any order, reports member_reordered alone\n",
+            "  remote      with per-side remote contexts, a moved member of a used remote\n",
+            "              declaration is reported at the consumer path, with\n",
+            "              `<remote declaration>/<member>: <slot>` before and after\n",
+            "              (ADR-0031 decision 13)"
         ),
         Category::EnumReordered => concat!(
             "An enum or enum-set body whose difference is only order: its values or\n",
@@ -1579,7 +1590,10 @@ pub fn explain(category: Category) -> &'static str {
             "A derived wire width or scalar backing changed.\n",
             "  breaking    any IntWidth or FloatWidth change, uint64 versus int64\n",
             "              included — the resolved width is part of the contract\n",
-            "              (typl 4.2, 5.6)"
+            "              (typl 4.2, 5.6)\n",
+            "  remote      with per-side remote contexts, a remote scalar that an\n",
+            "              interaction reaches is reported at the consumer path, with\n",
+            "              `<remote declaration>: <representation>` before and after"
         ),
         Category::ConstraintChanged => concat!(
             "A scalar constraint changed, or a composite body changed in place.\n",
@@ -1610,12 +1624,21 @@ pub fn explain(category: Category) -> &'static str {
             "              breaking (typl 5.6). Per-side remote contexts report a changed\n",
             "              scalar constraint at each surviving consumer interaction path,\n",
             "              once per path and remote declaration, with the same rule.\n",
-            "              Missing per-side context supplies no comparison."
+            "              Missing per-side context supplies no comparison. A used\n",
+            "              remote struct, enum, enum set or union whose body changed\n",
+            "              in place is reported at the consumer path, with\n",
+            "              `<remote declaration>: old body` before and\n",
+            "              `<remote declaration>: new body` after (ADR-0031\n",
+            "              decision 13)."
         ),
         Category::InitChanged => concat!(
             "A declared or resolved init value changed.\n",
             "  breaking    any direction — the init is the value a consumer reads before\n",
-            "              the first publish, so it is part of the contract (ridl 9.1)"
+            "              the first publish, so it is part of the contract (ridl 9.1)\n",
+            "  remote      with per-side remote contexts, a changed init of a used remote\n",
+            "              scalar type is reported at the consumer path, with\n",
+            "              `<remote declaration>: <init>` before and after (ADR-0031\n",
+            "              decision 13)"
         ),
         Category::ReservedNameRedeclared => concat!(
             "A name retired by a `reserved` tombstone is live again — an interaction\n",
@@ -1678,8 +1701,8 @@ pub fn explain(category: Category) -> &'static str {
             "roots, array elements, map entries and union arms may grow, but their inline\n",
             "members may not. An append that fits entirely in the old head's pad bytes\n",
             "keeps the head size and draws no line; verify does not check pads.\n",
-            "Shrinkage, other equal-size layout changes and general dependency semantic\n",
-            "changes are deferred; this category judges only remote inline growth.\n",
+            "This category judges only remote inline growth; another breaking change of a\n",
+            "used remote declaration draws its own category.\n",
             "  breaking    with `--encoding podbuf`\n",
             "  compatible  otherwise; listed under the heading \"breaking under podbuf\""
         ),

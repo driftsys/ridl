@@ -131,11 +131,17 @@ declare_categories! {
     pub enum Category {
         /// A package-level declaration, interface, or service present only in the
         /// new snapshot.
+        ///
+        /// Also a member added to a used remote declaration, where that is
+        /// breaking, at the consumer path (ADR-0031 decision 13).
         DeclAdded,
         /// A package-level declaration, interface, or service present only in the
         /// old snapshot. An interface is matched by its `interfaces.lock`
         /// number (lock design §7), so an interface here is one whose number
         /// is gone from the new snapshot and not retired there.
+        ///
+        /// Also a member removed from a used remote declaration, at the
+        /// consumer path (ADR-0031 decision 13).
         DeclRemoved,
         /// An interface whose `interfaces.lock` number is the same on both
         /// sides and whose name changed (lock design §7). The number is the
@@ -181,6 +187,9 @@ declare_categories! {
         /// [`Category::ConstraintChanged`] is not reported beside it. A body
         /// of an enum or an enum set that differs only in order is
         /// [`Category::EnumReordered`] instead.
+        ///
+        /// Also a moved member of a used remote declaration, at the consumer
+        /// path (ADR-0031 decision 13).
         MemberReordered,
         /// An enum or enum-set body whose difference is only order: its live
         /// values or bits reordered with no number changed, the enum's
@@ -263,11 +272,21 @@ declare_categories! {
         /// (ADR-0012 decision 6).
         InteractionClassChanged,
         /// A derived wire width or scalar backing changed.
+        ///
+        /// Also a remote scalar that an interaction reaches, at the consumer
+        /// path (ADR-0008 decision 14).
         WidthChanged,
         /// A scalar constraint (range, step, length, pattern) changed, or a
         /// composite member changed in place.
+        ///
+        /// Also a remote scalar that an interaction reaches, and a used remote
+        /// composite changed in place, at the consumer path (ADR-0031
+        /// decision 13).
         ConstraintChanged,
         /// A resolved or declared init value changed.
+        ///
+        /// Also a changed init of a used remote scalar type, at the consumer
+        /// path (ADR-0031 decision 13).
         InitChanged,
         /// A name that was a `reserved` tombstone is live again — an
         /// interaction inside an interface body.
