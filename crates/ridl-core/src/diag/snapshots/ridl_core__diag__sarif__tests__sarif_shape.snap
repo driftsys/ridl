@@ -263,7 +263,7 @@ expression: log
             {
               "id": "TYPL-104",
               "shortDescription": {
-                "text": "range `min > max`"
+                "text": "range or length bound `min > max`"
               },
               "defaultConfiguration": {
                 "level": "error"

@@ -3540,19 +3540,21 @@ impl Checker<'_> {
     }
 
     /// Checks the written limits of a length or count bound, on `string`,
-    /// `bytes`, an array and a map: TYPL-111 for a limit past `u64`, the width
-    /// the IR holds it in. Returns whether the bound passes.
+    /// `bytes`, an array and a map: TYPL-111 for a limit that is negative or
+    /// past `u64`, the width the IR holds it in, and TYPL-104 for a minimum
+    /// above the maximum. Returns whether both limits lie in the domain.
     fn check_length_bound(&mut self, bound: &ast::Bound) -> bool {
         let mut valid = true;
-        for literal in [bound.min(), bound.max()].into_iter().flatten() {
+        let mut limits = [None, None];
+        for (slot, literal) in limits.iter_mut().zip([bound.min(), bound.max()]) {
+            let Some(literal) = literal else {
+                continue;
+            };
             let Some(value) = self.numeric_literal(&literal) else {
                 continue;
             };
-            // A negative value is a separate matter.
-            if value.0.is_integer()
-                && value.0.numer().sign() != num_bigint::Sign::Minus
-                && exact_to_u64(&value).is_none()
-            {
+            let negative = value.0.numer().sign() == num_bigint::Sign::Minus;
+            if negative || (value.0.is_integer() && exact_to_u64(&value).is_none()) {
                 self.error(
                     DiagCode::TYPL_111,
                     literal.syntax().text_range(),
@@ -3562,7 +3564,22 @@ impl Checker<'_> {
                     ),
                 );
                 valid = false;
+            } else {
+                *slot = Some(value);
             }
+        }
+        if let [Some(min), Some(max)] = &limits
+            && validate_range(min, max).is_some()
+        {
+            self.error(
+                DiagCode::TYPL_104,
+                bound.syntax().text_range(),
+                format!(
+                    "length minimum {} is greater than maximum {}",
+                    min.to_decimal_string(),
+                    max.to_decimal_string()
+                ),
+            );
         }
         valid
     }
@@ -8455,6 +8472,61 @@ mod tests {
                 .iter()
                 .all(|d| d.severity != Severity::Error)
         );
+    }
+
+    /// A length or count bound whose minimum exceeds its maximum admits no
+    /// value: TYPL-104, as for a numeric range (typl §4.2).
+    #[test]
+    fn an_inverted_length_bound_is_typl_104() {
+        for (declaration, bound) in [
+            ("type A : string [5..2]", "5..2"),
+            ("type B : bytes [9..1]", "9..1"),
+            ("struct S { c : [boolean; 3..2] }", "3..2"),
+            ("struct S { m : [boolean: boolean; 7..1] }", "7..1"),
+            ("const N : integer = 9\ntype A : string [N..1]", "N..1"),
+        ] {
+            let source = format!("package app\n{declaration}\n");
+            let checked = check_source("app", &source);
+            assert_eq!(
+                spanned_codes(&checked, &source),
+                vec![("TYPL-104", bound)],
+                "{declaration}: {:?}",
+                checked.diagnostics
+            );
+        }
+        let checked = check_source(
+            "app",
+            "package app\ntype A : string [2..2]\ntype B : bytes [..4]\n\
+             type C : string [1..]\nstruct S { c : [boolean; 0..0] }\n",
+        );
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .all(|d| d.severity != Severity::Error)
+        );
+    }
+
+    /// A negative limit is outside the domain of a length: TYPL-111.
+    #[test]
+    fn a_negative_length_bound_is_typl_111() {
+        for (declaration, limit) in [
+            ("type N : string [-1..2]", "-1"),
+            ("type N : bytes [-3]", "-3"),
+            ("struct S { c : [boolean; -3..2] }", "-3"),
+            ("struct S { c : [boolean; 0..-2] }", "-2"),
+            ("struct S { c : [boolean: boolean; -1] }", "-1"),
+            ("const L : integer = -1\ntype N : string [0..L]", "L"),
+        ] {
+            let source = format!("package app\n{declaration}\n");
+            let checked = check_source("app", &source);
+            assert_eq!(
+                spanned_codes(&checked, &source),
+                vec![("TYPL-111", limit)],
+                "{declaration}: {:?}",
+                checked.diagnostics
+            );
+        }
     }
 
     /// An integer too large for `int64`, in either direction, was dropped by

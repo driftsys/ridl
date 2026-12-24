@@ -387,9 +387,9 @@ diag_codes! {
         TYPL_103 = "TYPL-103", Warning,
             "`string`/`bytes` without explicit bounds", lint = "unbounded-length";
 
-        /// Range `min > max` (typl §16.2).
+        /// Range or length bound `min > max` (typl §16.2).
         TYPL_104 = "TYPL-104", Error,
-            "range `min > max`";
+            "range or length bound `min > max`";
 
         /// `step` type mismatch, non-positive, or larger than the range
         /// (typl §16.2). Also borrowed by the checker for a range bound
@@ -418,7 +418,8 @@ diag_codes! {
             "unknown or malformed UCUM unit expression";
 
         /// Integer range bound, length or count bound, `reserved` value or
-        /// enumset bit position outside the `int64` domain (typl §4.2, §16.2).
+        /// enumset bit position outside its domain, including a negative length or
+        /// count bound (typl §4.2, §16.2).
         TYPL_111 = "TYPL-111", Error,
             "integer bound or `reserved` value outside its domain";
 
