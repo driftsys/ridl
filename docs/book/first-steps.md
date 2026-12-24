@@ -116,5 +116,5 @@ and build again. Other targets, such as TypeScript and the IR, are chosen with
   [Describing a system](rsdl.md).
 - To change an interface after you published it, read
   [Evolving an interface](evolving-an-interface.md).
-- To see what stays fixed across the 0.10.x releases, read
+- To see what stays fixed within one 0.N.x series of releases, read
   [Stability](stability.md).
