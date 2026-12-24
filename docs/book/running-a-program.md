@@ -41,9 +41,15 @@ descriptors and the face.
 
 ## Generate the crate
 
+From the root of a clone of the repository:
+
 ```sh
-ridl build examples/cabin --emit rust --out-dir generated
+ridl build examples/cabin --emit rust --out-dir examples/cabin/generated
 ```
+
+`--out-dir` is relative to the current directory, and the program of the example
+depends on `examples/cabin/generated`. This command shows how to generate a
+crate; [Run it](#run-it) has the commands that run the program of the example.
 
 The crate is named after the package, with each `.` replaced by `_`, so this one
 is `veh_cabin`.
@@ -55,11 +61,13 @@ what it holds.
 A Rust package names the generated crate by path, `ridl-loopback` for the ports,
 and `ridl-rt` for the items the program uses from it. This `Cargo.toml` fragment
 is an illustration and is not compiled; the program that `just demo` builds has
-the same three dependencies in `examples/cabin/consumer/Cargo.toml`:
+the same three dependencies in `examples/cabin/consumer/Cargo.toml`. A `path` is
+relative to the manifest that holds it, and that manifest is one directory below
+`examples/cabin`:
 
 ```toml
 [dependencies]
-veh_cabin = { path = "generated", features = ["std"] }
+veh_cabin = { path = "../generated", features = ["std"] }
 ridl-loopback = "0.26.0"
 ridl-rt = { version = "0.26.0", features = ["std"] }
 ```
@@ -110,11 +118,22 @@ client and through the blocking client, is explained in
 
 From a clone of the repository, `just demo` generates the crate, runs clippy,
 the `no_std` checks and the documentation build on it, and then runs the
-program. To run only the program, generate the crate as above and then:
+program. To run only the program, run these two commands from the root of the
+clone:
 
 ```sh
+just _cabin-generate
 cargo run --manifest-path examples/cabin/Cargo.toml -p consumer
 ```
+
+The command of [Generate the crate](#generate-the-crate) is not enough here. The
+cargo workspace in `examples/cabin` also lists crates that are generated from
+test packages of the repository, and cargo reads every member of a workspace
+before it builds one of them. `just _cabin-generate`, the first step of
+`just demo`, builds `ridl` from the clone and generates all of these crates,
+`veh_cabin` included. Both recipes need [`just`](https://github.com/casey/just)
+and the Rust toolchain that `rust-toolchain.toml` pins, and `just demo` also
+needs [`jq`](https://jqlang.org).
 
 The program prints one line per round trip. Each line carries the value that the
 round trip moved, and the program exits with a non-zero status when a value is
