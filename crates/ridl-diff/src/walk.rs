@@ -1890,8 +1890,13 @@ fn returns_equal(old: Option<&v2::ReturnType>, new: Option<&v2::ReturnType>) -> 
 }
 
 /// Compare every struct member with recursive inline constraint equality.
+///
+/// `fixed_layout` is left out. It is derived from the field types, so it can
+/// change when only a held declaration changes, and that change has its own
+/// line.
 fn structs_equal(old: &v2::StructDef, new: &v2::StructDef) -> bool {
     let mut new = new.clone();
+    new.fixed_layout = old.fixed_layout;
     for (old, new) in old.members.iter().zip(&mut new.members) {
         if let (
             Some(v2::struct_member::Member::Field(old)),
@@ -1914,8 +1919,10 @@ fn structs_equal(old: &v2::StructDef, new: &v2::StructDef) -> bool {
 // struct field, a union arm, and a struct or union tombstone — typl §7.4).
 // Everything else stays in the comparison: member names, types, inits, the
 // explicit value of an enum value or enum-set bit, the retired identity of a
-// tombstone, and the container's own fields. The members' doc fields are not
-// there to compare: `diff_decl` removes them first ([`without_member_docs`]).
+// tombstone, and the container's own fields, except a struct's derived
+// `fixed_layout`, which [`structs_equal`] leaves out. The members' doc fields
+// are not there to compare: `diff_decl` removes them first
+// ([`without_member_docs`]).
 
 /// A struct body with its member order removed (see above). Fields and
 /// tombstones share the `members` list and one ordinal counter, so both have
