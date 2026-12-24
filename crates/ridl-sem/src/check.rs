@@ -1472,16 +1472,19 @@ impl Checker<'_> {
         };
         // TYPL-212: `error` is failure vocabulary for composites only
         // (typl §10.1) — struct, enum, union.
-        if definition.is_error() && matches!(definition, Definition::Type(_) | Definition::Const(_))
+        let not_composite = match definition {
+            Definition::Type(_) => Some("a `type`"),
+            Definition::Const(_) => Some("a `const`"),
+            Definition::EnumSet(_) => Some("an `enumset`"),
+            Definition::Struct(_) | Definition::Enum(_) | Definition::Union(_) => None,
+        };
+        if definition.is_error()
+            && let Some(what) = not_composite
         {
-            let what = match definition {
-                Definition::Type(_) => "type",
-                _ => "const",
-            };
             self.error(
                 DiagCode::TYPL_212,
                 name_range(definition),
-                format!("`error` is not valid on a `{what}` declaration — only `struct`, `enum`, and `union`"),
+                format!("`error` is not valid on {what} declaration — only `struct`, `enum`, and `union`"),
             );
         }
         let visibility = if definition.is_internal() {
@@ -10151,6 +10154,48 @@ mod tests {
     fn typl_212_error_on_a_type_definition() {
         let checked = check_source("app", "package app\nerror type X : integer [0..1]\n");
         assert_eq!(codes(&checked), vec!["TYPL-212"]);
+    }
+
+    #[test]
+    fn typl_212_error_on_a_constant() {
+        let checked = check_source("app", "package app\nerror const LIMIT: integer = 1\n");
+        assert_eq!(codes(&checked), vec!["TYPL-212"]);
+    }
+
+    #[test]
+    fn typl_212_error_on_an_enumset() {
+        for declaration in [
+            "error enumset Flags : Warning",
+            "error enumset Flags { LOW = 0 }",
+            "error open enumset Flags { LOW = 0 }",
+        ] {
+            let source = format!("package app\nenum Warning {{ LOW = 0 }}\n{declaration}\n");
+            let checked = check_source("app", &source);
+            assert_eq!(codes(&checked), vec!["TYPL-212"], "{declaration}");
+            let range = checked.diagnostics[0].primary.range;
+            assert_eq!(
+                &source[usize::from(range.start())..usize::from(range.end())],
+                "Flags",
+                "{declaration}"
+            );
+            assert_eq!(
+                checked.diagnostics[0].message,
+                "`error` is not valid on an `enumset` declaration — only `struct`, `enum`, and `union`",
+                "{declaration}"
+            );
+        }
+    }
+
+    #[test]
+    fn typl_212_leaves_error_composites_accepted() {
+        let checked = check_source(
+            "app",
+            "package app\n\
+             error enum DiagError { FILTER_INVALID = 0 }\n\
+             error struct CalFault { detail : Message }\n\
+             error union ServiceFault { diag : DiagError  cal : CalFault }\n",
+        );
+        assert!(codes(&checked).is_empty(), "got: {:?}", checked.diagnostics);
     }
 
     #[test]

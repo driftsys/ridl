@@ -9180,9 +9180,8 @@ union OuterUnion { picked: T  other: S1 }
             "error enum Fault { X = 0 }\ninterface Api { query q(): T | Fault @[..100ms] }",
         ),
         // Compiled against `T` with the `error` modifier. The language refuses
-        // it on a scalar (TYPL-212), so the scalar cells are left out. TYPL-212
-        // names only struct, enum and union, but the compiler also accepts an
-        // enum set, so those cells are compared.
+        // it on a scalar and on an enum set (TYPL-212), so those cells are
+        // left out.
         (
             "fallible_error",
             "interface Api { query q(): A | T @[..100ms] }",
@@ -9420,7 +9419,9 @@ union OuterUnion { picked: T  other: S1 }
         match position {
             // A map key is a named string type or a primitive (TYPL-209).
             "map_key" => !declaration.starts_with("type T: string"),
-            "fallible_error" => declaration.starts_with("type "),
+            "fallible_error" => ["type ", "enumset ", "open enumset "]
+                .iter()
+                .any(|head| declaration.starts_with(head)),
             _ => false,
         }
     }
