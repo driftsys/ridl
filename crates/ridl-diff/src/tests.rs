@@ -9811,4 +9811,177 @@ mod derived_fixed_layout {
             )]
         );
     }
+
+    const REQUIRED: &str = "struct Inner { v: A  name: Label }";
+
+    /// The holder's line, which stays when a held declaration is not found.
+    fn holder_line(path: &str) -> (&str, Category, Verdict) {
+        (path, Category::ConstraintChanged, Verdict::Breaking)
+    }
+
+    /// The report when neither side carries the remote package, as for a
+    /// single `.ir.json` file or a snapshot directory without `context.json`.
+    fn without_context(case: &str, app: &str, before: &str, after: &str) -> DiffReport {
+        let (_, old) = compile(&format!("{case}-old"), before, app);
+        let (_, new) = compile(&format!("{case}-new"), after, app);
+        crate::diff_refs_with_contexts(&[&old], &[&new], &[], &[], &[]).unwrap()
+    }
+
+    #[test]
+    fn a_held_type_that_is_not_found_keeps_the_holder_line() {
+        let held = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        for (case, before, after) in [
+            ("optional", INNER, INNER_GROWN),
+            ("required", INNER, REQUIRED),
+            ("backing", INNER, "struct Inner { v: Label }"),
+            (
+                "union",
+                INNER,
+                "union Inner { v: Other }\nstruct Other { v: A }",
+            ),
+        ] {
+            let report = without_context(&format!("lost-{case}"), held, before, after);
+            assert_eq!(rows(&report), vec![holder_line("app.api/Holder")], "{case}");
+        }
+        let array = "import dep.types.Inner\nstruct Holder { i: [Inner; 2] }";
+        let report = without_context("lost-array", array, INNER, REQUIRED);
+        assert_eq!(rows(&report), vec![holder_line("app.api/Holder")]);
+    }
+
+    #[test]
+    fn a_type_held_two_levels_down_that_is_not_found_keeps_the_holder_lines() {
+        let app = "import dep.types.Inner\nstruct Middle { i: Inner }\n\
+                   struct Holder { m: Middle }";
+        let report = without_context("lost-depth", app, INNER, REQUIRED);
+        let mut lines = rows(&report);
+        lines.sort_by_key(|line| line.0);
+        assert_eq!(
+            lines,
+            vec![holder_line("app.api/Holder"), holder_line("app.api/Middle")]
+        );
+    }
+
+    #[test]
+    fn a_pair_of_packages_keeps_the_holder_line_of_another_package() {
+        let held = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        let (_, old) = compile("pair-old", INNER, held);
+        let (_, new) = compile("pair-new", REQUIRED, held);
+        let report = crate::diff_packages(&old, &new);
+        assert_eq!(rows(&report), vec![holder_line("app.api/Holder")]);
+    }
+
+    /// One shared context cannot hold two states of a remote package, so no
+    /// line can name the held change.
+    #[test]
+    fn a_shared_context_keeps_the_holder_line_of_a_remote_type() {
+        let held = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        let (old_dep, old) = compile("shared-old", INNER, held);
+        let (_, new) = compile("shared-new", REQUIRED, held);
+        let report = crate::diff_refs_in(&[&old], &[&new], &[&old_dep]);
+        assert_eq!(rows(&report), vec![holder_line("app.api/Holder")]);
+    }
+
+    /// The same init on both sides, so only the flag of the holder differs, and
+    /// no interaction reaches the scalar.
+    #[test]
+    fn a_remote_scalar_that_changes_backing_keeps_the_holder_line() {
+        let app = "import dep.types.S\nstruct Holder { v: S }";
+        let report = remote(
+            "scalar-backing",
+            app,
+            &["type S: integer [0..100] = 0"],
+            &[r#"type S: string [1..8] = "0""#],
+        );
+        assert_eq!(
+            rows(&report),
+            vec![
+                holder_line("app.api/Holder"),
+                (
+                    "app.api/Holder/v",
+                    Category::PodbufRemoteInlineGrowth,
+                    Verdict::Compatible
+                )
+            ]
+        );
+    }
+
+    /// `ridl.std` is the same on both sides, so a type of it needs no line of
+    /// its own, also through a shared context.
+    #[test]
+    fn a_held_built_in_type_counts_as_found() {
+        let api = |inner: &str| {
+            format!(
+                "import dep.types.A\nimport dep.types.Label\n\
+                 {inner}\nstruct Outer {{ i: Inner  at: Timestamp }}"
+            )
+        };
+        let (old_dep, old) = compile("std-old", "", &api(INNER));
+        let (new_dep, new) = compile("std-new", "", &api(INNER_GROWN));
+        assert!(fixed_layout(&old, "Outer") && !fixed_layout(&new, "Outer"));
+        let std = ridlc::std_ir();
+        let report = crate::diff_refs_in(
+            &[&old, &old_dep],
+            &[&new, &new_dep],
+            std::slice::from_ref(&&std),
+        );
+        assert_eq!(
+            rows(&report),
+            vec![
+                (
+                    "app.api/Inner/name",
+                    Category::DeclAdded,
+                    Verdict::Compatible
+                ),
+                PODBUF_APPEND,
+            ]
+        );
+    }
+
+    /// A package that only one side compares draws no line for its
+    /// declarations.
+    #[test]
+    fn a_held_package_compared_on_one_side_keeps_the_holder_line() {
+        let held = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        let (old_dep, old) = compile("one-side-old", INNER, held);
+        let (new_dep, new) = compile("one-side-new", REQUIRED, held);
+        let report =
+            crate::diff_refs_with_contexts(&[&old], &[&new, &new_dep], &[&old_dep], &[], &[])
+                .unwrap();
+        assert!(
+            rows(&report).contains(&holder_line("app.api/Holder")),
+            "{:?}",
+            rows(&report)
+        );
+    }
+
+    /// The flag goes from false to true.
+    #[test]
+    fn a_struct_that_becomes_fixed_draws_no_line() {
+        for (case, before, expected) in [
+            ("shrunk-optional", INNER_GROWN, Verdict::Breaking),
+            ("shrunk-required", INNER_BROKEN, Verdict::Breaking),
+        ] {
+            let api = "import dep.types.A\nimport dep.types.Label\n";
+            let holder = "struct Outer { i: Inner  x: A }";
+            let (old_dep, old) = compile(
+                &format!("{case}-old"),
+                "",
+                &format!("{api}{before}\n{holder}"),
+            );
+            let (new_dep, new) = compile(
+                &format!("{case}-new"),
+                "",
+                &format!("{api}{INNER}\n{holder}"),
+            );
+            assert!(!fixed_layout(&old, "Outer") && fixed_layout(&new, "Outer"));
+            let report =
+                crate::diff_refs_with_contexts(&[&old], &[&new], &[&old_dep], &[&new_dep], &[])
+                    .unwrap();
+            assert_eq!(
+                rows(&report),
+                vec![("app.api/Inner/name", Category::DeclRemoved, expected)],
+                "{case}"
+            );
+        }
+    }
 }

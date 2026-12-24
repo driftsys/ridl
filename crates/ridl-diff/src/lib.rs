@@ -567,6 +567,13 @@ pub fn diff_packages(old: &Package, new: &Package) -> DiffReport {
     let mut changes = Vec::new();
     walk::walk_packages(old, new, &matching, &mut changes);
     let mut changes = walk::fold_strict_enum_appends(changes, old, new);
+    classify::drop_derived_layout_changes(
+        &mut changes,
+        (old, &[]),
+        (new, &[]),
+        |package| (package == old.name, package == new.name),
+        false,
+    );
     classify_all(&mut changes, old, new, &[], &[], &mut Default::default());
     report(changes)
 }
@@ -640,7 +647,7 @@ pub fn diff_refs_with(
     context: &[&Package],
     encodings: &[&str],
 ) -> DiffReport {
-    diff_refs_scoped(old, new, context, context, encodings)
+    diff_refs_scoped(old, new, context, context, encodings, false)
 }
 
 /// The side whose remote evidence cannot establish inline compatibility.
@@ -773,7 +780,7 @@ pub fn diff_refs_with_contexts_partial(
     let old_scope: Vec<_> = old.iter().chain(old_context).copied().collect();
     let new_scope: Vec<_> = new.iter().chain(new_context).copied().collect();
     let (mut remote, issues) = remote_inline::compare(old, new, &old_scope, &new_scope, encodings);
-    let mut result = diff_refs_scoped(old, new, old_context, new_context, encodings);
+    let mut result = diff_refs_scoped(old, new, old_context, new_context, encodings, true);
     result.changes.append(&mut remote);
     (report(result.changes), issues)
 }
@@ -784,6 +791,7 @@ fn diff_refs_scoped(
     old_context: &[&Package],
     new_context: &[&Package],
     encodings: &[&str],
+    remote_pass: bool,
 ) -> DiffReport {
     use std::collections::BTreeMap;
 
@@ -822,6 +830,13 @@ fn diff_refs_scoped(
                 let mut pair = Vec::new();
                 walk::walk_packages(old_pkg, new_pkg, &matching, &mut pair);
                 let mut pair = walk::fold_strict_enum_appends(pair, old_pkg, new_pkg);
+                classify::drop_derived_layout_changes(
+                    &mut pair,
+                    (old_pkg, &old_scope),
+                    (new_pkg, &scope),
+                    |package| (old_by.contains_key(package), new_by.contains_key(package)),
+                    remote_pass,
+                );
                 classify_all(
                     &mut pair,
                     old_pkg,

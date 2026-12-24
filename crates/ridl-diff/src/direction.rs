@@ -54,9 +54,20 @@ pub(crate) fn reached<'a>(
     ty: &v2::FieldType,
     scope: &[&'a v2::Package],
 ) -> BTreeMap<String, (&'a v2::Package, &'a v2::Decl)> {
+    reached_with_missing(home, ty, scope).0
+}
+
+/// [`reached`], and whether a reference on the way names no declaration.
+pub(crate) fn reached_with_missing<'a>(
+    home: &'a v2::Package,
+    ty: &v2::FieldType,
+    scope: &[&'a v2::Package],
+) -> (BTreeMap<String, (&'a v2::Package, &'a v2::Decl)>, bool) {
     let mut reached = BTreeMap::new();
-    visit(home, ty, &packages(home, scope), &mut reached);
-    reached
+    let mut missing = false;
+    let scope = packages(home, scope);
+    visit(home, ty, &scope, &mut reached, &mut missing);
+    (reached, missing)
 }
 
 // Local packages precede context packages; a shadowed package contributes
@@ -75,6 +86,7 @@ fn visit<'a>(
     ty: &v2::FieldType,
     scope: &[&'a v2::Package],
     reached: &mut BTreeMap<String, (&'a v2::Package, &'a v2::Decl)>,
+    missing: &mut bool,
 ) {
     use v2::{decl, field_type::Kind};
     match &ty.kind {
@@ -98,6 +110,7 @@ fn visit<'a>(
                         })
                 });
             let Some((home, decl)) = found else {
+                *missing = true;
                 return;
             };
             if reached
@@ -112,13 +125,13 @@ fn visit<'a>(
                         if let Some(v2::struct_member::Member::Field(field)) = &member.member
                             && let Some(ty) = &field.r#type
                         {
-                            visit(home, ty, scope, reached);
+                            visit(home, ty, scope, reached, missing);
                         }
                     }
                 }
                 Some(decl::Kind::UnionDef(def)) => {
                     for arm in &def.arms {
-                        visit(home, &named(&arm.type_ref), scope, reached);
+                        visit(home, &named(&arm.type_ref), scope, reached, missing);
                     }
                 }
                 // Backing has primitive and UCUM-unit variants, no type alias.
@@ -128,23 +141,23 @@ fn visit<'a>(
         Some(Kind::Tuple(tuple)) => {
             for field in &tuple.fields {
                 if let Some(ty) = &field.r#type {
-                    visit(home, ty, scope, reached);
+                    visit(home, ty, scope, reached, missing);
                 }
             }
         }
         Some(Kind::Array(array)) => {
             if let Some(ty) = &array.element {
-                visit(home, ty, scope, reached);
+                visit(home, ty, scope, reached, missing);
             }
         }
         Some(Kind::Map(map)) => {
             for ty in [&map.key, &map.value].into_iter().flatten() {
-                visit(home, ty, scope, reached);
+                visit(home, ty, scope, reached, missing);
             }
         }
         Some(Kind::Stream(stream)) => {
             if let Some(v2::stream_type::Element::Named(name)) = &stream.element {
-                visit(home, &named(name), scope, reached);
+                visit(home, &named(name), scope, reached, missing);
             }
         }
         _ => {}
