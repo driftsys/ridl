@@ -295,11 +295,9 @@ append-only. Implementation status and verification are in
 - Affected files and behavior: interaction initializer rendering and one unit
   regression; no parser or checker changes.
 - Verification:
-  `cargo test -p ridl-fmt ridl_initializer_comment_is_preserved
-  --locked`
-  exited 101 with the dropped comment; `cargo test -p ridl-fmt
-  --locked` then
-  passed all 49 unit tests and the corpus/invariant suites. Local log
+  `cargo test -p ridl-fmt ridl_initializer_comment_is_preserved --locked` exited
+  101 with the dropped comment; `cargo test -p ridl-fmt --locked` then passed
+  all 49 unit tests and the corpus/invariant suites. Local log
   `task-06-red-init-comment.log`; base `8b858710` plus Task 6 diff.
 - Commit and PR: included in this Task 6 change on `feat/387-fmt-ridl`.
 - Maintainer action: inspect the comment regression in the grouped PR.
@@ -381,8 +379,7 @@ append-only. Implementation status and verification are in
 - Verification: the minimal whole-file probe parses without errors, preserves
   structure and comments, and is a fixed point while retaining attribute-first
   order.
-  `cargo test -p ridl-fmt --lib
-  pending_intervening_annotation_comment_probe --locked -- --nocapture`
+  `cargo test -p ridl-fmt --lib pending_intervening_annotation_comment_probe --locked -- --nocapture`
   exited 0 on `ae3ddbf` plus the temporary probe. Log:
   `task-07-intervening-comment-probe.log`. All three QUICK contexts completed,
   with matching nine-file scope. See Task 7 evidence for actual model metadata.

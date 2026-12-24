@@ -2407,7 +2407,7 @@ This specification is the successor, not a superset. The mapping:
 | typedef `type Name = shape`                             | `type Name : backing [constraint]` (scalars) / named composites     | split by composite kind                                                                                                                                              |
 | entry-local scope tier                                  | not applicable — no prose entries; packages are the only scope      | superseded                                                                                                                                                           |
 | TYPL-001…012 diagnostic catalogue                       | TYPL-0xx…4xx coded catalogue (§16)                                  | **practice adopted**, codes renumbered by area                                                                                                                       |
-| four Markdown surfaces (fence, bullet, inline, table)   | not adopted — typl lives in `.typl` files                           | MarkSpec remains a _consumer_: a requirements corpus can cite typl symbols, and a future markspec bridge can validate `` ```ridl `` fences against a workspace       |
+| four Markdown surfaces (fence, bullet, inline, table)   | not adopted — typl lives in `.typl` files                           | MarkSpec remains a _consumer_: a requirements corpus can cite typl symbols, and a future markspec bridge can validate ` ```ridl ` fences against a workspace         |
 
 **What survives unchanged in spirit:** closed vocabularies over extensible ones,
 ranges as first-class shape (not an afterthought annotation), a small shape

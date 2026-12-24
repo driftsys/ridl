@@ -14,8 +14,7 @@ PR after Task 8, based on PR #632.
   operator spacing and annotation order. Log: `task-07-red-all-ridl.log`.
 - The complete attribute golden was also run against Task 6 production, with
   Task 7 tests and the test-only normalizer:
-  `cargo test -p ridl-fmt --lib
-  ridl_attributes_golden --locked` exited 101.
+  `cargo test -p ridl-fmt --lib ridl_attributes_golden --locked` exited 101.
   Production was restored before acceptance. Log: `task-07-red-golden.log`.
 
 ## Acceptance and mutation
@@ -49,8 +48,7 @@ review and exact commit verification follow.
 Implemented Task 7 head: `ae3ddbf405301a7126e0355ae799a3c713408062`.
 `cargo test -p ridl-fmt --locked` exited 0 again on this exact head; log:
 `task-07-exact-head.log`.
-`cargo clippy -p ridl-fmt --all-targets --locked --
--D warnings` exited 0; log:
+`cargo clippy -p ridl-fmt --all-targets --locked -- -D warnings` exited 0; log:
 `task-07-clippy.log`. `just check` exited 0 after prim formatting repaired the
 decision entry.
 
@@ -97,8 +95,8 @@ remain the original review evidence.
   goldens, 9 configuration tests, 6 properties and 2 rsdl reference tests.
 - `cargo clippy -p ridl-fmt --all-targets --locked -- -D warnings` exited 0.
 - Comment-loss mutation: excluding comment tokens from the invariant helper made
-  `annotation_normalization_detects_a_dropped_intervening_comment` fail, exit
-  101. The helper was restored and formatter acceptance passed again.
+  `annotation_normalization_detects_a_dropped_intervening_comment` fail,
+  exit 101. The helper was restored and formatter acceptance passed again.
 - Local logs: `task-07-approved-comment-{red,green,mutation}.log`.
 
 New cases cover both annotation orders with block and line comments, a predicate

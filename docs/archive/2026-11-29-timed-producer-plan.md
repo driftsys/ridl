@@ -78,8 +78,7 @@ and report — §6.1 refresh rests on it.
       Expected: PASS (the design reads this from the code). A FAIL is a finding
       to report, not a test to change.
 - [ ] **Step 3: Commit**
-      `test(ridl-transport-ws): a touch-only commit reaches
-      a websocket client`.
+      `test(ridl-transport-ws): a touch-only commit reaches a websocket client`.
 
 ### Task 1: Crate, options and build checks
 
@@ -134,8 +133,7 @@ and report — §6.1 refresh rests on it.
       `cargo build -p ridl-rt-timed --no-default-features` — the plan and the
       later core must build without `std`.
 - [ ] **Step 5: Commit**
-      `feat(ridl-rt-timed): add the crate, its options and
-      the timing plan`.
+      `feat(ridl-rt-timed): add the crate, its options and the timing plan`.
 
 ### Task 2: Core — range signals
 
@@ -178,8 +176,8 @@ Rules to implement are §6.1's state table exactly, including the `touch` rows
     - `refresh_waits_for_window`: `@[950ms..1s]` (margin 100 ms), `a`@0 → the
       refresh deadline is `max(900, 950)` = 950; `due(900)` sends nothing;
       `due(950)` = `[Touch]`.
-  - `held_value_is_the_refresh`: same signal, `a`@0, `b`@500 (held) → `due(950)`
-    = `[Set(b)]` and no `Touch`.
+  - `held_value_is_the_refresh`: same signal, `a`@0, `b`@500 (held) →
+    `due(950)` = `[Set(b)]` and no `Touch`.
   - `touch_in_held_keeps_held`: window open, `b` held, producer `Touch` → window
     end sends `Set(b)`.
   - `touch_in_window_marks_refresh`: window open, nothing held, `Touch` → window
@@ -210,12 +208,9 @@ Rules to implement are §6.1's state table exactly, including the `touch` rows
       `BTreeMap<Micros, Vec<Ordinal>>` or a binary heap with lazy deletion —
       implementer's choice (§12).
 - [ ] **Step 4: Run** the tests and
-      `cargo build -p ridl-rt-timed
-      --no-default-features`. Expected:
-      PASS.
+      `cargo build -p ridl-rt-timed --no-default-features`. Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(ridl-rt-timed): apply the range timing of
-      signals in the core`.
+      `feat(ridl-rt-timed): apply the range timing of signals in the core`.
 
 ### Task 3: Core — strict periodic signals
 
@@ -260,8 +255,7 @@ Rules: §6.2 and D-33.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(ridl-rt-timed): send strict periodic signals
-      every period`.
+      `feat(ridl-rt-timed): send strict periodic signals every period`.
 
 ### Task 4: Core — events
 
@@ -322,8 +316,7 @@ Rules: §7 (D-15, D-37), TTL at send, admission by projected send time,
 - [ ] **Step 3: Implement.** One `VecDeque` per event member.
 - [ ] **Step 4: Run.** Expected: PASS; `--no-default-features` build passes.
 - [ ] **Step 5: Commit**
-      `feat(ridl-rt-timed): queue and throttle events in
-      the core`.
+      `feat(ridl-rt-timed): queue and throttle events in the core`.
 
 ### Task 5: `Timed` port, `TimedExt`, deferred errors
 
@@ -452,8 +445,7 @@ after the first `TooLarge`; `Detached` global and sticky; non-member →
     `tokio::time::sleep_until`; registers its waker and reads `next_deadline`
     under the same lock).
   - `TimedPairExt::spawn(self) -> (Timed<I, W>, TaskTimer)`;
-    `#[must_use] pub struct
-    TaskTimer` with
+    `#[must_use] pub struct TaskTimer` with
     `async fn join(self) -> Result<DrainReport, tokio::task::JoinError>` and
     `abort(&self)`.
   - `Timed::sink<M: Signal + Interaction>(self) -> SignalSink<I, W, M>` and
@@ -480,14 +472,12 @@ after the first `TooLarge`; `Detached` global and sticky; non-member →
     `spawn()`, then block the thread 1.2 s with a held value → next `set`
     returns `Ok` and the held value is delivered.
 - [ ] **Step 2: Run**
-      `cargo test -p ridl-rt-timed --features tokio --test
-      tokio`.
-      Expected: FAIL.
+      `cargo test -p ridl-rt-timed --features tokio --test tokio`. Expected:
+      FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(ridl-rt-timed): run the timer as a tokio task
-      and add sinks`.
+      `feat(ridl-rt-timed): run the timer as a tokio task and add sinks`.
 
 ### Task 8: Gates, records and crate documentation
 
@@ -495,8 +485,7 @@ after the first `TooLarge`; `Detached` global and sticky; non-member →
 
 - Modify: `justfile` (`test-features` and `lint`: lines for
   `--no-default-features` and `--all-features`; `wasm-check`:
-  `cargo check
-  -p ridl-rt-timed --no-default-features --target thumbv7em-none-eabihf`;
+  `cargo check -p ridl-rt-timed --no-default-features --target thumbv7em-none-eabihf`;
   `compat-check`: add the crate to its hand-written lists), `AGENTS.md` (crate
   list: "`ridl-rt-timed` (the producer-side timing of signals and events)"; the
   crate count becomes twenty-three),
@@ -515,8 +504,7 @@ after the first `TooLarge`; `Detached` global and sticky; non-member →
       `just doc-path-check`, `just story-id-check`, `just link-check`. Expected:
       all pass.
 - [ ] **Step 3: Commit**
-      `build(ridl-rt-timed): add the crate to the gates and
-      the records`.
+      `build(ridl-rt-timed): add the crate to the gates and the records`.
 
 ---
 

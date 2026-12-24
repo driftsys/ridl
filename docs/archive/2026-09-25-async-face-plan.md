@@ -48,8 +48,7 @@ things to know:
   dependency in any feature combination, and builds at 1.83 as edition 2021**
   (ADR-0021 decisions 8 and 10). Every item Tasks 1 and 2 add is checked by
   `just wasm-check` and `just compat-check`, which carry
-  `-p ridl-rt
-  --all-features` invocations.
+  `-p ridl-rt --all-features` invocations.
 - **A new public item in `ridl-rt` is an ADR-0021 decision.** The amendment that
   landed with this plan records every item Tasks 1 and 2 add; a task that needs
   one it does not record stops and amends the record first.
@@ -134,8 +133,7 @@ Run: `cargo test -p ridl-loopback --locked` — expected: fail to compile
 comments and the contract of F-5 in the trait's rustdoc: one waker per kind of
 key per handle, woken by a change to any key of that kind, a same-task
 registration a refresh, the displaced waker of another task woken, register
-before reading. `impl<P: Wakeable +
-?Sized> Wakeable for &P` and `for &mut P`.
+before reading. `impl<P: Wakeable + ?Sized> Wakeable for &P` and `for &mut P`.
 `Transport::Busy` in `error.rs`.
 
 Run: `cargo test -p ridl-rt --locked --all-features` — expected: PASS (nothing
@@ -254,8 +252,7 @@ takes it, the displaced waker of another task returned, `take` clears.
 - [ ] **Step 2: Implement `correlate` and the error types**
 
 `Table` over `[Slot; N]` with
-`Slot { generation: u64, state, waker:
-Option<Waker> }`; the correlation is
+`Slot { generation: u64, state, waker: Option<Waker> }`; the correlation is
 `(generation << 16) | slot`; the compile-time bound on `N` is a `const`
 assertion. `Waiters` over three `Option`s — `Outcome` wakers live in the table's
 slot. `#![forbid(unsafe_code)]` holds; nothing allocates.
@@ -430,8 +427,7 @@ code is Task 4, before the release.
       command and query round trips onto the blocking client, keeping the async
       ones beside them.
 - [ ] **Step 4: The records and the book**; `just book-check`,
-      `just
-      link-check`, `just doc-path-check`.
+      `just link-check`, `just doc-path-check`.
 - [ ] **Step 5: Garden**, then `just verify`, then the pull request. Closes
       driftsys/ridl#515 and #509's implementation half; the #328 comment; the §6
       comment on driftsys/ridlc-gen-kotlin (K4).

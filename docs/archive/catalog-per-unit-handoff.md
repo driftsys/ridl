@@ -92,8 +92,7 @@ runs step 3):
    unit (`cluster.Speed`) and the numbers run over the unit in key byte order.
 3. Publish a new baseline with `ridl baseline`. When it refuses with RIDL-412, a
    legacy lock held retired entries, so a live number is above the count of the
-   unit's interfaces and the new numbering does not reach it; `ridl
-   baseline`
+   unit's interfaces and the new numbering does not reach it; `ridl baseline`
    has no flag that overrides the gate, so remove `.ridl/baseline/` and run
    `ridl baseline` again, as a first publication, which the gate does not
    compare against a published number.

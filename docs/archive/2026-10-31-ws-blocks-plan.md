@@ -1104,8 +1104,7 @@ first.
 
   `tests/codes_test.ts`: in "each data form code maps to its form", a
   `roundTrip` of `[11, ...T(5), ...E, ...u32(1), ...u32(0), 0xab]` to
-  `{ form: "block", target: { kind: Kind.Fixed, iface: 1, ord: 2 }, envelope,
-  total: 1, index: 0, payload: Uint8Array.of(0xab) }`.
+  `{ form: "block", target: { kind: Kind.Fixed, iface: 1, ord: 2 }, envelope, total: 1, index: 0, payload: Uint8Array.of(0xab) }`.
 
   `tests/codes_test.ts`: in "data payloads are views of the message", add the
   case below to `cases`; the loop reads its `payload` field as it reads an

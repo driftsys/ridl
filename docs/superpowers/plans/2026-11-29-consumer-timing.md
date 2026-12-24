@@ -111,8 +111,7 @@ the spec and this plan).
       `cargo clippy -p ridl-rt --all-features --all-targets -- -D warnings` →
       PASS.
 - [ ] **Step 5:** Commit
-      `feat(ridl-rt): tolerate one lost sample of a strict
-  period in the staleness bound`.
+      `feat(ridl-rt): tolerate one lost sample of a strict period in the staleness bound`.
 
 ### Task 2: Member timing table and freshness on read in `ridl-loopback`
 
@@ -159,8 +158,7 @@ the spec and this plan).
       `cargo test --locked -p ridl-rt-conformance --features debug`; clippy as
       in the justfile lint recipe for ridl-loopback → PASS.
 - [ ] **Step 5:** Commit
-      `feat(ridl-loopback): fill freshness on read from
-  registered member timings`.
+      `feat(ridl-loopback): fill freshness on read from registered member timings`.
 
 PR A closes nothing (`Refs #1489`). Before opening: `just fmt-check`,
 `just freeze-check`, `just story-id-check`, `just doc-path-check`.
@@ -187,8 +185,7 @@ Branch `feat/1489-consumer-stream` from `main` after PR A merges.
 **Interfaces:**
 
 - Produces:
-  `pub trait SignalWake: SignalReader { fn wake_on_publish(&self,
-  iface: InterfaceNo, waker: &Waker); }`,
+  `pub trait SignalWake: SignalReader { fn wake_on_publish(&self, iface: InterfaceNo, waker: &Waker); }`,
   implemented by `Loopback` (and the attachment type a consumer gets from
   `attach()`).
 
@@ -201,8 +198,7 @@ Branch `feat/1489-consumer-stream` from `main` after PR A merges.
 - [ ] **Step 4:** loopback test runs and clippy as in Task 2;
       `cargo test -p ridl-rt --all-features` → PASS.
 - [ ] **Step 5:** Commit
-      `feat(ridl-rt): wake a consumer when a signal is
-  published`.
+      `feat(ridl-rt): wake a consumer when a signal is published`.
 
 ### Task 4: The consumer core (thread-free) in `ridl-rt-timed`
 
@@ -251,8 +247,7 @@ Branch `feat/1489-consumer-stream` from `main` after PR A merges.
       `--no-default-features`, `--all-features`); clippy for both feature sets →
       PASS.
 - [ ] **Step 5:** Commit
-      `feat(ridl-rt-timed): track the staleness deadlines of
-  a consumer`.
+      `feat(ridl-rt-timed): track the staleness deadlines of a consumer`.
 
 ### Task 5: Blocking and async consumer streams
 
@@ -298,12 +293,10 @@ Branch `feat/1489-consumer-stream` from `main` after PR A merges.
 - [ ] **Step 2:** run → FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** `cargo test -p ridl-rt-timed` (three feature sets); clippy;
-      `cargo check -p ridl-rt-timed --no-default-features --target
-  thumbv7em-none-eabihf`
+      `cargo check -p ridl-rt-timed --no-default-features --target thumbv7em-none-eabihf`
       → PASS.
 - [ ] **Step 5:** Commit
-      `feat(ridl-rt-timed): stream signal values, event
-  occurrences and staleness to a consumer`.
+      `feat(ridl-rt-timed): stream signal values, event occurrences and staleness to a consumer`.
 
 PR B: `Closes #1489`. Before opening: `just fmt-check`, `just freeze-check`,
 `just compat-check` (dev-dependency rule for ridl-rt-timed),

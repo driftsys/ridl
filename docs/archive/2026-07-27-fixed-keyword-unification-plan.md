@@ -736,8 +736,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - [ ] **Step 1: Write ADR-0011**
 
 Follow the ADR-0009 and ADR-0010 shape: `## Status` (Accepted, dated 2026-07-27,
-explicitly not epic-scoped and binding until superseded), `##
-Context`, numbered
+explicitly not epic-scoped and binding until superseded), `## Context`, numbered
 `## Decision` entries, and `## Consequences`. The content is the design document
 at `docs/wip/2026-07-27-fixed-keyword-unification-design.md` — carry over §3.1's
 argument (uxdl §8 is the only section that delegates wholesale, so it is the

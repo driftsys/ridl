@@ -181,9 +181,9 @@ header fields are one `Target { kind, iface, ord }` with `ridl-rt`'s `Kind`,
 **D-4. Decode reports two kinds of failure.** §11.1 item 4 treats them
 differently, so the error says which:
 
-- `DecodeError::Violation(_)`: the receiver records the frame and closes with
-  1002. Every case item 4 lists: shorter than its header; a control-plane form
-  other than `attach` longer than its header; a code outside its table; an
+- `DecodeError::Violation(_)`: the receiver records the frame and closes
+  with 1002. Every case item 4 lists: shorter than its header; a control-plane
+  form other than `attach` longer than its header; a code outside its table; an
   outcome that is in the table but not allowed on that form (for example
   `refused` on a `response`); a nonzero `detail` where §11.1 requires 0;
   `interface` or `ordinal` 0; a `name_len` of 0 or one that does not match the
@@ -225,8 +225,7 @@ codec's: `decode` reads one message without context.
 
 **D-5. Encode writes into a caller's buffer.** `Frame::encoded_len()` and
 `Frame::encode(&mut [u8])`, which returns the length written or
-`Short { needed
-}`. An `attach` whose name is empty or longer than 255 bytes, or
+`Short { needed }`. An `attach` whose name is empty or longer than 255 bytes, or
 whose encoding tag is outside the table, cannot be built: `Attach::new` returns
 an `AttachError` (`Empty`, `TooLong { len }` or `UnknownEncoding(tag)`). That is
 the "reports an error when the session is opened and sends nothing" of §11.1
@@ -257,8 +256,7 @@ why. The crate rustdoc carries an embedding example. Nothing in the crate calls
 `serve` takes a backend that the embedder built before the client sent anything.
 A server that holds several catalogs cannot do that, because the catalog is
 named in the client's `attach`.
-`serve_selected(conn, max_version, select,
-&config) -> Ended` is the second
+`serve_selected(conn, max_version, select, &config) -> Ended` is the second
 entry point for that case. It takes no backend; it takes `select`, a closure
 that is called at most once, when the first `attach` has been parsed, with a
 `RequestedCatalog` that borrows the name and the hash from that message. The
@@ -568,8 +566,7 @@ samples from ports, which carry no session counter.
 ### Events
 
 **D-15. Events.** `subscribe` of an event calls
-`EventSource::subscribe(iface,
-&[ord])`; `Ok` is answered `accepted`,
+`EventSource::subscribe(iface, &[ord])`; `Ok` is answered `accepted`,
 `Err(Contract(c))` is answered `contract(c)`. `unsubscribe` calls
 `EventSource::unsubscribe`. Each tick the server reads `EventSource::next` up to
 a budget and sends one `occurrence` per occurrence, with the backend's `stamp`
@@ -1546,8 +1543,7 @@ result:
   the `Providing` adapter discards the writes it staged.
 
 `Providing<P>` maps these deliveries onto the local ports
-`P:
-Attached + Encoded + Clock + SignalWriter + EventSink + Handler`. Its
+`P: Attached + Encoded + Clock + SignalWriter + EventSink + Handler`. Its
 rustdoc lists what the ports cannot carry, and the book states the loss for a
 user ([debugging a machine](../book/debugging.md)). The loss is confined to the
 debug path:

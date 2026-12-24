@@ -104,19 +104,16 @@ D-3 of the archived design):
 2. `catalogs`: one `EmbeddedCatalog { name, hash, bytes }` per region of the
    closure, in catalog name order.
 3. `interfaces`: one
-   `DeployedInterface { catalog, number, name, inline,
-   provisional, service }`
+   `DeployedInterface { catalog, number, name, inline, provisional, service }`
    per interface of a region, in (catalog, number) order — the region map
    flattened, with the owning service.
 4. `machines`: `Machine { name, external, labels, attributes }`, in declaration
    order.
 5. `components`:
-   `Component { name, implicit, external, instances, labels,
-   attributes }`,
-   in closure order.
+   `Component { name, implicit, external, instances, labels, attributes }`, in
+   closure order.
 6. `instances`: one
-   `Instance { component, instance, machine, external,
-   attributes, offers, maps }`
+   `Instance { component, instance, machine, external, attributes, offers, maps }`
    per placement, in placement order. `attributes` are the placement line's
    backend keys. `offers` lists the interface keys (catalog, number) whose slots
    the instance writes, read from the producers; `maps` lists the catalog names
@@ -124,15 +121,13 @@ D-3 of the archived design):
    two lists the codegen deployment section already computes, and the lowering
    uses the same rule.
 7. `links`:
-   `Link { catalog, number, service, consumer, producer, crossing,
-   attributes }`,
+   `Link { catalog, number, service, consumer, producer, crossing, attributes }`,
    in IR link order; `consumer` and `producer` are
    `Endpoint { component, instance, machine }`, and `attributes` are the
    `requires` line's backend keys (the line is the link's attribute site, rsdl
    §13).
 8. `routes`:
-   `Route { catalog, number, ordinal, interface, member, service,
-   producers }`,
+   `Route { catalog, number, ordinal, interface, member, service, producers }`,
    in the IR's (catalog, number, ordinal) order.
 9. `surface`: `Surface { link, direction }`, where `link` is the index of the
    link in `links`.

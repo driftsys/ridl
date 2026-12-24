@@ -87,8 +87,8 @@ The driver prompt told M1 to re-check `origin/main` here, because this section
 was overtaken once by a concurrent merge. It was re-checked at `d2e9d41`, which
 is `origin/main`'s head as this was written, and the section now holds:
 
-- `crates/ridl-ir/proto/ridl/ir/v2/ir.proto` carries `Interface.number` (field
-  7) and `Interface.provisional` (field 8), added by #391 (`fdcf2ca`).
+- `crates/ridl-ir/proto/ridl/ir/v2/ir.proto` carries `Interface.number`
+  (field 7) and `Interface.provisional` (field 8), added by #391 (`fdcf2ca`).
 - `crates/ridl-rt/src/contract.rs` already declares `Interface::NUMBER` and
   `Interface::PROVISIONAL`, so the descriptor has somewhere to put both.
 - Nothing merged between `fdcf2ca` and `d2e9d41` touches either. Lane L's L4 is
@@ -134,16 +134,14 @@ obviously is not.
 
 `Interface::MEMBERS` is `&'static [Member]`, and every `Member` carries
 `payloads: &'static [PayloadInfo]`, each holding an
-`EncodedSizes { proto3,
-flatbuffers, repr_c }` of `Option<u32>`
+`EncodedSizes { proto3, flatbuffers, repr_c }` of `Option<u32>`
 (`contract.rs:138-198`). The emitter has to write something there, and under §2
 it can compute nothing: the only size that exists in this MVP is the
 `Payload::MAX_SIZE` of a hand-written impl that lives in the test, which
 generated code cannot reference.
 
 **Decision. The emitter writes
-`EncodedSizes { proto3: None, flatbuffers: None,
-repr_c: None }` for every
+`EncodedSizes { proto3: None, flatbuffers: None, repr_c: None }` for every
 payload.** One entry per payload, two for a query, so the shape of the list is
 still correct and only the sizes are absent.
 

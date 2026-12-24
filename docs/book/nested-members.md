@@ -200,8 +200,7 @@ let level = second.data()?;
   generated, and the provider has, for each nested member whose interface has a
   command or a query, an associated type that implements `widget::Provider` and
   an accessor that returns it:
-  `fn slots(&mut self, index: usize) -> &mut
-  Self::Slots` and
+  `fn slots(&mut self, index: usize) -> &mut Self::Slots` and
   `fn slot0(&mut self) -> &mut Self::Slot0`. `screen::serve` serves each such
   instance under its number and calls the instance's provider, so one
   `widget::Provider` implementation serves both a top-level `Widget` and a

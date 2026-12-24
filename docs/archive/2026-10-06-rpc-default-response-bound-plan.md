@@ -28,8 +28,7 @@ it before any task. Section numbers below (§3, §4, …) refer to it.
   `query` → `[..3s]` (min absent, max 3 000 000 µs). Signal/event built-in
   `[100ms..1000ms]` is unchanged.
 - Manifest keys, exactly: `[defaults] command_timing`,
-  `[defaults]
-  query_timing`. Accepted forms `[..max]` and `[min..max]`;
+  `[defaults] query_timing`. Accepted forms `[..max]` and `[min..max]`;
   `[min..]` rejected.
 - Precedence per key, independently: member annotation > package > workspace >
   built-in.
@@ -38,9 +37,8 @@ it before any task. Section numbers below (§3, §4, …) refer to it.
 - RIDL-112 stays `Warning`, lint name `missing-response-bound`, default level
   warn. No new diagnostic codes.
 - MANI-009 message:
-  ``invalid `[defaults].<key>` in the package manifest:
-  <reason>`` where
-  `<key>` is `timing`, `command_timing` or `query_timing`.
+  ``invalid `[defaults].<key>` in the package manifest: <reason>`` where `<key>`
+  is `timing`, `command_timing` or `query_timing`.
 - `ridl-rt` source is unchanged except the `call_deadline` rustdoc text.
 - No story ids or plan names in `crates/`, `docs/book/`, `docs/design/`,
   `docs/technotes/` (`just story-id-check`). Prose is plain and literal.
@@ -113,8 +111,7 @@ it before any task. Section numbers below (§3, §4, …) refer to it.
   In `manifest.rs` tests: `defaults_command_and_query_timing_parse` — a manifest
   with `[defaults]` `timing = "[100ms..1s]"`, `command_timing = "[..1s]"`,
   `query_timing = "[..3s]"` yields
-  `manifest.defaults == TimingDefaults { timing: Some("[100ms..1s]"),
-  command_timing: Some("[..1s]"), query_timing: Some("[..3s]") }`
+  `manifest.defaults == TimingDefaults { timing: Some("[100ms..1s]"), command_timing: Some("[..1s]"), query_timing: Some("[..3s]") }`
   with no diagnostics. Extend the existing unknown-`[defaults]`-key test so
   `command_timing` and `query_timing` draw no MANI-005 and `bogus` still does.
 
@@ -311,10 +308,7 @@ it before any task. Section numbers below (§3, §4, …) refer to it.
   - Degenerate timing node: `Command | Query` take `applied_default(default)`
     with no new diagnostic (the parse error already fails the package).
   - RIDL-112 message:
-    ``"{kind} without a declared response bound — the
-    default `@{bounds}` is applied: the provider must settle {responding}
-    within the bound. Write `@[..max]` to declare the bound this {kind} really
-    promises (ridl §9.3)"``.
+    ``"{kind} without a declared response bound — the default `@{bounds}` is applied: the provider must settle {responding} within the bound. Write `@[..max]` to declare the bound this {kind} really promises (ridl §9.3)"``.
   - Update the `TimingSpec`, `InteractionKind`, `untimed` and `resolve_timing`
     doc comments: commands and queries are defaulted.
 
@@ -346,8 +340,7 @@ it before any task. Section numbers below (§3, §4, …) refer to it.
       key with the per-key message, each falling back to its own built-in.
       Update the MANI-009 catalog title to ``invalid `[defaults]` timing value``
       and the RIDL-112 catalog title to
-      ``"`command` or `query` takes the default
-  response bound"``.
+      ``"`command` or `query` takes the default response bound"``.
 
 - [ ] **Step 7: Add the deny-level test** (Review Focus 4) in
       `crates/ridl/tests/lints.rs`: a package with
@@ -409,8 +402,7 @@ it before any task. Section numbers below (§3, §4, …) refer to it.
 
 - [ ] **Step 1: Amend ADR-0015 in place** as §5.1 of the spec says: decision 4
       heading "Warned, and defaulted", the new rationale, the
-      `missing-response-
-  bound = "deny"` route; decision 7 drops the
+      `missing-response- bound = "deny"` route; decision 7 drops the
       "`default_applied` always false" clause; `## Status` gains "Amended
       2026-10-06: decisions 4 and 7 — commands and queries take a default
       response bound (driftsys/ridl#741)."

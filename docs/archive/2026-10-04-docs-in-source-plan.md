@@ -110,8 +110,7 @@ fn allow_by_default_is_only_on_warning_or_info_rows() {
 ```
 
 In `lint.rs` tests:
-`default_level(lint_by_name("doc-comment-style").unwrap())
-== Some(LintLevel::Allow)`;
+`default_level(lint_by_name("doc-comment-style").unwrap()) == Some(LintLevel::Allow)`;
 `default_level` of TYPL-404 stays `Some(Warn)`.
 
 In `sarif.rs` tests: the rule for TYPL-410 has
@@ -184,8 +183,7 @@ Expected: PASS.
 
 - Produces: `pub fn find_root(dir: &Path) -> Option<PathBuf>` in
   `ridl_core::workspace` (re-exported);
-  `LoadedWorkspace.report_scope:
-  Option<PathBuf>` — the member directory when
+  `LoadedWorkspace.report_scope: Option<PathBuf>` — the member directory when
   the entry was inside a member reached through its workspace, else `None`;
   `pub fn retain_in_report_scope(diags: &mut Vec<Diagnostic>, sources: &SourceMap, scope: Option<&Path>)`
   in `ridlc`.
@@ -481,11 +479,9 @@ Use the exact parameter types `nav::resolve_reference` uses today.
   `link_internal_other_package` → TYPL-401, `link_internal_same_package` →
   resolves, `link_to_std` (`[Timestamp]` or any std type).
 - `see_resolves_and_reaches_the_ir`: `@see veh.Gear` →
-  `decl.see[0].target ==
-  "veh.Gear"`.
+  `decl.see[0].target == "veh.Gear"`.
 - `links_reach_the_ir_with_byte_offsets` (Review Focus 3): doc
-  `/// Größe in
-  [Speed].` → `links[0].offset` equals the byte index of `[` in
+  `/// Größe in [Speed].` → `links[0].offset` equals the byte index of `[` in
   `decl.doc`, `len == 7`, `target == "app.Speed"`.
 - `unresolved_link_is_not_stored`.
 
@@ -748,9 +744,9 @@ Module doc states the shape is provisional and an input to spec 2b.
       include the ADR-0011/0012/0015 checks of spec §4.
 
 - [ ] **Step 2: Write `documenting.md`** — house style, carriers, links, the
-      four tags, `# Examples`, the doc lints with one
-      `` ```ridl,allow=TYPL-406 `` fence and fully documented fences otherwise;
-      packages named `docs.*` so they do not collide with other chapters.
+      four tags, `# Examples`, the doc lints with one ` ```ridl,allow=TYPL-406 `
+      fence and fully documented fences otherwise; packages named `docs.*` so
+      they do not collide with other chapters.
 
 - [ ] **Step 3: Update the specifications and indexes listed above.**
 

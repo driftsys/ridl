@@ -67,15 +67,13 @@ the spec disagree, stop and ask.
   converted with `serde_json::to_value`; never built by hand.
 - Every `#[tool]` method has the type `Result<CallToolResult, ErrorData>` and
   the attribute
-  `#[tool(output_schema =
-  rmcp::handler::server::common::schema_for_output::<T>())]`,
+  `#[tool(output_schema = rmcp::handler::server::common::schema_for_output::<T>())]`,
   where `T` is the tool's output type. Success is
   `Ok(CallToolResult::structured(value))`, where `value` is
   `serde_json::to_value(&output)` with its error mapped by
   `.map_err(|e| ErrorData::internal_error(e.to_string(), None))` (rmcp has no
   `From<serde_json::Error>` for `ErrorData`). A wrong request is
-  `Ok(tool_error.into_result())`, an MCP result with `isError:
-  true`. Only a
+  `Ok(tool_error.into_result())`, an MCP result with `isError: true`. Only a
   compiler panic caught by `spawn_blocking`, and an output that fails to
   serialise (a defect, not a request error), are
   `Err(ErrorData::internal_error(..))`, as today (spec §6.2). Never return
@@ -197,8 +195,7 @@ Two variants, each a full copy of `ws/` with one edit set:
 - `ws-diag/`: append `type Tag: string` to `a/a.ridl` (draws warning TYPL-103),
   and in `b/b.ridl` change `query outcome(window: Level)` to
   `query outcome(window: Missing)` (draws error TYPL-011).
-  `ridl check
-  --format json` on it exits 1 with exactly those two diagnostics.
+  `ridl check --format json` on it exits 1 with exactly those two diagnostics.
 - `ws-v2/`: add `DEAD = 3` as the last value of `enum Health` (compatible), and
   change `command setLevel(level: ALevel)` to
   `command setLevel(level: ALevel, force: Level)` (breaking).
@@ -303,8 +300,7 @@ package's `files(&db)` paths and `text(&db)`, `loaded.diagnostics` codes,
   Focus 1.)
 - `load_workspace_without_overlays_is_unchanged`: the existing loader tests
   still pass; add no assertion here beyond calling
-  `load_workspace_with(db,
-  root, &[])` and comparing package names and file
+  `load_workspace_with(db, root, &[])` and comparing package names and file
   paths with `load_workspace(db, root)` on a fresh database.
 
 - [ ] **Step 2: Run them and see them fail**
@@ -332,8 +328,7 @@ In `load_file`, read the text from the overlay whose key equals the file's key,
 and mark that overlay consumed; otherwise read the disk. In single-file mode the
 same lookup in `load_file` is enough. After the load, the first unconsumed
 overlay (in input order) is
-`OverlayOutsideWorkspace { missing_directory:
-false }`.
+`OverlayOutsideWorkspace { missing_directory: false }`.
 
 - [ ] **Step 4: Run the tests and see them pass**
 
@@ -473,10 +468,8 @@ git commit -m "feat(ridlc): compile a workspace with overlays and expose manifes
   ```
 
 - The CLI's `run_diff` creates the database, calls
-  `ridlc::load_diff_side(db,
-  path, &[])`, and on `Err` prints: for `Compile`,
-  `ridl_core::diag::render(
-  &diagnostics, &sources)` with `eprint!`, as today;
+  `ridlc::load_diff_side(db, path, &[])`, and on `Err` prints: for `Compile`,
+  `ridl_core::diag::render( &diagnostics, &sources)` with `eprint!`, as today;
   otherwise `eprintln!("error: {err}")`. Exit code 2 in both cases, as today.
   Copy each message's `format!` string from the current `main.rs` code; do not
   retype them.
@@ -543,9 +536,7 @@ git commit -m "refactor(ridlc): move the diff side loader out of the CLI"
 
 **Interfaces:**
 
-- Consumes: `ridlc::compile_workspace_with`,
-  `ridl_core::{Overlay,
-  LoadError}`.
+- Consumes: `ridlc::compile_workspace_with`, `ridl_core::{Overlay, LoadError}`.
 - Produces, in `types.rs` (outputs derive `Serialize, JsonSchema`, inputs derive
   `Deserialize, JsonSchema`, each with `#[schemars(crate = "rmcp::schemars")]`;
   this applies to every input and output type in Tasks 4 to 7):
@@ -619,8 +610,7 @@ Rules:
   the path (for a file, its parent), or the file in single-file mode.
 - `notes` (§6.3): when `root/ridl.toml` declares `[package]` and an ancestor of
   `root` holds a `ridl.toml` whose text parses
-  (`ridl_core::manifest::
-  parse_manifest`) as `[workspace]`, push exactly:
+  (`ridl_core::manifest:: parse_manifest`) as `[workspace]`, push exactly:
   ``"loaded the package at `{root}` alone, so imports of its sibling workspace members do not resolve (driftsys/ridl#529); pass the workspace root `{ancestor}` as `path` instead"``.
 - `status`: `errors` and `warnings` count `output.diagnostics` by severity.
 - `ridl_check`: exactly one of `source` and `path`, otherwise
@@ -922,8 +912,7 @@ git commit -m "feat(ridl-mcp): add the references and dependencies tools"
 
 - Consumes: `ridl_core::diag::ALL_CATALOGS` (`&[(&str, &[CatalogEntry])]`,
   `CatalogEntry { code, severity, summary }`),
-  `ridl_diff::{category_from_word,
-  category_word, explain}`,
+  `ridl_diff::{category_from_word, category_word, explain}`,
   `ridlc::{load_diff_side, DiffSideError, std_ir}`,
   `ridl_diff::{diff_workspaces, render_json}`, `ToolError`, `OverlayInput`.
 - Produces:
@@ -954,11 +943,9 @@ Rules:
   Matching is exact (case-sensitive), like `ridl diff --explain`.
 - `diff`: `load_diff_side` for `old` with no overlays, then for `new` with the
   overlays;
-  `diff_workspaces(&old.packages, old.system.as_ref(),
-  &new.packages, new.system.as_ref(), &[ridlc::std_ir()])`;
+  `diff_workspaces(&old.packages, old.system.as_ref(), &new.packages, new.system.as_ref(), &[ridlc::std_ir()])`;
   `render_json`. `DiffSideError::Compile` is
-  `ToolError::WithData { message: "the {old|new}
-  side does not compile", data: {"diagnostics": to_json values} }`;
+  `ToolError::WithData { message: "the {old|new} side does not compile", data: {"diagnostics": to_json values} }`;
   every other `DiffSideError` is `Request(err.to_string())`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -977,10 +964,8 @@ Rules:
 - `diff_with_a_missing_old_side_is_a_tool_error`: `old = "<ws>/.ridl/baseline"`
   (absent) → `Request` whose text equals the CLI's message for a missing path
   without its `error:` prefix. (Review Focus 5.)
-- `diff_with_a_side_that_does_not_compile_carries_diagnostics`:
-  `new =
-  ws-diag` → `WithData` whose `data.diagnostics` has codes `TYPL-103`,
-  `TYPL-011`.
+- `diff_with_a_side_that_does_not_compile_carries_diagnostics`: `new = ws-diag`
+  → `WithData` whose `data.diagnostics` has codes `TYPL-103`, `TYPL-011`.
 
 - [ ] **Step 2: Run and see them fail**:
       `cargo test -p ridl-mcp --locked explain`, then
@@ -1030,15 +1015,14 @@ In `lib.rs` tests:
   this task's Interfaces block; assert that list of names separately, so a
   missing tool fails with a clear message.
 
-In `servers.rs`, replace Task 4's "contains `ridl_check`" assertion (about line
-102) with: the tool names the real binary advertises are exactly the eight
+In `servers.rs`, replace Task 4's "contains `ridl_check`" assertion (about
+line 102) with: the tool names the real binary advertises are exactly the eight
 names, sorted.
 
 In `servers.rs`, against the real `ridl mcp` binary:
 
 - `path_mode_check_equals_the_cli`: `ridl_check { path: <ws-diag> }` structured
-  `diagnostics` equal the array `ridl check --format json
-  <ws-diag>` prints,
+  `diagnostics` equal the array `ridl check --format json <ws-diag>` prints,
   element for element, with the same path string on both sides.
 - `diff_tool_equals_the_cli`: `ridl_diff { old: <ws>, new: <ws-v2> }` equals the
   object `ridl diff --format json <ws> <ws-v2>` prints.
@@ -1052,8 +1036,7 @@ In `servers.rs`, against the real `ridl mcp` binary:
   error.
 
 - [ ] **Step 2: Run**:
-      `cargo test -p ridl-mcp --locked && cargo test -p
-      ridl-cli --locked --test servers`.
+      `cargo test -p ridl-mcp --locked && cargo test -p ridl-cli --locked --test servers`.
       Expected: all pass.
 
 - [ ] **Step 3: Commit**

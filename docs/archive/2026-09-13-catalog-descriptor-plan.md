@@ -184,8 +184,7 @@ Changes the review of PR #667 added (pass 1, 2026-10-03):
   for the reason `crates/ridl-backend-rust/Cargo.toml` records, and Task 7
   repeats the publish dry run.
 - Task 10's `to_json` is compared with
-  `flatc --json --strict-json
-  --defaults-json`, with the one difference named
+  `flatc --json --strict-json --defaults-json`, with the one difference named
   (an absent `timing`).
 - Task 11's corpus snapshot shows one `FlatBuffers` row per payload: every
   corpus payload is a named scalar (decision 5).
@@ -1107,10 +1106,11 @@ git commit -m "feat(ridl-descriptor): verify a descriptor before the first read"
 ```
 
 ---
+
 ### Task 3: The interface numbers, copied from the IR
 
-Re-baselined 2026-10-03 (driver §4 answer 3): Epic 15 landed, so the IR
-carries every number. This task reads them; it assigns none.
+Re-baselined 2026-10-03 (driver §4 answer 3): Epic 15 landed, so the IR carries
+every number. This task reads them; it assigns none.
 
 **Files:**
 
@@ -1125,8 +1125,8 @@ carries every number. This task reads them; it assigns none.
   service's dotted global name for an inline shape — and
   `interface: &Interface`, whose `number` and `provisional` fields `ridl-sem`
   folds from `interfaces.lock` (`number_interfaces` in
-  `crates/ridl-sem/src/check.rs`, which numbers the declared interfaces and
-  the services' inline shapes alike).
+  `crates/ridl-sem/src/check.rs`, which numbers the declared interfaces and the
+  services' inline shapes alike).
 - Produces:
   `pub struct Numbered { pub name: String, pub number: u32, pub provisional: bool }`,
   `pub struct ZeroNumber(pub String)` and
@@ -1134,9 +1134,9 @@ carries every number. This task reads them; it assigns none.
   — the one place the descriptor reads a number.
 
 Before writing the tests, read `number_interfaces` in
-`crates/ridl-sem/src/check.rs` and confirm that an inline service shape
-receives a number and a provisional flag like a declared interface. If it does
-not, stop: that contradicts §4 answer 3 and is reported, not worked around.
+`crates/ridl-sem/src/check.rs` and confirm that an inline service shape receives
+a number and a provisional flag like a declared interface. If it does not, stop:
+that contradicts §4 answer 3 and is reported, not worked around.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1269,6 +1269,7 @@ Run: `cargo test -p ridl-descriptor --locked number` Expected: 4 tests PASS.
 git add crates/ridl-descriptor
 git commit -m "feat(ridl-descriptor): copy the interface numbers from the IR"
 ```
+
 ---
 
 ### Task 4: The reachable closure and the catalog hash
@@ -1841,6 +1842,7 @@ git commit -m "feat(ridl-descriptor): derive the catalog hash over the reachable
 ```
 
 ---
+
 ### Task 5: The size context, the type leaves, and the string byte capacity
 
 Re-baselined 2026-10-03 (driver §4 answers 5, 6 and 7): `Ctx` wraps the
@@ -1862,12 +1864,11 @@ projection's `Packages`; a payload is sized only when it is one named type
   `ridl_ir::projection::flatbuffers::Packages`
   (`crates/ridl-ir/src/projection/flatbuffers.rs:300`, two public fields).
 - Produces: `pub struct Ctx<'a>` with `new`, `resolve`, `packages` and
-  `packages_for`;
-  `pub enum PayloadShape<'a>`; `pub fn named_payload`; `pub enum SizeState`;
-  `pub fn size_state`; `pub fn string_max_bytes`; and, `pub(crate)`, the
-  shared leaf model `Scalar`, `Leaf`, `leaf_of_field_type`, `leaf_of_name`,
-  `leaf_of_primitive` that Task 6 sizes (Task 7 needs none of it: the
-  projection resolves its own types).
+  `packages_for`; `pub enum PayloadShape<'a>`; `pub fn named_payload`;
+  `pub enum SizeState`; `pub fn size_state`; `pub fn string_max_bytes`; and,
+  `pub(crate)`, the shared leaf model `Scalar`, `Leaf`, `leaf_of_field_type`,
+  `leaf_of_name`, `leaf_of_primitive` that Task 6 sizes (Task 7 needs none of
+  it: the projection resolves its own types).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -2236,10 +2237,10 @@ fn leaf_of_type_def<'a>(def: &'a TypeDef) -> Option<Leaf<'a>> {
 ```
 
 Create `crates/ridl-descriptor/src/size/proto3.rs` and
-`crates/ridl-descriptor/src/size/flatbuffers.rs` each holding a module doc
-that names the task that replaces it, plus a `state` that panics when reached,
-so a routing error in `size_state` fails a test instead of reading as an absent
-row. `proto3.rs`:
+`crates/ridl-descriptor/src/size/flatbuffers.rs` each holding a module doc that
+names the task that replaces it, plus a `state` that panics when reached, so a
+routing error in `size_state` fails a test instead of reading as an absent row.
+`proto3.rs`:
 
 ```rust
 //! proto3 states — a placeholder until Task 6 of the catalog descriptor plan
@@ -2274,6 +2275,7 @@ Run: `cargo test -p ridl-descriptor --locked size` Expected: 15 tests PASS.
 git add crates/ridl-descriptor
 git commit -m "feat(ridl-descriptor): resolve payload types and the string byte capacity"
 ```
+
 ---
 
 ### Task 6: The proto3 state
@@ -2678,6 +2680,7 @@ git commit -m "feat(ridl-descriptor): derive the proto3 state of a named-type pa
 ```
 
 ---
+
 ### Task 7: The FlatBuffers state, through the projection's bound
 
 Re-baselined 2026-10-03. E11.7's design D-6
@@ -2713,30 +2716,29 @@ them, are gone; the projection's source and the codec record hold the charges.
   — `unbounded::attribute` made public under that name, its doc comment kept
   (the attribution is computed over the package alone, as the module comment
   says; the descriptor accepts that); and
-  `pub(crate) fn state(type_name: &str, ctx: &Ctx<'_>) -> Option<SizeState>`
-  in `size::flatbuffers`.
+  `pub(crate) fn state(type_name: &str, ctx: &Ctx<'_>) -> Option<SizeState>` in
+  `size::flatbuffers`.
 
 The rule, from the projection's own contract:
 
 1. `ctx.resolve(ctx.packages().package, type_name)` is `None`, or
-   `root_table(decl)` is `None` (a
-   constant — ADR-0013 decision 5 — or an interaction: no FlatBuffers root)
-   → absent.
-2. `max_size(ctx.packages_for(declaring)?, decl)` — the `Packages` rooted at
-   the declaring package `resolve` returned, so a bare name inside an imported
-   declaration resolves in its own package — is `Some(n)` → `Bounded(n as u32)`. The
-   projection refuses any bound above `MAX_ENCODABLE`, which is `u32::MAX`, so
-   the conversion cannot fail; `expect` it with that reason.
+   `root_table(decl)` is `None` (a constant — ADR-0013 decision 5 — or an
+   interaction: no FlatBuffers root) → absent.
+2. `max_size(ctx.packages_for(declaring)?, decl)` — the `Packages` rooted at the
+   declaring package `resolve` returned, so a bare name inside an imported
+   declaration resolves in its own package — is `Some(n)` → `Bounded(n as u32)`.
+   The projection refuses any bound above `MAX_ENCODABLE`, which is `u32::MAX`,
+   so the conversion cannot fail; `expect` it with that reason.
 3. `max_size` is `None` → `Unbounded(cause)`, where `cause` is
    `fb_unbounded(declaring, decl).cause` mapped member by member onto the
-   schema's `UnboundedCause` (same members, same values; an unknown value
-   maps to `Unspecified`). `fb_unbounded` takes the declaring package, which
+   schema's `UnboundedCause` (same members, same values; an unknown value maps
+   to `Unspecified`). `fb_unbounded` takes the declaring package, which
    `ctx.resolve` returned with the declaration.
 
 The projection answers `None` for an unresolved reference, a cycle, a `u64`
 overflow and a bound above `MAX_ENCODABLE`; every one of them reaches the
-descriptor as an unbounded row with the cause the codegen model would report
-for the same declaration, so `ridl describe` and `--emit codegen-model` agree.
+descriptor as an unbounded row with the cause the codegen model would report for
+the same declaration, so `ridl describe` and `--emit codegen-model` agree.
 
 - [ ] **Step 1: Expose the cause**
 
@@ -2814,29 +2816,28 @@ Add `unbounded_fixture()` to `tests_support` in `size.rs`: a package with a
 struct `Open` whose one member the projection cannot bound, copied from the
 shape `unbounded.rs`'s own tests use for the `Member` cause.
 
-And the test this task owes, the only one that fails when the descriptor and
-the generated codec drift: `crates/ridl-descriptor/tests/codec_agreement.rs`.
-Take the corpus package's IR snapshot
+And the test this task owes, the only one that fails when the descriptor and the
+generated codec drift: `crates/ridl-descriptor/tests/codec_agreement.rs`. Take
+the corpus package's IR snapshot
 (`crates/ridl/tests/baseline-corpus/.ridl/baseline/corpus.baseline.ir.json`,
-through `ridl_ir::v2::from_json`), run the Rust backend over it in process
-(read `crates/ridl-backend-rust/src/lib.rs` for the entry point `ridlc` calls,
-and the codec emitter for the exact spelling of the `MAX_SIZE` constant it
-writes per type), extract every `MAX_SIZE` value from the generated source
-with the type it belongs to, and assert
-`size_state(name, &ctx, Encoding::FlatBuffers)` (the public entry; `state` is
-`pub(crate)`) is `Some(SizeState::Bounded(value))` for each.
-`ridl-backend-rust` becomes a dev-dependency of `ridl-descriptor` for this
+through `ridl_ir::v2::from_json`), run the Rust backend over it in process (read
+`crates/ridl-backend-rust/src/lib.rs` for the entry point `ridlc` calls, and the
+codec emitter for the exact spelling of the `MAX_SIZE` constant it writes per
+type), extract every `MAX_SIZE` value from the generated source with the type it
+belongs to, and assert `size_state(name, &ctx, Encoding::FlatBuffers)` (the
+public entry; `state` is `pub(crate)`) is `Some(SizeState::Bounded(value))` for
+each. `ridl-backend-rust` becomes a dev-dependency of `ridl-descriptor` for this
 test, **as a plain path with no version**:
 `ridl-backend-rust = { path = "../ridl-backend-rust" }`, not
 `.workspace = true`. Cargo strips a dev-dependency on a workspace member at
 packaging time only when it carries no version, and `ridl-backend-rust`
 publishes after `ridl-descriptor`; the reasoning is written out in
-`crates/ridl-backend-rust/Cargo.toml` above its own `ridlc` dev-dependency,
-and the same rule holds here. Run
+`crates/ridl-backend-rust/Cargo.toml` above its own `ridlc` dev-dependency, and
+the same rule holds here. Run
 `cargo publish -p ridl-descriptor --dry-run --locked` again at the end of this
 task, because Task 1's dry run ran before this dependency existed. The normal
-dependency graph does not change, which is what
-`xtask/tests/oracle_boundary.rs` still checks.
+dependency graph does not change, which is what `xtask/tests/oracle_boundary.rs`
+still checks.
 
 - [ ] **Step 3: Run the tests to see them fail**
 
@@ -2889,10 +2890,10 @@ fn cause_of(cause: i32) -> UnboundedCause {
 ```
 
 The prost variant names of `FbUnboundedCause` follow its proto values
-(`FB_UNBOUNDED_CAUSE_MEMBER` → `Member`, and so on); read the generated enum
-if the compiler disagrees. A canonical name can contain more than one dot
-(`veh.cluster.Speed`): `rsplit_once` keeps everything before the last dot as
-the package name, which is how `reachable_decls` built the key.
+(`FB_UNBOUNDED_CAUSE_MEMBER` → `Member`, and so on); read the generated enum if
+the compiler disagrees. A canonical name can contain more than one dot
+(`veh.cluster.Speed`): `rsplit_once` keeps everything before the last dot as the
+package name, which is how `reachable_decls` built the key.
 
 - [ ] **Step 5: Run the tests**
 
@@ -2905,6 +2906,7 @@ Run: `cargo test -p ridl-descriptor --locked` Expected: every size test PASS
 git add crates/ridl-descriptor
 git commit -m "feat(ridl-descriptor): advertise the projection's FlatBuffers bound per payload"
 ```
+
 ---
 
 ### Task 8: The lowering
@@ -3697,15 +3699,27 @@ git commit -m "feat(ridlc): emit the catalog descriptor with --emit catalog"
 ```
 
 ---
+
 ### Task 10: The JSON view
 
 **Files:**
+
 - Create: `crates/ridl-descriptor/src/describe.rs`
 - Modify: `crates/ridl-descriptor/src/lib.rs` (add `pub mod describe;`)
 
 **Interfaces:**
-- Consumes: `CatalogRef` and the other views (Task 1), `verify` (Task 2), `lower` (Task 8) in the test.
-- Produces: `pub fn to_json(catalog: CatalogRef<'_>) -> planus::Result<serde_json::Value>` — schema field names as keys, enums by member name, `hash` as an array of bytes, an absent `timing` as `null`, and every field of a `MaxSize` row, defaults included. This is close to `flatc --json --strict-json --defaults-json`, with one difference: `flatc` omits an absent table field (`timing`) where this view writes `null`, and `--defaults-json` restores scalars at their default only (`bytes` is 0 and `cause` is `"Unspecified"` where they do not apply).
+
+- Consumes: `CatalogRef` and the other views (Task 1), `verify` (Task 2),
+  `lower` (Task 8) in the test.
+- Produces:
+  `pub fn to_json(catalog: CatalogRef<'_>) -> planus::Result<serde_json::Value>`
+  — schema field names as keys, enums by member name, `hash` as an array of
+  bytes, an absent `timing` as `null`, and every field of a `MaxSize` row,
+  defaults included. This is close to
+  `flatc --json --strict-json --defaults-json`, with one difference: `flatc`
+  omits an absent table field (`timing`) where this view writes `null`, and
+  `--defaults-json` restores scalars at their default only (`bytes` is 0 and
+  `cause` is `"Unspecified"` where they do not apply).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -3797,8 +3811,8 @@ mod tests {
 
 - [ ] **Step 2: Run the test to see it fail**
 
-Run: `cargo test -p ridl-descriptor --locked describe`
-Expected: compile error, `to_json` not found.
+Run: `cargo test -p ridl-descriptor --locked describe` Expected: compile error,
+`to_json` not found.
 
 - [ ] **Step 3: Implement**
 
@@ -3920,12 +3934,13 @@ fn cause_name(cause: UnboundedCause) -> &'static str {
 }
 ```
 
-If `reserved_ordinals()?` yields a vector of `u32` directly, `.iter().collect()` is right; if it yields `Result<u32>` items, collect with `.collect::<planus::Result<Vec<u32>>>()?`. The same for `hash()`.
+If `reserved_ordinals()?` yields a vector of `u32` directly, `.iter().collect()`
+is right; if it yields `Result<u32>` items, collect with
+`.collect::<planus::Result<Vec<u32>>>()?`. The same for `hash()`.
 
 - [ ] **Step 4: Run the test**
 
-Run: `cargo test -p ridl-descriptor --locked describe`
-Expected: PASS.
+Run: `cargo test -p ridl-descriptor --locked describe` Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
@@ -3933,6 +3948,7 @@ Expected: PASS.
 git add crates/ridl-descriptor
 git commit -m "feat(ridl-descriptor): render a descriptor as strict JSON"
 ```
+
 ---
 
 ### Task 11: `ridl describe`

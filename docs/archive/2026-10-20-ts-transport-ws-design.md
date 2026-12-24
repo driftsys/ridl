@@ -206,8 +206,7 @@ const ended = await session.closed; // why the session ended
   empty or longer than 255 bytes of UTF-8 before anything is sent (§11.1 item
   2).
 - A sample is
-  `{ provenance: "init" | "live" | "invalid", envelope: { stamp,
-  seq }, payload: Uint8Array | null }`.
+  `{ provenance: "init" | "live" | "invalid", envelope: { stamp, seq }, payload: Uint8Array | null }`.
   `payload` is present under `live` only. `invalid` is `Invalid(Declared)`: the
   package does not verify, so it never produces `Invalid(Detected)` (§9.6), and
   the last good value of §5.1 step 5 is kept by the caller, who sees each sample
@@ -292,8 +291,7 @@ operating system's timeout; every call still ends at its bound.
 **D-12. The default clock is wall-clock UTC in microseconds.** The `request`
 `stamp` is in the platform's synchronized time base, TAI (ridl §3.1). A browser
 has `Date.now()`, which is UTC in milliseconds, and no TAI. The option
-`clock:
-() => bigint` lets a program supply a TAI clock; the default is
+`clock: () => bigint` lets a program supply a TAI clock; the default is
 `Date.now()` times 1000, and the README says it differs from TAI by the leap
 seconds. The server as built evaluates no timing rule on a request stamp. _Cost
 if wrong:_ a future provider that enforces a call's bound on the request stamp
@@ -322,8 +320,7 @@ a test target instead.
   checks the reply — the Rust scenario's sequence, so the two clients are
   checked against one provider behaviour.
 - **The browser.** The test bundles the package with
-  `deno bundle
-  --platform=browser`, serves the bundle and a page from
+  `deno bundle --platform=browser`, serves the bundle and a page from
   `Deno.serve` on `127.0.0.1`, starts a headless Chromium-family browser with
   `--remote-debugging-port=0` and a temporary profile, opens the page through
   the Chrome DevTools Protocol, and evaluates a promise the page exposes. The

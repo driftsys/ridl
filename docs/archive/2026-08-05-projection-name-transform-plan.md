@@ -434,8 +434,7 @@ git commit -m "refactor(ridl-backend-rust): use the pinned name transform, delet
 - Consumes: `ridl_ir::name::snake_case` from Task 2; ADR-0016 decisions 3, 4,
   and 5 from Task 1.
 - Produces: `DiagCode::RIDL_149`, and
-  `Checker::colliding_projected_name(&mut self, name: &str, first: &str,
-  projected: &str, range: TextRange, first_range: TextRange)`
+  `Checker::colliding_projected_name(&mut self, name: &str, first: &str, projected: &str, range: TextRange, first_range: TextRange)`
   — Task 5 calls that same emitter for parameters.
 
 - [ ] **Step 1: Write the failing showcase fixture**

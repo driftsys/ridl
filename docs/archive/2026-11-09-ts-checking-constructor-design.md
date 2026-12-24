@@ -95,8 +95,7 @@ A companion value with the type's name (`Temperature.new`) was considered
 which a reader of the generated code can confuse.
 
 **The brand can still be asserted.** TypeScript cannot forbid
-`x as
-Temperature`. ADR-0013 decision 8 says the value "can be built only
+`x as Temperature`. ADR-0013 decision 8 says the value "can be built only
 through a constructor"; in TypeScript that holds for code that does not use a
 type assertion, which is the language's limit, not this design's. The doc
 comment of the type says to build it with `make<Name>`. A lint against

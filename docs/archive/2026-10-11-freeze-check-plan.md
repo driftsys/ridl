@@ -151,8 +151,7 @@ task. On `main` at `bc58189e` or later:
     below, over every dumper).
 - `check` does, for every dumper: (a) regenerate and compare with the committed
   `freeze/<surface>.txt`; a difference fails with "run
-  `cargo xtask
-  freeze update` and commit the result"; (b) if the surface has a
+  `cargo xtask freeze update` and commit the result"; (b) if the surface has a
   row, read `git show <baseline>:freeze/<surface>.txt` and fail on any
   `missing_lines`, printing each line and the row. It also fails on a row whose
   surface has no dumper.
@@ -300,10 +299,8 @@ WebSocket binding document.
   `ridl-rt`, `ridl-rt-conformance`, `ridl-loopback`, `ridl-descriptor`.
 - `generated-crate` surface: (a) regenerating into a temporary directory must
   equal `freeze/generated/`; (b) for a row,
-  `git archive <baseline>
-  freeze/generated` into a temporary directory and run
-  `cargo semver-checks --manifest-path <head crate>/Cargo.toml --baseline-root
-  <baseline crate>`
+  `git archive <baseline> freeze/generated` into a temporary directory and run
+  `cargo semver-checks --manifest-path <head crate>/Cargo.toml --baseline-root <baseline crate>`
   for each crate.
 - If Task 1 found that `cargo-semver-checks` cannot read the toolchain's rustdoc
   JSON, replace both with a line dump of public items:

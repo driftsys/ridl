@@ -479,8 +479,8 @@ narrows it, and this record states what the two decided.
 - driftsys/ridl#1084 — the issue.
 - [ADR-0002](ADR-0002-module-system.md) §1 — the unit and the manifest.
 - [ADR-0014](ADR-0014-ir-encodings.md) — the additive IR rule.
-- [ADR-0015](ADR-0015-qos-absorption-and-rpc-bounds.md) decisions 12 to 17 and
-  19.
+- [ADR-0015](ADR-0015-qos-absorption-and-rpc-bounds.md) decisions 12 to 17
+  and 19.
 - [ADR-0034](ADR-0034-service-declaration-names.md) — the `CamelCase` service
   name, RIDL-142 and the `service:` lock key.
 - [ADR-0036](ADR-0036-workspace-toolchain-pins.md) — the release pin.

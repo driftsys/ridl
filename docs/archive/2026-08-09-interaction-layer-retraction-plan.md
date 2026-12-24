@@ -116,8 +116,7 @@ types and constants and nothing else.
       help text.
 
 **Verify:** `just test`, `just lint` and `just book-check` pass;
-`ridlc build
---emit c-header` reports an unknown value rather than a panic.
+`ridlc build --emit c-header` reports an unknown value rather than a panic.
 
 ## Task 4 — Record the consequences
 

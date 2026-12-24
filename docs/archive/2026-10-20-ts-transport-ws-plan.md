@@ -93,8 +93,7 @@ does", read that file.
   `"version"` equal to `[workspace.package] version` of the root `Cargo.toml`,
   `"license": "MIT"`, `"exports": "./mod.ts"`,
   `"fmt": { "include": ["**/*.ts"] }`, `"lint": { "include": ["**/*.ts"] }`,
-  `"publish": { "include": ["mod.ts",
-  "src/", "README.md", "LICENSE"] }`.
+  `"publish": { "include": ["mod.ts", "src/", "README.md", "LICENSE"] }`.
   `mod.ts` exports nothing yet beyond a comment header; later tasks add
   `export *` lines.
 
@@ -285,8 +284,7 @@ does", read that file.
   The fake socket (`tests/fake_socket.ts`) implements the parts of `WebSocket`
   the session uses — `binaryType`, `protocol`, `readyState`, `send`, `close`,
   `onopen`, `onmessage`, `onclose`, `onerror` — records what was sent, and gives
-  the test `open(protocol)`, `deliver(frame | bytes |
-  string)` and
+  the test `open(protocol)`, `deliver(frame | bytes | string)` and
   `serverClose(code, reason)`.
 
 Behaviour to implement (design D-8 to D-11):
@@ -361,8 +359,7 @@ Behaviour to implement (design D-8 to D-11):
       clean.
 - [ ] **Step 5: Check the browser typing**: create
       `packages/ridl-transport-ws/browser.deno.json`
-      (`{"compilerOptions":
-      {"lib": ["dom", "esnext"]}}`) and run
+      (`{"compilerOptions": {"lib": ["dom", "esnext"]}}`) and run
       `deno check --config browser.deno.json mod.ts` — expected: clean (no
       `Deno` global used in `src/`).
 - [ ] **Step 6: Commit** `feat(ts-transport-ws): add the consuming session`.
@@ -415,8 +412,7 @@ Behaviour (design D-9):
       FAIL.
 - [ ] **Step 3: Implement** the calls in `src/session.ts`.
 - [ ] **Step 4: Run** the whole suite and
-      `deno fmt --check && deno lint &&
-      deno check mod.ts && deno check --config browser.deno.json mod.ts`
+      `deno fmt --check && deno lint && deno check mod.ts && deno check --config browser.deno.json mod.ts`
       — expected: PASS, clean, and no timer left running (Deno's test sanitizer
       reports a leaked timer as a failure).
 - [ ] **Step 5: Commit** `feat(ts-transport-ws): add commands and queries`.
@@ -427,8 +423,7 @@ Behaviour (design D-9):
 
 - Create: `crates/ridl-transport-ws/examples/loopback_server.rs`
 - Modify: `crates/ridl-transport-ws/Cargo.toml`
-  (`exclude = ["tests/",
-  "examples/"]`, and the comment above it says why
+  (`exclude = ["tests/", "examples/"]`, and the comment above it says why
   `examples/` is left out)
 - Modify: `docs/design/ridl-transport-ws.md` (the "Tests" list: one item for the
   example, saying it serves the TypeScript package's end-to-end tests)
@@ -508,10 +503,9 @@ Behaviour (design D-9):
       `command(1, 3, [0x2a, 0x07], { bound: 2000 })` resolves; wait (≤ 2 s) for
       `onPublish` with `live` and payload `2a 07`, seq ≥ `1n`; wait for
       `onOccurrence` with payload `2a 07`;
-      `query(1, 4, [0x01, 0x80, 0xff],
-      { bound: 2000 })` resolves to
-      `02 81 00`; `close()`; `closed` resolves with code 1000. No note of class
-      `violation` was recorded.
+      `query(1, 4, [0x01, 0x80, 0xff], { bound: 2000 })` resolves to `02 81 00`;
+      `close()`; `closed` resolves with code 1000. No note of class `violation`
+      was recorded.
 - [ ] **Step 2: Write `e2e/browser_test.ts`**, test
       `"a browser page receives a live signal from the Rust server"`: bundle
       `e2e/page.ts` with `deno bundle --platform=browser` into a temporary file
@@ -620,8 +614,7 @@ and fails naming `RIDL_BROWSER` when none is found.
 - Modify:
   `docs/decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md`
   — a dated
-  `**Amended 2026-10-20 — decision 6, the TypeScript WebSocket
-  package depends on nothing until the runtime package exists.**`
+  `**Amended 2026-10-20 — decision 6, the TypeScript WebSocket package depends on nothing until the runtime package exists.**`
   paragraph in `## Status` (design D-4), the decision 6 table row's `Depends on`
   cell updated to say so, and a note on open item 2 that the location is
   `packages/` (design D-1), the runtime package's name still open.

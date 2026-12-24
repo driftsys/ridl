@@ -122,9 +122,8 @@ behaviour test, `cargo xtask freeze` for the frozen surfaces.
 
 - Produces: `v1::Service.declared: Option<v1::Spellings>`, `Some` for every
   lowered service, filled by
-  `names::spellings(<last segment of the service's
-  global name>)`. Task 2
-  reads it.
+  `names::spellings(<last segment of the service's global name>)`. Task 2 reads
+  it.
 
 - [ ] **Step 1: Add the field to the proto and a test that reads it**
 
@@ -556,8 +555,7 @@ EOF
 
 - Consumes: the emitted names of task 3, for an inline service `Panel` in
   package `face.demo`: `generated::Panel`,
-  `generated::panel::{Client,
-  Publisher, serve, Provider}`.
+  `generated::panel::{Client, Publisher, serve, Provider}`.
 
 - [ ] **Step 1: Add the inline service to the fixture and see the guard fail**
 

@@ -1262,9 +1262,9 @@ interactions after it.
     declaration is RIDL-409 at the build, and an inline shape's own number is
     RIDL-411 or RIDL-412 at publication. `ridl diff` reports the removal and the
     form switch as breaking.
-- Transport IDs derive deterministically from ordinals (e.g. SOME/IP: method ID
-  = ordinal for RPC kinds, event ID = ordinal with the event flag bit; Appendix
-  B) — readable from source, no sidecar state
+- Transport IDs derive deterministically from ordinals (e.g. SOME/IP: method
+  ID = ordinal for RPC kinds, event ID = ordinal with the event flag bit;
+  Appendix B) — readable from source, no sidecar state
 - **No in-language version block.** Franca's `version { major minor }` was
   considered and rejected: the package version (`ridl.toml`, ADR-0002) is the
   one version, and `ridl-diff` decides compatibility mechanically — a

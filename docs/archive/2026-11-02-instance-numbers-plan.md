@@ -450,8 +450,8 @@ Run: `cargo test -p ridl-sem numbering` and
       and in the language server. Add the §16.1 rows (Section `§7`); each rule
       cell starts with the catalogue summary followed by `—` or `(`, as
       `crates/ridlc/tests/corpus.rs` `compare_rule` requires: - RSDL-314:
-      `` live `instances.lock` entry with no instance — an entry whose component or instance is not in the system; the message names `--retire` and `--rename` ``
-      - RSDL-315:
+      `` live `instances.lock` entry with no instance — an entry whose component or instance is not in the system; the message names `--retire` and `--rename` `` -
+      RSDL-315:
       `` `instances.lock` is malformed (a line that does not parse, a number outside 1 to 2147483647), or no number is left for a provisional instance ``
 
       Rewrite §7's opening ("Instances are named, never numbered") to "named in
@@ -679,8 +679,7 @@ assert_eq!((instance.number, instance.provisional),
 
 And in `crates/ridlc/tests/instance_numbers.rs`,
 `the_descriptor_and_the_section_carry_the_locked_number`:
-`ridl build --emit
-deployment` over the corpus fixture (or the library path the
+`ridl build --emit deployment` over the corpus fixture (or the library path the
 other `ridlc` tests use), verify the descriptor, and assert that every
 instance's `(number, provisional)` equals the section's
 (`ridl_ir::codegen::lower_deployment`) and the lock's: `primary` 1, `backup` 2,
@@ -763,8 +762,8 @@ git commit -m "feat(ridl-descriptor): carry the instance number in the deploymen
       in this order, `allocated veh.Cruise/backup 1`,
       `allocated veh.Cruise/primary 2`, `allocated veh.status/Unit 3`; the file
       equals
-      `"{HEADER}\nnext 4\nveh.Cruise/backup 1\nveh.Cruise/primary 2\nveh.status/Unit 3\n"`.
-      - `plain_lock_with_nothing_to_change_writes_nothing`: second run prints no
+      `"{HEADER}\nnext 4\nveh.Cruise/backup 1\nveh.Cruise/primary 2\nveh.status/Unit 3\n"`. -
+      `plain_lock_with_nothing_to_change_writes_nothing`: second run prints no
       `allocated` line, file bytes unchanged. -
       `a_workspace_with_no_system_gets_no_instance_lock`. -
       `plain_lock_refuses_an_orphan_instance_entry`: exit 1, file unchanged. -

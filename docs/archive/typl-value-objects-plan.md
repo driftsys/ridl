@@ -156,11 +156,9 @@ predicate would drift, so it lives in `ridl-ir` beside the generated types.
 
 - Modify: `crates/ridl-ir/src/lib.rs`
 - Test: `crates/ridl-ir/src/lib.rs`. The crate has no general
-  `#[cfg(test)] mod
-  tests`; its one top-level test module is
-  `mod v2_round_trip` (`lib.rs:662`), which already does `use crate::v2;`. Add a
-  test module of its own beside it rather than putting a classifier test in a
-  round-trip module.
+  `#[cfg(test)] mod tests`; its one top-level test module is `mod v2_round_trip`
+  (`lib.rs:662`), which already does `use crate::v2;`. Add a test module of its
+  own beside it rather than putting a classifier test in a round-trip module.
 
 **Interfaces:**
 
@@ -2147,8 +2145,7 @@ unreachable from a typl source — `lower_len_scalar` always leaves `min` and
 not have come from this checker.
 
 No `rustc` compile proof in this repository drove
-`--cfg
-feature="validate-pattern"` before this task, so no test compiled the
+`--cfg feature="validate-pattern"` before this task, so no test compiled the
 block a missing guard would produce. Step 4 below covers both the guard and the
 proofs that now compile and run the gated block.
 

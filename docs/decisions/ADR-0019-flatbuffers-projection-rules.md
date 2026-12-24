@@ -263,15 +263,14 @@ refused.
 
 1. **A union is isolated in a wrapper table holding a native union.** The
    declared name goes to the wrapper —
-   `table <Name> { value: <Name>Union
-   (id: 1); }` — because the wrapper is
-   what a field position references. The wrapper occupies one slot in its
-   parent, so `id = ordinal − 1` holds; the union's two slots live in the
-   wrapper's own id space, where contiguity binds nothing else. FlatBuffers
-   maintains the discriminant, generates the typed accessors, and its verifier
-   checks the pairing. The union list uses alias syntax — `member: Type`, the
-   member name being the typl arm name through the pinned transform — which both
-   compilers accept and which keeps two arms sharing one type distinct.
+   `table <Name> { value: <Name>Union (id: 1); }` — because the wrapper is what
+   a field position references. The wrapper occupies one slot in its parent, so
+   `id = ordinal − 1` holds; the union's two slots live in the wrapper's own id
+   space, where contiguity binds nothing else. FlatBuffers maintains the
+   discriminant, generates the typed accessors, and its verifier checks the
+   pairing. The union list uses alias syntax — `member: Type`, the member name
+   being the typl arm name through the pinned transform — which both compilers
+   accept and which keeps two arms sharing one type distinct.
 
    This **supersedes the schema-projection note §4.4**, which drew the right
    conclusion — never a native union in a slot the ordinal mapping owns — and
@@ -382,10 +381,10 @@ refused.
    `include`, `root_type`, `rpc_service`, `file_extension`, `file_identifier`,
    `native_include`. They reach an emitted schema through five positions — a
    table field name, a union arm alias, an enum value name, a declared type
-   name, and a namespace segment — and the pinned transform (ADR-0016 decision
-   2) can manufacture one: a field written `rootType : integer [0..10]` emits
-   `root_type`. Measured in all five positions: `flatc` accepts every one of the
-   nine, and `planus` rejects each with "unrecognized token".
+   name, and a namespace segment — and the pinned transform (ADR-0016
+   decision 2) can manufacture one: a field written `rootType : integer [0..10]`
+   emits `root_type`. Measured in all five positions: `flatc` accepts every one
+   of the nine, and `planus` rejects each with "unrecognized token".
 
    The emitted schema is therefore valid FlatBuffers; it is the oracle that is
    narrower than the reference compiler. Refusing would let a test dependency

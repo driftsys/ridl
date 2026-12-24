@@ -388,8 +388,7 @@ detection rule that reports every package.
 
 `crates/ridlc/tests/cli.rs` already provides everything these need: `TempDir`
 with `new(label)`, `path()` and `write(relative, text)`, the
-`ridlc(args) ->
-(i32, String)` runner, and the `PACKAGE_MANIFEST` constant.
+`ridlc(args) -> (i32, String)` runner, and the `PACKAGE_MANIFEST` constant.
 Follow the shape of `build_package_writes_generated_rust`. Add no dependency.
 
 ```rust

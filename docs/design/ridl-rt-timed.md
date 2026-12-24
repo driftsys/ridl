@@ -133,8 +133,7 @@ added without a breaking change: `margin_ratio` (default 0.10), `margin_floor`
 (default 5 s). The options only tighten the contract (D-17).
 
 The margin of a member with a `max` is
-`max(margin_ratio × max, min(margin_floor,
-max / 2))` (D-5). The floor is capped
+`max(margin_ratio × max, min(margin_floor, max / 2))` (D-5). The floor is capped
 at half of `max`, so a signal with `max ≥ 2 ms` is not refused by the default
 options. The margin covers the lateness of the timer and the transport delay,
 including the period at which a WebSocket server reads changes, because the
@@ -383,8 +382,7 @@ occurrence matters). The rules, as built:
   down, which is 0 when `max − margin < min`; the build warns for such an event.
 - **`max_queue`** caps the queue length as well. It bounds `@[min..]` (no time
   to live, so no projected-time limit). Memory is at most
-  `max_queue ×
-  Payload::MAX_SIZE` per event, allocated as the queue fills.
+  `max_queue × Payload::MAX_SIZE` per event, allocated as the queue fills.
 - **No `min`** (`@[..max]`): no throttle and no queue; `raise` goes straight to
   the inner port.
 - **No annotation**: an untimed event receives the default `@[100ms..1000ms]` in
@@ -397,8 +395,7 @@ occurrence matters). The rules, as built:
   the admission rule prevents this.
 - **`Busy` from the inner port at send.** The occurrence stays at the head of
   its queue, no window opens, and it is retried after
-  `max(1 ms, min(margin_floor,
-  min))` with the same stamp (D-48, as revised,
+  `max(1 ms, min(margin_floor, min))` with the same stamp (D-48, as revised,
   replacing D-35). Waiting a full `min` or `margin_floor` could push an
   occurrence past its time to live, and the 1 ms bound stops a retry loop with a
   zero floor. A send refused for any other reason is not sent again and is
