@@ -9954,6 +9954,53 @@ mod derived_fixed_layout {
         );
     }
 
+    /// No interaction reaches the holder, so the remote comparison draws no
+    /// line for the scalar's constraint or width.
+    #[test]
+    fn a_remote_scalar_with_a_changed_constraint_keeps_the_holder_line() {
+        let app = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        let before = "type R: integer [0..100]\nstruct Inner { r: R }";
+        let mut lost = Vec::new();
+        for (case, scalar) in [
+            ("narrowed", "type R: integer [0..50]"),
+            ("widened", "type R: integer [0..100000]"),
+        ] {
+            let after = format!("{scalar}\nstruct Inner {{ r: R  n: Label? }}");
+            let report = remote(&format!("scalar-{case}"), app, &[before], &[after.as_str()]);
+            if !rows(&report).contains(&holder_line("app.api/Holder")) {
+                lost.push(case);
+            }
+        }
+        assert!(lost.is_empty(), "no holder line: {lost:?}");
+    }
+
+    /// Every held type is in the one package that `diff_packages` compares.
+    #[test]
+    fn a_pair_of_packages_draws_no_line_on_a_holder_of_its_own_struct() {
+        let api = |inner: &str| {
+            format!(
+                "type N: integer [0..100]\ntype Text: string [1..8] = \"a\"\n{inner}\n\
+                 struct Outer {{ i: Inner  x: N }}"
+            )
+        };
+        let (_, old) = compile("same-pair-old", "", &api("struct Inner { v: N }"));
+        let (_, new) = compile(
+            "same-pair-new",
+            "",
+            &api("struct Inner { v: N  name: Text? }"),
+        );
+        assert!(fixed_layout(&old, "Outer") && !fixed_layout(&new, "Outer"));
+        let report = crate::diff_packages(&old, &new);
+        assert_eq!(
+            rows(&report),
+            vec![(
+                "app.api/Inner/name",
+                Category::DeclAdded,
+                Verdict::Compatible
+            )]
+        );
+    }
+
     /// The flag goes from false to true.
     #[test]
     fn a_struct_that_becomes_fixed_draws_no_line() {

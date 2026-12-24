@@ -573,14 +573,14 @@ pub(crate) fn drop_derived_layout_changes(
                     (true, true) => true,
                     // The built-in package is the same on both sides.
                     (false, false) if owner.name == "ridl.std" => true,
-                    // The remote comparison reports no changed backing for a
-                    // scalar type that no interaction reaches.
+                    // The remote comparison reports no changed backing, width or
+                    // constraint for a scalar type that no interaction reaches.
                     (false, false) => {
                         remote_pass
                             && !matches!(
                                 (&old_held.kind, &new_held.kind),
                                 (Some(Kind::TypeDef(a)), Some(Kind::TypeDef(b)))
-                                    if a.backing != b.backing
+                                    if a != b
                             )
                     }
                     _ => false,
