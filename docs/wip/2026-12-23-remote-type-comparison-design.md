@@ -1,7 +1,6 @@
 # Compare the remote types a workspace uses
 
-Status: awaiting approval. Short design, for one pull request on top of
-driftsys/ridl#1570.
+Status: approved by the owner on 2026-12-24. Short design, for one pull request.
 
 ## Why
 
@@ -30,7 +29,9 @@ is breaking exactly when the same change of a local declaration is breaking.
 ## Not in scope
 
 - Compatible changes stay without a line. A field appended to a remote struct
-  still gives `identical`, except where an encoding rule reports it now.
+  still gives `identical`, except where an encoding rule reports it now, or
+  where the local rule makes the append breaking because an old payload without
+  the field is not legal (driftsys/ridl#598).
 - A remote declaration that nothing uses draws no line.
 - No new category, no change of the catalog hash, no change of what is required
   when remote evidence is missing.
