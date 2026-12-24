@@ -1,5 +1,260 @@
 # Changelog
 
+## [0.26.0] (2026-12-24)
+
+### Refactoring
+
+- **ridl-backend-rust:** compute the typed interfaces of a build once ([#1513])
+  ([d49c85a])
+
+### Bug Fixes
+
+- **ridl-diff:** report no break for a derived struct layout change ([#1573])
+  ([ec6037f])
+- **ridl-sem:** refuse the error modifier on an enumset ([#1572]) ([640651f])
+- **ridl-diff:** compare used remote declarations by the local rules ([#1571])
+  ([338a2c2])
+- **ridl-diff:** report remote changes under a rename and a changed kind
+  ([#1570]) ([fe790a1])
+- **ridl-ir:** refuse names that protoc reads as one, and qualify the TypeScript
+  globals ([#1569]) ([f5f81c6])
+- **ridl-diff:** report a remote open enum that becomes strict ([#1568])
+  ([db7a59f])
+- **ridl-syntax:** accept a byte order mark at the start of a source file
+  ([#1567]) ([dc4f741])
+- **ridl-loopback:** stamp an unpublished signal with the creation time
+  ([#1566]) ([4fdb389]), closes [#1507]
+- **ridl-lsp:** print map types in typl syntax, convert drive-letter URIs, and
+  correct false doc statements ([#1563]) ([3154aa4]), refs [#135], [#693],
+  [#135], [#172], [#602], [#682], [#690], [#805], [#854], [#1297], [#1352]
+- **ridl-backend-rust:** refuse proto3 name collisions in the codec ([#1564])
+  ([0e49ad3]), closes [#997]
+- **ridl-backend-ts:** generate the table and client class of an inline service
+  ([#1562]) ([90eee0e]), closes [#1486], refs [#1486], [#1486], [#1486]
+- **ridl-sem:** report silent imports and reserved duplicates, drop a false
+  remote error ([#1561]) ([02d2666]), refs [#172], closes [#946], refs [#172],
+  [#946], [#172], [#946]
+- **ridl-syntax:** report lexical errors and reserved member names by code
+  ([#1560]) ([af8d780])
+- **ridl-diff:** report every strict enum append as breaking ([#1559])
+  ([5312240])
+- **ridl-backend-ts:** read the table capture in every generated client function
+  ([#1551]) ([6e28546]), closes [#1539]
+- **ridlc-gen-rust:** refuse a nested member of another package ([#1549])
+  ([1e13a4a]), closes [#1545]
+- **repo:** move pin-project-lite off the yanked 0.2.17 and 0.2.18 ([#1536])
+  ([0d9c989])
+
+### Features
+
+- **ridl-sem:** accept a requires line on an offered interface ([#1558])
+  ([2bd5fa1])
+- **ridlc:** accept streams of a nested interface for the TypeScript output
+  ([#1556]) ([3139bce]), closes [#1552]
+- **ridl-backend-rust:** generate streams and uploads of nested interface
+  members ([#1555]) ([a4537a6]), refs [#1516], [#1516]
+- **ridl-backend-ts:** generate a nested interface of another package ([#1553])
+  ([ae7ce9f]), refs [#1540]
+- **ridl-rt-timed:** set timing for one member of a nested interface instance
+  ([#1548]) ([b45cd07]), refs [#1538], [#1538], [#1538], [#1538]
+- **ridl-backend-ts:** generate nested interface members in the TypeScript
+  output ([#1542]) ([c88df02]), closes [#1522], refs [#1512]
+- **ridlc:** send nested interface members to codegen plugins that declare them
+  ([#1544]) ([24c4aef]), refs [#1526]
+- **ridl-descriptor:** list nested interface instances in the deployment
+  descriptor ([#1543]) ([8009f41]), refs [#1527]
+- **ridl-rt-timed:** time the members of nested instances ([#1541]) ([b847c3d])
+- **ridl-rt:** add a consumer tolerance to the staleness bound of a signal
+  ([#1533]) ([440963e])
+- **ridlc:** accept nested interface members for proto, flatbuffers and podbuf
+  ([#1535]) ([3bbadfa])
+- **ridl-rt:** give each nested interface instance its own commit ([#1534])
+  ([65a04cf]), refs [#1518]
+- **ridl-rt-timed:** set the producer margin of one member ([#1532]) ([4148d16])
+- **ridl:** generate the Rust face of nested interface members, stage 1
+  ([#1517]) ([41f5e7c])
+
+### Documentation
+
+- **repo:** garden the timed producer design into a record of ridl-rt-timed
+  ([#1547]) ([9fe2a89])
+- **adr:** drop the Baseline column of ADR-0029's gate table ([#1531])
+  ([ae2b57b]), closes [#1521]
+- **repo:** garden docs/wip, archive four landed files ([#1530]) ([db07f76]),
+  refs [#1512]
+
+### Performance
+
+- **ridl-backend-rust:** hold a stream buffer only while the stream runs
+  ([#1557]) ([3b39254])
+
+### BREAKING CHANGES
+
+Language and compiler
+
+- **ridl-sem:** `error enumset` is refused with TYPL-212. Declare the enumset
+  without `error`, or use an `error` enum, struct or union ([#1572]).
+- **ridl-sem:** two cases that drew nothing are now warnings: an unused import
+  of a declaration that is missing or internal (TYPL-007), and a second
+  `reserved` entry for one name or value in an interface or a service
+  (TYPL-211). A workspace that sets `unused-import` or `duplicate-reserved` to
+  `deny` can fail where it passed ([#1561]).
+- **ridl-ir, ridl-backend-rust:** `--emit proto`, and a Rust build whose
+  encodings name `proto3`, refuse names that protoc reads as one: two fields
+  such as `x1` and `x_1`, a type named like the entry message of a map field,
+  and two enum values that differ only in case or underscores. The Rust build
+  also refuses the collisions that `--emit proto` already refused. Rename one of
+  the two ([#1564], [#1569]).
+- **ridl-backend-ts:** a service with an inline body gets a table and a client
+  class. A source can now be refused where it passed, for example when a member
+  of the inline body is named `bind`, like a method of the client class, or when
+  the TypeScript output cannot generate a nested member of it (RIDL-168)
+  ([#1562]).
+
+`ridl diff`
+
+- These changes now exit 1 and end the compatible catalog history of the unit:
+  an append to an enum or enum set in the same change that makes it `open`, and
+  an append to a strict remote one that is also reordered ([#1559]); a remote
+  open enum that becomes strict ([#1568]); a remote change under a renamed
+  interface, and a remote type that changes kind ([#1570]); any change of a used
+  remote type that is breaking for a local type ([#1571]).
+- An interface that is retired and declared again under the same name can now
+  exit 0 ([#1570]).
+- A struct whose only difference is its derived layout flag draws no line when
+  every type it holds is found on both sides, so a comparison that exited 1 can
+  exit 0 ([#1573]).
+
+Runtimes
+
+- **ridl-rt, ridl-loopback, ridl-transport-ws:** a signal becomes `Stale` later
+  than before, by `max(0.10 * max, 10 ms)`. Set `Tolerance::EXACT` to keep the
+  earlier bound ([#1533]).
+- **ridl-rt:** a component can require an interface that it offers, and RSDL-308
+  is retired. A runtime must accept a second attachment of one instance to one
+  catalog, and must not withhold from a participant what it sends itself
+  ([#1558]).
+- **ridl-loopback:** the clock given to `Loopback::with_clock` is read when the
+  loopback is created ([#1566]).
+
+Generated code and libraries
+
+- **ridl-backend-rust:** when a nested interface has a stream or an upload, the
+  server calls the provider's accessor for every instance on each poll. Keep
+  accessors fast and free of side effects ([#1555]).
+- **ridl-backend-rust:** each start of a stream or an upload makes one heap
+  allocation and can need stack space of about the size of its buffer. An idle
+  one costs one pointer ([#1557]).
+- **ridl-backend-ts:** an entry of an `InterfaceTable` can be a nested member.
+  Check `kind` before you read `.iface` or `.limit` ([#1542]).
+- **ridl-backend-ts:** `generate_codec_with` has a new required parameter
+  ([#1553]).
+- **ridl-descriptor:** `Interface` and `deployment::DeployedInterface` have a
+  new field `nested_in` ([#1517], [#1543]).
+- **ridl-backend-rust:** `AttachInputs` takes `typed` in place of `packages` and
+  `encodings`, and `unattachable_components` takes a `TypedInterfaces`
+  ([#1513]).
+
+[0.26.0]: https://github.com/driftsys/ridl/compare/v0.25.0...v0.26.0
+[d49c85a]: https://github.com/driftsys/ridl/commit/d49c85a
+[#1513]: https://github.com/driftsys/ridl/issues/1513
+[ec6037f]: https://github.com/driftsys/ridl/commit/ec6037f
+[#1573]: https://github.com/driftsys/ridl/issues/1573
+[640651f]: https://github.com/driftsys/ridl/commit/640651f
+[#1572]: https://github.com/driftsys/ridl/issues/1572
+[338a2c2]: https://github.com/driftsys/ridl/commit/338a2c2
+[#1571]: https://github.com/driftsys/ridl/issues/1571
+[fe790a1]: https://github.com/driftsys/ridl/commit/fe790a1
+[#1570]: https://github.com/driftsys/ridl/issues/1570
+[f5f81c6]: https://github.com/driftsys/ridl/commit/f5f81c6
+[#1569]: https://github.com/driftsys/ridl/issues/1569
+[db7a59f]: https://github.com/driftsys/ridl/commit/db7a59f
+[#1568]: https://github.com/driftsys/ridl/issues/1568
+[dc4f741]: https://github.com/driftsys/ridl/commit/dc4f741
+[#1567]: https://github.com/driftsys/ridl/issues/1567
+[4fdb389]: https://github.com/driftsys/ridl/commit/4fdb389
+[#1566]: https://github.com/driftsys/ridl/issues/1566
+[#1507]: https://github.com/driftsys/ridl/issues/1507
+[3154aa4]: https://github.com/driftsys/ridl/commit/3154aa4
+[#1563]: https://github.com/driftsys/ridl/issues/1563
+[#135]: https://github.com/driftsys/ridl/issues/135
+[#693]: https://github.com/driftsys/ridl/issues/693
+[#172]: https://github.com/driftsys/ridl/issues/172
+[#602]: https://github.com/driftsys/ridl/issues/602
+[#682]: https://github.com/driftsys/ridl/issues/682
+[#690]: https://github.com/driftsys/ridl/issues/690
+[#805]: https://github.com/driftsys/ridl/issues/805
+[#854]: https://github.com/driftsys/ridl/issues/854
+[#1297]: https://github.com/driftsys/ridl/issues/1297
+[#1352]: https://github.com/driftsys/ridl/issues/1352
+[0e49ad3]: https://github.com/driftsys/ridl/commit/0e49ad3
+[#1564]: https://github.com/driftsys/ridl/issues/1564
+[#997]: https://github.com/driftsys/ridl/issues/997
+[90eee0e]: https://github.com/driftsys/ridl/commit/90eee0e
+[#1562]: https://github.com/driftsys/ridl/issues/1562
+[#1486]: https://github.com/driftsys/ridl/issues/1486
+[02d2666]: https://github.com/driftsys/ridl/commit/02d2666
+[#1561]: https://github.com/driftsys/ridl/issues/1561
+[#946]: https://github.com/driftsys/ridl/issues/946
+[af8d780]: https://github.com/driftsys/ridl/commit/af8d780
+[#1560]: https://github.com/driftsys/ridl/issues/1560
+[5312240]: https://github.com/driftsys/ridl/commit/5312240
+[#1559]: https://github.com/driftsys/ridl/issues/1559
+[6e28546]: https://github.com/driftsys/ridl/commit/6e28546
+[#1551]: https://github.com/driftsys/ridl/issues/1551
+[#1539]: https://github.com/driftsys/ridl/issues/1539
+[1e13a4a]: https://github.com/driftsys/ridl/commit/1e13a4a
+[#1549]: https://github.com/driftsys/ridl/issues/1549
+[#1545]: https://github.com/driftsys/ridl/issues/1545
+[0d9c989]: https://github.com/driftsys/ridl/commit/0d9c989
+[#1536]: https://github.com/driftsys/ridl/issues/1536
+[2bd5fa1]: https://github.com/driftsys/ridl/commit/2bd5fa1
+[#1558]: https://github.com/driftsys/ridl/issues/1558
+[3139bce]: https://github.com/driftsys/ridl/commit/3139bce
+[#1556]: https://github.com/driftsys/ridl/issues/1556
+[#1552]: https://github.com/driftsys/ridl/issues/1552
+[a4537a6]: https://github.com/driftsys/ridl/commit/a4537a6
+[#1555]: https://github.com/driftsys/ridl/issues/1555
+[#1516]: https://github.com/driftsys/ridl/issues/1516
+[ae7ce9f]: https://github.com/driftsys/ridl/commit/ae7ce9f
+[#1553]: https://github.com/driftsys/ridl/issues/1553
+[#1540]: https://github.com/driftsys/ridl/issues/1540
+[b45cd07]: https://github.com/driftsys/ridl/commit/b45cd07
+[#1548]: https://github.com/driftsys/ridl/issues/1548
+[#1538]: https://github.com/driftsys/ridl/issues/1538
+[c88df02]: https://github.com/driftsys/ridl/commit/c88df02
+[#1542]: https://github.com/driftsys/ridl/issues/1542
+[#1522]: https://github.com/driftsys/ridl/issues/1522
+[#1512]: https://github.com/driftsys/ridl/issues/1512
+[24c4aef]: https://github.com/driftsys/ridl/commit/24c4aef
+[#1544]: https://github.com/driftsys/ridl/issues/1544
+[#1526]: https://github.com/driftsys/ridl/issues/1526
+[8009f41]: https://github.com/driftsys/ridl/commit/8009f41
+[#1543]: https://github.com/driftsys/ridl/issues/1543
+[#1527]: https://github.com/driftsys/ridl/issues/1527
+[b847c3d]: https://github.com/driftsys/ridl/commit/b847c3d
+[#1541]: https://github.com/driftsys/ridl/issues/1541
+[440963e]: https://github.com/driftsys/ridl/commit/440963e
+[#1533]: https://github.com/driftsys/ridl/issues/1533
+[3bbadfa]: https://github.com/driftsys/ridl/commit/3bbadfa
+[#1535]: https://github.com/driftsys/ridl/issues/1535
+[65a04cf]: https://github.com/driftsys/ridl/commit/65a04cf
+[#1534]: https://github.com/driftsys/ridl/issues/1534
+[#1518]: https://github.com/driftsys/ridl/issues/1518
+[4148d16]: https://github.com/driftsys/ridl/commit/4148d16
+[#1532]: https://github.com/driftsys/ridl/issues/1532
+[41f5e7c]: https://github.com/driftsys/ridl/commit/41f5e7c
+[#1517]: https://github.com/driftsys/ridl/issues/1517
+[9fe2a89]: https://github.com/driftsys/ridl/commit/9fe2a89
+[#1547]: https://github.com/driftsys/ridl/issues/1547
+[ae2b57b]: https://github.com/driftsys/ridl/commit/ae2b57b
+[#1531]: https://github.com/driftsys/ridl/issues/1531
+[#1521]: https://github.com/driftsys/ridl/issues/1521
+[db07f76]: https://github.com/driftsys/ridl/commit/db07f76
+[#1530]: https://github.com/driftsys/ridl/issues/1530
+[3b39254]: https://github.com/driftsys/ridl/commit/3b39254
+[#1557]: https://github.com/driftsys/ridl/issues/1557
+
 ## [0.25.0] (2026-12-10)
 
 ### Features
