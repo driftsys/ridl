@@ -476,7 +476,14 @@ impl Pass<'_> {
 
         let mut changes = Vec::new();
         crate::walk::diff_decl(&new_home.name, &decl.name, decl, new_decl, &mut changes);
-        let changes = crate::walk::fold_strict_enum_appends(changes, old_home, new_home);
+        let mut changes = crate::walk::fold_strict_enum_appends(changes, old_home, new_home);
+        crate::classify::drop_derived_layout_changes(
+            &mut changes,
+            (old_home, self.old),
+            (new_home, self.new),
+            |_| (false, false),
+            true,
+        );
         let scalar = matches!(
             (&decl.kind, &new_decl.kind),
             (Some(Kind::TypeDef(_)), Some(Kind::TypeDef(_)))

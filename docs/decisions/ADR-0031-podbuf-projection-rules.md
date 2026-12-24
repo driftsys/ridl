@@ -83,6 +83,11 @@ dated notes.
 `ridl diff` compares each remote declaration that the workspace uses by the
 rules of a local declaration. Decision 13 carries the dated note.
 
+**Amended 2026-12-24 — decision 13, the derived `fixed_layout` flag of a
+struct.** `ridl diff` leaves out a difference in the flag alone when it finds
+every declaration that the struct holds and would report a break in any of them
+on its own line. Decision 13 carries the dated note with the full condition.
+
 This record is the projection record that
 [ADR-0020](ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 4 asks for, in the shape of
@@ -1116,6 +1121,32 @@ a field is appended.
       remote packages as compared packages was rejected, because it reports
       types that nothing uses, at paths that differ from the other remote lines.
 
+      _Amended 2026-12-24 — the derived `fixed_layout` flag._ The `fixed_layout`
+      flag of a struct is derived from the field types, so it can change when
+      only a held declaration changes: an optional string field appended to a
+      struct `Inner` changes the flag of a struct `Outer` that holds `Inner`. No
+      built-in encoding reads the flag; the codegen model carries it to plugins.
+      `ridl diff` draws no `constraint_changed` for a struct whose only
+      difference is the flag, for a local declaration or a used remote one, when
+      every declaration that the struct holds, through all held types, is found
+      on both sides and `ridl diff` would report a break in any of them on its
+      own line. Such a declaration is one of a package that both sides compare,
+      one of `ridl.std`, or one of a remote package that each side supplies in
+      its own context to the per-side entry points, other than a scalar type
+      whose definition changed. In every other case the line stays, breaking,
+      because it can be the only sign of the change: for example a single
+      `.ir.json` file, for a type of a remote package or of another local
+      package; a snapshot directory without `context.json`, for a type of a
+      remote package; the shared-context entry points, for a type of a context
+      package; and a changed remote scalar type. Those results are unchanged,
+      and so is what `ridl baseline` does over a legacy baseline. Where the line
+      is left out, the change of the held declaration keeps its own verdict,
+      every change of a field of `Outer` is still reported, and the statement in
+      the note above that an append which changes the derived flag of a holding
+      struct draws `constraint_changed` no longer applies. A comparison that
+      exited 1 can then exit 0, and the compatible catalog history continues
+      ([ADR-0029](ADR-0029-stability-policy.md), amendment of 2026-12-24).
+
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
       context amendment of 2026-10-31 from driftsys/ridl#1141._ CLI and MCP
       comparisons use distinct old/new resolution contexts. Remote packages
@@ -1429,6 +1460,8 @@ rationale are preserved in the
 | [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-24: the one rule for used remote declarations                                                                         |
 | [ADR-0037](ADR-0037-nested-interface-members.md)                                               | amended 2026-12-24: decision 8, what `ridl diff` compares of a remote package                                                         |
 | [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-24: the summary of ADR-0031: used remote declarations                                                                 |
+| [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-24: when the derived `fixed_layout` flag draws no line, and the release requirement                                   |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-24: the summary of ADR-0031: the derived `fixed_layout` flag                                                          |
 
 ## Trace
 

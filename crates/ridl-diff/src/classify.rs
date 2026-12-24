@@ -509,6 +509,86 @@ fn resolve<'a>(
     }
 }
 
+// ==========================================================================
+// The derived `fixed_layout` flag.
+// ==========================================================================
+
+/// Removes each `constraint_changed` of a struct whose only difference is the
+/// derived `fixed_layout` flag, when every declaration that the struct holds,
+/// through all held types, is found on both sides and a break in it gets its
+/// own line in this comparison. Otherwise the line stays: it can be the only
+/// sign that a held declaration changed.
+///
+/// `compared` says whether a package is a compared package of the old and of
+/// the new side. `remote_pass` says whether the remote declarations are
+/// compared too, which only the per-side context entry points do.
+pub(crate) fn drop_derived_layout_changes(
+    changes: &mut Vec<Change>,
+    (old, old_scope): (&v2::Package, &[&v2::Package]),
+    (new, new_scope): (&v2::Package, &[&v2::Package]),
+    compared: impl Fn(&str) -> (bool, bool),
+    remote_pass: bool,
+) {
+    use v2::decl::Kind;
+    changes.retain(|change| {
+        if change.category != Category::ConstraintChanged {
+            return true;
+        }
+        let Some((package, name)) = change.path.split_once('/') else {
+            return true;
+        };
+        let (Some(old_decl), Some(new_decl)) = (find_decl(old, name), find_decl(new, name)) else {
+            return true;
+        };
+        let mut same_flag = new_decl.clone();
+        let (Some(Kind::StructDef(a)), Some(Kind::StructDef(b))) =
+            (&old_decl.kind, &mut same_flag.kind)
+        else {
+            return true;
+        };
+        if a.fixed_layout == b.fixed_layout {
+            return true;
+        }
+        // A line that stays with the flags made equal has another cause.
+        b.fixed_layout = a.fixed_layout;
+        let mut rest = Vec::new();
+        crate::walk::diff_decl(package, name, old_decl, &same_flag, &mut rest);
+        if rest
+            .iter()
+            .any(|c| c.category == Category::ConstraintChanged)
+        {
+            return true;
+        }
+        let holder = v2::FieldType {
+            optional: false,
+            kind: Some(v2::field_type::Kind::Named(name.to_owned())),
+        };
+        let (held, missing) = crate::direction::reached_with_missing(old, &holder, old_scope);
+        missing
+            || !held.iter().all(|(identity, (owner, old_held))| {
+                let Some(new_held) = resolve(new, new_scope, identity) else {
+                    return false;
+                };
+                match compared(&owner.name) {
+                    (true, true) => true,
+                    // The built-in package is the same on both sides.
+                    (false, false) if owner.name == "ridl.std" => true,
+                    // The remote comparison reports no changed backing, width or
+                    // constraint for a scalar type that no interaction reaches.
+                    (false, false) => {
+                        remote_pass
+                            && !matches!(
+                                (&old_held.kind, &new_held.kind),
+                                (Some(Kind::TypeDef(a)), Some(Kind::TypeDef(b)))
+                                    if a != b
+                            )
+                    }
+                    _ => false,
+                }
+            })
+    });
+}
+
 /// Whether the new body is the old body with every pre-existing slot untouched
 /// and every addition sitting above the highest slot ever used — live or
 /// retired.

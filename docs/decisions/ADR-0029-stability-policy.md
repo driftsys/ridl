@@ -270,6 +270,20 @@ must ship in a declared pre-1.0 minor release, never a patch, and the release
 notes must state that these comparisons now exit 1 and end that history.
 [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rule.
 
+**Amended 2026-12-24 — derived struct layout.** `ridl diff` no longer reports a
+struct whose only difference is the derived `fixed_layout` flag, when it finds
+every declaration that the struct holds on both sides and would report a break
+in any of them on its own line. Such a struct drew a breaking
+`constraint_changed` although its declaration did not change. The owner approved
+this less strict verdict. It is a policy-frozen contract under decisions 1, 3
+and 4; no dump row exists for it. A comparison that exited 1 can exit 0, and
+`ridl build` and `ridl baseline` then keep the earlier compatible catalog hashes
+of the affected unit. Otherwise the verdict does not change. This change must
+ship in a declared pre-1.0 minor release, never a patch, and the release notes
+must state that the comparison can now exit 0.
+[ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rule and
+states the full condition.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first

@@ -9534,3 +9534,502 @@ union OuterUnion { picked: T  other: S1 }
         );
     }
 }
+
+/// `StructDef.fixed_layout` is derived from the field types, so it changes
+/// when a held declaration changes. These cases compile both sides from source.
+mod derived_fixed_layout {
+    use ridl_ir::v2;
+
+    use crate::{Category, DiffReport, Verdict};
+
+    const INNER: &str = "struct Inner { v: A }";
+    /// The append is compatible, and `Inner` and its holders stop being fixed.
+    const INNER_GROWN: &str = "struct Inner { v: A  name: Label? }";
+    /// The append is breaking, because an old payload has no `name`.
+    const INNER_BROKEN: &str = "struct Inner { v: A  name: Label }";
+    const OUTER: &str = "struct Outer { i: Inner  x: A }";
+
+    /// The checked packages `dep.types` and `app.api` of one workspace.
+    fn compile(case: &str, dep: &str, app: &str) -> (v2::Package, v2::Package) {
+        let dir = std::env::temp_dir().join(format!(
+            "ridl-diff-fixed-layout-{}-{case}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let write = |relative: &str, text: String| {
+            let path = dir.join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let manifest = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\n");
+        write(
+            "ridl.toml",
+            "[workspace]\nmembers = [\"dep\", \"app\"]\n".to_owned(),
+        );
+        write("dep/ridl.toml", manifest("dep.types"));
+        write(
+            "dep/types.typl",
+            format!(
+                "package dep.types\ntype A: integer [0..100]\ntype B: integer [0..50]\n\
+                 type Label: string [1..8] = \"a\"\n{dep}\n"
+            ),
+        );
+        write("app/ridl.toml", manifest("app.api"));
+        write("app/api.ridl", format!("package app.api\n{app}\n"));
+        let mut db = ridl_core::RidlDatabase::default();
+        let output = ridlc::compile_workspace(&mut db, &dir).expect("the workspace loads");
+        let errors: Vec<&str> = output
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == ridl_core::diag::Severity::Error)
+            .map(|d| d.message.as_str())
+            .collect();
+        assert!(errors.is_empty(), "{case}: {errors:?}");
+        let package = |name: &str| {
+            output
+                .checked
+                .iter()
+                .find(|checked| checked.ir.name == name)
+                .expect("the package is checked")
+                .ir
+                .clone()
+        };
+        let packages = (package("dep.types"), package("app.api"));
+        let _ = std::fs::remove_dir_all(&dir);
+        packages
+    }
+
+    fn fixed_layout(package: &v2::Package, name: &str) -> bool {
+        match &package
+            .decls
+            .iter()
+            .find(|d| d.name == name)
+            .expect("the declaration exists")
+            .kind
+        {
+            Some(v2::decl::Kind::StructDef(def)) => def.fixed_layout,
+            _ => panic!("{name} is not a struct"),
+        }
+    }
+
+    /// The line that `podbuf_inline_append` adds for the grown `Inner`. It is
+    /// breaking only with `--encoding podbuf`.
+    const PODBUF_APPEND: (&str, Category, Verdict) = (
+        "app.api/Inner/name",
+        Category::PodbufInlineAppend,
+        Verdict::Compatible,
+    );
+
+    fn rows(report: &DiffReport) -> Vec<(&str, Category, Verdict)> {
+        report
+            .changes
+            .iter()
+            .map(|c| (c.path.as_str(), c.category, c.verdict))
+            .collect()
+    }
+
+    /// The report for two sets of declarations of one compared package.
+    fn local(case: &str, before: &[&str], after: &[&str]) -> DiffReport {
+        let api = "interface Api { signal s: Outer @10ms }";
+        let side = |side: &str, decls: &[&str]| {
+            compile(
+                &format!("{case}-{side}"),
+                "",
+                &format!(
+                    "import dep.types.A\nimport dep.types.B\nimport dep.types.Label\n{}\n{api}",
+                    decls.join("\n")
+                ),
+            )
+        };
+        let (old_dep, old) = side("old", before);
+        let (new_dep, new) = side("new", after);
+        assert!(fixed_layout(&old, "Outer"), "{case}");
+        assert!(!fixed_layout(&new, "Outer"), "{case}");
+        crate::diff_refs_with_contexts(&[&old], &[&new], &[&old_dep], &[&new_dep], &[]).unwrap()
+    }
+
+    /// The report for a consumer whose own declarations are `app`, when only
+    /// the remote package changes.
+    fn remote(case: &str, app: &str, before: &[&str], after: &[&str]) -> DiffReport {
+        let (old_dep, old) = compile(&format!("{case}-old"), &before.join("\n"), app);
+        let (new_dep, new) = compile(&format!("{case}-new"), &after.join("\n"), app);
+        crate::diff_refs_with_contexts(&[&old], &[&new], &[&old_dep], &[&new_dep], &[]).unwrap()
+    }
+
+    const REMOTE_OUTER: &str = "import dep.types.Outer\ninterface Api { signal s: Outer @10ms }";
+    const LOCAL_HOLDER: &str = "import dep.types.Inner\nstruct Holder { i: Inner }\n\
+                                interface Api { signal s: Holder @10ms }";
+
+    #[test]
+    fn a_held_compatible_append_reports_only_the_held_struct() {
+        let report = local("append", &[INNER, OUTER], &[INNER_GROWN, OUTER]);
+        assert_eq!(
+            rows(&report),
+            vec![
+                (
+                    "app.api/Inner/name",
+                    Category::DeclAdded,
+                    Verdict::Compatible
+                ),
+                PODBUF_APPEND,
+            ]
+        );
+        assert_eq!(report.verdict, Verdict::Compatible);
+    }
+
+    #[test]
+    fn a_held_breaking_append_reports_only_the_held_struct() {
+        let report = local("broken", &[INNER, OUTER], &[INNER_BROKEN, OUTER]);
+        assert_eq!(
+            rows(&report),
+            vec![("app.api/Inner/name", Category::DeclAdded, Verdict::Breaking)]
+        );
+    }
+
+    #[test]
+    fn a_reorder_beside_a_changed_flag_reports_only_the_reorder() {
+        let report = local(
+            "reorder",
+            &[INNER, OUTER],
+            &[INNER_GROWN, "struct Outer { x: A  i: Inner }"],
+        );
+        assert_eq!(
+            rows(&report),
+            vec![
+                (
+                    "app.api/Inner/name",
+                    Category::DeclAdded,
+                    Verdict::Compatible
+                ),
+                (
+                    "app.api/Outer/x",
+                    Category::MemberReordered,
+                    Verdict::Breaking
+                ),
+                (
+                    "app.api/Outer/i",
+                    Category::MemberReordered,
+                    Verdict::Breaking
+                ),
+                PODBUF_APPEND,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_field_change_beside_a_changed_flag_is_reported() {
+        let report = local(
+            "retype",
+            &[INNER, OUTER],
+            &[INNER_GROWN, "struct Outer { i: Inner  x: B }"],
+        );
+        assert_eq!(
+            rows(&report),
+            vec![
+                (
+                    "app.api/Inner/name",
+                    Category::DeclAdded,
+                    Verdict::Compatible
+                ),
+                (
+                    "app.api/Outer",
+                    Category::ConstraintChanged,
+                    Verdict::Breaking
+                ),
+                PODBUF_APPEND,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_remote_struct_holding_a_grown_struct_draws_only_the_podbuf_line() {
+        let report = remote(
+            "remote-append",
+            REMOTE_OUTER,
+            &[INNER, OUTER],
+            &[INNER_GROWN, OUTER],
+        );
+        assert_eq!(
+            rows(&report),
+            vec![(
+                "app.api/Api/s",
+                Category::PodbufRemoteInlineGrowth,
+                Verdict::Compatible
+            )]
+        );
+        assert_eq!(report.verdict, Verdict::Compatible);
+    }
+
+    #[test]
+    fn a_local_struct_holding_a_grown_remote_struct_draws_only_the_podbuf_line() {
+        let report = remote("holder", LOCAL_HOLDER, &[INNER], &[INNER_GROWN]);
+        assert_eq!(
+            rows(&report),
+            vec![(
+                "app.api/Holder/i",
+                Category::PodbufRemoteInlineGrowth,
+                Verdict::Compatible
+            )]
+        );
+        assert_eq!(report.verdict, Verdict::Compatible);
+    }
+
+    #[test]
+    fn remote_breaking_changes_beside_a_changed_flag_are_reported() {
+        let declaration = |report: &DiffReport| -> Vec<(Category, Option<String>)> {
+            report
+                .changes
+                .iter()
+                .filter(|c| c.category != Category::PodbufRemoteInlineGrowth)
+                .map(|c| {
+                    assert_eq!(c.verdict, Verdict::Breaking);
+                    assert_eq!(c.path, "app.api/Api/s");
+                    (c.category, c.after.clone())
+                })
+                .collect()
+        };
+        let report = remote(
+            "remote-broken",
+            REMOTE_OUTER,
+            &[INNER, OUTER],
+            &[INNER_BROKEN, OUTER],
+        );
+        assert_eq!(
+            declaration(&report),
+            vec![(Category::DeclAdded, Some("dep.types.Inner/name".to_owned()))]
+        );
+        let report = remote(
+            "remote-retype",
+            REMOTE_OUTER,
+            &[INNER, OUTER],
+            &[INNER_GROWN, "struct Outer { i: Inner  x: B }"],
+        );
+        assert_eq!(
+            declaration(&report),
+            vec![(
+                Category::ConstraintChanged,
+                Some("dep.types.Outer: new body".to_owned())
+            )]
+        );
+    }
+
+    const REQUIRED: &str = "struct Inner { v: A  name: Label }";
+
+    /// The holder's line, which stays when a held declaration is not found.
+    fn holder_line(path: &str) -> (&str, Category, Verdict) {
+        (path, Category::ConstraintChanged, Verdict::Breaking)
+    }
+
+    /// The report when neither side carries the remote package, as for a
+    /// single `.ir.json` file or a snapshot directory without `context.json`.
+    fn without_context(case: &str, app: &str, before: &str, after: &str) -> DiffReport {
+        let (_, old) = compile(&format!("{case}-old"), before, app);
+        let (_, new) = compile(&format!("{case}-new"), after, app);
+        crate::diff_refs_with_contexts(&[&old], &[&new], &[], &[], &[]).unwrap()
+    }
+
+    #[test]
+    fn a_held_type_that_is_not_found_keeps_the_holder_line() {
+        let held = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        for (case, before, after) in [
+            ("optional", INNER, INNER_GROWN),
+            ("required", INNER, REQUIRED),
+            ("backing", INNER, "struct Inner { v: Label }"),
+            (
+                "union",
+                INNER,
+                "union Inner { v: Other }\nstruct Other { v: A }",
+            ),
+        ] {
+            let report = without_context(&format!("lost-{case}"), held, before, after);
+            assert_eq!(rows(&report), vec![holder_line("app.api/Holder")], "{case}");
+        }
+        let array = "import dep.types.Inner\nstruct Holder { i: [Inner; 2] }";
+        let report = without_context("lost-array", array, INNER, REQUIRED);
+        assert_eq!(rows(&report), vec![holder_line("app.api/Holder")]);
+    }
+
+    #[test]
+    fn a_type_held_two_levels_down_that_is_not_found_keeps_the_holder_lines() {
+        let app = "import dep.types.Inner\nstruct Middle { i: Inner }\n\
+                   struct Holder { m: Middle }";
+        let report = without_context("lost-depth", app, INNER, REQUIRED);
+        let mut lines = rows(&report);
+        lines.sort_by_key(|line| line.0);
+        assert_eq!(
+            lines,
+            vec![holder_line("app.api/Holder"), holder_line("app.api/Middle")]
+        );
+    }
+
+    #[test]
+    fn a_pair_of_packages_keeps_the_holder_line_of_another_package() {
+        let held = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        let (_, old) = compile("pair-old", INNER, held);
+        let (_, new) = compile("pair-new", REQUIRED, held);
+        let report = crate::diff_packages(&old, &new);
+        assert_eq!(rows(&report), vec![holder_line("app.api/Holder")]);
+    }
+
+    /// One shared context cannot hold two states of a remote package, so no
+    /// line can name the held change.
+    #[test]
+    fn a_shared_context_keeps_the_holder_line_of_a_remote_type() {
+        let held = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        let (old_dep, old) = compile("shared-old", INNER, held);
+        let (_, new) = compile("shared-new", REQUIRED, held);
+        let report = crate::diff_refs_in(&[&old], &[&new], &[&old_dep]);
+        assert_eq!(rows(&report), vec![holder_line("app.api/Holder")]);
+    }
+
+    /// The same init on both sides, so only the flag of the holder differs, and
+    /// no interaction reaches the scalar.
+    #[test]
+    fn a_remote_scalar_that_changes_backing_keeps_the_holder_line() {
+        let app = "import dep.types.S\nstruct Holder { v: S }";
+        let report = remote(
+            "scalar-backing",
+            app,
+            &["type S: integer [0..100] = 0"],
+            &[r#"type S: string [1..8] = "0""#],
+        );
+        assert_eq!(
+            rows(&report),
+            vec![
+                holder_line("app.api/Holder"),
+                (
+                    "app.api/Holder/v",
+                    Category::PodbufRemoteInlineGrowth,
+                    Verdict::Compatible
+                )
+            ]
+        );
+    }
+
+    /// `ridl.std` is the same on both sides, so a type of it needs no line of
+    /// its own, also through a shared context.
+    #[test]
+    fn a_held_built_in_type_counts_as_found() {
+        let api = |inner: &str| {
+            format!(
+                "import dep.types.A\nimport dep.types.Label\n\
+                 {inner}\nstruct Outer {{ i: Inner  at: Timestamp }}"
+            )
+        };
+        let (old_dep, old) = compile("std-old", "", &api(INNER));
+        let (new_dep, new) = compile("std-new", "", &api(INNER_GROWN));
+        assert!(fixed_layout(&old, "Outer") && !fixed_layout(&new, "Outer"));
+        let std = ridlc::std_ir();
+        let report = crate::diff_refs_in(
+            &[&old, &old_dep],
+            &[&new, &new_dep],
+            std::slice::from_ref(&&std),
+        );
+        assert_eq!(
+            rows(&report),
+            vec![
+                (
+                    "app.api/Inner/name",
+                    Category::DeclAdded,
+                    Verdict::Compatible
+                ),
+                PODBUF_APPEND,
+            ]
+        );
+    }
+
+    /// A package that only one side compares draws no line for its
+    /// declarations.
+    #[test]
+    fn a_held_package_compared_on_one_side_keeps_the_holder_line() {
+        let held = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        let (old_dep, old) = compile("one-side-old", INNER, held);
+        let (new_dep, new) = compile("one-side-new", REQUIRED, held);
+        let report =
+            crate::diff_refs_with_contexts(&[&old], &[&new, &new_dep], &[&old_dep], &[], &[])
+                .unwrap();
+        assert!(
+            rows(&report).contains(&holder_line("app.api/Holder")),
+            "{:?}",
+            rows(&report)
+        );
+    }
+
+    /// No interaction reaches the holder, so the remote comparison draws no
+    /// line for the scalar's constraint or width.
+    #[test]
+    fn a_remote_scalar_with_a_changed_constraint_keeps_the_holder_line() {
+        let app = "import dep.types.Inner\nstruct Holder { i: Inner }";
+        let before = "type R: integer [0..100]\nstruct Inner { r: R }";
+        let mut lost = Vec::new();
+        for (case, scalar) in [
+            ("narrowed", "type R: integer [0..50]"),
+            ("widened", "type R: integer [0..100000]"),
+        ] {
+            let after = format!("{scalar}\nstruct Inner {{ r: R  n: Label? }}");
+            let report = remote(&format!("scalar-{case}"), app, &[before], &[after.as_str()]);
+            if !rows(&report).contains(&holder_line("app.api/Holder")) {
+                lost.push(case);
+            }
+        }
+        assert!(lost.is_empty(), "no holder line: {lost:?}");
+    }
+
+    /// Every held type is in the one package that `diff_packages` compares.
+    #[test]
+    fn a_pair_of_packages_draws_no_line_on_a_holder_of_its_own_struct() {
+        let api = |inner: &str| {
+            format!(
+                "type N: integer [0..100]\ntype Text: string [1..8] = \"a\"\n{inner}\n\
+                 struct Outer {{ i: Inner  x: N }}"
+            )
+        };
+        let (_, old) = compile("same-pair-old", "", &api("struct Inner { v: N }"));
+        let (_, new) = compile(
+            "same-pair-new",
+            "",
+            &api("struct Inner { v: N  name: Text? }"),
+        );
+        assert!(fixed_layout(&old, "Outer") && !fixed_layout(&new, "Outer"));
+        let report = crate::diff_packages(&old, &new);
+        assert_eq!(
+            rows(&report),
+            vec![(
+                "app.api/Inner/name",
+                Category::DeclAdded,
+                Verdict::Compatible
+            )]
+        );
+    }
+
+    /// The flag goes from false to true.
+    #[test]
+    fn a_struct_that_becomes_fixed_draws_no_line() {
+        for (case, before, expected) in [
+            ("shrunk-optional", INNER_GROWN, Verdict::Breaking),
+            ("shrunk-required", INNER_BROKEN, Verdict::Breaking),
+        ] {
+            let api = "import dep.types.A\nimport dep.types.Label\n";
+            let holder = "struct Outer { i: Inner  x: A }";
+            let (old_dep, old) = compile(
+                &format!("{case}-old"),
+                "",
+                &format!("{api}{before}\n{holder}"),
+            );
+            let (new_dep, new) = compile(
+                &format!("{case}-new"),
+                "",
+                &format!("{api}{INNER}\n{holder}"),
+            );
+            assert!(!fixed_layout(&old, "Outer") && fixed_layout(&new, "Outer"));
+            let report =
+                crate::diff_refs_with_contexts(&[&old], &[&new], &[&old_dep], &[&new_dep], &[])
+                    .unwrap();
+            assert_eq!(
+                rows(&report),
+                vec![("app.api/Inner/name", Category::DeclRemoved, expected)],
+                "{case}"
+            );
+        }
+    }
+}
