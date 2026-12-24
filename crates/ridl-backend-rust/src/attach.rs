@@ -108,8 +108,8 @@ pub fn unattachable_components(system: &v2::System, typed: &TypedInterfaces) -> 
 /// an interface with no generated Rust type gets none either, and is returned
 /// in [`InstancesModule::unattachable`] instead of refused: the backend skips
 /// an interface it cannot give a face, whether declared or the inline body of
-/// a service. A build with no `encodings` emits no descriptor at all: it gets no
-/// marker type and reports no component.
+/// a service. A build with no encoding ([`TypedInterfaces::new`]) emits no
+/// descriptor at all: it gets no marker type and reports no component.
 ///
 /// Refuses a catalog that has no entry in [`AttachInputs::catalogs`], two
 /// marker types with one path, a marker type that has the name of an instance
