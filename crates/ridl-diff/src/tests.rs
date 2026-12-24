@@ -3395,6 +3395,38 @@ mod podbuf {
     }
 
     #[test]
+    fn a_type_from_another_context_package_resolves_on_the_new_side() {
+        // Only the new side holds `dep.other`, so the appended field reads as
+        // legal when absent only if the new side's context resolves it.
+        let other = package(
+            "dep.other",
+            vec![typl_decl("Mode", super::enum_def(&[("Z", 0)]))],
+        );
+        let old = remote_struct("Reading", &[("a", "A")]);
+        let new = remote_struct("Reading", &[("a", "A"), ("c", "dep.other.Mode")]);
+        let local = remote_holder(named("dep.types.Reading"));
+        let report =
+            crate::diff_refs_with_contexts(&[&local], &[&local], &[&old], &[&new, &other], &[])
+                .unwrap();
+        assert!(report.changes.is_empty(), "{report:?}");
+    }
+
+    #[test]
+    fn a_remote_declaration_that_becomes_internal_draws_no_line() {
+        let remote = |visibility: v2::Visibility| {
+            let mut remote = remote_struct("Reading", &[("a", "A")]);
+            remote.decls[0].visibility = visibility as i32;
+            remote
+        };
+        let report = remote_pin(
+            "Reading",
+            &remote(v2::Visibility::Public),
+            &remote(v2::Visibility::Internal),
+        );
+        assert!(report.changes.is_empty(), "{report:?}");
+    }
+
+    #[test]
     fn a_remote_field_moved_and_a_field_retyped_draw_both_lines() {
         let old = remote_struct("Reading", &[("a", "A"), ("b", "A")]);
         let new = remote_struct("Reading", &[("b", "B"), ("a", "A")]);
@@ -9123,6 +9155,8 @@ type B: integer [0..50]
 type Label: string [1..8] = "a"
 struct S0 { v: A }
 struct S1 { v: A }
+error struct F0 { v: A }
+error struct F1 { v: A }
 struct Outer { t: T }
 union OuterUnion { picked: T  other: S1 }
 "#;
@@ -9144,6 +9178,14 @@ union OuterUnion { picked: T  other: S1 }
         (
             "fallible_return",
             "error enum Fault { X = 0 }\ninterface Api { query q(): T | Fault @[..100ms] }",
+        ),
+        // Compiled against `T` with the `error` modifier. The language refuses
+        // it on a scalar (TYPL-212), so the scalar cells are left out. TYPL-212
+        // names only struct, enum and union, but the compiler also accepts an
+        // enum set, so those cells are compared.
+        (
+            "fallible_error",
+            "interface Api { query q(): A | T @[..100ms] }",
         ),
         (
             "stream_param",
@@ -9282,6 +9324,8 @@ union OuterUnion { picked: T  other: S1 }
         /// One consumer package per position, or `None` where the language
         /// refuses it.
         consumers: Vec<Option<v2::Package>>,
+        /// Whether the language refuses the declaration of `T` itself.
+        dep_refused: bool,
     }
 
     fn compile(dir: &Path, declaration: &str) -> Compiled {
@@ -9321,6 +9365,7 @@ union OuterUnion { picked: T  other: S1 }
         let mut db = ridl_core::RidlDatabase::default();
         let output = ridlc::compile_workspace(&mut db, dir).expect("the workspace loads");
         let mut refused = BTreeSet::new();
+        let mut dep_refused = false;
         for diagnostic in &output.diagnostics {
             if diagnostic.severity != ridl_core::diag::Severity::Error {
                 continue;
@@ -9329,10 +9374,19 @@ union OuterUnion { picked: T  other: S1 }
                 .sources
                 .path(diagnostic.primary.file)
                 .unwrap_or_default();
-            let member = (0..POSITIONS.len()).find(|i| path.contains(&format!("p{i:02}/")));
-            let member =
-                member.unwrap_or_else(|| panic!("{declaration}: {path}: {}", diagnostic.message));
-            refused.insert(member);
+            match (0..POSITIONS.len()).find(|i| path.contains(&format!("p{i:02}/"))) {
+                Some(member) => {
+                    refused.insert(member);
+                }
+                None => {
+                    assert!(
+                        path.contains("dep/"),
+                        "{declaration}: {path}: {}",
+                        diagnostic.message
+                    );
+                    dep_refused = true;
+                }
+            }
         }
         let package = |name: &str| {
             output
@@ -9348,13 +9402,27 @@ union OuterUnion { picked: T  other: S1 }
             consumers: (0..POSITIONS.len())
                 .map(|i| (!refused.contains(&i)).then(|| package(&format!("app.p{i:02}"))))
                 .collect(),
+            dep_refused,
         }
+    }
+
+    /// `declaration` with the `error` modifier, as an error arm needs it. The
+    /// arms of an error union are error types too (TYPL-214).
+    fn as_error(declaration: &str) -> String {
+        format!(
+            "error {}",
+            declaration.replace("S0", "F0").replace("S1", "F1")
+        )
     }
 
     /// Whether the language refuses `declaration` at `position`.
     fn refused(position: &str, declaration: &str) -> bool {
-        // A map key is a named string type or a primitive (TYPL-209).
-        position == "map_key" && !declaration.starts_with("type T: string")
+        match position {
+            // A map key is a named string type or a primitive (TYPL-209).
+            "map_key" => !declaration.starts_with("type T: string"),
+            "fallible_error" => declaration.starts_with("type "),
+            _ => false,
+        }
     }
 
     /// A remote scalar that no interaction reaches draws no `width_changed` and
@@ -9378,10 +9446,20 @@ union OuterUnion { picked: T  other: S1 }
         for (change, before, after) in CHANGES {
             let old = compile(&root.join("old"), before);
             let new = compile(&root.join("new"), after);
+            let old_error = compile(&root.join("old-error"), &as_error(before));
+            let new_error = compile(&root.join("new-error"), &as_error(after));
+            assert!(!old.dep_refused && !new.dep_refused, "{change}");
+            assert_ne!(old.dep, new.dep, "{change}");
             for (index, (position, _)) in POSITIONS.iter().enumerate() {
                 let cell = format!("{change} / {position}");
-                let (Some(old_app), Some(new_app)) = (&old.consumers[index], &new.consumers[index])
-                else {
+                let (old, new) = if *position == "fallible_error" {
+                    (&old_error, &new_error)
+                } else {
+                    (&old, &new)
+                };
+                let app =
+                    |side: &Compiled| side.consumers[index].clone().filter(|_| !side.dep_refused);
+                let (Some(old_app), Some(new_app)) = (&app(old), &app(new)) else {
                     if !refused(position, before) && !refused(position, after) {
                         failures.push(format!("{cell}: refused, not expected"));
                     }
@@ -9427,6 +9505,10 @@ union OuterUnion { picked: T  other: S1 }
                     .iter()
                     .filter(|c| c.verdict == Verdict::Breaking)
                     .collect();
+                assert_ne!(old.dep, new.dep, "{cell}");
+                if known_exception(change, position) {
+                    assert!(local, "{cell}: the local side is not breaking");
+                }
                 let expected = local && !known_exception(change, position);
                 if expected == breaking.is_empty() {
                     failures.push(format!(
