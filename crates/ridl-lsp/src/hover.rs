@@ -1530,7 +1530,7 @@ fn field_type_text(field_type: &v2::FieldType) -> String {
             array.max,
         ),
         Some(v2::field_type::Kind::Map(map)) => format!(
-            "{{{}: {}; {}..{}}}",
+            "[{}: {}; {}..{}]",
             map.key
                 .as_ref()
                 .map(|key| field_type_text(key))
@@ -1685,6 +1685,24 @@ mod tests {
         assert!(line.contains("(default [..1s] applied)"), "{line}");
         let line = timing_line(&defaulted_range(Some("100000"), "1000000"), Reading::State);
         assert!(line.contains("(default [100ms..1000ms] applied)"), "{line}");
+    }
+
+    #[test]
+    fn a_map_type_is_written_in_typl_syntax() {
+        let named = |name: &str| v2::FieldType {
+            optional: false,
+            kind: Some(v2::field_type::Kind::Named(name.to_string())),
+        };
+        let map = v2::FieldType {
+            optional: true,
+            kind: Some(v2::field_type::Kind::Map(Box::new(v2::MapType {
+                key: Some(Box::new(named("Label"))),
+                value: Some(Box::new(named("Speed"))),
+                min: 1,
+                max: 32,
+            }))),
+        };
+        assert_eq!(field_type_text(&map), "[Label: Speed; 1..32]?");
     }
 
     #[test]

@@ -1,0 +1,233 @@
+---
+source: crates/ridl-backend-ts/tests/codec.rs
+expression: "&source"
+---
+import * as $rt from "@driftsys/ridl-runtime";
+import * as flatbuffers from "flatbuffers";
+import * as t from "./other.demo.js";
+// `flatc --ts --gen-object-api` writes this module when its `-o` is the directory
+// of this file.
+import * as fb from "./other/demo.js";
+import * as other_parts_codec from "./other.parts.codec.js";
+
+/** The name of the catalog unit this package belongs to. */
+export const CATALOG_NAME = "other";
+/** The hash of the catalog unit, which the wasm module carries. */
+export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([239, 181, 113, 217, 244, 199, 74, 0, 117, 71, 190, 59, 19, 205, 142, 177, 149, 182, 26, 70, 17, 233, 73, 30, 7, 108, 101, 208, 54, 97, 170, 125]);
+/** The qualified names of the payload types of this package, which name the wasm type ids. */
+export const PAYLOAD_TYPES = [
+  "other.demo.Gain",
+] as const;
+/** The text of each rule code the wasm module reports, rule code n at index n - 2. */
+export const RULES = ["length", "pattern", "range", "step", "unique", "utf8", "variant"] as const;
+
+/** Encodes a `other.demo.Gain` payload. */
+export function encodeGain(value: t.Gain): globalThis.Uint8Array {
+  const builder = new flatbuffers.Builder();
+  builder.finish(new fb.GainBoxT(value).pack(builder));
+  return builder.asUint8Array();
+}
+/** Decodes a `other.demo.Gain` payload the codec has verified. */
+export function decodeGain(bytes: globalThis.Uint8Array): t.Gain {
+  return t.makeGainUnchecked(fb.GainBox.getRootAsGainBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
+}
+
+const codecGain: $rt.PayloadCodec<t.Gain> = { type: "other.demo.Gain", encode: encodeGain, decode: decodeGain };
+
+/**
+ * Makes the view of one instance of `Widget`, for the generated module of a package that nests it.
+ * `WidgetClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newWidgetClientView: (port: $rt.SignalReader, codec: $rt.Codec, iface: number) => WidgetClient;
+
+/**
+ * Makes the view of one instance of `Screen`, for the generated module of a package that nests it.
+ * `ScreenClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newScreenClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => ScreenClient;
+
+/** The members of interface `Widget`, interface number `4`. */
+export const Widget = {
+  iface: 4,
+  gain: { iface: 4, ord: 1, kind: "signal", payload: codecGain },
+} as const;
+
+const $table_Widget = Widget;
+
+/** The client of interface `Widget`. */
+export class WidgetClient {
+  readonly #port: $rt.SignalReader;
+  readonly #codec: $rt.Codec;
+  readonly #iface: number;
+  readonly #ids: { readonly gain: { readonly payload: number } };
+
+  private constructor(port: $rt.SignalReader, codec: $rt.Codec, $iface: number) {
+    this.#port = port;
+    this.#codec = codec;
+    this.#iface = $iface;
+    this.#ids = {
+      gain: { payload: codec.typeId($table_Widget.gain.payload.type) },
+    };
+  }
+
+  /**
+   * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
+   * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
+   */
+  static bind<P extends $rt.SignalReader>(port: P, codec: $rt.Codec): WidgetClient {
+    $rt.checkCatalog(CATALOG_HASH, port, codec);
+    const client = new WidgetClient(port, codec, $table_Widget.iface);
+    {
+      const entry = signalCheck(codec, $table_Widget.gain, client.#ids.gain.payload);
+      port.checkWith(client.#iface, entry.ord, entry.check);
+    }
+    return client;
+  }
+
+  static {
+    newWidgetClientView = (port, codec, iface) => new WidgetClient(port, codec, iface);
+  }
+
+  /** Subscribes to signal `gain`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
+  subscribeGain(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Widget.gain.ord, opts);
+  }
+
+  /**
+   * @remarks
+   * Rules:
+   * - period 10000 us
+   *
+   * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
+   */
+  gain(): $rt.Sample<t.Gain> {
+    const raw = this.#port.sample(this.#iface, $table_Widget.gain.ord);
+    return raw === globalThis.undefined ? $rt.initSample(t.initGain) : $rt.decodeSample(this.#codec, $table_Widget.gain.payload, this.#ids.gain.payload, raw, t.initGain);
+  }
+
+  /** Waits for the next publish of signal `gain`. `opts.bound` and `opts.signal` limit the wait. */
+  async readGain(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Gain>> {
+    const raw = await this.#port.read(this.#iface, $table_Widget.gain.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Widget.gain.payload, this.#ids.gain.payload, raw, t.initGain);
+  }
+
+  /** Calls `listener` with every accepted publish of signal `gain` and returns the function that removes it. */
+  watchGain(listener: (sample: $rt.Sample<t.Gain>) => void): () => void {
+    return this.#port.watch(this.#iface, $table_Widget.gain.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Widget.gain.payload, this.#ids.gain.payload, raw, t.initGain)));
+  }
+}
+
+/** The members of interface `Screen`, interface number `1`. */
+export const Screen = {
+  iface: 1,
+  near: { ord: 1, kind: "nested", instances: [3], table: Widget },
+  far: { ord: 2, kind: "nested", instances: [2], table: other_parts_codec.Widget },
+} as const;
+
+/** One occurrence of an event of interface `Screen`, as `ScreenClient.onEvent` delivers it. */
+export type ScreenEvent =
+  | { readonly event: "far"; readonly inner: other_parts_codec.WidgetEvent };
+
+const $table_Screen = Screen;
+
+/** The client of interface `Screen`. */
+export class ScreenClient {
+  readonly #port: $rt.Caller & $rt.SignalReader & $rt.EventSource;
+  readonly #codec: $rt.Codec;
+  readonly #iface: number;
+  readonly #nested_near: WidgetClient;
+  readonly #nested_far: other_parts_codec.WidgetClient;
+
+  private constructor(port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
+    this.#port = port;
+    this.#codec = codec;
+    this.#iface = $iface;
+    this.#nested_near = newWidgetClientView(port, codec, $table_Screen.near.instances[0]);
+    this.#nested_far = other_parts_codec.newWidgetClientView(port, codec, $table_Screen.far.instances[0]);
+  }
+
+  /**
+   * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
+   * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
+   */
+  static bind<P extends $rt.Caller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): ScreenClient {
+    $rt.checkCatalog(CATALOG_HASH, port, codec);
+    const client = new ScreenClient(port, codec, $table_Screen.iface);
+    {
+      const $type = codec.typeId($table_Widget.gain.payload.type);
+      for (const $number of $table_Screen.near.instances) {
+        const entry = signalCheck(codec, $table_Widget.gain, $type);
+        port.checkWith($number, entry.ord, entry.check);
+      }
+    }
+    {
+      const $type = codec.typeId($table_other_parts_Widget.level.payload.type);
+      for (const $number of $table_Screen.far.instances) {
+        const entry = signalCheck(codec, $table_other_parts_Widget.level, $type);
+        port.checkWith($number, entry.ord, entry.check);
+      }
+    }
+    return client;
+  }
+
+  static {
+    newScreenClientView = (port, codec, iface) => new ScreenClient(port, codec, iface);
+  }
+
+  /** The view of the instance `near`. */
+  near(): WidgetClient {
+    return this.#nested_near;
+  }
+
+  /** The view of the instance `far`. */
+  far(): other_parts_codec.WidgetClient {
+    return this.#nested_far;
+  }
+
+  /**
+   * Calls `listener` with every accepted occurrence of every subscribed event of the
+   * interface, in arrival order, and returns the function that removes it. An occurrence
+   * that the port refused, and one whose payload fails the verification of this class
+   * (a rule failure included), has `occurrence.detected` set to `"corrupt"` and no value.
+   * An event of an instance of a nested member arrives as the variant of the member, with
+   * the index of the instance for an indexed member.
+   */
+  onEvent(listener: (event: ScreenEvent) => void): () => void {
+    const $removals = [
+      this.#nested_far.onEvent(($inner) => listener({ event: "far", inner: $inner })),
+    ];
+    return () => {
+      for (const $remove of $removals) $remove();
+    };
+  }
+}
+
+const $table_other_parts_Widget = other_parts_codec.Widget;
+
+function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly ord: number; readonly payload: { readonly type: string } }, typeId: number = codec.typeId(entry.payload.type)): $rt.SignalCheckEntry {
+  return {
+    iface: entry.iface,
+    ord: entry.ord,
+    check: (bytes) => {
+      const result = codec.verify(typeId, bytes);
+      if (result.ok) return globalThis.undefined;
+      if (result.kind !== "rule") return "corrupt";
+      const rule = (RULES as readonly string[]).find((known) => known === result.rule);
+      if (rule === globalThis.undefined) throw new $rt.CodecError("unknown rule during signal verification");
+      return { rule: rule as (typeof RULES)[number] };
+    },
+  };
+}
+
+/** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */
+export function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {
+  return [
+    signalCheck(codec, $table_Widget.gain),
+    ...$table_Screen.near.instances.map(($number) => signalCheck(codec, { ...$table_Widget.gain, iface: $number })),
+    ...$table_Screen.far.instances.map(($number) => signalCheck(codec, { ...$table_other_parts_Widget.level, iface: $number })),
+  ];
+}

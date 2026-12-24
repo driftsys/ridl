@@ -3752,7 +3752,17 @@ _cabin-web-generate name:
 # The codec-single and codec-names fixtures keep flatc output under flatc_out/
 # so its barrel does not overwrite the domain module of a single-component
 # package. The codec-names fixture declares names that the runtime package
-# exports.
+# exports. The codec-nested fixture's nested_test.ts runs the views of nested
+# interface members over the fake port: the instance numbers of its lock, which
+# are not in index order, the accessor edges, the checks that `bind` registers
+# for each instance, `signalChecks`, the events of each view, the stream calls
+# and uploads of two instances at once, and the `StreamCaller` port that `bind`
+# asks for. The codec-nested-foreign fixture's foreign_test.ts covers nested
+# interfaces of other packages, one of them with a stream member only: the
+# instance numbers, `signalChecks`, the events on the outer client, the stream
+# calls and uploads of two instances at once, and the `StreamCaller` port. It
+# also runs the client of a service with an inline body, in the package
+# `demo.rack`.
 [private]
 _codec-ts-check:
     #!/usr/bin/env bash
@@ -3857,6 +3867,39 @@ _codec-ts-check:
     deno lint --config "$single/deno.json" "$single/single.codec.ts" "$single/single_untimed.codec.ts" "$single/single_test.ts"
     deno check --config "$single/deno.json" "$single/single.codec.ts" "$single/single.ts"
     deno test --config "$single/deno.json" "$single/single_test.ts"
+    # The seventh fixture: nested interface members, whose views address the
+    # instance numbers of the fixture's lock, which are not in index order.
+    nested="$tmp/nested"
+    mkdir -p "$nested"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-nested --emit typescript --emit flatbuffers --out-dir "$nested"
+    flatc --ts --gen-object-api -I "$nested" -o "$nested" "$nested/nested.demo.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/#$PWD/packages/#" crates/ridl-backend-ts/tests/fixtures/codec-nested/deno.json > "$nested/deno.json"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-nested/nested_test.ts "$nested/nested_test.ts"
+    deno lint --config "$nested/deno.json" "$nested/nested.demo.codec.ts" "$nested/nested_test.ts"
+    deno check --config "$nested/deno.json" "$nested/nested.demo.codec.ts" "$nested/nested.demo.ts" "$nested/nested_test.ts"
+    deno test --config "$nested/deno.json" "$nested/nested_test.ts"
+    # An `internal` outer interface has a table that names the table it nests.
+    hidden="$tmp/nested-internal"
+    mkdir -p "$hidden"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-nested-internal --emit typescript --emit flatbuffers --out-dir "$hidden"
+    flatc --ts --gen-object-api -I "$hidden" -o "$hidden" "$hidden/nested.hidden.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/#$PWD/packages/#" crates/ridl-backend-ts/tests/fixtures/codec-nested-internal/deno.json > "$hidden/deno.json"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-nested-internal/internal_test.ts "$hidden/internal_test.ts"
+    deno lint --config "$hidden/deno.json" "$hidden/nested.hidden.codec.ts" "$hidden/internal_test.ts"
+    deno check --config "$hidden/deno.json" "$hidden/nested.hidden.codec.ts" "$hidden/internal_test.ts"
+    deno test --config "$hidden/deno.json" "$hidden/internal_test.ts"
+    # Nested members whose interfaces other packages of the unit declare: the
+    # module of `demo` imports the codec modules of `demo.parts` and
+    # `demo.pipes`.
+    foreign="$tmp/nested-foreign"
+    mkdir -p "$foreign"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign --emit typescript --emit flatbuffers --out-dir "$foreign"
+    flatc --ts --gen-object-api -I "$foreign" -o "$foreign" "$foreign/demo.fbs" "$foreign/demo.parts.fbs" "$foreign/demo.pipes.fbs" "$foreign/demo.rack.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/#$PWD/packages/#" crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign/deno.json > "$foreign/deno.json"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-nested-foreign/foreign_test.ts "$foreign/foreign_test.ts"
+    deno lint --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/demo.pipes.codec.ts" "$foreign/demo.rack.codec.ts" "$foreign/foreign_test.ts"
+    deno check --config "$foreign/deno.json" "$foreign/demo.codec.ts" "$foreign/demo.parts.codec.ts" "$foreign/demo.pipes.codec.ts" "$foreign/demo.rack.codec.ts" "$foreign/demo.ts" "$foreign/demo.parts.ts" "$foreign/demo.rack.ts" "$foreign/foreign_test.ts"
+    deno test --config "$foreign/deno.json" "$foreign/foreign_test.ts"
 
     # A package whose declarations take the names the runtime package exports.
     names="$tmp/names"
@@ -3869,6 +3912,40 @@ _codec-ts-check:
     deno lint --config "$names/deno.json" "$names/names.codec.ts" "$names/names.ts" "$names/names_test.ts"
     deno check --config "$names/deno.json" "$names/names.codec.ts" "$names/names.ts" "$names/names_test.ts"
     deno test --config "$names/deno.json" "$names/names_test.ts"
+
+    # Interfaces named like a parameter or a local of the generated client code.
+    shadow="$tmp/shadow"
+    mkdir -p "$shadow"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-shadow --emit typescript --emit flatbuffers --out-dir "$shadow"
+    mkdir -p "$shadow/flatc_out"
+    flatc --ts --gen-object-api -I "$shadow" -o "$shadow/flatc_out" "$shadow/shadow.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/ridl-runtime/#$PWD/packages/ridl-runtime/#" crates/ridl-backend-ts/tests/fixtures/codec-shadow/deno.json > "$shadow/deno.json"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-shadow/shadow_test.ts "$shadow/shadow_test.ts"
+    deno lint --config "$shadow/deno.json" "$shadow/shadow.codec.ts" "$shadow/shadow.ts" "$shadow/shadow_test.ts"
+    deno check --config "$shadow/deno.json" "$shadow/shadow.codec.ts" "$shadow/shadow.ts" "$shadow/shadow_test.ts"
+    deno test --config "$shadow/deno.json" "$shadow/shadow_test.ts"
+
+    # Declarations named like the JavaScript globals that generated code uses:
+    # interfaces and an inline service in the codec module, and types and
+    # constants in the types module. Generated code writes each global as
+    # `globalThis.<Name>`. `deno lint` reports the name `undefined` itself, so
+    # both configurations turn that rule off.
+    globals="$tmp/globals"
+    mkdir -p "$globals"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-globals --emit typescript --emit flatbuffers --out-dir "$globals"
+    mkdir -p "$globals/flatc_out"
+    flatc --ts --gen-object-api -I "$globals" -o "$globals/flatc_out" "$globals/globals.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/ridl-runtime/#$PWD/packages/ridl-runtime/#" crates/ridl-backend-ts/tests/fixtures/codec-globals/deno.json > "$globals/deno.json"
+    deno lint --config "$globals/deno.json" "$globals/globals.codec.ts" "$globals/globals.ts"
+    deno check --config "$globals/deno.json" "$globals/globals.codec.ts" "$globals/globals.ts"
+    # The types module alone: `flatc`'s output does not type-check for a table
+    # named like a global that it uses itself.
+    types="$tmp/global-types"
+    mkdir -p "$types"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-global-types --emit typescript --out-dir "$types"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-global-types/deno.json "$types/deno.json"
+    deno lint --config "$types/deno.json" "$types/global.types.ts"
+    deno check --config "$types/deno.json" "$types/global.types.ts"
 
     # A signal whose payload type has no init function in the types module:
     # the codec module must not reference one.

@@ -110,7 +110,10 @@ else the entry of its kind in `[limits.kind]`, else `default` clamped to the
 default ceiling of its kind. The generated `<base>.codec.ts` module carries each
 limit an entry gives in its interface tables, and `connect` takes those tables
 in the `interfaces` option; without them, every member has the default ceiling
-of its kind.
+of its kind. The table of an interface that nests others holds the table of each
+nested interface, and `connect` applies its limits and kinds under the number of
+each instance, so the option lists the outer tables only. Nesting is one level
+deep.
 
 A received payload longer than its member's limit never reaches the application:
 

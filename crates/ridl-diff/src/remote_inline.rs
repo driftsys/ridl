@@ -1,14 +1,19 @@
-//! Remote layout growth, integer widths and strict enum appends attributed to
-//! published consumer uses (ADR-0031 decision 13).
+//! Changes of remote declarations attributed to published consumer uses
+//! (ADR-0031 decision 13).
 //!
-//! Reports `podbuf_remote_inline_growth`, `flatbuffers_width_change`,
-//! `proto3_width_change` and `strict_enum_append` at consumer paths, once per
-//! path and remote declaration reached by a surviving old use. Scalar constraint
-//! changes are attributed to consumer interaction paths with consumer direction.
-//! A changed scalar backing or resolved wire width reports a breaking
-//! `width_changed` row at the consumer path, once per path and remote
-//! declaration, including send-only uses. Strict appends are breaking for every
-//! encoding. Local declarations use the local rules;
+//! Each remote declaration that a surviving old use reaches is compared by the
+//! rules of a local declaration, and each breaking change is reported at the
+//! consumer path, once per path, remote declaration, member and category.
+//! Documentation and visibility draw no line.
+//! Beside those, reports `podbuf_remote_inline_growth`,
+//! `flatbuffers_width_change` and `proto3_width_change`, once per path and
+//! remote declaration. A strict append draws no width line. Scalar constraint
+//! changes are attributed to consumer interaction paths with consumer
+//! direction. A changed scalar backing or resolved wire width reports a
+//! breaking `width_changed` row at the consumer path, including send-only uses.
+//! An interaction of an interface or inline service that is paired with one of
+//! another name or package is reported at the new side's path.
+//! Local declarations use the local rules;
 //! missing per-side remote context supplies no remote comparison.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,7 +43,8 @@ pub(crate) fn compare(
         locals: BTreeSet::new(),
         require_new: true,
         changes: BTreeMap::new(),
-        width_changes: BTreeMap::new(),
+        decl_changes: BTreeMap::new(),
+        directions: Default::default(),
         issues: BTreeSet::new(),
         flatbuffers: encodings.contains(&"flatbuffers"),
         proto3: encodings.contains(&"proto3"),
@@ -49,8 +55,9 @@ pub(crate) fn compare(
             Verdict::Compatible
         },
     };
+    let matching = crate::walk::Matching::new(old_holders, new_holders);
     let mut new_uses: BTreeMap<String, Vec<v2::FieldType>> = BTreeMap::new();
-    walk_holders(new_holders, |_, ty, path, _| {
+    walk_holders(new_holders, None, |_, ty, path, _, _| {
         new_uses
             .entry(path.to_string())
             .or_default()
@@ -61,26 +68,40 @@ pub(crate) fn compare(
         (ContextSide::New, new_holders),
     ] {
         pass.locals = holders.iter().map(|p| p.name.as_str()).collect();
-        walk_holders(holders, |home, ty, path, fixed| {
-            pass.require_new = new_uses.get(path).is_some_and(|types| types.contains(ty));
+        // An old use is read at the path that carries it on the new side.
+        let renamed = (side == ContextSide::Old).then_some((&matching, new_holders));
+        walk_holders(holders, renamed, |home, ty, path, fixed, survives| {
+            pass.require_new =
+                survives && new_uses.get(path).is_some_and(|types| types.contains(ty));
             pass.visit(home, ty, path, fixed, side, &mut BTreeSet::new());
         });
     }
     (
         pass.changes
             .into_values()
-            .chain(pass.width_changes.into_values())
-            .chain(constraint_changes(old_holders, new_holders, old, new))
+            .chain(pass.decl_changes.into_values())
+            .chain(constraint_changes(
+                &matching,
+                old_holders,
+                new_holders,
+                old,
+                new,
+            ))
             .collect(),
         pass.issues.into_iter().collect(),
     )
 }
 
-fn walk_holders(
-    holders: &[&v2::Package],
-    mut visit: impl FnMut(&v2::Package, &v2::FieldType, &str, bool),
+/// Visits each holder of a type with its consumer path. With `renamed`, the
+/// matching and the new side of the comparison, an interaction's path carries
+/// the package and name of the paired shape, as `constraint_changes` does. The
+/// last argument of `visit` is false for a shape that has no paired shape.
+fn walk_holders<'a>(
+    holders: &[&'a v2::Package],
+    renamed: Option<(&crate::walk::Matching<'a>, &[&'a v2::Package])>,
+    mut visit: impl FnMut(&v2::Package, &v2::FieldType, &str, bool, bool),
 ) {
-    for home in holders {
+    for &home in holders {
         for decl in &home.decls {
             if let Some(v2::decl::Kind::StructDef(def)) = &decl.kind {
                 for slot in &def.members {
@@ -91,6 +112,7 @@ fn walk_holders(
                             home,
                             ty,
                             &format!("{}/{}/{}", home.name, decl.name, field.name),
+                            true,
                             true,
                         );
                     }
@@ -107,11 +129,26 @@ fn walk_holders(
                         &ty,
                         &format!("{}/{}/{}", home.name, decl.name, arm.name),
                         false,
+                        true,
                     );
                 }
             }
         }
+        let pairs = renamed.map(|(matching, new_holders)| {
+            matching.pairs_for(
+                home,
+                new_holders.iter().copied().find(|p| p.name == home.name),
+            )
+        });
         for shape in home.shapes() {
+            let pair = pairs
+                .as_ref()
+                .map(|pairs| pairs.get(&(shape.is_inline(), shape.name)));
+            let survives = !matches!(pair, Some(None));
+            let (package, name) = match pair.flatten() {
+                Some((new_home, new_shape)) => (new_home.name.as_str(), new_shape.name),
+                None => (home.name.as_str(), shape.name),
+            };
             for interaction in &shape.interface.interactions {
                 let mut roots = crate::walk::interaction_payloads(interaction);
                 let params = match &interaction.kind {
@@ -120,8 +157,9 @@ fn walk_holders(
                     _ => &[],
                 };
                 // Streams are excluded from request heads. Visit their elements
-                // only for per-declaration checks (integer widths and strict enum
-                // appends), not for inline growth, at the interaction's consumer path.
+                // only for per-declaration checks (the local comparison and the
+                // integer widths), not for inline growth, at the interaction's
+                // consumer path.
                 roots.extend(params.iter().filter_map(|param| {
                     param
                         .r#type
@@ -153,8 +191,9 @@ fn walk_holders(
                     visit(
                         home,
                         root,
-                        &format!("{}/{}/{}", home.name, shape.name, interaction.name),
+                        &format!("{package}/{name}/{}", interaction.name),
                         false,
+                        survives,
                     );
                 }
             }
@@ -168,7 +207,10 @@ struct Pass<'a> {
     locals: BTreeSet<&'a str>,
     require_new: bool,
     changes: BTreeMap<(String, String), Change>,
-    width_changes: BTreeMap<(String, String, &'static str), Change>,
+    /// The per-declaration lines, keyed by consumer path, remote declaration,
+    /// member (empty for the declaration itself) and category.
+    decl_changes: BTreeMap<(String, String, String, &'static str), Change>,
+    directions: crate::direction::DirectionCache,
     issues: BTreeSet<ContextIssue>,
     verdict: Verdict,
     flatbuffers: bool,
@@ -233,7 +275,7 @@ impl Pass<'_> {
                     return;
                 }
                 if side == ContextSide::Old && self.require_new {
-                    self.widths(declaring, decl, path, &identity);
+                    self.declaration(declaring, decl, path, &identity);
                 }
                 if fixed && side == ContextSide::Old && !self.widths_only {
                     let old_size = self.head_size(
@@ -353,62 +395,29 @@ impl Pass<'_> {
         }
     }
 
-    fn widths(&mut self, declaring: &v2::Package, decl: &v2::Decl, path: &str, identity: &str) {
+    /// The lines of one remote declaration at one consumer path: the breaking
+    /// changes of the local comparison, then the integer width lines.
+    fn declaration(
+        &mut self,
+        declaring: &v2::Package,
+        decl: &v2::Decl,
+        path: &str,
+        identity: &str,
+    ) {
         use crate::walk::int_width_name;
         use v2::decl::Kind;
 
-        let Some(new_decl) = self
+        let Some((new_home, new_decl)) = self
             .new
             .iter()
             .copied()
             .find(|p| p.name == declaring.name)
-            .and_then(|p| p.decls.iter().find(|d| d.name == decl.name))
+            .and_then(|p| p.decls.iter().find(|d| d.name == decl.name).map(|d| (p, d)))
         else {
             return;
         };
-        let values = match (&decl.kind, &new_decl.kind) {
-            (Some(Kind::EnumDef(old)), Some(Kind::EnumDef(new))) => {
-                Some((&old.values, &new.values))
-            }
-            (Some(Kind::EnumSetDef(old)), Some(Kind::EnumSetDef(new))) => {
-                Some((&old.bits, &new.bits))
-            }
-            _ => None,
-        };
-        // The local caller establishes additions. Here require a nonempty
-        // append that preserves the old names, values and order.
-        if let Some((before, after)) = values
-            && crate::classify::is_strict_enum_append(decl, new_decl)
-            && after.len() > before.len()
-            && before
-                .iter()
-                .zip(after)
-                .all(|(old, new)| old.name == new.name && old.value == new.value)
-        {
-            let names = |values: &[v2::EnumValue]| {
-                values
-                    .iter()
-                    .map(|value| value.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-            let category = Category::StrictEnumAppend;
-            self.width_changes.insert(
-                (
-                    path.to_string(),
-                    identity.to_string(),
-                    category_word(category),
-                ),
-                Change {
-                    old_ordinal: None,
-                    old_was_tombstone: false,
-                    path: path.to_string(),
-                    category,
-                    verdict: Verdict::Breaking,
-                    before: Some(format!("{identity}: {}", names(before))),
-                    after: Some(format!("{identity}: {}", names(after))),
-                },
-            );
+        if self.local_rules(declaring, new_home, decl, new_decl, path, identity) {
+            // A strict append draws no width line.
             return;
         }
         let facts = match (&decl.kind, &new_decl.kind) {
@@ -432,27 +441,125 @@ impl Pass<'_> {
             if before == after {
                 continue;
             }
-            self.width_changes.insert(
+            let verdict = if breaking {
+                Verdict::Breaking
+            } else {
+                Verdict::Compatible
+            };
+            self.insert(
+                path,
+                identity,
+                "",
+                category,
+                verdict,
                 (
-                    path.to_string(),
-                    identity.to_string(),
-                    category_word(category),
+                    Some(format!("{identity}: {before}")),
+                    Some(format!("{identity}: {after}")),
                 ),
-                Change {
-                    old_ordinal: None,
-                    old_was_tombstone: false,
-                    path: path.to_string(),
-                    category,
-                    verdict: if breaking {
-                        Verdict::Breaking
-                    } else {
-                        Verdict::Compatible
-                    },
-                    before: Some(format!("{identity}: {before}")),
-                    after: Some(format!("{identity}: {after}")),
-                },
             );
         }
+    }
+
+    /// Compares `decl` with `new_decl` as two local declarations are compared,
+    /// each side in its own packages, and keeps the breaking changes. Returns
+    /// whether the changes hold a strict enum or enum-set append.
+    fn local_rules(
+        &mut self,
+        old_home: &v2::Package,
+        new_home: &v2::Package,
+        decl: &v2::Decl,
+        new_decl: &v2::Decl,
+        path: &str,
+        identity: &str,
+    ) -> bool {
+        use v2::decl::Kind;
+
+        let mut changes = Vec::new();
+        crate::walk::diff_decl(&new_home.name, &decl.name, decl, new_decl, &mut changes);
+        let changes = crate::walk::fold_strict_enum_appends(changes, old_home, new_home);
+        let scalar = matches!(
+            (&decl.kind, &new_decl.kind),
+            (Some(Kind::TypeDef(_)), Some(Kind::TypeDef(_)))
+        );
+        let mut appended = false;
+        for change in changes {
+            let category = change.category;
+            appended |= category == Category::StrictEnumAppend;
+            // `constraint_changes` owns the width and the constraint of a
+            // scalar, with its direction rule. A remote declaration that
+            // becomes `internal` fails the consumer's compile already.
+            if category == Category::VisibilityChanged
+                || (scalar
+                    && matches!(
+                        category,
+                        Category::WidthChanged | Category::ConstraintChanged
+                    ))
+            {
+                continue;
+            }
+            let verdict = crate::classify::classify_in(
+                &change,
+                old_home,
+                new_home,
+                self.new,
+                &[],
+                &mut self.directions,
+            );
+            if verdict != Verdict::Breaking {
+                continue;
+            }
+            let member = change.path.split('/').nth(2).unwrap_or_default();
+            let named = |text: &str| Some(format!("{identity}: {text}"));
+            let (before, after) = match category {
+                Category::DeclAdded => (None, Some(format!("{identity}/{member}"))),
+                Category::DeclRemoved => (Some(format!("{identity}/{member}")), None),
+                Category::MemberReordered => {
+                    let slot = |text: Option<String>| {
+                        text.map(|text| format!("{identity}/{member}: {text}"))
+                    };
+                    (slot(change.before), slot(change.after))
+                }
+                Category::ConstraintChanged => (named("old body"), named("new body")),
+                Category::EnumClosed => (named("open"), named("strict")),
+                Category::StrictEnumAppend => {
+                    (named(&value_names(decl)), named(&value_names(new_decl)))
+                }
+                _ => (
+                    change.before.and_then(|text| named(&text)),
+                    change.after.and_then(|text| named(&text)),
+                ),
+            };
+            self.insert(path, identity, member, category, verdict, (before, after));
+        }
+        appended
+    }
+
+    fn insert(
+        &mut self,
+        path: &str,
+        identity: &str,
+        member: &str,
+        category: Category,
+        verdict: Verdict,
+        (before, after): (Option<String>, Option<String>),
+    ) {
+        self.decl_changes.insert(
+            (
+                path.to_string(),
+                identity.to_string(),
+                member.to_string(),
+                category_word(category),
+            ),
+            Change {
+                old_ordinal: None,
+                old_was_tombstone: false,
+                path: path.to_string(),
+                category,
+                verdict,
+                before,
+                after,
+            },
+        );
     }
 
     fn head_size(
@@ -494,19 +601,34 @@ impl Pass<'_> {
     }
 }
 
+/// The value or flag names of an enum or enum set, as a strict append line
+/// lists them.
+fn value_names(decl: &v2::Decl) -> String {
+    let values = match &decl.kind {
+        Some(v2::decl::Kind::EnumDef(def)) => &def.values[..],
+        Some(v2::decl::Kind::EnumSetDef(def)) => &def.bits[..],
+        _ => &[],
+    };
+    values
+        .iter()
+        .map(|value| value.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Scalar changes use interaction paths, including uses through local bodies.
 /// A remote scalar that no interaction reaches draws no row even when narrowed,
 /// while a local unreached scalar change is breaking.
 /// Layout reporting retains its separate nearest-field attribution.
-fn constraint_changes(
-    old_holders: &[&v2::Package],
-    new_holders: &[&v2::Package],
+fn constraint_changes<'a>(
+    matching: &crate::walk::Matching<'a>,
+    old_holders: &[&'a v2::Package],
+    new_holders: &[&'a v2::Package],
     old: &[&v2::Package],
     new: &[&v2::Package],
 ) -> Vec<Change> {
     let mut directions = crate::direction::DirectionCache::default();
     let mut changes = BTreeMap::new();
-    let matching = crate::walk::Matching::new(old_holders, new_holders);
     for home in old_holders {
         let pairs = matching.pairs_for(
             home,

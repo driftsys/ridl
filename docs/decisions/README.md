@@ -54,7 +54,8 @@ other entry below is Accepted.
   remote contexts report scalar constraint changes at consumer interaction
   paths. Amended 2026-11-18 by ADR-0034: RIDL-142, which decision 21 reserved,
   is minted for a service name that is not one `CamelCase_id`, and RIDL-140 is
-  retired.
+  retired. Decision 20 extended 2026-12-23: a duplicate `reserved` entry of an
+  interface body or an inline shape draws TYPL-211.
 - **ADR-0009 — Toolchain pin and gate parity.** The pinned Rust toolchain, the
   justfile as the single definition of every gate command, and what happens when
   a tool the gate needs is absent. Not epic-scoped: it binds every contributor.
@@ -241,7 +242,16 @@ other entry below is Accepted.
   changes through an import pin are reported at the surviving consumer path.
   Amended 2026-11-10 on decision 4 from driftsys/ridl#1215: struct field getters
   and derived `has_` and `_size` accessors are checked for C++ name collisions
-  after the pinned name transform and keyword escaping.
+  after the pinned name transform and keyword escaping. Amended 2026-12-23 on
+  decision 4 from driftsys/ridl#997: a Rust build with `proto3` refuses the same
+  name collisions as the proto backend, with its message unless the Rust backend
+  meets another refusal first, as when the generated Rust names collide too.
+  Amended 2026-12-23 on decision 4: two fields of one message with one default
+  JSON name, a message that names a type by the name of the entry message of one
+  of its map fields, and two values of one enum that `protoc` compares as one
+  name are refused. Amended 2026-12-23 on decision 9 from driftsys/ridl#1291: an
+  append made in the change that opens an enum set is a strict append and draws
+  no width line.
 
 - **ADR-0018 — The runtime core, two encodings, and what the backends emit.**
   _Proposed._ Retracts the interaction layer the language backends shipped and
@@ -288,7 +298,9 @@ other entry below is Accepted.
   2026-11-04 on decision 10 from driftsys/ridl#1211: remote integer changes
   through an import pin are reported at the surviving consumer path. Amended
   2026-11-11 from driftsys/ridl#1020: every enum is a fixed `int` (int32), so an
-  enum append never changes the FlatBuffers integer.
+  enum append never changes the FlatBuffers integer. Amended 2026-12-23 on
+  decision 10 from driftsys/ridl#1291: an append made in the change that opens
+  an enum set is a strict append and draws no width line.
 
 - **ADR-0020 — The third payload encoding, the runtime layering, and the codegen
   plugin system.** _Proposed._ `podbuf` joins proto3 and FlatBuffers as a
@@ -399,7 +411,18 @@ other entry below is Accepted.
   (driftsys/ridl#1514). Its 2026-12-10 amendment, decision 24, adds
   `contract::NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`,
   `port::Borrowed` and `ReadError::Borrowed` for nested interface instances
-  (ADR-0038).
+  (ADR-0038). Its 2026-12-12 amendment of decision 11 adds the provided method
+  `SignalWriter::commit_interface`, which publishes the changes staged under one
+  interface and leaves the rest staged (driftsys/ridl#1518). Its 2026-12-16
+  amendment of decision 11 adds the provided method `SignalReader::tolerance`,
+  which reports the tolerance a port applies to the staleness bound of a signal
+  (driftsys/ridl#1533). Its 2026-12-19 amendment, decision 24, adds
+  `contract::NestedMember` and `contract::Instance<N>`, the typed handle of one
+  instance of a nested member (driftsys/ridl#1538). Its 2026-12-22 amendment, on
+  decision 8, records that a generated package with a stream member or an upload
+  needs an allocator for its server face (driftsys/ridl#1554). Its 2026-12-23
+  amendment, on decision 12, records that a participant is not excluded from
+  what it sends, also over two separate port values of one attached instance.
 
 - **ADR-0022 — The rsdl system in the IR.** Where the lowered rsdl system lives
   and what carries it: a `System` message in `system.proto`, its own artifact
@@ -415,8 +438,9 @@ other entry below is Accepted.
   2026-11-02). A region is the catalog of a unit, not of a source package
   (amended 2026-10-09). The codegen request's deployment section and the
   deployment descriptor file are the two emitters over `System` (decisions 11
-  and 12, amended 2026-11-02). Binds the IR every later consumer reads, the
-  `ridl build` contract, and `ridl diff`.
+  and 12, amended 2026-11-02); the descriptor also lists the instances of nested
+  interface members (amended 2026-12-17). Binds the IR every later consumer
+  reads, the `ridl build` contract, and `ridl diff`.
 
 - **ADR-0023 — The generated interaction face: entry point, clause translator,
   and call signatures.** Six decisions: four taken while implementing story
@@ -695,7 +719,18 @@ other entry below is Accepted.
   reported at surviving consumer paths, once per path and remote declaration
   (driftsys/ridl#1229). Amended 2026-11-09, decision 13: catalog history
   requires remote evidence under FlatBuffers and proto3 as well as podbuf
-  (driftsys/ridl#1228).
+  (driftsys/ridl#1228). Amended 2026-12-23, decisions 12 and 13: an append is
+  compatible only when the old and the new declaration are both open, and a
+  remote strict append made together with a reorder is reported
+  (driftsys/ridl#1291). Amended 2026-12-23, decision 13: a remote enum or enum
+  set that lost `open` is reported as `enum_closed` at surviving consumer paths.
+  Amended 2026-12-23, decision 13: the remote lines follow a renamed or moved
+  interface to its new path, and a remote declaration that changes kind is
+  `kind_changed`. Amended 2026-12-24, decision 13: among the changes judged
+  without `--encoding`, a change of a remote declaration that the workspace uses
+  is breaking when the same change of a local declaration is, except for its
+  visibility, and for the width and the constraint of a remote scalar that no
+  interaction reaches.
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;
@@ -760,7 +795,8 @@ other entry below is Accepted.
   Amended 2026-11-29: decision 8 no longer holds for Rust, which emits the
   interaction face and the descriptors for an inline shape too
   (driftsys/ridl#1485); the TypeScript client classes stay for declared
-  interfaces only.
+  interfaces only. Amended 2026-12-23: the TypeScript codec module emits them
+  for an inline shape too (driftsys/ridl#1486).
 
 - **ADR-0035 — The authoring skill, its gates, its distribution and its evals.**
   _Accepted 2026-11-22._ The `ridl-authoring` skill is `SKILL.md` and
@@ -793,35 +829,71 @@ other entry below is Accepted.
   RIDL-166. Prefix `--rename` and `--retire` need no new flag. `ridl diff`
   reports a change of a member as one row with its count, and a change to the
   number of one instance, or the loss of an unretired instance number, at that
-  instance's path. Every generator, the catalog emit and the rsdl lowering
-  refuse a nested member with RIDL-167, and IR emits are not refused. Amends
-  ADR-0015 decisions 16 and 17. Amended 2026-12-10 by ADR-0038: the Scope, the
-  Context, decisions 4 and 7, two alternatives and three bullets of the
-  Consequences; the IR dumps, `rust`, `catalog` and `codegen-model` accept a
-  nested member, the rsdl lowering accepts a system that holds one, RIDL-167 is
-  raised only for the emits that do not generate it yet, RIDL-168 refuses a
-  stream member or an upload of a nested interface in a `rust` build, and the
-  Rust face does not give an instance its own `commit` yet (driftsys/ridl#1518).
+  instance's path. A nested member is refused with RIDL-167 only by the emits
+  that do not generate it (every codegen plugin whose table does not set
+  `nested-members = true`; `deployment` accepted it from 2026-12-17,
+  `codegen-request` and `typescript` too from 2026-12-17); the IR dumps,
+  `codegen-model`, `catalog`, `rust`, `proto`, `flatbuffers` and `podbuf` accept
+  it, and the rsdl lowering accepts a system that holds one. Amends ADR-0015
+  decisions 16 and 17. Amended 2026-12-10 by ADR-0038: the Scope, the Context,
+  decisions 4 and 7, two alternatives and three bullets of the Consequences; the
+  IR dumps, `rust`, `catalog` and `codegen-model` accept a nested member, the
+  rsdl lowering accepts a system that holds one, RIDL-167 is raised only for the
+  emits that do not generate it yet, RIDL-168 refuses a stream member or an
+  upload of a nested interface in a `rust` build (amended 2026-12-22,
+  driftsys/ridl#1516: the Rust face generates them; amended 2026-12-22,
+  driftsys/ridl#1552: so does the TypeScript client), and the Rust face gives a
+  view of an instance its own `commit` on a runtime that overrides
+  `commit_interface` (driftsys/ridl#1518). Amended 2026-12-17
+  (driftsys/ridl#1522): `typescript` accepts a nested member too. Amended
+  2026-12-24, decision 8: `ridl diff` compares the used remote declarations, but
+  not the interfaces of a remote package.
 
 - **[ADR-0038 — The Rust face and the catalog of nested interface members](ADR-0038-nested-members-rust-face.md).**
   _Accepted 2026-12-10._ `ridl build` of a unit or a system that holds a nested
   member succeeds for the IR dumps, `--emit codegen-model`, `catalog` and `rust`
-  (driftsys/ridl#1512); `typescript`, `proto`, `flatbuffers`, `podbuf`,
-  `codegen-request`, `deployment` and every codegen plugin refuse it with
-  RIDL-167, and a stream member or an upload of a nested interface draws
-  RIDL-168 (driftsys/ridl#1516). The codegen model carries a `NestedSlot`. The
-  catalog lists one ordinary interface row per instance, with a `nested_in` back
-  reference, in (number, name) order with every other row, and the catalog hash
-  does not change. Every face holds its interface number by value; an outer
-  client or publisher hands out views of an instance over
-  `ridl_rt::port::Borrowed`, which borrow its port one call at a time and share
-  its commit (driftsys/ridl#1518); events are routed by interface number into
-  variants of the outer `Event`; the outer `Provider` composes one nested
-  provider for each nested member whose interface has a command or a query.
-  `Interface::NESTED` and the attach table list each instance. Records the
-  approved break of `ridl-descriptor`'s Rust API. Amends the Scope, the Context,
-  decisions 4 and 7, two alternatives and the Consequences of ADR-0037, and adds
-  amendment 24 to ADR-0021.
+  (driftsys/ridl#1512), and, amended 2026-12-12, for `proto`, `flatbuffers` and
+  `podbuf` (driftsys/ridl#1523, #1524, #1525), which write nothing for the
+  member; every codegen plugin whose table does not set `nested-members = true`
+  refuses it with RIDL-167 (`deployment` accepted it from 2026-12-17, amended by
+  driftsys/ridl#1527: its descriptor lists each instance of a deployed
+  interface; `codegen-request` accepts it from 2026-12-17, amended by
+  driftsys/ridl#1526, and sends it to a plugin whose table sets the key, with no
+  new field and the schema `ridl.codegen.v1`; `typescript` accepts it from
+  2026-12-17, amended by driftsys/ridl#1522, and generates an accessor and a
+  client view of each instance of a member whose interface has a client class),
+  and a stream member or an upload of a nested interface draws RIDL-168, for a
+  nested member of a declared interface, in a `typescript` build
+  (driftsys/ridl#1552; amended 2026-12-22, driftsys/ridl#1516: a `rust` build
+  generates them), as does a nested interface of another package that gets no
+  codec module in a `typescript` build with `codec = true` (amended 2026-12-22,
+  driftsys/ridl#1540: any other nested interface of another package is
+  generated) (amended 2026-12-22, driftsys/ridl#1552: a `typescript` build with
+  `codec = true` generates stream members and uploads of a nested interface).
+  The codegen model carries a `NestedSlot`. The catalog lists one ordinary
+  interface row per instance, with a `nested_in` back reference, in (number,
+  name) order with every other row, and the catalog hash does not change. Every
+  face holds its interface number by value; an outer client or publisher hands
+  out views of an instance over `ridl_rt::port::Borrowed`, which borrow its port
+  one call at a time; the `commit` of a view publishes only its instance on a
+  port that overrides `commit_interface` (`ridl_rt_timed::Timed` does not), and
+  the `commit` of the outer publisher publishes everything staged on the face
+  (amended 2026-12-12, driftsys/ridl#1518); events are routed by interface
+  number into variants of the outer `Event`; the outer `Provider` composes one
+  nested provider for each nested member whose interface has a command or a
+  query. `Interface::NESTED` and the attach table list each instance.
+  `ridl-rt-timed` times the outer interface and its instances with one `Timed`
+  and one `TimedConsumer`, with additive items only (amended 2026-12-16,
+  driftsys/ridl#1528). Records the approved break of `ridl-descriptor`'s Rust
+  API. Amends the Scope, the Context, decisions 4 and 7, two alternatives and
+  the Consequences of ADR-0037, and adds amendment 24 and the 2026-12-12
+  amendment of decision 11 to ADR-0021. Amended 2026-12-19 (driftsys/ridl#1538):
+  the Rust output emits a marker type for each nested member that implements
+  `ridl_rt::contract::NestedMember`. Amended 2026-12-22 (driftsys/ridl#1554):
+  each slot of a stream or an upload is boxed, so it holds a buffer only while
+  the stream runs; this adds an amendment of decision 8 to ADR-0021. Amended
+  2026-12-23 (driftsys/ridl#1486): the TypeScript output generates the nested
+  members of an inline service body, with RIDL-168 on the same terms.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

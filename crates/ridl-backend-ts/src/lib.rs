@@ -49,6 +49,10 @@
 //! - **Cross-package reference** `pkg.Name` — a namespace import
 //!   `import * as pkg_name from './pkg.name.js';`, one module per package.
 //!
+//! Generated code writes each JavaScript global it uses as
+//! `globalThis.<Name>`, because a declaration of the package may take the same
+//! name, for example `struct Uint8Array`.
+//!
 //! Init derivation mirrors the Rust backend's `Default` derivation
 //! (`crates/ridl-backend-rust/src/defaults.rs`): one `export function init<Name>()` per
 //! declaration whose init is transitively derivable, following the
@@ -971,8 +975,8 @@ fn emit_enum_set(
             Ok(v2::IntWidth::U8 | v2::IntWidth::U16 | v2::IntWidth::U32) => {
                 format!("(({kept}) >>> 0)")
             }
-            Ok(v2::IntWidth::U64) => format!("BigInt.asUintN(64, {kept})"),
-            Ok(v2::IntWidth::I64) => format!("BigInt.asIntN(64, {kept})"),
+            Ok(v2::IntWidth::U64) => format!("globalThis.BigInt.asUintN(64, {kept})"),
+            Ok(v2::IntWidth::I64) => format!("globalThis.BigInt.asIntN(64, {kept})"),
             _ => format!("({kept})"),
         };
         bits.push_str(&format!(
@@ -1046,7 +1050,9 @@ fn kind_ts(ctx: &Ctx, kind: Option<&v2::field_type::Kind>) -> Result<String, Gen
                 Some(value) => field_type_ts(ctx, value)?,
                 None => "unknown".to_string(),
             };
-            Ok(format!("ReadonlyArray<readonly [{key}, {value}]>"))
+            Ok(format!(
+                "globalThis.ReadonlyArray<readonly [{key}, {value}]>"
+            ))
         }
         // The stream container is a ridl interaction shape (ridl §12); it has
         // no typl-surface position, so meeting one here is an IR
@@ -1112,7 +1118,7 @@ fn scalar_base(td: &v2::TypeDef) -> &'static str {
         ScalarBacking::Integer => "number",
         ScalarBacking::Boolean => "boolean",
         ScalarBacking::String => "string",
-        ScalarBacking::Bytes => "Uint8Array",
+        ScalarBacking::Bytes => "globalThis.Uint8Array",
     }
 }
 
@@ -1125,7 +1131,7 @@ fn primitive_ts(prim: i32) -> &'static str {
         v2::PrimitiveType::Integer => "bigint",
         v2::PrimitiveType::Float => "number",
         v2::PrimitiveType::String => "string",
-        v2::PrimitiveType::Bytes => "Uint8Array",
+        v2::PrimitiveType::Bytes => "globalThis.Uint8Array",
         v2::PrimitiveType::Unspecified => "unknown",
     }
 }
@@ -1337,7 +1343,7 @@ fn scalar_init_value(backing: ScalarBacking, wide: bool, value: Option<&str>) ->
         },
         ScalarBacking::Bytes => match value {
             Some(text) if !text.is_empty() => None,
-            _ => Some("new Uint8Array(0)".to_string()),
+            _ => Some("new globalThis.Uint8Array(0)".to_string()),
         },
     }
 }
@@ -1372,7 +1378,7 @@ fn slot_init(ctx: &Ctx, ft: &v2::FieldType, slot: &Slot) -> Option<String> {
     if ft.optional {
         // Only reachable in nested positions (struct and tuple fields omit
         // the property instead); absence renders as `undefined`.
-        return Some("undefined".to_string());
+        return Some("globalThis.undefined".to_string());
     }
     match &ft.kind {
         Some(v2::field_type::Kind::Named(reference)) => named_init(ctx, reference, slot),
@@ -1453,7 +1459,7 @@ fn primitive_init(prim: i32, slot: &Slot) -> Option<String> {
         }
         v2::PrimitiveType::String if slot.flag != Some(false) => Some("''".to_string()),
         v2::PrimitiveType::Bytes if slot.flag != Some(false) => {
-            Some("new Uint8Array(0)".to_string())
+            Some("new globalThis.Uint8Array(0)".to_string())
         }
         _ => None,
     }
@@ -1533,7 +1539,7 @@ fn array_from(count: u64, body: &str) -> String {
     } else {
         body.to_string()
     };
-    format!("Array.from({{ length: {count} }}, () => {body})")
+    format!("globalThis.Array.from({{ length: {count} }}, () => {body})")
 }
 
 fn enum_init(name: &str, ed: &v2::EnumDef) -> Option<String> {
@@ -2095,7 +2101,9 @@ mod codec;
 mod contract;
 mod instances;
 
-pub use codec::{codec_imports, generate_codec, generate_codec_with};
+pub use codec::{
+    OtherPackage, codec_imports, generate_codec, generate_codec_with, has_codec_module,
+};
 pub use contract::Backend;
 pub use instances::generate_instances_module;
 

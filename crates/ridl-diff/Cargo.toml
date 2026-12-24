@@ -14,3 +14,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 ridl-core = { path = "../ridl-core", version = "0.25.0", default-features = false }
+# The source-to-IR compile path for the test that compares a local and a remote
+# change from the same sources. A path with no `version`, so it is removed from
+# the packaged manifest.
+ridlc = { path = "../ridlc" }

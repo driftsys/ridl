@@ -69,11 +69,12 @@ otherwise. Any other URL is fetched.
 ## Ports and generated clients
 
 A generated codec module holds a client class, `<Interface>Client`, for each
-interface that has a member with a method. It is bound to a port and the loaded
-codec with `<Interface>Client.bind(port, codec)`. The port is any object that
-implements the interfaces below; a transport's session is one, and a fake in a
-test is another. They carry bytes and address a member by interface number and
-ordinal. They name no payload type, codec or transport.
+interface that has a member with a method or a nested member with an accessor.
+It is bound to a port and the loaded codec with
+`<Interface>Client.bind(port, codec)`. The port is any object that implements
+the interfaces below; a transport's session is one, and a fake in a test is
+another. They carry bytes and address a member by interface number and ordinal.
+They name no payload type, codec or transport.
 
 - `Caller`: `command(iface, ord, args, opts)` resolves when the provider
   accepted the command, and `query(...)` resolves with the reply bytes. `opts`

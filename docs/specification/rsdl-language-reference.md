@@ -277,13 +277,37 @@ component Backend [ external ] { requires CruiseControl }
   `requires A, requires B`.
 - The same service on two `offers` lines, or the same interface on two
   `requires` lines, is RSDL-309.
-- A component that requires an interface listed by a service it offers is
-  RSDL-308: the consumer would sit in its own provider set (§8). Reopens with
-  arbitration (§12).
+- A component may require an interface listed by a service it offers. The line
+  resolves by §8 with no special case: the offering component is the component
+  itself. With one instance, the instance is linked to itself. With several
+  instances, every instance is linked to every instance, so an instance receives
+  what every instance publishes, its own included; the line draws RSDL-409, as
+  does any `requires` line that resolves to such a component (§7). An `external`
+  component has no such link, because both ends of it are external (§10).
 - A component with no lines is legal and lowers to an instance with no links.
 - `instances` gives the component named copies (§7); `external` marks a
   component with no implementation in this workspace (§9, §13). An external
   component has the same body and keys as any other.
+
+**Why the line is written.** A component is one execution context, and the code
+behind one of its services can read an interface of another through the runtime,
+as a consumer in another component would. Two uses follow. When the two services
+later move into two components, that code does not change and the `requires`
+line moves with it. A component can also read back what it publishes, as a
+check. The line belongs to the component: rsdl does not describe the inside of
+one, so it does not say which service reads the interface. The number of
+instances adds no restriction, because RSDL-409 already reports a redundant
+provider set on any `requires` line.
+
+Two alternatives were rejected. One gives every component the consumer side of
+every interface it offers, with no line. The dependency would then be absent
+from the source, the lowered system and the deployment descriptor: a runtime
+that delivers only to the listed consumers would not deliver, the checks that
+run per link would skip it, and with several instances an instance would receive
+what the others publish with no diagnostic. It gains nothing at run time or in
+generated code. The other keeps RSDL-308 and splits the component into two
+components placed on one machine; it declares two execution contexts where there
+is one.
 
 ### 3.3 `distribution`
 
@@ -734,7 +758,7 @@ line.
 **Redundancy arbitration.** A redundant provider set (§7) is derived and
 reported not yet realizable (RSDL-409). Failover, voting and two writers on one
 member are engine questions; a redundant pair placed in one machine is a profile
-lint later. RSDL-308 reopens with arbitration.
+lint later.
 
 **The assurance-profile slot.** One attribute key on `system` is reserved for
 the assurance profile in force (v0.1's `assurance automotive`). The key is
@@ -935,7 +959,6 @@ shown in any table were never allocated.
 | RSDL-305 | `instances` is not a parenthesised list of one or more camelCase names (`()`, `instances = solo`)                                                                  | error                        | §5      |
 | RSDL-306 | duplicate instance name in one component                                                                                                                           | error                        | §7      |
 | RSDL-307 | `Unit` written in source — as a declared instance name, or as the instance segment of a reference                                                                  | error                        | §7      |
-| RSDL-308 | a component requires an interface listed by a service it offers                                                                                                    | error                        | §3.2    |
 | RSDL-309 | the same service on two `offers` lines, or the same interface on two `requires` lines, of one component                                                            | error                        | §3.2    |
 | RSDL-310 | an `offers` line names something that is not a service, or nothing                                                                                                 | error                        | §3.2    |
 | RSDL-311 | a `requires` line names a service whose shape is a list of interfaces — the diagnostic lists them                                                                  | error                        | §3.2    |
@@ -984,26 +1007,29 @@ shown in any table were never allocated.
 
 ### 16.3 Retired
 
-Each code below was in force in v0.1 and is retired with the construct it
-guarded. The numbers are never reused.
+Each code below is retired, and its number is never reused. All except RSDL-308
+were in force in v0.1 and are retired with the construct they guarded. RSDL-308
+was in force in v0.2 until a component could require an interface that a service
+it offers lists (§3.2).
 
-| Code     | v0.1 rule, in brief                                        | Reason retired                                                                          |
-| -------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| RSDL-301 | applied name is neither a model nor a component            | application notation dropped; a component applies nothing                               |
-| RSDL-302 | provided output flow with no defining equation             | no flows or equations in a component body                                               |
-| RSDL-303 | provided service not fully covered by equations            | a component offers a service whole; coverage is the implementation's                    |
-| RSDL-304 | applied model signature mismatches the wired signals       | no wiring; a model is rmdl's and is not applied here                                    |
-| RSDL-401 | conditional or dynamic instantiation                       | instances are a static attribute (§7); nothing is instantiated                          |
-| RSDL-402 | wire connects flows of differing type                      | no wires; a link is derived from `requires` (§8)                                        |
-| RSDL-404 | provided output defined more than once                     | no outputs defined in source                                                            |
-| RSDL-405 | kind-crossing wire other than event to command             | no wiring; event-to-command needs a model to emit                                       |
-| RSDL-407 | instantaneous cycle among models within one leaf           | no models composed in a component                                                       |
-| RSDL-501 | consumer source distinguishes static wire from discovery   | no posture exists to distinguish (§12)                                                  |
-| RSDL-503 | published service name collides                            | the name is ridl's and in its package's namespace; a duplicate is TYPL-009 (ridl §14.5) |
-| RSDL-703 | placement onto a target whose capability class cannot host | targets and capability classes replaced by named machines (§3.5)                        |
-| RSDL-802 | no transport-policy entry for a (locality × kind)          | transport is configuration, not a table in the grammar (D-5)                            |
-| RSDL-902 | bundle includes an instance placed on a different target   | a distribution spans machines; installation is derived (§13)                            |
-| RSDL-950 | reserved resilience keyword used                           | `redundant`, `supervise`, `degraded` retired; redundancy derived (§7)                   |
+| Code     | Rule, in brief                                                  | Reason retired                                                                          |
+| -------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| RSDL-301 | applied name is neither a model nor a component                 | application notation dropped; a component applies nothing                               |
+| RSDL-302 | provided output flow with no defining equation                  | no flows or equations in a component body                                               |
+| RSDL-303 | provided service not fully covered by equations                 | a component offers a service whole; coverage is the implementation's                    |
+| RSDL-304 | applied model signature mismatches the wired signals            | no wiring; a model is rmdl's and is not applied here                                    |
+| RSDL-308 | a component requires an interface listed by a service it offers | the line resolves to the component itself (§3.2, §8)                                    |
+| RSDL-401 | conditional or dynamic instantiation                            | instances are a static attribute (§7); nothing is instantiated                          |
+| RSDL-402 | wire connects flows of differing type                           | no wires; a link is derived from `requires` (§8)                                        |
+| RSDL-404 | provided output defined more than once                          | no outputs defined in source                                                            |
+| RSDL-405 | kind-crossing wire other than event to command                  | no wiring; event-to-command needs a model to emit                                       |
+| RSDL-407 | instantaneous cycle among models within one leaf                | no models composed in a component                                                       |
+| RSDL-501 | consumer source distinguishes static wire from discovery        | no posture exists to distinguish (§12)                                                  |
+| RSDL-503 | published service name collides                                 | the name is ridl's and in its package's namespace; a duplicate is TYPL-009 (ridl §14.5) |
+| RSDL-703 | placement onto a target whose capability class cannot host      | targets and capability classes replaced by named machines (§3.5)                        |
+| RSDL-802 | no transport-policy entry for a (locality × kind)               | transport is configuration, not a table in the grammar (D-5)                            |
+| RSDL-902 | bundle includes an instance placed on a different target        | a distribution spans machines; installation is derived (§13)                            |
+| RSDL-950 | reserved resilience keyword used                                | `redundant`, `supervise`, `degraded` retired; redundancy derived (§7)                   |
 
 ---
 

@@ -926,7 +926,7 @@ fn the_publisher_writes_signals_and_raises_events() {
         d.contains(&format!(
             "::ridl_rt::face::PublishforPublisher<W>where{}{{",
             cabin_where("W", "super::")
-        )) && d.contains("fncommit(&mutself){self.port.commit()}"),
+        )) && d.contains("fncommit(&mutself){ifself.iface==<super::Cabinas::ridl_rt::contract::Interface>::NUMBER{self.port.commit()}else{self.port.commit_interface(self.iface)}}"),
         "the publisher commits through Publish, and commit calls SignalWriter::commit"
     );
 }
@@ -1309,6 +1309,99 @@ fn a_streamed_reply_of_named_elements_gets_a_provider_source_and_a_serve_arm() {
     );
 }
 
+/// Every slot of a stream or an upload is boxed, so an idle slot is one
+/// pointer in the server object whatever the limit of its member. The five
+/// forms of slot and the slot of a duplex reply are named here; a slot held
+/// inline fails its line.
+#[test]
+fn every_slot_of_a_stream_or_an_upload_is_boxed() {
+    let source = stream_face();
+    let log = dense(&module(&source, "log"));
+    let docs = dense(&module(&source, "docs"));
+    let boxed = |field: &str, slot: &str| format!("{field}:__RidlSlot<{slot}<");
+    for face in [&log, &docs] {
+        assert!(
+            face.contains("type__RidlSlot<S>=::core::option::Option<::std::boxed::Box<S>>;"),
+            "a slot is boxed:\n{face}"
+        );
+    }
+    for (face, field, slot) in [
+        (&log, "history", "StreamSlot"),
+        (&log, "upload", "InputSlot"),
+        (&log, "summarize", "__RidlSummarizeUpload"),
+        (&log, "pipe", "__RidlPipeUpload"),
+        (&log, "reply", "__RidlPipeReply"),
+        (&docs, "fetch", "ByteStreamSlot"),
+        (&docs, "put", "ByteInputSlot"),
+    ] {
+        let line = boxed(field, slot);
+        assert!(face.contains(&line), "`{line}` is in the face:\n{face}");
+    }
+}
+
+/// A member with a limit above the default ceiling of a call has a boxed slot
+/// as any other member does, for a byte stream and for a stream of named
+/// elements, so its limit adds nothing to an idle server object.
+#[test]
+fn a_slot_of_a_member_with_a_raised_limit_is_boxed() {
+    let mut package = ir::compile_fixture("stream_face.ridl");
+    for (interface, member) in [("Docs", "fetch"), ("Log", "history")] {
+        package
+            .interfaces
+            .iter_mut()
+            .find(|i| i.name == interface)
+            .and_then(|i| i.interactions.iter_mut().find(|m| m.name == member))
+            .expect("the member of the fixture")
+            .limit = Some(40_000);
+    }
+    let source = generate_face_with(&package, &[WireEncoding::FlatBuffers])
+        .expect("generate_face_with")
+        .rust_source;
+    let docs = dense(&module(&source, "docs"));
+    let log = dense(&module(&source, "log"));
+    for (face, line) in [
+        (&docs, "fetch:__RidlSlot<ByteStreamSlot<P::Fetch,40000>>"),
+        (&docs, "streams.fetch=Some(__ridl_boxed(||ByteStreamSlot{"),
+        (&log, "history:__RidlSlot<StreamSlot<"),
+        (&log, "streams.history=Some(__ridl_boxed(||StreamSlot{"),
+    ] {
+        assert!(face.contains(line), "`{line}` is in the face:\n{face}");
+    }
+}
+
+/// A slot holds its buffer inline, so the expression that builds one needs a
+/// stack frame of about that buffer. Every slot is built by one helper that is
+/// never inlined, so that only the start of a stream or an upload has the frame.
+#[test]
+fn every_slot_is_built_by_a_helper_that_is_never_inlined() {
+    let source = stream_face();
+    for (name, starts) in [("log", 6), ("docs", 4)] {
+        let face = dense(&module(&source, name));
+        let helper = "#[inline(never)]fn__ridl_boxed<S>(make:impl::core::ops::FnOnce()->S)\
+                      ->::std::boxed::Box<S>{::std::boxed::Box::new(make())}";
+        assert!(face.contains(helper), "the helper of `{name}`:\n{face}");
+        assert_eq!(
+            face.matches("__ridl_boxed(||").count(),
+            starts,
+            "each slot of `{name}` is built by the helper:\n{face}"
+        );
+        assert_eq!(
+            face.matches("::std::boxed::Box::new(").count(),
+            1,
+            "only the helper of `{name}` calls `Box::new`:\n{face}"
+        );
+        // The buffer is built inside the closure. One that is built before the
+        // call, and moved into the closure, is in the frame of the caller.
+        for slot in face.split("__ridl_boxed(||").skip(1) {
+            let literal = slot.split_once("held:None").map(|(literal, _)| literal);
+            assert!(
+                literal.is_some_and(|l| l.contains("buffer:<") || l.contains("buffer:[0u8;")),
+                "a slot of `{name}` builds its buffer in the closure:\n{slot:.300}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_pipeline_generate_emits_no_face_module() {
     let package = ir::compile_fixture("interaction_face.ridl");
@@ -1686,13 +1779,13 @@ fn each_upload_sink_uses_its_members_limit_without_byte_staging() {
             let generated = dense(&source);
             assert!(
                 generated.contains(&format!(
-                    "{member}:Option<ByteInputSlot<P::{consumer},[u8;{expected}]>>,"
+                    "{member}:__RidlSlot<ByteInputSlot<P::{consumer},[u8;{expected}]>>,"
                 )),
                 "{member}'s provider slot uses its own limit"
             );
             let initializer = between(
                 &generated,
-                &format!("streams.{member}=Some(ByteInputSlot{{"),
+                &format!("streams.{member}=Some(__ridl_boxed(||ByteInputSlot{{"),
                 "streams.__started=true;",
             );
             assert!(
@@ -1872,13 +1965,18 @@ fn every_face_names_its_interface() {
 }
 
 /// Every face module declares `__RidlFace` and implements it for its
-/// interface, also when the module has none of the trait's routines: `Log`
-/// has stream members and uploads and no signal or event, so its trait is
-/// empty, and a face of another interface can still name
-/// `Log: log::__ridl_face::__RidlFace<P::Encoding>`.
+/// interface, also when the module has none of the trait's routines: `Screen`
+/// of the nested-stream fixture has no signal, event, command, query or stream
+/// of its own, only nested members, so its trait is empty, and a face of
+/// another interface can still name
+/// `Screen: screen::__ridl_face::__RidlFace<P::Encoding>`.
 #[test]
 fn a_face_module_with_no_routine_still_declares_its_private_trait() {
-    let d = dense(&module(&stream_face(), "log"));
+    let package = ir::compile_fixture("nested_streams.ridl");
+    let source = generate_face_with(&package, &[WireEncoding::FlatBuffers])
+        .expect("generate_face_with")
+        .rust_source;
+    let d = dense(&module(&source, "screen"));
     assert!(
         d.contains(
             "pub(crate)mod__ridl_face{pubtrait__RidlFace<E:::ridl_rt::encoding::Encoding>{}"
@@ -1887,9 +1985,55 @@ fn a_face_module_with_no_routine_still_declares_its_private_trait() {
     );
     assert!(
         d.contains(
-            "impl<E:::ridl_rt::encoding::Encoding>__ridl_face::__RidlFace<E>forsuper::Logwhere"
+            "impl<E:::ridl_rt::encoding::Encoding>__ridl_face::__RidlFace<E>forsuper::Screenwhere"
         ),
         "the trait is implemented for the interface's descriptor type",
+    );
+}
+
+/// An interface with a stream member or an upload and no nested member whose
+/// interface has one declares the associated type `Streams` and the five
+/// routines an outer face calls for each instance of a nested member, and
+/// implements them with the methods of its own `Streams`.
+#[test]
+fn a_streaming_face_module_declares_its_streams_in_its_private_trait() {
+    let source = stream_face();
+    let log = module(&source, "log");
+    let declared = dense(&between(&log, "pub(crate) mod __ridl_face", "impl<E:"));
+    let implemented = dense(&log[log.find("impl<E: ::ridl_rt::encoding::Encoding>").unwrap()..]);
+    assert!(declared.contains("typeStreams<H,P>where"), "{declared}");
+    for routine in [
+        "streams_new",
+        "streams_claim",
+        "streams_drive",
+        "streams_take_started",
+        "streams_stop",
+    ] {
+        assert!(
+            declared.contains(&format!("fn{routine}<H,P>(")),
+            "{routine} is declared:\n{declared}"
+        );
+        assert!(
+            implemented.contains(&format!("fn{routine}<H,P>(")),
+            "{routine} is implemented"
+        );
+    }
+    for call in [
+        "Streams::new()",
+        "streams.claim(h,p,claim,buf)",
+        "streams.drive(h,p,cx,budget)",
+        "streams.take_started()",
+        "streams.stop(h)",
+    ] {
+        assert!(
+            implemented.contains(call),
+            "{call} forwards:\n{implemented}"
+        );
+    }
+    let plain = dense(&module(&source, "plain"));
+    assert!(
+        !plain.contains("streams_new"),
+        "an interface with no stream has none of the routines"
     );
 }
 
@@ -2060,6 +2204,12 @@ fn each_nested_index_maps_to_its_own_instance_when_the_numbers_do_not_rise_with_
         at(&nested, "\"Screen.slots.1\"") < at(&nested, "\"Screen.slots.0\""),
         "{nested}"
     );
+    // The marker type of the member lists the numbers in index order.
+    let marker = between(&file, "NestedMemberforScreenSlots", "];");
+    assert!(
+        at(&marker, "InterfaceNo(7)") < at(&marker, "InterfaceNo(2)"),
+        "{marker}"
+    );
     // `slots(index)` reads `NESTED[ROWS[index]]`.
     assert!(
         screen.contains("constROWS:[::core::primitive::usize;2]=[1,0];"),
@@ -2086,39 +2236,53 @@ fn each_nested_index_maps_to_its_own_instance_when_the_numbers_do_not_rise_with_
     assert!(!screen.contains("[0,1]"), "{screen}");
 }
 
-/// The rustdoc of a publisher view names a commit through the outer publisher
-/// only when the outer `Publisher` has one: `Screen` has a signal of its own,
-/// so its `Publisher` implements `Publish`; `Panel` has none, so its views
-/// are the only way to commit.
+/// The rustdoc of a publisher view says what a commit through a view and a
+/// commit through the outer publisher publish, and both `Screen` (a signal of
+/// its own) and `Panel` (none, but a nested member with a signal) have a
+/// `Publish` impl on their `Publisher`.
 #[test]
-fn a_publisher_views_doc_names_the_outer_commit_only_when_there_is_one() {
+fn a_publisher_views_doc_names_what_each_commit_publishes() {
     let src = nested_face_source();
-    let screen = module(&src, "screen");
-    let screen_publisher = between(
-        &screen,
-        "Returns a view of nested member `slot0`. The view is the nested interface's publisher",
-        "pub fn slot0(",
-    );
+    for (name, member, method) in [
+        ("screen", "slot0", "pub fn slot0("),
+        ("panel", "widget", "pub fn widget("),
+    ] {
+        let face = module(&src, name);
+        let doc = between(
+            &face,
+            &format!(
+                "Returns a view of nested member `{member}`. The view is the nested interface's publisher"
+            ),
+            method,
+        );
+        assert!(
+            doc.contains(
+                "A commit through a view publishes the values staged under that instance \
+                 on a port that has a commit of its own for each interface \
+                 (`SignalWriter::commit_interface`); a port that keeps the default of \
+                 that method commits every staged value. The commit of this publisher \
+                 commits every value staged through it and through each of its views."
+            ),
+            "{doc}"
+        );
+        assert!(!doc.contains("share its commit"), "{doc}");
+        assert!(dense(&face).contains("::ridl_rt::face::PublishforPublisher<W>"));
+    }
+}
+
+/// A nested view commits only the changes staged under its own interface
+/// number: the body of `commit` narrows to `commit_interface` unless the
+/// publisher is the one of its interface.
+#[test]
+fn a_publisher_commit_narrows_to_its_instance_unless_it_is_top_level() {
+    let src = nested_face_source();
+    let screen = dense(&module(&src, "screen"));
     assert!(
-        screen_publisher.contains("a commit through a view or through this publisher"),
-        "{screen_publisher}"
+        screen.contains("fncommit(&mutself){ifself.iface==<super::Screenas::ridl_rt::contract::Interface>::NUMBER{self.port.get_mut().commit()}else{self.port.get_mut().commit_interface(self.iface)}}"),
+        "{screen}"
     );
-    assert!(dense(&screen).contains("::ridl_rt::face::PublishforPublisher<W>"));
-    let panel = module(&src, "panel");
-    let panel_publisher = between(
-        &panel,
-        "Returns a view of nested member `widget`. The view is the nested interface's publisher",
-        "pub fn widget(",
-    );
-    assert!(
-        panel_publisher.contains("this publisher has no `commit` of its own"),
-        "{panel_publisher}"
-    );
-    assert!(
-        !panel_publisher.contains("through this publisher publishes"),
-        "{panel_publisher}"
-    );
-    assert!(!dense(&panel).contains("::ridl_rt::face::PublishforPublisher<W>"));
+    let panel = dense(&module(&src, "panel"));
+    assert!(panel.contains("self.port.get_mut().commit_interface(self.iface)"));
 }
 
 /// The generated face of `source`, a package that compiles with no error.

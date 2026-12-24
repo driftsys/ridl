@@ -16,7 +16,7 @@ use ridl_core::diag::DiagCode;
 use ridl_core::package::{CatalogEntry, Package, ServiceCatalog, Workspace, package_of};
 
 use super::distribution::DistributionFacts;
-use super::resolve::{ResolvedRequire, requires_own_service};
+use super::resolve::ResolvedRequire;
 use super::{
     CheckedSystem, ComponentDecl, MemberRef, Reference, ReferenceForm, Reporter, Site,
     UNIT_INSTANCE, old_service_hint,
@@ -68,7 +68,7 @@ impl InterfaceId {
 
 /// The resolved lines of one declared component, parallel to its `offers` and
 /// `requires` lines (rsdl §3.2). An entry is `None` when its line drew
-/// RSDL-307, RSDL-308, RSDL-309, RSDL-310, RSDL-311 or RSDL-312.
+/// RSDL-307, RSDL-309, RSDL-310, RSDL-311 or RSDL-312.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ComponentLines {
     /// The global name of the service each `offers` line names.
@@ -479,9 +479,6 @@ pub(super) fn component_lines(
                             );
                         }
                         first
-                    })
-                    .filter(|interface| {
-                        !requires_own_service(lookup, component, &offers, line, interface, reporter)
                     });
                 requires.push(interface);
             }

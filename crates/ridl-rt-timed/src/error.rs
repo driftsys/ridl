@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use ridl_rt::contract::Ordinal;
+use ridl_rt::contract::{InterfaceNo, Ordinal};
 
 /// A timing that the wrapper cannot meet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +19,21 @@ pub enum TimedError {
         /// The ordinal of the member.
         ordinal: Ordinal,
     },
+    /// Like [`TimedError::RefreshUnmeetable`], for a member of a nested
+    /// instance.
+    InstanceRefreshUnmeetable {
+        /// The interface number of the instance.
+        iface: InterfaceNo,
+        /// The ordinal of the member.
+        ordinal: Ordinal,
+    },
+    /// Like [`TimedError::PeriodTooShort`], for a member of a nested instance.
+    InstancePeriodTooShort {
+        /// The interface number of the instance.
+        iface: InterfaceNo,
+        /// The ordinal of the member.
+        ordinal: Ordinal,
+    },
 }
 
 impl fmt::Display for TimedError {
@@ -32,6 +47,16 @@ impl fmt::Display for TimedError {
             TimedError::PeriodTooShort { ordinal } => {
                 write!(f, "member {}: the strict period is below 1 ms", ordinal.0)
             }
+            TimedError::InstanceRefreshUnmeetable { iface, ordinal } => write!(
+                f,
+                "interface {} member {}: the refresh would fall due less than 1 ms after the last publication",
+                iface.0, ordinal.0
+            ),
+            TimedError::InstancePeriodTooShort { iface, ordinal } => write!(
+                f,
+                "interface {} member {}: the strict period is below 1 ms",
+                iface.0, ordinal.0
+            ),
         }
     }
 }

@@ -158,3 +158,11 @@ choices, see [`../decisions/`](../decisions/).
   checksum verification, the CLI installation transaction and its lock, and the
   scripts' staging and PATH copy. The decisions behind its choices are
   [ADR-0036](../decisions/ADR-0036-workspace-toolchain-pins.md).
+- **ridl-rt-timed.md** — the timing contract of signals and events as built: the
+  producer wrapper `Timed` and its timer, the state machines of range signals,
+  strict signals and events, the pure core and its deadlines, the guards against
+  a timer that does not run, the nested instances, the consumer side, the timed
+  bind, the decisions D-1 to D-49 with what replaced what, and what is not
+  built. The layer it occupies is a row of
+  [ADR-0020](../decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
+  decision 6.

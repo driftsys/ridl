@@ -98,7 +98,13 @@ fn diff_decls(pkg: &str, old: &[v2::Decl], new: &[v2::Decl], changes: &mut Vec<C
     }
 }
 
-fn diff_decl(pkg: &str, name: &str, old: &v2::Decl, new: &v2::Decl, changes: &mut Vec<Change>) {
+pub(crate) fn diff_decl(
+    pkg: &str,
+    name: &str,
+    old: &v2::Decl,
+    new: &v2::Decl,
+    changes: &mut Vec<Change>,
+) {
     let path = format!("{pkg}/{name}");
     if envelope_differs(old, new) || member_docs_differ(&old.kind, &new.kind) {
         emit(changes, path.clone(), Category::DocOnly, None, None);
@@ -2251,7 +2257,7 @@ fn nested_desc(nested: &v2::NestedMember) -> String {
     }
 }
 
-fn kind_name_opt(kind: &Option<v2::decl::Kind>) -> &'static str {
+pub(crate) fn kind_name_opt(kind: &Option<v2::decl::Kind>) -> &'static str {
     use v2::decl::Kind;
     match kind {
         Some(Kind::TypeDef(_)) => "type",
@@ -2889,7 +2895,7 @@ pub(crate) fn proto3_width_changes(
 }
 
 /// Replaces the [`Category::DeclAdded`] lines of the values or flags appended
-/// to a strict enum or enum set of `new` (one that is not `open`) with one
+/// that are a strict append ([`crate::classify::is_strict_enum_append`]) with one
 /// [`Category::StrictEnumAppend`] line per declaration, at the position of the
 /// first replaced line, with the appended names in the detail. The verdict is
 /// the placeholder [`emit`] stamps; the classifier settles it. A value or flag

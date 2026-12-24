@@ -12,4 +12,5 @@ interface Screen {
   signal brightness: Level @[100ms..1s]
   slots : [Widget; 2]
   other : Widget
+  signal contrast: Level @[100ms..1s]
 }

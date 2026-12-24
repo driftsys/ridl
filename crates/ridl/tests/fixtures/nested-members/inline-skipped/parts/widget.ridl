@@ -1,0 +1,8 @@
+package app.parts
+
+type Rate: float
+
+interface Widget {
+  signal rate: Rate @[100ms..1s]
+  command setRate(rate: Rate) @[..1s] [require rate == 0.1]
+}

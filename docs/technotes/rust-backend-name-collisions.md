@@ -123,16 +123,21 @@ emit no descriptors and no face, so no interface claims anything there;
 service's inline shape; `generate_pipeline`, the entry point
 `ridl build --emit rust` calls, claims the interfaces whose face it does not
 skip. An inline service shape claims like a named interface: its descriptor
-(type and value), each member descriptor and its face module, named by the
-service's declared name, with sources that say "service `S`". An interface whose
-face is skipped under interaction-face decision 2 therefore claims nothing, and
-a collision among its members is refused by the change that makes the face
-emittable (decision 13 below; X-8b and X-8c). With this, every case a table
-refuses either failed rustc before or was already refused at `ridl build`, with
-one exception: the claims of an inline service shape can refuse a package that
-built before the Rust backend emitted items for that shape. A declaration
-`PanelTemperature` beside `service Panel { signal temperature : … }` is refused,
-because `PanelTemperature` is also the member descriptor of `temperature`.
+(type and value), each member descriptor, each nested member's marker type and
+its face module, named by the service's declared name, with sources that say
+"service `S`". An interface whose face is skipped under interaction-face
+decision 2 therefore claims nothing, and a collision among its members is
+refused by the change that makes the face emittable (decision 13 below; X-8b and
+X-8c). With this, every case a table refuses either failed rustc before or was
+already refused at `ridl build`, with two exceptions. The claims of an inline
+service shape can refuse a package that built before the Rust backend emitted
+items for that shape. A declaration `PanelTemperature` beside
+`service Panel { signal temperature : … }` is refused, because
+`PanelTemperature` is also the member descriptor of `temperature`. The claim of
+the marker type of a nested member can refuse a package that built before the
+Rust backend emitted that type. A declaration `ScreenSlots` beside
+`interface Screen { slots : [Widget; 2] }` is refused, because `ScreenSlots` is
+also the marker type of the nested member `slots`.
 
 ## Decisions
 

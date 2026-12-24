@@ -49,22 +49,24 @@ the component's module: `instances::veh::cabin::panel::Panel` for the component
 `veh.cabin.Panel`. The marker type implements `ridl_rt::attach::Component`, and
 its `CATALOGS` constant is the attach table of the component. It also implements
 `ridl_rt::attach::Requires<I>` for each interface `I` that the component
-requires and `ridl_rt::attach::Provides<I>` for each interface that it provides.
-The table has one entry per catalog that the component uses, and each entry
-holds the catalog reference, the bytes of the catalog descriptor, and one
-`InterfaceUse` for each interface of that catalog that the component provides or
-requires. A component provides the interfaces of the services it offers, and
-requires the interfaces named by its `requires` lines; the table holds no other
-interface. An `InterfaceUse` carries the number, the name and the members of the
-interface, and the `Role` of the component: `Provided` or `Required`. A
-component cannot require an interface that it provides (RSDL-308), so the
-generator refuses a system that holds one, for each component that gets a marker
-type. A runtime client reads the table to learn what to attach for the
-component. The bytes of a catalog descriptor are the bytes that `--emit catalog`
-writes for it, held once for the crate as a constant of the module that is
-hidden from the documentation, and the build lowers the catalogs for the table
-even when `catalog` is not among the emits. A component that provides and
-requires no interface has no marker type.
+requires and `ridl_rt::attach::Provides<I>` for each interface that it provides,
+which is both for an interface with the role `Both`. The table has one entry per
+catalog that the component uses, and each entry holds the catalog reference, the
+bytes of the catalog descriptor, and one `InterfaceUse` for each interface of
+that catalog that the component provides or requires. A component provides the
+interfaces of the services it offers, and requires the interfaces named by its
+`requires` lines; the table holds no other interface. An `InterfaceUse` carries
+the number, the name and the members of the interface, and the `Role` of the
+component: `Provided`, `Required`, or `Both` when the component provides and
+requires the same interface, which is a component with a `requires` line for an
+interface that a service it offers lists
+([Describing a system](rsdl.md#a-component-that-requires-an-interface-it-offers)).
+A runtime client reads the table to learn what to attach for the component. The
+bytes of a catalog descriptor are the bytes that `--emit catalog` writes for it,
+held once for the crate as a constant of the module that is hidden from the
+documentation, and the build lowers the catalogs for the table even when
+`catalog` is not among the emits. A component that provides and requires no
+interface has no marker type.
 
 The cabin program imports the package module as `api`, the face of the interface
 `Cabin` as `cabin`, and the face's `prelude`:
@@ -124,8 +126,13 @@ The package module holds:
   with no length bound, is refused in either encoding, and `ridl build` fails
   with an error that names the type and the cause; the
   [proto3 codec record's known gaps][proto3-gaps] give the limit this sets and
-  its tracking issue. The face calls the codec; an application calls it only
-  when it moves payloads by itself.
+  its tracking issue. Under `proto3`, a package whose `.proto` names collide,
+  such as a union arm named `value`, an `enum E` beside a `struct EBox`, two
+  fields `x1` and `x_1` of one struct, an interaction `unspecified_`, or a
+  `struct FooEntry` as the value of a map field `foo`, is refused with the error
+  `ridl build --emit proto` gives, unless the Rust backend meets another refusal
+  first, as when the generated Rust names collide too. The face calls the codec;
+  an application calls it only when it moves payloads by itself.
 - **The interaction descriptors**: one unit type per interface (here
   `api::Cabin`) that implements `ridl_rt::contract::Interface` and carries the
   interface's `CATALOG`, `NUMBER` and `NAME`. Each interface also implements
@@ -228,6 +235,75 @@ later write on the face return `Detached`. `timed_publisher_with(&source, opts)`
 takes a `ridl_rt_timed::TimingOptions` in place of the default options. The call
 returns `TimedBindError::Source` when the source hands out no port and
 `TimedBindError::Timing` when the wrapper cannot meet a timing of the interface.
+The margin of a range signal and of an event with a `max` is the same for every
+member of the interface, and of every instance of a nested member, by default.
+`timed_publisher_with_margins` takes a `MemberMargins` as well, which sets a
+`ridl_rt_timed::Margin` for one member in place of the `margin_ratio` and
+`margin_floor` of the options. The member is named by its descriptor struct,
+which the generated crate names after the interface and the member
+(`CabinWarning` for `warning` of `Cabin`). The cap of the floor at half of `max`
+and the checks of the plan apply to the member unchanged. An entry for a strict
+signal, a command, a query or a fixed member has no effect, and a second entry
+for one member replaces the first. The descriptors of an `internal` interface
+are visible only inside the generated crate, so only code in that crate can set
+a margin for its members. `TimedExt::timed_with_margins` does the same for a
+port that the application wraps itself:
+
+```rust,noplayground
+use api::cabin::Publisher;
+use api::{Cabin, CabinWarning};
+use core::time::Duration;
+use ridl_rt_timed::{Margin, MemberMargins, TimedComponent, TimingOptions};
+use veh_cabin::instances::veh::cabin::climate::Climate;
+use veh_cabin::veh::cabin as api;
+
+let margins = MemberMargins::<Cabin>::default()
+    .member::<CabinWarning>(Margin::new(0.25, Duration::from_millis(20)));
+let (face, port, timer) = Climate::timed_publisher_with_margins::<Publisher<_>, _>(
+    &source,
+    TimingOptions::default(),
+    margins,
+)
+.expect("the source hands out a port, and the timing can be met");
+```
+
+An interface that nests other interfaces is timed as one unit. The `Timed` that
+`timed_publisher` returns also admits and times the writes of the views of the
+face, each instance with its own timing state, and `Timed::take_error_of` and
+`DrainReport::nested` return the deferred errors and the report of an instance.
+`MemberMargins::member` sets the margin of a member of the interface itself and
+`MemberMargins::member_in` sets the margin of a member of one instance of a
+nested member. The instance is an `ridl_rt::contract::Instance<N>`, where `N` is
+the marker type of the nested member, and the entry applies to that instance
+only: another instance of the same member, and the member of the interface that
+has the same ordinal, keep their own margin: the margin of their own entry, or
+the margin of the options when they have none. The call does not compile for a
+member that the nested interface does not declare, or for a nested member of
+another interface. For an interface `Screen` whose nested member `slots` nests
+`Widget`:
+
+```rust,noplayground
+use core::time::Duration;
+use ridl_rt::contract::Instance;
+use ridl_rt_timed::{Margin, MemberMargins};
+
+let first = Instance::<ScreenSlots>::new(0).expect("slots has an instance 0");
+let margins = MemberMargins::<Screen>::default()
+    .member_in::<WidgetLevel, _>(first, Margin::new(0.5, Duration::ZERO));
+```
+
+With the `tokio` feature of `ridl-rt-timed`, `signal_sink` and `event_sink` of
+the wrapper cover members of the outer interface. `signal_sink_in` and
+`event_sink_in` build the sink of a member of one instance, which writes under
+the interface number of that instance:
+
+```rust,noplayground
+use ridl_rt::contract::Instance;
+
+let first = Instance::<ScreenSlots>::new(0).expect("slots has an instance 0");
+let sink = timed.signal_sink_in::<WidgetLevel, _>(first);
+```
+
 The crate documentation of `ridl-rt-timed` states the remaining limits of the
 timer.
 
@@ -260,11 +336,12 @@ send, which the tests of `ridl-rt-timed` pin with a stepped clock. A watchdog
 thread ends the program with a non-zero status after 60 s.
 
 The port of the source must implement `Attached` and `Encoded`. A generated
-`Publisher` of an interface that has an event also needs the wrapper to be an
-`EventSink`, and the wrapper is one only over a port that implements
-`EventRaiseAt` and `Clock`, so the port of the source must implement those two
-traits as well. A `Publisher` of an interface that has signals and no event
-needs neither.
+`Publisher` of an interface that has an event, of its own or of a nested
+interface, also needs the wrapper to be an `EventSink`, and the wrapper is one
+only over a port that implements `EventRaiseAt` and `Clock`, so the port of the
+source must implement those two traits as well. A `Publisher` of an interface
+that has signals and no event, of its own or of a nested interface, needs
+neither.
 
 There is no timed bind for the consumer side. A component that requires an
 interface takes its consumer port from the source and wraps it with
@@ -284,6 +361,132 @@ let consumer = port
 `ConsumeExt` is available under the `std` feature of `ridl-rt-timed`, and it
 needs a port that implements `SignalReader`, `SignalWake`, `EventSource`,
 `Wakeable` and `Clock`.
+
+The consumer applies the tolerance that the port reports through
+`SignalReader::tolerance`, so a program sets the tolerance once, on the runtime,
+and a read and the consumer give the same verdict. The consumer reads the
+tolerance when it is built, so set it on the runtime first: a later change
+applies to the reads and not to that consumer. `consume_with` takes a
+`ridl_rt_timed::ConsumeOptions` that replaces it for one consumer; the section
+below describes the values. `ConsumeOptions::tolerance` covers the signals of
+nested instances too, `signal::<M>` names a signal of the outer interface, and
+`signal_in::<M, N>` names a signal of one instance of the nested member `N`.
+
+### Choosing the slack
+
+A timing contract (`@[min..max]` or `@X`) states what a producer promises. Two
+things stand between that promise and what a consumer observes: the scheduling
+error of the producer's timer, and the delay of the transport. The program keeps
+slack for both. Each side has its own setting, and the values depend on the
+platform, so a program sets them in code, not in the interface.
+
+**The producer margin** belongs to `TimingOptions`. A quiet range signal is
+refreshed at `max − margin`, with
+`margin = max(margin_ratio × max, min(margin_floor, max / 2))`. The defaults are
+a ratio of 0.10 and a floor of 10 ms. The options apply to every member of the
+wrapped interface, and `MemberMargins` replaces the two values for one member. A
+periodic signal has no margin: its first write is sent at once, and every later
+send is on a tick anchored at the first send plus a whole number of periods. A
+larger margin sends refreshes more often.
+
+**The consumer tolerance** is a `ridl_rt::contract::Tolerance`: an allowance
+ratio, an allowance floor and a periodic factor. With `max` the upper bound of
+the timing, or the period `X` of a strict signal, the allowance is
+`max(allowance_ratio × max, allowance_floor)`. A signal is stale after
+`max + allowance`, or after `factor × X + allowance` under a strict period. The
+default tolerance has a ratio of 0.10, a floor of 10 ms and a factor of 2, and
+`Tolerance::EXACT` has no allowance: it gives the bound of the contract alone. A
+larger allowance or factor reports a dead producer later. The design of
+`ridl-rt` owns the bound table and the rounding, in
+[the consumer tolerance](../design/ridl-rt.md#the-consumer-tolerance).
+
+Let `J` be the largest lateness of the producer's timer and `D` the largest
+delay from the producer's stamp to the consumer's read, which includes any
+offset between the two clocks when the sides do not share one. Each rule below
+is a sufficient condition for a healthy signal to stay fresh:
+
+- **Range.** `J + D ≤ producer margin + consumer allowance`. This holds when
+  `max − margin ≥ min`. Otherwise `min` wins and the refresh waits for the end
+  of the `min` window (the `MinBeyondRefresh` warning), so `max − min` takes the
+  place of the producer margin, and it can be negative.
+- **Periodic.** Ticks are anchored, so lateness does not add up: two stamps are
+  at most `X + J` apart, for a lateness below one period. The rule is
+  `J + D ≤ (factor − 1) × X + consumer allowance`. Each sample that may be
+  missed with no `Stale` report costs one more period of factor.
+
+To choose the values:
+
+1. Measure the scheduling error `J` of the producer's timer on the target
+   platform. Give it to the producer margin for a range signal, or to the factor
+   for a periodic signal.
+2. Measure the delay `D` from the producer's stamp to the consumer's read. Give
+   it to the consumer allowance.
+3. Prefer the floor for a short bound, because delay and scheduling error do not
+   grow with the bound, and the ratio for a long bound.
+
+A single factor is the wrong shape for a periodic signal: `@10ms` gives 20 ms,
+which one 10 ms scheduling error plus a transport delay passes, while `@1s`
+reports a dead producer after 2 s. The factor is slack that scales with the
+period, and the allowance has a floor that does not, so a program may need both.
+
+The next snippet is an illustration, not compiled. It relaxes the consumer on a
+slow platform: the producer takes a larger margin, the runtime takes a larger
+allowance, and one consumer takes a larger factor. `signal::<M>` replaces the
+tolerance for the one signal that the generated marker type `M` names:
+
+```rust,ignore
+use ridl_rt::contract::Tolerance;
+use ridl_rt::sample::Duration;
+use ridl_rt_timed::{ConsumeExt, ConsumeOptions, TimingOptions};
+
+// The margin floor is 20 ms, capped at half of `max`.
+let options = TimingOptions::default().margin_floor(std::time::Duration::from_millis(20));
+
+// The loopback applies an allowance of at least 15 ms to every signal it reads.
+let platform = Tolerance::DEFAULT
+    .allowance_floor(Duration(15_000))
+    .expect("a floor that is not negative");
+loopback.set_tolerance(platform);
+
+// One consumer waits for three periods of a strict signal, plus the allowance.
+let slow_link = Tolerance::DEFAULT
+    .periodic_factor(3.0)
+    .expect("a factor of at least 1");
+let consumer = port
+    .consume_with::<api::Cabin>(ConsumeOptions::default().tolerance(slow_link))
+    .expect("the port accepts the subscriptions of the interface");
+```
+
+A signal of a nested instance takes its own entry. `signal_in::<M, N>` names the
+instance with an `ridl_rt::contract::Instance<N>`, where `N` is the marker type
+of the nested member, and the entry applies to that instance only: another
+instance of the same member, and the signal of the interface that has the same
+ordinal, keep the tolerance they would take without it. For the interface
+`Screen` whose nested member `slots` nests `Widget`:
+
+```rust,ignore
+use ridl_rt::contract::{Instance, Tolerance};
+use ridl_rt::sample::Duration;
+use ridl_rt_timed::ConsumeOptions;
+
+let first = Instance::<ScreenSlots>::new(0).expect("slots has an instance 0");
+let tolerance = Tolerance::DEFAULT
+    .allowance_floor(Duration(40_000))
+    .expect("a floor that is not negative");
+let options = ConsumeOptions::<Screen>::default()
+    .signal_in::<WidgetLevel, _>(first, tolerance);
+```
+
+As built: `Loopback` of `ridl-loopback` holds a default tolerance, a tolerance
+for one interface and an override for one signal; `Node` holds a default
+tolerance and an override for one signal. Both apply them to a read;
+[their design](../design/ridl-loopback.md#the-tolerance-of-a-read) gives the
+lookup order. The consumer of `ridl-rt-timed` takes the tolerance from the port.
+The WebSocket server of `ridl-transport-ws` takes a tolerance in its `Config`
+for the signals it provides. The producer side takes its margin from
+`TimingOptions`, and from `MemberMargins` for one member. The time to live of an
+event does not change with a tolerance. The language has no syntax for these
+values, and neither `ridl.toml` nor the deployment descriptor holds them.
 
 ### When a component has no attach table
 
@@ -330,7 +533,9 @@ interface whose nested member's interface carries a signal, an event or a call
 gets the items of this table that those interactions give, beside the items of
 its own interactions. So an interface whose only member is a nested member of a
 signal-only interface gets a `Client` and a `Publisher`, and no `blocking`
-module. [Nested interface members](nested-members.md#what-is-generated) shows
+module. A nested member whose interface has a stream query alone gives the outer
+interface a `blocking` module with `serve`, and its accessor returns the async
+client. [Nested interface members](nested-members.md#what-is-generated) shows
 what each item gains for an instance.
 
 An interface that carries only `fixed` declarations gets no face module, and
@@ -338,18 +543,20 @@ neither does an `internal` interface, whose descriptors are crate-visible (the
 [design record][consumer-face] gives the reason). A signal-only interface gets a
 `Client` and a `Publisher` and no `blocking` module, because a signal read
 returns at once. Stream members have no blocking client methods. An interface
-with only streamed replies, including duplex queries, gets no `blocking` module.
-An upload command or an upload query with a plain reply adds blocking `serve`,
-but no blocking client method. Where the module is emitted, it has a blocking
-`Client` only when the interface also has a signal, an event or a plain call.
+with only streamed replies, including duplex queries, gets no `blocking` module,
+unless a nested member's interface has an event or a call. An upload command or
+an upload query with a plain reply adds blocking `serve`, but no blocking client
+method. Where the module is emitted, it has a blocking `Client` only when the
+interface also has a signal, an event or a plain call.
 
 A `service` with an inline body gets the same descriptor and face as an
 `interface` with that body, named by the service's name: `service Panel { ... }`
 gives the descriptor `Panel` and the module `panel`, and `Interface::NAME` is
 `"Panel"`. A `service` that lists interfaces (`service Control: Cabin, Horn`)
-adds no item, because each listed interface has its own. The TypeScript backend
-emits no client class for an inline body
-([driftsys/ridl#1486](https://github.com/driftsys/ridl/issues/1486)).
+adds no item, because each listed interface has its own. With `codec = true`,
+the TypeScript backend also treats an inline body as an interface of the
+service's name: the codec module holds the table `Panel` and, when a member has
+a method or an accessor, the class `PanelClient`.
 
 An interface the face cannot carry gets none of these items and no interaction
 descriptor. In their place, the package module holds a `__RIDL_NO_FACE_<NAME>`
@@ -583,10 +790,11 @@ are both `no_std` and build for a target that has no standard library. Its
 The crate still needs an allocator: under the same condition its `lib.rs` links
 `alloc` under the name `std` (`extern crate alloc as std;`), because the package
 files name `::std::string::String` and `::std::vec::Vec` for strings, bytes,
-arrays and maps. Single-file mode writes no `lib.rs`, so the crate that includes
-the file decides. A crate that is always `no_std` declares
-`extern crate alloc as std;` in its own root. A crate that is `no_std` only
-under a condition declares it under the same condition: where the alias is
+arrays and maps, and `::std::boxed::Box` for the slot of a running stream or
+upload in the server object of a face. Single-file mode writes no `lib.rs`, so
+the crate that includes the file decides. A crate that is always `no_std`
+declares `extern crate alloc as std;` in its own root. A crate that is `no_std`
+only under a condition declares it under the same condition: where the alias is
 declared, `::std` names `alloc`, so a path that only the standard library has,
 such as `::std::sync::LazyLock`, no longer resolves.
 
@@ -725,9 +933,11 @@ file: branded scalars, interfaces, enums, enum sets, discriminated unions and
 init functions. This domain module has no interaction face or feature selection.
 The optional codec module also emits a client class for each interface that has
 a member with a method, with methods for its commands, queries, signals, events
-and supported stream members. An `internal` interface and an interface with no
-such member get no class. A `fixed` member, and a few signals and queries, have
-a table entry and no method; [the codec table record][codec-table] lists them.
+and supported stream members, and with an accessor for each nested member whose
+interface has a client class. An `internal` interface and an interface with no
+such member and no such accessor get no class. A `fixed` member, and a few
+signals and queries, have a table entry and no method;
+[the codec table record][codec-table] lists them.
 
 A workspace that declares a `system` also writes `__ridl_instances.ts`, which
 exports an `instances` object with `as const` literal types. Import it from that
@@ -742,20 +952,22 @@ TypeScript emission is requested because the stem is reserved for the generated
 instance constants.
 
 With `[backend.typescript] codec = true` it also writes `<base>.codec.ts`, for
-every package that has a payload root with a codec (its own, or one of another
-package that its interfaces name) or a supported stream interaction: one
+every package that gets a codec module (a payload root with a codec, a supported
+stream interaction, or a nested interface of another package): one
 `encode<Name>` and one `decode<Name>` function per payload type, which take and
 return the plain objects of `<base>.ts` and call the object API that `flatc`
-generates; one table per interface, which gives each interaction its interface
-number, its ordinal, its kind and the functions of its payloads; a client class,
-`<Interface>Client`, for each interface that has a member with a method, and
-stream metadata for supported stream interactions; for a package with a signal
-that has a table entry, `signalChecks(codec)`, which returns one
+generates; one table per interface or inline service body (named by the
+service), which gives each interaction its interface number, its ordinal, its
+kind and the functions of its payloads; a client class, `<Interface>Client`, for
+each interface that has a member with a method or a nested member with an
+accessor, and stream metadata for supported stream interactions; for a package
+with a signal that has a table entry, `signalChecks(codec)`, which returns one
 `SignalCheckEntry` of `@driftsys/ridl-runtime` per signal that has a table
-entry, for a program that uses the transport without a client class; and the
-catalog's name and hash, the payload type names and the rule texts that the wasm
-codec takes at load. `ridl` does not run `flatc`. For a package with two or more
-name components, build the files in two steps:
+entry, and one more for each instance of a nested member whose interface has
+such a signal, for a program that uses the transport without a client class; and
+the catalog's name and hash, the payload type names and the rule texts that the
+wasm codec takes at load. `ridl` does not run `flatc`. For a package with two or
+more name components, build the files in two steps:
 
 ```sh
 ridl build --emit typescript --emit flatbuffers --out-dir <out-dir>
@@ -790,13 +1002,14 @@ When the other package has one name component, its codec file imports its barrel
 from `./flatc_out/<package>.js`, so its schema needs a run of its own with
 `-o <out-dir>/flatc_out`, as for a single-component package above.
 
-A package with neither a usable payload root nor a supported stream call gets no
-codec file; `ridl.std` gets one only when a codec file imports its module. The
-converters cover every typl kind: a union by its `kind` and `value`, a tuple by
-its named fields, an array, a map by its entries, an optional field (absent when
-the buffer leaves it out; an optional array, bytes or map field reads back as
-empty, because the object API cannot leave a vector out of the buffer), and an
-induced tuple of an interaction, which the codec file exports as an `interface`
+A package with no payload root with a codec, no supported stream interaction and
+no nested interface of another package gets no codec file; `ridl.std` gets one
+only when a codec file imports its module. The converters cover every typl kind:
+a union by its `kind` and `value`, a tuple by its named fields, an array, a map
+by its entries, an optional field (absent when the buffer leaves it out; an
+optional array, bytes or map field reads back as empty, because the object API
+cannot leave a vector out of the buffer), and an induced tuple of an
+interaction, which the codec file exports as an `interface`
 (`export type X = Record<string,
 never>` for one with no field). An optional
 array element, map key or map value is refused, as the Rust codec refuses it. A
@@ -812,8 +1025,10 @@ that names both. An internal payload type has no `encode`/`decode`, because
 
 ### Calling generated clients
 
-Each interface that has a member with a method has a client class,
-`<Interface>Client`, in the codec module. A program loads the wasm codec,
+Each interface that has a member with a method, or a nested member with an
+accessor, has a client class, `<Interface>Client`, in the codec module. The
+inline body of a `service` counts as an interface named by the service:
+`service Climate { ... }` gives `ClimateClient`. A program loads the wasm codec,
 connects a transport, and binds the class to both with
 `<Interface>Client.bind(port, codec)`. The port is any object that implements
 the consumer ports of `@driftsys/ridl-runtime` that the interface's members
@@ -910,6 +1125,14 @@ interface and delivers a union discriminated by `event`. An occurrence that the
 port or the verification refused has `detected` set and no `value`. The client
 has no method that unsubscribes an event; call `session.unsubscribe(iface, ord)`
 on the session.
+
+**Nested members.** The class of an interface that nests another interface has
+an accessor for each nested member whose interface has a client class: `slot0()`
+for the named form, and `slots(index)` with the static count
+`ScreenClient.SLOTS` for the indexed form. Each returns the nested interface's
+own client class, which addresses its instance by number.
+[Nested interface members](nested-members.md#what-is-generated) shows the calls
+and the events.
 
 [The codec table design record][codec-table] gives the rules in full.
 
@@ -1130,7 +1353,9 @@ itself, then the `# Rules` section, then, for a command or a query, a
 `# Parameters` section (one bullet per parameter with its name and its doc, and
 the parameter's rules as nested bullets), then the `# See also` section and the
 `Available since` lines. The doc of an interface goes on its face module, in the
-same order around the module's own sentence.
+same order around the module's own sentence. In the codec module it goes on the
+interface's client class. For a `service` with an inline body, both carry the
+doc of the service.
 
 The call methods, the stream methods and the held-sample method of a signal
 (`temperature()`) in the codec module's client classes also carry the
@@ -1189,7 +1414,10 @@ In the Rust column:
   set at the width its declared values infer, so its `encode` refuses with the
   range error an `open` value whose integer does not fit that width when it is
   below 64 bits; at 64 bits the raw value is the bit pattern of the wire
-  integer, so every value is written back unchanged.
+  integer, so every value is written back unchanged. The FlatBuffers codec
+  carries an enum as an int32 and an enum set at the width its highest declared
+  bit infers, so below 64 bits its `encode` refuses with the range error an
+  `open` value whose integer does not fit that width.
 - Each pattern clause is checked only when the crate is built with the
   `validate-pattern` feature (see [Cargo features](#cargo-features)). One static
   `regex::Regex` per clause uses the
@@ -1291,11 +1519,12 @@ that holds an unpaired surrogate, which is not a Unicode scalar value and which
 throw a `ConstraintError` with rule `utf8`, whose `type` is the qualified name
 of the payload type and the path of the field.
 
-An item that the generated code needs but a program does not name carries no
-doc. In Rust it is `pub(crate)`, such as the constraint check behind `new` and
-the codec's functions for each table, or `pub` under `#[doc(hidden)]` where code
+An item that the generated code needs but a program rarely names carries no doc.
+In Rust it is `pub(crate)`, such as the constraint check behind `new` and the
+codec's functions for each table, or `pub` under `#[doc(hidden)]` where code
 outside the crate must reach it, such as the descriptor of each interaction,
-which a runtime reads. Two private Rust constants are notes rather than such
+which a runtime reads and a program names only to set the margin or the
+tolerance of that member. Two private Rust constants are notes rather than such
 items: `__RIDL_NO_FACE_<NAME>`, left where an interface's face was not emitted,
 and `__RIDL_FB_NO_CODEC_<Name>`, left where a declaration's FlatBuffers codec
 was not emitted. Each carries a doc that says what was not emitted and why, for

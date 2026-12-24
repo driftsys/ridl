@@ -115,8 +115,9 @@ pub(super) fn check_nested_member(
         return None;
     }
 
-    // An interface of another unit: `ridl diff` does not compare a remote
-    // package, so a change there would alter the wire with no row.
+    // An interface of another unit: `ridl diff` does not compare the
+    // interfaces of a remote package, so a change there would alter the wire
+    // with no row.
     if let Some(target_package) = checker.package_handle(&symbol.package)
         && target_package.unit(checker.db) != checker.pkg.unit(checker.db)
     {

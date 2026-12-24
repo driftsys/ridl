@@ -13,11 +13,11 @@ import * as ridl_std_codec from "./ridl.std.codec.js";
 
 /** Throws for a required field the buffer leaves out. */
 function absent(type: string, field: string): never {
-  throw new RangeError(`field ${field} of ${type} is absent`);
+  throw new globalThis.RangeError(`field ${field} of ${type} is absent`);
 }
 
 /** Thrown for a value the codec refuses, with the text of the rule it breaks. */
-export class RuleError extends RangeError {
+export class RuleError extends globalThis.RangeError {
   readonly rule: (typeof RULES)[number];
   constructor(rule: (typeof RULES)[number], message: string) {
     super(message);
@@ -29,7 +29,7 @@ export class RuleError extends RangeError {
 /** The name of the catalog unit this package belongs to. */
 export const CATALOG_NAME = "veh.common";
 /** The hash of the catalog unit, which the wasm module carries. */
-export const CATALOG_HASH: Uint8Array = Uint8Array.from([175, 163, 71, 5, 231, 5, 95, 5, 120, 86, 15, 145, 138, 146, 164, 196, 153, 86, 41, 92, 144, 104, 66, 254, 172, 25, 5, 190, 98, 46, 204, 175]);
+export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([175, 163, 71, 5, 231, 5, 95, 5, 120, 86, 15, 145, 138, 146, 164, 196, 153, 86, 41, 92, 144, 104, 66, 254, 172, 25, 5, 190, 98, 46, 204, 175]);
 /** The qualified names of the payload types of this package, which name the wasm type ids. */
 export const PAYLOAD_TYPES = [
   "veh.common.BoundsSummary",
@@ -73,7 +73,7 @@ export interface SensorsSetLimitParams {
 }
 
 /** The induced tuple of `Sensors.span`. */
-export type SensorsSpanParams = Record<string, never>;
+export type SensorsSpanParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Sensors.span`. */
 export interface SensorsSpanReply {
@@ -82,79 +82,79 @@ export interface SensorsSpanReply {
 }
 
 /** Encodes a `veh.common.Speed` payload. */
-export function encodeSpeed(value: t.Speed): Uint8Array {
+export function encodeSpeed(value: t.Speed): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.SpeedBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Speed` payload the codec has verified. */
-export function decodeSpeed(bytes: Uint8Array): t.Speed {
+export function decodeSpeed(bytes: globalThis.Uint8Array): t.Speed {
   return t.makeSpeedUnchecked(fb.SpeedBox.getRootAsSpeedBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.common.Temperature` payload. */
-export function encodeTemperature(value: t.Temperature): Uint8Array {
+export function encodeTemperature(value: t.Temperature): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.TemperatureBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Temperature` payload the codec has verified. */
-export function decodeTemperature(bytes: Uint8Array): t.Temperature {
+export function decodeTemperature(bytes: globalThis.Uint8Array): t.Temperature {
   return t.makeTemperatureUnchecked(fb.TemperatureBox.getRootAsTemperatureBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.common.RPM` payload. */
-export function encodeRPM(value: t.RPM): Uint8Array {
+export function encodeRPM(value: t.RPM): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.RPMBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.RPM` payload the codec has verified. */
-export function decodeRPM(bytes: Uint8Array): t.RPM {
+export function decodeRPM(bytes: globalThis.Uint8Array): t.RPM {
   return t.makeRPMUnchecked(fb.RPMBox.getRootAsRPMBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.common.Ratio` payload. */
-export function encodeRatio(value: t.Ratio): Uint8Array {
+export function encodeRatio(value: t.Ratio): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.RatioBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Ratio` payload the codec has verified. */
-export function decodeRatio(bytes: Uint8Array): t.Ratio {
+export function decodeRatio(bytes: globalThis.Uint8Array): t.Ratio {
   return t.makeRatioUnchecked(fb.RatioBox.getRootAsRatioBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.common.Counter` payload. */
-export function encodeCounter(value: t.Counter): Uint8Array {
+export function encodeCounter(value: t.Counter): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.CounterBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Counter` payload the codec has verified. */
-export function decodeCounter(bytes: Uint8Array): t.Counter {
+export function decodeCounter(bytes: globalThis.Uint8Array): t.Counter {
   return t.makeCounterUnchecked(fb.CounterBox.getRootAsCounterBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.common.Gain` payload. */
-export function encodeGain(value: t.Gain): Uint8Array {
+export function encodeGain(value: t.Gain): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.GainBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Gain` payload the codec has verified. */
-export function decodeGain(bytes: Uint8Array): t.Gain {
+export function decodeGain(bytes: globalThis.Uint8Array): t.Gain {
   return t.makeGainUnchecked(fb.GainBox.getRootAsGainBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `veh.common.GearPosition` payload. */
-export function encodeGearPosition(value: t.GearPosition): Uint8Array {
+export function encodeGearPosition(value: t.GearPosition): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.GearPositionBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.GearPosition` payload the codec has verified. */
-export function decodeGearPosition(bytes: Uint8Array): t.GearPosition {
+export function decodeGearPosition(bytes: globalThis.Uint8Array): t.GearPosition {
   return unpackGearPosition(fb.GearPositionBox.getRootAsGearPositionBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -167,13 +167,13 @@ function unpackGearPosition(raw: number): t.GearPosition {
 }
 
 /** Encodes a `veh.common.Warning` payload. */
-export function encodeWarning(value: t.Warning): Uint8Array {
+export function encodeWarning(value: t.Warning): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.WarningBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Warning` payload the codec has verified. */
-export function decodeWarning(bytes: Uint8Array): t.Warning {
+export function decodeWarning(bytes: globalThis.Uint8Array): t.Warning {
   return unpackWarning(fb.WarningBox.getRootAsWarningBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -186,13 +186,13 @@ function unpackWarning(raw: number): t.Warning {
 }
 
 /** Encodes a `veh.common.WarningFlags` payload. */
-export function encodeWarningFlags(value: t.WarningFlags): Uint8Array {
+export function encodeWarningFlags(value: t.WarningFlags): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.WarningFlagsBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.WarningFlags` payload the codec has verified. */
-export function decodeWarningFlags(bytes: Uint8Array): t.WarningFlags {
+export function decodeWarningFlags(bytes: globalThis.Uint8Array): t.WarningFlags {
   return unpackWarningFlags(fb.WarningFlagsBox.getRootAsWarningFlagsBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -204,13 +204,13 @@ function unpackWarningFlags(value: number): t.WarningFlags {
 }
 
 /** Encodes a `veh.common.SpeedLimitPayload` payload. */
-export function encodeSpeedLimitPayload(value: t.SpeedLimitPayload): Uint8Array {
+export function encodeSpeedLimitPayload(value: t.SpeedLimitPayload): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSpeedLimitPayload(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.SpeedLimitPayload` payload the codec has verified. */
-export function decodeSpeedLimitPayload(bytes: Uint8Array): t.SpeedLimitPayload {
+export function decodeSpeedLimitPayload(bytes: globalThis.Uint8Array): t.SpeedLimitPayload {
   return unpackSpeedLimitPayload(fb.SpeedLimitPayload.getRootAsSpeedLimitPayload(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -228,13 +228,13 @@ function unpackSpeedLimitPayload(object: fb.SpeedLimitPayloadT): t.SpeedLimitPay
 }
 
 /** Encodes a `veh.common.DriverProfile` payload. */
-export function encodeDriverProfile(value: t.DriverProfile): Uint8Array {
+export function encodeDriverProfile(value: t.DriverProfile): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packDriverProfile(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.DriverProfile` payload the codec has verified. */
-export function decodeDriverProfile(bytes: Uint8Array): t.DriverProfile {
+export function decodeDriverProfile(bytes: globalThis.Uint8Array): t.DriverProfile {
   return unpackDriverProfile(fb.DriverProfile.getRootAsDriverProfile(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -242,7 +242,7 @@ function packDriverProfile(value: t.DriverProfile): fb.DriverProfileT {
   const object = new fb.DriverProfileT();
   object.name = $rt.checkWellFormed(value.name, "veh.common.DriverProfile.name");
   object.speed = value.speed;
-  object.override = value.override === undefined ? null : value.override;
+  object.override = value.override === globalThis.undefined ? null : value.override;
   object.gears = value.gears;
   return object;
 }
@@ -257,13 +257,13 @@ function unpackDriverProfile(object: fb.DriverProfileT): t.DriverProfile {
 }
 
 /** Encodes a `veh.common.SensorBounds` payload. */
-export function encodeSensorBounds(value: t.SensorBounds): Uint8Array {
+export function encodeSensorBounds(value: t.SensorBounds): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSensorBounds(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.SensorBounds` payload the codec has verified. */
-export function decodeSensorBounds(bytes: Uint8Array): t.SensorBounds {
+export function decodeSensorBounds(bytes: globalThis.Uint8Array): t.SensorBounds {
   return unpackSensorBounds(fb.SensorBounds.getRootAsSensorBounds(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -285,13 +285,13 @@ function unpackSensorBounds(object: fb.SensorBoundsT): t.SensorBounds {
 }
 
 /** Encodes a `veh.common.SensorResult` payload. */
-export function encodeSensorResult(value: t.SensorResult): Uint8Array {
+export function encodeSensorResult(value: t.SensorResult): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSensorResult(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.SensorResult` payload the codec has verified. */
-export function decodeSensorResult(bytes: Uint8Array): t.SensorResult {
+export function decodeSensorResult(bytes: globalThis.Uint8Array): t.SensorResult {
   return unpackSensorResult(fb.SensorResult.getRootAsSensorResult(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -310,18 +310,18 @@ function unpackSensorResult(object: fb.SensorResultT): t.SensorResult {
     case fb.SensorResultUnion.err:
       return { kind: "err", value: unpackSensorFault(object.value as fb.SensorFaultT) };
     default:
-      throw new RangeError("union veh.common.SensorResult carries no arm");
+      throw new globalThis.RangeError("union veh.common.SensorResult carries no arm");
   }
 }
 
 /** Encodes a `veh.common.SensorReading` payload. */
-export function encodeSensorReading(value: t.SensorReading): Uint8Array {
+export function encodeSensorReading(value: t.SensorReading): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSensorReading(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.SensorReading` payload the codec has verified. */
-export function decodeSensorReading(bytes: Uint8Array): t.SensorReading {
+export function decodeSensorReading(bytes: globalThis.Uint8Array): t.SensorReading {
   return unpackSensorReading(fb.SensorReading.getRootAsSensorReading(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -339,13 +339,13 @@ function unpackSensorReading(object: fb.SensorReadingT): t.SensorReading {
 }
 
 /** Encodes a `veh.common.SensorFault` payload. */
-export function encodeSensorFault(value: t.SensorFault): Uint8Array {
+export function encodeSensorFault(value: t.SensorFault): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSensorFault(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.SensorFault` payload the codec has verified. */
-export function decodeSensorFault(bytes: Uint8Array): t.SensorFault {
+export function decodeSensorFault(bytes: globalThis.Uint8Array): t.SensorFault {
   return unpackSensorFault(fb.SensorFault.getRootAsSensorFault(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -363,13 +363,13 @@ function unpackSensorFault(object: fb.SensorFaultT): t.SensorFault {
 }
 
 /** Encodes a `veh.common.Mode` payload. */
-export function encodeMode(value: t.Mode): Uint8Array {
+export function encodeMode(value: t.Mode): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.ModeBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Mode` payload the codec has verified. */
-export function decodeMode(bytes: Uint8Array): t.Mode {
+export function decodeMode(bytes: globalThis.Uint8Array): t.Mode {
   return unpackMode(fb.ModeBox.getRootAsModeBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -382,13 +382,13 @@ function unpackMode(raw: number | null): t.Mode {
 }
 
 /** Encodes a `veh.common.Setting` payload. */
-export function encodeSetting(value: t.Setting): Uint8Array {
+export function encodeSetting(value: t.Setting): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSetting(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Setting` payload the codec has verified. */
-export function decodeSetting(bytes: Uint8Array): t.Setting {
+export function decodeSetting(bytes: globalThis.Uint8Array): t.Setting {
   return unpackSetting(fb.Setting.getRootAsSetting(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -404,13 +404,13 @@ function unpackSetting(object: fb.SettingT): t.Setting {
 }
 
 /** Encodes a `veh.common.Outcome` payload. */
-export function encodeOutcome(value: t.Outcome): Uint8Array {
+export function encodeOutcome(value: t.Outcome): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packOutcome(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Outcome` payload the codec has verified. */
-export function decodeOutcome(bytes: Uint8Array): t.Outcome {
+export function decodeOutcome(bytes: globalThis.Uint8Array): t.Outcome {
   return unpackOutcome(fb.Outcome.getRootAsOutcome(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -429,29 +429,29 @@ function unpackOutcome(object: fb.OutcomeT): t.Outcome {
     case fb.OutcomeUnion.err_fault:
       return { kind: "errFault", value: unpackSensorFault(object.value as fb.SensorFaultT) };
     default:
-      throw new RangeError("union veh.common.Outcome carries no arm");
+      throw new globalThis.RangeError("union veh.common.Outcome carries no arm");
   }
 }
 
 /** Encodes a `veh.common.Remark` payload. */
-export function encodeRemark(value: t.Remark): Uint8Array {
+export function encodeRemark(value: t.Remark): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.RemarkBoxT($rt.checkWellFormed(value, "veh.common.Remark")).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Remark` payload the codec has verified. */
-export function decodeRemark(bytes: Uint8Array): t.Remark {
+export function decodeRemark(bytes: globalThis.Uint8Array): t.Remark {
   return t.makeRemarkUnchecked(fb.RemarkBox.getRootAsRemarkBox(new flatbuffers.ByteBuffer(bytes)).unpack().value as string);
 }
 
 /** Encodes a `veh.common.Note` payload. */
-export function encodeNote(value: t.Note): Uint8Array {
+export function encodeNote(value: t.Note): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packNote(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Note` payload the codec has verified. */
-export function decodeNote(bytes: Uint8Array): t.Note {
+export function decodeNote(bytes: globalThis.Uint8Array): t.Note {
   return unpackNote(fb.Note.getRootAsNote(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -467,13 +467,13 @@ function unpackNote(object: fb.NoteT): t.Note {
 }
 
 /** Encodes a `veh.common.BoundsSummary` payload. */
-export function encodeBoundsSummary(value: t.BoundsSummary): Uint8Array {
+export function encodeBoundsSummary(value: t.BoundsSummary): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packBoundsSummary(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.BoundsSummary` payload the codec has verified. */
-export function decodeBoundsSummary(bytes: Uint8Array): t.BoundsSummary {
+export function decodeBoundsSummary(bytes: globalThis.Uint8Array): t.BoundsSummary {
   return unpackBoundsSummary(fb.BoundsSummary.getRootAsBoundsSummary(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -491,25 +491,25 @@ function unpackBoundsSummary(object: fb.BoundsSummaryT): t.BoundsSummary {
 }
 
 /** Encodes a `veh.common.Extras` payload. */
-export function encodeExtras(value: t.Extras): Uint8Array {
+export function encodeExtras(value: t.Extras): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packExtras(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Extras` payload the codec has verified. */
-export function decodeExtras(bytes: Uint8Array): t.Extras {
+export function decodeExtras(bytes: globalThis.Uint8Array): t.Extras {
   return unpackExtras(fb.Extras.getRootAsExtras(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
 function packExtras(value: t.Extras): fb.ExtrasT {
   const object = new fb.ExtrasT();
   object.wide = packExtrasWide(value.wide, "veh.common.Extras.wide");
-  object.blob = Array.from(value.blob);
+  object.blob = globalThis.Array.from(value.blob);
   object.readings = value.readings.map((element) => packSensorReading(element));
   object.gears = [...value.gears];
-  object.maybe = value.maybe === undefined ? [] : [...value.maybe];
-  object.tag = value.tag === undefined ? [] : Array.from(value.tag);
-  object.notes = value.notes === undefined ? [] : value.notes.map(([key, value]) => { const entry = new fb.ExtrasNotesEntryT(); entry.key = $rt.checkWellFormed(key, "veh.common.Extras.notes.key"); entry.value = $rt.checkWellFormed(value, "veh.common.Extras.notes.value"); return entry; });
+  object.maybe = value.maybe === globalThis.undefined ? [] : [...value.maybe];
+  object.tag = value.tag === globalThis.undefined ? [] : globalThis.Array.from(value.tag);
+  object.notes = value.notes === globalThis.undefined ? [] : value.notes.map(([key, value]) => { const entry = new fb.ExtrasNotesEntryT(); entry.key = $rt.checkWellFormed(key, "veh.common.Extras.notes.key"); entry.value = $rt.checkWellFormed(value, "veh.common.Extras.notes.value"); return entry; });
   object.default_ = value.default;
   object.new_ = value.new;
   object.class_ = value.class;
@@ -518,11 +518,11 @@ function packExtras(value: t.Extras): fb.ExtrasT {
 function unpackExtras(object: fb.ExtrasT): t.Extras {
   return {
     wide: object.wide === null ? absent("veh.common.Extras", "wide") : unpackExtrasWide(object.wide),
-    blob: Uint8Array.from(object.blob) as Uint8Array,
+    blob: globalThis.Uint8Array.from(object.blob) as globalThis.Uint8Array,
     readings: object.readings.map((element) => unpackSensorReading(element)),
     gears: object.gears.map((element) => unpackGearPosition(element)),
     maybe: object.maybe.map((element) => t.makeSpeedUnchecked(element)),
-    tag: Uint8Array.from(object.tag) as Uint8Array,
+    tag: globalThis.Uint8Array.from(object.tag) as globalThis.Uint8Array,
     notes: object.notes.map((entry) => [ridl_std.makeLabelUnchecked(entry.key as string), ridl_std.makeNameUnchecked(entry.value as string)] as const),
     default: t.makeCounterUnchecked(object.default_),
     new: t.makeCounterUnchecked(object.new_),
@@ -531,13 +531,13 @@ function unpackExtras(object: fb.ExtrasT): t.Extras {
 }
 
 /** Encodes a `veh.common.Inline` payload. */
-export function encodeInline(value: t.Inline): Uint8Array {
+export function encodeInline(value: t.Inline): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packInline(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Inline` payload the codec has verified. */
-export function decodeInline(bytes: Uint8Array): t.Inline {
+export function decodeInline(bytes: globalThis.Uint8Array): t.Inline {
   return unpackInline(fb.Inline.getRootAsInline(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -553,13 +553,13 @@ function unpackInline(object: fb.InlineT): t.Inline {
 }
 
 /** Encodes a `veh.common.Pairs` payload. */
-export function encodePairs(value: t.Pairs): Uint8Array {
+export function encodePairs(value: t.Pairs): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packPairs(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Pairs` payload the codec has verified. */
-export function decodePairs(bytes: Uint8Array): t.Pairs {
+export function decodePairs(bytes: globalThis.Uint8Array): t.Pairs {
   return unpackPairs(fb.Pairs.getRootAsPairs(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -577,13 +577,13 @@ function unpackPairs(object: fb.PairsT): t.Pairs {
 }
 
 /** Encodes a `veh.common.Phrase` payload. */
-export function encodePhrase(value: t.Phrase): Uint8Array {
+export function encodePhrase(value: t.Phrase): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packPhrase(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Phrase` payload the codec has verified. */
-export function decodePhrase(bytes: Uint8Array): t.Phrase {
+export function decodePhrase(bytes: globalThis.Uint8Array): t.Phrase {
   return unpackPhrase(fb.Phrase.getRootAsPhrase(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -602,18 +602,18 @@ function unpackPhrase(object: fb.PhraseT): t.Phrase {
     case fb.PhraseUnion.gear:
       return { kind: "gear", value: unpackGearPosition((object.value as fb.PhraseGearBoxT).value) };
     default:
-      throw new RangeError("union veh.common.Phrase carries no arm");
+      throw new globalThis.RangeError("union veh.common.Phrase carries no arm");
   }
 }
 
 /** Encodes a `veh.common.Pick` payload. */
-export function encodePick(value: t.Pick): Uint8Array {
+export function encodePick(value: t.Pick): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packPick(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.Pick` payload the codec has verified. */
-export function decodePick(bytes: Uint8Array): t.Pick {
+export function decodePick(bytes: globalThis.Uint8Array): t.Pick {
   return unpackPick(fb.Pick.getRootAsPick(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -636,7 +636,7 @@ function unpackPick(object: fb.PickT): t.Pick {
     case fb.PickUnion.reading:
       return { kind: "reading", value: unpackSensorReading(object.value as fb.SensorReadingT) };
     default:
-      throw new RangeError("union veh.common.Pick carries no arm");
+      throw new globalThis.RangeError("union veh.common.Pick carries no arm");
   }
 }
 
@@ -700,13 +700,13 @@ function unpackPairsListElementDeep(object: fb.PairsListElementField2T): { word:
 }
 
 /** Encodes a `veh.common.SensorsSetLimitParams` payload. */
-export function encodeSensorsSetLimitParams(value: SensorsSetLimitParams): Uint8Array {
+export function encodeSensorsSetLimitParams(value: SensorsSetLimitParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSensorsSetLimitParams(value, "veh.common.SensorsSetLimitParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.SensorsSetLimitParams` payload the codec has verified. */
-export function decodeSensorsSetLimitParams(bytes: Uint8Array): SensorsSetLimitParams {
+export function decodeSensorsSetLimitParams(bytes: globalThis.Uint8Array): SensorsSetLimitParams {
   return unpackSensorsSetLimitParams(fb.SensorsSetLimitParams.getRootAsSensorsSetLimitParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -721,13 +721,13 @@ function unpackSensorsSetLimitParams(object: fb.SensorsSetLimitParamsT): Sensors
 }
 
 /** Encodes a `veh.common.SensorsSpanParams` payload. */
-export function encodeSensorsSpanParams(value: SensorsSpanParams): Uint8Array {
+export function encodeSensorsSpanParams(value: SensorsSpanParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSensorsSpanParams(value, "veh.common.SensorsSpanParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.SensorsSpanParams` payload the codec has verified. */
-export function decodeSensorsSpanParams(bytes: Uint8Array): SensorsSpanParams {
+export function decodeSensorsSpanParams(bytes: globalThis.Uint8Array): SensorsSpanParams {
   return unpackSensorsSpanParams(fb.SensorsSpanParams.getRootAsSensorsSpanParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -740,13 +740,13 @@ function unpackSensorsSpanParams(_object: fb.SensorsSpanParamsT): SensorsSpanPar
 }
 
 /** Encodes a `veh.common.SensorsSpanReply` payload. */
-export function encodeSensorsSpanReply(value: SensorsSpanReply): Uint8Array {
+export function encodeSensorsSpanReply(value: SensorsSpanReply): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSensorsSpanReply(value, "veh.common.SensorsSpanReply").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `veh.common.SensorsSpanReply` payload the codec has verified. */
-export function decodeSensorsSpanReply(bytes: Uint8Array): SensorsSpanReply {
+export function decodeSensorsSpanReply(bytes: globalThis.Uint8Array): SensorsSpanReply {
   return unpackSensorsSpanReply(fb.SensorsSpanReply.getRootAsSensorsSpanReply(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -774,6 +774,14 @@ const codecSensorsSpanParams: $rt.PayloadCodec<SensorsSpanParams> = { type: "veh
 const codecSensorsSpanReply: $rt.PayloadCodec<SensorsSpanReply> = { type: "veh.common.SensorsSpanReply", encode: encodeSensorsSpanReply, decode: decodeSensorsSpanReply };
 const codecRidlStdName: $rt.PayloadCodec<ridl_std.Name> = { type: "ridl.std.Name", encode: ridl_std_codec.encodeName, decode: ridl_std_codec.decodeName };
 
+/**
+ * Makes the view of one instance of `Sensors`, for the generated module of a package that nests it.
+ * `SensorsClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newSensorsClientView: (port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => SensorsClient;
+
 /** The members of interface `Sensors`, interface number `1`. */
 export const Sensors = {
   iface: 1,
@@ -795,25 +803,29 @@ export type SensorsEvent =
   | { readonly event: "result"; readonly occurrence: $rt.Occurrence<t.SensorResult> }
   | { readonly event: "bounds"; readonly occurrence: $rt.Occurrence<t.BoundsSummary> };
 
+const $table_Sensors = Sensors;
+
 /** The client of interface `Sensors`. */
 export class SensorsClient {
   readonly #port: $rt.Caller & $rt.SignalReader & $rt.EventSource;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly latest: { readonly payload: number }; readonly result: { readonly payload: number }; readonly bounds: { readonly payload: number }; readonly setLimit: { readonly request: number }; readonly profile: { readonly request: number; readonly reply: number }; readonly span: { readonly request: number; readonly reply: number }; readonly setting: { readonly payload: number }; readonly note: { readonly payload: number }; readonly pick: { readonly payload: number } };
 
-  private constructor(port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec) {
+  private constructor(port: $rt.Caller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
-      latest: { payload: codec.typeId(Sensors.latest.payload.type) },
-      result: { payload: codec.typeId(Sensors.result.payload.type) },
-      bounds: { payload: codec.typeId(Sensors.bounds.payload.type) },
-      setLimit: { request: codec.typeId(Sensors.setLimit.request.type) },
-      profile: { request: codec.typeId(Sensors.profile.request.type), reply: codec.typeId(Sensors.profile.reply.type) },
-      span: { request: codec.typeId(Sensors.span.request.type), reply: codec.typeId(Sensors.span.reply.type) },
-      setting: { payload: codec.typeId(Sensors.setting.payload.type) },
-      note: { payload: codec.typeId(Sensors.note.payload.type) },
-      pick: { payload: codec.typeId(Sensors.pick.payload.type) },
+      latest: { payload: codec.typeId($table_Sensors.latest.payload.type) },
+      result: { payload: codec.typeId($table_Sensors.result.payload.type) },
+      bounds: { payload: codec.typeId($table_Sensors.bounds.payload.type) },
+      setLimit: { request: codec.typeId($table_Sensors.setLimit.request.type) },
+      profile: { request: codec.typeId($table_Sensors.profile.request.type), reply: codec.typeId($table_Sensors.profile.reply.type) },
+      span: { request: codec.typeId($table_Sensors.span.request.type), reply: codec.typeId($table_Sensors.span.reply.type) },
+      setting: { payload: codec.typeId($table_Sensors.setting.payload.type) },
+      note: { payload: codec.typeId($table_Sensors.note.payload.type) },
+      pick: { payload: codec.typeId($table_Sensors.pick.payload.type) },
     };
   }
 
@@ -823,29 +835,33 @@ export class SensorsClient {
    */
   static bind<P extends $rt.Caller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): SensorsClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new SensorsClient(port, codec);
+    const client = new SensorsClient(port, codec, $table_Sensors.iface);
     {
-      const entry = signalCheck(codec, Sensors.latest, client.#ids.latest.payload);
-      port.checkWith(entry.iface, entry.ord, entry.check);
+      const entry = signalCheck(codec, $table_Sensors.latest, client.#ids.latest.payload);
+      port.checkWith(client.#iface, entry.ord, entry.check);
     }
     {
-      const entry = signalCheck(codec, Sensors.setting, client.#ids.setting.payload);
-      port.checkWith(entry.iface, entry.ord, entry.check);
+      const entry = signalCheck(codec, $table_Sensors.setting, client.#ids.setting.payload);
+      port.checkWith(client.#iface, entry.ord, entry.check);
     }
     {
-      const entry = signalCheck(codec, Sensors.note, client.#ids.note.payload);
-      port.checkWith(entry.iface, entry.ord, entry.check);
+      const entry = signalCheck(codec, $table_Sensors.note, client.#ids.note.payload);
+      port.checkWith(client.#iface, entry.ord, entry.check);
     }
     {
-      const entry = signalCheck(codec, Sensors.pick, client.#ids.pick.payload);
-      port.checkWith(entry.iface, entry.ord, entry.check);
+      const entry = signalCheck(codec, $table_Sensors.pick, client.#ids.pick.payload);
+      port.checkWith(client.#iface, entry.ord, entry.check);
     }
     return client;
   }
 
+  static {
+    newSensorsClientView = (port, codec, iface) => new SensorsClient(port, codec, iface);
+  }
+
   /** Subscribes to signal `latest`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeLatest(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(Sensors.latest.iface, Sensors.latest.ord, opts);
+  subscribeLatest(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Sensors.latest.ord, opts);
   }
 
   /**
@@ -856,29 +872,29 @@ export class SensorsClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   latest(): $rt.Sample<t.SensorReading> {
-    const raw = this.#port.sample(Sensors.latest.iface, Sensors.latest.ord);
-    return raw === undefined ? $rt.initSample(t.initSensorReading) : $rt.decodeSample(this.#codec, Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading);
+    const raw = this.#port.sample(this.#iface, $table_Sensors.latest.ord);
+    return raw === globalThis.undefined ? $rt.initSample(t.initSensorReading) : $rt.decodeSample(this.#codec, $table_Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading);
   }
 
   /** Waits for the next publish of signal `latest`. `opts.bound` and `opts.signal` limit the wait. */
-  async readLatest(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.SensorReading>> {
-    const raw = await this.#port.read(Sensors.latest.iface, Sensors.latest.ord, opts);
-    return $rt.decodeSample(this.#codec, Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading);
+  async readLatest(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.SensorReading>> {
+    const raw = await this.#port.read(this.#iface, $table_Sensors.latest.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading);
   }
 
   /** Calls `listener` with every accepted publish of signal `latest` and returns the function that removes it. */
   watchLatest(listener: (sample: $rt.Sample<t.SensorReading>) => void): () => void {
-    return this.#port.watch(Sensors.latest.iface, Sensors.latest.ord, (raw) => listener($rt.decodeSample(this.#codec, Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading)));
+    return this.#port.watch(this.#iface, $table_Sensors.latest.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Sensors.latest.payload, this.#ids.latest.payload, raw, t.initSensorReading)));
   }
 
   /** Subscribes to event `result`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeResult(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(Sensors.result.iface, Sensors.result.ord, opts);
+  subscribeResult(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Sensors.result.ord, opts);
   }
 
   /** Subscribes to event `bounds`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeBounds(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(Sensors.bounds.iface, Sensors.bounds.ord, opts);
+  subscribeBounds(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Sensors.bounds.ord, opts);
   }
 
   /**
@@ -897,9 +913,9 @@ export class SensorsClient {
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. `opts.signal` aborts the call; a provider that already received the command may still run it.
    * @returns Resolves when the provider accepted the command.
    */
-  async setLimit(limit: t.Speed, actual: t.Speed, opts?: Partial<$rt.CallOptions>): Promise<void> {
-    const args = $rt.encodeRequest(this.#codec, Sensors.setLimit.request, this.#ids.setLimit.request, { limit: limit, actual: actual });
-    await this.#port.command(Sensors.setLimit.iface, Sensors.setLimit.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+  async setLimit(limit: t.Speed, actual: t.Speed, opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<void> {
+    const args = $rt.encodeRequest(this.#codec, $table_Sensors.setLimit.request, this.#ids.setLimit.request, { limit: limit, actual: actual });
+    await this.#port.command(this.#iface, $table_Sensors.setLimit.ord, args, { ...opts, bound: opts?.bound ?? 50 });
   }
 
   /**
@@ -912,10 +928,10 @@ export class SensorsClient {
    * - pattern `/[ -~]+/`
    * @param opts - The bound defaults to the declared maximum response time, 100 ms. `opts.signal` aborts the call.
    */
-  async profile(name: ridl_std.Name, opts?: Partial<$rt.CallOptions>): Promise<t.DriverProfile> {
-    const args = $rt.encodeRequest(this.#codec, Sensors.profile.request, this.#ids.profile.request, name);
-    const raw = await this.#port.query(Sensors.profile.iface, Sensors.profile.ord, args, { ...opts, bound: opts?.bound ?? 100 });
-    return $rt.decodeReply(this.#codec, Sensors.profile.reply, this.#ids.profile.reply, raw);
+  async profile(name: ridl_std.Name, opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<t.DriverProfile> {
+    const args = $rt.encodeRequest(this.#codec, $table_Sensors.profile.request, this.#ids.profile.request, name);
+    const raw = await this.#port.query(this.#iface, $table_Sensors.profile.ord, args, { ...opts, bound: opts?.bound ?? 100 });
+    return $rt.decodeReply(this.#codec, $table_Sensors.profile.reply, this.#ids.profile.reply, raw);
   }
 
   /**
@@ -925,15 +941,15 @@ export class SensorsClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 100 ms. `opts.signal` aborts the call.
    */
-  async span(opts?: Partial<$rt.CallOptions>): Promise<SensorsSpanReply> {
-    const args = $rt.encodeRequest(this.#codec, Sensors.span.request, this.#ids.span.request, {});
-    const raw = await this.#port.query(Sensors.span.iface, Sensors.span.ord, args, { ...opts, bound: opts?.bound ?? 100 });
-    return $rt.decodeReply(this.#codec, Sensors.span.reply, this.#ids.span.reply, raw);
+  async span(opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<SensorsSpanReply> {
+    const args = $rt.encodeRequest(this.#codec, $table_Sensors.span.request, this.#ids.span.request, {});
+    const raw = await this.#port.query(this.#iface, $table_Sensors.span.ord, args, { ...opts, bound: opts?.bound ?? 100 });
+    return $rt.decodeReply(this.#codec, $table_Sensors.span.reply, this.#ids.span.reply, raw);
   }
 
   /** Subscribes to signal `setting`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeSetting(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(Sensors.setting.iface, Sensors.setting.ord, opts);
+  subscribeSetting(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Sensors.setting.ord, opts);
   }
 
   /**
@@ -944,24 +960,24 @@ export class SensorsClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   setting(): $rt.Sample<t.Setting> {
-    const raw = this.#port.sample(Sensors.setting.iface, Sensors.setting.ord);
-    return raw === undefined ? $rt.initSample(t.initSetting) : $rt.decodeSample(this.#codec, Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting);
+    const raw = this.#port.sample(this.#iface, $table_Sensors.setting.ord);
+    return raw === globalThis.undefined ? $rt.initSample(t.initSetting) : $rt.decodeSample(this.#codec, $table_Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting);
   }
 
   /** Waits for the next publish of signal `setting`. `opts.bound` and `opts.signal` limit the wait. */
-  async readSetting(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Setting>> {
-    const raw = await this.#port.read(Sensors.setting.iface, Sensors.setting.ord, opts);
-    return $rt.decodeSample(this.#codec, Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting);
+  async readSetting(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Setting>> {
+    const raw = await this.#port.read(this.#iface, $table_Sensors.setting.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting);
   }
 
   /** Calls `listener` with every accepted publish of signal `setting` and returns the function that removes it. */
   watchSetting(listener: (sample: $rt.Sample<t.Setting>) => void): () => void {
-    return this.#port.watch(Sensors.setting.iface, Sensors.setting.ord, (raw) => listener($rt.decodeSample(this.#codec, Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting)));
+    return this.#port.watch(this.#iface, $table_Sensors.setting.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Sensors.setting.payload, this.#ids.setting.payload, raw, t.initSetting)));
   }
 
   /** Subscribes to signal `note`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeNote(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(Sensors.note.iface, Sensors.note.ord, opts);
+  subscribeNote(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Sensors.note.ord, opts);
   }
 
   /**
@@ -972,24 +988,24 @@ export class SensorsClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   note(): $rt.Sample<t.Note> {
-    const raw = this.#port.sample(Sensors.note.iface, Sensors.note.ord);
-    return raw === undefined ? $rt.initSample(t.initNote) : $rt.decodeSample(this.#codec, Sensors.note.payload, this.#ids.note.payload, raw, t.initNote);
+    const raw = this.#port.sample(this.#iface, $table_Sensors.note.ord);
+    return raw === globalThis.undefined ? $rt.initSample(t.initNote) : $rt.decodeSample(this.#codec, $table_Sensors.note.payload, this.#ids.note.payload, raw, t.initNote);
   }
 
   /** Waits for the next publish of signal `note`. `opts.bound` and `opts.signal` limit the wait. */
-  async readNote(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Note>> {
-    const raw = await this.#port.read(Sensors.note.iface, Sensors.note.ord, opts);
-    return $rt.decodeSample(this.#codec, Sensors.note.payload, this.#ids.note.payload, raw, t.initNote);
+  async readNote(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Note>> {
+    const raw = await this.#port.read(this.#iface, $table_Sensors.note.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Sensors.note.payload, this.#ids.note.payload, raw, t.initNote);
   }
 
   /** Calls `listener` with every accepted publish of signal `note` and returns the function that removes it. */
   watchNote(listener: (sample: $rt.Sample<t.Note>) => void): () => void {
-    return this.#port.watch(Sensors.note.iface, Sensors.note.ord, (raw) => listener($rt.decodeSample(this.#codec, Sensors.note.payload, this.#ids.note.payload, raw, t.initNote)));
+    return this.#port.watch(this.#iface, $table_Sensors.note.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Sensors.note.payload, this.#ids.note.payload, raw, t.initNote)));
   }
 
   /** Subscribes to signal `pick`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribePick(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(Sensors.pick.iface, Sensors.pick.ord, opts);
+  subscribePick(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Sensors.pick.ord, opts);
   }
 
   /**
@@ -1000,19 +1016,19 @@ export class SensorsClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   pick(): $rt.Sample<t.Pick> {
-    const raw = this.#port.sample(Sensors.pick.iface, Sensors.pick.ord);
-    return raw === undefined ? $rt.initSample(t.initPick) : $rt.decodeSample(this.#codec, Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick);
+    const raw = this.#port.sample(this.#iface, $table_Sensors.pick.ord);
+    return raw === globalThis.undefined ? $rt.initSample(t.initPick) : $rt.decodeSample(this.#codec, $table_Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick);
   }
 
   /** Waits for the next publish of signal `pick`. `opts.bound` and `opts.signal` limit the wait. */
-  async readPick(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Pick>> {
-    const raw = await this.#port.read(Sensors.pick.iface, Sensors.pick.ord, opts);
-    return $rt.decodeSample(this.#codec, Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick);
+  async readPick(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Pick>> {
+    const raw = await this.#port.read(this.#iface, $table_Sensors.pick.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick);
   }
 
   /** Calls `listener` with every accepted publish of signal `pick` and returns the function that removes it. */
   watchPick(listener: (sample: $rt.Sample<t.Pick>) => void): () => void {
-    return this.#port.watch(Sensors.pick.iface, Sensors.pick.ord, (raw) => listener($rt.decodeSample(this.#codec, Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick)));
+    return this.#port.watch(this.#iface, $table_Sensors.pick.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Sensors.pick.payload, this.#ids.pick.payload, raw, t.initPick)));
   }
 
   /**
@@ -1022,18 +1038,18 @@ export class SensorsClient {
    * (a rule failure included), has `occurrence.detected` set to `"corrupt"` and no value.
    */
   onEvent(listener: (event: SensorsEvent) => void): () => void {
-    return this.#port.listen(Sensors.result.iface, (raw) => {
+    return this.#port.listen(this.#iface, (raw) => {
       switch (raw.ord) {
-        case Sensors.result.ord:
+        case $table_Sensors.result.ord:
           listener({
             event: "result",
-            occurrence: $rt.decodeOccurrence(this.#codec, Sensors.result.payload, this.#ids.result.payload, raw),
+            occurrence: $rt.decodeOccurrence(this.#codec, $table_Sensors.result.payload, this.#ids.result.payload, raw),
           });
           break;
-        case Sensors.bounds.ord:
+        case $table_Sensors.bounds.ord:
           listener({
             event: "bounds",
-            occurrence: $rt.decodeOccurrence(this.#codec, Sensors.bounds.payload, this.#ids.bounds.payload, raw),
+            occurrence: $rt.decodeOccurrence(this.#codec, $table_Sensors.bounds.payload, this.#ids.bounds.payload, raw),
           });
           break;
       }
@@ -1051,10 +1067,10 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
     ord: entry.ord,
     check: (bytes) => {
       const result = codec.verify(typeId, bytes);
-      if (result.ok) return undefined;
+      if (result.ok) return globalThis.undefined;
       if (result.kind !== "rule") return "corrupt";
       const rule = (RULES as readonly string[]).find((known) => known === result.rule);
-      if (rule === undefined) throw new $rt.CodecError("unknown rule during signal verification");
+      if (rule === globalThis.undefined) throw new $rt.CodecError("unknown rule during signal verification");
       return { rule: rule as (typeof RULES)[number] };
     },
   };
@@ -1063,10 +1079,10 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
 /** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */
 export function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {
   return [
-    signalCheck(codec, Sensors.latest),
-    signalCheck(codec, Sensors.setting),
-    signalCheck(codec, Sensors.note),
-    signalCheck(codec, Sensors.extras),
-    signalCheck(codec, Sensors.pick),
+    signalCheck(codec, $table_Sensors.latest),
+    signalCheck(codec, $table_Sensors.setting),
+    signalCheck(codec, $table_Sensors.note),
+    signalCheck(codec, $table_Sensors.extras),
+    signalCheck(codec, $table_Sensors.pick),
   ];
 }

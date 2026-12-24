@@ -41,7 +41,7 @@ baseline = "4a6098f88f840445808e34a42b4335c2340e9e64"
 
 [[surface]]
 name = "runtime-crates"
-baseline = "41f5e7c06b85fecd25b7a473d75ae81c40a20c4d"
+baseline = "8009f4102cdcf73ca1024fd9d6bf245df84bc372"
 
 [[surface]]
 name = "keywords"
@@ -69,4 +69,4 @@ baseline = "ac64fc2a844371bc8c6099b94284a42641783044"
 
 [[surface]]
 name = "diagnostics"
-baseline = "ac64fc2a844371bc8c6099b94284a42641783044"
+baseline = "2bd5fa19b0ac3566e6c45a7a5269ae7940cc47c8"

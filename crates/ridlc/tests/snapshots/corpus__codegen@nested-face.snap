@@ -248,7 +248,38 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
       }
     }
   ],
-  "tuples": [],
+  "tuples": [
+    {
+      "name": {
+        "rust": "WidgetPutParams",
+        "wire": "WidgetPutParams"
+      },
+      "fields": [],
+      "visibility": "VISIBILITY_PUBLIC",
+      "closure": {
+        "reachesFloat": false,
+        "reachesTextOrBytes": false,
+        "reachesCollection": false,
+        "reachesForeign": false,
+        "reachesUnresolved": false,
+        "reachesCycle": false,
+        "reachesStreamOrUnspecified": false
+      },
+      "init": {
+        "derivable": true,
+        "source": "INIT_SOURCE_DERIVED",
+        "oneLevel": false
+      },
+      "flatbuffersTable": 2,
+      "interaction": {
+        "interface": 0,
+        "slot": 5,
+        "segments": [
+          "Params"
+        ]
+      }
+    }
+  ],
   "interfaces": [
     {
       "number": 10,
@@ -685,17 +716,296 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
               }
             }
           }
+        },
+        {
+          "ordinal": 5,
+          "interaction": {
+            "name": {
+              "declared": "history",
+              "snake": "history",
+              "camel": "History",
+              "screaming": "HISTORY",
+              "pascal": "History"
+            },
+            "kind": "KIND_QUERY",
+            "row": 4,
+            "doc": "Streams the pairs read from `at` on.",
+            "labels": [],
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "maxUs": "1000000",
+              "defaultApplied": false
+            },
+            "reservation": {
+              "proto3": {
+                "bytes": "6"
+              },
+              "flatbuffers": {
+                "bytes": "43"
+              },
+              "podbuf": {
+                "bytes": "16"
+              }
+            },
+            "family": "FAMILY_DISPATCH",
+            "links": [],
+            "see": [],
+            "since": [],
+            "rules": [
+              {
+                "text": "response within 1000000 us",
+                "responseBound": {
+                  "maxUs": "1000000"
+                }
+              }
+            ],
+            "streams": [
+              {
+                "no": 0,
+                "form": "STREAM_FORM_ELEMENTS",
+                "element": {
+                  "reference": "Pair",
+                  "resolved": true,
+                  "package": "lint.nested",
+                  "foreign": false,
+                  "index": 1,
+                  "kind": "DECL_KIND_STRUCT"
+                },
+                "sizes": {
+                  "proto3": {
+                    "bounded": 18
+                  },
+                  "flatbuffers": {
+                    "bounded": 63
+                  },
+                  "podbuf": {
+                    "bounded": 16
+                  }
+                }
+              }
+            ],
+            "query": {
+              "params": [
+                {
+                  "name": {
+                    "declared": "at",
+                    "snake": "at",
+                    "camel": "At",
+                    "screaming": "AT",
+                    "pascal": "At"
+                  },
+                  "type": {
+                    "optional": false,
+                    "named": {
+                      "reference": "Level",
+                      "resolved": true,
+                      "package": "lint.nested",
+                      "foreign": false,
+                      "index": 0,
+                      "kind": "DECL_KIND_SCALAR"
+                    }
+                  },
+                  "doc": "",
+                  "links": [],
+                  "see": [],
+                  "since": [],
+                  "rules": [
+                    {
+                      "text": "range 0 ..= 100",
+                      "range": {
+                        "min": "0",
+                        "max": "100"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "request": {
+                "type": {
+                  "reference": "Level",
+                  "resolved": true,
+                  "package": "lint.nested",
+                  "foreign": false,
+                  "index": 0,
+                  "kind": "DECL_KIND_SCALAR"
+                },
+                "flatbuffersMaxSize": 43,
+                "sizes": {
+                  "proto3": {
+                    "bounded": 6
+                  },
+                  "flatbuffers": {
+                    "bounded": 43
+                  },
+                  "podbuf": {
+                    "bounded": 16
+                  }
+                }
+              },
+              "reply": {
+                "value": {
+                  "optional": false,
+                  "stream": {
+                    "named": {
+                      "reference": "Pair",
+                      "resolved": true,
+                      "package": "lint.nested",
+                      "foreign": false,
+                      "index": 1,
+                      "kind": "DECL_KIND_STRUCT"
+                    }
+                  }
+                }
+              },
+              "clauses": [],
+              "requestSizes": {
+                "proto3": {
+                  "bounded": 6
+                },
+                "flatbuffers": {
+                  "bounded": 43
+                },
+                "podbuf": {
+                  "bounded": 16
+                }
+              },
+              "replySizes": {
+                "proto3": {
+                  "absent": {
+                    "cause": "ABSENT_CAUSE_ENCODING_UNDEFINED"
+                  }
+                },
+                "flatbuffers": {
+                  "absent": {
+                    "cause": "ABSENT_CAUSE_ENCODING_UNDEFINED"
+                  }
+                },
+                "podbuf": {
+                  "absent": {
+                    "cause": "ABSENT_CAUSE_ENCODING_UNDEFINED"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "ordinal": 6,
+          "interaction": {
+            "name": {
+              "declared": "put",
+              "snake": "put",
+              "camel": "Put",
+              "screaming": "PUT",
+              "pascal": "Put"
+            },
+            "kind": "KIND_COMMAND",
+            "row": 5,
+            "doc": "Uploads bytes to the widget.",
+            "labels": [],
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "maxUs": "1000000",
+              "defaultApplied": false
+            },
+            "reservation": {
+              "proto3": {
+                "bytes": "0"
+              },
+              "flatbuffers": {
+                "bytes": "33"
+              },
+              "podbuf": {
+                "bytes": "8"
+              }
+            },
+            "family": "FAMILY_DISPATCH",
+            "links": [],
+            "see": [],
+            "since": [],
+            "rules": [
+              {
+                "text": "response within 1000000 us",
+                "responseBound": {
+                  "maxUs": "1000000"
+                }
+              }
+            ],
+            "streams": [
+              {
+                "no": 1,
+                "form": "STREAM_FORM_BYTES",
+                "sizes": {
+                  "proto3": {
+                    "absent": {
+                      "cause": "ABSENT_CAUSE_ENCODING_UNDEFINED"
+                    }
+                  },
+                  "flatbuffers": {
+                    "absent": {
+                      "cause": "ABSENT_CAUSE_ENCODING_UNDEFINED"
+                    }
+                  },
+                  "podbuf": {
+                    "absent": {
+                      "cause": "ABSENT_CAUSE_ENCODING_UNDEFINED"
+                    }
+                  }
+                }
+              }
+            ],
+            "command": {
+              "params": [
+                {
+                  "name": {
+                    "declared": "data",
+                    "snake": "data",
+                    "camel": "Data",
+                    "screaming": "DATA",
+                    "pascal": "Data"
+                  },
+                  "type": {
+                    "optional": false,
+                    "stream": {
+                      "primitive": "PRIMITIVE_TYPE_BYTES"
+                    }
+                  },
+                  "doc": "",
+                  "links": [],
+                  "see": [],
+                  "since": [],
+                  "rules": []
+                }
+              ],
+              "clauses": [],
+              "requestSizes": {
+                "proto3": {
+                  "bounded": 0
+                },
+                "flatbuffers": {
+                  "bounded": 33
+                },
+                "podbuf": {
+                  "bounded": 8
+                }
+              },
+              "shape": "SHAPE_NONE",
+              "requestTuple": {
+                "index": 0
+              }
+            }
+          }
         }
       ],
       "tableBudget": {
         "proto3": {
-          "bytes": "54"
+          "bytes": "60"
         },
         "flatbuffers": {
-          "bytes": "255"
+          "bytes": "331"
         },
         "podbuf": {
-          "bytes": "80"
+          "bytes": "104"
         }
       },
       "links": [],
@@ -908,6 +1218,16 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
                   "ordinal": 4,
                   "kind": "KIND_QUERY",
                   "streamed": false
+                },
+                {
+                  "ordinal": 5,
+                  "kind": "KIND_QUERY",
+                  "streamed": true
+                },
+                {
+                  "ordinal": 6,
+                  "kind": "KIND_COMMAND",
+                  "streamed": true
                 }
               ]
             },
@@ -991,6 +1311,16 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
                   "ordinal": 4,
                   "kind": "KIND_QUERY",
                   "streamed": false
+                },
+                {
+                  "ordinal": 5,
+                  "kind": "KIND_QUERY",
+                  "streamed": true
+                },
+                {
+                  "ordinal": 6,
+                  "kind": "KIND_COMMAND",
+                  "streamed": true
                 }
               ]
             },
@@ -1359,6 +1689,16 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
                   "ordinal": 4,
                   "kind": "KIND_QUERY",
                   "streamed": false
+                },
+                {
+                  "ordinal": 5,
+                  "kind": "KIND_QUERY",
+                  "streamed": true
+                },
+                {
+                  "ordinal": 6,
+                  "kind": "KIND_COMMAND",
+                  "streamed": true
                 }
               ]
             },
@@ -1448,6 +1788,16 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
                   "ordinal": 4,
                   "kind": "KIND_QUERY",
                   "streamed": false
+                },
+                {
+                  "ordinal": 5,
+                  "kind": "KIND_QUERY",
+                  "streamed": true
+                },
+                {
+                  "ordinal": 6,
+                  "kind": "KIND_COMMAND",
+                  "streamed": true
                 }
               ]
             },
@@ -1556,7 +1906,7 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
   ],
   "catalog": {
     "package": "lint.nested",
-    "hash": "36jzFMKJ+9VezCI2cznUvRh0ygNIgRZY1wsV8/lGNPs=",
+    "hash": "SuTe7wnJnf5vp1UAz2azrUmPM9L/FFHza5cqmdlW3r8=",
     "retired": [],
     "compatible": []
   },
@@ -1571,6 +1921,12 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
         "declaration": 1,
         "root": "FB_ROOT_KIND_OWN",
         "maxSize": 63
+      },
+      {
+        "declaration": 0,
+        "root": "FB_ROOT_KIND_OWN",
+        "tuple": 0,
+        "maxSize": 33
       }
     ],
     "tables": [
@@ -1631,6 +1987,12 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
         ],
         "vtableSlots": 1,
         "rootBox": 0
+      },
+      {
+        "name": "WidgetPutParams",
+        "slots": [],
+        "vtableSlots": 0,
+        "tuple": 0
       }
     ]
   },
@@ -1704,6 +2066,13 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
           }
         ],
         "declaration": 1
+      },
+      {
+        "size": 0,
+        "align": 8,
+        "fields": [],
+        "pads": [],
+        "tuple": 0
       }
     ],
     "refused": [],
@@ -1797,6 +2166,11 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
           }
         ],
         "structDeclaration": 1
+      },
+      {
+        "name": "WidgetPutParams",
+        "fields": [],
+        "tuple": 0
       }
     ],
     "refused": []

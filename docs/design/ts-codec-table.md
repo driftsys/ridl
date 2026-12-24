@@ -1,19 +1,28 @@
 # The generated TypeScript codec table
 
 With `[backend.typescript] codec = true`, `ridl-backend-ts` writes
-`<base>.codec.ts` beside `<base>.ts` for every package that has a payload root
-with a codec, its own or a foreign scalar its interfaces name, or a supported
-stream call, and for `ridl.std` when a package's codec file imports it. The file
-gives a TypeScript program the facts it needs to send and read the payloads of a
-package through the wasm codec of
+`<base>.codec.ts` beside `<base>.ts` for every package that gets a codec module,
+as [What is generated](#what-is-generated) states, and for `ridl.std` when a
+package's codec file imports it. The file gives a TypeScript program the facts
+it needs to send and read the payloads of a package through the wasm codec of
 [ADR-0020](../decisions/ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 7: one `encode<Name>` and one `decode<Name>` per payload type, over
 plain objects; one table per interface that gives each interaction its address,
 its kind and its payload functions; one client class for each interface that has
-a member with a method, with methods for the interactions that can have them
-(see [What is generated](#what-is-generated)); and the catalog name, the catalog
-hash, the payload type names and the rule texts that the wasm module is loaded
-with. `@driftsys/ridl-runtime` resolves the wasm type ids from those names.
+a member with a method or a nested member with an accessor, with methods for the
+interactions that can have them (see [What is generated](#what-is-generated));
+and the catalog name, the catalog hash, the payload type names and the rule
+texts that the wasm module is loaded with. `@driftsys/ridl-runtime` resolves the
+wasm type ids from those names.
+
+In this record an _interface_ is an interface shape: a declared interface, or
+the inline body of a `service`. An inline body gets the table, the client class,
+the signal checks, the stream and call methods and the nested members that a
+declared interface gets, under the service's declared name
+([ADR-0034](../decisions/ADR-0034-service-declaration-names.md)), so
+`service Climate { ... }` gives the table `Climate` and the class
+`ClimateClient`. It cannot be nested, so it has no `new<Name>ClientView`
+factory. A model that does not carry the declared name of a shape is refused.
 
 This is the design as built. The code and its tests are the source of truth;
 where this record and the code differ, this record is corrected. The original
@@ -35,7 +44,7 @@ description.
 | `ridl_type_id` and `type_id_of`                                                                                                            | `crates/ridl-backend-rust/src/wasm.rs`                                                                                                |
 | `loadCodec`, `Codec.typeId`, `PayloadCodec`, `MemberRef`                                                                                   | `packages/ridl-runtime/src/codec.ts`, `packages/ridl-runtime/src/errors.ts`                                                           |
 | The pin test of the type names and rules                                                                                                   | `crates/ridlc/tests/codec_table.rs`                                                                                                   |
-| The interop, foreign-only, open enum, strict enum, single-component (`codec-single`) and stream fixtures                                   | `crates/ridl-backend-ts/tests/fixtures/codec*/`, checked by the recipe `_codec-ts-check`                                              |
+| The interop, foreign-only, open enum, strict enum, single-component (`codec-single`), nested member (`codec-nested`) and stream fixtures   | `crates/ridl-backend-ts/tests/fixtures/codec*/`, checked by the recipe `_codec-ts-check`                                              |
 | The `make<Name>` constructors of `<base>.ts` and their checks (`scalar_checks`)                                                            | `crates/ridl-backend-ts/src/lib.rs`                                                                                                   |
 | The float step lattice that `make<Name>` and the wasm codec share                                                                          | `crates/ridl-ir/src/step.rs`, `packages/ridl-runtime/src/step.ts`                                                                     |
 | `ConstraintError`, `codePointLength`, `checkWellFormed`, `isWellFormedString`, `offFloatPoints`, `offFloatStep` and the signal check types | `packages/ridl-runtime/src/{errors,length,well_formed,step,checks}.ts`                                                                |
@@ -56,6 +65,15 @@ check helpers of `@driftsys/ridl-runtime` with or without it. The public
 `generate(package)` of the crate does not write the file: only the request's
 model carries the catalog hash of the unit that the wasm module is built from.
 
+The codec file and `<base>.ts` write each JavaScript global they use as
+`globalThis.<Name>`, as a value and as a type, for example
+`globalThis.Uint8Array`, `globalThis.Promise` and `globalThis.undefined`. A
+declaration of the package may take such a name — `interface Uint8Array` writes
+`export const Uint8Array` — and the qualified form still reads the global;
+[Known gaps](#known-gaps) lists the names that still do not type-check. The
+fixtures `codec-globals` and `codec-global-types` of the backend are
+type-checked with declarations named this way.
+
 Its exports:
 
 - `CATALOG_NAME` and `CATALOG_HASH` (32 bytes) — the unit's catalog.
@@ -71,17 +89,23 @@ Its exports:
   `Payload<FlatBuffers>` impl and an entry in `WASM_PAYLOAD_TYPES` (D-2). `Name`
   is the type `<base>.ts` exports. `flatc`'s classes, builders and `<Name>Box`
   tables never appear in a signature.
+- `new<Name>ClientView` for every declared interface that has a client class —
+  the factory that makes a view of the class under an instance number, which the
+  module of a package that nests the interface imports (D-36). Its doc comment
+  carries `@internal`.
 - `signalChecks(codec: Codec): readonly SignalCheckEntry[]` — written when at
-  least one signal has a table entry. It returns one entry per such signal, for
-  the `checks` option of `connect` in `@driftsys/ridl-transport-ws`. Each
-  entry's check calls `codec.verify(typeId, bytes)` with a type id that
-  `codec.typeId` resolved once, when `signalChecks` ran, and passes the payload
-  when verification succeeds. A `malformed` or `unknown-type` result is
-  `"corrupt"`; a `rule` result whose text is in `RULES` is `{ rule }`; any other
-  `rule` result throws `CodecError`, which the session counts as `"corrupt"` and
-  reports as a `check-failed` note. The module uses only `$rt.Codec`,
-  `$rt.SignalCheckEntry` and `$rt.CodecError` of `@driftsys/ridl-runtime` for
-  it, and nothing from the WebSocket package.
+  least one signal has a table entry. It returns one entry per such signal, and
+  one more for each instance of a nested member whose interface has such a
+  signal (D-36), for the `checks` option of `connect` in
+  `@driftsys/ridl-transport-ws`. Each entry's check calls
+  `codec.verify(typeId, bytes)` with a type id that `codec.typeId` resolved
+  once, when `signalChecks` ran, and passes the payload when verification
+  succeeds. A `malformed` or `unknown-type` result is `"corrupt"`; a `rule`
+  result whose text is in `RULES` is `{ rule }`; any other `rule` result throws
+  `CodecError`, which the session counts as `"corrupt"` and reports as a
+  `check-failed` note. The module uses only `$rt.Codec`, `$rt.SignalCheckEntry`
+  and `$rt.CodecError` of `@driftsys/ridl-runtime` for it, and nothing from the
+  WebSocket package.
 - `export interface <InducedName.rust>` for every induced tuple that is a
   payload type — the parameter list of a call that is not exactly one named
   type, and a tuple reply of a query (D-9). An induced tuple with no field is
@@ -101,9 +125,17 @@ Its exports:
   ([`ridl-transport-ws-ts.md`](ridl-transport-ws-ts.md)). A tombstone has no
   entry. A query with a fallible `T | E` reply has no `reply`. An interaction
   whose payload has no finite bound has no entry, and a comment stands at its
-  place. A table entry does not always mean a method: a command, a query, a
-  signal, an event and a supported stream member get methods of the interface's
-  client class ([D-30 to D-35](#the-client-class) and
+  place. A nested interface member has an entry too,
+  `{ ord, kind: "nested", instances, table }`, with no `iface` and no payload,
+  because the member is not addressed under the outer number: `instances` lists
+  the interface numbers of its instances in index order, one number for the
+  named form, and `table` is the table of the nested interface, also when that
+  interface has no client class ([D-36](#the-client-class)). The module declares
+  the table of a nested interface before the table that names it, because a
+  `const` is not readable before its declaration; every other table keeps its
+  place in the model. A table entry does not always mean a method: a command, a
+  query, a signal, an event and a supported stream member get methods of the
+  interface's client class ([D-30 to D-35](#the-client-class) and
   [D-17 and D-18](#stream-functions)), and the exceptions are listed in the
   paragraph on `<Interface>Client` below, which lists: a `fixed` member, a
   signal with a `= value` init override, with an init-less payload or with a
@@ -116,19 +148,22 @@ the package's part of `WASM_PAYLOAD_TYPES`, but gets no `encode` or `decode`,
 because `<base>.ts` does not export its type; an interaction whose payload type
 is internal is refused (D-2).
 
-The file is written only where it can be used. A package gets one when it has at
-least one payload root that gets a codec, local or foreign (an interface whose
-one payload type is `ridl.std.Name` is enough), or a supported stream call. A
-raw-only parameterless stream can therefore cause a codec module to be written
-without a named payload root; a package with neither gets no file. The file
-imports the builder, `<base>.ts` and `flatc`'s barrel only when it has a local
-payload type, because a package without one has no table and `flatc` writes no
-barrel for it. `ridl.std` gets a file only when a package's codec file imports
-it, for a payload type that is a `ridl.std` scalar; `ridlc` asks the backend
-(`codec_imports`, which applies the same predicate as `generate_codec`) before
-it writes the standard package's emits. A private `codec<Name>` constant, the
-`PayloadCodec` an interface entry holds, is written only for a payload type an
-entry names, so that `deno lint` reports nothing unused in the file.
+The file is written only where it can be used. A package gets one when at least
+one of three holds: it has a payload root that gets a codec, local or foreign
+(an interface whose one payload type is `ridl.std.Name` is enough); it has a
+supported stream call; or it has a nested member whose interface another package
+declares (D-36). A raw-only parameterless stream can therefore cause a codec
+module to be written without a named payload root, and a nested member can cause
+one with no payload root and no stream call; a package with none of the three
+gets no file. The file imports the builder, `<base>.ts` and `flatc`'s barrel
+only when it has a local payload type, because a package without one has no
+table and `flatc` writes no barrel for it. `ridl.std` gets a file only when a
+package's codec file imports it, for a payload type that is a `ridl.std` scalar;
+`ridlc` asks the backend (`codec_imports`, which applies the same predicate as
+`generate_codec`) before it writes the standard package's emits. A private
+`codec<Name>` constant, the `PayloadCodec` an interface entry holds, is written
+only for a payload type an entry names, so that `deno lint` reports nothing
+unused in the file.
 
 The file starts with the generated marker and header that `<base>.ts` carries,
 then `/* eslint-disable */`. Payload functions and tables carry a one-sentence
@@ -147,20 +182,22 @@ runtime types, helpers and adapters described in D-17; they import nothing from
 the WebSocket package. A module with a signal also uses the runtime's
 `$rt.Codec`, `$rt.SignalCheckEntry` and `$rt.CodecError` for `signalChecks`. A
 module writes `<Interface>Client` for an interface that has at least one call,
-stream, signal or event method with a codec and a finite bound, and the class
-uses the ports its members need (`$rt.Caller`, `$rt.StreamCaller`,
-`$rt.SignalReader`, `$rt.EventSource`), `$rt.CallOptions`, `$rt.WaitOptions`,
-`$rt.Sample`, `$rt.Occurrence`, `$rt.Codec` and the values `$rt.checkCatalog`,
+stream, signal or event method with a codec and a finite bound, or at least one
+accessor of a nested member ([D-36](#the-client-class)), and the class uses the
+ports its members need (`$rt.Caller`, `$rt.StreamCaller`, `$rt.SignalReader`,
+`$rt.EventSource`), `$rt.CallOptions`, `$rt.WaitOptions`, `$rt.Sample`,
+`$rt.Occurrence`, `$rt.Codec` and the values `$rt.checkCatalog`,
 `$rt.encodeRequest`, `$rt.decodeReply`, `$rt.decodeSample`,
 `$rt.decodeOccurrence` and `$rt.initSample`. It also writes `<Interface>Event`
-for an interface with an event. A signal gets methods only when `<base>.ts`
-exports the `init<Name>` function of its payload type, which the domain emitter
-decides, so the sample of a signal with no value yet can hold an init value. A
-`fixed` member and a member of an `internal` interface get no method, and a
-query with an inline fallible `T | E` reply has no reply codec and so no method.
-Three signal cases get none either, and the class says why in a comment: the
-signal has a `= value` init override, its payload type has no init function, or
-its payload type is declared in another package. Such a signal is reachable only
+for an interface with an event of its own, or with a nested member whose
+interface has an event. A signal gets methods only when `<base>.ts` exports the
+`init<Name>` function of its payload type, which the domain emitter decides, so
+the sample of a signal with no value yet can hold an init value. A `fixed`
+member and a member of an `internal` interface get no method, and a query with
+an inline fallible `T | E` reply has no reply codec and so no method. Three
+signal cases get none either, and the class says why in a comment: the signal
+has a `= value` init override, its payload type has no init function, or its
+payload type is declared in another package. Such a signal is reachable only
 through `signalChecks` and the raw port (tracked in driftsys/ridl#1371), and
 `bind` registers the checks only of the signals that have methods. A client
 class name, an event union name or a method name that another declaration or
@@ -181,20 +218,24 @@ table metadata key of that name; the error names both sources.
 ## The client class
 
 For every interface that is not `internal` and has at least one member with a
-method, the module holds `<Interface>Client`. This section records the class as
-a whole; the stream members are described by D-17 and D-18, which apply the same
-rules. A TypeScript program binds a client to a port and calls its methods; it
-does not address a member by interface number and ordinal, and it does not
-encode or decode a payload.
+method or a nested member with an accessor ([D-36](#the-client-class)), the
+module holds `<Interface>Client`. This section records the class as a whole; the
+stream members are described by D-17 and D-18, which apply the same rules. A
+TypeScript program binds a client to a port and calls its methods; it does not
+address a member by interface number and ordinal, and it does not encode or
+decode a payload.
 
-**D-30. One class per interface that has a method, bound to ports.** The class
-is built with `<Interface>Client.bind(port, codec)`. The type parameter of
-`bind` is the intersection of the ports the interface's members need: `Caller`
-for a command or a query, `SignalReader` for a signal, `EventSource` for an
-event and `StreamCaller` for a stream member. An interface with only signals
-binds over an object that implements `SignalReader` alone, as `HornClient` of
-the cabin example does. The ports are the interfaces of
-`@driftsys/ridl-runtime`; they carry bytes and addresses and never name a
+**D-30. One class per interface that has a method or an accessor, bound to
+ports.** The class is built with `<Interface>Client.bind(port, codec)`, the only
+public way to make it. The class holds its interface number in a private field
+`#iface`, which its private constructor sets, and every port call reads that
+field, so one class serves a top-level interface and a nested instance of it
+(D-36). The type parameter of `bind` is the intersection of the ports the
+interface's members need: `Caller` for a command or a query, `SignalReader` for
+a signal, `EventSource` for an event and `StreamCaller` for a stream member. An
+interface with only signals binds over an object that implements `SignalReader`
+alone, as `HornClient` of the cabin example does. The ports are the interfaces
+of `@driftsys/ridl-runtime`; they carry bytes and addresses and never name a
 payload type, a codec or a transport. `Session` of `@driftsys/ridl-transport-ws`
 implements all four ([`ridl-transport-ws-ts.md`](ridl-transport-ws-ts.md)), and
 a test fake can implement any of them.
@@ -203,10 +244,12 @@ a test fake can implement any of them.
 `CatalogMismatch` when the catalog hash of the port or of the codec differs from
 `CATALOG_HASH`. It resolves the type id of every payload with `codec.typeId`,
 which throws `UnknownPayloadType` for a name the wasm module does not know, and
-it registers the check of each signal that has methods with `port.checkWith`. A
-program that binds a client therefore does not pass `signalChecks(codec)` to
-`connect`; the function stays exported for a program that uses the transport
-without a client.
+it registers the check of each signal that has methods with `port.checkWith`,
+under the interface number of the class, and the check of each signal of a
+nested interface that has methods under each instance number (D-36). A program
+that binds a client therefore does not pass `signalChecks(codec)` to `connect`;
+the function stays exported for a program that uses the transport without a
+client.
 
 **D-32. A call is verified on both sides and has a bound.** A command or query
 method takes the declared parameters in order, typed with the types of
@@ -252,21 +295,117 @@ on the session, which also clears the held sample.
 event. `onEvent` registers a listener for every accepted occurrence of any
 subscribed event of the interface, in arrival order, and returns the function
 that removes it. The listener receives `<Interface>Event`, a union discriminated
-by `event` (the member name) that holds an `Occurrence<T>`. An occurrence that
-the port refused, or whose payload fails verification, has `detected` set and no
-`value`, so no occurrence is lost without a trace. The client has no method that
-unsubscribes an event: a program ends the subscription with
-`session.unsubscribe(iface, ord)` on the session.
+by `event` (the member name) that holds an `Occurrence<T>`, or, for a nested
+member, the event of the instance (D-36). An occurrence that the port refused,
+or whose payload fails verification, has `detected` set and no `value`, so no
+occurrence is lost without a trace. The client has no method that unsubscribes
+an event: a program ends the subscription with `session.unsubscribe(iface, ord)`
+on the session.
 
 **D-35. Names and collisions.** The class is `<Interface>Client` and the event
 union is `<Interface>Event`. A member named `bind`, `constructor` or `onEvent`,
 a member whose `subscribeX`, `readX` or `watchX` equals the name of another
-member, and a declaration named like the class or the union are refused at
-generation, with an error that names both sources, as the other collision checks
-of the file do. The class keeps its port, codec and type ids in private fields;
-the table objects stay plain data that `connect` reads. They hold no method of
-the class and no port; the only functions in an entry are the `encode` and
-`decode` of its payload codec.
+member, a nested member whose accessor name equals one of those names, two
+nested members whose count constants spell the same name, and a declaration
+named like the class, the union or the factory `new<Interface>ClientView` of
+D-36 are refused at generation, with an error that names both sources, as the
+other collision checks of the file do. The class keeps its port, codec and type
+ids in private fields; the table objects stay plain data that `connect` reads.
+They hold no method of the class and no port; the only functions in an entry are
+the `encode` and `decode` of its payload codec.
+
+**D-36. Nested interface members.** A nested member of an interface
+([ADR-0037](../decisions/ADR-0037-nested-interface-members.md)) is a
+consumer-side accessor of the outer class, as the Rust face has one
+([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) decision 5).
+There is no publisher and no provider in TypeScript.
+
+- **The accessor.** For a nested member whose interface has a client class, in
+  this module or in the codec module of the package that declares it, the outer
+  class has `name(): <Nested>Client` for the named form, and
+  `name(index: number): <Nested>Client | undefined` with the static count `NAME`
+  (the member's snake case name in upper case) for the indexed form. An index
+  that is not an integer from 0 to `NAME - 1` gives `undefined`. A nested
+  interface that has `fixed` members only has no client class, so its member has
+  no accessor, and the class of the outer interface holds a comment that says
+  so. The outer interface has a class when it has an accessor, even with no
+  member of its own that has a method; an outer interface that has neither a
+  method nor an accessor has no class, so the module holds no comment for its
+  nested interface.
+- **The view.** The view is the nested interface's own client class, made once
+  in the outer constructor under each instance number, read from the `instances`
+  of the member table entry, and returned by every call of the accessor. The
+  module declares a factory `new<Nested>ClientView` for the class, which the
+  class assigns in a static block, because a private constructor cannot be
+  reached from another class and the factory is the only way to make a view
+  without a public constructor. The module exports the factory, so that the
+  module of another package can make a view of a class that this module
+  declares; its doc comment carries `@internal`, and the constructor stays
+  private.
+- **The entry names its table.** A nested entry holds `table`, the table of the
+  nested interface, so `connect({ interfaces: [Screen] })` needs the outer table
+  only. The entry is a `NestedEntry` of `@driftsys/ridl-transport-ws`, and
+  `connect` records each member of `table` under each number of `instances`,
+  with the ordinal of the member, for its limit and its kind. It records nothing
+  for the nested entry itself. Nesting is one level deep, so the nested entries
+  of `table` are not read. A table that the program also lists, such as
+  `[Screen, Widget]`, is recorded under its own number too, and the two records
+  do not conflict. The alternative, that the program also passes `Widget` and
+  the session matches it by number, was rejected: a table left out would give
+  the members of the instances the default ceiling with no error.
+- **The tables are captured.** The generated code reads a table through
+  `const $table_<Interface> = <Interface>`, declared once before the class, and
+  not by the interface's bare name. An interface that has no client class gets
+  the declaration once before `signalChecks`, and only when it has a signal, or
+  when it holds a nested member whose target has a signal, or when it is such a
+  target. A RIDL identifier cannot start with `$`, so a parameter or a local of
+  the generated code, such as `port`, `codec`, `args`, `raw`, `opts` or
+  `listener`, cannot shadow it. The constructor, `bind`, every call, feed and
+  `onEvent` method, the lines of the constructor that make the views, and the
+  entries of `signalChecks` read the capture. Every client class holds the
+  capture, also a class of an interface that nests nothing, so one code shape
+  serves every class.
+- **Checks.** `bind` resolves the type id of each signal of a nested interface
+  that has a client method once, and registers the check under each instance
+  number. `signalChecks` returns one entry per instance for each such signal
+  that has a table entry, also for the members of an `internal` outer interface,
+  which has no class, view or `bind`: a session receives the signals of its
+  instances under their own numbers, so a program that uses the transport
+  without a class would otherwise receive unchecked payloads. A view registers
+  nothing itself, because it is not bound.
+- **Events.** `<Outer>Event` has a variant `{ event, index, inner }` for an
+  indexed member and `{ event, inner }` for a named one, for each nested member
+  whose interface has an `onEvent`; `event` is the member name and `inner` is
+  the nested interface's event. The outer `onEvent` listens under its own number
+  when the outer interface has an event of its own, and delegates to the
+  `onEvent` of each view; an outer interface with no event of its own adds no
+  listener of its own. A view's `onEvent` works on its own: the session keeps a
+  set of listeners for each interface number, so two listeners lose no
+  occurrence. The Rust view's `next_event` returns `ReadError::Borrowed`
+  instead, because its occurrences come from one shared stream.
+- **A nested interface of another package.** The module of the outer interface
+  imports the codec module of that package as `<alias>_codec`, where the alias
+  is the package name with each `.` replaced by `_`, and names the table, the
+  client class, the event type and the factory of the nested interface through
+  it. A read of the other table inside a function body goes through a
+  module-level capture `$table_<alias>_<Name>`. The facts of each package come
+  from its own model, so two packages that give one number to different
+  interfaces do not mix. `generate_codec_with` takes the other packages;
+  `generate_codec` has none, so it returns a `GenerateError` for such a member.
+- **Streams and uploads.** A stream member or an upload of a nested interface is
+  a method of the view, as of any client class (D-17 and D-18), and sends its
+  call under the instance number that the view holds. The port of the outer
+  class includes those of its views, so `bind` asks for `StreamCaller` when a
+  nested interface needs it, also when the outer interface has no call of its
+  own.
+- **Refusals.** A build that emits `typescript` with `codec = true` draws
+  RIDL-168 for a nested interface that another package declares when that
+  package gets no codec module, because the module would import a file that is
+  not written. The nested members of an inline service body are refused on the
+  same terms.
+- **The wasm codec does not change.** Its functions take a payload type and
+  bytes, never an interface number, and the payload types of the nested
+  interface are roots of its own package whether it is nested or not.
 
 ### Why a class, and what it replaced
 
@@ -276,7 +415,7 @@ that implements them, and a generated type that is bound to a port. The ports
 are Promise-based, not poll-based, but keep the Rust split by interaction kind
 and the byte-only boundary (ADR-0020 decision 7).
 
-Decisions that shaped D-30 to D-35:
+Decisions that shaped D-30 to D-36:
 
 - **One class per interface.** `bind` is the one place for the catalog check,
   the type-id resolution and the signal check registration, as `Bind::new` is in
@@ -300,14 +439,18 @@ Decisions that shaped D-30 to D-35:
 
 Alternatives considered:
 
-| Alternative                                                                 | Verdict  | Why                                                                                                                                                                                                                         |
-| --------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a small structural interface per generated module, as `StreamTransport` was | rejected | it gives a provider emulator nothing to implement and tests no in-process path, and every consumer tool would still bind to `Session`                                                                                       |
-| free functions with a context, `Cabin_setLevel(ctx, level)`                 | rejected | the catalog check, the type-id resolution and the signal check registration would run on every call or need a separate setup step that a program can forget, and the per-signal listeners would have no object to hold them |
-| methods on the table object, `Cabin.setLevel.call(...)`                     | rejected | the table is plain data that `connect` reads; functions in it would change that type and make the table depend on a port                                                                                                    |
-| poll-based ports, a literal port of `Caller::command`, `ack` and `forget`   | rejected | TypeScript has Promises and `AbortSignal`, and `Session` already exposes calls as Promises; a poll API would add a loop to every client for no gain                                                                         |
-| the stream free functions kept as deprecated wrappers                       | rejected | no published consumer exists outside this repository's examples, and two APIs for one call double the fixture tests                                                                                                         |
-| a nullable `value` for `init` and `invalid` samples                         | rejected | it differs from the Rust client, which returns the init value, and every program would write the absent-value branch (D-33)                                                                                                 |
+| Alternative                                                                     | Verdict  | Why                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a small structural interface per generated module, as `StreamTransport` was     | rejected | it gives a provider emulator nothing to implement and tests no in-process path, and every consumer tool would still bind to `Session`                                                                                       |
+| free functions with a context, `Cabin_setLevel(ctx, level)`                     | rejected | the catalog check, the type-id resolution and the signal check registration would run on every call or need a separate setup step that a program can forget, and the per-signal listeners would have no object to hold them |
+| methods on the table object, `Cabin.setLevel.call(...)`                         | rejected | the table is plain data that `connect` reads; functions in it would change that type and make the table depend on a port                                                                                                    |
+| poll-based ports, a literal port of `Caller::command`, `ack` and `forget`       | rejected | TypeScript has Promises and `AbortSignal`, and `Session` already exposes calls as Promises; a poll API would add a loop to every client for no gain                                                                         |
+| the stream free functions kept as deprecated wrappers                           | rejected | no published consumer exists outside this repository's examples, and two APIs for one call double the fixture tests                                                                                                         |
+| a nullable `value` for `init` and `invalid` samples                             | rejected | it differs from the Rust client, which returns the init value, and every program would write the absent-value branch (D-33)                                                                                                 |
+| indexed copies of the nested methods on the outer class, `screen.slotsLevel(i)` | rejected | every method of the nested interface would be copied once per nested member, each copy needs a collision check, and code written for the nested interface's own class could not work with an instance (D-36)                |
+| a second view class per nested interface with a public constructor              | rejected | two classes would have to stay in step, and a public constructor bypasses `bind` (D-36)                                                                                                                                     |
+| the outer `onEvent` listens under each instance number and decodes the event    | rejected | it needs the type ids of the nested interface, which are private fields of its class; delegating to the `onEvent` of each view needs no access to another class's fields (D-36)                                             |
+| keep RIDL-168 for nested streams until a test over a real server exists         | rejected | the fake port shows the interface number of each call, which is the only part that nesting changes, so a server adds nothing (D-36)                                                                                         |
 
 ## Stream functions
 
@@ -680,6 +823,8 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
 
 ## Known gaps
 
+- With `codec = true`, a nested interface of another package that gets no codec
+  module is refused with RIDL-168 (D-36).
 - The client does not check `require` clauses before it sends; the provider
   checks them (D-32). A clause translator for TypeScript is tracked by
   driftsys/ridl#1360.
@@ -696,6 +841,21 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
   so the file cannot leave the field out of the buffer. The generated Rust codec
   keeps absent and empty apart, so a buffer it wrote with the field absent reads
   as empty in TypeScript.
+- Some declaration names are accepted and give a module that does not
+  type-check:
+  - `const globalThis` or `enum globalThis`, in `<base>.ts`, when the module
+    reads a global, and `interface globalThis`, in the codec file. The
+    declaration is a value that hides the object the qualified names start from.
+    A `struct`, `union` or `type` named `globalThis` type-checks.
+  - A `struct`, `enum`, `union` or `type` named `undefined`, in `<base>.ts`:
+    TypeScript does not allow a type of that name.
+  - A `struct`, `enum` or `union` named `Object`, in the codec file: `flatc`
+    names its class `Object_`, and the codec file writes `Object`.
+- `flatc`'s TypeScript output does not qualify globals. A `struct`, `enum` or
+  `union` named `Uint8Array` or `BigInt` gives `flatc` output that does not
+  type-check when a table that holds it also has, for `Uint8Array`, a `bytes`
+  field, and for `BigInt`, a required 64-bit integer field. A `struct` of one of
+  these names that has such a field itself fails too, with no holder.
 - A foreign struct, union or enum reached from a payload is refused. The
   designed path is to emit self-contained converters for it into the reaching
   package's file from `model.foreign`, with an import of the foreign package's

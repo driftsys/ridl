@@ -7,6 +7,7 @@ use std::time::{Duration as StdDuration, SystemTime, UNIX_EPOCH};
 use ridl_loopback::{ClockSource, Loopback, TAI_MINUS_UTC};
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
+    Tolerance,
 };
 use ridl_rt::port::{
     Caller, Clock, CoherentSignals, EventRaiseAt, EventSink, EventSource, Handler, RaiseError,
@@ -77,6 +78,7 @@ fn a_system_clock_reads_tai() {
 #[test]
 fn a_system_clock_loopback_ages_a_signal_in_real_time() {
     let mut rt = Loopback::with_clock(CAT, ClockSource::System);
+    rt.set_tolerance(Tolerance::EXACT);
     rt.register::<Fast>();
     rt.set(NO, FAST, &[1]).unwrap();
     rt.commit();
@@ -97,11 +99,13 @@ fn a_supplied_clock_is_read() {
 
 #[test]
 fn a_clock_source_that_steps_back_never_moves_now_back() {
+    // The first value is the read that stamps the creation of the store, and
+    // the source steps back right after it.
     let rt = Loopback::with_clock(CAT, supplied(&[9_000, 8_000, 9_500]));
     let reads = [rt.now(), rt.now(), rt.now()];
     assert_eq!(
         reads,
-        [Timestamp(9_000), Timestamp(9_000), Timestamp(9_500)],
+        [Timestamp(9_000), Timestamp(9_500), Timestamp(9_500)],
         "the floor holds a step back and follows the source past it"
     );
 }
@@ -139,6 +143,7 @@ impl Clock for Shared {
 fn shared_at(value: i64) -> (Loopback, Arc<AtomicI64>) {
     let cell = Arc::new(AtomicI64::new(value));
     let rt = Loopback::with_clock(CAT, ClockSource::Supplied(Box::new(Shared(cell.clone()))));
+    rt.set_tolerance(Tolerance::EXACT);
     (rt, cell)
 }
 
@@ -277,7 +282,9 @@ fn the_order_rule_spans_every_sink_handle_of_one_runtime() {
 fn envelope_stamps_do_not_step_back_with_a_supplied_clock() {
     // Each `raise` reads the clock twice: once for the stamp and once for the
     // check against `now`. The source steps back, then past its first value.
-    let mut rt = Loopback::with_clock(CAT, supplied(&[9_000, 9_000, 8_000, 8_000, 9_500, 9_500]));
+    // Its first value is the read that stamps the creation of the store.
+    let script = [9_000, 9_000, 9_000, 8_000, 8_000, 9_500, 9_500];
+    let mut rt = Loopback::with_clock(CAT, supplied(&script));
     rt.subscribe(NO, &[EVENT]).unwrap();
     for tag in 1..=3u8 {
         let _ = rt.raise(NO, EVENT, &[tag], None);
@@ -291,4 +298,30 @@ fn envelope_stamps_do_not_step_back_with_a_supplied_clock() {
         stamps,
         [Timestamp(9_000), Timestamp(9_000), Timestamp(9_500)]
     );
+}
+
+#[test]
+fn an_unpublished_signal_is_stamped_with_the_creation_time() {
+    let (rt, cell) = shared_at(5_000);
+    cell.store(9_000, Ordering::SeqCst);
+    let init = Envelope {
+        stamp: Timestamp(5_000),
+        seq: 0,
+    };
+    let mut out = [0u8; 4];
+    let raw = rt.read(NO, FAST, &mut out).unwrap();
+    assert_eq!(raw.envelope, init, "read");
+
+    let mut samples = [RawSample {
+        provenance: Provenance::Init,
+        freshness: Freshness::Unbounded,
+        envelope: Envelope {
+            stamp: Timestamp(0),
+            seq: 0,
+        },
+        len: 0,
+    }];
+    rt.read_coherent(NO, &[FAST], &mut out, &mut samples)
+        .unwrap();
+    assert_eq!(samples[0].envelope, init, "read_coherent");
 }

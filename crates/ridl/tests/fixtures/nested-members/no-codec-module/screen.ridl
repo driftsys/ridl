@@ -1,0 +1,7 @@
+package app
+
+import app.parts.Plate
+
+interface Screen {
+  plate : Plate
+}

@@ -72,6 +72,7 @@ mod names;
 mod path;
 mod podbuf;
 mod proto3;
+pub mod proto3_names;
 mod resolve;
 mod unbounded;
 mod uses;

@@ -231,6 +231,83 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
             },
             "family": "FAMILY_DISPATCH"
           }
+        },
+        {
+          "name": "history",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "Streams the pairs read from `at` on.",
+          "labels": [],
+          "ordinal": 5,
+          "links": [],
+          "see": [],
+          "since": [],
+          "queryDef": {
+            "params": [
+              {
+                "name": "at",
+                "type": {
+                  "optional": false,
+                  "named": "Level"
+                },
+                "doc": "",
+                "links": [],
+                "see": [],
+                "since": []
+              }
+            ],
+            "returnType": {
+              "value": {
+                "optional": false,
+                "stream": {
+                  "named": "Pair"
+                }
+              }
+            },
+            "contracts": [],
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "maxUs": "1000000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH"
+          }
+        },
+        {
+          "name": "put",
+          "visibility": "VISIBILITY_UNSPECIFIED",
+          "isError": false,
+          "doc": "Uploads bytes to the widget.",
+          "labels": [],
+          "ordinal": 6,
+          "links": [],
+          "see": [],
+          "since": [],
+          "commandDef": {
+            "params": [
+              {
+                "name": "data",
+                "type": {
+                  "optional": false,
+                  "stream": {
+                    "primitive": "PRIMITIVE_TYPE_BYTES"
+                  }
+                },
+                "doc": "",
+                "links": [],
+                "see": [],
+                "since": []
+              }
+            ],
+            "contracts": [],
+            "timing": {
+              "mode": "TIMING_MODE_RANGE",
+              "maxUs": "1000000",
+              "defaultApplied": false
+            },
+            "family": "FAMILY_DISPATCH",
+            "shape": "SHAPE_NONE"
+          }
         }
       ],
       "number": 10,

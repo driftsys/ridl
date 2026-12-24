@@ -232,10 +232,10 @@ pub fn generate_with(
 /// nested interface's items, which no output holds, so the package is
 /// refused with an error that names the
 /// nested member and the nested interface ([`skipped_interfaces`] decides
-/// the skips). An interface that is not skipped and whose nested member
-/// names an interface with a stream member or an upload is refused too
-/// (driftsys/ridl#1516).
-/// `ridl build` refuses both with RIDL-168 before the backend runs.
+/// the skips). An interface that is not skipped and whose nested member lists
+/// instances that are not as many as its count is refused too.
+/// `ridl build` refuses the skipped nested interface with RIDL-168 before the
+/// backend runs.
 pub fn generate_pipeline(
     package: &v2::Package,
     encodings: &[WireEncoding],
@@ -474,8 +474,8 @@ pub(crate) fn generate_pipeline_over(
     // interface's items, which the output does not hold. The model shows the
     // skips of this package only; `generate_pipeline` and `ridl build`
     // (RIDL-168) refuse a skipped nested interface of another package. An
-    // interface whose nested interface has a stream member or an upload is
-    // refused too, before any doc link is rendered.
+    // interface whose nested member lists instances that are not as many as
+    // its count is refused too, before any doc link is rendered.
     let skipped: Vec<(String, String)> = built
         .iter()
         .filter_map(|(_, interface, produced)| {
@@ -2456,9 +2456,9 @@ fn emit_enum_set(
     // carries one, and an open enum set's `From` keeps it, so a producer
     // that appends a bit to an open enum set sends a value an older consumer
     // reads with the bit in `unknown_bits`. `ridl diff` matches this choice:
-    // an appended bit is `strict_enum_append`, breaking for every encoding,
-    // on a strict enum set, and compatible on an open one (ADR-0031
-    // decision 12).
+    // an appended bit is compatible on a set that was already open and stays
+    // open. Otherwise it is `strict_enum_append`, breaking for every encoding,
+    // also in the change that opens the set (ADR-0031 decision 12).
     //
     // A bit outside the int64 domain contributes nothing to the mask rather
     // than shifting by it. `ridl-sem` reports TYPL-111 for a position outside

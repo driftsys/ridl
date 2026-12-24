@@ -69,8 +69,9 @@ for the as-built map.
   - ADR-0037 — before changing the nested interface member: its rules, its lock
     keys, its diff verdicts or its refusal by a generator.
   - ADR-0038 — before changing what is generated for a nested member: the emits
-    that accept it, RIDL-168, its catalog rows, its Rust face,
-    `Interface::NESTED` or its attach table rows.
+    that accept it, RIDL-168, its catalog rows, its Rust face, its TypeScript
+    client (with `docs/design/ts-codec-table.md`), `Interface::NESTED` or its
+    attach table rows.
   - ADR-0013 (codegen backend scope, _proposed_), ADR-0014 (the IR's encodings)
     and ADR-0016 (the pinned name transform) — bind every backend.
   - ADR-0017 decision 1 — before writing another wire backend; `generate_with`
@@ -339,9 +340,10 @@ member; rsdl is the apex.
                          type-check and test the generated TypeScript
                          codec modules of the fixtures under
                          crates/ridl-backend-ts/tests/fixtures/ against
-                         flatc's output (_codec-ts-check; its ctor fixture
-                         builds no codec module and runs no flatc), run the
-                         unit tests of the check (check_test.ts),
+                         flatc's output (_codec-ts-check; its instances,
+                         codec-global-types and ctor cases build no codec
+                         module and run no flatc), run the unit tests of the
+                         check (check_test.ts),
                          then run the Deno program of examples/cabin/web,
                          which binds the generated CabinClient to a session over
                          the server: it sends setLevel with 30 and with 51, calls
@@ -491,10 +493,13 @@ them.
   `docs/specification/` — out of the harness. A fence you want verified must sit
   in a `docs/book/` file directly. See `CONTRIBUTING.md`, "Writing examples in
   the book".
-- **Diagnostic codes written in Markdown are unguarded.** The catalogue drift
-  check (issue #189) scans `.rs` sources only, so a `TYPL-`/`RIDL-` code cited
-  in `docs/` — including an `allow=<CODE>` fence marker — is not checked against
-  the catalogue. Recorded on driftsys/ridl#191.
+- **Diagnostic codes written in Markdown are checked only in part.** The
+  catalogue drift check (issue #189) scans `.rs` sources only. Tests check the
+  lint table of `docs/book/lints.md` (`book_lints.rs`), the diagnostic tables of
+  the typl, ridl and rsdl references (`crates/ridlc/tests/corpus.rs`), the
+  `FORM-` and `MANI-` tables of the family overview (`ridl-core`'s `diag.rs`),
+  and that each `allow=<CODE>` fence marker of the book names a code its block
+  draws (`book_examples.rs`). A code cited elsewhere in `docs/` is not checked.
 - **The book describes the system as built.** The one runtime in this workspace
   is `ridl-loopback`, which runs in process, is reached only from a test or a
   program that links it, and is not reachable from anything the CLI emits (the

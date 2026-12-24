@@ -1,0 +1,32 @@
+package demo.rack
+
+import demo.parts.Widget
+
+/// A gain.
+type Gain : integer [0..10]
+
+/// A knob, which the package of the rack declares.
+interface Knob {
+  /// The knob's gain.
+  signal gain : Gain @10ms
+}
+
+/// A rack, a service with an inline body.
+service Rack {
+  /// The rack's level.
+  signal level : Gain @10ms
+  /// The rack tripped at a gain.
+  event tripped : Gain @[100ms..1s]
+  /// Sets the rack's gain.
+  command setGain(gain: Gain) @[..50ms]
+  /// Reads the gain that `gain` gives.
+  query echo(gain: Gain): Gain @[..200ms]
+  /// Streams the rack's log lines.
+  query lines(): <string> @[..200ms]
+  /// Uploads the rack's image.
+  command put(data: <bytes>) @[..200ms]
+  /// The knob, of this package.
+  knob : Knob
+  /// The widget, of another package.
+  widget : Widget
+}

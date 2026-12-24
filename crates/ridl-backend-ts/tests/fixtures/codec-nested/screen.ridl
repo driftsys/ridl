@@ -1,0 +1,66 @@
+package nested.demo
+
+/// A level.
+type Level : integer [0..100]
+
+/// Two levels.
+struct Pair {
+  /// The first level.
+  a : Level
+  /// The second level.
+  b : Level
+}
+
+/// One widget of a screen.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+  /// The widget moved.
+  event moved : Pair @[100ms..1s]
+  /// Sets the widget's level.
+  command setLevel(level: Level) @[..50ms]
+  /// Reads two levels at `at`.
+  query read(at: Level): Pair @[..200ms]
+  /// Streams the level pairs from `from`.
+  query chunks(from: Level): <Pair> @[..200ms]
+  /// Streams the widget's log lines.
+  query lines(): <string> @[..200ms]
+  /// Uploads the widget's image.
+  command put(data: <bytes>) @[..200ms]
+  /// Uploads level pairs and replies with their highest level.
+  query send(values: <Pair>): Level @[..200ms]
+}
+
+/// A gauge, which has a signal only.
+interface Gauge {
+  /// The gauge's value.
+  signal value : Level @10ms
+}
+
+/// A plate, which has a fixed member only.
+interface Plate {
+  /// The plate's identity.
+  fixed id : Level
+}
+
+/// A screen with indexed and named widgets, a gauge and a plate.
+interface Screen {
+  /// The screen's brightness.
+  signal brightness : Level @10ms
+  /// The screen dimmed to a level.
+  event dimmed : Level @[100ms..1s]
+  /// The indexed widgets.
+  slots : [Widget; 4]
+  /// The named widget.
+  slot0 : Widget
+  /// The gauge.
+  gauge : Gauge
+  /// The plate.
+  plate : Plate
+}
+
+/// A rack, which nests indexed widgets only.
+interface Rack {
+  /// The rear widgets.
+  rearSlots : [Widget; 2]
+}

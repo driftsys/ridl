@@ -154,7 +154,8 @@ pub(crate) fn classify_in(
         // A reader built from a strict enum or enum set refuses a value it
         // does not name, under every encoding (ADR-0031 decision 12), so an
         // append to one is breaking, and so is closing an open declaration.
-        // Opening one only makes readers accept more.
+        // The `open` keyword gained only makes new readers accept more; an
+        // append beside it has its own `StrictEnumAppend` line.
         Category::StrictEnumAppend | Category::EnumClosed => Verdict::Breaking,
         Category::EnumOpened => Verdict::Compatible,
 
@@ -374,10 +375,9 @@ fn added(change: &Change, old: &v2::Package, new: &v2::Package, scope: &[&v2::Pa
                     &union_slots(new_def),
                 )
         }
-        // An append to an enum or enum set is compatible only when the new
-        // declaration is `open`: a reader built from a strict declaration
-        // refuses a value it does not name (ADR-0031 decision 12). The walk
-        // folds a strict append into `StrictEnumAppend` before this runs.
+        // The walk folds a strict append (`is_strict_enum_append`) into
+        // `StrictEnumAppend` before this runs, so an append that reaches here
+        // was open on both sides, and reading the new side is enough.
         (Some(Kind::EnumDef(old_def)), Some(Kind::EnumDef(new_def))) => {
             new_def.open
                 && appended_slot(
@@ -405,15 +405,14 @@ fn added(change: &Change, old: &v2::Package, new: &v2::Package, scope: &[&v2::Pa
     }
 }
 
-/// Whether `new_decl` is `old_decl` with values or flags appended, and it is an
-/// enum or an enum set that is not `open`: the append the generic rule would
-/// accept, were the declaration open, and that is [`Category::StrictEnumAppend`]
-/// instead.
+/// Whether `new_decl` is `old_decl` with values or flags appended, both enums or
+/// both enum sets, unless both sides are `open`: the append that is
+/// [`Category::StrictEnumAppend`] (ADR-0031 decision 12).
 pub(crate) fn is_strict_enum_append(old_decl: &v2::Decl, new_decl: &v2::Decl) -> bool {
     use v2::decl::Kind;
     match (&old_decl.kind, &new_decl.kind) {
         (Some(Kind::EnumDef(old_def)), Some(Kind::EnumDef(new_def))) => {
-            !new_def.open
+            !(old_def.open && new_def.open)
                 && appended_slot(
                     &value_slots(&old_def.values),
                     &reserved_values(&old_def.reserved),
@@ -421,7 +420,7 @@ pub(crate) fn is_strict_enum_append(old_decl: &v2::Decl, new_decl: &v2::Decl) ->
                 )
         }
         (Some(Kind::EnumSetDef(old_def)), Some(Kind::EnumSetDef(new_def))) => {
-            !new_def.open
+            !(old_def.open && new_def.open)
                 && appended_slot(
                     &value_slots(&old_def.bits),
                     &[],
@@ -1284,7 +1283,11 @@ pub fn explain(category: Category) -> &'static str {
             "              design 7): a frozen number the old side never held is a new\n",
             "              interface, and so is every provisional one — a declaration\n",
             "              with no lock entry carries no identity, and a rename keeps its\n",
-            "              number, so it is never a renamed interface (interface_renamed)"
+            "              number, so it is never a renamed interface (interface_renamed)\n",
+            "  remote      with per-side remote contexts, a member added to a used remote\n",
+            "              declaration, where that is breaking, is reported at the consumer\n",
+            "              path, with `<remote declaration>/<member>` after (ADR-0031\n",
+            "              decision 13)"
         ),
         Category::DeclRemoved => concat!(
             "A declaration, interface, or service present only in the old snapshot.\n",
@@ -1311,7 +1314,10 @@ pub fn explain(category: Category) -> &'static str {
             "              cannot yet tell that retirement from a bare deletion. This\n",
             "              errs on the safe side; carried as debt, see the note on\n",
             "              `diff_composite`. The interaction-level tombstone IS\n",
-            "              recognised — see interaction_retired"
+            "              recognised — see interaction_retired\n",
+            "  remote      with per-side remote contexts, a member removed from a used\n",
+            "              remote declaration is reported at the consumer path, with\n",
+            "              `<remote declaration>/<member>` before (ADR-0031 decision 13)"
         ),
         Category::InterfaceRenamed => concat!(
             "An interface whose interfaces.lock number is the same on both sides and\n",
@@ -1397,7 +1403,11 @@ pub fn explain(category: Category) -> &'static str {
             "              in the same edit as an in-place change to the body is\n",
             "              reported with constraint_changed on the container as well.\n",
             "              An enum or enum-set body whose only differences are changed\n",
-            "              numbers, in any order, reports member_reordered alone"
+            "              numbers, in any order, reports member_reordered alone\n",
+            "  remote      with per-side remote contexts, a moved member of a used remote\n",
+            "              declaration is reported at the consumer path, with\n",
+            "              `<remote declaration>/<member>: <slot>` before and after\n",
+            "              (ADR-0031 decision 13)"
         ),
         Category::EnumReordered => concat!(
             "An enum or enum-set body whose difference is only order: its values or\n",
@@ -1493,8 +1503,19 @@ pub fn explain(category: Category) -> &'static str {
             "              interaction_appended, breaking for the reused identity"
         ),
         Category::KindChanged => concat!(
-            "An interaction whose kind changed (signal, event, command, query, fixed).\n",
-            "  breaking    any direction — the kind selects the transport shape"
+            "An interaction whose kind changed (signal, event, command, query, fixed),\n",
+            "or a declaration that is now of another kind (type, struct, enum, enum\n",
+            "set, union, const). For a compared declaration, the path is the\n",
+            "declaration's. With per-side remote contexts, a surviving old consumer\n",
+            "use of a remote declaration reports the line at its consumer path, once\n",
+            "per path and remote declaration, with `<remote declaration>: <kind>`\n",
+            "before and after (ADR-0031 decision 13). A side without remote context\n",
+            "draws no remote line.\n",
+            "  breaking    any direction — the kind selects the transport shape and\n",
+            "              the wire form of the value. With `--encoding podbuf`, a\n",
+            "              remote struct that changes kind where it is held inline\n",
+            "              (struct field, tuple member, exact-length array element)\n",
+            "              exits 2 with no report"
         ),
         Category::PayloadChanged => concat!(
             "A signal, event, or fixed payload type changed.\n",
@@ -1569,7 +1590,10 @@ pub fn explain(category: Category) -> &'static str {
             "A derived wire width or scalar backing changed.\n",
             "  breaking    any IntWidth or FloatWidth change, uint64 versus int64\n",
             "              included — the resolved width is part of the contract\n",
-            "              (typl 4.2, 5.6)"
+            "              (typl 4.2, 5.6)\n",
+            "  remote      with per-side remote contexts, a remote scalar that an\n",
+            "              interaction reaches is reported at the consumer path, with\n",
+            "              `<remote declaration>: <representation>` before and after"
         ),
         Category::ConstraintChanged => concat!(
             "A scalar constraint changed, or a composite body changed in place.\n",
@@ -1600,12 +1624,21 @@ pub fn explain(category: Category) -> &'static str {
             "              breaking (typl 5.6). Per-side remote contexts report a changed\n",
             "              scalar constraint at each surviving consumer interaction path,\n",
             "              once per path and remote declaration, with the same rule.\n",
-            "              Missing per-side context supplies no comparison."
+            "              Missing per-side context supplies no comparison. A used\n",
+            "              remote struct, enum, enum set or union whose body changed\n",
+            "              in place is reported at the consumer path, with\n",
+            "              `<remote declaration>: old body` before and\n",
+            "              `<remote declaration>: new body` after (ADR-0031\n",
+            "              decision 13)."
         ),
         Category::InitChanged => concat!(
             "A declared or resolved init value changed.\n",
             "  breaking    any direction — the init is the value a consumer reads before\n",
-            "              the first publish, so it is part of the contract (ridl 9.1)"
+            "              the first publish, so it is part of the contract (ridl 9.1)\n",
+            "  remote      with per-side remote contexts, a changed init of a used remote\n",
+            "              scalar type is reported at the consumer path, with\n",
+            "              `<remote declaration>: <init>` before and after (ADR-0031\n",
+            "              decision 13)"
         ),
         Category::ReservedNameRedeclared => concat!(
             "A name retired by a `reserved` tombstone is live again — an interaction\n",
@@ -1668,8 +1701,9 @@ pub fn explain(category: Category) -> &'static str {
             "roots, array elements, map entries and union arms may grow, but their inline\n",
             "members may not. An append that fits entirely in the old head's pad bytes\n",
             "keeps the head size and draws no line; verify does not check pads.\n",
-            "Shrinkage, other equal-size layout changes and general dependency semantic\n",
-            "changes are deferred; this category judges only remote inline growth.\n",
+            "This category judges only remote inline growth; another breaking change of a\n",
+            "used remote declaration that does not depend on `--encoding` draws its own\n",
+            "category.\n",
             "  breaking    with `--encoding podbuf`\n",
             "  compatible  otherwise; listed under the heading \"breaking under podbuf\""
         ),
@@ -1740,20 +1774,23 @@ pub fn explain(category: Category) -> &'static str {
         ),
         Category::StrictEnumAppend => concat!(
             "An enum value or an enum-set flag appended to an enum or an enum set\n",
-            "that is not declared `open`. A reader built from the old declaration\n",
-            "refuses a value or a flag it does not name: the `verify` of podbuf\n",
-            "does, and so does the codec of every encoding that checks the\n",
-            "declaration, so the append is breaking whatever encodings the\n",
-            "comparison is judged for. To let readers accept values a later\n",
+            "unless it is declared `open` on both sides: an append made in the\n",
+            "change that adds or removes `open` is one too. A reader built from a\n",
+            "strict declaration refuses a value or a flag it does not name: the\n",
+            "`verify` of podbuf does, and so does the codec of every encoding that\n",
+            "checks the declaration, so the append is breaking whatever encodings\n",
+            "the comparison is judged for. To let readers accept values a later\n",
             "version adds, declare an open enum or an open enum set (the `open`\n",
             "keyword) before the first release that readers depend on: an append\n",
-            "to an open enum or an open enum set is compatible. For a compared\n",
-            "declaration, the line is reported once at `<package>/<decl>`, with\n",
-            "the appended names. With per-side remote contexts, a surviving old\n",
-            "consumer use reports the line at its consumer path, once per path\n",
-            "and remote declaration, with `<remote declaration>: <names>` values\n",
-            "before and after (ADR-0031 decision 13). A side without remote\n",
-            "context draws no remote strict-append line.\n",
+            "to a declaration that was already open and stays open is compatible.\n",
+            "For a compared declaration, the line is reported once at\n",
+            "`<package>/<decl>`, with the appended names. With per-side remote\n",
+            "contexts, a surviving old consumer use reports the line at its\n",
+            "consumer path, once per path and remote declaration, with\n",
+            "`<remote declaration>: <names>` values before and after, also when the\n",
+            "new side reorders the old members (ADR-0031 decision 13). A side\n",
+            "without remote context draws no remote strict-append line. A strict\n",
+            "append draws no width line.\n",
             "  breaking    always, for every encoding\n",
             "  note        for a compared declaration, a value or flag that is\n",
             "              not an append (an insert below the highest number, or a\n",
@@ -1763,15 +1800,24 @@ pub fn explain(category: Category) -> &'static str {
             "An enum or an enum set that gained the `open` keyword. A reader built\n",
             "from the old declaration already refuses nothing that the new one\n",
             "names, and a reader built from the new declaration accepts any\n",
-            "integer, so no producer or reader of either side is refused by the\n",
-            "other. The path is the declaration's; there is no detail.\n",
+            "integer, so the keyword alone makes no producer or reader of either\n",
+            "side refused by the other. A value or flag appended in the same change\n",
+            "has its own `strict_enum_append` line, breaking. The path is the\n",
+            "declaration's; there is no detail. A remote declaration reached\n",
+            "through a changed import pin draws no line for this.\n",
             "  compatible  always"
         ),
         Category::EnumClosed => concat!(
             "An enum or an enum set that lost the `open` keyword. A reader built\n",
             "from the new declaration refuses a value that a producer of the old\n",
             "declaration may still send, because the old declaration accepted any\n",
-            "integer. The path is the declaration's; there is no detail.\n",
+            "integer. For a compared declaration, the path is the declaration's\n",
+            "and there is no detail. With per-side remote contexts, a surviving\n",
+            "old consumer use of a remote declaration reports the line at its\n",
+            "consumer path, once per path and remote declaration, with\n",
+            "`<remote declaration>: open` before and `<remote declaration>: strict`\n",
+            "after (ADR-0031 decision 13). A side without remote context draws no\n",
+            "remote line.\n",
             "  breaking    always"
         ),
         Category::FlatbuffersWidthChange => concat!(
@@ -1789,7 +1835,8 @@ pub fn explain(category: Category) -> &'static str {
             "Only per-side context entry points report a remote declaration reached\n",
             "by a surviving old consumer use once per consumer path and remote\n",
             "declaration, at the consumer path with `<remote declaration>: <integer>`\n",
-            "values; a side without remote context draws no such line.\n",
+            "values; a side without remote context draws no such line. A strict\n",
+            "append (`strict_enum_append`) draws no width line at either path.\n",
             "  breaking    with `--encoding flatbuffers`: every table field and\n",
             "              vector element of the type changes its scalar, so a\n",
             "              reader of the new schema rejects or misreads an old\n",
@@ -1811,8 +1858,9 @@ pub fn explain(category: Category) -> &'static str {
             "new scalar. An append that keeps the scalar draws no such line.\n",
             "Only per-side context entry points report a remote declaration reached\n",
             "by a surviving old consumer use once per consumer path and remote\n",
-            "declaration, at the consumer path with `<remote declaration>: <integer>`\n",
-            "values; a side without remote context draws no such line.\n",
+            "declaration, at the consumer path with `<remote declaration>: <scalar>`\n",
+            "values; a side without remote context draws no such line. A strict\n",
+            "append (`strict_enum_append`) draws no width line at either path.\n",
             "  breaking    with `--encoding proto3`: a reader of the old schema\n",
             "              refuses the value (the generated Rust codec) or truncates\n",
             "              it to 32 bits and drops the flag\n",

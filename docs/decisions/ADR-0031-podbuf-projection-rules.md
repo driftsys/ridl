@@ -65,6 +65,24 @@ live enum values are limited to int32 on every encoding. Podbuf still derives
 the narrowest integer, at most 32 bits for a declared enum; enum sets can still
 use 64 bits.
 
+**Amended 2026-12-23 — decisions 12 and 13, appends and the `open` keyword, from
+driftsys/ridl#1291.** An append is compatible only when the old and the new
+declaration are both open, and the remote rule reports a strict append made
+together with a reorder. Each decision carries the dated note.
+
+**Amended 2026-12-23 — decision 13, a remote enum that lost `open`.** The remote
+rule reports `enum_closed` at the consumer path. Decision 13 carries the dated
+note.
+
+**Amended 2026-12-23 — decision 13, renamed interfaces and remote kind
+changes.** The remote rules follow a renamed or moved interface, and report a
+remote declaration that changes kind as `kind_changed`. Decision 13 carries the
+dated notes.
+
+**Amended 2026-12-24 — decision 13, one rule for a used remote declaration.**
+`ridl diff` compares each remote declaration that the workspace uses by the
+rules of a local declaration. Decision 13 carries the dated note.
+
 This record is the projection record that
 [ADR-0020](ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 4 asks for, in the shape of
@@ -883,6 +901,18 @@ a field is appended.
     would unwrap. An attribute or doc tag in place of a keyword: the openness
     changes the wire contract, so it belongs in the grammar.
 
+    **Note, 2026-12-23: the old declaration decides too** (driftsys/ridl#1291;
+    decided by the owner). An append to an enum or enum set is compatible only
+    when the old and the new declaration are both open. An append made in the
+    change that adds `open` is `strict_enum_append`, breaking for every
+    encoding, because a reader built from the old strict declaration refuses the
+    new value. For a declaration of the compared workspace, `ridl diff` reports
+    `enum_opened` beside it; the remote rule reports only the append. The append
+    draws no width line. Opening without an append stays compatible, and an
+    append made in the change that removes `open` stays breaking. Where
+    decisions 10 and 13 say "not `open`" or "strict" of an appended declaration,
+    this note defines it.
+
 13. **The checks.**
     - `ridl diff` reports each break of decision 10 as a podbuf break and each
       compatible change as compatible. Three changes are judged by encoding, all
@@ -954,6 +984,137 @@ a field is appended.
       remote pass. The remote rule uses the same old-use and surviving-use gates
       as remote width reporting. A strict append draws no width line, as for the
       local rule. The inline-growth rule is unchanged.
+
+      _Amended 2026-12-23, from driftsys/ridl#1291._ The remote rule reports the
+      append that the local rule reports: one made in the same change as a
+      reorder of the old members is `strict_enum_append`, and "pure" and
+      "Reorders ... draw no line" above no longer apply to it. A reorder without
+      an appended member, a removal and a value change still draw no line from
+      the remote rule. "Not `open`" here means every case except open on both
+      sides (decision 12, note of 2026-12-23). A struct of the remote package
+      that drops the member in the same change still draws the line, because the
+      consumer's use of the struct survives.
+
+      _Amended 2026-12-23 — a remote `open` declaration that becomes strict._
+      The remote rule reports an enum or enum set of a remote package that was
+      `open` and is not `open` any more as `enum_closed`, breaking for every
+      encoding, even when only the consumer's import pin changes: a reader built
+      from the strict declaration refuses a value that a producer of the old one
+      may still send. Before this amendment the comparison reported `identical`.
+      Report it at the consumer path, once per path and remote declaration
+      reached by a surviving old consumer use, under the gates of the remote
+      strict enum amendment. The before/after values are
+      `<remote declaration>: open` and `<remote declaration>: strict`. A change
+      that also appends a member draws `strict_enum_append` beside it, as for a
+      local declaration. A remote declaration that gained `open` draws no line,
+      where the local rule reports `enum_opened` (compatible). Shared-context
+      entry points do not report it.
+
+      _Amended 2026-12-23 — renamed interfaces._ The remote rules pair each
+      interface and inline service of the old side with its new shape the way
+      the remote constraint rule does: by frozen interface number within the
+      unit, and by name for a shape without a frozen number. A use survives when
+      the paired shape's interaction of the same name still holds the same type,
+      and every remote line, a context issue included, is reported at the new
+      side's path. This covers a rename through `ridl lock --rename`, of an
+      interface that nests or is nested too, and a move to another package of
+      the unit. A shape with no paired shape has no surviving use, also when the
+      new side declares another interface under its name. Before this amendment
+      a rename in the same step drew no remote line and did not end the catalog
+      history. One comparison is now less strict: an interface retired and
+      declared again under the same name with a new number no longer draws the
+      remote lines of the old one, so the comparison can exit 0 where it exited
+      1, and the catalog history continues.
+
+      _Amended 2026-12-23 — a remote declaration that changes kind._ A remote
+      declaration replaced by one of another kind (scalar type, struct, enum,
+      enum set, union) is `kind_changed`, breaking for every encoding, at the
+      consumer path, once per path and remote declaration reached by a surviving
+      old consumer use, with `<remote declaration>: <kind>` before and after,
+      where `<kind>` is `type`, `struct`, `enum`, `enum set` or `union`. A unit
+      type is a scalar type: a change between two scalar types draws the scalar
+      lines of this decision and no `kind_changed`. Before this amendment some
+      of these changes reported `identical` or `compatible`, while the local
+      rule reports every one of them as breaking. With `--encoding podbuf`, a
+      remote struct replaced by another kind where it is held inline (a struct
+      field, a tuple member or an element of an exact-length array) is a context
+      issue, so the comparison exits 2 with no report, as before. Shared-context
+      entry points do not report it.
+
+      _Amended 2026-12-24 — one rule for a used remote declaration._ The rule
+      covers the changes that are judged without `--encoding`. A verdict that
+      depends on `--encoding` comes only from the encoding rules, and
+      `podbuf_width_change` has no remote form: a remote podbuf width is judged
+      by `podbuf_remote_inline_growth` where the declaration is held inline. A
+      change of a remote scalar type, struct, enum, enum set or union that a
+      surviving old consumer use reaches is breaking exactly when the same
+      change of a local declaration is, with two exceptions: its visibility and,
+      in one case, the width and the constraint of a scalar type, both stated
+      below. The comparison of a local declaration runs on the old and the new
+      remote declaration, each side with its own packages, and each change that
+      it classifies breaking is reported at the consumer path, once per path,
+      remote declaration, member and category. A use is an interaction's
+      payload, parameter, return value (both fallible arms) or stream element,
+      or a field or a union arm of a struct or union of a compared package, also
+      one that no interaction reaches, and every declaration that such a type
+      holds. Which uses survive, and the pairing of renamed interfaces, are as
+      in the notes above.
+
+      `<id>` below is the qualified name of the remote declaration.
+
+      | Category                                             | before                  | after                   |
+      | ---------------------------------------------------- | ----------------------- | ----------------------- |
+      | `decl_removed` of a member                           | `<id>/<member>`         | none                    |
+      | `decl_added` of a member                             | none                    | `<id>/<member>`         |
+      | `member_reordered`                                   | `<id>/<member>: <slot>` | `<id>/<member>: <slot>` |
+      | `constraint_changed` of a struct, enum, set or union | `<id>: old body`        | `<id>: new body`        |
+      | `init_changed` of a scalar type                      | `<id>: <init>`          | `<id>: <init>`          |
+      | `kind_changed`                                       | `<id>: <kind>`          | `<id>: <kind>`          |
+      | `enum_closed`                                        | `<id>: open`            | `<id>: strict`          |
+      | `strict_enum_append`                                 | `<id>: <names>`         | `<id>: <names>`         |
+
+      A changed kind stops the comparison of the declaration. A compatible
+      change draws no line from this rule, so a field appended to a remote
+      struct draws one only when the same append to a local struct is breaking:
+      for example when an old payload without the field is not legal
+      (`decl_added`, ADR-0008 decision 14), or when the append changes the
+      derived `fixed_layout` flag of a struct that holds the appended one
+      (`constraint_changed` on that struct). As for a local declaration, a
+      removed member is breaking also when it is retired with `reserved`.
+      Documentation and visibility draw no line. Visibility is the first
+      exception: a local declaration that becomes `internal` is breaking, and a
+      remote declaration that becomes `internal` already fails the consumer's
+      compile. A side without remote context supplies no line, and the
+      shared-context entry points report no remote line.
+
+      Two rules stay separate. The encoding rules
+      (`podbuf_remote_inline_growth`, `flatbuffers_width_change` and
+      `proto3_width_change`) are unchanged, and a strict append still draws no
+      width line. The scalar rule of [ADR-0008](ADR-0008-e2-execution.md)
+      decision 14 stays the only source of `width_changed` and
+      `constraint_changed` for a remote scalar type, with its direction rule. It
+      reads interaction uses only, which gives the second exception: a remote
+      scalar that only a local struct or union reaches, and no interaction,
+      draws neither line, where the same change of a local scalar can be
+      breaking.
+
+      This note replaces these earlier statements: "general dependency semantic
+      comparison remain deferred" in decision 10 (note of 2026-11-02),
+      "Reorders, removals, value changes and changes without an appended member
+      draw no line from this rule" (note of 2026-11-09), "A reorder without an
+      appended member, a removal and a value change still draw no line from the
+      remote rule" (note of 2026-12-23), and "the implemented rule still judges
+      only growth, not general dependency compatibility" (under the alternatives
+      for remote baseline evidence). It adds no category and changes no catalog
+      hash, no context issue and no requirement on remote evidence. A comparison
+      that exited 0 can exit 1 ([ADR-0029](ADR-0029-stability-policy.md),
+      amendment of 2026-12-24).
+
+      The owner chose to compare every used remote type by the local rules
+      (2026-12-23). One more remote rule for each missing case was rejected,
+      because adding them one at a time left the gaps. A comparison of the
+      remote packages as compared packages was rejected, because it reports
+      types that nothing uses, at paths that differ from the other remote lines.
 
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
       context amendment of 2026-10-31 from driftsys/ridl#1141._ CLI and MCP
@@ -1247,6 +1408,27 @@ rationale are preserved in the
 | [`docs/specification/frame-specification.md`](../specification/frame-specification.md)         | amended 2026-11-09: compatible catalogs link to decision 13 for remote evidence requirements (driftsys/ridl#1228)                     |
 | [`ADR-0014`](ADR-0014-ir-encodings.md)                                                         | amended 2026-11-09: decision 15 links to decision 13 for remote evidence requirements (driftsys/ridl#1228)                            |
 | [`docs/decisions/README.md`](README.md)                                                        | amended 2026-11-09: decision summaries link to decision 13 for remote evidence requirements (driftsys/ridl#1228)                      |
+| [ADR-0017](ADR-0017-proto3-projection-rules.md)                                                | amended 2026-12-23: decision 9: the appends that draw no width line (driftsys/ridl#1291)                                              |
+| [ADR-0019](ADR-0019-flatbuffers-projection-rules.md)                                           | amended 2026-12-23: decision 10: the appends that draw no width line (driftsys/ridl#1291)                                             |
+| [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-23: the verdict changes and their release requirement (driftsys/ridl#1291)                                            |
+| [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-23: which appends are strict (driftsys/ridl#1291)                                                                     |
+| [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-23: which appends are strict (driftsys/ridl#1291)                                                                     |
+| [`docs/specification/typl-language-reference.md`](../specification/typl-language-reference.md) | amended 2026-12-23: §8.1 and §9: an append made in the change that opens a declaration (driftsys/ridl#1291)                           |
+| [`docs/design/podbuf-codec.md`](../design/podbuf-codec.md)                                     | amended 2026-12-23: the rule reads `open` on both sides (driftsys/ridl#1291)                                                          |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summaries of ADR-0017, ADR-0019 and ADR-0031 (driftsys/ridl#1291)                                             |
+| [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-23: the verdict change for a remote enum that lost `open`, and its release requirement                                |
+| [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-23: `enum_closed` for a remote declaration                                                                            |
+| [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-23: `enum_closed` for a remote declaration                                                                            |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summary of ADR-0031: a remote enum that lost `open`                                                           |
+| [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-23: the verdict changes for renamed interfaces and remote kind changes, and their release requirement                 |
+| [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-23: remote lines under a renamed interface, and `kind_changed` for a remote declaration                               |
+| [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-23: remote kind changes and renamed interfaces                                                                        |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summary of ADR-0031: renamed interfaces and remote kind changes                                               |
+| [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-24: the verdict changes for used remote declarations, and their release requirement                                   |
+| [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-24: the one rule for used remote declarations                                                                         |
+| [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-24: the one rule for used remote declarations                                                                         |
+| [ADR-0037](ADR-0037-nested-interface-members.md)                                               | amended 2026-12-24: decision 8, what `ridl diff` compares of a remote package                                                         |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-24: the summary of ADR-0031: used remote declarations                                                                 |
 
 ## Trace
 

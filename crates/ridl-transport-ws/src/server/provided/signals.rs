@@ -88,7 +88,11 @@ impl Consumer {
         // flush a group or extend its idle deadline.
         self.begin(backend, target, envelope.stamp, now);
         let channel = &self.channels[&(target.iface, target.ord)];
-        let bound = backend.members().staleness_bound(target.iface, target.ord);
+        let bound = backend.members().staleness_bound_with(
+            target.iface,
+            target.ord,
+            config.signal_tolerance(target.iface, target.ord),
+        );
         let freshness = match bound {
             None => Freshness::Unbounded,
             Some(bound) => {

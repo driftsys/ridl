@@ -10,7 +10,7 @@ import * as t from "./streams.demo.js";
 import * as fb from "./streams/demo.js";
 
 /** Thrown for a value the codec refuses, with the text of the rule it breaks. */
-export class RuleError extends RangeError {
+export class RuleError extends globalThis.RangeError {
   readonly rule: (typeof RULES)[number];
   constructor(rule: (typeof RULES)[number], message: string) {
     super(message);
@@ -22,7 +22,7 @@ export class RuleError extends RangeError {
 /** The name of the catalog unit this package belongs to. */
 export const CATALOG_NAME = "streams.demo";
 /** The hash of the catalog unit, which the wasm module carries. */
-export const CATALOG_HASH: Uint8Array = Uint8Array.from([118, 21, 32, 97, 108, 229, 140, 64, 23, 74, 216, 253, 33, 222, 95, 95, 39, 58, 60, 251, 233, 84, 245, 105, 67, 70, 190, 54, 19, 143, 31, 95]);
+export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([118, 21, 32, 97, 108, 229, 140, 64, 23, 74, 216, 253, 33, 222, 95, 95, 39, 58, 60, 251, 233, 84, 245, 105, 67, 70, 190, 54, 19, 143, 31, 95]);
 /** The qualified names of the payload types of this package, which name the wasm type ids. */
 export const PAYLOAD_TYPES = [
   "streams.demo.ArgsFetchParams",
@@ -74,7 +74,7 @@ export const PAYLOAD_TYPES = [
 export const RULES = ["length", "pattern", "range", "step", "unique", "utf8", "variant"] as const;
 
 /** The induced tuple of `Feed.scalars`. */
-export type FeedScalarsParams = Record<string, never>;
+export type FeedScalarsParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.unions`. */
 export interface FeedUnionsParams {
@@ -84,28 +84,28 @@ export interface FeedUnionsParams {
 }
 
 /** The induced tuple of `Feed.statuses`. */
-export type FeedStatusesParams = Record<string, never>;
+export type FeedStatusesParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.data`. */
-export type FeedDataParams = Record<string, never>;
+export type FeedDataParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.labels`. */
-export type FeedLabelsParams = Record<string, never>;
+export type FeedLabelsParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.text`. */
-export type FeedTextParams = Record<string, never>;
+export type FeedTextParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.zero`. */
-export type FeedZeroParams = Record<string, never>;
+export type FeedZeroParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.latest`. */
-export type FeedLatestParams = Record<string, never>;
+export type FeedLatestParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.upload`. */
-export type FeedUploadParams = Record<string, never>;
+export type FeedUploadParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.duplex`. */
-export type FeedDuplexParams = Record<string, never>;
+export type FeedDuplexParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.duplexNamed`. */
 export interface FeedDuplexNamedParams {
@@ -114,16 +114,16 @@ export interface FeedDuplexNamedParams {
 }
 
 /** The induced tuple of `Feed.duplexText`. */
-export type FeedDuplexTextParams = Record<string, never>;
+export type FeedDuplexTextParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.duplexBytes`. */
-export type FeedDuplexBytesParams = Record<string, never>;
+export type FeedDuplexBytesParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.multiple`. */
-export type FeedMultipleParams = Record<string, never>;
+export type FeedMultipleParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.fetch`. */
-export type FeedFetchParams = Record<string, never>;
+export type FeedFetchParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.uploadNamed`. */
 export interface FeedUploadNamedParams {
@@ -132,7 +132,7 @@ export interface FeedUploadNamedParams {
 }
 
 /** The induced tuple of `Feed.uploadData`. */
-export type FeedUploadDataParams = Record<string, never>;
+export type FeedUploadDataParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.uploadChoice`. */
 export interface FeedUploadChoiceParams {
@@ -141,7 +141,7 @@ export interface FeedUploadChoiceParams {
 }
 
 /** The induced tuple of `Feed.uploadTuple`. */
-export type FeedUploadTupleParams = Record<string, never>;
+export type FeedUploadTupleParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.uploadTuple`. */
 export interface FeedUploadTupleReply {
@@ -150,13 +150,13 @@ export interface FeedUploadTupleReply {
 }
 
 /** The induced tuple of `Feed.uploadFallible`. */
-export type FeedUploadFallibleParams = Record<string, never>;
+export type FeedUploadFallibleParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Feed.duplexMixed`. */
-export type FeedDuplexMixedParams = Record<string, never>;
+export type FeedDuplexMixedParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `Other.fetch`. */
-export type OtherFetchParams = Record<string, never>;
+export type OtherFetchParams = globalThis.Record<string, never>;
 
 /** The induced tuple of `session.fetch`. */
 export interface SessionFetchParams {
@@ -219,46 +219,46 @@ export interface StreamEntry1FetchParams {
 }
 
 /** Encodes a `streams.demo.Count` payload. */
-export function encodeCount(value: t.Count): Uint8Array {
+export function encodeCount(value: t.Count): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.CountBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.Count` payload the codec has verified. */
-export function decodeCount(bytes: Uint8Array): t.Count {
+export function decodeCount(bytes: globalThis.Uint8Array): t.Count {
   return t.makeCountUnchecked(fb.CountBox.getRootAsCountBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 /** Encodes a `streams.demo.Data` payload. */
-export function encodeData(value: t.Data): Uint8Array {
+export function encodeData(value: t.Data): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
-  builder.finish(new fb.DataBoxT(Array.from(value)).pack(builder));
+  builder.finish(new fb.DataBoxT(globalThis.Array.from(value)).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.Data` payload the codec has verified. */
-export function decodeData(bytes: Uint8Array): t.Data {
-  return t.makeDataUnchecked(Uint8Array.from(fb.DataBox.getRootAsDataBox(new flatbuffers.ByteBuffer(bytes)).unpack().value));
+export function decodeData(bytes: globalThis.Uint8Array): t.Data {
+  return t.makeDataUnchecked(globalThis.Uint8Array.from(fb.DataBox.getRootAsDataBox(new flatbuffers.ByteBuffer(bytes)).unpack().value));
 }
 
 /** Encodes a `streams.demo.Text` payload. */
-export function encodeText(value: t.Text): Uint8Array {
+export function encodeText(value: t.Text): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.TextBoxT($rt.checkWellFormed(value, "streams.demo.Text")).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.Text` payload the codec has verified. */
-export function decodeText(bytes: Uint8Array): t.Text {
+export function decodeText(bytes: globalThis.Uint8Array): t.Text {
   return t.makeTextUnchecked(fb.TextBox.getRootAsTextBox(new flatbuffers.ByteBuffer(bytes)).unpack().value as string);
 }
 
 /** Encodes a `streams.demo.Chunk` payload. */
-export function encodeChunk(value: t.Chunk): Uint8Array {
+export function encodeChunk(value: t.Chunk): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packChunk(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.Chunk` payload the codec has verified. */
-export function decodeChunk(bytes: Uint8Array): t.Chunk {
+export function decodeChunk(bytes: globalThis.Uint8Array): t.Chunk {
   return unpackChunk(fb.Chunk.getRootAsChunk(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -274,13 +274,13 @@ function unpackChunk(object: fb.ChunkT): t.Chunk {
 }
 
 /** Encodes a `streams.demo.Choice` payload. */
-export function encodeChoice(value: t.Choice): Uint8Array {
+export function encodeChoice(value: t.Choice): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packChoice(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.Choice` payload the codec has verified. */
-export function decodeChoice(bytes: Uint8Array): t.Choice {
+export function decodeChoice(bytes: globalThis.Uint8Array): t.Choice {
   return unpackChoice(fb.Choice.getRootAsChoice(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -299,24 +299,24 @@ function unpackChoice(object: fb.ChoiceT): t.Choice {
     case fb.ChoiceUnion.err:
       return { kind: "err", value: t.makeCountUnchecked((object.value as fb.ChoiceErrBoxT).value) };
     default:
-      throw new RangeError("union streams.demo.Choice carries no arm");
+      throw new globalThis.RangeError("union streams.demo.Choice carries no arm");
   }
 }
 
 /** Encodes a `streams.demo.Status` payload. */
-export function encodeStatus(value: t.StatusValue): Uint8Array {
+export function encodeStatus(value: t.StatusValue): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.StatusBoxT(packStatus(value)).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.Status` payload the codec has verified. */
-export function decodeStatus(bytes: Uint8Array): t.StatusValue {
+export function decodeStatus(bytes: globalThis.Uint8Array): t.StatusValue {
   return unpackStatus(fb.StatusBox.getRootAsStatusBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 function packStatus(value: t.StatusValue): number {
   const raw = typeof value === "number" ? value : value.unknown;
-  if (!Number.isInteger(raw) || raw < -2147483648 || raw > 2147483647) {
+  if (!globalThis.Number.isInteger(raw) || raw < -2147483648 || raw > 2147483647) {
     throw new RuleError("variant", `value ${raw} of streams.demo.Status is not an int32`);
   }
   return raw;
@@ -329,13 +329,13 @@ function unpackStatus(raw: number | null): t.StatusValue {
 }
 
 /** Encodes a `streams.demo.Permission` payload. */
-export function encodePermission(value: t.Permission): Uint8Array {
+export function encodePermission(value: t.Permission): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.PermissionBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.Permission` payload the codec has verified. */
-export function decodePermission(bytes: Uint8Array): t.Permission {
+export function decodePermission(bytes: globalThis.Uint8Array): t.Permission {
   return unpackPermission(fb.PermissionBox.getRootAsPermissionBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -348,13 +348,13 @@ function unpackPermission(raw: number): t.Permission {
 }
 
 /** Encodes a `streams.demo.Flags` payload. */
-export function encodeFlags(value: t.Flags): Uint8Array {
+export function encodeFlags(value: t.Flags): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.FlagsBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.Flags` payload the codec has verified. */
-export function decodeFlags(bytes: Uint8Array): t.Flags {
+export function decodeFlags(bytes: globalThis.Uint8Array): t.Flags {
   return unpackFlags(fb.FlagsBox.getRootAsFlagsBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -366,13 +366,13 @@ function unpackFlags(value: number): t.Flags {
 }
 
 /** Encodes a `streams.demo.UploadError` payload. */
-export function encodeUploadError(value: t.UploadError): Uint8Array {
+export function encodeUploadError(value: t.UploadError): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packUploadError(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.UploadError` payload the codec has verified. */
-export function decodeUploadError(bytes: Uint8Array): t.UploadError {
+export function decodeUploadError(bytes: globalThis.Uint8Array): t.UploadError {
   return unpackUploadError(fb.UploadError.getRootAsUploadError(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -387,18 +387,18 @@ function unpackUploadError(object: fb.UploadErrorT): t.UploadError {
     case fb.UploadErrorUnion.unavailable:
       return { kind: "unavailable", value: unpackUploadFault(object.value as fb.UploadFaultT) };
     default:
-      throw new RangeError("union streams.demo.UploadError carries no arm");
+      throw new globalThis.RangeError("union streams.demo.UploadError carries no arm");
   }
 }
 
 /** Encodes a `streams.demo.UploadFault` payload. */
-export function encodeUploadFault(value: t.UploadFault): Uint8Array {
+export function encodeUploadFault(value: t.UploadFault): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packUploadFault(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.UploadFault` payload the codec has verified. */
-export function decodeUploadFault(bytes: Uint8Array): t.UploadFault {
+export function decodeUploadFault(bytes: globalThis.Uint8Array): t.UploadFault {
   return unpackUploadFault(fb.UploadFault.getRootAsUploadFault(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -411,13 +411,13 @@ function unpackUploadFault(_object: fb.UploadFaultT): t.UploadFault {
 }
 
 /** Encodes a `streams.demo.UploadResult` payload. */
-export function encodeUploadResult(value: t.UploadResult): Uint8Array {
+export function encodeUploadResult(value: t.UploadResult): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packUploadResult(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.UploadResult` payload the codec has verified. */
-export function decodeUploadResult(bytes: Uint8Array): t.UploadResult {
+export function decodeUploadResult(bytes: globalThis.Uint8Array): t.UploadResult {
   return unpackUploadResult(fb.UploadResult.getRootAsUploadResult(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -436,18 +436,18 @@ function unpackUploadResult(object: fb.UploadResultT): t.UploadResult {
     case fb.UploadResultUnion.err:
       return { kind: "err", value: unpackUploadError(object.value as fb.UploadErrorT) };
     default:
-      throw new RangeError("union streams.demo.UploadResult carries no arm");
+      throw new globalThis.RangeError("union streams.demo.UploadResult carries no arm");
   }
 }
 
 /** Encodes a `streams.demo.FeedScalarsParams` payload. */
-export function encodeFeedScalarsParams(value: FeedScalarsParams): Uint8Array {
+export function encodeFeedScalarsParams(value: FeedScalarsParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedScalarsParams(value, "streams.demo.FeedScalarsParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedScalarsParams` payload the codec has verified. */
-export function decodeFeedScalarsParams(bytes: Uint8Array): FeedScalarsParams {
+export function decodeFeedScalarsParams(bytes: globalThis.Uint8Array): FeedScalarsParams {
   return unpackFeedScalarsParams(fb.FeedScalarsParams.getRootAsFeedScalarsParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -460,13 +460,13 @@ function unpackFeedScalarsParams(_object: fb.FeedScalarsParamsT): FeedScalarsPar
 }
 
 /** Encodes a `streams.demo.FeedUnionsParams` payload. */
-export function encodeFeedUnionsParams(value: FeedUnionsParams): Uint8Array {
+export function encodeFeedUnionsParams(value: FeedUnionsParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedUnionsParams(value, "streams.demo.FeedUnionsParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedUnionsParams` payload the codec has verified. */
-export function decodeFeedUnionsParams(bytes: Uint8Array): FeedUnionsParams {
+export function decodeFeedUnionsParams(bytes: globalThis.Uint8Array): FeedUnionsParams {
   return unpackFeedUnionsParams(fb.FeedUnionsParams.getRootAsFeedUnionsParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -482,13 +482,13 @@ function unpackFeedUnionsParams(object: fb.FeedUnionsParamsT): FeedUnionsParams 
 }
 
 /** Encodes a `streams.demo.FeedStatusesParams` payload. */
-export function encodeFeedStatusesParams(value: FeedStatusesParams): Uint8Array {
+export function encodeFeedStatusesParams(value: FeedStatusesParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedStatusesParams(value, "streams.demo.FeedStatusesParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedStatusesParams` payload the codec has verified. */
-export function decodeFeedStatusesParams(bytes: Uint8Array): FeedStatusesParams {
+export function decodeFeedStatusesParams(bytes: globalThis.Uint8Array): FeedStatusesParams {
   return unpackFeedStatusesParams(fb.FeedStatusesParams.getRootAsFeedStatusesParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -501,13 +501,13 @@ function unpackFeedStatusesParams(_object: fb.FeedStatusesParamsT): FeedStatuses
 }
 
 /** Encodes a `streams.demo.FeedDataParams` payload. */
-export function encodeFeedDataParams(value: FeedDataParams): Uint8Array {
+export function encodeFeedDataParams(value: FeedDataParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedDataParams(value, "streams.demo.FeedDataParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedDataParams` payload the codec has verified. */
-export function decodeFeedDataParams(bytes: Uint8Array): FeedDataParams {
+export function decodeFeedDataParams(bytes: globalThis.Uint8Array): FeedDataParams {
   return unpackFeedDataParams(fb.FeedDataParams.getRootAsFeedDataParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -520,13 +520,13 @@ function unpackFeedDataParams(_object: fb.FeedDataParamsT): FeedDataParams {
 }
 
 /** Encodes a `streams.demo.FeedLabelsParams` payload. */
-export function encodeFeedLabelsParams(value: FeedLabelsParams): Uint8Array {
+export function encodeFeedLabelsParams(value: FeedLabelsParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedLabelsParams(value, "streams.demo.FeedLabelsParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedLabelsParams` payload the codec has verified. */
-export function decodeFeedLabelsParams(bytes: Uint8Array): FeedLabelsParams {
+export function decodeFeedLabelsParams(bytes: globalThis.Uint8Array): FeedLabelsParams {
   return unpackFeedLabelsParams(fb.FeedLabelsParams.getRootAsFeedLabelsParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -539,13 +539,13 @@ function unpackFeedLabelsParams(_object: fb.FeedLabelsParamsT): FeedLabelsParams
 }
 
 /** Encodes a `streams.demo.FeedTextParams` payload. */
-export function encodeFeedTextParams(value: FeedTextParams): Uint8Array {
+export function encodeFeedTextParams(value: FeedTextParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedTextParams(value, "streams.demo.FeedTextParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedTextParams` payload the codec has verified. */
-export function decodeFeedTextParams(bytes: Uint8Array): FeedTextParams {
+export function decodeFeedTextParams(bytes: globalThis.Uint8Array): FeedTextParams {
   return unpackFeedTextParams(fb.FeedTextParams.getRootAsFeedTextParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -558,13 +558,13 @@ function unpackFeedTextParams(_object: fb.FeedTextParamsT): FeedTextParams {
 }
 
 /** Encodes a `streams.demo.FeedZeroParams` payload. */
-export function encodeFeedZeroParams(value: FeedZeroParams): Uint8Array {
+export function encodeFeedZeroParams(value: FeedZeroParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedZeroParams(value, "streams.demo.FeedZeroParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedZeroParams` payload the codec has verified. */
-export function decodeFeedZeroParams(bytes: Uint8Array): FeedZeroParams {
+export function decodeFeedZeroParams(bytes: globalThis.Uint8Array): FeedZeroParams {
   return unpackFeedZeroParams(fb.FeedZeroParams.getRootAsFeedZeroParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -577,13 +577,13 @@ function unpackFeedZeroParams(_object: fb.FeedZeroParamsT): FeedZeroParams {
 }
 
 /** Encodes a `streams.demo.FeedLatestParams` payload. */
-export function encodeFeedLatestParams(value: FeedLatestParams): Uint8Array {
+export function encodeFeedLatestParams(value: FeedLatestParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedLatestParams(value, "streams.demo.FeedLatestParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedLatestParams` payload the codec has verified. */
-export function decodeFeedLatestParams(bytes: Uint8Array): FeedLatestParams {
+export function decodeFeedLatestParams(bytes: globalThis.Uint8Array): FeedLatestParams {
   return unpackFeedLatestParams(fb.FeedLatestParams.getRootAsFeedLatestParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -596,13 +596,13 @@ function unpackFeedLatestParams(_object: fb.FeedLatestParamsT): FeedLatestParams
 }
 
 /** Encodes a `streams.demo.FeedUploadParams` payload. */
-export function encodeFeedUploadParams(value: FeedUploadParams): Uint8Array {
+export function encodeFeedUploadParams(value: FeedUploadParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedUploadParams(value, "streams.demo.FeedUploadParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedUploadParams` payload the codec has verified. */
-export function decodeFeedUploadParams(bytes: Uint8Array): FeedUploadParams {
+export function decodeFeedUploadParams(bytes: globalThis.Uint8Array): FeedUploadParams {
   return unpackFeedUploadParams(fb.FeedUploadParams.getRootAsFeedUploadParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -615,13 +615,13 @@ function unpackFeedUploadParams(_object: fb.FeedUploadParamsT): FeedUploadParams
 }
 
 /** Encodes a `streams.demo.FeedDuplexParams` payload. */
-export function encodeFeedDuplexParams(value: FeedDuplexParams): Uint8Array {
+export function encodeFeedDuplexParams(value: FeedDuplexParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedDuplexParams(value, "streams.demo.FeedDuplexParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedDuplexParams` payload the codec has verified. */
-export function decodeFeedDuplexParams(bytes: Uint8Array): FeedDuplexParams {
+export function decodeFeedDuplexParams(bytes: globalThis.Uint8Array): FeedDuplexParams {
   return unpackFeedDuplexParams(fb.FeedDuplexParams.getRootAsFeedDuplexParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -634,13 +634,13 @@ function unpackFeedDuplexParams(_object: fb.FeedDuplexParamsT): FeedDuplexParams
 }
 
 /** Encodes a `streams.demo.FeedDuplexNamedParams` payload. */
-export function encodeFeedDuplexNamedParams(value: FeedDuplexNamedParams): Uint8Array {
+export function encodeFeedDuplexNamedParams(value: FeedDuplexNamedParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedDuplexNamedParams(value, "streams.demo.FeedDuplexNamedParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedDuplexNamedParams` payload the codec has verified. */
-export function decodeFeedDuplexNamedParams(bytes: Uint8Array): FeedDuplexNamedParams {
+export function decodeFeedDuplexNamedParams(bytes: globalThis.Uint8Array): FeedDuplexNamedParams {
   return unpackFeedDuplexNamedParams(fb.FeedDuplexNamedParams.getRootAsFeedDuplexNamedParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -655,13 +655,13 @@ function unpackFeedDuplexNamedParams(object: fb.FeedDuplexNamedParamsT): FeedDup
 }
 
 /** Encodes a `streams.demo.FeedDuplexTextParams` payload. */
-export function encodeFeedDuplexTextParams(value: FeedDuplexTextParams): Uint8Array {
+export function encodeFeedDuplexTextParams(value: FeedDuplexTextParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedDuplexTextParams(value, "streams.demo.FeedDuplexTextParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedDuplexTextParams` payload the codec has verified. */
-export function decodeFeedDuplexTextParams(bytes: Uint8Array): FeedDuplexTextParams {
+export function decodeFeedDuplexTextParams(bytes: globalThis.Uint8Array): FeedDuplexTextParams {
   return unpackFeedDuplexTextParams(fb.FeedDuplexTextParams.getRootAsFeedDuplexTextParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -674,13 +674,13 @@ function unpackFeedDuplexTextParams(_object: fb.FeedDuplexTextParamsT): FeedDupl
 }
 
 /** Encodes a `streams.demo.FeedDuplexBytesParams` payload. */
-export function encodeFeedDuplexBytesParams(value: FeedDuplexBytesParams): Uint8Array {
+export function encodeFeedDuplexBytesParams(value: FeedDuplexBytesParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedDuplexBytesParams(value, "streams.demo.FeedDuplexBytesParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedDuplexBytesParams` payload the codec has verified. */
-export function decodeFeedDuplexBytesParams(bytes: Uint8Array): FeedDuplexBytesParams {
+export function decodeFeedDuplexBytesParams(bytes: globalThis.Uint8Array): FeedDuplexBytesParams {
   return unpackFeedDuplexBytesParams(fb.FeedDuplexBytesParams.getRootAsFeedDuplexBytesParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -693,13 +693,13 @@ function unpackFeedDuplexBytesParams(_object: fb.FeedDuplexBytesParamsT): FeedDu
 }
 
 /** Encodes a `streams.demo.FeedMultipleParams` payload. */
-export function encodeFeedMultipleParams(value: FeedMultipleParams): Uint8Array {
+export function encodeFeedMultipleParams(value: FeedMultipleParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedMultipleParams(value, "streams.demo.FeedMultipleParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedMultipleParams` payload the codec has verified. */
-export function decodeFeedMultipleParams(bytes: Uint8Array): FeedMultipleParams {
+export function decodeFeedMultipleParams(bytes: globalThis.Uint8Array): FeedMultipleParams {
   return unpackFeedMultipleParams(fb.FeedMultipleParams.getRootAsFeedMultipleParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -712,13 +712,13 @@ function unpackFeedMultipleParams(_object: fb.FeedMultipleParamsT): FeedMultiple
 }
 
 /** Encodes a `streams.demo.FeedFetchParams` payload. */
-export function encodeFeedFetchParams(value: FeedFetchParams): Uint8Array {
+export function encodeFeedFetchParams(value: FeedFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedFetchParams(value, "streams.demo.FeedFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedFetchParams` payload the codec has verified. */
-export function decodeFeedFetchParams(bytes: Uint8Array): FeedFetchParams {
+export function decodeFeedFetchParams(bytes: globalThis.Uint8Array): FeedFetchParams {
   return unpackFeedFetchParams(fb.FeedFetchParams.getRootAsFeedFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -731,13 +731,13 @@ function unpackFeedFetchParams(_object: fb.FeedFetchParamsT): FeedFetchParams {
 }
 
 /** Encodes a `streams.demo.FeedUploadNamedParams` payload. */
-export function encodeFeedUploadNamedParams(value: FeedUploadNamedParams): Uint8Array {
+export function encodeFeedUploadNamedParams(value: FeedUploadNamedParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedUploadNamedParams(value, "streams.demo.FeedUploadNamedParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedUploadNamedParams` payload the codec has verified. */
-export function decodeFeedUploadNamedParams(bytes: Uint8Array): FeedUploadNamedParams {
+export function decodeFeedUploadNamedParams(bytes: globalThis.Uint8Array): FeedUploadNamedParams {
   return unpackFeedUploadNamedParams(fb.FeedUploadNamedParams.getRootAsFeedUploadNamedParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -752,13 +752,13 @@ function unpackFeedUploadNamedParams(object: fb.FeedUploadNamedParamsT): FeedUpl
 }
 
 /** Encodes a `streams.demo.FeedUploadDataParams` payload. */
-export function encodeFeedUploadDataParams(value: FeedUploadDataParams): Uint8Array {
+export function encodeFeedUploadDataParams(value: FeedUploadDataParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedUploadDataParams(value, "streams.demo.FeedUploadDataParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedUploadDataParams` payload the codec has verified. */
-export function decodeFeedUploadDataParams(bytes: Uint8Array): FeedUploadDataParams {
+export function decodeFeedUploadDataParams(bytes: globalThis.Uint8Array): FeedUploadDataParams {
   return unpackFeedUploadDataParams(fb.FeedUploadDataParams.getRootAsFeedUploadDataParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -771,13 +771,13 @@ function unpackFeedUploadDataParams(_object: fb.FeedUploadDataParamsT): FeedUplo
 }
 
 /** Encodes a `streams.demo.FeedUploadChoiceParams` payload. */
-export function encodeFeedUploadChoiceParams(value: FeedUploadChoiceParams): Uint8Array {
+export function encodeFeedUploadChoiceParams(value: FeedUploadChoiceParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedUploadChoiceParams(value, "streams.demo.FeedUploadChoiceParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedUploadChoiceParams` payload the codec has verified. */
-export function decodeFeedUploadChoiceParams(bytes: Uint8Array): FeedUploadChoiceParams {
+export function decodeFeedUploadChoiceParams(bytes: globalThis.Uint8Array): FeedUploadChoiceParams {
   return unpackFeedUploadChoiceParams(fb.FeedUploadChoiceParams.getRootAsFeedUploadChoiceParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -792,13 +792,13 @@ function unpackFeedUploadChoiceParams(object: fb.FeedUploadChoiceParamsT): FeedU
 }
 
 /** Encodes a `streams.demo.FeedUploadTupleParams` payload. */
-export function encodeFeedUploadTupleParams(value: FeedUploadTupleParams): Uint8Array {
+export function encodeFeedUploadTupleParams(value: FeedUploadTupleParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedUploadTupleParams(value, "streams.demo.FeedUploadTupleParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedUploadTupleParams` payload the codec has verified. */
-export function decodeFeedUploadTupleParams(bytes: Uint8Array): FeedUploadTupleParams {
+export function decodeFeedUploadTupleParams(bytes: globalThis.Uint8Array): FeedUploadTupleParams {
   return unpackFeedUploadTupleParams(fb.FeedUploadTupleParams.getRootAsFeedUploadTupleParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -811,13 +811,13 @@ function unpackFeedUploadTupleParams(_object: fb.FeedUploadTupleParamsT): FeedUp
 }
 
 /** Encodes a `streams.demo.FeedUploadTupleReply` payload. */
-export function encodeFeedUploadTupleReply(value: FeedUploadTupleReply): Uint8Array {
+export function encodeFeedUploadTupleReply(value: FeedUploadTupleReply): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedUploadTupleReply(value, "streams.demo.FeedUploadTupleReply").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedUploadTupleReply` payload the codec has verified. */
-export function decodeFeedUploadTupleReply(bytes: Uint8Array): FeedUploadTupleReply {
+export function decodeFeedUploadTupleReply(bytes: globalThis.Uint8Array): FeedUploadTupleReply {
   return unpackFeedUploadTupleReply(fb.FeedUploadTupleReply.getRootAsFeedUploadTupleReply(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -832,13 +832,13 @@ function unpackFeedUploadTupleReply(object: fb.FeedUploadTupleReplyT): FeedUploa
 }
 
 /** Encodes a `streams.demo.FeedUploadFallibleParams` payload. */
-export function encodeFeedUploadFallibleParams(value: FeedUploadFallibleParams): Uint8Array {
+export function encodeFeedUploadFallibleParams(value: FeedUploadFallibleParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedUploadFallibleParams(value, "streams.demo.FeedUploadFallibleParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedUploadFallibleParams` payload the codec has verified. */
-export function decodeFeedUploadFallibleParams(bytes: Uint8Array): FeedUploadFallibleParams {
+export function decodeFeedUploadFallibleParams(bytes: globalThis.Uint8Array): FeedUploadFallibleParams {
   return unpackFeedUploadFallibleParams(fb.FeedUploadFallibleParams.getRootAsFeedUploadFallibleParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -851,13 +851,13 @@ function unpackFeedUploadFallibleParams(_object: fb.FeedUploadFallibleParamsT): 
 }
 
 /** Encodes a `streams.demo.FeedDuplexMixedParams` payload. */
-export function encodeFeedDuplexMixedParams(value: FeedDuplexMixedParams): Uint8Array {
+export function encodeFeedDuplexMixedParams(value: FeedDuplexMixedParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packFeedDuplexMixedParams(value, "streams.demo.FeedDuplexMixedParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.FeedDuplexMixedParams` payload the codec has verified. */
-export function decodeFeedDuplexMixedParams(bytes: Uint8Array): FeedDuplexMixedParams {
+export function decodeFeedDuplexMixedParams(bytes: globalThis.Uint8Array): FeedDuplexMixedParams {
   return unpackFeedDuplexMixedParams(fb.FeedDuplexMixedParams.getRootAsFeedDuplexMixedParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -870,13 +870,13 @@ function unpackFeedDuplexMixedParams(_object: fb.FeedDuplexMixedParamsT): FeedDu
 }
 
 /** Encodes a `streams.demo.OtherFetchParams` payload. */
-export function encodeOtherFetchParams(value: OtherFetchParams): Uint8Array {
+export function encodeOtherFetchParams(value: OtherFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packOtherFetchParams(value, "streams.demo.OtherFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.OtherFetchParams` payload the codec has verified. */
-export function decodeOtherFetchParams(bytes: Uint8Array): OtherFetchParams {
+export function decodeOtherFetchParams(bytes: globalThis.Uint8Array): OtherFetchParams {
   return unpackOtherFetchParams(fb.OtherFetchParams.getRootAsOtherFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -889,13 +889,13 @@ function unpackOtherFetchParams(_object: fb.OtherFetchParamsT): OtherFetchParams
 }
 
 /** Encodes a `streams.demo.SessionFetchParams` payload. */
-export function encodeSessionFetchParams(value: SessionFetchParams): Uint8Array {
+export function encodeSessionFetchParams(value: SessionFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packSessionFetchParams(value, "streams.demo.SessionFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.SessionFetchParams` payload the codec has verified. */
-export function decodeSessionFetchParams(bytes: Uint8Array): SessionFetchParams {
+export function decodeSessionFetchParams(bytes: globalThis.Uint8Array): SessionFetchParams {
   return unpackSessionFetchParams(fb.SessionFetchParams.getRootAsSessionFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -910,13 +910,13 @@ function unpackSessionFetchParams(object: fb.SessionFetchParamsT): SessionFetchP
 }
 
 /** Encodes a `streams.demo.OptsFetchParams` payload. */
-export function encodeOptsFetchParams(value: OptsFetchParams): Uint8Array {
+export function encodeOptsFetchParams(value: OptsFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packOptsFetchParams(value, "streams.demo.OptsFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.OptsFetchParams` payload the codec has verified. */
-export function decodeOptsFetchParams(bytes: Uint8Array): OptsFetchParams {
+export function decodeOptsFetchParams(bytes: globalThis.Uint8Array): OptsFetchParams {
   return unpackOptsFetchParams(fb.OptsFetchParams.getRootAsOptsFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -931,13 +931,13 @@ function unpackOptsFetchParams(object: fb.OptsFetchParamsT): OptsFetchParams {
 }
 
 /** Encodes a `streams.demo.EntryFetchParams` payload. */
-export function encodeEntryFetchParams(value: EntryFetchParams): Uint8Array {
+export function encodeEntryFetchParams(value: EntryFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packEntryFetchParams(value, "streams.demo.EntryFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.EntryFetchParams` payload the codec has verified. */
-export function decodeEntryFetchParams(bytes: Uint8Array): EntryFetchParams {
+export function decodeEntryFetchParams(bytes: globalThis.Uint8Array): EntryFetchParams {
   return unpackEntryFetchParams(fb.EntryFetchParams.getRootAsEntryFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -952,13 +952,13 @@ function unpackEntryFetchParams(object: fb.EntryFetchParamsT): EntryFetchParams 
 }
 
 /** Encodes a `streams.demo.ArgsFetchParams` payload. */
-export function encodeArgsFetchParams(value: ArgsFetchParams): Uint8Array {
+export function encodeArgsFetchParams(value: ArgsFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packArgsFetchParams(value, "streams.demo.ArgsFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.ArgsFetchParams` payload the codec has verified. */
-export function decodeArgsFetchParams(bytes: Uint8Array): ArgsFetchParams {
+export function decodeArgsFetchParams(bytes: globalThis.Uint8Array): ArgsFetchParams {
   return unpackArgsFetchParams(fb.ArgsFetchParams.getRootAsArgsFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -973,13 +973,13 @@ function unpackArgsFetchParams(object: fb.ArgsFetchParamsT): ArgsFetchParams {
 }
 
 /** Encodes a `streams.demo.RawFetchParams` payload. */
-export function encodeRawFetchParams(value: RawFetchParams): Uint8Array {
+export function encodeRawFetchParams(value: RawFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packRawFetchParams(value, "streams.demo.RawFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.RawFetchParams` payload the codec has verified. */
-export function decodeRawFetchParams(bytes: Uint8Array): RawFetchParams {
+export function decodeRawFetchParams(bytes: globalThis.Uint8Array): RawFetchParams {
   return unpackRawFetchParams(fb.RawFetchParams.getRootAsRawFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -994,13 +994,13 @@ function unpackRawFetchParams(object: fb.RawFetchParamsT): RawFetchParams {
 }
 
 /** Encodes a `streams.demo.ElementFetchParams` payload. */
-export function encodeElementFetchParams(value: ElementFetchParams): Uint8Array {
+export function encodeElementFetchParams(value: ElementFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packElementFetchParams(value, "streams.demo.ElementFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.ElementFetchParams` payload the codec has verified. */
-export function decodeElementFetchParams(bytes: Uint8Array): ElementFetchParams {
+export function decodeElementFetchParams(bytes: globalThis.Uint8Array): ElementFetchParams {
   return unpackElementFetchParams(fb.ElementFetchParams.getRootAsElementFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -1015,13 +1015,13 @@ function unpackElementFetchParams(object: fb.ElementFetchParamsT): ElementFetchP
 }
 
 /** Encodes a `streams.demo.RequestTypeFetchParams` payload. */
-export function encodeRequestTypeFetchParams(value: RequestTypeFetchParams): Uint8Array {
+export function encodeRequestTypeFetchParams(value: RequestTypeFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packRequestTypeFetchParams(value, "streams.demo.RequestTypeFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.RequestTypeFetchParams` payload the codec has verified. */
-export function decodeRequestTypeFetchParams(bytes: Uint8Array): RequestTypeFetchParams {
+export function decodeRequestTypeFetchParams(bytes: globalThis.Uint8Array): RequestTypeFetchParams {
   return unpackRequestTypeFetchParams(fb.RequestTypeFetchParams.getRootAsRequestTypeFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -1036,13 +1036,13 @@ function unpackRequestTypeFetchParams(object: fb.RequestTypeFetchParamsT): Reque
 }
 
 /** Encodes a `streams.demo.ElementTypeFetchParams` payload. */
-export function encodeElementTypeFetchParams(value: ElementTypeFetchParams): Uint8Array {
+export function encodeElementTypeFetchParams(value: ElementTypeFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packElementTypeFetchParams(value, "streams.demo.ElementTypeFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.ElementTypeFetchParams` payload the codec has verified. */
-export function decodeElementTypeFetchParams(bytes: Uint8Array): ElementTypeFetchParams {
+export function decodeElementTypeFetchParams(bytes: globalThis.Uint8Array): ElementTypeFetchParams {
   return unpackElementTypeFetchParams(fb.ElementTypeFetchParams.getRootAsElementTypeFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -1057,13 +1057,13 @@ function unpackElementTypeFetchParams(object: fb.ElementTypeFetchParamsT): Eleme
 }
 
 /** Encodes a `streams.demo.StreamEntryFetchParams` payload. */
-export function encodeStreamEntryFetchParams(value: StreamEntryFetchParams): Uint8Array {
+export function encodeStreamEntryFetchParams(value: StreamEntryFetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packStreamEntryFetchParams(value, "streams.demo.StreamEntryFetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.StreamEntryFetchParams` payload the codec has verified. */
-export function decodeStreamEntryFetchParams(bytes: Uint8Array): StreamEntryFetchParams {
+export function decodeStreamEntryFetchParams(bytes: globalThis.Uint8Array): StreamEntryFetchParams {
   return unpackStreamEntryFetchParams(fb.StreamEntryFetchParams.getRootAsStreamEntryFetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -1078,13 +1078,13 @@ function unpackStreamEntryFetchParams(object: fb.StreamEntryFetchParamsT): Strea
 }
 
 /** Encodes a `streams.demo.StreamEntry1FetchParams` payload. */
-export function encodeStreamEntry1FetchParams(value: StreamEntry1FetchParams): Uint8Array {
+export function encodeStreamEntry1FetchParams(value: StreamEntry1FetchParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packStreamEntry1FetchParams(value, "streams.demo.StreamEntry1FetchParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `streams.demo.StreamEntry1FetchParams` payload the codec has verified. */
-export function decodeStreamEntry1FetchParams(bytes: Uint8Array): StreamEntry1FetchParams {
+export function decodeStreamEntry1FetchParams(bytes: globalThis.Uint8Array): StreamEntry1FetchParams {
   return unpackStreamEntry1FetchParams(fb.StreamEntry1FetchParams.getRootAsStreamEntry1FetchParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -1136,6 +1136,102 @@ const codecRequestTypeFetchParams: $rt.PayloadCodec<RequestTypeFetchParams> = { 
 const codecElementTypeFetchParams: $rt.PayloadCodec<ElementTypeFetchParams> = { type: "streams.demo.ElementTypeFetchParams", encode: encodeElementTypeFetchParams, decode: decodeElementTypeFetchParams };
 const codecStreamEntryFetchParams: $rt.PayloadCodec<StreamEntryFetchParams> = { type: "streams.demo.StreamEntryFetchParams", encode: encodeStreamEntryFetchParams, decode: decodeStreamEntryFetchParams };
 const codecStreamEntry1FetchParams: $rt.PayloadCodec<StreamEntry1FetchParams> = { type: "streams.demo.StreamEntry1FetchParams", encode: encodeStreamEntry1FetchParams, decode: decodeStreamEntry1FetchParams };
+
+/**
+ * Makes the view of one instance of `Feed`, for the generated module of a package that nests it.
+ * `FeedClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newFeedClientView: (port: $rt.StreamCaller & $rt.SignalReader, codec: $rt.Codec, iface: number) => FeedClient;
+
+/**
+ * Makes the view of one instance of `Other`, for the generated module of a package that nests it.
+ * `OtherClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newOtherClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => OtherClient;
+
+/**
+ * Makes the view of one instance of `session`, for the generated module of a package that nests it.
+ * `sessionClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newsessionClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => sessionClient;
+
+/**
+ * Makes the view of one instance of `opts`, for the generated module of a package that nests it.
+ * `optsClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newoptsClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => optsClient;
+
+/**
+ * Makes the view of one instance of `entry`, for the generated module of a package that nests it.
+ * `entryClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newentryClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => entryClient;
+
+/**
+ * Makes the view of one instance of `args`, for the generated module of a package that nests it.
+ * `argsClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newargsClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => argsClient;
+
+/**
+ * Makes the view of one instance of `raw`, for the generated module of a package that nests it.
+ * `rawClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newrawClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => rawClient;
+
+/**
+ * Makes the view of one instance of `element`, for the generated module of a package that nests it.
+ * `elementClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newelementClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => elementClient;
+
+/**
+ * Makes the view of one instance of `requestType`, for the generated module of a package that nests it.
+ * `requestTypeClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newrequestTypeClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => requestTypeClient;
+
+/**
+ * Makes the view of one instance of `elementType`, for the generated module of a package that nests it.
+ * `elementTypeClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newelementTypeClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => elementTypeClient;
+
+/**
+ * Makes the view of one instance of `streamEntry`, for the generated module of a package that nests it.
+ * `streamEntryClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newstreamEntryClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => streamEntryClient;
+
+/**
+ * Makes the view of one instance of `streamEntry1`, for the generated module of a package that nests it.
+ * `streamEntry1Client` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newstreamEntry1ClientView: (port: $rt.StreamCaller, codec: $rt.Codec, iface: number) => streamEntry1Client;
 
 /** The members of interface `Feed`, interface number `1`. */
 export const Feed = {
@@ -1212,17 +1308,21 @@ const streamEntry22 = Feed.uploadLabel;
 
 const streamEntry23 = Feed.duplexMixed;
 
+const $table_Feed = Feed;
+
 /**
  * Streamed replies and an ordinary query.
  */
 export class FeedClient {
   readonly #port: $rt.StreamCaller & $rt.SignalReader;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly scalars: { readonly request: number; readonly element: number }; readonly structs: { readonly request: number; readonly element: number }; readonly unions: { readonly request: number; readonly element: number }; readonly statuses: { readonly request: number; readonly element: number }; readonly data: { readonly request: number; readonly element: number }; readonly labels: { readonly request: number; readonly element: number }; readonly readBytes: { readonly request: number }; readonly text: { readonly request: number }; readonly zero: { readonly request: number }; readonly latest: { readonly request: number; readonly reply: number }; readonly upload: { readonly request: number }; readonly duplex: { readonly request: number; readonly replyElement: number }; readonly duplexNamed: { readonly request: number; readonly element: number; readonly replyElement: number }; readonly duplexText: { readonly request: number }; readonly duplexBytes: { readonly request: number; readonly element: number }; readonly fetch: { readonly request: number }; readonly uploadNamed: { readonly request: number; readonly element: number }; readonly uploadData: { readonly request: number; readonly element: number }; readonly uploadText: { readonly request: number }; readonly uploadChoice: { readonly request: number; readonly element: number; readonly reply: number }; readonly uploadTuple: { readonly request: number; readonly reply: number }; readonly uploadLabel: { readonly request: number }; readonly duplexMixed: { readonly request: number; readonly element: number; readonly replyElement: number }; readonly newest: { readonly payload: number } };
 
-  private constructor(port: $rt.StreamCaller & $rt.SignalReader, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller & $rt.SignalReader, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       scalars: { request: codec.typeId(streamEntry2.request.type), element: codec.typeId(streamEntry2.streams[0].element.type) },
       structs: { request: codec.typeId(streamEntry3.request.type), element: codec.typeId(streamEntry3.streams[0].element.type) },
@@ -1233,7 +1333,7 @@ export class FeedClient {
       readBytes: { request: codec.typeId(streamEntry8.request.type) },
       text: { request: codec.typeId(streamEntry9.request.type) },
       zero: { request: codec.typeId(streamEntry10.request.type) },
-      latest: { request: codec.typeId(Feed.latest.request.type), reply: codec.typeId(Feed.latest.reply.type) },
+      latest: { request: codec.typeId($table_Feed.latest.request.type), reply: codec.typeId($table_Feed.latest.reply.type) },
       upload: { request: codec.typeId(streamEntry11.request.type) },
       duplex: { request: codec.typeId(streamEntry12.request.type), replyElement: codec.typeId(streamEntry12.streams[0].element.type) },
       duplexNamed: { request: codec.typeId(streamEntry13.request.type), element: codec.typeId(streamEntry13.streams[1].element.type), replyElement: codec.typeId(streamEntry13.streams[0].element.type) },
@@ -1247,7 +1347,7 @@ export class FeedClient {
       uploadTuple: { request: codec.typeId(streamEntry21.request.type), reply: codec.typeId(streamEntry21.reply.type) },
       uploadLabel: { request: codec.typeId(streamEntry22.request.type) },
       duplexMixed: { request: codec.typeId(streamEntry23.request.type), element: codec.typeId(streamEntry23.streams[1].element.type), replyElement: codec.typeId(streamEntry23.streams[0].element.type) },
-      newest: { payload: codec.typeId(Feed.newest.payload.type) },
+      newest: { payload: codec.typeId($table_Feed.newest.payload.type) },
     };
   }
 
@@ -1257,12 +1357,16 @@ export class FeedClient {
    */
   static bind<P extends $rt.StreamCaller & $rt.SignalReader>(port: P, codec: $rt.Codec): FeedClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new FeedClient(port, codec);
+    const client = new FeedClient(port, codec, $table_Feed.iface);
     {
-      const entry = signalCheck(codec, Feed.newest, client.#ids.newest.payload);
-      port.checkWith(entry.iface, entry.ord, entry.check);
+      const entry = signalCheck(codec, $table_Feed.newest, client.#ids.newest.payload);
+      port.checkWith(client.#iface, entry.ord, entry.check);
     }
     return client;
+  }
+
+  static {
+    newFeedClientView = (port, codec, iface) => new FeedClient(port, codec, iface);
   }
 
   /**
@@ -1274,12 +1378,12 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  scalars(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.Count> {
+  scalars(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.Count> {
     const entry = streamEntry2;
     const element = entry.streams[0].element;
     const elementType = this.#ids.scalars.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.scalars.request, {}, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.scalars.request, {}, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
   }
 
@@ -1295,12 +1399,12 @@ export class FeedClient {
    * @since 1.0.0
    * @deprecated Use scalars.
    */
-  structs(seed: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.Chunk> {
+  structs(seed: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.Chunk> {
     const entry = streamEntry3;
     const element = entry.streams[0].element;
     const elementType = this.#ids.structs.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.structs.request, seed, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.structs.request, seed, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
   }
 
@@ -1316,12 +1420,12 @@ export class FeedClient {
    * @param opts1 - A selection.
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  unions(session: t.Count, session1: t.Count, opts1: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.Choice> {
+  unions(session: t.Count, session1: t.Count, opts1: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.Choice> {
     const entry = streamEntry4;
     const element = entry.streams[0].element;
     const elementType = this.#ids.unions.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.unions.request, { session: session, session1: session1, opts: opts1 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.unions.request, { session: session, session1: session1, opts: opts1 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
   }
 
@@ -1334,12 +1438,12 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  statuses(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.StatusValue> {
+  statuses(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.StatusValue> {
     const entry = streamEntry5;
     const element = entry.streams[0].element;
     const elementType = this.#ids.statuses.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.statuses.request, {}, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.statuses.request, {}, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
   }
 
@@ -1352,12 +1456,12 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  data(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.Data> {
+  data(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.Data> {
     const entry = streamEntry6;
     const element = entry.streams[0].element;
     const elementType = this.#ids.data.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.data.request, {}, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.data.request, {}, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
   }
 
@@ -1370,12 +1474,12 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  labels(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.Text> {
+  labels(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.Text> {
     const entry = streamEntry7;
     const element = entry.streams[0].element;
     const elementType = this.#ids.labels.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.labels.request, {}, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.labels.request, {}, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
   }
 
@@ -1388,10 +1492,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  readBytes(seed: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  readBytes(seed: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry8;
     const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.readBytes.request, seed, entry.limit);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 
@@ -1404,10 +1508,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  text(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<string> {
+  text(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<string> {
     const entry = streamEntry9;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.text.request, {}, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.text.request, {}, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw.pipeThrough($rt.decodeTextStream());
   }
 
@@ -1420,10 +1524,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  zero(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  zero(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry10;
     const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.zero.request, {}, entry.limit);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 
@@ -1436,10 +1540,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. `opts.signal` aborts the call.
    */
-  async latest(opts?: Partial<$rt.CallOptions>): Promise<t.Count> {
-    const args = $rt.encodeRequest(this.#codec, Feed.latest.request, this.#ids.latest.request, {});
-    const raw = await this.#port.query(Feed.latest.iface, Feed.latest.ord, args, { ...opts, bound: opts?.bound ?? 50 });
-    return $rt.decodeReply(this.#codec, Feed.latest.reply, this.#ids.latest.reply, raw);
+  async latest(opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<t.Count> {
+    const args = $rt.encodeRequest(this.#codec, $table_Feed.latest.request, this.#ids.latest.request, {});
+    const raw = await this.#port.query(this.#iface, $table_Feed.latest.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+    return $rt.decodeReply(this.#codec, $table_Feed.latest.reply, this.#ids.latest.reply, raw);
   }
 
   /**
@@ -1451,10 +1555,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends when the provider accepts the command. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  upload(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<Uint8Array>; accepted: Promise<void> } {
+  upload(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<globalThis.Uint8Array>; accepted: globalThis.Promise<void> } {
     const entry = streamEntry11;
     const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.upload.request, {}, entry.limit);
-    const raw = this.#port.commandStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const raw = this.#port.commandStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.byteUpload(raw.upload, entry.limit);
     return { upload, accepted: raw.accepted };
   }
@@ -1468,12 +1572,12 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  duplex(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<Uint8Array>; stream: ReadableStream<t.Chunk> } {
+  duplex(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<globalThis.Uint8Array>; stream: globalThis.ReadableStream<t.Chunk> } {
     const entry = streamEntry12;
     const replyElement = entry.streams[0].element;
     const replyElementType = this.#ids.duplex.replyElement;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplex.request, {}, undefined);
-    const raw = this.#port.queryDuplex(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplex.request, {}, globalThis.undefined);
+    const raw = this.#port.queryDuplex(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.byteUpload(raw.upload, 16128);
     const stream = raw.stream.pipeThrough($rt.decodeStream((bytes) => replyElement.decode(bytes), (bytes) => this.#codec.verify(replyElementType, bytes)));
     return { upload, stream };
@@ -1490,14 +1594,14 @@ export class FeedClient {
    * @param tail - The last {@link t.Count}.
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  duplexNamed(seed: t.Count, tail: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<t.Chunk>; stream: ReadableStream<t.Chunk> } {
+  duplexNamed(seed: t.Count, tail: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<t.Chunk>; stream: globalThis.ReadableStream<t.Chunk> } {
     const entry = streamEntry13;
     const element = entry.streams[1].element;
     const elementType = this.#ids.duplexNamed.element;
     const replyElement = entry.streams[0].element;
     const replyElementType = this.#ids.duplexNamed.replyElement;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplexNamed.request, { seed: seed, tail: tail }, undefined);
-    const raw = this.#port.queryDuplex(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplexNamed.request, { seed: seed, tail: tail }, globalThis.undefined);
+    const raw = this.#port.queryDuplex(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.encodeUpload(raw.upload, (value: t.Chunk) => element.encode(value), (bytes) => this.#codec.verify(elementType, bytes), 16128);
     const stream = raw.stream.pipeThrough($rt.decodeStream((bytes) => replyElement.decode(bytes), (bytes) => this.#codec.verify(replyElementType, bytes)));
     return { upload, stream };
@@ -1512,10 +1616,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  duplexText(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<string>; stream: ReadableStream<string> } {
+  duplexText(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<string>; stream: globalThis.ReadableStream<string> } {
     const entry = streamEntry14;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplexText.request, {}, undefined);
-    const raw = this.#port.queryDuplex(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplexText.request, {}, globalThis.undefined);
+    const raw = this.#port.queryDuplex(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.textUpload(raw.upload, 16128);
     const stream = raw.stream.pipeThrough($rt.decodeTextStream());
     return { upload, stream };
@@ -1530,12 +1634,12 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  duplexBytes(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<t.Chunk>; stream: ReadableStream<Uint8Array> } {
+  duplexBytes(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<t.Chunk>; stream: globalThis.ReadableStream<globalThis.Uint8Array> } {
     const entry = streamEntry15;
     const element = entry.streams[1].element;
     const elementType = this.#ids.duplexBytes.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplexBytes.request, {}, undefined);
-    const raw = this.#port.queryDuplex(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplexBytes.request, {}, globalThis.undefined);
+    const raw = this.#port.queryDuplex(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.encodeUpload(raw.upload, (value: t.Chunk) => element.encode(value), (bytes) => this.#codec.verify(elementType, bytes), 16128);
     const stream = raw.stream;
     return { upload, stream };
@@ -1550,10 +1654,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry16;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, {}, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, {}, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 
@@ -1569,12 +1673,12 @@ export class FeedClient {
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends when the provider accepts the command. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    * @see {@link t.Count}
    */
-  uploadNamed(seed: t.Count, tail: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<t.Chunk>; accepted: Promise<void> } {
+  uploadNamed(seed: t.Count, tail: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<t.Chunk>; accepted: globalThis.Promise<void> } {
     const entry = streamEntry17;
     const element = entry.streams[0].element;
     const elementType = this.#ids.uploadNamed.element;
     const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.uploadNamed.request, { seed: seed, tail: tail }, entry.limit);
-    const raw = this.#port.commandStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const raw = this.#port.commandStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.encodeUpload(raw.upload, (value: t.Chunk) => element.encode(value), (bytes) => this.#codec.verify(elementType, bytes), entry.limit);
     return { upload, accepted: raw.accepted };
   }
@@ -1588,12 +1692,12 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends when the provider accepts the command. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  uploadData(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<t.Data>; accepted: Promise<void> } {
+  uploadData(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<t.Data>; accepted: globalThis.Promise<void> } {
     const entry = streamEntry18;
     const element = entry.streams[0].element;
     const elementType = this.#ids.uploadData.element;
     const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.uploadData.request, {}, entry.limit);
-    const raw = this.#port.commandStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const raw = this.#port.commandStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.encodeUpload(raw.upload, (value: t.Data) => element.encode(value), (bytes) => this.#codec.verify(elementType, bytes), entry.limit);
     return { upload, accepted: raw.accepted };
   }
@@ -1607,10 +1711,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends when the provider accepts the command. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  uploadText(seed: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<string>; accepted: Promise<void> } {
+  uploadText(seed: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<string>; accepted: globalThis.Promise<void> } {
     const entry = streamEntry19;
     const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.uploadText.request, seed, entry.limit);
-    const raw = this.#port.commandStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const raw = this.#port.commandStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.textUpload(raw.upload, entry.limit);
     return { upload, accepted: raw.accepted };
   }
@@ -1624,12 +1728,12 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts when the upload closes and ends at the reply. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  uploadChoice(seed: t.Count, tail: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<t.Chunk>; reply: Promise<t.UploadResult> } {
+  uploadChoice(seed: t.Count, tail: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<t.Chunk>; reply: globalThis.Promise<t.UploadResult> } {
     const entry = streamEntry20;
     const element = entry.streams[0].element;
     const elementType = this.#ids.uploadChoice.element;
     const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.uploadChoice.request, { seed: seed, tail: tail }, entry.limit);
-    const raw = this.#port.queryWithUpload(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const raw = this.#port.queryWithUpload(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.encodeUpload(raw.upload, (value: t.Chunk) => element.encode(value), (bytes) => this.#codec.verify(elementType, bytes), entry.limit);
     const reply = raw.reply.then((bytes) => $rt.decodeReply(this.#codec, entry.reply, this.#ids.uploadChoice.reply, bytes));
     return { upload, reply };
@@ -1644,10 +1748,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts when the upload closes and ends at the reply. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  uploadTuple(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<Uint8Array>; reply: Promise<FeedUploadTupleReply> } {
+  uploadTuple(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<globalThis.Uint8Array>; reply: globalThis.Promise<FeedUploadTupleReply> } {
     const entry = streamEntry21;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.uploadTuple.request, {}, undefined);
-    const raw = this.#port.queryWithUpload(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.uploadTuple.request, {}, globalThis.undefined);
+    const raw = this.#port.queryWithUpload(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.byteUpload(raw.upload, 16128);
     const reply = raw.reply.then((bytes) => $rt.decodeReply(this.#codec, entry.reply, this.#ids.uploadTuple.reply, bytes));
     return { upload, reply };
@@ -1662,10 +1766,10 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends when the provider accepts the command. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  uploadLabel(label: t.Text, opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<Uint8Array>; accepted: Promise<void> } {
+  uploadLabel(label: t.Text, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<globalThis.Uint8Array>; accepted: globalThis.Promise<void> } {
     const entry = streamEntry22;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.uploadLabel.request, label, undefined);
-    const raw = this.#port.commandStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.uploadLabel.request, label, globalThis.undefined);
+    const raw = this.#port.commandStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.byteUpload(raw.upload, 16128);
     return { upload, accepted: raw.accepted };
   }
@@ -1679,22 +1783,22 @@ export class FeedClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  duplexMixed(opts?: Partial<Omit<$rt.CallOptions, "signal">>): { upload: WritableStream<t.Data>; stream: ReadableStream<t.Chunk> } {
+  duplexMixed(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<t.Data>; stream: globalThis.ReadableStream<t.Chunk> } {
     const entry = streamEntry23;
     const element = entry.streams[1].element;
     const elementType = this.#ids.duplexMixed.element;
     const replyElement = entry.streams[0].element;
     const replyElementType = this.#ids.duplexMixed.replyElement;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplexMixed.request, {}, undefined);
-    const raw = this.#port.queryDuplex(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.duplexMixed.request, {}, globalThis.undefined);
+    const raw = this.#port.queryDuplex(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     const upload = $rt.encodeUpload(raw.upload, (value: t.Data) => element.encode(value), (bytes) => this.#codec.verify(elementType, bytes), 16128);
     const stream = raw.stream.pipeThrough($rt.decodeStream((bytes) => replyElement.decode(bytes), (bytes) => this.#codec.verify(replyElementType, bytes)));
     return { upload, stream };
   }
 
   /** Subscribes to signal `newest`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
-  subscribeNewest(opts?: $rt.WaitOptions): Promise<void> {
-    return this.#port.subscribe(Feed.newest.iface, Feed.newest.ord, opts);
+  subscribeNewest(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Feed.newest.ord, opts);
   }
 
   /**
@@ -1707,19 +1811,19 @@ export class FeedClient {
    * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
    */
   newest(): $rt.Sample<t.Chunk> {
-    const raw = this.#port.sample(Feed.newest.iface, Feed.newest.ord);
-    return raw === undefined ? $rt.initSample(t.initChunk) : $rt.decodeSample(this.#codec, Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk);
+    const raw = this.#port.sample(this.#iface, $table_Feed.newest.ord);
+    return raw === globalThis.undefined ? $rt.initSample(t.initChunk) : $rt.decodeSample(this.#codec, $table_Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk);
   }
 
   /** Waits for the next publish of signal `newest`. `opts.bound` and `opts.signal` limit the wait. */
-  async readNewest(opts?: $rt.WaitOptions): Promise<$rt.Sample<t.Chunk>> {
-    const raw = await this.#port.read(Feed.newest.iface, Feed.newest.ord, opts);
-    return $rt.decodeSample(this.#codec, Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk);
+  async readNewest(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Chunk>> {
+    const raw = await this.#port.read(this.#iface, $table_Feed.newest.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk);
   }
 
   /** Calls `listener` with every accepted publish of signal `newest` and returns the function that removes it. */
   watchNewest(listener: (sample: $rt.Sample<t.Chunk>) => void): () => void {
-    return this.#port.watch(Feed.newest.iface, Feed.newest.ord, (raw) => listener($rt.decodeSample(this.#codec, Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk)));
+    return this.#port.watch(this.#iface, $table_Feed.newest.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Feed.newest.payload, this.#ids.newest.payload, raw, t.initChunk)));
   }
 
   // multiple has no method: multiple parameter streams are not supported
@@ -1735,17 +1839,21 @@ export const Other = {
 
 const streamEntry24 = Other.fetch;
 
+const $table_Other = Other;
+
 /**
  * An interface with the same member name.
  */
 export class OtherClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry24.request.type) },
     };
@@ -1757,8 +1865,12 @@ export class OtherClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): OtherClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new OtherClient(port, codec);
+    const client = new OtherClient(port, codec, $table_Other.iface);
     return client;
+  }
+
+  static {
+    newOtherClientView = (port, codec, iface) => new OtherClient(port, codec, iface);
   }
 
   /**
@@ -1770,10 +1882,10 @@ export class OtherClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry24;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, {}, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, {}, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 }
@@ -1786,17 +1898,21 @@ export const session = {
 
 const streamEntry32 = session.fetch;
 
+const $table_session = session;
+
 /**
  * A table named session.
  */
 export class sessionClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry32.request.type) },
     };
@@ -1808,8 +1924,12 @@ export class sessionClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): sessionClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new sessionClient(port, codec);
+    const client = new sessionClient(port, codec, $table_session.iface);
     return client;
+  }
+
+  static {
+    newsessionClientView = (port, codec, iface) => new sessionClient(port, codec, iface);
   }
 
   /**
@@ -1821,10 +1941,10 @@ export class sessionClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry32;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 }
@@ -1837,17 +1957,21 @@ export const opts = {
 
 const streamEntry29 = opts.fetch;
 
+const $table_opts = opts;
+
 /**
  * A table named opts.
  */
 export class optsClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry29.request.type) },
     };
@@ -1859,8 +1983,12 @@ export class optsClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): optsClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new optsClient(port, codec);
+    const client = new optsClient(port, codec, $table_opts.iface);
     return client;
+  }
+
+  static {
+    newoptsClientView = (port, codec, iface) => new optsClient(port, codec, iface);
   }
 
   /**
@@ -1872,10 +2000,10 @@ export class optsClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry29;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 }
@@ -1888,17 +2016,21 @@ export const entry = {
 
 const streamEntry28 = entry.fetch;
 
+const $table_entry = entry;
+
 /**
  * A table named entry.
  */
 export class entryClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry28.request.type) },
     };
@@ -1910,8 +2042,12 @@ export class entryClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): entryClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new entryClient(port, codec);
+    const client = new entryClient(port, codec, $table_entry.iface);
     return client;
+  }
+
+  static {
+    newentryClientView = (port, codec, iface) => new entryClient(port, codec, iface);
   }
 
   /**
@@ -1923,10 +2059,10 @@ export class entryClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry28;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 }
@@ -1939,17 +2075,21 @@ export const args = {
 
 const streamEntry25 = args.fetch;
 
+const $table_args = args;
+
 /**
  * A table named args.
  */
 export class argsClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry25.request.type) },
     };
@@ -1961,8 +2101,12 @@ export class argsClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): argsClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new argsClient(port, codec);
+    const client = new argsClient(port, codec, $table_args.iface);
     return client;
+  }
+
+  static {
+    newargsClientView = (port, codec, iface) => new argsClient(port, codec, iface);
   }
 
   /**
@@ -1974,10 +2118,10 @@ export class argsClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry25;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 }
@@ -1990,17 +2134,21 @@ export const raw = {
 
 const streamEntry30 = raw.fetch;
 
+const $table_raw = raw;
+
 /**
  * A table named raw.
  */
 export class rawClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry30.request.type) },
     };
@@ -2012,8 +2160,12 @@ export class rawClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): rawClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new rawClient(port, codec);
+    const client = new rawClient(port, codec, $table_raw.iface);
     return client;
+  }
+
+  static {
+    newrawClientView = (port, codec, iface) => new rawClient(port, codec, iface);
   }
 
   /**
@@ -2025,10 +2177,10 @@ export class rawClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry30;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 }
@@ -2041,17 +2193,21 @@ export const element = {
 
 const streamEntry26 = element.fetch;
 
+const $table_element = element;
+
 /**
  * A table named element.
  */
 export class elementClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number; readonly element: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry26.request.type), element: codec.typeId(streamEntry26.streams[0].element.type) },
     };
@@ -2063,8 +2219,12 @@ export class elementClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): elementClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new elementClient(port, codec);
+    const client = new elementClient(port, codec, $table_element.iface);
     return client;
+  }
+
+  static {
+    newelementClientView = (port, codec, iface) => new elementClient(port, codec, iface);
   }
 
   /**
@@ -2076,12 +2236,12 @@ export class elementClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.Chunk> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.Chunk> {
     const entry = streamEntry26;
     const element = entry.streams[0].element;
     const elementType = this.#ids.fetch.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
   }
 }
@@ -2094,17 +2254,21 @@ export const requestType = {
 
 const streamEntry31 = requestType.fetch;
 
+const $table_requestType = requestType;
+
 /**
  * A table named requestType.
  */
 export class requestTypeClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry31.request.type) },
     };
@@ -2116,8 +2280,12 @@ export class requestTypeClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): requestTypeClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new requestTypeClient(port, codec);
+    const client = new requestTypeClient(port, codec, $table_requestType.iface);
     return client;
+  }
+
+  static {
+    newrequestTypeClientView = (port, codec, iface) => new requestTypeClient(port, codec, iface);
   }
 
   /**
@@ -2129,10 +2297,10 @@ export class requestTypeClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry31;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 }
@@ -2145,17 +2313,21 @@ export const elementType = {
 
 const streamEntry27 = elementType.fetch;
 
+const $table_elementType = elementType;
+
 /**
  * A table named elementType.
  */
 export class elementTypeClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number; readonly element: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry27.request.type), element: codec.typeId(streamEntry27.streams[0].element.type) },
     };
@@ -2167,8 +2339,12 @@ export class elementTypeClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): elementTypeClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new elementTypeClient(port, codec);
+    const client = new elementTypeClient(port, codec, $table_elementType.iface);
     return client;
+  }
+
+  static {
+    newelementTypeClientView = (port, codec, iface) => new elementTypeClient(port, codec, iface);
   }
 
   /**
@@ -2180,12 +2356,12 @@ export class elementTypeClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<t.Chunk> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.Chunk> {
     const entry = streamEntry27;
     const element = entry.streams[0].element;
     const elementType = this.#ids.fetch.element;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
   }
 }
@@ -2198,17 +2374,21 @@ export const streamEntry = {
 
 const streamEntry33 = streamEntry.fetch;
 
+const $table_streamEntry = streamEntry;
+
 /**
  * A table named streamEntry.
  */
 export class streamEntryClient {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry33.request.type) },
     };
@@ -2220,8 +2400,12 @@ export class streamEntryClient {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): streamEntryClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new streamEntryClient(port, codec);
+    const client = new streamEntryClient(port, codec, $table_streamEntry.iface);
     return client;
+  }
+
+  static {
+    newstreamEntryClientView = (port, codec, iface) => new streamEntryClient(port, codec, iface);
   }
 
   /**
@@ -2233,10 +2417,10 @@ export class streamEntryClient {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry33;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 }
@@ -2249,17 +2433,21 @@ export const streamEntry1 = {
 
 const streamEntry34 = streamEntry1.fetch;
 
+const $table_streamEntry1 = streamEntry1;
+
 /**
  * A table named streamEntry1.
  */
 export class streamEntry1Client {
   readonly #port: $rt.StreamCaller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly fetch: { readonly request: number } };
 
-  private constructor(port: $rt.StreamCaller, codec: $rt.Codec) {
+  private constructor(port: $rt.StreamCaller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
       fetch: { request: codec.typeId(streamEntry34.request.type) },
     };
@@ -2271,8 +2459,12 @@ export class streamEntry1Client {
    */
   static bind<P extends $rt.StreamCaller>(port: P, codec: $rt.Codec): streamEntry1Client {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new streamEntry1Client(port, codec);
+    const client = new streamEntry1Client(port, codec, $table_streamEntry1.iface);
     return client;
+  }
+
+  static {
+    newstreamEntry1ClientView = (port, codec, iface) => new streamEntry1Client(port, codec, iface);
   }
 
   /**
@@ -2284,10 +2476,10 @@ export class streamEntry1Client {
    *
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
    */
-  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: Partial<Omit<$rt.CallOptions, "signal">>): ReadableStream<Uint8Array> {
+  fetch(streamEntry13: t.Count, streamEntry14: t.Count, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<globalThis.Uint8Array> {
     const entry = streamEntry34;
-    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, undefined);
-    const raw = this.#port.queryStream(entry.iface, entry.ord, args, { bound: opts?.bound ?? 50 });
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.fetch.request, { streamEntry13: streamEntry13, streamEntry14: streamEntry14 }, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 50 });
     return raw;
   }
 }
@@ -2298,10 +2490,10 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
     ord: entry.ord,
     check: (bytes) => {
       const result = codec.verify(typeId, bytes);
-      if (result.ok) return undefined;
+      if (result.ok) return globalThis.undefined;
       if (result.kind !== "rule") return "corrupt";
       const rule = (RULES as readonly string[]).find((known) => known === result.rule);
-      if (rule === undefined) throw new $rt.CodecError("unknown rule during signal verification");
+      if (rule === globalThis.undefined) throw new $rt.CodecError("unknown rule during signal verification");
       return { rule: rule as (typeof RULES)[number] };
     },
   };
@@ -2310,6 +2502,6 @@ function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly
 /** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */
 export function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {
   return [
-    signalCheck(codec, Feed.newest),
+    signalCheck(codec, $table_Feed.newest),
   ];
 }

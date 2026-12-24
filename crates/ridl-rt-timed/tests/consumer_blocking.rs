@@ -16,15 +16,16 @@ use std::task::Waker;
 
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
-    CatalogHash, CatalogRef, Interface, InterfaceNo, Kind, Member, Ordinal, Timing, TimingMode,
+    CatalogHash, CatalogRef, Interaction, Interface, InterfaceNo, Kind, Member, Ordinal, Signal,
+    Timing, TimingMode, Tolerance,
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::port::{
     Attached, Clock, EventSink, EventSource, Interest, RawOccurrence, RawSample, ReadError,
     SignalReader, SignalWake, SignalWriter, SubscribeError, Wakeable,
 };
-use ridl_rt::sample::{Duration, Timestamp};
-use ridl_rt_timed::{ConsumeExt, TimedConsumer, Update};
+use ridl_rt::sample::{Duration, Freshness, Timestamp};
+use ridl_rt_timed::{ConsumeExt, ConsumeOptions, TimedConsumer, Update};
 
 const CAT: CatalogRef = CatalogRef {
     name: "consumer-test",
@@ -93,6 +94,14 @@ impl Interface for Disp {
     ];
 }
 
+/// A loopback that applies the exact rule, so a test can assert the contract
+/// bound itself.
+fn exact_loopback() -> Loopback<FlatBuffers> {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    lb.set_tolerance(Tolerance::EXACT);
+    lb
+}
+
 fn publish(port: &mut impl SignalWriter, ord: Ordinal, value: &[u8]) {
     port.set(NO, ord, value).unwrap();
     port.commit();
@@ -100,7 +109,7 @@ fn publish(port: &mut impl SignalWriter, ord: Ordinal, value: &[u8]) {
 
 #[test]
 fn held_value_yields_sample_first() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     publish(&mut producer, A, &[5]);
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
@@ -121,7 +130,7 @@ fn held_value_yields_sample_first() {
 
 #[test]
 fn silent_producer_goes_stale() {
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -135,7 +144,7 @@ fn silent_producer_goes_stale() {
 
 #[test]
 fn next_sample_yields_fresh_then_sample() {
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -156,7 +165,7 @@ fn next_sample_yields_fresh_then_sample() {
 
 #[test]
 fn event_occurrence_is_yielded() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     producer.raise(NO, E, &[9, 9], None).unwrap();
@@ -173,7 +182,7 @@ fn event_occurrence_is_yielded() {
 /// stamp plus `max` has passed, so the consumer does not yield it.
 #[test]
 fn an_occurrence_past_its_lifetime_is_not_yielded() {
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     lb.register::<Disp>();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
@@ -193,7 +202,7 @@ fn an_occurrence_past_its_lifetime_is_not_yielded() {
 
 #[test]
 fn unbounded_signal_never_goes_stale() {
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, B, &[1]);
@@ -235,7 +244,7 @@ fn pause() {
 
 #[test]
 fn a_held_sample_larger_than_the_buffer_is_read_whole() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     let big = vec![3u8; 500];
@@ -249,7 +258,7 @@ fn a_held_sample_larger_than_the_buffer_is_read_whole() {
 
 #[test]
 fn an_event_larger_than_the_buffer_is_read_whole() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     let big = vec![3u8; 500];
@@ -263,7 +272,7 @@ fn an_event_larger_than_the_buffer_is_read_whole() {
 
 #[test]
 fn an_occurrence_comes_before_a_sample_in_one_scan() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, B, &[1]);
@@ -285,7 +294,7 @@ fn a_publication_after_the_read_of_a_wait_still_ends_it() {
     // the wait starts. The registration made before the read turns it into a
     // wake; a registration made after it would miss the commit and the wait
     // would not end.
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let port = support::AfterRead::new(lb.attach(), B, move || publish(&mut producer, B, &[9]));
     let consumer = port.consume::<Disp>().unwrap();
@@ -301,7 +310,7 @@ fn a_publication_after_the_read_of_a_wait_still_ends_it() {
 
 #[test]
 fn next_blocking_wakes_on_a_publication_from_another_thread() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let consumer = lb.attach().consume::<Disp>().unwrap();
     let rx = blocking_in_a_thread(consumer);
@@ -318,7 +327,7 @@ fn next_blocking_wakes_on_a_publication_from_another_thread() {
 
 #[test]
 fn next_blocking_wakes_on_an_event_from_another_thread() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let consumer = lb.attach().consume::<Disp>().unwrap();
     let rx = blocking_in_a_thread(consumer);
@@ -334,7 +343,7 @@ fn next_blocking_wakes_on_an_event_from_another_thread() {
 fn next_blocking_wakes_for_each_of_two_successive_publications() {
     // The second wait needs the registration of the second call: a gate that
     // is still marked as registered after its wake would skip it.
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let consumer = lb.attach().consume::<Disp>().unwrap();
     let rx = blocking_in_a_thread(consumer);
@@ -353,7 +362,7 @@ fn next_blocking_wakes_for_each_of_two_successive_publications() {
 fn next_blocking_returns_stale_when_the_port_clock_passes_the_bound() {
     // The loopback clock is virtual, so only the deadline timer of the wait
     // makes the thread look at the clock again after `advance`.
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -370,7 +379,7 @@ fn a_late_read_of_a_healthy_signal_yields_the_sample_and_no_staleness() {
     // The clock passed the deadline of the sample that the consumer holds
     // before it read the next one. The newer sample is processed first, so
     // the signal never shows `Stale` and then `Fresh`.
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -386,7 +395,7 @@ fn a_late_read_of_a_healthy_signal_yields_the_sample_and_no_staleness() {
 
 #[test]
 fn a_sample_that_is_already_late_yields_the_sample_and_then_stale() {
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -400,7 +409,7 @@ fn a_sample_that_is_already_late_yields_the_sample_and_then_stale() {
 
 #[test]
 fn a_touch_yields_a_sample_and_moves_the_deadline() {
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -427,7 +436,7 @@ fn a_touch_yields_a_sample_and_moves_the_deadline() {
 
 #[test]
 fn an_invalidation_yields_a_sample_and_moves_the_deadline() {
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, A, &[1]);
@@ -449,7 +458,7 @@ fn an_invalidation_yields_a_sample_and_moves_the_deadline() {
 fn a_second_publication_at_the_same_time_is_a_new_sample() {
     // The hand-driven clock gives both publications one stamp; the sequence
     // number tells them apart.
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     publish(&mut producer, B, &[1]);
@@ -467,7 +476,7 @@ fn a_publication_with_a_repeated_sequence_number_and_a_new_stamp_is_a_new_sample
     // first publication repeats the sequence number of the earlier producer's
     // first one. The stamp tells them apart; a key of the sequence number
     // alone would drop the second sample.
-    let mut lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let mut lb: Loopback<FlatBuffers> = exact_loopback();
     let mut consumer = lb.attach().consume::<Disp>().unwrap();
     let mut first = lb.attach();
     publish(&mut first, B, &[1]);
@@ -505,6 +514,10 @@ impl Clock for Spy {
 impl SignalReader for Spy {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: ridl_rt::port::Check) {
         self.inner.check_with(iface, ord, check);
+    }
+
+    fn tolerance(&self, iface: InterfaceNo, ord: Ordinal) -> Tolerance {
+        self.inner.tolerance(iface, ord)
     }
 
     fn read(
@@ -571,7 +584,7 @@ fn spy(lb: &Loopback<FlatBuffers>) -> (Spy, Arc<AtomicUsize>, Live) {
 
 #[test]
 fn a_dropped_consumer_leaves_no_publish_waker() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let (port, _, live) = spy(&lb);
     let mut consumer = port.consume::<Disp>().unwrap();
@@ -584,7 +597,7 @@ fn a_dropped_consumer_leaves_no_publish_waker() {
 
 #[test]
 fn events_alone_add_no_publish_registration_and_a_publication_adds_one() {
-    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    let lb: Loopback<FlatBuffers> = exact_loopback();
     let mut producer = lb.attach();
     let (port, registrations, live) = spy(&lb);
     let mut consumer = port.consume::<Disp>().unwrap();
@@ -613,4 +626,213 @@ fn events_alone_add_no_publish_registration_and_a_publication_adds_one() {
     // The wake of the second publication used the registration up, and the
     // wait that it ended registered once more before it read.
     assert_eq!(registrations.load(Ordering::SeqCst), 3);
+}
+
+/// An interface of two range signals, `p` and `q`, with a `max` of 100 ms.
+struct Slack;
+
+const P: Ordinal = Ordinal(1);
+const Q: Ordinal = Ordinal(2);
+
+const SLACK_MEMBERS: &[Member] = &[
+    Member {
+        ordinal: P,
+        kind: Kind::Signal,
+        name: "p",
+        timing: Some(Timing {
+            mode: TimingMode::Range,
+            min: None,
+            max: Some(Duration(100_000)),
+        }),
+        payloads: &[],
+        streams: &[],
+    },
+    Member {
+        ordinal: Q,
+        kind: Kind::Signal,
+        name: "q",
+        timing: Some(Timing {
+            mode: TimingMode::Range,
+            min: None,
+            max: Some(Duration(100_000)),
+        }),
+        payloads: &[],
+        streams: &[],
+    },
+];
+
+impl Interface for Slack {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Slack";
+    const MEMBERS: &'static [Member] = SLACK_MEMBERS;
+}
+
+/// The marker of signal `p`.
+struct MarkP;
+
+impl Interaction for MarkP {
+    type Iface = Slack;
+    const MEMBER: &'static Member = &SLACK_MEMBERS[0];
+    const ROW: usize = 0;
+}
+
+impl Signal for MarkP {
+    type Payload = ();
+    fn init() {}
+}
+
+/// A tolerance with an allowance of 50 ms and no ratio.
+fn slack_50ms() -> Tolerance {
+    Tolerance::EXACT.allowance_floor(Duration(50_000)).unwrap()
+}
+
+/// A loopback that holds one sample of `p` and one of `q`, both stamped 0.
+fn slack_loopback(tolerance: Tolerance) -> Loopback<FlatBuffers> {
+    let lb: Loopback<FlatBuffers> = Loopback::new(CAT);
+    lb.register_with::<Slack>(tolerance);
+    let mut producer = lb.attach();
+    publish(&mut producer, P, &[1]);
+    publish(&mut producer, Q, &[1]);
+    lb
+}
+
+/// Drains the samples that the first scan yields.
+fn drain_samples(consumer: &mut impl FnMut() -> Option<Update>) {
+    let mut seen = 0;
+    while let Some(update) = consumer() {
+        assert!(matches!(update, Update::Sample { .. }), "{update:?}");
+        seen += 1;
+    }
+    assert_eq!(seen, 2);
+}
+
+#[test]
+fn stream_follows_the_port() {
+    let mut lb = slack_loopback(slack_50ms());
+    let mut consumer = lb.attach().consume::<Slack>().unwrap();
+    drain_samples(&mut || consumer.try_next());
+    lb.advance(Duration(150_000));
+    assert_eq!(
+        consumer.try_next(),
+        None,
+        "max plus the allowance is not stale"
+    );
+    lb.advance(Duration(1));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: P }));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: Q }));
+}
+
+#[test]
+fn options_override_the_port() {
+    let mut lb = slack_loopback(slack_50ms());
+    let options = ConsumeOptions::<Slack>::default().tolerance(Tolerance::EXACT);
+    let mut consumer = lb.attach().consume_with::<Slack>(options).unwrap();
+    drain_samples(&mut || consumer.try_next());
+    lb.advance(Duration(100_000));
+    assert_eq!(consumer.try_next(), None, "the bound itself is not stale");
+    lb.advance(Duration(1));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: P }));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: Q }));
+}
+
+#[test]
+fn a_signal_entry_changes_only_that_signal() {
+    let mut lb = slack_loopback(slack_50ms());
+    let options = ConsumeOptions::<Slack>::default().signal::<MarkP>(Tolerance::EXACT);
+    let mut consumer = lb.attach().consume_with::<Slack>(options).unwrap();
+    drain_samples(&mut || consumer.try_next());
+    lb.advance(Duration(100_001));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: P }));
+    assert_eq!(consumer.try_next(), None, "q still follows the port");
+    lb.advance(Duration(50_000));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: Q }));
+}
+
+#[test]
+fn a_signal_entry_wins_over_the_interface_entry() {
+    let mut lb = slack_loopback(Tolerance::EXACT);
+    let options = ConsumeOptions::<Slack>::default()
+        .signal::<MarkP>(slack_50ms())
+        .tolerance(Tolerance::EXACT);
+    let mut consumer = lb.attach().consume_with::<Slack>(options).unwrap();
+    drain_samples(&mut || consumer.try_next());
+    lb.advance(Duration(100_001));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: Q }));
+    assert_eq!(consumer.try_next(), None, "p has an allowance of 50 ms");
+}
+
+fn read_freshness(lb: &Loopback<FlatBuffers>, ord: Ordinal) -> Freshness {
+    let mut buf = [0u8; 8];
+    lb.attach().read(NO, ord, &mut buf).unwrap().freshness
+}
+
+#[test]
+fn stream_agrees_with_read_at_the_bound() {
+    let mut lb = slack_loopback(slack_50ms());
+    let mut port = lb.attach();
+    let mut consumer = (&mut port).consume::<Slack>().unwrap();
+    drain_samples(&mut || consumer.try_next());
+    lb.advance(Duration(150_000));
+    assert_eq!(read_freshness(&lb, P), Freshness::Fresh);
+    assert_eq!(consumer.try_next(), None);
+    lb.advance(Duration(1));
+    assert_eq!(read_freshness(&lb, P), Freshness::Stale { by: Duration(1) });
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: P }));
+}
+
+#[test]
+fn an_owned_port_agrees_with_read_at_the_bound() {
+    let mut lb = slack_loopback(slack_50ms());
+    let mut consumer = lb.attach().consume::<Slack>().unwrap();
+    drain_samples(&mut || consumer.try_next());
+    lb.advance(Duration(150_000));
+    assert_eq!(read_freshness(&lb, Q), Freshness::Fresh);
+    assert_eq!(consumer.try_next(), None);
+    lb.advance(Duration(1));
+    assert_eq!(read_freshness(&lb, Q), Freshness::Stale { by: Duration(1) });
+    assert!(matches!(consumer.try_next(), Some(Update::Stale { .. })));
+}
+
+#[test]
+fn the_tolerance_of_the_port_is_read_once_when_the_consumer_is_built() {
+    let mut lb = slack_loopback(slack_50ms());
+    let mut consumer = lb.attach().consume::<Slack>().unwrap();
+    drain_samples(&mut || consumer.try_next());
+    // The port answers EXACT for both signals after the build; the consumer
+    // keeps the 50 ms that the port answered when it was built.
+    lb.register_with::<Slack>(Tolerance::EXACT);
+    assert_eq!(lb.attach().tolerance(NO, P), Tolerance::EXACT);
+    lb.advance(Duration(150_000));
+    assert_eq!(consumer.try_next(), None);
+    lb.advance(Duration(1));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: P }));
+}
+
+#[test]
+fn a_spy_forwards_the_tolerance_of_its_port() {
+    let lb = slack_loopback(slack_50ms());
+    let (port, _, _) = spy(&lb);
+    assert_eq!(port.tolerance(NO, P), slack_50ms());
+}
+
+#[test]
+fn an_after_read_port_forwards_the_tolerance_of_its_port() {
+    let lb = slack_loopback(slack_50ms());
+    let port = support::AfterRead::new(lb.attach(), B, || {});
+    assert_eq!(port.tolerance(NO, P), slack_50ms());
+}
+
+#[test]
+fn a_later_signal_entry_for_the_same_signal_replaces_the_earlier_one() {
+    let mut lb = slack_loopback(Tolerance::EXACT);
+    let options = ConsumeOptions::<Slack>::default()
+        .signal::<MarkP>(slack_50ms())
+        .signal::<MarkP>(Tolerance::EXACT);
+    let mut consumer = lb.attach().consume_with::<Slack>(options).unwrap();
+    drain_samples(&mut || consumer.try_next());
+    lb.advance(Duration(100_001));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: P }));
+    assert_eq!(consumer.try_next(), Some(Update::Stale { ord: Q }));
 }

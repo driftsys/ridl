@@ -613,6 +613,7 @@ fn report_counts_a_refused_send() {
     port.set(NO, A, &[0; 8]).unwrap();
     port.commit(); // the inner port refuses the value
     assert_eq!(port.report().send_failed, vec![(A, 1)]);
+    assert!(port.report().nested.is_empty());
 }
 
 /// A strict signal through the wrapper and the timer: the first value goes at
@@ -717,7 +718,7 @@ fn partial_timing_warning_names_the_member_and_its_bounds() {
 }
 
 /// A subscriber that keeps the fields of every event as one line.
-struct Collect(Arc<Mutex<Vec<String>>>);
+pub(super) struct Collect(pub(super) Arc<Mutex<Vec<String>>>);
 
 struct Fields(String);
 
@@ -801,17 +802,17 @@ fn room_waiter_is_woken_when_a_queue_shrinks() {
 /// nothing, although the queue has room: no send can change its refusal.
 #[test]
 fn room_waiter_is_not_woken_without_a_send() {
-    use crate::engine::Core;
+    use crate::engine::Cores;
     use crate::plan::build_plan;
     use crate::shared::{lock, Shared};
 
     let opts = TimingOptions::default();
-    let (plan, _) = build_plan(T::MEMBERS, &opts).unwrap();
-    let shared = Shared::new(Core::new(plan, &opts), (), NO, vec![E]);
+    let (plan, _) = build_plan(T::MEMBERS, &opts, &[]).unwrap();
+    let shared = Shared::new(Cores::new(vec![(NO, plan)], &opts), (), NO, vec![(NO, E)]);
     let count = Arc::new(Count(Default::default()));
     let waker = Waker::from(Arc::clone(&count));
     let mut state = lock(&shared.state);
-    state.wait_for_room(E, &waker);
+    state.wait_for_room((NO, E), &waker);
     assert!(state.due_wakers(Micros(MS), false).is_empty());
     let woken = state.due_wakers(Micros(MS), true);
     assert_eq!(woken.len(), 1, "a queue shrank and has room");
@@ -919,6 +920,40 @@ fn room_waiter_with_room_is_not_woken_by_a_wake_that_sends_nothing() {
     assert_eq!(count.woken(), 0, "nothing was sent at 49 ms");
     timer.wake_at(Micros(50 * MS));
     assert_eq!(count.woken(), 1, "the head of the queue was sent");
+}
+
+/// A sink that registered after an inner `Busy` is not woken by the call that
+/// registered it: that call changes no deadline. A later call that queues an
+/// occurrence moves the deadline of the core earlier, and its notification
+/// wakes the sink before its retry time, although the inner port freed
+/// nothing. The sink is polled one more time.
+#[test]
+fn a_notification_of_a_later_raise_wakes_a_sink_waiting_for_a_retry() {
+    let script = Script {
+        answers: [Err(RaiseError::Busy), Ok(())].into(),
+    };
+    let (mut port, _timer) = script.timed::<NoTtl>().unwrap();
+    port.set_now(Micros(0));
+    let count = Arc::new(Count(Default::default()));
+    let waker = Waker::from(Arc::clone(&count));
+    assert_eq!(
+        port.raise_waiting(NO, E, &[1], None, Some(&waker)),
+        Err(RaiseError::Busy),
+        "the inner port is busy"
+    );
+    assert_eq!(
+        count.woken(),
+        0,
+        "the call that registered does not wake it"
+    );
+    assert_eq!(port.raise(NO, E, &[2], None), Ok(()), "sent at once");
+    assert_eq!(count.woken(), 0, "no deadline moved");
+    assert_eq!(port.raise(NO, E, &[3], None), Ok(()), "queued");
+    assert_eq!(
+        count.woken(),
+        1,
+        "the queued occurrence moved the deadline: woken before its retry time"
+    );
 }
 
 /// A payload for the stand-in publisher: one byte.

@@ -493,6 +493,40 @@ fn two_binds_ask_the_source_twice() {
     assert_eq!(port_b.report(), DrainReport::default());
 }
 
+/// The interaction of `current` in `Speed`.
+struct SpeedCurrent;
+
+impl ridl_rt::contract::Interaction for SpeedCurrent {
+    type Iface = Speed;
+    const MEMBER: &'static Member = &Speed::MEMBERS[0];
+    const ROW: usize = 0;
+}
+
+#[test]
+fn the_member_margins_reach_the_wrapper() {
+    let s = Source::default();
+    let margins = crate::MemberMargins::<Speed>::default()
+        .member::<SpeedCurrent>(crate::Margin::new(0.9995, core::time::Duration::ZERO));
+    match Cruise::timed_publisher_with_margins::<Pub<Speed>, _>(
+        &s,
+        TimingOptions::default(),
+        margins,
+    ) {
+        Err(e) => assert_eq!(
+            e,
+            TimedBindError::Timing(TimedError::RefreshUnmeetable { ordinal: A })
+        ),
+        Ok(_) => panic!("the margins must reach the wrapper"),
+    }
+    let none = crate::MemberMargins::<Speed>::default();
+    assert!(Cruise::timed_publisher_with_margins::<Pub<Speed>, _>(
+        &s,
+        TimingOptions::default(),
+        none
+    )
+    .is_ok());
+}
+
 #[test]
 fn the_options_reach_the_wrapper() {
     let opts = TimingOptions::default().margin_ratio(0.9995);

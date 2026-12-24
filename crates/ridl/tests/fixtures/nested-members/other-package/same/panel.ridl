@@ -1,0 +1,11 @@
+package app.same
+
+interface Cell {
+  signal heat: Heat @[100ms..1s]
+}
+
+type Heat: integer [0..100]
+
+interface Panel {
+  cells : [Cell; 2]
+}

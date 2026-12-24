@@ -30,10 +30,11 @@
 //! resolve is refused, rather than emitted as a name `protoc` would then
 //! fail to resolve.
 
+use ridl_ir::codegen::proto3_names::{self, Site};
 use ridl_ir::codegen::{self, v1, wire};
 use ridl_ir::projection::proto3::{self, PROTO_MAX_FIELD_NUMBER, PROTO_RESERVED};
 use ridl_ir::v2;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 mod contract;
 
@@ -101,21 +102,12 @@ pub(crate) fn generate_model(
         others,
     };
     let mut imports: BTreeSet<String> = BTreeSet::new();
-    // One package scope spans both walks, because the identity tables are
-    // package-level enums the same as the declared ones: a declared type
-    // named `<Interface>Ordinal` and the generated table for `<Interface>`
-    // collide, and only a scope that has seen both can refuse it.
-    let mut names = SymbolScope::package(&package.name);
+    let names = Names(proto3_names::refusal(model));
 
     let mut body = String::new();
-    emit_messages(
-        &mut body,
-        packages,
-        &mut names,
-        &mut imports,
-        original_count,
-    )?;
-    emit_identity_tables(&mut body, &package, &mut names)?;
+    emit_messages(&mut body, packages, &names, &mut imports, original_count)?;
+    emit_identity_tables(&mut body, &package, &names)?;
+    names.finish()?;
 
     let mut out = String::new();
     out.push_str("syntax = \"proto3\";\n\n");
@@ -138,82 +130,37 @@ struct Packages<'a> {
     others: &'a [&'a v2::Package],
 }
 
-/// One proto3 symbol scope, tracking every name this backend emits into it so
-/// a second claim on one name is refused before `protoc` sees the
-/// redefinition. proto3 gives this backend two name scopes to respect: the
-/// **package** — the top-level message and enum names, plus every enum's
-/// value names, which proto3 scopes as siblings of their enum rather than
-/// inside it — and one **message's body**, where the field names and the
-/// `oneof` names share one table. (Field numbers, the third symbol space, are
-/// [`check_field_number`]'s.) This is ADR-0016 decision 6's totality property
-/// applied to names the way [`check_field_number`] applies it to numbers: the
-/// projection is defined for every input, or the backend refuses with a
-/// diagnostic rather than emitting a schema the target rejects. Derived C++
-/// accessors of struct fields are checked separately by [`emit_struct`] against
-/// getters and other derived accessors; they are not names declared in the schema.
-struct SymbolScope {
-    /// Named in the refusal: ``package `veh.common` `` or ``message `Payload` ``.
-    scope: String,
-    /// Each projected name, to the plain description of the construct that
-    /// claimed it — quoted back when a second claim on the name is refused.
-    claimed: HashMap<String, String>,
-}
+/// The name collisions of the package, from
+/// [`proto3_names::refusal`], raised when the walk of this emitter reaches
+/// the point that claims the name, so that this refusal and the emitter's own
+/// are reported in the order of the walk. The collision rules themselves are
+/// in `ridl-ir`, which the Rust proto3 codec reads too.
+///
+/// Field numbers, the third proto3 symbol space, are
+/// [`check_field_number`]'s.
+struct Names(Option<proto3_names::Refusal>);
 
-impl SymbolScope {
-    fn package(name: &str) -> Self {
-        Self {
-            scope: format!("package `{name}`"),
-            claimed: HashMap::new(),
+impl Names {
+    fn at(&self, site: Site) -> Result<(), GenerateError> {
+        match &self.0 {
+            Some(refusal) if refusal.at == site => Err(GenerateError {
+                message: refusal.message.clone(),
+            }),
+            _ => Ok(()),
         }
     }
 
-    fn message(name: &str) -> Self {
-        Self {
-            scope: format!("message `{name}`"),
-            claimed: HashMap::new(),
+    /// Called after the last walk. A collision whose site no walk reached is
+    /// still a collision, so the package is refused with it rather than
+    /// written.
+    fn finish(self) -> Result<(), GenerateError> {
+        match self.0 {
+            Some(refusal) => Err(GenerateError {
+                message: refusal.message,
+            }),
+            None => Ok(()),
         }
     }
-
-    /// Registers the proto3 name that `source` — a plain description such as
-    /// ``struct `Reading` `` or ``value `PARK` of enum `GearPosition` `` — is
-    /// about to emit. The second claim on one name is refused with an error
-    /// naming both claimants.
-    fn claim(&mut self, name: &str, source: &str) -> Result<(), GenerateError> {
-        if let Some(previous) = self.claimed.insert(name.to_string(), source.to_string()) {
-            return Err(GenerateError {
-                message: format!(
-                    "`{name}` is claimed twice in {}: once by {previous}, and again by \
-                     {source}. proto3 rejects a name defined twice, so rename one of the \
-                     two so their projected names differ.",
-                    self.scope
-                ),
-            });
-        }
-        Ok(())
-    }
-}
-
-/// A dotted address becomes one CamelCase proto identifier:
-/// `corpus.baseline.Hvac` gives `CorpusBaselineHvac`. A named interface has no
-/// dots, so its name passes through unchanged.
-fn type_name(dotted: &str) -> String {
-    dotted
-        .split('.')
-        .filter(|segment| !segment.is_empty())
-        .map(|segment| {
-            let mut chars = segment.chars();
-            match chars.next() {
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                None => String::new(),
-            }
-        })
-        .collect()
-}
-
-/// SCREAMING_SNAKE of a ridl name, built on the pinned transform so there is
-/// exactly one case algorithm in the toolchain (ADR-0016 decision 2).
-fn screaming_snake_case(name: &str) -> String {
-    ridl_ir::name::snake_case(name).to_uppercase()
 }
 
 /// Rejects an ordinal proto cannot carry, making ADR-0016 decision 6's
@@ -255,7 +202,7 @@ fn check_field_number(owner: &str, name: &str, number: u32) -> Result<(), Genera
 fn emit_messages(
     out: &mut String,
     packages: Packages,
-    names: &mut SymbolScope,
+    names: &Names,
     imports: &mut BTreeSet<String>,
     original_count: usize,
 ) -> Result<(), GenerateError> {
@@ -264,9 +211,18 @@ fn emit_messages(
         match &decl.kind {
             Some(v2::decl::Kind::StructDef(def)) => {
                 if index < original_count {
-                    emit_struct(out, packages, &decl.name, def, &mut tuples, names, imports)?;
+                    names.at(Site::Declaration(index))?;
+                    emit_struct(
+                        out,
+                        packages,
+                        (index, &decl.name),
+                        def,
+                        &mut tuples,
+                        names,
+                        imports,
+                    )?;
                 } else {
-                    names.claim(&decl.name, "an interaction tuple named by lowering")?;
+                    names.at(Site::Declaration(index))?;
                     let tuple = v2::TupleType {
                         fields: def
                             .members
@@ -297,9 +253,9 @@ fn emit_messages(
                     )?;
                 }
             }
-            Some(v2::decl::Kind::EnumDef(def)) => emit_enum(out, &decl.name, def, names)?,
+            Some(v2::decl::Kind::EnumDef(def)) => emit_enum(out, index, &decl.name, def, names)?,
             Some(v2::decl::Kind::UnionDef(def)) => {
-                emit_union(out, packages, &decl.name, def, names, imports)?;
+                emit_union(out, packages, index, &decl.name, def, names, imports)?;
             }
             _ => {}
         }
@@ -330,16 +286,16 @@ fn emit_messages(
 /// box is never the type of a field, so ADR-0017 decision 2, which rejects a
 /// wrapper message at a field position, does not apply to it.
 ///
-/// The box name is claimed in the package scope ([`SymbolScope`]): a declared
-/// type named `<Name>Box`, or an induced tuple message of that name, is
-/// refused rather than emitted twice.
+/// The box name takes part in the package's name collisions ([`Names`]): a
+/// declared type named `<Name>Box`, or an induced tuple message of that name,
+/// is refused rather than emitted twice.
 fn emit_root_boxes(
     out: &mut String,
     packages: Packages,
-    names: &mut SymbolScope,
+    names: &Names,
     imports: &mut BTreeSet<String>,
 ) -> Result<(), GenerateError> {
-    for decl in &packages.package.decls {
+    for (index, decl) in packages.package.decls.iter().enumerate() {
         if !matches!(
             decl.kind,
             Some(
@@ -351,11 +307,8 @@ fn emit_root_boxes(
             continue;
         }
         let name = &decl.name;
-        let box_name = format!("{name}Box");
-        names.claim(
-            &box_name,
-            &format!("the `{box_name}` message generated as the proto3 root of `{name}`"),
-        )?;
+        let box_name = proto3_names::root_box_name(name);
+        names.at(Site::RootBox(index))?;
         let (scalar, comment) = named_field_type(packages, &box_name, "value", name, imports)?;
         out.push_str(&format!("\nmessage {box_name} {{\n"));
         if let Some(comment) = comment {
@@ -383,7 +336,8 @@ fn strictness_comment(open: bool) -> &'static str {
 /// surface states. proto3 scopes an enum's values as siblings of the enum
 /// itself, so two typl enums in one package that each declare a value named
 /// `OK` would emit a redefinition `protoc` rejects — every emitted value is
-/// therefore prefixed with `screaming_snake_case` of its own enum's name.
+/// therefore prefixed with the SCREAMING_SNAKE of its own enum's name
+/// ([`proto3_names::prefixed_name`]).
 /// proto3 also requires the first value in the emitted enum to be zero.
 /// typl §8 assigns every value explicitly and does not require the
 /// zero-valued member to be declared first, so a declared zero is moved to
@@ -398,13 +352,15 @@ fn strictness_comment(open: bool) -> &'static str {
 /// admits int64 for reserved values; TYPL-225 rejects declared live values
 /// outside int32 (typl §8).
 ///
-/// Every value name this enum emits — the synthesized zero included — is
-/// claimed in the package scope, because of the sibling scoping above: a
+/// Every value name this enum emits — the synthesized zero included — takes
+/// part in the package's name collisions, because of the sibling scoping above: a
 /// declared value spelling `<PREFIX>_UNSPECIFIED` after the transform, two
 /// values of one enum colliding after it, or two enums whose names share one
 /// SCREAMING_SNAKE prefix each synthesize the same `UNSPECIFIED` member, and
 /// each would emit a redefinition `protoc` rejects, so each is refused
-/// instead ([`SymbolScope`]).
+/// instead ([`Names`]). Two values of the enum that `protoc` compares as one
+/// name, ignoring case, underscores and the enum's name at the front, are
+/// refused too.
 ///
 /// A tombstone that retires a *name* rather than a value (`reserved retired`,
 /// typl §7.4) carries no number, and none is invented for it — a fabricated
@@ -413,53 +369,43 @@ fn strictness_comment(open: bool) -> &'static str {
 /// own name reservation carries it: `reserved "<PREFIX>_<NAME>";`.
 fn emit_enum(
     out: &mut String,
+    index: usize,
     name: &str,
     def: &v2::EnumDef,
-    names: &mut SymbolScope,
+    names: &Names,
 ) -> Result<(), GenerateError> {
-    let prefix = screaming_snake_case(name);
-    names.claim(name, &format!("enum `{name}`"))?;
+    names.at(Site::Declaration(index))?;
     out.push_str(&format!(
         "\n{}\nenum {name} {{\n",
         strictness_comment(def.open)
     ));
 
-    // The value names this enum itself emits, for the reserved-name check
-    // below: a reserved name conflicts only with its own enum's live values,
-    // unlike the package-wide claims above.
-    let mut value_names: HashSet<String> = HashSet::new();
-
     let zero_declared = def.values.iter().any(|value| value.value == 0);
     if !zero_declared {
-        let unspecified = format!("{prefix}_UNSPECIFIED");
-        names.claim(
-            &unspecified,
-            &format!(
-                "the `{unspecified} = 0` member synthesized for enum `{name}` (proto3 \
-                 requires a zero-valued first member)"
-            ),
-        )?;
-        value_names.insert(unspecified.clone());
+        let unspecified = proto3_names::prefixed_name(name, "UNSPECIFIED");
+        names.at(Site::Synthesized(index))?;
         out.push_str(&format!("  {unspecified} = 0;\n"));
     }
 
     // A declared zero leads, whatever position it held in typl source order.
-    let (zero_values, other_values): (Vec<_>, Vec<_>) =
-        def.values.iter().partition(|value| value.value == 0);
-    for value in zero_values.into_iter().chain(other_values) {
+    let (zero_values, other_values): (Vec<_>, Vec<_>) = def
+        .values
+        .iter()
+        .enumerate()
+        .partition(|(_, value)| value.value == 0);
+    for (position, value) in zero_values.into_iter().chain(other_values) {
         let number = i32::try_from(value.value).map_err(|_| GenerateError {
             message: format!(
                 "{name}.{} takes value {}, outside proto3's int32 range for an enum value.",
                 value.name, value.value
             ),
         })?;
-        let member = format!("{prefix}_{}", screaming_snake_case(&value.name));
-        names.claim(&member, &format!("value `{}` of enum `{name}`", value.name))?;
-        value_names.insert(member.clone());
+        let member = proto3_names::prefixed_name(name, &value.name);
+        names.at(Site::Member(index, position))?;
         out.push_str(&format!("  {member} = {number};\n"));
     }
 
-    for reserved in &def.reserved {
+    for (slot, reserved) in def.reserved.iter().enumerate() {
         match reserved.value {
             Some(retired) => {
                 // The synthesized `UNSPECIFIED = 0` above already fills a
@@ -485,17 +431,8 @@ fn emit_enum(
                         ),
                     });
                 };
-                let projected = format!("{prefix}_{}", screaming_snake_case(retired_name));
-                if value_names.contains(&projected) {
-                    return Err(GenerateError {
-                        message: format!(
-                            "`{projected}` is both a live value and a reserved name of enum \
-                             `{name}`: a declared value and the tombstone `reserved \
-                             {retired_name}` project to one proto3 name. Rename one of the \
-                             two so their projected names differ."
-                        ),
-                    });
-                }
+                let projected = proto3_names::prefixed_name(name, retired_name);
+                names.at(Site::Reserved(index, slot))?;
                 out.push_str(&format!("  reserved \"{projected}\";\n"));
             }
         }
@@ -552,114 +489,6 @@ fn refuse_optional_repeated(
     })
 }
 
-// Follows protoc 29.3's kKeywordList and FieldName in
-// src/google/protobuf/compiler/cpp/helpers.cc. The input is already snake_case.
-fn cpp_field_name(name: &str) -> String {
-    let keyword = matches!(
-        name,
-        // Kept for parity with protoc's list; cannot match a snake_case name.
-        "NULL"
-            | "alignas"
-            | "alignof"
-            | "and"
-            | "and_eq"
-            | "asm"
-            | "assert"
-            | "auto"
-            | "bitand"
-            | "bitor"
-            | "bool"
-            | "break"
-            | "case"
-            | "catch"
-            | "char"
-            | "class"
-            | "compl"
-            | "const"
-            | "constexpr"
-            | "const_cast"
-            | "continue"
-            | "decltype"
-            | "default"
-            | "delete"
-            | "do"
-            | "double"
-            | "dynamic_cast"
-            | "else"
-            | "enum"
-            | "explicit"
-            | "export"
-            | "extern"
-            | "false"
-            | "float"
-            | "for"
-            | "friend"
-            | "goto"
-            | "if"
-            | "inline"
-            | "int"
-            | "long"
-            | "mutable"
-            | "namespace"
-            | "new"
-            | "noexcept"
-            | "not"
-            | "not_eq"
-            | "nullptr"
-            | "operator"
-            | "or"
-            | "or_eq"
-            | "private"
-            | "protected"
-            | "public"
-            | "register"
-            | "reinterpret_cast"
-            | "return"
-            | "short"
-            | "signed"
-            | "sizeof"
-            | "static"
-            | "static_assert"
-            | "static_cast"
-            | "struct"
-            | "switch"
-            | "template"
-            | "this"
-            | "thread_local"
-            | "throw"
-            | "true"
-            | "try"
-            | "typedef"
-            | "typeid"
-            | "typename"
-            | "union"
-            | "unsigned"
-            | "using"
-            | "virtual"
-            | "void"
-            | "volatile"
-            | "wchar_t"
-            | "while"
-            | "xor"
-            | "xor_eq"
-            | "char8_t"
-            | "char16_t"
-            | "char32_t"
-            | "concept"
-            | "consteval"
-            | "constinit"
-            | "co_await"
-            | "co_return"
-            | "co_yield"
-            | "requires"
-    );
-    if keyword {
-        format!("{name}_")
-    } else {
-        name.to_string()
-    }
-}
-
 /// One struct as one `message`: field numbers are the typl §7.4 ordinals, a
 /// tombstone emits proto `reserved`, and a `?` field takes the proto3
 /// `optional` keyword, because proto3 represents absence structurally
@@ -671,29 +500,23 @@ fn cpp_field_name(name: &str) -> String {
 ///
 /// Field names go through the pinned transform — proto3's field namespace is
 /// snake_case. RIDL-149 refuses a compiled package where two field names
-/// collide under it (ADR-0016 decision 4), and the message scope here refuses
-/// the same collision for IR handed to this backend directly, so totality
-/// does not depend on the caller having run the semantic pass.
-///
-/// C++ accessor spellings are compared after protoc's keyword escaping, which
-/// can make two field getters collide. The accessor table also catches
-/// collisions involving `has_<escaped>()` for a field marked `optional` or
-/// `<escaped>_size()` for an array or map field, in either field order.
-/// Union arms and the implicit presence of singular message-typed fields are
-/// outside this check (ADR-0017 decision 4, driftsys/ridl#1215).
+/// collide under it (ADR-0016 decision 4), and the name check ([`Names`])
+/// refuses the same collision for IR handed to this backend directly, so
+/// totality does not depend on the caller having run the semantic pass. The
+/// name check also refuses two fields whose default JSON names or C++ accessors
+/// collide, and a type reference that `protoc` would resolve to the entry
+/// message of a map field of the struct.
 fn emit_struct(
     out: &mut String,
     packages: Packages,
-    name: &str,
+    (index, name): (usize, &str),
     def: &v2::StructDef,
     tuples: &mut Vec<InducedTuple>,
-    names: &mut SymbolScope,
+    names: &Names,
     imports: &mut BTreeSet<String>,
 ) -> Result<(), GenerateError> {
-    names.claim(name, &format!("struct `{name}`"))?;
-    let mut members = SymbolScope::message(name);
     out.push_str(&format!("\nmessage {name} {{\n"));
-    for member in &def.members {
+    for (position, member) in def.members.iter().enumerate() {
         match &member.member {
             Some(v2::struct_member::Member::Reserved(reserved)) => {
                 out.push_str(&format!("  reserved {};\n", reserved.ordinal));
@@ -701,10 +524,7 @@ fn emit_struct(
             Some(v2::struct_member::Member::Field(field)) => {
                 check_field_number(name, &field.name, field.ordinal)?;
                 let field_name = ridl_ir::name::snake_case(&field.name);
-                members.claim(
-                    &field_name,
-                    &format!("field `{}` of struct `{name}`", field.name),
-                )?;
+                names.at(Site::Member(index, position))?;
                 let optional = matches!(&field.r#type, Some(ty) if ty.optional);
                 if let Some(ty) = &field.r#type {
                     refuse_optional_repeated(
@@ -726,58 +546,12 @@ fn emit_struct(
             None => {}
         }
     }
-    // Compare C++ getter spellings separately from the proto-name claims.
-    // Register every getter, then derived accessors, to catch either field order.
-    let mut accessors = HashMap::new();
-    for member in &def.members {
-        let Some(v2::struct_member::Member::Field(field)) = &member.member else {
-            continue;
-        };
-        let projected = ridl_ir::name::snake_case(&field.name);
-        let getter = cpp_field_name(&projected);
-        let source = &members.claimed[&projected];
-        if let Some(previous) = accessors.insert(getter.clone(), source) {
-            return Err(GenerateError {
-                message: format!(
-                    "protoc's C++ accessor `{getter}()` for {source} collides with \
-                     the getter for {previous} in {}. Rename one of the fields \
-                     so their C++ accessors differ.",
-                    members.scope
-                ),
-            });
-        }
+    // The accessor refusals follow every field, the getters first.
+    for position in 0..def.members.len() {
+        names.at(Site::Getter(index, position))?;
     }
-    for member in &def.members {
-        let Some(v2::struct_member::Member::Field(field)) = &member.member else {
-            continue;
-        };
-        let Some(ty) = &field.r#type else {
-            continue;
-        };
-        let field_name = cpp_field_name(&ridl_ir::name::snake_case(&field.name));
-        let accessor = if ty.optional {
-            Some(format!("has_{field_name}"))
-        } else if matches!(
-            &ty.kind,
-            Some(v2::field_type::Kind::Array(_) | v2::field_type::Kind::Map(_))
-        ) {
-            Some(format!("{field_name}_size"))
-        } else {
-            None
-        };
-        let source = &members.claimed[&ridl_ir::name::snake_case(&field.name)];
-        if let Some(accessor) = accessor
-            && let Some(previous) = accessors.insert(accessor.clone(), source)
-        {
-            return Err(GenerateError {
-                message: format!(
-                    "protoc's C++ accessor `{accessor}()` for {source} collides with \
-                     the accessor for {previous} in {}. Rename one of the fields \
-                     so their C++ accessors differ.",
-                    members.scope
-                ),
-            });
-        }
+    for position in 0..def.members.len() {
+        names.at(Site::Accessor(index, position))?;
     }
     out.push_str("}\n");
     Ok(())
@@ -798,28 +572,24 @@ fn emit_struct(
 /// state, not an error. The oneof's own name shares the enclosing message's
 /// symbol table with the arm names, so `value` is claimed first, and an arm
 /// projecting to `value` — or two arms projecting to one name — is refused
-/// rather than emitted as a redefinition ([`SymbolScope`]).
+/// rather than emitted as a redefinition ([`Names`]).
 fn emit_union(
     out: &mut String,
     packages: Packages,
+    index: usize,
     name: &str,
     def: &v2::UnionDef,
-    names: &mut SymbolScope,
+    names: &Names,
     imports: &mut BTreeSet<String>,
 ) -> Result<(), GenerateError> {
-    names.claim(name, &format!("union `{name}`"))?;
+    names.at(Site::Declaration(index))?;
     out.push_str(&format!("\nmessage {name} {{\n"));
     if !def.arms.is_empty() {
-        let mut members = SymbolScope::message(name);
-        members.claim(
-            "value",
-            "the `oneof value` wrapper every union message carries",
-        )?;
         out.push_str("  oneof value {\n");
-        for arm in &def.arms {
+        for (position, arm) in def.arms.iter().enumerate() {
             check_field_number(name, &arm.name, arm.ordinal)?;
             let arm_name = ridl_ir::name::snake_case(&arm.name);
-            members.claim(&arm_name, &format!("arm `{}` of union `{name}`", arm.name))?;
+            names.at(Site::Member(index, position))?;
             let (scalar, _comment) =
                 named_field_type(packages, name, &arm.name, &arm.type_ref, imports)?;
             out.push_str(&format!("    {scalar} {arm_name} = {};\n", arm.ordinal));
@@ -849,7 +619,7 @@ fn field_type_text(
             message: format!("{owner}.{} carries no type in the IR.", field.name),
         });
     };
-    let hint = format!("{owner}{}", type_name(&field.name));
+    let hint = proto3_names::field_tuple_name(owner, &field.name);
     resolve_field_type(packages, owner, &field.name, &hint, ty, tuples, imports)
 }
 
@@ -913,7 +683,7 @@ fn resolve_field_type(
                 packages,
                 owner,
                 field_name,
-                &format!("{hint}Element"),
+                &proto3_names::element_tuple_name(hint),
                 element,
                 tuples,
                 imports,
@@ -956,7 +726,7 @@ fn resolve_field_type(
                 packages,
                 owner,
                 field_name,
-                &format!("{hint}Value"),
+                &proto3_names::value_tuple_name(hint),
                 value,
                 tuples,
                 imports,
@@ -1067,41 +837,26 @@ struct InducedTuple {
 /// than resolved by picking one: nothing upstream keeps two field paths from
 /// mangling to the same CamelCase string, and there is no sound way to
 /// choose between two different message shapes for one name. The generated
-/// name is also claimed in the package scope, because nothing keeps a field
+/// name also takes part in the package's name collisions, because nothing keeps a field
 /// path from mangling to a name the package already declares — `PointPair`
 /// induced at `Point.pair` beside a declared `struct PointPair` — and that
-/// too is a redefinition `protoc` rejects ([`SymbolScope`]).
+/// too is a redefinition `protoc` rejects ([`Names`]).
 fn emit_induced_tuples(
     out: &mut String,
     packages: Packages,
     tuples: &mut Vec<InducedTuple>,
-    names: &mut SymbolScope,
+    names: &Names,
     imports: &mut BTreeSet<String>,
 ) -> Result<(), GenerateError> {
-    let mut seen: HashMap<String, v2::TupleType> = HashMap::new();
+    let mut seen: HashSet<String> = HashSet::new();
     let mut index = 0;
     while index < tuples.len() {
         let induced = tuples[index].clone();
+        names.at(Site::Tuple(index))?;
         index += 1;
-        if let Some(previous) = seen.get(&induced.name) {
-            if *previous != induced.tuple {
-                return Err(GenerateError {
-                    message: format!(
-                        "the generated message name {} is claimed by two different tuple \
-                         types; a tuple generates a message named for the path that reaches \
-                         it, and two different paths spelled one name here — rename a field \
-                         so they differ.",
-                        induced.name
-                    ),
-                });
-            }
+        if !seen.insert(induced.name.clone()) {
             continue;
         }
-        seen.insert(induced.name.clone(), induced.tuple.clone());
-        names.claim(
-            &induced.name,
-            "a message generated for a tuple, named for the field path that reaches it",
-        )?;
         emit_induced_tuple(out, packages, &induced, tuples, imports)?;
     }
     Ok(())
@@ -1139,7 +894,7 @@ fn emit_induced_tuple(
             FieldSite::Tuple,
             ty,
         )?;
-        let hint = format!("{}Field{ordinal}", induced.name);
+        let hint = proto3_names::nested_tuple_name(&induced.name, index);
         // A refusal inside the field names the source path, so the owner is
         // the tuple's source path and the field its source name.
         let (scalar, comment) = resolve_field_type(
@@ -1390,53 +1145,39 @@ fn render_constraint(constraint: &v2::Constraint) -> String {
 /// ordinals are held against reuse with `reserved`, and an `UNSPECIFIED = 0`
 /// member leads because ridl ordinals are 1-based.
 ///
-/// The table's enum name and every member name are claimed in the package
-/// scope ([`SymbolScope`]): a declared type named `<Interface>Ordinal`, an
+/// The table's enum name and every member name take part in the package's
+/// name collisions ([`Names`]): a declared type named `<Interface>Ordinal`, an
 /// interaction named `unspecified`, or two interactions whose names collide
 /// after the transform would each emit a redefinition `protoc` rejects, so
-/// each is refused instead.
+/// each is refused instead. So are two member names that `protoc` compares as
+/// one, such as those of the interactions `x_1` and `x1`.
 fn emit_identity_tables(
     out: &mut String,
     package: &v2::Package,
-    names: &mut SymbolScope,
+    names: &Names,
 ) -> Result<(), GenerateError> {
-    for shape in package.shapes() {
-        let enum_name = format!("{}Ordinal", type_name(shape.name));
-        let prefix = screaming_snake_case(&enum_name);
-        names.claim(
-            &enum_name,
-            &format!(
-                "the ordinal table generated for `{}` (ADR-0013 decision 3)",
-                shape.name
-            ),
-        )?;
+    for (index, shape) in package.shapes().enumerate() {
+        let enum_name = proto3_names::table_name(shape.name);
+        names.at(Site::Table(index))?;
 
         out.push_str(&format!("\nenum {enum_name} {{\n"));
-        let unspecified = format!("{prefix}_UNSPECIFIED");
-        names.claim(
-            &unspecified,
-            &format!(
-                "the `{unspecified} = 0` member synthesized for `{enum_name}` (ridl \
-                 ordinals are 1-based)"
-            ),
-        )?;
+        let unspecified = proto3_names::prefixed_name(&enum_name, "UNSPECIFIED");
+        names.at(Site::TableZero(index))?;
         out.push_str(&format!("  {unspecified} = 0;\n"));
 
-        for decl in &shape.interface.interactions {
+        for (slot, decl) in shape.interface.interactions.iter().enumerate() {
             match &decl.kind {
                 Some(v2::decl::Kind::ReservedSlot(reserved)) => {
                     out.push_str(&format!("  reserved {};\n", reserved.ordinal));
                 }
                 // A nested member is no interaction: it has no wire identity.
-                // The build refuses a unit that holds one.
+                // The nested interface is written once, as its own interface,
+                // and its instances share its ordinal space (ADR-0037).
                 Some(v2::decl::Kind::NestedMember(_)) => {}
                 _ => {
                     check_field_number(shape.name, &decl.name, decl.ordinal)?;
-                    let member = format!("{prefix}_{}", screaming_snake_case(&decl.name));
-                    names.claim(
-                        &member,
-                        &format!("interaction `{}` of `{}`", decl.name, shape.name),
-                    )?;
+                    let member = proto3_names::prefixed_name(&enum_name, &decl.name);
+                    names.at(Site::Slot(index, slot))?;
                     out.push_str(&format!("  {member} = {};\n", decl.ordinal));
                 }
             }

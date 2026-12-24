@@ -327,9 +327,9 @@ fn overlay_key(path: &Path) -> Option<PathBuf> {
 /// `[imports]` of the manifest governing its directory tree (step 2), and
 /// [`Workspace::imports`] holds only the workspace root's `[imports]` (step
 /// 3, the shared default). Nothing is merged — a member's pin never leaks to
-/// a sibling member; the task 9 resolver walks the order itself. In a
-/// standalone package load the manifest's `[imports]` ride on its packages
-/// and [`Workspace::imports`] is empty.
+/// a sibling member; the resolver in `ridl-sem` walks the order itself. In a
+/// standalone package load the manifest's `[imports]` ride on its packages and
+/// [`Workspace::imports`] is empty.
 pub fn load_workspace(
     db: &mut RidlDatabase,
     entry: &Path,
@@ -585,6 +585,12 @@ fn load_inner(
     };
     let instance_lock = loader.read_instance_lock(&instance_lock_dir)?;
     let workspace = Workspace::new(&*db, loader.packages, loader.workspace_imports);
+    let loaded_remotes = loader
+        .remote_units
+        .values()
+        .map(|unit| unit.url.clone())
+        .collect();
+    salsa::Setter::to(workspace.set_loaded_remotes(db), loaded_remotes);
     Ok(LoadedWorkspace {
         workspace,
         diagnostics: loader.diagnostics,

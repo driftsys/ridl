@@ -38,8 +38,10 @@ The repository does hold an in-process runtime, `ridl-loopback`, which carries a
 last value from a provider to a consumer inside one program; it measures a
 signal against a staleness bound only when a program registered the interface's
 timing (a `Node` built from a deployment descriptor records the timings of its
-embedded catalogs), and nothing the compiler emits links it. So what you run
-below neither delivers a message nor enforces a contract.
+embedded catalogs); the runtime adds a tolerance to the bound of the contract,
+which has a default (`Tolerance::DEFAULT`) that the program may change; and
+nothing the compiler emits links it. So what you run below neither delivers a
+message nor enforces a contract.
 
 The sentences are written in the present tense because they describe what the
 contract means, which is the thing you are designing against. They do not
@@ -372,10 +374,9 @@ the boundary a domain meaning rather than a width.
 Struct fields are more permissive. An inline constrained primitive is accepted
 there, including `string [1..10]` and `bytes [64]` — what the compiler rejects
 in a field is a **bare** `string` or `bytes` with no constraint at all
-(`TYPL-208`). The typl reference states the rule without that qualification, so
-trust the compiler here: the constraint is what the check is about, and the
-reference's own Appendix B writes `frame : bytes [8]`. Named types remain the
-recommendation everywhere, and they are mandatory on a boundary.
+(`TYPL-208`). The typl reference states the same rule, and its own Appendix B
+writes `frame : bytes [8]`. Named types remain the recommendation everywhere,
+and they are mandatory on a boundary.
 
 Add a second file, `veh/common/scalars.ridl`.
 
@@ -1012,20 +1013,20 @@ emit target, except that `catalog` writes one per unit and none for a unit that
 declares no interface and no service with an inline body, and `deployment`
 writes one per deployment of the system. Twelve emit targets exist today:
 
-| `--emit`          | Output                              | Contents                                                                                                                                                  |
-| ----------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rust`            | `<package>.rs`                      | idiomatic Rust source (the default)                                                                                                                       |
-| `ir-json`         | `<package>.ir.json`                 | the lowered IR v2 as exact-decimal JSON                                                                                                                   |
-| `ir-text`         | `<package>.ir.txtpb`                | the lowered IR v2 as prototext                                                                                                                            |
-| `ir-binary`       | `<package>.ir.binpb`                | the lowered IR v2 as protobuf binary                                                                                                                      |
-| `typescript`      | `<package>.ts`                      | idiomatic TypeScript source, and `<package>.codec.ts` under `codec = true` for a package with a payload root that gets a codec or a supported stream call |
-| `proto`           | `<package>.proto`                   | the proto3 schema — types and the ordinals                                                                                                                |
-| `flatbuffers`     | `<package>.fbs`                     | the FlatBuffers schema — types and the ordinals                                                                                                           |
-| `podbuf`          | `<package>.h`                       | the podbuf C header — the head structs and the accessors a C consumer reads a verified buffer through                                                     |
-| `codegen-model`   | `<package>.codegen.json`            | the lowered codegen model (`ridl.codegen.v1`) as canonical protobuf JSON                                                                                  |
-| `codegen-request` | `<package>.codegen-request.json`    | the whole codegen request a build hands a backend, as canonical protobuf JSON                                                                             |
-| `catalog`         | `<unit>.catalog.binfb`              | the catalog descriptor an engine reads — interfaces, numbers, members, sizes                                                                              |
-| `deployment`      | `<package>.<name>.deployment.binfb` | the deployment descriptor an engine reads — instances, links, routes, machines, and the embedded catalogs                                                 |
+| `--emit`          | Output                              | Contents                                                                                                          |
+| ----------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `rust`            | `<package>.rs`                      | idiomatic Rust source (the default)                                                                               |
+| `ir-json`         | `<package>.ir.json`                 | the lowered IR v2 as exact-decimal JSON                                                                           |
+| `ir-text`         | `<package>.ir.txtpb`                | the lowered IR v2 as prototext                                                                                    |
+| `ir-binary`       | `<package>.ir.binpb`                | the lowered IR v2 as protobuf binary                                                                              |
+| `typescript`      | `<package>.ts`                      | idiomatic TypeScript source, and `<package>.codec.ts` under `codec = true` for a package that gets a codec module |
+| `proto`           | `<package>.proto`                   | the proto3 schema — types and the ordinals                                                                        |
+| `flatbuffers`     | `<package>.fbs`                     | the FlatBuffers schema — types and the ordinals                                                                   |
+| `podbuf`          | `<package>.h`                       | the podbuf C header — the head structs and the accessors a C consumer reads a verified buffer through             |
+| `codegen-model`   | `<package>.codegen.json`            | the lowered codegen model (`ridl.codegen.v1`) as canonical protobuf JSON                                          |
+| `codegen-request` | `<package>.codegen-request.json`    | the whole codegen request a build hands a backend, as canonical protobuf JSON                                     |
+| `catalog`         | `<unit>.catalog.binfb`              | the catalog descriptor an engine reads — interfaces, numbers, members, sizes                                      |
+| `deployment`      | `<package>.<name>.deployment.binfb` | the deployment descriptor an engine reads — instances, links, routes, machines, and the embedded catalogs         |
 
 One more artifact joins them when a package names a type from `ridl.std` —
 `Duration` above does — because generated code refers to standard types by

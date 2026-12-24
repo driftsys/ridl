@@ -30,8 +30,8 @@ pub use generated::ridl::deployment::{
     Attribute, AttributeRef, AttributeValue, AttributeValueRef, Component, ComponentRef, Crossing,
     DeployedInterface, DeployedInterfaceRef, Deployment, DeploymentRef, EmbeddedCatalog,
     EmbeddedCatalogRef, Endpoint, EndpointRef, Instance, InstanceRef, InterfaceKey,
-    InterfaceKeyRef, Link, LinkRef, Machine, MachineRef, Route, RouteRef, Surface,
-    SurfaceDirection, SurfaceRef,
+    InterfaceKeyRef, Link, LinkRef, Machine, MachineRef, NestedOf, NestedOfRef, Route, RouteRef,
+    Surface, SurfaceDirection, SurfaceRef,
 };
 
 /// The schema version this toolchain writes and accepts.
@@ -259,6 +259,11 @@ fn walk_fields(deployment: DeploymentRef<'_>, budget: &mut Budget) -> Result<(),
         interface.inline()?;
         interface.provisional()?;
         interface.service()?;
+        if let Some(nested_in) = interface.nested_in()? {
+            nested_in.outer()?;
+            nested_in.member()?;
+            nested_in.index()?;
+        }
     }
     for machine in deployment.machines()? {
         let machine = machine?;

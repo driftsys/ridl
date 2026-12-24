@@ -158,10 +158,10 @@ fn claim_declared_names(names: &mut Namespace, package: &v2::Package) -> Result<
 /// One FlatBuffers name scope, tracking every name this backend emits into
 /// it so a second claim on one name is refused before the target sees the
 /// redefinition — ADR-0017 decision 4's totality obligation, modelled on
-/// this target's scopes. They are not proto3's: `ridl-backend-proto`'s
-/// `SymbolScope` registers enum values in its package scope, because proto3
-/// scopes them as siblings of their enum, and lifting it here would
-/// over-refuse. Verified against `flatc`, FlatBuffers gives this backend
+/// this target's scopes. They are not proto3's: the proto3 rule,
+/// `ridl_ir::codegen::proto3_names`, registers enum values in its package
+/// scope, because proto3 scopes them as siblings of their enum, and using it
+/// here would over-refuse. Verified against `flatc`, FlatBuffers gives this backend
 /// three scopes:
 ///
 /// - the **namespace** — every table, struct, enum and union name shares one
@@ -1543,8 +1543,9 @@ fn emit_identity_tables(
         let mut values = Namespace::values(&enum_name);
         out.push_str(&format!("\nenum {enum_name} : uint {{\n"));
         for decl in &shape.interface.interactions {
-            // A nested member is no interaction. The build refuses a unit that
-            // holds one.
+            // A nested member is no interaction: it has no wire identity. The
+            // nested interface is written once, as its own interface, and its
+            // instances share its ordinal space (ADR-0037).
             if matches!(
                 decl.kind,
                 Some(v2::decl::Kind::ReservedSlot(_) | v2::decl::Kind::NestedMember(_))

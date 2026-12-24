@@ -131,7 +131,8 @@ pub(super) fn blocking(
                     .iter()
                     .chain(queries)
                     .chain(streams)
-                    .any(Call::upload),
+                    .any(Call::upload)
+                || nested.iter().any(|member| member.stream),
         ));
     }
 
@@ -439,14 +440,15 @@ fn client(
 
 /// The accessor of one nested member on the blocking `Client`: the async
 /// client's view, as the nested module's blocking `Client` with this
-/// client's timeout when the nested interface has an event or a call, which
-/// are what a blocking client waits on, and as the async view when it has
-/// signals only, which no client waits on.
+/// client's timeout when the nested interface has an event or a call that is
+/// not a stream member and has no upload, which are what a blocking client
+/// waits on, and as the async view when it has signals and streamed calls
+/// only, which no blocking client waits on.
 fn accessor(member: &Nested) -> TokenStream {
     let method = &member.method;
     let module = member.module_path(2);
     let borrowed = quote! { ::ridl_rt::port::Borrowed<'_, P> };
-    let blocking = member.event || member.call;
+    let blocking = member.event || member.wait_call;
     let view = if blocking {
         quote! { #module::blocking::Client<#borrowed> }
     } else {
@@ -572,7 +574,8 @@ fn call_method(call: &Call, kind: &str, output: TokenStream, expired: &str) -> T
 /// `blocking::serve`: `block_on` over `serve`'s future, which never resolves
 /// to `Ok`, so `Ok(())` here means the timeout passed (note F-11). The handler
 /// repeats `serve`'s bound on `StreamHandler` when the interface declares a
-/// stream member, which `serve` drives.
+/// stream member or has a nested member whose interface does, which `serve`
+/// drives.
 fn serve(iface: &Ident, subject: &str, encoding: &TokenStream, streams: bool) -> TokenStream {
     let stream_bound = streams.then(|| quote! { + ::ridl_rt::port::StreamHandler });
     let doc = format!(

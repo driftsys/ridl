@@ -1916,12 +1916,11 @@ fn lsp_shows_a_cache_miss_once_as_a_message() {
     let (_, app) = published
         .iter()
         .find(|(uri, _)| uri.ends_with("app.ridl"))
-        .expect("the consumer's unresolved import is published");
-    assert!(
-        app.iter()
-            .any(|d| d["message"].as_str().unwrap().contains("unresolved import")),
-        "{app:?}"
-    );
+        .expect("the consumer's unresolved reference is published");
+    // No unit is loaded, so the use is reported and the import line draws
+    // nothing: the message above says why.
+    let messages: Vec<&str> = app.iter().map(|d| d["message"].as_str().unwrap()).collect();
+    assert_eq!(messages, ["unknown type name `Speed`"], "{app:?}");
     assert_eq!(stub.hits(), 0, "the language server never fetches");
     assert_eq!(
         std::fs::read_to_string(root.join("ridl.lock")).unwrap(),

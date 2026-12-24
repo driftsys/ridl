@@ -238,11 +238,12 @@ every crate the workspace holds — see `AGENTS.md` for that.
   reach; `ridl baseline` and `ridl build` read it for the compatible catalogs.
   `diff_refs_with_contexts` and `diff_workspaces_with_contexts` check
   independent historical scopes. `remote_inline.rs` attributes remote growth to
-  old consumer paths, with missing-evidence issues kept separate from proved
-  changes. The partial-report API preserves known per-unit judgments without
-  affirming issue-affected units. Legacy shared-context entry points remain
-  available. It re-exports the snapshot loader `load_ir_json` and its
-  `LoadError` from `ridl-ir` (ADR-0008 decision 9).
+  old consumer paths, and compares each used remote declaration by the local
+  rules, with missing-evidence issues kept separate from proved changes. The
+  partial-report API preserves known per-unit judgments without affirming
+  issue-affected units. Legacy shared-context entry points remain available. It
+  re-exports the snapshot loader `load_ir_json` and its `LoadError` from
+  `ridl-ir` (ADR-0008 decision 9).
 
 - **`crates/ridlc`** — the pipeline as a library plus the plumbing binary.
   `compile` runs a single file end to end; `compile_workspace` runs the loaded
@@ -381,23 +382,28 @@ every crate the workspace holds — see `AGENTS.md` for that.
   a port, a layer above `ridl-rt`'s port traits (ADR-0020 decision 6). Its
   provider side is described here; its consumer side (`ConsumeExt::consume`,
   `TimedConsumer`, `Update`) yields the samples and occurrences of an interface
-  and reports `Stale` and `Fresh` against the staleness bound of each signal.
-  `TimedExt::timed` wraps a port that is `Attached` and `Encoded`, and for
-  events `EventRaiseAt` and `Clock`, and returns a `Timed` wrapper, which
-  implements the same traits, and a `Timer`. The wrapper derives one timing plan
-  per member from the member descriptors of the interface, holds a signal value,
-  or queues an event that arrives inside its `min` window (or refuses it with
-  `Busy` at `max_queue` or past `max` less the margin), and the timer sends the
-  held value when the window ends and the queued events one `min` apart, the
-  first when the window ends. The timer runs on a thread (`spawn_thread`, `std`)
-  or as a tokio task (`spawn`, `Timer::run`, feature `tokio`), and `signal_sink`
-  and `event_sink` adapt one member to a `futures_sink::Sink` under that
-  feature. The core compiles with `no_std` and `alloc`; the producer side, the
-  consumer side and the timed bind need `std`. A queued event is sent with
-  `EventRaiseAt::raise_at` and the time of its raise, read from the inner port's
-  `Clock`. The extension trait `TimedComponent` (`timed_publisher` and
-  `timed_publisher_with`, with the error `TimedBindError`) binds a provider face
-  of a component over a timed producer port from a
+  and of its nested instances and reports `Stale` and `Fresh` against the
+  staleness bound of each signal, with the tolerance of the port added
+  (`ConsumeOptions` replaces it for one consumer). `TimedExt::timed` wraps a
+  port that is `Attached` and `Encoded`, and for events `EventRaiseAt` and
+  `Clock`, and returns a `Timed` wrapper, which implements the same traits, and
+  a `Timer`. The wrapper derives one timing plan per member from the member
+  descriptors of the interface, holds a signal value, or queues an event that
+  arrives inside its `min` window (or refuses it with `Busy` at `max_queue` or
+  past `max` less the margin; the same holds for each nested instance in
+  `Interface::NESTED`, with its own state per interface number), and the timer
+  sends the held value when the window ends and the queued events one `min`
+  apart, the first when the window ends. The timer runs on a thread
+  (`spawn_thread`, `std`) or as a tokio task (`spawn`, `Timer::run`, feature
+  `tokio`), and `signal_sink` and `event_sink` adapt one member to a
+  `futures_sink::Sink` under that feature, and `signal_sink_in` and
+  `event_sink_in` adapt one member of a nested instance. The core compiles with
+  `no_std` and `alloc`; the producer side, the consumer side and the timed bind
+  need `std`. A queued event is sent with `EventRaiseAt::raise_at` and the time
+  of its raise, read from the inner port's `Clock`. The extension trait
+  `TimedComponent` (`timed_publisher`, `timed_publisher_with` and
+  `timed_publisher_with_margins`, with the error `TimedBindError`) binds a
+  provider face of a component over a timed producer port from a
   `ridl_rt::attach::PortSource`, and returns the face, a clone of the wrapper
   and the timer, which it does not start. The generated crate does not depend on
   `ridl-rt-timed`, and there is no timed bind of a consumer face. See the crate
@@ -542,8 +548,9 @@ Every stage emits coded `Diagnostic` values, concatenated in pipeline order
 (load, parse, resolve, check, backend). The package-scoped passes stamp spans
 with a `FileId` local to the package's file list; `remap_diagnostics` rewrites
 them onto the caller's `SourceMap` before rendering. One diagnostic value maps
-two ways: to the terminal via `codespan-reporting`, and to
-`lsp_types::Diagnostic` via the LSP's `convert` module.
+to several forms: to the terminal via `codespan-reporting`, to JSON or SARIF for
+`ridl check --format`, and to `lsp_types::Diagnostic` via the LSP's `convert`
+module.
 
 Two consumers hang off the IR rather than off the pipeline: `ridl-diff` reads
 two `.ir.json` snapshots, and `ridl test` reads the checker's resolution plus

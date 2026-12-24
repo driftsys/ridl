@@ -107,13 +107,13 @@ export function initLabel(): Label {
 /**
  * Build a value with `makeBlob`.
  */
-export type Blob = Uint8Array & { readonly __ridl: 'veh.common.Blob' };
+export type Blob = globalThis.Uint8Array & { readonly __ridl: 'veh.common.Blob' };
 
 /** Builds a `Blob`. */
-export function makeBlob(value: Uint8Array): Blob {
+export function makeBlob(value: globalThis.Uint8Array): Blob {
   return value as Blob;
 }
 
 export function initBlob(): Blob {
-  return new Uint8Array(0) as Blob;
+  return new globalThis.Uint8Array(0) as Blob;
 }

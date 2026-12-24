@@ -3,9 +3,10 @@
 //! The port contract tests that any runtime can run live in
 //! `crates/ridl-rt-conformance`, and `tests/conformance.rs` runs them over
 //! this runtime (driftsys/ridl#514). They came from this file.
-//! What stays here, and why each test is not in the suite. Each reason is an
-//! item of the list "What the suite leaves out" in that crate's
-//! documentation, or a choice of this runtime alone:
+//! What stays here, by test or by section, and why. The reason is an item of
+//! the list "What the suite leaves out" in that crate's documentation, a
+//! choice of this runtime alone, or a detail of this runtime beside a rule
+//! that the suite pins:
 //!
 //! - `two_runtimes_start_at_the_same_logical_time` — where a clock starts is
 //!   left to a runtime. The suite asks only that the clock move through the
@@ -39,6 +40,8 @@
 //!   factory: `Loopback::set_limit`, how this runtime is told the limit a
 //!   `[limits.interaction]` entry gives a member. The suite pins the default
 //!   ceiling of each kind, which a runtime with no descriptor applies.
+//!   `a_size_refusal_does_not_use_up_the_armed_settle_failure` uses the same
+//!   API, with the injected fault.
 //! - `every_split_handle_carries_the_catalog` — a runtime's own API beyond
 //!   the factory: `Loopback::split`. The suite checks the catalog on the
 //!   aggregate and on the handles its factory makes.
@@ -159,6 +162,47 @@
 //!   `every_wake_at_once_and_every_displacement_is_run_with_the_lock_released`
 //!   takes the registrations woken at once of each kind and the displacement
 //!   of a stored waker of each kind.
+//!
+//! A call offered through `ShortClaim` and not yet taken. The port contract
+//! has it stay the next call, under the same id, until it is read with a large
+//! enough buffer or settled by that id. The suite's
+//! `an_oversized_claim_is_reported_with_its_id_and_is_not_consumed`,
+//! `an_unread_claim_is_settled_by_its_id`,
+//! `the_calls_behind_an_oversized_claim_are_presented_once_it_is_settled` and
+//! `forget_between_the_offer_and_the_settlement_leaves_the_settlement_valid`
+//! pin the port contract; these pin the rest:
+//! `a_forgotten_offered_call_is_presented_again_under_the_same_id_and_its_settlement_frees_the_slot`,
+//! `a_dropped_handlers_offered_claim_is_taken_once_by_another_handler_under_the_same_id`,
+//! `a_forgotten_offered_call_is_withdrawn_when_its_handler_drops` and
+//! `an_offered_call_taken_by_another_handler_moves_the_claim_to_it`.
+//!
+//! The claim-forget tests. The suite checks the contract under its
+//! `claim_forget` flag; these cover the rest:
+//!
+//! - **The drop of a handle.**
+//!   `claim_forget_is_independent_of_the_handler_identity_and_caller_drop` and
+//!   `claim_forget_on_an_offered_call_survives_withdrawal_of_its_handler`.
+//! - **The exact wakes of this runtime**, where the suite allows a spurious
+//!   one: `claim_forget_waker_is_woken_when_an_acknowledged_call_is_reclaimed`,
+//!   `a_deferred_forget_wakes_only_the_claim_forget_registration`,
+//!   `forgetting_a_call_in_flight_wakes_only_the_claim_forget_registration`,
+//!   `reclaiming_a_call_wakes_only_the_claim_forget_registration`,
+//!   `claim_forget_waits_after_a_parameter_stream_ended` and
+//!   `claim_forget_registration_refreshes_displaces_and_wakes_unknown`. The
+//!   last two repeat suite tests of the same names and assert more about the wakes.
+//! - **A path the suite's tests do not take.**
+//!   `after_end_ignores_an_open_reply_stream`.
+//!
+//! The tests under "The deadline of a sent call" pin how this runtime applies
+//! `Caller::expire_at`: a read that finds no outcome after the deadline
+//! answers the expired outcome. Some repeat a suite test of `calls` or
+//! `streams`; the others cover cases those tests do not. The tests under
+//! "Committing one interface" repeat rules the suite's `signals` module
+//! checks, and add a commit with nothing staged and a staged touch.
+//!
+//! `the_records_cite_only_tests_that_exist_and_the_suite_keeps_the_list_they_cite`
+//! is not a test of a port: it checks the test names this documentation and
+//! `docs/design/ridl-loopback.md` cite.
 //!
 //! The stream tests that stay here, each under one of the reasons above or
 //! under a choice of this runtime alone:
@@ -4502,4 +4546,94 @@ fn a_second_expire_at_can_shorten_the_first() {
         caller.ack(c),
         Some(Err(CallError::Transport(Transport::Undelivered)))
     );
+}
+
+// ---------------------------------------------------------------------------
+// Committing one interface.
+// ---------------------------------------------------------------------------
+
+const OTHER_IFACE: InterfaceNo = InterfaceNo(2);
+
+#[test]
+fn commit_interface_publishes_only_that_interface() {
+    let mut rt = runtime();
+    rt.set(IFACE, ORD, &[1]).expect("staged");
+    rt.set(OTHER_IFACE, ORD, &[2]).expect("staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    let published = rt.read(IFACE, ORD, &mut out).expect("read");
+    assert_eq!(published.provenance, Provenance::Live);
+    assert_eq!(&out[..published.len], &[1]);
+    assert_eq!(
+        rt.read(OTHER_IFACE, ORD, &mut out)
+            .expect("read")
+            .provenance,
+        Provenance::Init,
+        "the other interface stays staged"
+    );
+
+    rt.commit();
+    let rest = rt.read(OTHER_IFACE, ORD, &mut out).expect("read");
+    assert_eq!(rest.provenance, Provenance::Live);
+    assert_eq!(&out[..rest.len], &[2]);
+}
+
+#[test]
+fn commit_interface_with_nothing_staged_changes_nothing() {
+    use ridl_rt::port::ScannableSignals;
+    let mut rt = runtime();
+    rt.set(OTHER_IFACE, ORD, &[2]).expect("staged");
+    let before = rt.generation(IFACE);
+    rt.commit_interface(IFACE);
+    assert_eq!(
+        rt.generation(IFACE),
+        before,
+        "an interface with nothing staged keeps its generation"
+    );
+    assert_eq!(rt.generation(OTHER_IFACE), 0, "the other stays unpublished");
+}
+
+#[test]
+fn commit_interface_leaves_a_touch_of_another_interface_staged() {
+    let mut rt = runtime();
+    rt.set(IFACE, ORD, &[1]).expect("staged");
+    rt.set(OTHER_IFACE, ORD, &[2]).expect("staged");
+    rt.commit();
+
+    rt.touch(IFACE, ORD).expect("staged");
+    rt.set(OTHER_IFACE, ORD, &[3]).expect("staged");
+    rt.commit_interface(OTHER_IFACE);
+
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq,
+        1,
+        "a touch of another interface is not published"
+    );
+    rt.commit();
+    assert_eq!(
+        rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq,
+        2,
+        "the touch is published by the next commit"
+    );
+}
+
+#[test]
+fn commit_interface_continues_the_sequence_number_of_commit() {
+    let mut rt = runtime();
+    rt.set(IFACE, ORD, &[1]).expect("staged");
+    rt.commit();
+    rt.set(IFACE, ORD, &[2]).expect("staged");
+    rt.commit_interface(IFACE);
+
+    let mut out = [0u8; 8];
+    assert_eq!(
+        rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq,
+        2,
+        "commit and commit_interface share the per-channel counters"
+    );
+    rt.set(IFACE, ORD, &[3]).expect("staged");
+    rt.commit();
+    assert_eq!(rt.read(IFACE, ORD, &mut out).expect("read").envelope.seq, 3);
 }

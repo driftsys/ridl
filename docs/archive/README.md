@@ -1203,3 +1203,189 @@ provenance. Nothing here is normative — the current references live in
   [the catalog descriptor record](../design/catalog-descriptor.md),
   [the `ridl-rt` record](../design/ridl-rt.md) and
   [the nested members chapter](../book/nested-members.md).
+
+- **2026-10-03-devex-and-agent-tracks-brief.md** — the agreed scope of two
+  tracks, an AI design assistant (MCP tools, design lints, skill) and code
+  documentation (doc lints, language server, rules in generated facade docs),
+  split into four specs over a shared lint foundation. Archived verbatim on
+  2026-12-11, once all of its work shipped. The durable records are
+  [ADR-0025](../decisions/ADR-0025-workspace-aware-mcp-tools.md),
+  [ADR-0026](../decisions/ADR-0026-doc-comments.md),
+  [ADR-0028](../decisions/ADR-0028-docs-in-generated-code.md),
+  [ADR-0035](../decisions/ADR-0035-authoring-skill-and-evals.md) and
+  [the MCP workspace tools record](../design/mcp-workspace-tools.md).
+
+- **2026-11-29-inline-service-faces-design.md** and
+  **2026-11-29-inline-service-faces-plan.md** — the generated faces of inline
+  services (driftsys/ridl#1485). Archived verbatim on 2026-12-11, once the work
+  landed in pull request driftsys/ridl#1487 (commit 6b90506a9). The plan's tasks
+  and code listings are not a description of the as-built code. The durable
+  record is [the interaction face record](../design/interaction-face.md).
+
+- **2026-10-28-payload-ceilings-postponed.md** — three points raised on
+  2026-10-28 while the ADR-0030 amendment of that day was drafted. Sections 2
+  and 3 were done in that amendment. Section 1, the platform configuration of
+  the page size and the ceilings, stays deferred; the "Alternatives considered"
+  section of [ADR-0030](../decisions/ADR-0030-transfer-and-bound-limits.md)
+  records it with what reopens it. Archived verbatim on 2026-12-11.
+
+- **2026-12-11-timing-slack-design.md** and **2026-12-12-timing-slack-plan.md**
+  — the consumer tolerance of the staleness bound (an allowance and a periodic
+  factor, set per runtime and per signal) and its plan. Archived on 2026-12-12
+  after the consumer side was implemented on a development branch; this archival
+  does not claim a merge or a release. The plan is verbatim. The design was
+  corrected at archiving where the code differs from it: a ratio or a factor
+  above 4 294 967.295 is stored as that limit and not refused, the
+  `Freshness::of_with` function is a `const fn` and `Freshness::of` is not,
+  `register` clears no interface tolerance, and `Node` has no setter for the
+  tolerance of one interface. The design's part 5, a producer margin for one
+  signal, landed separately in driftsys/ridl#1532. The plan's tasks and code
+  listings are not a description of the as-built code. The durable records are
+  [the `ridl-rt` design](../design/ridl-rt.md#the-consumer-tolerance),
+  [the `ridl-loopback` design](../design/ridl-loopback.md#the-tolerance-of-a-read),
+  [the `ridl-transport-ws` design](../design/ridl-transport-ws.md) and
+  [the book chapter on the generated Rust code](../book/generated-code.md#choosing-the-slack).
+
+- **2026-12-12-per-instance-commit-design.md** and
+  **2026-12-12-per-instance-commit-plan.md** — the commit of a nested instance's
+  publisher view (driftsys/ridl#1518). Archived verbatim on 2026-12-12, after
+  the implementation tests passed on the development branch; this is not a merge
+  or release claim. The plan's tasks and code listings are not a description of
+  the as-built code. The durable records are the 2026-12-12 amendment of
+  [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) (decisions 5 and
+  10, and the alternatives considered, with the owner ruling on the commit of
+  the outer publisher), the 2026-12-12 amendments of
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+  [the `ridl-rt` record](../design/ridl-rt.md) and
+  [the interaction face record](../design/interaction-face.md).
+
+- **2026-12-14-deployment-nested-design.md** and
+  **2026-12-14-deployment-nested-plan.md** — the instances of nested interface
+  members in the deployment descriptor (driftsys/ridl#1527). Archived verbatim
+  on 2026-12-17, after the implementation tests passed on the development
+  branch; this is not a merge or release claim. The plan's tasks and code
+  listings are not a description of the as-built code. The durable records are
+  [the deployment descriptor record](../design/deployment-descriptor.md) (the
+  decision "Nested instances", with the compatibility rule and the rejected
+  alternatives), the 2026-12-17 amendments of
+  [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md),
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+  [ADR-0022](../decisions/ADR-0022-rsdl-system-in-the-ir.md), §14.1 and §16.4 of
+  [the ridl language reference](../specification/ridl-language-reference.md) and
+  [the nested members chapter](../book/nested-members.md).
+
+- **2026-12-14-plugin-nested-design.md** and
+  **2026-12-14-plugin-nested-plan.md** — the nested interface members in the
+  codegen request and in codegen plugins (driftsys/ridl#1526). Archived verbatim
+  on 2026-12-17, after the implementation tests passed on the development
+  branch; this is not a merge or release claim. The plan's tasks and code
+  listings are not a description of the as-built code, and the design places the
+  check of a streamed nested target in `ridlc-gen-rust`, where the code puts it
+  in `ridl-backend-rust`. The durable records are
+  [the codegen plugin record](../design/codegen-plugins.md) (the section "Nested
+  interface members", with the rejected alternatives), the 2026-12-17 amendments
+  of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md), §14.1 and §16.4
+  of [the ridl language reference](../specification/ridl-language-reference.md),
+  [the plugin chapter](../book/codegen-plugins.md#nested-members) and
+  [the nested members chapter](../book/nested-members.md).
+
+- **2026-12-19-nested-instance-handle-design.md** and
+  **2026-12-19-nested-instance-handle-plan.md** — the typed handle of one nested
+  interface instance, `ridl_rt::contract::{NestedMember, Instance}`, the marker
+  type that the Rust output generates for each nested member, and `member_in`,
+  `signal_in`, `signal_sink_in` and `event_sink_in` of `ridl-rt-timed`
+  (driftsys/ridl#1538). Archived on 2026-12-19, after the implementation tests
+  passed on the development branch; this is not a merge or release claim. Both
+  files are verbatim, and the design is not corrected. The code differs from the
+  design at four points: the `Sink` implementations of `SignalSink` and
+  `OccurrenceSink` were relaxed in place to `M: Signal` and `M: Event`, because
+  the constructors check the member; `ConsumeOptions` and `MemberMargins` key an
+  entry by (interface number, ordinal), and `member` and `signal` record under
+  `I::NUMBER`; a package with a type named like the marker type of a nested
+  member is refused by the name claim of the package; and `timed_with_margins`
+  gives `build_plan` the entries of each interface number, where the design says
+  it passes the entries of the outer interface only. The plan's tasks and code
+  listings are not a description of the as-built code, and the plan names the
+  design by its path under `docs/wip/`. The durable records are the 2026-12-19
+  amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)
+  (decisions 9 and 10, and the alternatives considered, whose entry for naming
+  one instance holds the rejected approaches, the constraint that decided the
+  form, and the list of what the change leaves out) and of
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) (decision
+  24), [the `ridl-rt` record](../design/ridl-rt.md),
+  [the interaction face record](../design/interaction-face.md),
+  [the name collisions note](../technotes/rust-backend-name-collisions.md),
+  [the nested members chapter](../book/nested-members.md) and
+  [the generated code chapter](../book/generated-code.md).
+
+- **2026-11-26-timed-producer-design.md** and
+  **2026-11-29-timed-producer-plan.md** — the design/plan pair for the timed
+  producer of `ridl-rt-timed` (driftsys/ridl#1122). Archived verbatim on
+  2026-12-19, after the work landed in `crates/ridl-rt-timed`
+  (driftsys/ridl#1484, driftsys/ridl#1498, driftsys/ridl#1505 and
+  driftsys/ridl#1509). The plan's tasks and code listings are not a description
+  of the as-built code. The design differs from the as-built crate in these
+  points: the sinks are `Timed::signal_sink::<M>()` and
+  `Timed::event_sink::<M>()` (the design names one `sink::<M>()`); the event
+  methods of `Timed` need an inner port with `Clock` and `EventRaiseAt`; the
+  margin can be set per member (driftsys/ridl#1532); the consumer tolerance is
+  the `Tolerance` of driftsys/ridl#1533; and one `Timed` times the nested
+  instances of an interface (driftsys/ridl#1541). The durable record is
+  [the `ridl-rt-timed` record](../design/ridl-rt-timed.md), which keeps every
+  D-nn id.
+
+- **2026-12-21-ts-nested-foreign-design.md** and
+  **2026-12-21-ts-nested-foreign-plan.md** — the design/plan pair for a nested
+  interface of another package in the TypeScript output (driftsys/ridl#1540).
+  Archived verbatim on 2026-12-22, after the implementation tests passed on the
+  development branch; this is not a merge or release claim. The plan's tasks and
+  code listings are not a description of the as-built code, and the plan names
+  the design by its path under `docs/wip/`. The durable records are the
+  2026-12-22 amendments of
+  [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) (decisions 1 and
+  10, and the alternatives considered) and of
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
+  [the codec table record](../design/ts-codec-table.md) and
+  [the nested members chapter](../book/nested-members.md).
+- **2026-12-22-stream-slot-memory-design.md** and
+  **2026-12-22-stream-slot-memory-plan.md** — the design/plan pair for the
+  memory of the stream slots of a generated Rust server (driftsys/ridl#1554).
+  Archived verbatim on 2026-12-23, after the implementation tests passed on the
+  development branch; this is not a merge or release claim. The plan's tasks are
+  not a description of the as-built code. The durable records are the 2026-12-22
+  amendment of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md),
+  the 2026-12-22 amendment of
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+  [the interaction face record](../design/interaction-face.md),
+  [the generated code chapter](../book/generated-code.md) and
+  [the nested members chapter](../book/nested-members.md).
+- **2026-12-20-consume-own-interfaces-design.md** and
+  **2026-12-20-consume-own-interfaces-plan.md** — the design/plan pair for a
+  component that requires an interface of a service it offers, which retired
+  RSDL-308. Archived on 2026-12-23, after the implementation tests passed on the
+  development branch; this is not a merge or release claim. The files are
+  unchanged except for the path by which the plan names the design. The plan's
+  tasks are not a description of the as-built code. The durable records are §3.2
+  and §16.3 of
+  [the rsdl reference](../specification/rsdl-language-reference.md), which holds
+  the reasons and the rejected alternatives, decision 48 of
+  [the family overview](../specification/ridl-family-overview.md), the
+  2026-12-23 amendment of
+  [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+  [Describing a system](../book/rsdl.md),
+  [the generated code chapter](../book/generated-code.md) and
+  [Writing a port](../book/writing-a-port.md).
+- **2026-12-23-remote-type-comparison-design.md** and
+  **2026-12-23-remote-type-comparison-plan.md** — the design/plan pair for the
+  comparison by `ridl diff` of used remote types by the local rules. Archived on
+  2026-12-24, after the implementation tests passed on the development branch;
+  this is not a merge or release claim. The design's status line and its
+  statement about the catalog hash are corrected, and the plan names the design
+  by its new path. The plan's tasks are not a description of the as-built code.
+  The durable records are the 2026-12-24 amendments of
+  [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md),
+  [ADR-0029](../decisions/ADR-0029-stability-policy.md) and
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md), and
+  [Evolving an interface](../book/evolving-an-interface.md).

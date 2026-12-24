@@ -1,7 +1,7 @@
 # Workspace-aware MCP tools — design for spec 1a
 
 Status: design spec for piece 1a of
-[`2026-10-03-devex-and-agent-tracks-brief.md`](../wip/2026-10-03-devex-and-agent-tracks-brief.md),
+[`2026-10-03-devex-and-agent-tracks-brief.md`](2026-10-03-devex-and-agent-tracks-brief.md),
 written 2026-10-03 against `main` at 29b221a. Sebastien agreed the approach in
 the brainstorming session of 2026-10-03 (decisions D-1 to D-6, §2). Implemented
 by #668, except the §4.4 amendment. It is archived with its plan when the work

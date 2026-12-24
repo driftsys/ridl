@@ -410,6 +410,9 @@ fn one_interface_public(
 
     items.extend(tables);
     items.extend(interaction_items);
+    for slot in nested_slots(interface) {
+        items.push(nested_member_item(ctx, &iface_ident, slot));
+    }
     Ok(())
 }
 
@@ -546,6 +549,51 @@ pub(crate) fn descriptor_ident(
         "{iface_ident}{}",
         camel(interaction.name.as_ref())
     ))
+}
+
+/// The name of the marker type of one nested member, `<Interface><Member>`:
+/// the interface's identifier followed by the member's `camel_case`, the rule
+/// of [`descriptor_ident`]. The claim table (`crate::claims`) claims the name
+/// this function returns.
+pub(crate) fn nested_descriptor_ident(
+    iface_ident: &proc_macro2::Ident,
+    slot: &v1::NestedSlot,
+) -> proc_macro2::Ident {
+    ident(&format!("{iface_ident}{}", camel(slot.name.as_ref())))
+}
+
+/// The marker type of one nested member and its `NestedMember` implementation.
+///
+/// Like a member descriptor it is `pub` under `#[doc(hidden)]`: a program
+/// names it only to build an `Instance` of it. The marker types of an
+/// `internal` interface are `pub(crate)` instead (`package_private_structs`).
+fn nested_member_item(
+    ctx: &Ctx,
+    iface_ident: &proc_macro2::Ident,
+    slot: &v1::NestedSlot,
+) -> TokenStream {
+    let struct_ident = nested_descriptor_ident(iface_ident, slot);
+    let target = slot
+        .target
+        .as_ref()
+        .map(|target| nested_type_path(ctx, target))
+        .unwrap_or_default();
+    let numbers = slot.instances.iter().map(|instance| {
+        let number = Literal::u32_unsuffixed(instance.number);
+        quote! { ::ridl_rt::contract::InterfaceNo(#number) }
+    });
+    quote! {
+        #[doc(hidden)]
+        pub struct #struct_ident;
+
+        impl ::ridl_rt::contract::NestedMember for #struct_ident {
+            type Outer = #iface_ident;
+            type Iface = #target;
+            const INSTANCES: &'static [::ridl_rt::contract::InterfaceNo] = &[
+                #(#numbers),*
+            ];
+        }
+    }
 }
 
 /// The `Member` row for one interaction.
@@ -806,9 +854,10 @@ fn interaction_item(
     };
     sizes.rows.push(row);
 
-    // A member descriptor is an internal: a user's code names the interface
-    // descriptor and the face, not this. It stays `pub`, under
-    // `#[doc(hidden)]`, because it implements the `ridl_rt::contract`
+    // A member descriptor is named only by code that sets the timing margin of
+    // that member (`MemberMargins::member` of `ridl-rt-timed`); a user's code
+    // otherwise names the interface descriptor and the face. It stays `pub`,
+    // under `#[doc(hidden)]`, because it implements the `ridl_rt::contract`
     // traits whose `MEMBER` a runtime or a test outside the crate reads, and
     // because an event's descriptor is named by nothing in the crate, so
     // `pub(crate)` would draw `dead_code`. The descriptors of an `internal`

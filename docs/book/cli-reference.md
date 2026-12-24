@@ -1071,14 +1071,20 @@ reason, and, when an issue tracks the limit, that issue. An interface that nests
 a skipped interface, in any package of the build, is not skipped with it: the
 build fails with RIDL-168, which names the nested member, the nested interface
 and the reason it is skipped, and writes nothing. This holds even when the outer
-interface has a reason of its own to be skipped. A query whose reply is a stream
-of named elements, bytes or text is on the face, as are commands with one stream
-parameter and queries with one stream parameter and a plain or named-element
-streamed reply. These forms run over `ridl-loopback`. The WebSocket server's
-upload support is recorded in [D-30](../design/ridl-transport-ws.md); the
-TypeScript transport methods and their limits are recorded in
-[D-23](../design/ridl-transport-ws-ts.md). Typed TypeScript stream methods are
-also emitted by the optional codec module; see
+interface has a reason of its own to be skipped. A build that emits `rust`, or
+`typescript` with `codec = true`, generates the stream members and uploads of a
+nested interface. With `codec = true`, a `typescript` build fails with RIDL-168
+when an interface or an inline service body nests an interface that another
+package declares and that package gets no codec module; without `codec = true`
+such a nested member draws no refusal
+([Nested interface members](nested-members.md#what-is-generated)). A query whose
+reply is a stream of named elements, bytes or text is on the face, as are
+commands with one stream parameter and queries with one stream parameter and a
+plain or named-element streamed reply. These forms run over `ridl-loopback`. The
+WebSocket server's upload support is recorded in
+[D-30](../design/ridl-transport-ws.md); the TypeScript transport methods and
+their limits are recorded in [D-23](../design/ridl-transport-ws-ts.md). Typed
+TypeScript stream methods are also emitted by the optional codec module; see
 [Calling generated streams](generated-code.md#calling-generated-streams). A call
 with two or more stream parameters is left out of an otherwise emitted face
 without a note, while its descriptor row is still written (driftsys/ridl#1224).
@@ -1154,15 +1160,16 @@ that an earlier build wrote, and a build with it on refuses to overwrite a
 has no manifest, so it has no `wasm` module.
 
 `[backend.typescript] codec = true` writes `<base>.codec.ts` beside the
-TypeScript module of every package that has a payload root with a codec (its
-own, or one of another package that its interfaces name) or a supported stream
-call, and turns the `wasm` module on when `[backend.rust]` writes no `wasm` key.
-A written `wasm = false`, and a manifest with no `[backend.rust]` table, are
-MANI-019. `[backend.rust] encodings` must still name `flatbuffers`, and the Rust
-backend refuses an implied `wasm` module otherwise. The codec module includes
-stream methods and stream metadata for supported interactions, in addition to
-payload converters and interface tables. The application runs `flatc` and builds
-and loads the matching Rust wasm codec; `ridl build` does not run `flatc`.
+TypeScript module of every package that has a codec payload root, a supported
+stream call, or a nested member of an interface that another package declares
+([the codec table record](../design/ts-codec-table.md) states the rule), and
+turns the `wasm` module on when `[backend.rust]` writes no `wasm` key. A written
+`wasm = false`, and a manifest with no `[backend.rust]` table, are MANI-019.
+`[backend.rust] encodings` must still name `flatbuffers`, and the Rust backend
+refuses an implied `wasm` module otherwise. The codec module includes stream
+methods and stream metadata for supported interactions, in addition to payload
+converters and interface tables. The application runs `flatc` and builds and
+loads the matching Rust wasm codec; `ridl build` does not run `flatc`.
 [Calling generated streams](generated-code.md#calling-generated-streams) gives
 the setup, return shapes and remaining limits.
 
@@ -1175,26 +1182,38 @@ MANI-015. An `encodings` value that is not an array is MANI-015 only. The
 `ridlc` request carries a `transcode` option with the value `true` for that
 table, and no `transcode` option otherwise.
 
+`nested-members = true` in `[backend.<language>]` declares that the codegen
+plugin of that name reads nested interface members (`InteractionSlot.nested` of
+its request). It is a boolean that defaults to `false`. `ridl build` refuses a
+unit that holds a nested member with RIDL-167 and writes nothing when a
+`--plugin` of the build has no `[backend.<language>]` table, or has a table that
+does not set the key; the message names the first such plugin in command-line
+order. The key is never an `options` entry of the request. It has no effect on
+an in-tree emit of the same name and draws no diagnostic there, because one
+table name serves both the emit and the plugin of that name.
+[Nested members](nested-members.md) and
+[Codegen plugins](codegen-plugins.md#nested-members) describe the request.
+
 MANI-015 is an error when the `encodings` value is not an array of the known
-names or repeats a name, when `wasm`, `codec` or `transcode` is not a boolean,
-when a `[limits]` value is not an integer of 0 or more, or when `[limits]`,
-`[limits.kind]` or `[limits.interaction]` is not a table, and MANI-016 is an
-error when the manifest of a workspace member holds a `backend` key or
-`[backend.<name>]` table: only the workspace root, or a standalone package, sets
-it. Any other key under `[backend.<name>]` is MANI-005. The table is not the
-`backend.` attribute namespace of an rsdl declaration. The lint RSDL-807
-`link-encoding-not-emitted` warns when a link of the selected deployment carries
-an encoding that the emitted backend's list does not name. It is compared once
-per emitted backend that can carry a codec: the `rust` emit and each `--plugin`,
-and a backend named by both an `--emit` and a `--plugin` is compared once. A
-schema emit (`proto`, `flatbuffers`), the `podbuf` emit, the `typescript` emit
-and `codegen-model` are not compared, because their backends take no `encodings`
-option, and `codegen-request` is not compared either, because it writes its
-options into the request rather than emitting a codec from them. A
-`[backend.<name>]` table whose `encodings` list is empty declares that the
-backend emits no codec, and it is not compared either; a table written with no
-`encodings` key at all is the same declaration, as the manifest records the two
-forms alike. A backend with no table at all is compared, so a build that
+names or repeats a name, when `wasm`, `codec`, `transcode` or `nested-members`
+is not a boolean, when a `[limits]` value is not an integer of 0 or more, or
+when `[limits]`, `[limits.kind]` or `[limits.interaction]` is not a table, and
+MANI-016 is an error when the manifest of a workspace member holds a `backend`
+key or `[backend.<name>]` table: only the workspace root, or a standalone
+package, sets it. Any other key under `[backend.<name>]` is MANI-005. The table
+is not the `backend.` attribute namespace of an rsdl declaration. The lint
+RSDL-807 `link-encoding-not-emitted` warns when a link of the selected
+deployment carries an encoding that the emitted backend's list does not name. It
+is compared once per emitted backend that can carry a codec: the `rust` emit and
+each `--plugin`, and a backend named by both an `--emit` and a `--plugin` is
+compared once. A schema emit (`proto`, `flatbuffers`), the `podbuf` emit, the
+`typescript` emit and `codegen-model` are not compared, because their backends
+take no `encodings` option, and `codegen-request` is not compared either,
+because it writes its options into the request rather than emitting a codec from
+them. A `[backend.<name>]` table whose `encodings` list is empty declares that
+the backend emits no codec, and it is not compared either; a table written with
+no `encodings` key at all is the same declaration, as the manifest records the
+two forms alike. A backend with no table at all is compared, so a build that
 declared no encodings is still reported. An empty list is how a schema-only
 plugin silences the lint for its own backend, where the `[lints]` level silences
 it for every backend at once.
@@ -1862,8 +1881,18 @@ heads and induced interaction tuples. A direct payload root, variable array
 element, map entry or union arm has a producer size or stride, so its own growth
 is not an inline break; its nested inline members can still be affected. New
 holders do not establish a published inline copy. Equal-size pad-fit appends
-draw no remote-growth line. Equal-size remote layout changes, shrinkage and
-general dependency semantic changes remain outside this rule.
+draw no remote-growth line, and neither do equal-size remote layout changes and
+shrinkage.
+
+With per-side remote context, `ridl diff` also compares each remote scalar type,
+struct, enum, enum set and union that a surviving old consumer use reaches by
+the rules of a local declaration. A change that is breaking for a local
+declaration without `--encoding` draws its category at the consumer path, once
+per path, remote declaration, member and category, with values that name the
+remote declaration, such as `dep.types.Reading/unit` for a removed field. This
+comparison draws no line for a compatible change; the scalar constraint and
+encoding rules report their own lines. [ADR-0031][adr-0031] decision 13 states
+the rule, the line values and the exceptions.
 
 These rules are owned by [ADR-0031][adr-0031] decisions 10 and 13,
 [ADR-0019](../decisions/ADR-0019-flatbuffers-projection-rules.md) decision 10
@@ -1873,9 +1902,9 @@ definitions. With explicit `--encoding podbuf`, inability to judge remote inline
 compatibility exits 2 with consumer paths and repair/reset guidance; it is not
 exit 1, which means a proved break. Without podbuf, the command returns its
 ordinary report without an affirmative remote inline or remote width
-compatibility judgment; a side without remote context draws no remote width or
-strict-append line. Malformed enriched context is exit 2 with or without that
-flag. See [baseline context](#baseline-context) for snapshot pairing and
+compatibility judgment; a side without remote context draws no remote line.
+Malformed enriched context is exit 2 with or without that flag. See
+[baseline context](#baseline-context) for snapshot pairing and
 [recovery](#baseline-publication-and-recovery) for migration.
 
 ```sh
@@ -1892,21 +1921,37 @@ pin changes and the local consumer declaration is unchanged. Producer-sized
 roots, array elements, map entries and union arms may grow, but their inline
 members may not. An append that fits entirely in the old head's pad bytes
 keeps the head size and draws no line; verify does not check pads.
-Shrinkage, other equal-size layout changes and general dependency semantic
-changes are deferred; this category judges only remote inline growth.
+This category judges only remote inline growth; another breaking change of a
+used remote declaration that does not depend on `--encoding` draws its own
+category.
   breaking    with `--encoding podbuf`
   compatible  otherwise; listed under the heading "breaking under podbuf"
 ```
 
-An enum value or an enum-set flag appended to a declaration that is not `open`
-is `strict_enum_append`, reported once per compared declaration with the
-appended names and breaking under every encoding, with or without `--encoding`.
-For remote declarations reached through a pin change, see [ADR-0031][adr-0031]
-decision 13's remote strict enum amendment. The same append to an `open`
-declaration is compatible, and `enum_opened` and `enum_closed` report the
-keyword gained or lost. A name outside the three is a usage error, exit 2. With
-`Reading` held inline by `Bounds` and an eight-byte field appended to it, which
-grows its head:
+An enum value or an enum-set flag appended to a declaration, unless it is `open`
+in both versions, is `strict_enum_append`, reported once per compared
+declaration with the appended names and breaking under every encoding, with or
+without `--encoding`. For remote declarations reached through a pin change, see
+[ADR-0031][adr-0031] decision 13's remote strict enum amendment. The same append
+to a declaration that was already `open` and stays `open` is compatible. For a
+declaration of the compared workspace, `enum_opened` and `enum_closed` report
+the keyword gained or lost, so an append made in the change that adds `open`
+draws `enum_opened` and `strict_enum_append`. A remote declaration that loses
+`open` draws `enum_closed` at each consumer path that reaches it, once per path
+and remote declaration, with `<remote declaration>: open` before and
+`<remote declaration>: strict` after. A remote declaration that gains `open`
+draws no line for the keyword. A remote declaration replaced by one of another
+kind (scalar type, struct, enum, enum set, union) draws `kind_changed` at each
+consumer path that reaches it, once per path and remote declaration, with
+`<remote declaration>: <kind>` before and after, breaking under every encoding.
+With `--encoding podbuf`, a remote struct replaced by another kind where it is
+held inline (a struct field, a tuple member or an element of an exact-length
+array) exits 2 with no report, because podbuf compatibility cannot be judged.
+When an interface or an inline service is renamed with its interface number
+kept, or moved to another package of its unit, the remote lines are reported at
+its new path. A name outside the three is a usage error, exit 2. With `Reading`
+held inline by `Bounds` and an eight-byte field appended to it, which grows its
+head:
 
 ```sh
 ridl diff --encoding podbuf v1.typl v2.typl

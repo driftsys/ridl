@@ -1,11 +1,14 @@
 //! Lowers one deployment of a system, and the catalog descriptors of its
 //! closure, into a deployment descriptor buffer.
 //!
-//! Every list is a direct projection of a field of the system IR, in the
-//! order the IR holds it. The two lists of an instance that need a rule,
-//! `offers` and `maps`, are read from the codegen deployment section
-//! ([`ridl_ir::codegen::lower_deployment`]), so that the two emitters cannot
-//! disagree.
+//! Most lists are a direct projection of a field of the system IR, in the
+//! order the IR holds it. The interface rows of a region are its region
+//! interfaces and the instance rows of its embedded catalog whose outer
+//! interface the region lists, together in (number, name) order. The `maps`
+//! of an instance is the list of the codegen deployment section
+//! ([`ridl_ir::codegen::lower_deployment`]). Its `offers` is the section's
+//! list plus the keys of the instances of each offered outer key, in region
+//! order and then number order.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -14,8 +17,8 @@ use ridl_ir::v2;
 
 use super::{
     Attribute, AttributeValue, Component, Crossing, DeployedInterface, Deployment, EmbeddedCatalog,
-    Endpoint, Instance, InterfaceKey, Link, MAX_ATTRIBUTE_DEPTH, Machine, Route, SCHEMA_VERSION,
-    Surface, SurfaceDirection, finish, verify,
+    Endpoint, Instance, InterfaceKey, Link, MAX_ATTRIBUTE_DEPTH, Machine, NestedOf, Route,
+    SCHEMA_VERSION, Surface, SurfaceDirection, finish, verify,
 };
 
 /// Why a deployment cannot be lowered.
@@ -98,6 +101,8 @@ pub fn lower(
 
     let mut embedded = Vec::new();
     let mut interfaces = Vec::new();
+    // The instance numbers of each outer interface, by (catalog, outer number).
+    let mut nested: BTreeMap<(String, u32), Vec<u32>> = BTreeMap::new();
     for region in &system.regions {
         let bytes = catalogs
             .get(&region.catalog)
@@ -117,6 +122,17 @@ pub fn lower(
             hash: region.hash.clone(),
             bytes: bytes.clone(),
         });
+        let outer: BTreeMap<u32, &v2::RegionInterface> = region
+            .interfaces
+            .iter()
+            .map(|interface| (interface.number, interface))
+            .collect();
+        let rows =
+            instance_rows(view, &outer).map_err(|source| DeploymentLowerError::InvalidCatalog {
+                catalog: region.catalog.clone(),
+                source,
+            })?;
+        let start = interfaces.len();
         for interface in &region.interfaces {
             interfaces.push(DeployedInterface {
                 catalog: region.catalog.clone(),
@@ -125,8 +141,35 @@ pub fn lower(
                 inline: interface.inline,
                 provisional: interface.provisional,
                 service: interface.service.clone(),
+                nested_in: None,
             });
         }
+        for InstanceRow {
+            name,
+            number,
+            provisional,
+            of,
+            owner,
+        } in rows
+        {
+            nested
+                .entry((region.catalog.clone(), of.outer))
+                .or_default()
+                .push(number);
+            interfaces.push(DeployedInterface {
+                catalog: region.catalog.clone(),
+                number,
+                name,
+                inline: owner.inline,
+                provisional,
+                service: owner.service.clone(),
+                nested_in: Some(Box::new(of)),
+            });
+        }
+        // The interfaces of a region are already in number order, so this sort
+        // moves no row of a system without nested members. It places each
+        // instance row at its own number between the outer interfaces.
+        interfaces[start..].sort_by(|a, b| (a.number, &a.name).cmp(&(b.number, &b.name)));
     }
 
     let instances = section
@@ -146,14 +189,7 @@ pub fn lower(
                 machine: instance.machine.clone(),
                 external: instance.external,
                 attributes: attributes(&placement.attributes)?,
-                offers: instance
-                    .offers
-                    .iter()
-                    .map(|key| InterfaceKey {
-                        catalog: key.catalog.clone(),
-                        number: key.number,
-                    })
-                    .collect(),
+                offers: offers_with_instances(system, &nested, &instance.offers),
                 maps: instance.maps.clone(),
                 number: instance.number,
                 provisional: instance.provisional,
@@ -226,6 +262,83 @@ pub fn lower(
     // here would be written and then be unreadable.
     verify(&bytes).map_err(|error| DeploymentLowerError::Internal(error.to_string()))?;
     Ok(bytes)
+}
+
+/// One row of a nested instance.
+struct InstanceRow<'a> {
+    name: String,
+    number: u32,
+    provisional: bool,
+    /// The reference to the outer interface, the member and the index.
+    of: NestedOf,
+    /// The region interface of the outer interface.
+    owner: &'a v2::RegionInterface,
+}
+
+/// The instance rows of one verified catalog whose outer number is a key of
+/// `outer`, each with its outer interface, in catalog order.
+fn instance_rows<'a>(
+    view: crate::CatalogRef<'_>,
+    outer: &BTreeMap<u32, &'a v2::RegionInterface>,
+) -> Result<Vec<InstanceRow<'a>>, crate::VerifyError> {
+    let invalid = crate::VerifyError::Invalid;
+    let mut rows = Vec::new();
+    for interface in view.interfaces().map_err(invalid)? {
+        let interface = interface.map_err(invalid)?;
+        let Some(of) = interface.nested_in().map_err(invalid)? else {
+            continue;
+        };
+        let of = NestedOf {
+            outer: of.outer().map_err(invalid)?,
+            member: of.member().map_err(invalid)?.to_owned(),
+            index: of.index().map_err(invalid)?,
+        };
+        if let Some(owner) = outer.get(&of.outer) {
+            rows.push(InstanceRow {
+                name: interface.name().map_err(invalid)?.to_owned(),
+                number: interface.number().map_err(invalid)?,
+                provisional: interface.provisional().map_err(invalid)?,
+                of,
+                owner,
+            });
+        }
+    }
+    Ok(rows)
+}
+
+/// The keys the codegen section lists, and the instance keys of each offered
+/// outer interface, in region order and then number order.
+fn offers_with_instances(
+    system: &v2::System,
+    nested: &BTreeMap<(String, u32), Vec<u32>>,
+    section: &[ridl_ir::codegen::v1::InterfaceKey],
+) -> Vec<InterfaceKey> {
+    let mut offers: Vec<InterfaceKey> = section
+        .iter()
+        .flat_map(|key| {
+            let instances = nested
+                .get(&(key.catalog.clone(), key.number))
+                .into_iter()
+                .flatten();
+            std::iter::once(key.number)
+                .chain(instances.copied())
+                .map(|number| InterfaceKey {
+                    catalog: key.catalog.clone(),
+                    number,
+                })
+        })
+        .collect();
+    let region = |key: &InterfaceKey| {
+        system
+            .regions
+            .iter()
+            .position(|region| region.catalog == key.catalog)
+    };
+    // The section lists the keys in region order and then number order, so
+    // this sort moves no key of a system without nested members. It places
+    // each instance key at its own number.
+    offers.sort_by_key(|key| (region(key), key.number));
+    offers
 }
 
 fn endpoint(endpoint: &v2::Endpoint) -> Endpoint {

@@ -170,7 +170,7 @@ fn slot_name(call: &Call) -> proc_macro2::Ident {
 }
 pub(super) fn slot_type(call: &Call) -> TokenStream {
     let name = slot_name(call);
-    quote! {Option<#name<H,P>>}
+    quote! {__RidlSlot<#name<H,P>>}
 }
 fn receiver(call: &Call) -> TokenStream {
     if call.duplex() {
@@ -217,7 +217,7 @@ pub(super) fn slot_items(call: &Call) -> TokenStream {
     let alias = format_ident!("__Ridl{}Reply", call.member.camel);
     let alias_item=call.duplex().then(||{let wrapper=wrapper_name(call);quote!{type #alias<H,P> = StreamSlot<#wrapper<<P as Provider>::#assoc>,ElementBuffer<H,#reply>>;}});
     let owner = if call.duplex() {
-        quote! {reply:Option<#alias<H,P>>,}
+        quote! {reply:__RidlSlot<#alias<H,P>>,}
     } else {
         quote! {consumer:P::#assoc,args:#args,}
     };
@@ -426,7 +426,7 @@ fn driver(call: &Call) -> TokenStream {
     let allow = super::allow_deprecated(std::iter::once(&call.member));
     quote! {
         #allow
-        fn #method<H,P>(h:&mut H,#provider_arg,slot:&mut Option<#name<H,P>>,cx:&mut ::core::task::Context<'_>,budget:&mut usize)->bool
+        fn #method<H,P>(h:&mut H,#provider_arg,slot:&mut __RidlSlot<#name<H,P>>,cx:&mut ::core::task::Context<'_>,budget:&mut usize)->bool
         where H: ::ridl_rt::port::Encoded+::ridl_rt::port::StreamHandler+::ridl_rt::port::Wakeable,P:Provider,#input #output {
             let Some(mut stream)=slot.take()else{return false;};
             h.wake_on_claim_forget(stream.claim,cx.waker());
@@ -455,7 +455,7 @@ pub(super) fn dispatch(call: &Call) -> TokenStream {
         let wrapper = wrapper_name(call);
         let out = super::payload_buffer(call.reply_type.unwrap(), &ident("H"));
         quote! {
-            reply:Some(StreamSlot{claim:claim.id,source:#wrapper{inner:p.#method(&__arg),input_done:false},buffer:#out,held:None}),
+            reply:Some(__ridl_boxed(|| StreamSlot{claim:claim.id,source:#wrapper{inner:p.#method(&__arg),input_done:false},buffer:#out,held:None})),
         }
     } else {
         quote! {consumer:p.#method(&__arg),args:__arg,}
@@ -466,7 +466,7 @@ pub(super) fn dispatch(call: &Call) -> TokenStream {
             Ok(__arg)=>match <#descriptor as ::ridl_rt::contract::Query>::require(&__arg){
                 Err(())=>h.settle(claim.id,Err(::ridl_rt::error::CallError::Contract(::ridl_rt::error::Contract::PreconditionFailed))),
                 Ok(())=>if streams.#method.is_some(){h.settle(claim.id,Err(::ridl_rt::error::CallError::Transport(::ridl_rt::error::Transport::Busy)))}else{
-                    streams.#method=Some(#name{claim:claim.id,buffer:#buffer,#held #owner __port: ::core::marker::PhantomData});streams.__started=true;Ok(())
+                    streams.#method=Some(__ridl_boxed(|| #name{claim:claim.id,buffer:#buffer,#held #owner __port: ::core::marker::PhantomData}));streams.__started=true;Ok(())
                 }
             }
         },

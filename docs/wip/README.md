@@ -298,12 +298,8 @@ on 2026-10-15, as version 0.3.0, edited to match the system as built.
   [ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md) and
   [the `ridl-rt` design record](../design/ridl-rt.md); its numbered rules
   (`RA-nn`) that concern the codecs, the engine and the runtimes remain working
-  memory here for the Epic 11 stories that take them.
-- **2026-10-03-devex-and-agent-tracks-brief.md** — the agreed scope of two
-  tracks, an AI design assistant (MCP tools, design lints, skill) and code
-  documentation (doc lints, language server, rules in generated facade docs),
-  split into four specs over a shared lint foundation. Scope only; each spec
-  starts its own design session from it.
+  memory here for the Epic 11 stories that take them. It is accepted debt while
+  the codec and engine stories it serves are parked.
 
 ridl-boundary-model-review.md, superseded by ADR-0012, is archived too — see
 [`../archive/README.md`](../archive/README.md). So is
@@ -335,8 +331,25 @@ The size rules plan (`2026-10-30-size-rules-plan.md`) was archived on
 2026-10-30, once the work landed;
 [ADR-0030](../decisions/ADR-0030-transfer-and-bound-limits.md) and the records
 its Status names are the durable records. Its postponed companion,
-`2026-10-28-payload-ceilings-postponed.md`, stays here: its section 1 stays
-postponed until the owner decides.
+`2026-10-28-payload-ceilings-postponed.md`, was archived on 2026-12-11; its
+section 1 (platform configuration of the ceilings) stays deferred, and the
+"Alternatives considered" section of ADR-0030 records that.
+
+The devex and agent tracks brief (`2026-10-03-devex-and-agent-tracks-brief.md`)
+was archived verbatim on 2026-12-11, once all of its work shipped;
+[ADR-0025](../decisions/ADR-0025-workspace-aware-mcp-tools.md),
+[ADR-0026](../decisions/ADR-0026-doc-comments.md),
+[ADR-0028](../decisions/ADR-0028-docs-in-generated-code.md),
+[ADR-0035](../decisions/ADR-0035-authoring-skill-and-evals.md) and
+[`../design/mcp-workspace-tools.md`](../design/mcp-workspace-tools.md) are its
+durable records.
+
+The inline service faces design and plan
+(`2026-11-29-inline-service-faces-{design,plan}.md`) were archived verbatim on
+2026-12-11, once the work landed (driftsys/ridl#1485, pull request
+driftsys/ridl#1487, commit 6b90506a9);
+[`../design/interaction-face.md`](../design/interaction-face.md) is their
+durable record.
 
 The inline lint directives plan (`2026-10-30-inline-lint-directives-plan.md`)
 was archived on 2026-10-31, once the work landed (driftsys/ridl#1124);
@@ -387,8 +400,8 @@ and was not archived. The reason is stated once per file or group.
 
 - **2026-10-07-generated-observation-design.md** and
   **2026-10-07-generated-observation-plan.md** — optional trace spans from the
-  generated Rust face, driftsys/ridl#754. Open; the generated crate has no
-  `__observe` module.
+  generated Rust face, driftsys/ridl#754. Open and not scheduled; the generated
+  crate has no `__observe` module. Accepted debt.
 - The formatter unit (`fmt-ridl-rsdl-{layout,plan,decisions,review}.md` and
   `fmt-ridl-rsdl-evidence/`, driftsys/ridl#387) was gardened and archived
   verbatim to [`../archive/`](../archive/) on 2026-11-18. Its canonical layout
@@ -397,10 +410,22 @@ and was not archived. The reason is stated once per file or group.
   graduated into an amendment of ADR-0015. It was taken on 2026-10-26 as E2.14
   (driftsys/ridl#1084). Its language surface landed in pull request
   driftsys/ridl#1483, recorded by
-  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md). It stays here
-  because two of its sections still serve open work: §4.6, the Rust face over
-  the per-instance numbers (driftsys/ridl#1512), and §4.8, the bounded form,
-  which has no issue yet.
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md). Its section
+  4.6, the Rust face, landed as stage 1 (pull request driftsys/ridl#1517),
+  recorded by [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md). It
+  stays here until the remaining outputs land, which driftsys/ridl#1512 tracks
+  with its sub-issues driftsys/ridl#1522 to driftsys/ridl#1528. Its section 4.8,
+  the bounded form, is driftsys/ridl#1529.
+- **2026-10-20-ridl-probe-design.md** — the design for driftsys/ridl#1007, which
+  is open. Accepted debt: the implementation is not scheduled.
+- **2026-11-29-service-lifecycle-design.md** — a draft that awaits the owner's
+  approval. It is planned after the timed producer and the component attach,
+  which have landed.
+- **2026-11-08-typescript-lane-driver.md** — the driver of the open TypeScript
+  work: track D (driftsys/ridl#288, driftsys/ridl#290, driftsys/ridl#291), C5
+  and C6 (driftsys/ridl#989, driftsys/ridl#992), and the backend debt
+  driftsys/ridl#1028 and driftsys/ridl#1029. Tracks A, B and the rest of C
+  landed.
 
 The streams stage 5b plan (`2026-11-04-streams-stage-5b-plan.md`) was archived
 on 2026-11-04, once the work landed (driftsys/ridl#1241);
@@ -500,3 +525,87 @@ amendments of [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
 [the interaction face record](../design/interaction-face.md) and
 [the catalog descriptor record](../design/catalog-descriptor.md) are their
 durable records.
+
+The per-instance commit design and plan
+(`2026-12-12-per-instance-commit-{design,plan}.md`) were archived on 2026-12-12,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1518); this is not a merge or release claim. The 2026-12-12
+amendment of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)
+(decisions 5 and 10, and the alternatives considered), the 2026-12-12 amendments
+of [ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+[ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+[the `ridl-rt` record](../design/ridl-rt.md) and
+[the interaction face record](../design/interaction-face.md) are their durable
+records.
+
+The deployment nested members design and plan
+(`2026-12-14-deployment-nested-{design,plan}.md`) were archived on 2026-12-17,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1527); this is not a merge or release claim. The "Nested
+instances" decision of
+[the deployment descriptor record](../design/deployment-descriptor.md), the
+2026-12-17 amendments of
+[ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md),
+[ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+[ADR-0022](../decisions/ADR-0022-rsdl-system-in-the-ir.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.
+
+The plugin nested members design and plan
+(`2026-12-14-plugin-nested-{design,plan}.md`) were archived on 2026-12-17, after
+the implementation tests passed on the development branch (driftsys/ridl#1526);
+this is not a merge or release claim. The section "Nested interface members" of
+[the codegen plugin record](../design/codegen-plugins.md), the 2026-12-17
+amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+[ADR-0037](../decisions/ADR-0037-nested-interface-members.md) and
+[the plugin chapter](../book/codegen-plugins.md#nested-members) are their
+durable records.
+
+The timed producer design and plan (`2026-11-26-timed-producer-design.md` and
+`2026-11-29-timed-producer-plan.md`) were archived on 2026-12-19, after the work
+landed in `crates/ridl-rt-timed` (driftsys/ridl#1484, driftsys/ridl#1498,
+driftsys/ridl#1505 and driftsys/ridl#1509); this is not a release claim.
+[The `ridl-rt-timed` record](../design/ridl-rt-timed.md) is their durable
+record, with the decisions D-1 to D-49, the state machines and the open items.
+
+The TypeScript nested interface of another package design and plan
+(`2026-12-21-ts-nested-foreign-{design,plan}.md`) were archived on 2026-12-22,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1540); this is not a merge or release claim. The 2026-12-22
+amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+[ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
+[the codec table record](../design/ts-codec-table.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.
+
+The design and plan of streams of nested interface members for Rust
+(`2026-12-21-nested-streams-{design,plan}.md`) were archived on 2026-12-22,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1516); this is not a merge or release claim. The 2026-12-22
+amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+[ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+[the interaction face record](../design/interaction-face.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.
+
+The design and plan of streams of nested interface members for TypeScript
+(`2026-12-22-ts-nested-streams-{design,plan}.md`) were archived on 2026-12-22,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1552); this is not a merge or release claim. The 2026-12-22
+amendments of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md) and
+[ADR-0037](../decisions/ADR-0037-nested-interface-members.md),
+[the codec table record](../design/ts-codec-table.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.
+
+The stream slot memory design and plan
+(`2026-12-22-stream-slot-memory-{design,plan}.md`) were archived on 2026-12-23,
+after the implementation tests passed on the development branch
+(driftsys/ridl#1554); this is not a merge or release claim. The 2026-12-22
+amendment of [ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md), the
+2026-12-22 amendment of
+[ADR-0021](../decisions/ADR-0021-ridl-rt-0.1-api-and-release.md),
+[the interaction face record](../design/interaction-face.md),
+[the generated code chapter](../book/generated-code.md) and
+[the nested members chapter](../book/nested-members.md) are their durable
+records.

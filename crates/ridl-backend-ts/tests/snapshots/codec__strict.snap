@@ -11,11 +11,11 @@ import * as fb from "./strict/demo.js";
 
 /** Throws for a required field the buffer leaves out. */
 function absent(type: string, field: string): never {
-  throw new RangeError(`field ${field} of ${type} is absent`);
+  throw new globalThis.RangeError(`field ${field} of ${type} is absent`);
 }
 
 /** Thrown for a value the codec refuses, with the text of the rule it breaks. */
-export class RuleError extends RangeError {
+export class RuleError extends globalThis.RangeError {
   readonly rule: (typeof RULES)[number];
   constructor(rule: (typeof RULES)[number], message: string) {
     super(message);
@@ -27,7 +27,7 @@ export class RuleError extends RangeError {
 /** The name of the catalog unit this package belongs to. */
 export const CATALOG_NAME = "strict.demo";
 /** The hash of the catalog unit, which the wasm module carries. */
-export const CATALOG_HASH: Uint8Array = Uint8Array.from([63, 130, 95, 30, 79, 135, 237, 137, 93, 25, 138, 95, 19, 187, 177, 145, 31, 73, 127, 161, 38, 124, 231, 129, 89, 10, 17, 187, 254, 215, 178, 70]);
+export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([63, 130, 95, 30, 79, 135, 237, 137, 93, 25, 138, 95, 19, 187, 177, 145, 31, 73, 127, 161, 38, 124, 231, 129, 89, 10, 17, 187, 254, 215, 178, 70]);
 /** The qualified names of the payload types of this package, which name the wasm type ids. */
 export const PAYLOAD_TYPES = [
   "strict.demo.ControlSelectParams",
@@ -49,13 +49,13 @@ export interface ControlSelectParams {
 }
 
 /** Encodes a `strict.demo.DtcStatus` payload. */
-export function encodeDtcStatus(value: t.DtcStatus): Uint8Array {
+export function encodeDtcStatus(value: t.DtcStatus): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.DtcStatusBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `strict.demo.DtcStatus` payload the codec has verified. */
-export function decodeDtcStatus(bytes: Uint8Array): t.DtcStatus {
+export function decodeDtcStatus(bytes: globalThis.Uint8Array): t.DtcStatus {
   return unpackDtcStatus(fb.DtcStatusBox.getRootAsDtcStatusBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -68,13 +68,13 @@ function unpackDtcStatus(raw: number): t.DtcStatus {
 }
 
 /** Encodes a `strict.demo.Mode` payload. */
-export function encodeMode(value: t.Mode): Uint8Array {
+export function encodeMode(value: t.Mode): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.ModeBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `strict.demo.Mode` payload the codec has verified. */
-export function decodeMode(bytes: Uint8Array): t.Mode {
+export function decodeMode(bytes: globalThis.Uint8Array): t.Mode {
   return unpackMode(fb.ModeBox.getRootAsModeBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -87,13 +87,13 @@ function unpackMode(raw: number | null): t.Mode {
 }
 
 /** Encodes a `strict.demo.Flags` payload. */
-export function encodeFlags(value: t.Flags): Uint8Array {
+export function encodeFlags(value: t.Flags): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.FlagsBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `strict.demo.Flags` payload the codec has verified. */
-export function decodeFlags(bytes: Uint8Array): t.Flags {
+export function decodeFlags(bytes: globalThis.Uint8Array): t.Flags {
   return unpackFlags(fb.FlagsBox.getRootAsFlagsBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
@@ -105,42 +105,42 @@ function unpackFlags(value: number): t.Flags {
 }
 
 /** Encodes a `strict.demo.WideFlags` payload. */
-export function encodeWideFlags(value: t.WideFlags): Uint8Array {
+export function encodeWideFlags(value: t.WideFlags): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.WideFlagsBoxT(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `strict.demo.WideFlags` payload the codec has verified. */
-export function decodeWideFlags(bytes: Uint8Array): t.WideFlags {
+export function decodeWideFlags(bytes: globalThis.Uint8Array): t.WideFlags {
   return unpackWideFlags(fb.WideFlagsBox.getRootAsWideFlagsBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
 }
 
 function unpackWideFlags(value: bigint): t.WideFlags {
-  if ((BigInt.asUintN(64, value) & ~1099511627777n) !== 0n) {
+  if ((globalThis.BigInt.asUintN(64, value) & ~1099511627777n) !== 0n) {
     throw new RuleError("variant", `value ${value} has a bit that strict.demo.WideFlags does not declare`);
   }
   return value as t.WideFlags;
 }
 
 /** Encodes a `strict.demo.Key` payload. */
-export function encodeKey(value: t.Key): Uint8Array {
+export function encodeKey(value: t.Key): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(new fb.KeyBoxT($rt.checkWellFormed(value, "strict.demo.Key")).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `strict.demo.Key` payload the codec has verified. */
-export function decodeKey(bytes: Uint8Array): t.Key {
+export function decodeKey(bytes: globalThis.Uint8Array): t.Key {
   return t.makeKeyUnchecked(fb.KeyBox.getRootAsKeyBox(new flatbuffers.ByteBuffer(bytes)).unpack().value as string);
 }
 
 /** Encodes a `strict.demo.Report` payload. */
-export function encodeReport(value: t.Report): Uint8Array {
+export function encodeReport(value: t.Report): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packReport(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `strict.demo.Report` payload the codec has verified. */
-export function decodeReport(bytes: Uint8Array): t.Report {
+export function decodeReport(bytes: globalThis.Uint8Array): t.Report {
   return unpackReport(fb.Report.getRootAsReport(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -152,8 +152,8 @@ function packReport(value: t.Report): fb.ReportT {
   object.wide = value.wide;
   object.list = [...value.list];
   object.sets = [...value.sets];
-  object.maybe = value.maybe === undefined ? null : value.maybe;
-  object.maybeFlags = value.maybeFlags === undefined ? null : value.maybeFlags;
+  object.maybe = value.maybe === globalThis.undefined ? null : value.maybe;
+  object.maybeFlags = value.maybeFlags === globalThis.undefined ? null : value.maybeFlags;
   object.table = value.table.map(([key, value]) => { const entry = new fb.ReportTableEntryT(); entry.key = $rt.checkWellFormed(key, "strict.demo.Report.table.key"); entry.value = value; return entry; });
   return object;
 }
@@ -173,13 +173,13 @@ function unpackReport(object: fb.ReportT): t.Report {
 }
 
 /** Encodes a `strict.demo.Pick` payload. */
-export function encodePick(value: t.Pick): Uint8Array {
+export function encodePick(value: t.Pick): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packPick(value).pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `strict.demo.Pick` payload the codec has verified. */
-export function decodePick(bytes: Uint8Array): t.Pick {
+export function decodePick(bytes: globalThis.Uint8Array): t.Pick {
   return unpackPick(fb.Pick.getRootAsPick(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -202,18 +202,18 @@ function unpackPick(object: fb.PickT): t.Pick {
     case fb.PickUnion.mode:
       return { kind: "mode", value: unpackMode((object.value as fb.PickModeBoxT).value) };
     default:
-      throw new RangeError("union strict.demo.Pick carries no arm");
+      throw new globalThis.RangeError("union strict.demo.Pick carries no arm");
   }
 }
 
 /** Encodes a `strict.demo.ControlSelectParams` payload. */
-export function encodeControlSelectParams(value: ControlSelectParams): Uint8Array {
+export function encodeControlSelectParams(value: ControlSelectParams): globalThis.Uint8Array {
   const builder = new flatbuffers.Builder();
   builder.finish(packControlSelectParams(value, "strict.demo.ControlSelectParams").pack(builder));
   return builder.asUint8Array();
 }
 /** Decodes a `strict.demo.ControlSelectParams` payload the codec has verified. */
-export function decodeControlSelectParams(bytes: Uint8Array): ControlSelectParams {
+export function decodeControlSelectParams(bytes: globalThis.Uint8Array): ControlSelectParams {
   return unpackControlSelectParams(fb.ControlSelectParams.getRootAsControlSelectParams(new flatbuffers.ByteBuffer(bytes)).unpack());
 }
 
@@ -229,11 +229,21 @@ function unpackControlSelectParams(object: fb.ControlSelectParamsT): ControlSele
 
 const codecControlSelectParams: $rt.PayloadCodec<ControlSelectParams> = { type: "strict.demo.ControlSelectParams", encode: encodeControlSelectParams, decode: decodeControlSelectParams };
 
+/**
+ * Makes the view of one instance of `Control`, for the generated module of a package that nests it.
+ * `ControlClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newControlClientView: (port: $rt.Caller, codec: $rt.Codec, iface: number) => ControlClient;
+
 /** The members of interface `Control`, interface number `1`. */
 export const Control = {
   iface: 1,
   select: { iface: 1, ord: 1, kind: "command", request: codecControlSelectParams },
 } as const;
+
+const $table_Control = Control;
 
 /**
  * An interface whose command takes strict enums as parameters, so the
@@ -242,13 +252,15 @@ export const Control = {
 export class ControlClient {
   readonly #port: $rt.Caller;
   readonly #codec: $rt.Codec;
+  readonly #iface: number;
   readonly #ids: { readonly select: { readonly request: number } };
 
-  private constructor(port: $rt.Caller, codec: $rt.Codec) {
+  private constructor(port: $rt.Caller, codec: $rt.Codec, $iface: number) {
     this.#port = port;
     this.#codec = codec;
+    this.#iface = $iface;
     this.#ids = {
-      select: { request: codec.typeId(Control.select.request.type) },
+      select: { request: codec.typeId($table_Control.select.request.type) },
     };
   }
 
@@ -258,8 +270,12 @@ export class ControlClient {
    */
   static bind<P extends $rt.Caller>(port: P, codec: $rt.Codec): ControlClient {
     $rt.checkCatalog(CATALOG_HASH, port, codec);
-    const client = new ControlClient(port, codec);
+    const client = new ControlClient(port, codec, $table_Control.iface);
     return client;
+  }
+
+  static {
+    newControlClientView = (port, codec, iface) => new ControlClient(port, codec, iface);
   }
 
   /**
@@ -272,8 +288,8 @@ export class ControlClient {
    * @param opts - The bound defaults to the declared maximum response time, 50 ms. `opts.signal` aborts the call; a provider that already received the command may still run it.
    * @returns Resolves when the provider accepted the command.
    */
-  async select(status: t.DtcStatus, mode: t.Mode, opts?: Partial<$rt.CallOptions>): Promise<void> {
-    const args = $rt.encodeRequest(this.#codec, Control.select.request, this.#ids.select.request, { status: status, mode: mode });
-    await this.#port.command(Control.select.iface, Control.select.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+  async select(status: t.DtcStatus, mode: t.Mode, opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<void> {
+    const args = $rt.encodeRequest(this.#codec, $table_Control.select.request, this.#ids.select.request, { status: status, mode: mode });
+    await this.#port.command(this.#iface, $table_Control.select.ord, args, { ...opts, bound: opts?.bound ?? 50 });
   }
 }

@@ -100,7 +100,7 @@ impl<W> Timer<W> {
                 // already stopped when the timer started has nothing to report;
                 // after a run, the report counts what was not sent.
                 return if ran {
-                    state.core.report().clone()
+                    state.core.report()
                 } else {
                     DrainReport::default()
                 };
@@ -148,7 +148,7 @@ impl<W> Timer<W> {
                 }
             };
         }
-        state.core.report().clone()
+        state.core.report()
     }
 
     /// Sends held values and queued events when their time comes, on the tokio
@@ -224,7 +224,7 @@ impl<W> Future for Run<W> {
                     // As in `run_blocking`: nothing to report when the wrapper
                     // was stopped before the run, the counts after it.
                     return Poll::Ready(if this.ran {
-                        state.core.report().clone()
+                        state.core.report()
                     } else {
                         DrainReport::default()
                     });
@@ -244,7 +244,7 @@ impl<W> Future for Run<W> {
                     continue;
                 }
                 if shared.is_stopped() || (this.draining && !state.core.has_pending()) {
-                    return Poll::Ready(state.core.report().clone());
+                    return Poll::Ready(state.core.report());
                 }
                 let deadline = if this.draining {
                     state.core.next_deadline()
@@ -253,7 +253,7 @@ impl<W> Future for Run<W> {
                 };
                 if deadline.is_none() && this.draining {
                     debug_assert!(!state.core.has_pending(), "a pending send has a deadline");
-                    return Poll::Ready(state.core.report().clone());
+                    return Poll::Ready(state.core.report());
                 }
                 // The waker is registered under the same lock that read the
                 // deadline, so a notification between the two is not lost.

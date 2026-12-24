@@ -1225,6 +1225,73 @@ fn a_member_moved_between_distributions_is_listed_under_composition_changed() {
     assert_eq!(stdout, expected);
 }
 
+/// A workspace whose component `Own` requires `interface`, or nothing.
+/// `Own` offers the service of `Horn`, and `Other` the service of `Doors`.
+fn requirement_workspace(dir: &TempDir, root: &str, interface: Option<&str>) -> PathBuf {
+    dir.write(
+        &format!("{root}/ridl.toml"),
+        "[package]\nname = \"app\"\nversion = \"1.0.0\"\n",
+    );
+    dir.write(
+        &format!("{root}/contracts.ridl"),
+        "package app\n\n\
+         type Flag: boolean\n\
+         interface Horn {\n  signal sounding: Flag @[100ms..1s]\n}\n\
+         interface Doors {\n  signal locked: Flag @[100ms..1s]\n}\n\
+         service HornService : Horn\n\
+         service DoorsService : Doors\n",
+    );
+    let line = interface
+        .map(|interface| format!("  requires {interface}\n"))
+        .unwrap_or_default();
+    dir.write(
+        &format!("{root}/main.rsdl"),
+        &format!(
+            "package app\n\n\
+             component Own {{\n  offers HornService\n{line}}}\n\
+             component Other {{ offers DoorsService }}\n\
+             system S {{ Own, Other }}\n"
+        ),
+    );
+    dir.path().join(root)
+}
+
+/// rsdl reference §14: a `requires` line on an interface the component itself
+/// offers has the verdict of a line on an interface another component offers,
+/// when it is added and when it is removed.
+#[test]
+fn a_requires_line_on_an_own_interface_has_the_verdict_of_any_other() {
+    let dir = TempDir::new("own-requirement");
+    let none = requirement_workspace(&dir, "none", None);
+    let own = requirement_workspace(&dir, "own", Some("Horn"));
+    let other = requirement_workspace(&dir, "other", Some("Doors"));
+    let diff = |old: &Path, new: &Path| ridl(&["diff".as_ref(), old.as_os_str(), new.as_os_str()]);
+
+    for (workspace, interface) in [(&own, "app.Horn"), (&other, "app.Doors")] {
+        let (code, stdout, stderr) = diff(&none, workspace);
+        assert_eq!(code, 0, "stdout:\n{stdout}\nstderr:\n{stderr}");
+        assert_eq!(
+            stdout,
+            format!(
+                "identical\n\
+                 composition changed\n\
+                 \x20 app.Own/requires/{interface}: (absent) -> requires {interface}\n"
+            )
+        );
+
+        let (code, stdout, stderr) = diff(workspace, &none);
+        assert_eq!(code, 0, "stdout:\n{stdout}\nstderr:\n{stderr}");
+        assert_eq!(
+            stdout,
+            format!(
+                "identical\n\
+                 composition changed\n\
+                 \x20 app.Own/requires/{interface}: requires {interface} -> (removed)\n"
+            )
+        );
+    }
+}
+
 /// `--format json` prints the stable schema and still keys the exit code on
 /// the verdict.
 #[test]
@@ -1579,6 +1646,184 @@ fn remote_pin_only_strict_enum_append_breaks_sources_and_enriched_baselines() {
         let (code, stdout, stderr) = ridl(&["diff".as_ref(), legacy.as_os_str(), new.as_os_str()]);
         assert_eq!(code, 0, "{stdout}\n{stderr}");
         assert!(!stdout.contains("strict_enum_append"), "{stdout}");
+    }
+}
+
+/// A changed import pin that closes a remote `open` enum or enum set is
+/// `enum_closed` at the consumer path, exit 1.
+#[test]
+fn remote_pin_only_closing_an_open_enum_is_breaking() {
+    let dir = TempDir::new("remote-enum-closed");
+    for kind in ["enum", "enumset"] {
+        let open = format!("open {kind}");
+        let old = remote_strict_enum_source(&dir, &format!("{kind}-old"), &open, false);
+        let new = remote_strict_enum_source(&dir, &format!("{kind}-new"), kind, false);
+        let baseline = dir.path().join(format!("{kind}-baseline"));
+        remote_inline_baseline(&old, &baseline, true);
+        for before in [&old, &baseline] {
+            let (code, stdout, stderr) = ridl(&[
+                "diff".as_ref(),
+                before.as_os_str(),
+                new.as_os_str(),
+                "--format".as_ref(),
+                "json".as_ref(),
+            ]);
+            assert_eq!(code, 1, "{kind}: {stdout}\n{stderr}");
+            let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+            assert_eq!(report["verdict"], "breaking");
+            let changes = report["changes"].as_array().unwrap();
+            assert_eq!(changes.len(), 1, "{report}");
+            assert_eq!(changes[0]["category"], "enum_closed");
+            assert_eq!(changes[0]["path"], "app/Sample/flags");
+            assert_eq!(changes[0]["verdict"], "breaking");
+            assert_eq!(changes[0]["before"], "dep.Flags: open");
+            assert_eq!(changes[0]["after"], "dep.Flags: strict");
+        }
+    }
+}
+
+/// The pin fixture of `remote_flags_source` with `app.ridl` as the consumer
+/// source and `declaration` as the remote `dep.Mode`.
+fn remote_mode_source(dir: &TempDir, side: &str, app: &str, declaration: &str) -> PathBuf {
+    let root = remote_flags_source(dir, side, false);
+    std::fs::remove_file(root.join("app.typl")).unwrap();
+    dir.write(&format!("{side}/app.ridl"), app);
+    dir.write(
+        &format!("{side}/vendor/dep/types.typl"),
+        &format!("package dep\n{declaration}\n"),
+    );
+    let lock_path = root.join("ridl.lock");
+    let mut lock = ridl_core::lock::read_lockfile(&lock_path).0.unwrap();
+    lock.entries
+        .get_mut("https://example.invalid/dep.tar")
+        .unwrap()
+        .tree = Some(ridl_core::tree_hash(&root.join("vendor/dep")).unwrap());
+    ridl_core::lock::write_lockfile(&lock_path, &lock).unwrap();
+    root
+}
+
+/// A changed import pin that changes the kind of a remote declaration is
+/// `kind_changed` at the consumer path, exit 1.
+#[test]
+fn remote_pin_only_changing_a_declarations_kind_is_breaking() {
+    let dir = TempDir::new("remote-kind-changed");
+    let app = "package app\nimport dep.Mode\ninterface I {\n command c(m: Mode)\n}\n";
+    for (label, before, after, kinds) in [
+        (
+            "open",
+            "open enum Mode {\n  A = 0\n}",
+            "type Mode: integer [0..3]",
+            ("enum", "type"),
+        ),
+        (
+            "strict",
+            "enum Mode {\n  A = 0\n}",
+            "type Mode: integer [0..3]",
+            ("enum", "type"),
+        ),
+        (
+            "scalar",
+            "type Mode: integer [0..3]",
+            "enum Mode {\n  A = 0\n}",
+            ("type", "enum"),
+        ),
+    ] {
+        let old = remote_mode_source(&dir, &format!("{label}-old"), app, before);
+        let new = remote_mode_source(&dir, &format!("{label}-new"), app, after);
+        let (code, stdout, stderr) = ridl(&[
+            "diff".as_ref(),
+            old.as_os_str(),
+            new.as_os_str(),
+            "--format".as_ref(),
+            "json".as_ref(),
+        ]);
+        assert_eq!(code, 1, "{label}: {stdout}\n{stderr}");
+        let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(report["verdict"], "breaking");
+        let changes = report["changes"].as_array().unwrap();
+        assert_eq!(changes.len(), 1, "{label}: {report}");
+        assert_eq!(changes[0]["category"], "kind_changed");
+        assert_eq!(changes[0]["path"], "app/I/c");
+        assert_eq!(changes[0]["verdict"], "breaking");
+        assert_eq!(changes[0]["before"], format!("dep.Mode: {}", kinds.0));
+        assert_eq!(changes[0]["after"], format!("dep.Mode: {}", kinds.1));
+    }
+}
+
+/// A rename through `ridl lock --rename` in the same step as a change of the
+/// remote pin keeps the remote lines, at the new path. A rename alone, and
+/// one beside a compatible remote change, draw no remote line.
+#[test]
+fn remote_pin_changes_follow_a_renamed_interface() {
+    const OPEN: &str = "open enum Mode {\n  A = 0\n}";
+    const STRICT: &str = "enum Mode {\n  A = 0\n}";
+    let cases = [
+        (
+            "declared",
+            "package app\nimport dep.Mode\ninterface Old {\n signal s: Mode @10ms\n}\n",
+            "Old",
+            "New",
+            "app/New/s",
+            (0, "compatible"),
+        ),
+        // Renaming a service also removes it under its old name, which is
+        // breaking without any change of the remote package.
+        (
+            "inline",
+            "package app\nimport dep.Mode\nservice Old {\n signal s: Mode @10ms\n}\n",
+            "service:app.Old",
+            "service:app.New",
+            "app/app.New/s",
+            (1, "breaking"),
+        ),
+        (
+            "nested",
+            "package app\nimport dep.Mode\ninterface Old {\n signal s: Mode @10ms\n}\n\
+             interface Outer {\n inner: Old\n}\n",
+            "Old",
+            "New",
+            "app/New/s",
+            (0, "compatible"),
+        ),
+    ];
+    for (label, app, old_name, new_name, path, unchanged) in cases {
+        let dir = TempDir::new(&format!("remote-rename-{label}"));
+        let old = remote_mode_source(&dir, "old", app, OPEN);
+        lock(&old);
+        for (side, declaration, (code, verdict), closes) in [
+            ("closed", STRICT, (1, "breaking"), true),
+            ("same", OPEN, unchanged, false),
+        ] {
+            let new = remote_mode_source(&dir, side, &app.replace("Old", "New"), declaration);
+            std::fs::copy(old.join("interfaces.lock"), new.join("interfaces.lock")).unwrap();
+            let rename = format!("{old_name}={new_name}");
+            let (locked, _, stderr) = ridl(&[
+                "lock".as_ref(),
+                new.as_os_str(),
+                "--rename".as_ref(),
+                rename.as_ref(),
+            ]);
+            assert_eq!(locked, 0, "{label}: {stderr}");
+            let (actual, stdout, stderr) = ridl(&[
+                "diff".as_ref(),
+                old.as_os_str(),
+                new.as_os_str(),
+                "--format".as_ref(),
+                "json".as_ref(),
+            ]);
+            assert_eq!(actual, code, "{label} {side}: {stdout}\n{stderr}");
+            let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+            assert_eq!(report["verdict"], verdict, "{label} {side}: {report}");
+            let closed: Vec<_> = report["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|change| change["category"] == "enum_closed")
+                .map(|change| change["path"].as_str().unwrap())
+                .collect();
+            let expected: &[&str] = if closes { &[path] } else { &[] };
+            assert_eq!(closed, expected, "{label} {side}: {report}");
+        }
     }
 }
 

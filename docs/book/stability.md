@@ -146,6 +146,49 @@ parameters remains compatible; a narrowing remains breaking. The rule is in
 [ADR-0008 decision 14](../decisions/ADR-0008-e2-execution.md). See also
 [Evolving an interface](evolving-an-interface.md).
 
+## Strict enum append verdicts
+
+`ridl diff` now exits 1 for two comparisons that exited 0: an enum value or an
+enum-set flag appended in the change that declares the enum or the enum set
+`open`, and, through a changed import pin, a strict append made together with a
+reorder of the old members. Both also end the compatible catalog history:
+`ridl build` lists no earlier catalog for the affected unit, and `ridl baseline`
+starts its history again at the current hash. The rules are in
+[ADR-0031 decisions 12 and 13](../decisions/ADR-0031-podbuf-projection-rules.md).
+See also [Evolving an interface](evolving-an-interface.md).
+
+## Remote type verdicts
+
+Through a changed import pin, `ridl diff` now judges each remote type that the
+workspace uses by the rules of a local type, so more comparisons exit 1. This
+covers the verdicts that do not depend on `--encoding`, with exceptions such as
+a remote scalar that no interaction reaches. Among them:
+
+- a struct field or a union arm removed, renamed, reordered or retyped, and an
+  enum value or an enum-set flag removed, renamed or renumbered, also when the
+  member is retired with `reserved`;
+- a changed init value of a scalar type;
+- an enum or an enum set that was `open` and is strict now (`enum_closed`);
+- a type replaced by one of another kind, such as an enum replaced by a scalar
+  type (`kind_changed`).
+
+The remote lines of an interface or an inline service that is renamed with its
+interface number kept, or moved to another package of its unit, in the same step
+as the change of the remote package, are reported at its new path. A breaking
+verdict on a type that an interface of the unit reaches also ends the unit's
+compatible catalog history: `ridl build` lists no earlier catalog for the unit,
+and `ridl baseline` starts its history again at the current hash.
+
+One comparison is now less strict: an interface that is retired and declared
+again under the same name with a new number no longer draws the remote lines of
+the old one, so the comparison can exit 0 where it exited 1, and the catalog
+history continues. The local rules treat the retirement as compatible and the
+new declaration as a new interface.
+
+The rule and its exceptions are in
+[ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md). See
+also [Evolving an interface](evolving-an-interface.md).
+
 ## FlatBuffers enum width adoption
 
 The owner decision of 2026-11-11 on driftsys/ridl#1020 changes every emitted
@@ -157,9 +200,8 @@ communicating peers together, or use a separately versioned interface during
 migration. TypeScript enum wrappers now use numbers without bigint conversion.
 Enum sets keep their existing mapping.
 
-The plugin-visible `FbEnum.width_bytes` changes from 8 to 4. The `wire` and
-`generated-crate` freeze rows are removed until the follow-up restores them
-after this change merges.
+The plugin-visible `FbEnum.width_bytes` changes from 8 to 4. The change breaks
+the `wire` and `generated-crate` [frozen surfaces](#how-the-promise-is-checked).
 
 ## Service declaration names
 
@@ -202,8 +244,8 @@ To migrate a workspace:
    removed and added, which is breaking. Expect that verdict once, then publish
    a new baseline with `ridl baseline`.
 
-The `diagnostics`, `accepted-sources`, `wire` and `generated-crate` freeze rows
-are removed until the follow-up restores them.
+The change breaks the `diagnostics`, `accepted-sources`, `wire` and
+`generated-crate` [frozen surfaces](#how-the-promise-is-checked).
 
 ## Match pattern migration
 

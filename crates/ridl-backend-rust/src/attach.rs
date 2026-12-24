@@ -94,7 +94,8 @@ pub fn unattachable_components(system: &v2::System, typed: &TypedInterfaces) -> 
 /// role on it. The bytes are one constant per catalog at the root of the
 /// module, named `__CATALOG_<NAME>`. The marker type also implements
 /// `::ridl_rt::attach::Requires<I>` for each interface `I` the component
-/// requires and `::ridl_rt::attach::Provides<I>` for each it provides.
+/// requires and `::ridl_rt::attach::Provides<I>` for each it provides, so an
+/// interface with the role `Both` gets both.
 ///
 /// An interface with nested members also gets one entry per instance,
 /// `InterfaceUse::instance` over its row of `Interface::NESTED`, with the
@@ -115,11 +116,7 @@ pub fn unattachable_components(system: &v2::System, typed: &TypedInterfaces) -> 
 /// constant, and two catalogs that map to one `__CATALOG_*` constant, and names
 /// both owners where there are two. Refuses two instances that map to one
 /// constant path, as [`generate_instances_module`](crate::generate_instances_module)
-/// does. Refuses a component that both provides and
-/// requires one interface, which a source cannot declare (RSDL-308) but a
-/// system built by hand can hold. That refusal applies to a component that
-/// gets a marker type: a component skipped as unattachable, and every
-/// component of a build with no `encodings`, is not refused.
+/// does.
 pub fn generate_instances_module_with(
     system: &v2::System,
     attach: &AttachInputs<'_>,
@@ -201,19 +198,6 @@ fn marker_items(
     attach: &AttachInputs<'_>,
     catalogs: &mut BTreeMap<String, String>,
 ) -> Result<TokenStream, GenerateError> {
-    if let Some(used) = set
-        .interfaces
-        .iter()
-        .find(|used| used.provided && used.required)
-    {
-        return Err(GenerateError {
-            message: format!(
-                "the component `{}` both provides and requires the interface `{}`; a component \
-                 cannot require an interface it provides (RSDL-308)",
-                set.component, used.key.name
-            ),
-        });
-    }
     // The interfaces of each catalog, in the order of the first appearance of
     // the catalog.
     let mut by_catalog: Vec<(&str, Vec<&UsedInterface>)> = Vec::new();
@@ -277,10 +261,10 @@ fn marker_items(
                 continue;
             };
             let path = &typed.path;
-            let role = if used.provided {
-                format_ident!("Provided")
-            } else {
-                format_ident!("Required")
+            let role = match (used.provided, used.required) {
+                (true, true) => format_ident!("Both"),
+                (true, false) => format_ident!("Provided"),
+                (false, _) => format_ident!("Required"),
             };
             // The outer row and the rows of its instances, in the (number,
             // name) order of the catalog rows. `None` is the outer row, and
@@ -658,65 +642,6 @@ mod tests {
     }
 
     #[test]
-    fn a_component_that_provides_and_requires_one_interface_is_refused() {
-        // Control lists Cabin first and Horn second: the interface that is
-        // both provided and required is not the first one of the component.
-        // Solo is only required and comes after Horn: it is not the last
-        // interface of the component either.
-        let system = attach_system(vec![component(
-            "veh.cabin",
-            "Relay",
-            &["veh.cabin.Control"],
-            vec![requires("Horn", false), requires("veh.cabin.Solo", true)],
-        )]);
-        let error = attached(&system, &cabin_catalogs()).unwrap_err();
-        assert!(
-            error.message.contains("`veh.cabin.Relay`"),
-            "{}",
-            error.message
-        );
-        assert!(error.message.contains("`Horn`"), "{}", error.message);
-        assert!(!error.message.contains("`Cabin`"), "{}", error.message);
-        assert!(
-            !error.message.contains("`veh.cabin.Solo`"),
-            "{}",
-            error.message
-        );
-        assert!(error.message.contains("RSDL-308"), "{}", error.message);
-    }
-
-    /// The refusal belongs to the marker of a component, so a component that
-    /// gets no marker is not refused: one that uses an interface with no
-    /// generated type, and any component of a build with no encodings.
-    #[test]
-    fn a_component_without_a_marker_is_not_refused_for_providing_and_requiring_one_interface() {
-        let system = attach_system(vec![component(
-            "veh.cabin",
-            "Relay",
-            &["veh.cabin.Control"],
-            vec![requires("Cabin", false), requires("Pump", false)],
-        )]);
-        let module = attached(&system, &cabin_catalogs()).unwrap();
-        assert!(!module.generated.rust_source.contains("pub struct"));
-        assert_eq!(module.unattachable.len(), 1);
-        assert_eq!(module.unattachable[0].component, "veh.cabin.Relay");
-        assert_eq!(module.unattachable[0].interface, "Pump");
-
-        let package = attach_package();
-        let packages = [&package];
-        let module = generate_instances_module_with(
-            &system,
-            &AttachInputs {
-                typed: &TypedInterfaces::new(&packages, &[]),
-                catalogs: &cabin_catalogs(),
-            },
-        )
-        .unwrap();
-        assert!(!module.generated.rust_source.contains("pub struct"));
-        assert!(module.unattachable.is_empty());
-    }
-
-    #[test]
     fn a_component_that_provides_one_interface_and_requires_another_gets_each_role() {
         let system = attach_system(vec![component(
             "veh.cabin",
@@ -806,6 +731,29 @@ mod tests {
     }
 
     #[test]
+    fn an_offered_and_required_interface_has_the_role_both() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Relay",
+            &["veh.cabin.Control"],
+            vec![requires("Cabin", false)],
+        )]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        assert_eq!(source.matches("Role::Both").count(), 1, "{source}");
+        assert_eq!(source.matches("Role::Provided").count(), 1, "{source}");
+        assert_eq!(source.matches("Role::Required").count(), 0, "{source}");
+        assert!(
+            flat(&source).contains(
+                "InterfaceUse::of::<crate::veh::cabin::Cabin>(::ridl_rt::attach::Role::Both)"
+            ),
+            "{source}"
+        );
+    }
+
+    #[test]
     fn a_marker_implements_requires_for_each_required_interface() {
         let system = attach_system(vec![component(
             "veh.cabin",
@@ -852,6 +800,41 @@ mod tests {
         );
         assert_eq!(flat.matches("attach::Provides<").count(), 2, "{source}");
         assert_eq!(flat.matches("attach::Requires<").count(), 0, "{source}");
+    }
+
+    #[test]
+    fn an_interface_with_the_role_both_gets_both_impls() {
+        let system = attach_system(vec![component(
+            "veh.cabin",
+            "Relay",
+            &["veh.cabin.Control"],
+            vec![requires("Cabin", false)],
+        )]);
+        let source = attached(&system, &cabin_catalogs())
+            .unwrap()
+            .generated
+            .rust_source;
+        let flat = flat(&source);
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Requires<crate::veh::cabin::Cabin>forRelay{}"),
+            "{source}"
+        );
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Cabin>forRelay{}"),
+            "{source}"
+        );
+        // The marker gets no impl beyond its roles: it requires Cabin only,
+        // so it has no Requires impl for Horn, which it only provides.
+        assert!(
+            flat.contains("impl::ridl_rt::attach::Provides<crate::veh::cabin::Horn>forRelay{}"),
+            "{source}"
+        );
+        assert_eq!(flat.matches("attach::Requires<").count(), 1, "{source}");
+        assert_eq!(flat.matches("attach::Provides<").count(), 2, "{source}");
+        assert!(
+            !flat.contains("attach::Requires<crate::veh::cabin::Horn>"),
+            "{source}"
+        );
     }
 
     /// An inline service has a descriptor named by the service's declared

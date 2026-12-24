@@ -2907,13 +2907,242 @@ mod podbuf {
         for values in [
             vec![("A", 0), ("B", 2)],
             vec![("B", 2), ("A", 0)],
-            vec![("B", 2), ("A", 0), ("C", 3)],
             vec![("A", 0), ("C", 3)],
             vec![("A", 0), ("B", 1), ("C", 3)],
             vec![("A", 0), ("B", 2), ("C", 1)],
         ] {
             let report = checked_remote(&local, &old, &remote_enums(&values, false), &[]);
             assert!(strict_appends(&report).is_empty(), "{values:?}: {report:?}");
+        }
+    }
+
+    #[test]
+    fn remote_strict_enum_append_reports_a_reorder_with_an_append() {
+        // Mutation: require the old values to keep their positions.
+        let local = remote_holder(named("dep.types.Pair"));
+        let old = remote_enums(&[("A", 0), ("B", 2)], false);
+        let new = remote_enums(&[("B", 2), ("A", 0), ("C", 3)], false);
+        let report = checked_remote(&local, &old, &new, &[]);
+        let lines: Vec<_> = strict_appends(&report)
+            .iter()
+            .map(|c| (c.before.as_deref(), c.after.as_deref(), c.verdict))
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                (
+                    Some("dep.types.Flags: A, B"),
+                    Some("dep.types.Flags: B, A, C"),
+                    Verdict::Breaking
+                ),
+                (
+                    Some("dep.types.Mode: A, B"),
+                    Some("dep.types.Mode: B, A, C"),
+                    Verdict::Breaking
+                ),
+            ],
+            "{report:?}"
+        );
+        assert_eq!(report.verdict, Verdict::Breaking);
+    }
+
+    #[test]
+    fn remote_strict_enum_append_reads_open_on_both_sides() {
+        // Mutations: read `open` on one side only.
+        let local = remote_holder(named("dep.types.Pair"));
+        // Closing also draws `enum_closed` for each of the two declarations.
+        for (old_open, new_open, count) in [(false, true, 2), (true, false, 4)] {
+            let report = checked_remote(
+                &local,
+                &remote_enums(&[("A", 0)], old_open),
+                &remote_enums(&[("A", 0), ("B", 1)], new_open),
+                &[],
+            );
+            let lines = strict_appends(&report);
+            assert_eq!(lines.len(), 2, "{old_open} -> {new_open}: {report:?}");
+            assert!(lines.iter().all(|c| c.verdict == Verdict::Breaking));
+            assert_eq!(report.changes.len(), count, "{report:?}");
+            assert_eq!(report.verdict, Verdict::Breaking);
+        }
+    }
+
+    #[test]
+    fn remote_strict_enum_append_is_reported_when_the_new_remote_struct_drops_the_member() {
+        // Mutation: reach the old enum through the new struct's members. The
+        // consumer's use of the struct survives, so the append is reported.
+        let local = remote_holder(named("dep.types.Pair"));
+        let old = remote_enums(&[("A", 0)], false);
+        let mut new = remote_enums(&[("A", 0), ("B", 1)], false);
+        new.decls[2] = struct_decl("Pair", vec![]);
+        let report = checked_remote(&local, &old, &new, &[]);
+        let lines: Vec<_> = strict_appends(&report)
+            .iter()
+            .map(|c| (c.path.as_str(), c.before.as_deref()))
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                ("app.api/Sample/reading", Some("dep.types.Flags: A")),
+                ("app.api/Sample/reading", Some("dep.types.Mode: A")),
+            ],
+            "{report:?}"
+        );
+    }
+
+    /// The consumers of the remote declaration `reference`, one per position,
+    /// each with the path its line is reported at.
+    fn remote_enum_consumers(reference: &str) -> Vec<(v2::Package, &'static str)> {
+        let union = typl_decl(
+            "Choice",
+            v2::decl::Kind::UnionDef(v2::UnionDef {
+                arms: vec![v2::UnionArm {
+                    name: "picked".into(),
+                    ordinal: 1,
+                    type_ref: reference.into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+        );
+        let mut interaction = package("app.api", vec![]);
+        interaction.interfaces = vec![super::interface(
+            "Api",
+            vec![super::signal("current", 1, reference)],
+        )];
+        vec![
+            (remote_holder(named(reference)), "app.api/Sample/reading"),
+            (
+                remote_holder(array(named(reference), 0, 4)),
+                "app.api/Sample/reading",
+            ),
+            (package("app.api", vec![union]), "app.api/Choice/picked"),
+            (interaction, "app.api/Api/current"),
+        ]
+    }
+
+    #[test]
+    fn remote_closing_an_enum_or_enum_set_is_breaking_at_each_consumer_path() {
+        // Mutations: skip enum sets; skip a position; make the verdict depend
+        // on the selected encoding.
+        for declaration in ["dep.types.Mode", "dep.types.Flags"] {
+            for (local, path) in remote_enum_consumers(declaration) {
+                for encodings in [&[][..], &["flatbuffers"], &["proto3"], &["podbuf"]] {
+                    let report = checked_remote(
+                        &local,
+                        &remote_enums(&[("A", 0)], true),
+                        &remote_enums(&[("A", 0)], false),
+                        encodings,
+                    );
+                    let lines: Vec<_> = report
+                        .changes
+                        .iter()
+                        .map(|c| {
+                            (
+                                c.category,
+                                c.path.as_str(),
+                                c.before.clone(),
+                                c.after.clone(),
+                                c.verdict,
+                            )
+                        })
+                        .collect();
+                    assert_eq!(
+                        lines,
+                        vec![(
+                            Category::EnumClosed,
+                            path,
+                            Some(format!("{declaration}: open")),
+                            Some(format!("{declaration}: strict")),
+                            Verdict::Breaking,
+                        )],
+                        "{declaration} {encodings:?}"
+                    );
+                    assert_eq!(report.verdict, Verdict::Breaking);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn remote_closing_reports_once_per_path_and_declaration() {
+        // Mutations: report per use; deduplicate across paths or declarations.
+        let local = package(
+            "app.api",
+            vec![struct_decl(
+                "Sample",
+                vec![
+                    field("first", 1, named("dep.types.Pair")),
+                    field("second", 2, named("dep.types.Pair")),
+                ],
+            )],
+        );
+        let report = checked_remote(
+            &local,
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        let lines: Vec<_> = report
+            .changes
+            .iter()
+            .map(|c| (c.category, c.path.as_str(), c.before.as_deref()))
+            .collect();
+        let closed = |path, before| (Category::EnumClosed, path, Some(before));
+        assert_eq!(
+            lines,
+            vec![
+                closed("app.api/Sample/first", "dep.types.Flags: open"),
+                closed("app.api/Sample/first", "dep.types.Mode: open"),
+                closed("app.api/Sample/second", "dep.types.Flags: open"),
+                closed("app.api/Sample/second", "dep.types.Mode: open"),
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn remote_closing_with_an_append_reports_both() {
+        // Mutations: let the strict append replace the closing line, or the
+        // closing line replace the strict append.
+        for declaration in ["dep.types.Mode", "dep.types.Flags"] {
+            let local = remote_holder(named(declaration));
+            let report = checked_remote(
+                &local,
+                &remote_enums(&[("A", 0)], true),
+                &remote_enums(&[("A", 0), ("B", 1)], false),
+                &[],
+            );
+            let lines: Vec<_> = report
+                .changes
+                .iter()
+                .map(|c| (c.category, c.verdict))
+                .collect();
+            assert_eq!(
+                lines,
+                vec![
+                    (Category::EnumClosed, Verdict::Breaking),
+                    (Category::StrictEnumAppend, Verdict::Breaking),
+                ],
+                "{declaration}: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn remote_unchanged_or_opened_enums_draw_nothing() {
+        // Mutations: report every openness change; read one side only.
+        let local = remote_holder(named("dep.types.Pair"));
+        for (old_open, new_open) in [(true, true), (false, false), (false, true)] {
+            let report = checked_remote(
+                &local,
+                &remote_enums(&[("A", 0)], old_open),
+                &remote_enums(&[("A", 0)], new_open),
+                &[],
+            );
+            assert!(
+                report.changes.is_empty(),
+                "{old_open} -> {new_open}: {report:?}"
+            );
         }
     }
 
@@ -2967,6 +3196,745 @@ mod podbuf {
         }
         let report = crate::diff_refs_with(&[&local], &[&local], &[&old, &new], &[]);
         assert!(strict_appends(&report).is_empty(), "{report:?}");
+    }
+
+    /// Every line of a report: path, category, before and after.
+    type Line<'a> = (&'a str, Category, Option<&'a str>, Option<&'a str>);
+
+    fn lines(report: &crate::DiffReport) -> Vec<Line<'_>> {
+        report
+            .changes
+            .iter()
+            .map(|c| {
+                (
+                    c.path.as_str(),
+                    c.category,
+                    c.before.as_deref(),
+                    c.after.as_deref(),
+                )
+            })
+            .collect()
+    }
+
+    fn remote_struct(name: &str, fields: &[(&str, &str)]) -> v2::Package {
+        let fields = (1..)
+            .zip(fields)
+            .map(|(ordinal, (field_name, ty))| field(field_name, ordinal, named(ty)))
+            .collect();
+        package("dep.types", vec![struct_decl(name, fields)])
+    }
+
+    /// The report for `old` and `new` behind one consumer struct field that
+    /// holds `dep.types.<name>`.
+    fn remote_pin(name: &str, old: &v2::Package, new: &v2::Package) -> crate::DiffReport {
+        let local = remote_holder(named(&format!("dep.types.{name}")));
+        checked_remote(&local, old, new, &[])
+    }
+
+    #[test]
+    fn a_remote_member_line_names_the_member_at_the_consumer_path() {
+        let path = "app.api/Sample/reading";
+        let old = remote_struct("Reading", &[("a", "A"), ("b", "A")]);
+
+        let removed = remote_struct("Reading", &[("a", "A")]);
+        assert_eq!(
+            lines(&remote_pin("Reading", &old, &removed)),
+            vec![(
+                path,
+                Category::DeclRemoved,
+                Some("dep.types.Reading/b"),
+                None
+            )]
+        );
+
+        // `Label` does not resolve, so an old payload without the field is
+        // not legal.
+        let added = remote_struct("Reading", &[("a", "A"), ("b", "A"), ("c", "Label")]);
+        assert_eq!(
+            lines(&remote_pin("Reading", &old, &added)),
+            vec![(path, Category::DeclAdded, None, Some("dep.types.Reading/c"))]
+        );
+
+        let moved = remote_struct("Reading", &[("b", "A"), ("a", "A")]);
+        assert_eq!(
+            lines(&remote_pin("Reading", &old, &moved)),
+            vec![
+                (
+                    path,
+                    Category::MemberReordered,
+                    Some("dep.types.Reading/a: ordinal 1"),
+                    Some("dep.types.Reading/a: ordinal 2"),
+                ),
+                (
+                    path,
+                    Category::MemberReordered,
+                    Some("dep.types.Reading/b: ordinal 2"),
+                    Some("dep.types.Reading/b: ordinal 1"),
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_remote_body_line_and_init_line_name_the_declaration() {
+        let path = "app.api/Sample/reading";
+        let old = remote_struct("Reading", &[("a", "A")]);
+        let retyped = remote_struct("Reading", &[("a", "B")]);
+        let report = remote_pin("Reading", &old, &retyped);
+        assert_eq!(
+            lines(&report),
+            vec![(
+                path,
+                Category::ConstraintChanged,
+                Some("dep.types.Reading: old body"),
+                Some("dep.types.Reading: new body"),
+            )]
+        );
+        assert_eq!(report.verdict, Verdict::Breaking);
+
+        let scalar = |value: &str| {
+            let v2::decl::Kind::TypeDef(mut def) = v2::decl::Kind::TypeDef(v2::TypeDef::default())
+            else {
+                unreachable!()
+            };
+            def.declared_init = Some(value.to_string());
+            package(
+                "dep.types",
+                vec![typl_decl("Level", v2::decl::Kind::TypeDef(def))],
+            )
+        };
+        let report = remote_pin("Level", &scalar("1"), &scalar("2"));
+        let lines = lines(&report);
+        assert_eq!(lines.len(), 1, "{report:?}");
+        let (at, category, before, after) = lines[0];
+        assert_eq!((at, category), (path, Category::InitChanged));
+        assert_eq!(before, Some("dep.types.Level: 1"));
+        assert_eq!(after, Some("dep.types.Level: 2"));
+    }
+
+    #[test]
+    fn a_recursive_remote_type_is_compared_once() {
+        let tree = |fields: &[&str]| {
+            let mut members = vec![field("next", 1, named("Node"))];
+            members.extend(
+                (2..)
+                    .zip(fields)
+                    .map(|(ordinal, name)| field(name, ordinal, wide())),
+            );
+            package("dep.types", vec![struct_decl("Node", members)])
+        };
+        let report = remote_pin("Node", &tree(&["a", "b"]), &tree(&["a"]));
+        assert_eq!(
+            lines(&report),
+            vec![(
+                "app.api/Sample/reading",
+                Category::DeclRemoved,
+                Some("dep.types.Node/b"),
+                None
+            )]
+        );
+    }
+
+    #[test]
+    fn a_remote_type_reached_twice_from_one_path_draws_one_line_per_member() {
+        let remote = |fields: &[(&str, &str)]| {
+            let mut remote = remote_struct("Reading", fields);
+            remote.decls.push(struct_decl(
+                "Pair",
+                vec![
+                    field("first", 1, named("Reading")),
+                    field("second", 2, named("Reading")),
+                ],
+            ));
+            remote
+        };
+        let report = remote_pin(
+            "Pair",
+            &remote(&[("a", "A"), ("b", "A"), ("c", "A")]),
+            &remote(&[("a", "A")]),
+        );
+        let removed: Vec<_> = lines(&report)
+            .into_iter()
+            .map(|(_, category, before, _)| (category, before))
+            .collect();
+        assert_eq!(
+            removed,
+            vec![
+                (Category::DeclRemoved, Some("dep.types.Reading/b")),
+                (Category::DeclRemoved, Some("dep.types.Reading/c")),
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_remote_name_shared_with_a_local_declaration_resolves_in_its_package() {
+        // The local `Mode` has no value 0 and the remote one has. The field
+        // appended to the remote struct is legal when absent only if `Mode`
+        // is read as the remote declaration.
+        let remote = |appended: bool| {
+            let mut fields = vec![("a", "Mode")];
+            if appended {
+                fields.push(("b", "Mode"));
+            }
+            let mut remote = remote_struct("Reading", &fields);
+            remote
+                .decls
+                .push(typl_decl("Mode", super::enum_def(&[("Z", 0)])));
+            remote
+        };
+        let mut local = remote_holder(named("dep.types.Reading"));
+        local
+            .decls
+            .push(typl_decl("Mode", super::enum_def(&[("Y", 1)])));
+        local
+            .decls
+            .push(struct_decl("Reading", vec![field("x", 1, wide())]));
+        let report = checked_remote(&local, &remote(false), &remote(true), &[]);
+        assert!(report.changes.is_empty(), "{report:?}");
+    }
+
+    #[test]
+    fn a_type_from_another_context_package_resolves_on_the_new_side() {
+        // Only the new side holds `dep.other`, so the appended field reads as
+        // legal when absent only if the new side's context resolves it.
+        let other = package(
+            "dep.other",
+            vec![typl_decl("Mode", super::enum_def(&[("Z", 0)]))],
+        );
+        let old = remote_struct("Reading", &[("a", "A")]);
+        let new = remote_struct("Reading", &[("a", "A"), ("c", "dep.other.Mode")]);
+        let local = remote_holder(named("dep.types.Reading"));
+        let report =
+            crate::diff_refs_with_contexts(&[&local], &[&local], &[&old], &[&new, &other], &[])
+                .unwrap();
+        assert!(report.changes.is_empty(), "{report:?}");
+    }
+
+    #[test]
+    fn a_remote_declaration_that_becomes_internal_draws_no_line() {
+        let remote = |visibility: v2::Visibility| {
+            let mut remote = remote_struct("Reading", &[("a", "A")]);
+            remote.decls[0].visibility = visibility as i32;
+            remote
+        };
+        let report = remote_pin(
+            "Reading",
+            &remote(v2::Visibility::Public),
+            &remote(v2::Visibility::Internal),
+        );
+        assert!(report.changes.is_empty(), "{report:?}");
+    }
+
+    #[test]
+    fn a_remote_field_moved_and_a_field_retyped_draw_both_lines() {
+        let old = remote_struct("Reading", &[("a", "A"), ("b", "A")]);
+        let new = remote_struct("Reading", &[("b", "B"), ("a", "A")]);
+        let report = remote_pin("Reading", &old, &new);
+        let categories: Vec<_> = lines(&report)
+            .into_iter()
+            .map(|(_, category, ..)| category)
+            .collect();
+        assert_eq!(
+            categories,
+            vec![
+                Category::ConstraintChanged,
+                Category::MemberReordered,
+                Category::MemberReordered,
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_use_the_consumer_removed_or_retyped_draws_no_remote_line() {
+        let old = remote_holder(named("dep.types.Reading"));
+        for new in [remote_holder(wide()), dropped_remote_holder()] {
+            let report = crate::diff_refs_with_contexts(
+                &[&old],
+                &[&new],
+                &[&remote_struct("Reading", &[("a", "A"), ("b", "A")])],
+                &[&remote_struct("Reading", &[("a", "A")])],
+                &[],
+            )
+            .unwrap();
+            assert!(
+                report.changes.iter().all(|c| c
+                    .before
+                    .as_deref()
+                    .is_none_or(|before| !before.starts_with("dep."))),
+                "{report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_moved_pin_without_a_change_of_a_used_type_draws_no_line() {
+        let remote = |unused: &[(&str, &str)]| {
+            let mut remote = remote_struct("Reading", &[("a", "A")]);
+            remote.decls.extend(remote_struct("Unused", unused).decls);
+            remote
+        };
+        let old = remote(&[("a", "A"), ("b", "A")]);
+        for new in [old.clone(), remote(&[("a", "A")])] {
+            let report = remote_pin("Reading", &old, &new);
+            assert!(report.changes.is_empty(), "{report:?}");
+        }
+        let report = checked_remote_between(
+            &renamed_consumer("Old", 1, false),
+            &renamed_consumer("New", 1, false),
+            &remote_struct("Pair", &[("a", "A")]),
+            &remote_struct("Pair", &[("a", "A")]),
+            &[],
+        );
+        assert!(remote_lines(&report).is_empty(), "{report:?}");
+        assert_eq!(report.verdict, Verdict::Compatible, "{report:?}");
+    }
+
+    /// A consumer whose one interface holds the signal `current`, and the same
+    /// shape as the inline body of a service.
+    fn renamed_consumer(name: &str, number: u32, inline: bool) -> v2::Package {
+        let signal = super::signal("current", 1, "dep.types.Pair");
+        let mut consumer = package("app.api", vec![]);
+        if inline {
+            consumer.services = vec![super::inline_service(name, number, vec![signal])];
+        } else {
+            consumer.interfaces = vec![super::frozen(name, number, vec![signal])];
+        }
+        consumer
+    }
+
+    /// The remote lines of a report: category and path.
+    fn remote_lines(report: &crate::DiffReport) -> Vec<(Category, &str)> {
+        report
+            .changes
+            .iter()
+            .filter(|c| {
+                c.before
+                    .as_deref()
+                    .is_some_and(|b| b.starts_with("dep.") && b.contains(": "))
+            })
+            .map(|c| (c.category, c.path.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn remote_changes_follow_a_renamed_interface_or_inline_service() {
+        // Mutations: key the surviving uses by the old name; report at the old
+        // path; follow declared interfaces only.
+        for inline in [false, true] {
+            let report = crate::diff_refs_with_contexts(
+                &[&renamed_consumer("Old", 1, inline)],
+                &[&renamed_consumer("New", 1, inline)],
+                &[&remote_enums(&[("A", 0)], true)],
+                &[&remote_enums(&[("A", 0), ("B", 1)], false)],
+                &[],
+            )
+            .unwrap();
+            let path = "app.api/New/current";
+            assert_eq!(
+                remote_lines(&report),
+                vec![
+                    (Category::EnumClosed, path),
+                    (Category::StrictEnumAppend, path),
+                    (Category::EnumClosed, path),
+                    (Category::StrictEnumAppend, path),
+                ],
+                "inline {inline}: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn remote_growth_and_width_follow_a_renamed_interface() {
+        // Mutation: translate the path for the enum rules only.
+        let remote = |grown: bool| {
+            let mut members = vec![field("value", 1, wide())];
+            if grown {
+                members.push(field("extra", 2, wide()));
+            }
+            let mut remote = remote_flags(
+                if grown { 9 } else { 8 },
+                if grown {
+                    v2::IntWidth::U16
+                } else {
+                    v2::IntWidth::U8
+                },
+            );
+            remote.decls.push(struct_decl("Reading", members));
+            remote.decls.push(struct_decl(
+                "Pair",
+                vec![
+                    field("reading", 1, named("Reading")),
+                    field("flags", 2, named("Flags")),
+                ],
+            ));
+            remote
+        };
+        let report = checked_remote_between(
+            &renamed_consumer("Old", 1, false),
+            &renamed_consumer("New", 1, false),
+            &remote(false),
+            &remote(true),
+            &["podbuf", "flatbuffers"],
+        );
+        let lines = remote_lines(&report);
+        for category in [
+            Category::PodbufRemoteInlineGrowth,
+            Category::FlatbuffersWidthChange,
+        ] {
+            assert!(
+                lines.contains(&(category, "app.api/New/current")),
+                "{category:?}: {report:?}"
+            );
+        }
+        assert!(
+            lines.iter().all(|(_, path)| *path == "app.api/New/current"),
+            "{report:?}"
+        );
+    }
+
+    fn checked_remote_between(
+        old_local: &v2::Package,
+        new_local: &v2::Package,
+        old: &v2::Package,
+        new: &v2::Package,
+        encodings: &[&str],
+    ) -> crate::DiffReport {
+        crate::diff_refs_with_contexts(&[old_local], &[new_local], &[old], &[new], encodings)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_rename_with_an_unchanged_or_compatible_remote_draws_no_remote_line() {
+        // Mutation: report every use under a renamed interface.
+        for (old_open, new_open) in [(true, true), (false, false), (false, true)] {
+            let report = checked_remote_between(
+                &renamed_consumer("Old", 1, false),
+                &renamed_consumer("New", 1, false),
+                &remote_enums(&[("A", 0)], old_open),
+                &remote_enums(&[("A", 0)], new_open),
+                &["podbuf", "flatbuffers", "proto3"],
+            );
+            assert!(remote_lines(&report).is_empty(), "{report:?}");
+            assert_eq!(report.verdict, Verdict::Compatible, "{report:?}");
+        }
+    }
+
+    #[test]
+    fn a_rename_without_a_frozen_number_stays_a_removal_and_an_addition() {
+        // Mutation: pair interfaces by their uses, not by number.
+        let report = checked_remote_between(
+            &renamed_consumer("Old", 0, false),
+            &renamed_consumer("New", 0, false),
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        assert!(remote_lines(&report).is_empty(), "{report:?}");
+        assert_eq!(report.verdict, Verdict::Breaking, "{report:?}");
+    }
+
+    #[test]
+    fn a_new_interface_with_the_old_name_is_not_the_renamed_one() {
+        // Mutation: fall back to the old path when the number is paired.
+        let old = renamed_consumer("Old", 1, false);
+        let mut new = renamed_consumer("New", 1, false);
+        new.interfaces
+            .extend(renamed_consumer("Old", 2, false).interfaces);
+        let report = checked_remote_between(
+            &old,
+            &new,
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        assert_eq!(
+            remote_lines(&report),
+            vec![
+                (Category::EnumClosed, "app.api/New/current"),
+                (Category::EnumClosed, "app.api/New/current"),
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_retired_interface_has_no_surviving_use_under_its_name() {
+        // Mutation: keep the old path for an unpaired shape.
+        let old = renamed_consumer("Old", 1, false);
+        let mut new = renamed_consumer("Old", 2, false);
+        new.retired = vec![super::retired("Gone", 1)];
+        let report = checked_remote_between(
+            &old,
+            &new,
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        assert!(remote_lines(&report).is_empty(), "{report:?}");
+    }
+
+    #[test]
+    fn a_retired_and_redeclared_name_draws_no_remote_line_and_is_compatible() {
+        // The local rules treat the retirement as compatible and the new
+        // declaration as a new interface. Mutation: keep the old path for an
+        // unpaired shape.
+        let old = renamed_consumer("Old", 1, false);
+        let mut new = renamed_consumer("Old", 2, false);
+        new.retired = vec![super::retired("Old", 1)];
+        let report = checked_remote_between(
+            &old,
+            &new,
+            &remote_enums(&[("A", 0)], true),
+            &remote_enums(&[("A", 0)], false),
+            &[],
+        );
+        assert!(remote_lines(&report).is_empty(), "{report:?}");
+        assert_eq!(report.verdict, Verdict::Compatible, "{report:?}");
+    }
+
+    #[test]
+    fn remote_changes_follow_a_move_to_another_package_of_the_unit() {
+        // Mutation: keep the old package name in the path of a paired shape.
+        let holding = |name: &str| {
+            let mut package = renamed_consumer("Api", 1, false);
+            package.name = name.to_string();
+            package.unit = "app".to_string();
+            package
+        };
+        let empty = |name: &str| v2::Package {
+            name: name.to_string(),
+            unit: "app".to_string(),
+            ..Default::default()
+        };
+        for (from, to) in [("app", "app.sub"), ("app.sub", "app")] {
+            let report = crate::diff_refs_with_contexts(
+                &[&holding(from), &empty(to)],
+                &[&holding(to), &empty(from)],
+                &[&remote_enums(&[("A", 0)], true)],
+                &[&remote_enums(&[("A", 0)], false)],
+                &[],
+            )
+            .unwrap();
+            let path = format!("{to}/Api/current");
+            assert_eq!(
+                remote_lines(&report),
+                vec![
+                    (Category::EnumClosed, path.as_str()),
+                    (Category::EnumClosed, path.as_str()),
+                ],
+                "{from} -> {to}: {report:?}"
+            );
+        }
+    }
+
+    /// The remote declaration `dep.types.Changed` as each kind.
+    fn remote_of_kind(kind: &str) -> v2::Package {
+        let decl = match kind {
+            "enum" => super::enum_def(&[("A", 0)]),
+            "enum set" => super::enum_set_def(&[("A", 0)]),
+            "type" => v2::decl::Kind::TypeDef(v2::TypeDef::default()),
+            "struct" => v2::decl::Kind::StructDef(v2::StructDef::default()),
+            "union" => v2::decl::Kind::UnionDef(v2::UnionDef::default()),
+            other => panic!("no kind {other}"),
+        };
+        package("dep.types", vec![typl_decl("Changed", decl)])
+    }
+
+    const REMOTE_KINDS: [&str; 5] = ["enum", "enum set", "type", "struct", "union"];
+
+    #[test]
+    fn a_remote_kind_change_is_breaking_at_each_consumer_path() {
+        // Mutations: compare within one kind only; skip a position; make the
+        // verdict depend on the selected encoding.
+        for before in REMOTE_KINDS {
+            for after in REMOTE_KINDS {
+                for (local, path) in remote_enum_consumers("dep.types.Changed") {
+                    for encodings in [&[][..], &["flatbuffers"], &["proto3"]] {
+                        let report = checked_remote(
+                            &local,
+                            &remote_of_kind(before),
+                            &remote_of_kind(after),
+                            encodings,
+                        );
+                        let lines: Vec<_> = report
+                            .changes
+                            .iter()
+                            .filter(|c| c.category == Category::KindChanged)
+                            .map(|c| {
+                                (
+                                    c.path.as_str(),
+                                    c.before.clone(),
+                                    c.after.clone(),
+                                    c.verdict,
+                                )
+                            })
+                            .collect();
+                        let expected = if before == after {
+                            vec![]
+                        } else {
+                            vec![(
+                                path,
+                                Some(format!("dep.types.Changed: {before}")),
+                                Some(format!("dep.types.Changed: {after}")),
+                                Verdict::Breaking,
+                            )]
+                        };
+                        assert_eq!(lines, expected, "{before} -> {after} {encodings:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_remote_kind_change_reports_once_per_path_and_declaration() {
+        // Mutations: report per use; deduplicate across paths.
+        let pair = |name: &str| {
+            struct_decl(
+                name,
+                vec![
+                    field("first", 1, named("dep.types.Changed")),
+                    field("second", 2, named("dep.types.Changed")),
+                ],
+            )
+        };
+        let mut local = package("app.api", vec![pair("Sample")]);
+        local.interfaces = vec![super::interface(
+            "Api",
+            vec![super::signal("current", 1, "Sample")],
+        )];
+        let mut holder = remote_of_kind("enum");
+        holder.decls.push(pair("Both"));
+        let mut changed = remote_of_kind("type");
+        changed.decls.push(pair("Both"));
+        local.decls.push(struct_decl(
+            "Outer",
+            vec![field("both", 1, named("dep.types.Both"))],
+        ));
+        let report = checked_remote(&local, &holder, &changed, &[]);
+        let paths: Vec<_> = report
+            .changes
+            .iter()
+            .filter(|c| c.category == Category::KindChanged)
+            .map(|c| c.path.as_str())
+            .collect();
+        assert_eq!(
+            paths,
+            vec![
+                "app.api/Outer/both",
+                "app.api/Sample/first",
+                "app.api/Sample/second"
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_remote_kind_change_reports_each_declaration_reached_by_one_path() {
+        // Mutation: key the line by the path and category only.
+        let kinds = |kind: &str| {
+            let mut remote = remote_of_kind(kind);
+            let mut second = remote.decls[0].clone();
+            second.name = "Second".to_string();
+            remote.decls.push(second);
+            remote.decls.push(struct_decl(
+                "Both",
+                vec![
+                    field("changed", 1, named("Changed")),
+                    field("second", 2, named("Second")),
+                ],
+            ));
+            remote
+        };
+        let local = remote_holder(named("dep.types.Both"));
+        let report = checked_remote(&local, &kinds("enum"), &kinds("type"), &[]);
+        let lines: Vec<_> = report
+            .changes
+            .iter()
+            .filter(|c| c.category == Category::KindChanged)
+            .map(|c| (c.path.as_str(), c.before.as_deref()))
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                ("app.api/Sample/reading", Some("dep.types.Changed: enum")),
+                ("app.api/Sample/reading", Some("dep.types.Second: enum")),
+            ],
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_remote_kind_change_reaches_a_stream_element() {
+        // Mutation: skip the kind rule for a stream element.
+        let stream = v2::FieldType {
+            optional: false,
+            kind: Some(v2::field_type::Kind::Stream(v2::StreamType {
+                element: Some(v2::stream_type::Element::Named("dep.types.Changed".into())),
+            })),
+        };
+        for (interaction, path) in [
+            (
+                command("send", 1, vec![param("items", stream.clone())]),
+                "app.api/Api/send",
+            ),
+            (
+                query("receive", 1, vec![], stream.clone()),
+                "app.api/Api/receive",
+            ),
+        ] {
+            let mut local = package("app.api", vec![]);
+            local.interfaces = vec![super::interface("Api", vec![interaction])];
+            let report = checked_remote(
+                &local,
+                &remote_of_kind("struct"),
+                &remote_of_kind("enum"),
+                &[],
+            );
+            let lines: Vec<_> = report
+                .changes
+                .iter()
+                .filter(|c| c.category == Category::KindChanged)
+                .map(|c| c.path.as_str())
+                .collect();
+            assert_eq!(lines, vec![path], "{report:?}");
+        }
+    }
+
+    #[test]
+    fn a_remote_kind_change_follows_a_rename_and_needs_a_surviving_use() {
+        // Mutations: report a retargeted use; report at the old name.
+        let consumer = |name: &str, reference: &str| {
+            let mut consumer = package("app.api", vec![]);
+            consumer.interfaces = vec![super::frozen(
+                name,
+                1,
+                vec![super::signal("current", 1, reference)],
+            )];
+            consumer
+        };
+        let renamed = checked_remote_between(
+            &consumer("Old", "dep.types.Changed"),
+            &consumer("New", "dep.types.Changed"),
+            &remote_of_kind("enum"),
+            &remote_of_kind("type"),
+            &[],
+        );
+        assert_eq!(
+            remote_lines(&renamed),
+            vec![(Category::KindChanged, "app.api/New/current")],
+            "{renamed:?}"
+        );
+        let retargeted = checked_remote_between(
+            &consumer("Old", "dep.types.Changed"),
+            &consumer("Old", "dep.types.Other"),
+            &remote_of_kind("enum"),
+            &remote_of_kind("type"),
+            &[],
+        );
+        assert!(remote_lines(&retargeted).is_empty(), "{retargeted:?}");
     }
 
     fn remote_flags(count: u64, width: v2::IntWidth) -> v2::Package {
@@ -3528,7 +4496,8 @@ mod podbuf {
             &["podbuf"],
         );
         assert!(remote_changes(&report).is_empty(), "{report:?}");
-        assert_eq!(report.verdict, Verdict::Identical);
+        // The removed field is breaking, as it is for a local struct.
+        assert_eq!(report.verdict, Verdict::Breaking);
     }
 
     #[test]
@@ -6882,21 +7851,37 @@ mod enum_open {
         }
     }
 
+    /// The counts widen the integer of the declaration, so that a width line
+    /// beside the strict append would show.
     #[test]
-    fn opening_with_an_append_reports_both_and_is_compatible() {
-        for (label, build) in shapes() {
-            let report = diff_refs_with(&[&build(3, false)], &[&build(4, true)], &[], &[]);
-            assert_eq!(
-                of_category(&report, Category::EnumOpened).len(),
-                1,
-                "{label}"
-            );
-            assert_eq!(
-                report.verdict,
-                Verdict::Compatible,
-                "{label}: {}",
-                render_text(&report)
-            );
+    fn opening_with_an_append_is_a_breaking_strict_append() {
+        for ((label, build), count) in shapes().into_iter().zip([256, 8]) {
+            for encodings in [&[][..], &["flatbuffers"], &["proto3"], &["podbuf"]] {
+                let (old, new) = (build(count, false), build(count + 1, true));
+                let report = diff_refs_with(&[&old], &[&new], &[], encodings);
+                let lines: Vec<_> = report
+                    .changes
+                    .iter()
+                    .map(|change| (change.category, change.path.as_str(), change.verdict))
+                    .collect();
+                assert_eq!(
+                    lines,
+                    vec![
+                        (
+                            Category::EnumOpened,
+                            "veh.cluster/Mode",
+                            Verdict::Compatible
+                        ),
+                        (
+                            Category::StrictEnumAppend,
+                            "veh.cluster/Mode",
+                            Verdict::Breaking
+                        ),
+                    ],
+                    "{label} {encodings:?}"
+                );
+                assert_eq!(report.verdict, Verdict::Breaking);
+            }
         }
     }
 
@@ -8151,4 +9136,400 @@ fn instance_matching_does_not_pair_numbers_across_units() {
         matching.pair("app", "Screen.slot").is_none(),
         "number 7 of unit lib is not number 7 of unit app"
     );
+}
+
+/// A change of a remote declaration is judged as the same change of a local
+/// declaration is. Both sides of each case are compiled from source, so a cell
+/// exists only where the language accepts the source.
+mod remote_parity {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    use ridl_ir::v2;
+
+    use crate::{Change, Verdict, diff_refs_with};
+
+    const HELPERS: &str = r#"package dep.types
+type A: integer [0..100]
+type B: integer [0..50]
+type Label: string [1..8] = "a"
+struct S0 { v: A }
+struct S1 { v: A }
+error struct F0 { v: A }
+error struct F1 { v: A }
+struct Outer { t: T }
+union OuterUnion { picked: T  other: S1 }
+"#;
+
+    /// The consumer positions: a name, then the body of the consumer package.
+    const POSITIONS: &[(&str, &str)] = &[
+        ("signal", "interface Api { signal s: T @10ms }"),
+        ("event", "interface Api { event e: T @[100ms..1s] }"),
+        ("fixed", "interface Api { fixed f: T }"),
+        (
+            "command_param",
+            "interface Api { command c(p: T) @[..100ms] }",
+        ),
+        (
+            "query_param",
+            "interface Api { query q(p: T): A @[..100ms] }",
+        ),
+        ("query_return", "interface Api { query q(): T @[..100ms] }"),
+        (
+            "fallible_return",
+            "error enum Fault { X = 0 }\ninterface Api { query q(): T | Fault @[..100ms] }",
+        ),
+        // Compiled against `T` with the `error` modifier. The language refuses
+        // it on a scalar (TYPL-212), so the scalar cells are left out. TYPL-212
+        // names only struct, enum and union, but the compiler also accepts an
+        // enum set, so those cells are compared.
+        (
+            "fallible_error",
+            "interface Api { query q(): A | T @[..100ms] }",
+        ),
+        (
+            "stream_param",
+            "interface Api { command c(items: <T>) @[..100ms] }",
+        ),
+        (
+            "stream_return",
+            "interface Api { query q(): <T> @[..100ms] }",
+        ),
+        (
+            "array_element",
+            "struct W { items: [T; 0..4] }\ninterface Api { signal s: W @10ms }",
+        ),
+        (
+            "map_key",
+            "struct W { m: [T : A; 0..4] }\ninterface Api { signal s: W @10ms }",
+        ),
+        (
+            "map_value",
+            "struct W { m: [Label : T; 0..4] }\ninterface Api { signal s: W @10ms }",
+        ),
+        (
+            "tuple_member",
+            "interface Api { query q(): (a: T, b: A) @[..100ms] }",
+        ),
+        (
+            "local_struct_field",
+            "struct W { f: T }\ninterface Api { signal s: W @10ms }",
+        ),
+        (
+            "local_union_arm",
+            "union U { picked: T  other: S1 }\ninterface Api { signal s: U @10ms }",
+        ),
+        ("remote_struct", "interface Api { signal s: Outer @10ms }"),
+        (
+            "remote_union",
+            "interface Api { signal s: OuterUnion @10ms }",
+        ),
+        ("unused_local_struct", "struct W { f: T }"),
+    ];
+
+    const STRUCT: &str = "struct T { a: A  b: A }";
+    const ENUM: &str = "enum T { X = 0  Y = 1 }";
+    const OPEN_ENUM: &str = "open enum T { X = 0  Y = 1 }";
+    const ENUM_SET: &str = "enumset T { X = 0  Y = 1 }";
+    const OPEN_ENUM_SET: &str = "open enumset T { X = 0  Y = 1 }";
+    const UNION: &str = "union T { x: S0  y: S1 }";
+    const SCALAR: &str = "type T: integer [0..100]";
+    const STRING: &str = r#"type T: string [1..8] = "a""#;
+
+    /// Name, the declaration of `T` before, and after.
+    const CHANGES: &[(&str, &str, &str)] = &[
+        ("struct removed", STRUCT, "struct T { a: A }"),
+        ("struct reserved", STRUCT, "struct T { a: A  reserved b }"),
+        ("struct renamed", STRUCT, "struct T { a: A  c: A }"),
+        ("struct reordered", STRUCT, "struct T { b: A  a: A }"),
+        ("struct inserted", STRUCT, "struct T { a: A  c: A  b: A }"),
+        ("struct retyped", STRUCT, "struct T { a: A  b: B }"),
+        ("struct made optional", STRUCT, "struct T { a: A  b: A? }"),
+        (
+            "struct appended optional",
+            STRUCT,
+            "struct T { a: A  b: A  c: A? }",
+        ),
+        (
+            "struct appended required",
+            STRUCT,
+            "struct T { a: A  b: A  c: Label }",
+        ),
+        (
+            "struct doc",
+            STRUCT,
+            "struct T {\n  /// The first.\n  a: A\n  b: A\n}",
+        ),
+        ("enum removed", ENUM, "enum T { X = 0 }"),
+        ("enum renamed", ENUM, "enum T { X = 0  Z = 1 }"),
+        ("enum renumbered", ENUM, "enum T { X = 0  Y = 2 }"),
+        ("enum reordered", ENUM, "enum T { Y = 1  X = 0 }"),
+        (
+            "enum appended strict",
+            ENUM,
+            "enum T { X = 0  Y = 1  Z = 2 }",
+        ),
+        (
+            "enum appended open",
+            OPEN_ENUM,
+            "open enum T { X = 0  Y = 1  Z = 2 }",
+        ),
+        ("enum closed", OPEN_ENUM, ENUM),
+        ("enum opened", ENUM, OPEN_ENUM),
+        ("enum set removed", ENUM_SET, "enumset T { X = 0 }"),
+        ("enum set renamed", ENUM_SET, "enumset T { X = 0  Z = 1 }"),
+        (
+            "enum set renumbered",
+            ENUM_SET,
+            "enumset T { X = 0  Y = 2 }",
+        ),
+        ("enum set reordered", ENUM_SET, "enumset T { Y = 1  X = 0 }"),
+        (
+            "enum set appended strict",
+            ENUM_SET,
+            "enumset T { X = 0  Y = 1  Z = 2 }",
+        ),
+        (
+            "enum set appended open",
+            OPEN_ENUM_SET,
+            "open enumset T { X = 0  Y = 1  Z = 2 }",
+        ),
+        ("enum set closed", OPEN_ENUM_SET, ENUM_SET),
+        ("enum set opened", ENUM_SET, OPEN_ENUM_SET),
+        ("union removed", UNION, "union T { x: S0 }"),
+        ("union renamed", UNION, "union T { x: S0  z: S1 }"),
+        ("union retyped", UNION, "union T { x: S0  y: S0 }"),
+        ("union reordered", UNION, "union T { y: S1  x: S0 }"),
+        ("union appended", UNION, "union T { x: S0  y: S1  z: S0 }"),
+        ("scalar narrowed", SCALAR, "type T: integer [0..50]"),
+        ("scalar widened", SCALAR, "type T: integer [0..200]"),
+        (
+            "scalar backing",
+            SCALAR,
+            "type T: float [0.0..100.0 step 1.0]",
+        ),
+        ("scalar init", SCALAR, "type T: integer [0..100] = 5"),
+        ("string narrowed", STRING, r#"type T: string [1..4] = "a""#),
+        ("string widened", STRING, r#"type T: string [1..16] = "a""#),
+        ("string init", STRING, r#"type T: string [1..8] = "b""#),
+        ("struct to enum", STRUCT, ENUM),
+        ("enum to enum set", ENUM, ENUM_SET),
+        ("enum set to union", ENUM_SET, UNION),
+        ("union to scalar", UNION, SCALAR),
+        ("scalar to struct", SCALAR, STRUCT),
+    ];
+
+    struct Compiled {
+        dep: v2::Package,
+        /// One consumer package per position, or `None` where the language
+        /// refuses it.
+        consumers: Vec<Option<v2::Package>>,
+        /// Whether the language refuses the declaration of `T` itself.
+        dep_refused: bool,
+    }
+
+    fn compile(dir: &Path, declaration: &str) -> Compiled {
+        let _ = std::fs::remove_dir_all(dir);
+        let write = |relative: &str, text: String| {
+            let path = dir.join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let manifest = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\n");
+        let members: Vec<String> = std::iter::once("dep".to_string())
+            .chain((0..POSITIONS.len()).map(|i| format!("p{i:02}")))
+            .map(|member| format!("\"{member}\""))
+            .collect();
+        write(
+            "ridl.toml",
+            format!("[workspace]\nmembers = [{}]\n", members.join(", ")),
+        );
+        write("dep/ridl.toml", manifest("dep.types"));
+        write("dep/types.typl", format!("{HELPERS}{declaration}\n"));
+        for (index, (_, body)) in POSITIONS.iter().enumerate() {
+            let package = format!("app.p{index:02}");
+            let imports: String = ["T", "A", "Label", "S1", "Outer", "OuterUnion"]
+                .iter()
+                .filter(|name| {
+                    body.split(|c: char| !c.is_ascii_alphanumeric())
+                        .any(|word| word == **name)
+                })
+                .map(|name| format!("import dep.types.{name}\n"))
+                .collect();
+            write(&format!("p{index:02}/ridl.toml"), manifest(&package));
+            write(
+                &format!("p{index:02}/api.ridl"),
+                format!("package {package}\n{imports}{body}\n"),
+            );
+        }
+        let mut db = ridl_core::RidlDatabase::default();
+        let output = ridlc::compile_workspace(&mut db, dir).expect("the workspace loads");
+        let mut refused = BTreeSet::new();
+        let mut dep_refused = false;
+        for diagnostic in &output.diagnostics {
+            if diagnostic.severity != ridl_core::diag::Severity::Error {
+                continue;
+            }
+            let path = output
+                .sources
+                .path(diagnostic.primary.file)
+                .unwrap_or_default();
+            match (0..POSITIONS.len()).find(|i| path.contains(&format!("p{i:02}/"))) {
+                Some(member) => {
+                    refused.insert(member);
+                }
+                None => {
+                    assert!(
+                        path.contains("dep/"),
+                        "{declaration}: {path}: {}",
+                        diagnostic.message
+                    );
+                    dep_refused = true;
+                }
+            }
+        }
+        let package = |name: &str| {
+            output
+                .checked
+                .iter()
+                .find(|checked| checked.ir.name == name)
+                .expect("the package is checked")
+                .ir
+                .clone()
+        };
+        Compiled {
+            dep: package("dep.types"),
+            consumers: (0..POSITIONS.len())
+                .map(|i| (!refused.contains(&i)).then(|| package(&format!("app.p{i:02}"))))
+                .collect(),
+            dep_refused,
+        }
+    }
+
+    /// `declaration` with the `error` modifier, as an error arm needs it. The
+    /// arms of an error union are error types too (TYPL-214).
+    fn as_error(declaration: &str) -> String {
+        format!(
+            "error {}",
+            declaration.replace("S0", "F0").replace("S1", "F1")
+        )
+    }
+
+    /// Whether the language refuses `declaration` at `position`.
+    fn refused(position: &str, declaration: &str) -> bool {
+        match position {
+            // A map key is a named string type or a primitive (TYPL-209).
+            "map_key" => !declaration.starts_with("type T: string"),
+            "fallible_error" => declaration.starts_with("type "),
+            _ => false,
+        }
+    }
+
+    /// A remote scalar that no interaction reaches draws no `width_changed` and
+    /// no `constraint_changed`; the local rule reports both.
+    fn known_exception(change: &str, position: &str) -> bool {
+        position == "unused_local_struct"
+            && [
+                "scalar narrowed",
+                "scalar widened",
+                "scalar backing",
+                "string narrowed",
+                "string widened",
+            ]
+            .contains(&change)
+    }
+
+    #[test]
+    fn a_remote_change_is_breaking_when_the_local_change_is() {
+        let root = std::env::temp_dir().join(format!("ridl-diff-parity-{}", std::process::id()));
+        let mut failures = Vec::new();
+        for (change, before, after) in CHANGES {
+            let old = compile(&root.join("old"), before);
+            let new = compile(&root.join("new"), after);
+            let old_error = compile(&root.join("old-error"), &as_error(before));
+            let new_error = compile(&root.join("new-error"), &as_error(after));
+            assert!(!old.dep_refused && !new.dep_refused, "{change}");
+            assert_ne!(old.dep, new.dep, "{change}");
+            for (index, (position, _)) in POSITIONS.iter().enumerate() {
+                let cell = format!("{change} / {position}");
+                let (old, new) = if *position == "fallible_error" {
+                    (&old_error, &new_error)
+                } else {
+                    (&old, &new)
+                };
+                let app =
+                    |side: &Compiled| side.consumers[index].clone().filter(|_| !side.dep_refused);
+                let (Some(old_app), Some(new_app)) = (&app(old), &app(new)) else {
+                    if !refused(position, before) && !refused(position, after) {
+                        failures.push(format!("{cell}: refused, not expected"));
+                    }
+                    continue;
+                };
+                if refused(position, before) || refused(position, after) {
+                    failures.push(format!("{cell}: accepted, expected to be refused"));
+                    continue;
+                }
+                // Only the declarations this consumer reaches count. `Outer`
+                // and `OuterUnion` hold `T`, and their own lines belong to the
+                // positions that reach them.
+                let wrapper = match *position {
+                    "remote_struct" => "Outer",
+                    "remote_union" => "OuterUnion",
+                    _ => "T",
+                };
+                let local = diff_refs_with(&[old_app, &old.dep], &[new_app, &new.dep], &[], &[])
+                    .changes
+                    .iter()
+                    .any(|c| {
+                        c.verdict == Verdict::Breaking
+                            && ["T", wrapper]
+                                .iter()
+                                .any(|decl| c.declaration() == Some(*decl))
+                            && c.package() == "dep.types"
+                    });
+                let (lines, issues) = crate::remote_inline::compare(
+                    &[old_app],
+                    &[new_app],
+                    &[old_app, &old.dep],
+                    &[new_app, &new.dep],
+                    &[],
+                );
+                // A struct that becomes another kind has no new head to measure.
+                assert!(
+                    issues
+                        .iter()
+                        .all(|issue| issue.reason == crate::ContextIssueReason::KindChanged),
+                    "{cell}: {issues:?}"
+                );
+                let breaking: Vec<&Change> = lines
+                    .iter()
+                    .filter(|c| c.verdict == Verdict::Breaking)
+                    .collect();
+                assert_ne!(old.dep, new.dep, "{cell}");
+                if known_exception(change, position) {
+                    assert!(local, "{cell}: the local side is not breaking");
+                }
+                let expected = local && !known_exception(change, position);
+                if expected == breaking.is_empty() {
+                    failures.push(format!(
+                        "{cell}: local {local}, remote {}",
+                        !breaking.is_empty()
+                    ));
+                }
+                let prefix = format!("app.p{index:02}/");
+                for line in breaking {
+                    if !line.path.starts_with(&prefix) {
+                        failures.push(format!("{cell}: at {}", line.path));
+                    }
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(
+            failures.is_empty(),
+            "{} cells differ:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
 }

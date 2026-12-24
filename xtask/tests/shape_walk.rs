@@ -80,6 +80,13 @@ const ALLOWED: &[Allowed] = &[
               what the drift test compares the emitted identity tables against",
     },
     Allowed {
+        path: "crates/ridl-backend-proto/tests/refusal_order.rs",
+        lines: 1,
+        why: "a test sets the ordinal of an interaction of the one interface \
+              its source declares, which needs `&mut` access `shapes()` cannot \
+              yield; the source declares no service",
+    },
+    Allowed {
         path: "crates/ridl-backend-proto/tests/stability.rs",
         lines: 4,
         why: "the stability property's mutations edit the generated fixture's \
@@ -120,13 +127,20 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/attach.rs",
-        lines: 8,
-        why: "four reads are of `ComponentInterfaces::interfaces`, the \
+        lines: 7,
+        why: "three reads are of `ComponentInterfaces::interfaces`, the \
               interfaces a component uses, not of `Package::interfaces`; two \
               test lines push an entry to a `Region::interfaces` list; and \
               two test lines write the numbers of the declared interfaces of \
               a fixture package, whose nested interface and outer interface \
               are both declared, so no inline shape is missed",
+    },
+    Allowed {
+        path: "crates/ridl-ir/src/codegen/proto3_names.rs",
+        lines: 1,
+        why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, which \
+              is lowered from `Package::shapes()` and already holds an inline \
+              shape: the proto3 name check claims one ordinal table per shape",
     },
     Allowed {
         path: "crates/ridl-ir/src/codegen/uses.rs",
@@ -196,11 +210,13 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_generation.rs",
-        lines: 5,
+        lines: 6,
         why: "a test fixture: each test finds a named, declared interface of \
               a compiled package (`Docs`, to set the limit of one stream member \
-              and check the stream limit the face emits; `Screen`, to edit the \
-              instance numbers of its nested member), never an inline body",
+              and check the stream limit the face emits; `Docs` and `Log`, to \
+              raise the limit of one stream member above the default ceiling; \
+              `Screen`, to edit the instance numbers of its nested member), \
+              never an inline body",
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/induced_call_refusals.rs",
@@ -252,8 +268,8 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/src/deployment/lower.rs",
-        lines: 2,
-        why: "`lower` reading the interface lists of the codegen `v1::Deployment` regions, which are already resolved, not a read of `Package::interfaces`",
+        lines: 4,
+        why: "`lower` reading the interface lists of the regions of the system IR, which are already resolved, and `instance_rows` reading the `interfaces` vector of a verified catalog descriptor; neither is a read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/deployment_lower.rs",
@@ -262,8 +278,23 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/deployment_lower_content.rs",
+        lines: 8,
+        why: "test fixtures adding or editing interfaces of the regions of a hand-built system, and tests reading the `interfaces` rows of a lowered deployment descriptor, not a read of `Package::interfaces`",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/deployment_common.rs",
         lines: 2,
-        why: "a test fixture adding interfaces to the regions of a hand-built system, not a read of `Package::interfaces`",
+        why: "a test builder adding rows to a deployment descriptor's own `interfaces` field, not a read of `Package::interfaces`",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/deployment_round_trip.rs",
+        lines: 2,
+        why: "a test reading the interface rows of a deployment descriptor, not a read of `Package::interfaces`",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/deployment_verify.rs",
+        lines: 2,
+        why: "a test reading and setting the interface rows of a deployment descriptor, not a read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-descriptor/src/describe.rs",
@@ -326,7 +357,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-transport-ws/tests/debug_gateway.rs",
-        lines: 3,
+        lines: 5,
         why: "tests edit the owned catalog descriptor's `Catalog.interfaces` field, not `Package::interfaces`",
     },
     Allowed {
@@ -500,12 +531,24 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-ts/src/codec.rs",
-        lines: 5,
+        lines: 17,
         why: "the reads are of `ridl_ir::codegen::v1::Model::interfaces`, not \
               of `Package::interfaces`: the model's list is lowered from \
               `Package::shapes()`, so the codec module's interface tables and \
               the interaction paths of its induced tuples cover an inline \
-              shape",
+              shape. The reads that find a nested interface or the packages \
+              that a nested member names walk the same list, in the model of \
+              the package that nests or in the model of the package that \
+              declares the interface. One read checks that every shape of the \
+              list carries its declared name",
+    },
+    Allowed {
+        path: "crates/ridl-backend-ts/src/contract.rs",
+        lines: 1,
+        why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not of \
+              `Package::interfaces`: the model's list is lowered from \
+              `Package::shapes()`, and the walk finds the packages that a \
+              nested member of a declared interface names",
     },
     Allowed {
         path: "crates/ridl-backend-ts/examples/untimed_fixture.rs",
@@ -517,13 +560,14 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-ts/tests/codec.rs",
-        lines: 22,
+        lines: 29,
         why: "a test fixture over `ridl_ir::codegen::v1::Model::interfaces`, \
               which is lowered from `Package::shapes()` and so holds an inline \
               shape too: the tests edit and rename the lowered model's \
               interfaces to build refused shapes, compare every streamed entry \
-              with its model address, and isolate stream-only cases by removing \
-              unrelated interfaces or slots",
+              with its model address, isolate stream-only cases by removing \
+              unrelated interfaces or slots, and give an interface of one \
+              package the number of an interface of another",
     },
     Allowed {
         path: "crates/ridlc/src/design_lints/limits.rs",
@@ -584,7 +628,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-diff/src/tests.rs",
-        lines: 17,
+        lines: 24,
         why: "a test mutating one fixture interface, two lines in the \
               name-stability test indexing into the single fixture interface \
               both the old and new packages share, three lines in the \
@@ -599,7 +643,11 @@ const ALLOWED: &[Allowed] = &[
               rather than walk interface shapes; two more lines in the \
               remote-width stream fixtures set the consumer package's \
               named interfaces the same way; two more lines set a fixture \
-              package's named interfaces in the remote strict-append fixtures",
+              package's named interfaces in the remote strict-append fixtures; \
+              one more line does the same in the remote closed-enum fixtures; \
+              five more lines set a fixture package's named interfaces in the \
+              remote rename and kind-change fixtures; one more line does the same \
+              in the stream-element kind-change fixture",
     },
     Allowed {
         path: "crates/ridl-diff/src/unit_verdict.rs",
@@ -643,6 +691,14 @@ const ALLOWED: &[Allowed] = &[
         lines: 1,
         why: "a test reads the catalog descriptor's own `Catalog.interfaces` \
               field back out of the built file, not `Package::interfaces`",
+    },
+    Allowed {
+        path: "crates/ridlc-gen-rust/src/main.rs",
+        lines: 1,
+        why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not \
+              of `Package::interfaces`: the model's list is lowered from \
+              `Package::shapes()`, so the refusal of a nested member of \
+              another package also covers an inline service shape",
     },
 ];
 

@@ -8,10 +8,10 @@
 //! `ridlc`, so the compiler stays a pure source→IR function (the ISO 26262
 //! tool-qualification boundary, ADR-0008 decision 9).
 //!
-//! Per-side context entry points also attribute remote layout growth, integer
-//! width changes, scalar constraint changes and strict enum appends to
-//! surviving old consumer uses (ADR-0031 decision 13; ADR-0008 decision 14 for
-//! scalar constraints).
+//! Per-side context entry points also attribute to surviving old consumer uses
+//! the breaking changes of remote declarations, remote layout growth, integer
+//! width changes and scalar constraint changes (ADR-0031 decision 13; ADR-0008
+//! decision 14 for scalar constraints).
 //!
 //! The comparison has two halves. The walk ([`walk`]) says *what* structurally
 //! differs, emitting one [`Change`] per difference with a [`Category`]; the
@@ -131,11 +131,17 @@ declare_categories! {
     pub enum Category {
         /// A package-level declaration, interface, or service present only in the
         /// new snapshot.
+        ///
+        /// Also a member added to a used remote declaration, where that is
+        /// breaking, at the consumer path (ADR-0031 decision 13).
         DeclAdded,
         /// A package-level declaration, interface, or service present only in the
         /// old snapshot. An interface is matched by its `interfaces.lock`
         /// number (lock design §7), so an interface here is one whose number
         /// is gone from the new snapshot and not retired there.
+        ///
+        /// Also a member removed from a used remote declaration, at the
+        /// consumer path (ADR-0031 decision 13).
         DeclRemoved,
         /// An interface whose `interfaces.lock` number is the same on both
         /// sides and whose name changed (lock design §7). The number is the
@@ -181,6 +187,9 @@ declare_categories! {
         /// [`Category::ConstraintChanged`] is not reported beside it. A body
         /// of an enum or an enum set that differs only in order is
         /// [`Category::EnumReordered`] instead.
+        ///
+        /// Also a moved member of a used remote declaration, at the consumer
+        /// path (ADR-0031 decision 13).
         MemberReordered,
         /// An enum or enum-set body whose difference is only order: its live
         /// values or bits reordered with no number changed, the enum's
@@ -208,7 +217,9 @@ declare_categories! {
         /// An interaction removed and replaced by a `reserved` tombstone in the
         /// same slot (ridl §11).
         InteractionRetired,
-        /// A surviving interaction whose kind changed (signal ↔ event, etc.).
+        /// A surviving interaction or declaration whose kind changed (signal to
+        /// event, enum to scalar, etc.). Also a remote declaration reached by a
+        /// surviving consumer use.
         KindChanged,
         /// The count of an indexed nested member (`[Widget; N]`) was raised.
         /// Each added index takes a fresh interface number (ADR-0037). The
@@ -261,11 +272,21 @@ declare_categories! {
         /// (ADR-0012 decision 6).
         InteractionClassChanged,
         /// A derived wire width or scalar backing changed.
+        ///
+        /// Also a remote scalar that an interaction reaches, at the consumer
+        /// path (ADR-0008 decision 14).
         WidthChanged,
         /// A scalar constraint (range, step, length, pattern) changed, or a
         /// composite member changed in place.
+        ///
+        /// Also a remote scalar that an interaction reaches, and a used remote
+        /// composite changed in place, at the consumer path (ADR-0031
+        /// decision 13).
         ConstraintChanged,
         /// A resolved or declared init value changed.
+        ///
+        /// Also a changed init of a used remote scalar type, at the consumer
+        /// path (ADR-0031 decision 13).
         InitChanged,
         /// A name that was a `reserved` tombstone is live again — an
         /// interaction inside an interface body.
@@ -321,29 +342,26 @@ declare_categories! {
         /// reports it.
         PodbufStrictEnumAppend,
         /// An enum value or an enum-set flag appended to an enum or an enum
-        /// set that is not `open` (ADR-0031 decision 12). A reader built from
-        /// the old declaration refuses a value or a flag it does not name, in
-        /// the `verify` of podbuf and in the codec of every other encoding
-        /// that checks the declaration, so the append is breaking for every
-        /// encoding. Reported once per compared declaration, at
-        /// `<package>/<decl>`, with the appended names in the detail. With
-        /// per-side contexts, a remote append is reported once per consumer
-        /// path and remote declaration reached by a surviving old use, at the
-        /// consumer path,
-        /// with `<remote declaration>: <names>` values. A side without remote
-        /// context draws no remote strict-append line; shared-context entry
-        /// points do not report remote appends. The same append to an `open`
-        /// declaration is compatible.
+        /// set, unless it is `open` on both sides; breaking for every encoding.
+        /// ADR-0031 decision 12 states the rule and decision 13 the remote
+        /// one; `ridl diff --explain strict_enum_append` states both in full.
+        /// The path of a compared declaration is `<package>/<decl>`, with the
+        /// appended names in the detail. A remote line is at the consumer
+        /// path, with `<remote declaration>: <names>` values.
         StrictEnumAppend,
         /// An enum or an enum set that gained the `open` keyword: every
         /// reader of the old declaration already accepts the values it
-        /// named, so the change is compatible. Reported at
-        /// `<package>/<decl>`.
+        /// named, so the change is compatible. A value or flag appended in the
+        /// same change is a [`Category::StrictEnumAppend`] beside this line.
+        /// Reported at `<package>/<decl>`.
         EnumOpened,
         /// An enum or an enum set that lost the `open` keyword: a reader of
         /// the new declaration refuses a value that a producer of the old one
-        /// may still send, so the change is breaking. Reported at
-        /// `<package>/<decl>`.
+        /// may still send, so the change is breaking. The path of a compared
+        /// declaration is `<package>/<decl>`. A remote line is at the consumer
+        /// path, once per path and remote declaration, with
+        /// `<remote declaration>: open` and `<remote declaration>: strict`
+        /// values (ADR-0031 decision 13).
         EnumClosed,
         /// An enum-set flag appended, compatible under the generic rule, after
         /// which the FlatBuffers integer of the enum set is a different integer
@@ -357,7 +375,7 @@ declare_categories! {
         /// declaration, at the consumer path, with
         /// `<remote declaration>: <integer>` values. A side without remote
         /// context draws no remote width line; shared-context entry points
-        /// do not report remote widths.
+        /// do not report remote widths. A strict append draws no width line.
         FlatbuffersWidthChange,
         /// An enum-set flag appended, compatible under the generic rule,
         /// after which the proto3 scalar of the enum set is a different
@@ -369,9 +387,9 @@ declare_categories! {
         /// With per-side contexts, a remote declaration reached by a surviving
         /// old consumer use is reported once per consumer path and remote
         /// declaration, at the consumer path, with
-        /// `<remote declaration>: <integer>` values. A side without remote
+        /// `<remote declaration>: <scalar>` values. A side without remote
         /// context draws no remote width line; shared-context entry points
-        /// do not report remote widths.
+        /// do not report remote widths. A strict append draws no width line.
         Proto3WidthChange,
     }
 }
@@ -602,7 +620,8 @@ pub fn diff_refs_in(old: &[&Package], new: &[&Package], context: &[&Package]) ->
 /// enum or the enum set or the union's tag is [`Category::PodbufWidthChange`];
 /// each is
 /// breaking when `podbuf` is in `encodings` and compatible otherwise. An enum
-/// value or an enum-set flag appended to a declaration that is not `open` is
+/// value or an enum-set flag appended to a declaration, unless it is `open` on
+/// both sides, is
 /// [`Category::StrictEnumAppend`], breaking under every list. An enum value or
 /// an enum-set flag appended that changes the FlatBuffers integer is
 /// [`Category::FlatbuffersWidthChange`], breaking when `flatbuffers` is in
@@ -724,16 +743,26 @@ pub fn diff_refs_with_contexts(
 /// what an issue means for the units that own or reach it (ADR-0031 decision 13).
 /// Remote FlatBuffers and proto3 widths are reported once per consumer path
 /// and remote declaration reached by a surviving old consumer use, at the
-/// consumer path, with `<remote declaration>: <integer>` values. Only the
-/// per-side context entry points report remote widths. They also report remote
-/// strict enum and enum-set appends under the same consumer-use gates, always
-/// breaking, with `<remote declaration>: <names>` values (ADR-0031 decision 13).
-/// They also report scalar constraint changes at surviving consumer interaction
-/// paths, with the direction rule of `constraint_changed`. A side without remote
-/// context draws no remote width, constraint or strict-append lines.
-/// A remote scalar's changed backing or resolved width also reports a breaking
-/// `width_changed` at each surviving consumer interaction path, even on send-only
-/// uses, once per path and remote declaration.
+/// consumer path, with `<remote declaration>: <integer>` values under
+/// FlatBuffers and `<remote declaration>: <scalar>` values under proto3. Only
+/// the per-side context entry points report remote widths.
+///
+/// They also compare each remote declaration that a surviving old use reaches
+/// by the rules of a local declaration, and report each breaking change at the
+/// consumer path, once per path, remote declaration, member and category
+/// (ADR-0031 decision 13). Compatible changes, documentation and visibility
+/// draw no line. A side without remote context draws no remote line. This
+/// comparison does not cover the verdicts that depend on `--encoding`
+/// (ADR-0031 decision 13).
+///
+/// A remote scalar's constraint and width are the exception. A changed
+/// constraint is reported at each surviving consumer interaction path, with the
+/// direction rule of `constraint_changed`. A changed backing or resolved width
+/// reports a breaking `width_changed` there, even on send-only uses. A scalar
+/// that no interaction reaches draws neither line.
+/// An interface or inline service that was renamed with its frozen number, or
+/// moved to another package of its unit, keeps its uses: each of these remote
+/// lines is reported at the new side's path.
 pub fn diff_refs_with_contexts_partial(
     old: &[&Package],
     new: &[&Package],

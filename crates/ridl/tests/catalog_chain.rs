@@ -2490,6 +2490,12 @@ fn unreached_widening_keeps_history_through_the_unchanged_hash() {
 }
 
 fn vendored_scalar_pin(dir: &TempDir, max: u32) {
+    vendored_pin(dir, &format!("type S: integer [0..{max}]\n"));
+}
+
+/// The workspace manifest, the vendored `dep` package holding `declarations`,
+/// and the lockfile that pins it.
+fn vendored_pin(dir: &TempDir, declarations: &str) {
     dir.write("ridl.toml", "[package]\nname = \"veh.cluster\"\nversion = \"1.0.0\"\n[imports]\ndep = \"https://example.invalid/dep.tar\"\n");
     dir.write(
         "vendor/dep/ridl.toml",
@@ -2497,7 +2503,7 @@ fn vendored_scalar_pin(dir: &TempDir, max: u32) {
     );
     dir.write(
         "vendor/dep/types.typl",
-        &format!("package dep\ntype S: integer [0..{max}]\n"),
+        &format!("package dep\n{declarations}"),
     );
     let tree = ridl_core::tree_hash(&dir.path().join("vendor/dep")).unwrap();
     ridl_core::lock::write_lockfile(
@@ -2577,6 +2583,199 @@ fn remote_pin_constraint_history(received: bool) {
         old_snapshot,
         "only the remote pin changed"
     );
+}
+
+#[test]
+fn remote_pin_closing_an_open_enum_empties_history() {
+    let dir = TempDir::new("remote-closed-history");
+    let home = TempDir::new("remote-closed-home");
+    let out = TempDir::new("remote-closed-out");
+    vendored_pin(&dir, "open enum Mode {\n  A = 0\n}\n");
+    dir.write(
+        "cluster.ridl",
+        "package veh.cluster\nimport dep.Mode\ninterface I { signal read: Mode @10ms }\n",
+    );
+    let root = dir.path();
+    remote_command(root, home.path(), &["lock"]);
+    remote_command(root, home.path(), &["baseline"]);
+    let old_hash = history_lines_of(root, UNIT)[0].clone();
+    vendored_pin(&dir, "enum Mode {\n  A = 0\n}\n");
+    remote_command(
+        root,
+        home.path(),
+        &[
+            "build",
+            "--emit",
+            "catalog",
+            "--out-dir",
+            out.path().to_str().unwrap(),
+        ],
+    );
+    let new_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
+    assert_ne!(new_hash, old_hash);
+    assert_eq!(compatible_of(out.path(), UNIT), Vec::<String>::new());
+    remote_command(root, home.path(), &["baseline"]);
+    assert_eq!(history_lines_of(root, UNIT), vec![new_hash]);
+}
+
+#[test]
+fn remote_pin_closing_an_open_enum_under_a_renamed_interface_empties_history() {
+    let dir = TempDir::new("remote-renamed-history");
+    let home = TempDir::new("remote-renamed-home");
+    let out = TempDir::new("remote-renamed-out");
+    let source = |name: &str| {
+        format!(
+            "package veh.cluster\nimport dep.Mode\ninterface {name} {{ signal read: Mode @10ms }}\n"
+        )
+    };
+    vendored_pin(&dir, "open enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("Old"));
+    let root = dir.path();
+    remote_command(root, home.path(), &["lock"]);
+    remote_command(root, home.path(), &["baseline"]);
+    let old_hash = history_lines_of(root, UNIT)[0].clone();
+    vendored_pin(&dir, "enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("New"));
+    remote_command(root, home.path(), &["lock", "--rename", "Old=New"]);
+    remote_command(
+        root,
+        home.path(),
+        &[
+            "build",
+            "--emit",
+            "catalog",
+            "--out-dir",
+            out.path().to_str().unwrap(),
+        ],
+    );
+    let new_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
+    assert_ne!(new_hash, old_hash);
+    assert_eq!(compatible_of(out.path(), UNIT), Vec::<String>::new());
+    remote_command(root, home.path(), &["baseline"]);
+    assert_eq!(history_lines_of(root, UNIT), vec![new_hash]);
+}
+
+/// An interface retired and declared again under its name is a new interface:
+/// a remote change that only the retired one used draws no line, so the
+/// comparison passes and the history is carried.
+#[test]
+fn remote_pin_closing_an_enum_of_a_retired_and_redeclared_interface_carries_history() {
+    let dir = TempDir::new("remote-retired-history");
+    let home = TempDir::new("remote-retired-home");
+    let out = TempDir::new("remote-retired-out");
+    let source = |name: &str| {
+        format!(
+            "package veh.cluster\nimport dep.Mode\ninterface {name} {{ signal read: Mode @10ms }}\n"
+        )
+    };
+    vendored_pin(&dir, "open enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("Old"));
+    let root = dir.path();
+    remote_command(root, home.path(), &["lock"]);
+    remote_command(root, home.path(), &["baseline"]);
+    let old_hash = history_lines_of(root, UNIT)[0].clone();
+    dir.write("cluster.ridl", "package veh.cluster\n");
+    remote_command(root, home.path(), &["lock", "--retire", "Old"]);
+    vendored_pin(&dir, "enum Mode {\n  A = 0\n}\n");
+    dir.write("cluster.ridl", &source("Old"));
+    remote_command(root, home.path(), &["lock"]);
+    let baseline = baseline_dir(root);
+    let diff = remote_command_output(
+        root,
+        home.path(),
+        &["diff", baseline.to_str().unwrap(), root.to_str().unwrap()],
+    );
+    assert!(diff.starts_with("compatible"), "{diff}");
+    remote_command(
+        root,
+        home.path(),
+        &[
+            "build",
+            "--emit",
+            "catalog",
+            "--out-dir",
+            out.path().to_str().unwrap(),
+        ],
+    );
+    assert_eq!(compatible_of(out.path(), UNIT), vec![old_hash.clone()]);
+    let new_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
+    remote_command(root, home.path(), &["baseline"]);
+    assert_eq!(history_lines_of(root, UNIT), vec![new_hash, old_hash]);
+}
+
+/// A change inside a remote type that no encoding rule reads ends the history,
+/// and `ridl diff` reports it at the consumer path.
+#[test]
+fn remote_pin_member_changes_exit_one_and_empty_history() {
+    for (label, declaration, before, after, line) in [
+        (
+            "struct-field",
+            "T",
+            "struct T {\n  a: integer [0..1]\n  b: integer [0..1]\n}\n",
+            "struct T {\n  a: integer [0..1]\n}\n",
+            "decl_removed veh.cluster/I/read: dep.T/b -> (removed)",
+        ),
+        (
+            "enum-value",
+            "T",
+            "enum T {\n  A = 0\n  B = 1\n}\n",
+            "enum T {\n  A = 0\n  B = 2\n}\n",
+            "member_reordered veh.cluster/I/read: dep.T/B: value 1 -> dep.T/B: value 2",
+        ),
+        (
+            "union-arm",
+            "T",
+            "struct S {\n  v: integer [0..1]\n}\nunion T {\n  a: S\n  b: S\n}\n",
+            "struct S {\n  v: integer [0..1]\n}\nunion T {\n  a: S\n}\n",
+            "decl_removed veh.cluster/I/read: dep.T/b -> (removed)",
+        ),
+    ] {
+        let dir = TempDir::new(&format!("remote-{label}"));
+        let home = TempDir::new(&format!("remote-{label}-home"));
+        let out = TempDir::new(&format!("remote-{label}-out"));
+        vendored_pin(&dir, before);
+        dir.write(
+            "cluster.ridl",
+            &format!(
+                "package veh.cluster\nimport dep.{declaration}\ninterface I {{ signal read: {declaration} @10ms }}\n"
+            ),
+        );
+        let root = dir.path();
+        remote_command(root, home.path(), &["lock"]);
+        remote_command(root, home.path(), &["baseline"]);
+        vendored_pin(&dir, after);
+        let baseline = baseline_dir(root);
+        let (code, stdout, stderr) = remote_support::ridl(
+            root,
+            home.path(),
+            &["diff", baseline.to_str().unwrap(), root.to_str().unwrap()],
+        );
+        assert_eq!(code, 1, "{label}: {stdout}\n{stderr}");
+        assert!(stdout.contains(line), "{label}: {stdout}");
+        remote_command(
+            root,
+            home.path(),
+            &[
+                "build",
+                "--emit",
+                "catalog",
+                "--out-dir",
+                out.path().to_str().unwrap(),
+            ],
+        );
+        assert_eq!(
+            compatible_of(out.path(), UNIT),
+            Vec::<String>::new(),
+            "{label}"
+        );
+    }
+}
+
+/// `ridl` with a `HOME` of its own, returning stdout of a run that exits 0.
+fn remote_command_output(root: &Path, home: &Path, args: &[&str]) -> String {
+    let (code, stdout, stderr) = remote_support::ridl(root, home, args);
+    assert_eq!(code, 0, "{args:?}: {stdout}\n{stderr}");
+    stdout
 }
 
 /// An open enum set whose highest flag is bit 7, held by the payload of the

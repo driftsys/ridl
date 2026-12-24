@@ -3524,3 +3524,19 @@ fn match_clauses_render_every_clause_in_order() {
     };
     assert_eq!(super::render_constraint(&c), "[0..8] match /a/ match P");
 }
+
+/// A collision whose site no walk reaches refuses the package all the same.
+#[test]
+fn a_refusal_the_walks_did_not_reach_is_returned() {
+    use super::Names;
+    use ridl_ir::codegen::proto3_names::{self, Site};
+
+    let names = Names(Some(proto3_names::Refusal {
+        at: Site::Declaration(99),
+        message: "a collision".to_string(),
+    }));
+    names
+        .at(Site::Declaration(0))
+        .expect("the site is another one");
+    assert_eq!(names.finish().unwrap_err().message, "a collision");
+}

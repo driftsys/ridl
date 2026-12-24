@@ -110,6 +110,19 @@ written before the `tree` hash existed has no `tree`. A run without `--frozen`
 adds it. A run with `--frozen`, and `ridl vendor --check`, report `MANI-108`
 instead, because they never write.
 
+### Repair a `MANI-107` on a cache entry
+
+Delete the directory that the message names and run `ridl check` without
+`--frozen`, which fetches the unit again. A unit that `vendor/<key>/` holds and
+`ridl.lock` pins with a `tree` is read from `vendor/`: `ridl check` does not
+read its cache entry, and `ridl vendor` is the command that reports the entry
+and fetches it again.
+
+If the content that was just fetched does not match either, the `tree` pin in
+`ridl.lock` is wrong. Remove the `tree` line of that URL, which is the one edit
+of the file made by hand, and run `ridl check` without `--frozen`, which writes
+the pin again. The `sha256` pin is still checked.
+
 ## Copy the units into the repository with `ridl vendor`
 
 Run the command from any directory of the project:

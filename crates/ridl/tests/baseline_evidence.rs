@@ -452,7 +452,9 @@ fn proto3_and_podbuf_publication_refuses_kind_change_issues() {
     publication_with_podbuf_kind_change("\"proto3\", \"podbuf\"", 2);
 }
 
-fn build_with_podbuf_kind_change_carries_history(encoding: &str) {
+/// The kind change is judged without the podbuf layout: it is `kind_changed`,
+/// breaking, so the history ends, and no unit is reported as unjudgeable.
+fn build_judges_a_podbuf_kind_change(encoding: &str) {
     // Mutation: retain KindChanged issues for FlatBuffers or proto3 without podbuf.
     let dir = TempDir::new("kind-change-build");
     let home = TempDir::new("kind-change-build-home");
@@ -495,19 +497,19 @@ fn build_with_podbuf_kind_change_carries_history(encoding: &str) {
     );
     assert_eq!(
         compatible(out.path(), home.path(), "veh.body"),
-        vec![serde_json::json!(prior)]
+        Vec::<serde_json::Value>::new()
     );
     assert_eq!(inventory(&baseline), before);
 }
 
 #[test]
-fn flatbuffers_build_carries_history_despite_podbuf_kind_change() {
-    build_with_podbuf_kind_change_carries_history("flatbuffers");
+fn flatbuffers_build_ends_history_on_a_podbuf_kind_change() {
+    build_judges_a_podbuf_kind_change("flatbuffers");
 }
 
 #[test]
-fn proto3_build_carries_history_despite_podbuf_kind_change() {
-    build_with_podbuf_kind_change_carries_history("proto3");
+fn proto3_build_ends_history_on_a_podbuf_kind_change() {
+    build_judges_a_podbuf_kind_change("proto3");
 }
 
 fn publication_ignores_unlayable_historical_podbuf_heads(encoding: &str) {

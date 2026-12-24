@@ -797,6 +797,10 @@ that needs a time it can state uses the manual clock; a program that needs time
 to pass uses another source. The stamp of `raise` and the time of a read are
 both this clock's `now`.
 
+The store reads the clock once when it is created, and that time is the creation
+time of every channel. A signal with no publication reads with `seq` 0 and that
+stamp (ADR-0021 decision 5).
+
 The loopback implements `EventRaiseAt`, and refuses a stamp by the rule that
 [the `ridl-rt` design record](ridl-rt.md#the-ports) states.
 
@@ -934,18 +938,20 @@ So there is no table of members, only the timings `register` records (or, on a
   `I`, and does the same for each instance in `I::NESTED`, under the instance's
   number with the members of the nested interface. A signal of such a member
   reads `Fresh` or `Stale` against its staleness bound (`max`, or twice the
-  period under a strict period). Every other sample reads
-  `Freshness::Unbounded`: a member of an interface that was not registered, a
-  member whose timing declares no `max`, a member whose `min_us` or `max_us` in
-  a descriptor is written with a minus sign, is not a number, is not finite, or
-  does not fit the clock type (only the rounding of a fractional value, to the
-  nearest microsecond with halves away from zero, matches `ridl
-  build`;
-  non-numeric, negative and oversize text leave the member untimed here), and a
-  signal nothing has published yet. Every claim reads `remaining: None`, because
-  it is measured against a member's timing annotation. `Node::from_descriptor`
-  records the timings of each catalog that an instance on the selected machine
-  offers or maps, so a `Node` store needs no registration.
+  period under a strict period) plus the tolerance of the runtime
+  ([the tolerance of a read](#the-tolerance-of-a-read)). Every other sample
+  reads `Freshness::Unbounded`: a member of an interface that was not
+  registered, a member whose timing declares no `max`, a member whose `min_us`
+  or `max_us` in a descriptor is written with a minus sign, is not a number, is
+  not finite, or does not fit the clock type (only the rounding of a fractional
+  value, to the nearest microsecond with halves away from zero, matches
+  `ridl
+  build`; non-numeric, negative and oversize text leave the member
+  untimed here), and a signal nothing has published yet. Every claim reads
+  `remaining: None`, because it is measured against a member's timing
+  annotation. `Node::from_descriptor` records the timings of each catalog that
+  an instance on the selected machine offers or maps, so a `Node` store needs no
+  registration.
 - **no time to live without a recorded timing.** `EventSource::next` drops an
   occurrence whose age is greater than the `max` of its member, and keeps one
   whose age equals `max`. A member with no recorded timing, or a timing with no
@@ -967,7 +973,7 @@ driftsys/ridl#381 the constructor the Rust backend emits makes that check and
 panics on a mismatch (ADR-0023 decision 8). The check is the face's and not the
 runtime's.
 
-Three more that are the runtime's own shape rather than the descriptor's:
+Two more that are the runtime's own shape rather than the descriptor's:
 
 - **A settled outcome is kept until the caller releases it.** A call holds its
   slot of the call table until it is forgotten or its caller handle is dropped.
@@ -989,10 +995,6 @@ Three more that are the runtime's own shape rather than the descriptor's:
   [pass-1 dispositions on driftsys/ridl#553](https://github.com/driftsys/ridl/pull/553#issuecomment-5848559640)).
   The generated face's poll methods are `pub(crate)` since the async client, so
   a program that calls through the generated face never holds a correlation.
-- **An unpublished channel's envelope is stamped `Timestamp(0)`, not the time
-  the channel was created.** `Envelope`'s own documentation gives the creation
-  time; this runtime has no channel-creation event — a channel exists when
-  something publishes to it — so 0 is the only answer it has.
 - **`serve` with an empty slice records nothing**, so it leaves the handler
   unfiltered, the same as never having called it.
 
@@ -1033,6 +1035,44 @@ absences:
   before the injected failure is consumed, so arming it and then settling a
   claim that does not exist answers `UnknownClaim` and leaves the injection
   armed for the next real settlement.
+
+## The tolerance of a read
+
+A read measures a signal against the bound of its contract plus a tolerance
+(`ridl_rt::contract::Tolerance`; the rule and the defaults are in
+[the `ridl-rt` design](ridl-rt.md#the-consumer-tolerance)). The store keeps
+tolerances apart from timings. A read resolves the tolerance of a signal in this
+order, and takes the first that is set:
+
+1. the override of the signal;
+2. the tolerance of its interface, set by `register_with`;
+3. the default of the runtime, which starts as `Tolerance::DEFAULT`.
+
+- **`Loopback::set_tolerance(tolerance)`** sets the default of the runtime.
+- **`Loopback::register_with::<I>(tolerance)`** records the timings of `I` as
+  `register` does and sets the tolerance of the interface, for the signals under
+  `I::NUMBER` and for those of each instance in `I::NESTED`. `register::<I>()`
+  records the timings and clears no tolerance, so the interface tolerance that
+  an earlier `register_with::<I>` set remains; the signals of an interface that
+  was never given one follow the default of the runtime.
+- **`Loopback::set_signal_tolerance::<M>(tolerance)`** sets the override of the
+  signal that the generated marker type `M` names, under `M::Iface::NUMBER`.
+- **`Loopback::set_signal_tolerance_at(iface, ordinal, tolerance)`** sets the
+  same override for one signal under an interface number. A signal of a nested
+  interface is recorded under the number of its instance, which a marker type
+  does not name, so this form is the one that names it.
+
+A `Node` records the timings of its descriptor with no call, so it has the same
+three methods, `set_tolerance` and the two `set_signal_tolerance` forms, and no
+`register_with`. An override goes to the store of `M::Iface::CATALOG`, and a
+node that holds no store for that catalog returns `NodeError::UnknownCatalog`.
+
+Every method takes `&self`, and the store is behind the lock the loopback
+already holds, so every handle and attachment of one runtime observes the same
+tolerances, whether a call came before or after it was attached. Registering an
+interface again does not remove an override. `SignalReader::tolerance` of a port
+of the loopback returns the tolerance that a read of that signal applies, so a
+consumer built over the port applies the same bound.
 
 ## The node and its attachments
 

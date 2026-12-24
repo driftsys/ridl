@@ -5,17 +5,20 @@
 //! The crate reads the timing of every signal and event from the member
 //! descriptors of the interface and derives one timing plan per member. It
 //! compiles with `no_std` and `alloc`. Without `std` the crate exports
-//! `TimingOptions`, `TimedError`, `DeferredError` and `DrainReport`. The `std`
-//! feature links the standard library and adds the producer side (`Timed`,
-//! `TimedExt`, `TimedPairExt`, `Timer` and `ThreadTimer`), the consumer side
-//! (`ConsumeExt`, `TimedConsumer` and `Update`) and the timed bind of a
-//! component (`TimedComponent` and `TimedBindError`). The `tokio` feature adds
+//! `TimingOptions`, `Margin`, `MemberMargins`, `TimedError`, `DeferredError`
+//! and `DrainReport`. The `std` feature links the standard library and adds the
+//! producer side (`Timed`, `TimedExt`, `TimedPairExt`, `Timer` and
+//! `ThreadTimer`), the consumer side (`ConsumeExt`, `ConsumeOptions`,
+//! `TimedConsumer` and `Update`) and the timed bind of a component
+//! (`TimedComponent` and `TimedBindError`). The `tokio` feature adds
 //! `Timer::run`, `TimedPairExt::spawn` and `TaskTimer`, the
 //! `futures_sink::Sink` adapters of one signal or one event (`SignalSink`,
 //! `OccurrenceSink` and `SinkError`), and the `futures_core::Stream`
 //! implementation of `TimedConsumer`. The adapters are built with
 //! `Timed::signal_sink::<M>()` and `Timed::event_sink::<M>()`, two names
-//! because one generic name cannot cover both kinds on stable Rust.
+//! because one generic name cannot cover both kinds on stable Rust, and for a
+//! member of one nested instance with `Timed::signal_sink_in` and
+//! `Timed::event_sink_in`.
 //!
 //! # Usage
 //!
@@ -115,13 +118,52 @@
 //! # }
 //! ```
 //!
-//! `TimedExt::timed_with` takes `TimingOptions`, and `Timer::run` or
-//! `Timer::run_blocking` run a timer that the application spawns itself.
+//! `TimedExt::timed_with` takes `TimingOptions`. `TimedExt::timed_with_margins`
+//! also takes `MemberMargins`, which set a `Margin` for single range signals
+//! and events of the outer interface (`member`) or of one instance of a nested
+//! member (`member_in`), in place of the margin of the options; a member with no
+//! entry uses the options. The cap at half of `max` and the checks of the plan
+//! apply to such a member unchanged.
+//! `Timer::run` or `Timer::run_blocking` run a timer that the application
+//! spawns itself.
 //!
 //! `TimedComponent::timed_publisher` binds a provider face of a component over
 //! a timed producer port from a `PortSource`, the way `Component::provide`
 //! binds one over the port itself. It returns the face, a clone of the timed
 //! port for `take_error` and `report`, and the timer, which it does not start.
+//!
+//! # Nested instances
+//!
+//! An interface whose `Interface::NESTED` lists instances of other interfaces
+//! is timed as one unit. One `Timed` times the outer interface and every
+//! number in `NESTED`, so the writes that a generated view makes under the
+//! number of an instance are admitted. The timing state of each number is its
+//! own: a signal of an instance keeps its `min` window apart from the signal of
+//! the outer interface that has the same ordinal. A timing that cannot be met
+//! for a member of an instance returns `TimedError::InstanceRefreshUnmeetable`
+//! or `TimedError::InstancePeriodTooShort`, which name the number of the
+//! instance. If `NESTED` repeats a number or lists the outer number, the first
+//! entry for a number is used.
+//!
+//! `Timed::take_error` returns the deferred error of a member of the outer
+//! interface, and `Timed::take_error_of` takes the number as well, so it also
+//! returns the error of a member of an instance. The four lists of
+//! `DrainReport` count the outer interface only; `DrainReport::nested` holds
+//! one report for each instance that has something to report. The consumer
+//! yields the `Update::Instance*` variants for a signal of an instance, as
+//! [Consumer side](#consumer-side) describes.
+//!
+//! A commit through a view of an instance hands every write that the clone
+//! staged, under every number of the interface, to the timing state, which
+//! decides when each one is sent, because `Timed` keeps the default
+//! `SignalWriter::commit_interface`. The signal sinks (`Timed::signal_sink` and
+//! `Timed::event_sink`) cover members of the outer interface;
+//! `Timed::signal_sink_in` and `Timed::event_sink_in` cover a member of one
+//! instance and write under the interface number of that instance.
+//! `MemberMargins::member_in` sets the margin of a member of one instance.
+//!
+//! `TimedComponent::timed_publisher` over an outer face times its views with no
+//! change of call.
 //!
 //! # A commit can be split
 //!
@@ -162,16 +204,30 @@
 //!
 //! # Consumer side
 //!
-//! `ConsumeExt::consume::<I>()` takes a port and returns a `TimedConsumer`, which
-//! yields `Update` items: the samples and occurrences of the port,
-//! `Update::Stale` once when the staleness bound of a signal
-//! (`Timing::staleness_bound`: `max`, or twice the period under a strict
-//! period) passes with no newer sample, and `Update::Fresh` before the next
-//! newer sample. It subscribes every event of the interface and watches every
-//! signal. `try_next` does not wait, `next_blocking` waits on a thread, and
-//! with the `tokio` feature the consumer is a `futures_core::Stream`, which
-//! needs a tokio runtime when a poll arms a staleness deadline. The first scan yields the
-//! occurrences that the port holds and then the held samples, so a held
+//! `ConsumeExt::consume::<I>()` takes a port and returns a `TimedConsumer`,
+//! which yields `Update` items: the samples and occurrences of the port,
+//! `Update::Stale` once when the staleness bound of a signal passes with no
+//! newer sample, and `Update::Fresh` before the next newer sample. The bound is
+//! `Member::staleness_bound_with` of the tolerance of the signal: the exact
+//! bound of the contract (`Timing::staleness_bound`: `max`, or twice the period
+//! under a strict period) plus an allowance; under a strict period the
+//! tolerance's periodic factor replaces the 2. The consumer takes the tolerance
+//! of each signal from the port (`SignalReader::tolerance`) under the interface
+//! number of the signal, so it applies the rule that a read of the same port
+//! applies; `ConsumeExt::consume_with` and `ConsumeOptions` replace it for one
+//! consumer. A `ConsumeOptions::signal` entry applies to a signal of the outer
+//! interface, a `ConsumeOptions::signal_in` entry to a signal of one instance
+//! of a nested member, and `ConsumeOptions::tolerance` to every signal, those
+//! of nested instances included. The consumer
+//! subscribes every event of the interface and of its nested instances and
+//! watches every signal of both. An item of a signal of an instance has the
+//! interface number of the instance: `Update::InstanceSample`,
+//! `Update::InstanceStale` and `Update::InstanceFresh` take the place of the
+//! three variants above, and an occurrence carries the number in its envelope.
+//! `try_next` does not wait, `next_blocking` waits on a thread, and with the
+//! `tokio` feature the consumer is a `futures_core::Stream`, which needs a
+//! tokio runtime when a poll arms a staleness deadline. The first scan yields
+//! the occurrences that the port holds and then the held samples, so a held
 //! occurrence comes before a held sample.
 //!
 //! The deadlines are in the clock of the port (`Clock::now`). The wait is the
@@ -217,7 +273,9 @@
 //! port.set(InterfaceNo(1), A, &[7]).unwrap();
 //! port.commit();
 //! assert!(matches!(consumer.try_next(), Some(Update::Sample { .. })));
-//! loopback.advance(Duration(100_001));
+//! // The loopback applies `Tolerance::DEFAULT`: 100 ms plus an allowance of
+//! // 10 ms.
+//! loopback.advance(Duration(110_001));
 //! assert_eq!(consumer.try_next(), Some(Update::Stale { ord: A }));
 //! ```
 //!
@@ -228,7 +286,9 @@
 //!
 //! An error that the inner port returns for a held value is logged with
 //! `tracing::warn!`, counted in the `DrainReport` and kept for
-//! `Timed::take_error`; it is not returned by a later call.
+//! `Timed::take_error` (a member of the outer interface) or
+//! `Timed::take_error_of` (a member of a nested instance); it is not returned
+//! by a later call.
 
 #![no_std]
 
@@ -266,9 +326,9 @@ pub use crate::engine::{DeferredError, DrainReport};
 #[cfg(feature = "std")]
 pub use bind::{TimedBindError, TimedComponent};
 #[cfg(feature = "std")]
-pub use consumer::{ConsumeExt, TimedConsumer, Update};
+pub use consumer::{ConsumeExt, ConsumeOptions, TimedConsumer, Update};
 pub use error::TimedError;
-pub use options::TimingOptions;
+pub use options::{Margin, MemberMargins, TimingOptions};
 #[cfg(feature = "tokio")]
 pub use sink::{OccurrenceSink, SignalSink, SinkError};
 #[cfg(feature = "tokio")]

@@ -9,7 +9,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use ridl_rt::contract::{CatalogHash, InterfaceNo, Kind, Ordinal};
+use ridl_rt::contract::{CatalogHash, InterfaceNo, Kind, Ordinal, Timing, TimingMode, Tolerance};
+use ridl_rt::sample::Duration as SampleDuration;
 
 use crate::frame::Target;
 
@@ -129,9 +130,9 @@ impl MemberTable {
     }
 
     /// The staleness bound of a signal: its `max`, or twice its `max` for a
-    /// member marked with a strict period, the same bound as
-    /// [`ridl_rt::contract::Timing::staleness_bound`]. `None` for a key the
-    /// catalog does not hold and for a member with no `max`.
+    /// member marked with a strict period. It is computed on the `Duration`
+    /// given to [`insert`](Self::insert), with no rounding. `None` for a key
+    /// the catalog does not hold and for a member with no `max`.
     pub fn staleness_bound(&self, iface: InterfaceNo, ord: Ordinal) -> Option<Duration> {
         let entry = self.members.get(&(iface, ord))?;
         let max = entry.max?;
@@ -140,6 +141,39 @@ impl MemberTable {
         } else {
             Some(max)
         }
+    }
+
+    /// The staleness bound of a signal with a consumer's `tolerance` added,
+    /// by the rule of
+    /// [`ridl_rt::contract::Timing::staleness_bound_with`]. That rule works in
+    /// whole microseconds, so a sub-microsecond part of the `Duration` passed
+    /// to [`insert`](Self::insert) is dropped, and a `max` above `i64::MAX`
+    /// microseconds is clamped. For a whole-microsecond `max` and
+    /// [`Tolerance::EXACT`] the result is that of
+    /// [`staleness_bound`](Self::staleness_bound), except that the result
+    /// saturates at `i64::MAX` microseconds, which a strict entry whose doubled
+    /// `max` is above that limit reaches. `None` for a key the
+    /// catalog does not hold and for a member with no `max`.
+    pub fn staleness_bound_with(
+        &self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        tolerance: &Tolerance,
+    ) -> Option<Duration> {
+        let entry = self.members.get(&(iface, ord))?;
+        let max = entry.max?;
+        let micros = i64::try_from(max.as_micros()).unwrap_or(i64::MAX);
+        let timing = Timing {
+            mode: if entry.strict_period {
+                TimingMode::StrictPeriodic
+            } else {
+                TimingMode::Range
+            },
+            min: None,
+            max: Some(SampleDuration(micros)),
+        };
+        let bound = timing.staleness_bound_with(tolerance)?;
+        Some(Duration::from_micros(u64::try_from(bound.0).unwrap_or(0)))
     }
 
     /// Marks the member under `(iface, ord)` as one whose reply is a stream;
@@ -246,6 +280,68 @@ impl MemberTable {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ridl_rt::contract::Tolerance;
+
+    #[test]
+    fn the_staleness_bound_keeps_a_sub_microsecond_max() {
+        let (i, range, strict) = (InterfaceNo(1), Ordinal(1), Ordinal(2));
+        let max = Duration::from_nanos(500);
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.insert(i, range, Kind::Signal, Some(max));
+        t.insert(i, strict, Kind::Signal, Some(max));
+        t.set_strict_period(i, strict);
+        assert_eq!(t.staleness_bound(i, range), Some(Duration::from_nanos(500)));
+        assert_eq!(
+            t.staleness_bound(i, strict),
+            Some(Duration::from_nanos(1000))
+        );
+    }
+
+    #[test]
+    fn the_bound_with_a_tolerance_rounds_down_and_clamps() {
+        let (i, o) = (InterfaceNo(1), Ordinal(1));
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.insert(i, o, Kind::Signal, Some(Duration::from_nanos(1500)));
+        assert_eq!(
+            t.staleness_bound_with(i, o, &Tolerance::EXACT),
+            Some(Duration::from_micros(1))
+        );
+        t.insert(i, o, Kind::Signal, Some(Duration::MAX));
+        assert_eq!(
+            t.staleness_bound_with(i, o, &Tolerance::EXACT),
+            Some(Duration::from_micros(i64::MAX as u64))
+        );
+    }
+
+    #[test]
+    fn the_exact_tolerance_equals_the_staleness_bound_for_whole_microseconds() {
+        let (i, range, strict) = (InterfaceNo(1), Ordinal(1), Ordinal(2));
+        let period = Duration::from_millis(10);
+        let mut t = MemberTable::new("ws.test", CatalogHash([7; 32]));
+        t.insert(i, range, Kind::Signal, Some(period));
+        t.insert(i, strict, Kind::Signal, Some(period));
+        t.set_strict_period(i, strict);
+        assert_eq!(t.staleness_bound(i, range), Some(period));
+        assert_eq!(t.staleness_bound(i, strict), Some(period * 2));
+        for o in [range, strict] {
+            assert_eq!(
+                t.staleness_bound_with(i, o, &Tolerance::EXACT),
+                t.staleness_bound(i, o)
+            );
+        }
+        assert_eq!(
+            t.staleness_bound_with(i, range, &Tolerance::DEFAULT),
+            Some(Duration::from_millis(20))
+        );
+        assert_eq!(
+            t.staleness_bound_with(i, strict, &Tolerance::DEFAULT),
+            Some(Duration::from_millis(30))
+        );
+        assert_eq!(
+            t.staleness_bound_with(i, Ordinal(9), &Tolerance::DEFAULT),
+            None
+        );
+    }
 
     #[test]
     fn a_later_insert_clears_the_strict_period_mark() {

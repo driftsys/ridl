@@ -5,7 +5,7 @@
 
 use alloc::vec::Vec;
 
-use ridl_rt::contract::Ordinal;
+use ridl_rt::contract::{InterfaceNo, Ordinal};
 use ridl_rt::error::Contract;
 use ridl_rt::port::{RaiseError, WriteError};
 use ridl_rt::sample::Timestamp;
@@ -14,6 +14,7 @@ use ridl_rt::trace::TraceContext;
 use crate::options::TimingOptions;
 use crate::plan::{MemberPlan, Micros};
 
+mod cores;
 mod event;
 #[cfg(test)]
 mod event_tests;
@@ -24,6 +25,8 @@ mod strict;
 #[cfg(test)]
 mod strict_tests;
 
+#[cfg(feature = "std")]
+pub(crate) use cores::Cores;
 use event::EventState;
 use signal::RangeState;
 use strict::StrictState;
@@ -51,7 +54,8 @@ pub(crate) enum Send {
 }
 
 /// The failure of an inner send that no caller received: the first one of a
-/// member is kept for `Timed::take_error`.
+/// member is kept for `Timed::take_error` (a member of the outer interface) or
+/// `Timed::take_error_of` (a member of a nested instance).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DeferredError {
@@ -71,7 +75,8 @@ pub(crate) enum Admit {
 }
 
 /// What the wrapper did not send, per ordinal. An ordinal that has no entry
-/// has a count of zero.
+/// has a count of zero. The report of a nested instance is in `nested`, keyed
+/// by interface number.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct DrainReport {
@@ -84,6 +89,10 @@ pub struct DrainReport {
     pub refused: Vec<(Ordinal, usize)>,
     /// Sends that the inner port refused, `Busy` excluded.
     pub send_failed: Vec<(Ordinal, usize)>,
+    /// The report of each nested instance whose report is not empty, by
+    /// interface number, in subtree order. The four lists above count the
+    /// members of the outer interface only.
+    pub nested: Vec<(InterfaceNo, DrainReport)>,
 }
 
 fn bump(counts: &mut Vec<(Ordinal, usize)>, ordinal: Ordinal, by: usize) {
@@ -124,9 +133,12 @@ impl Core {
                         Slot::Range(RangeState::new(min, max, margin))
                     }
                     MemberPlan::Strict { period } => Slot::Strict(StrictState::new(period)),
-                    MemberPlan::Event { min, ttl, margin } => {
-                        Slot::Event(EventState::new(min, ttl, margin, opts))
-                    }
+                    MemberPlan::Event {
+                        min,
+                        ttl,
+                        margin,
+                        floor,
+                    } => Slot::Event(EventState::new(min, ttl, margin, floor, opts)),
                     MemberPlan::Untimed => Slot::Passive,
                 };
                 (ordinal, slot)
@@ -232,7 +244,8 @@ impl Core {
     /// `Send::Raise` that the core or `on_raise` produced. Nothing was
     /// published, so the occurrence returns to the head of its queue, no
     /// window applies, and `due` tries again after
-    /// `max(1 ms, min(margin_floor, min))`.
+    /// `max(1 ms, min(floor, min))`, where `floor` is the margin floor of the
+    /// member.
     pub(crate) fn on_inner_busy(&mut self, ordinal: Ordinal, send: Send, now: Micros) {
         if let Some((_, Slot::Event(state))) = self.members.iter_mut().find(|(o, _)| *o == ordinal)
         {

@@ -1,7 +1,7 @@
 //! Restricted port delegation for a descriptor attachment.
 use super::Reservation;
 use crate::Loopback;
-use ridl_rt::contract::{CatalogRef, InterfaceNo, Ordinal};
+use ridl_rt::contract::{CatalogRef, InterfaceNo, Ordinal, Tolerance};
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::error::CallError;
 use ridl_rt::port::*;
@@ -37,6 +37,9 @@ impl Clock for Attachment {
 impl SignalReader for Attachment {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: ridl_rt::port::Check) {
         self.ports.check_with(iface, ord, check);
+    }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        self.ports.tolerance(iface, ordinal)
     }
     fn read(
         &self,
@@ -116,6 +119,12 @@ impl SignalWriter for Attachment {
     fn commit(&mut self) {
         if !self.listener {
             self.ports.commit();
+        }
+    }
+
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        if !self.listener {
+            self.ports.commit_interface(iface);
         }
     }
 }

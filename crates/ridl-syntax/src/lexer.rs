@@ -224,6 +224,9 @@ pub fn lex(input: &str, profile: Profile) -> Vec<Token<'_>> {
     refine(input, &raws, profile)
 }
 
+/// U+FEFF, accepted at offset 0 of a source file.
+const BYTE_ORDER_MARK: char = '\u{feff}';
+
 /// Runs `logos` and lifts regex literals out of the raw stream (typl reference
 /// §2.7). On a regex literal the scan is driven from the source and lexing
 /// resumes from the literal's end, so the pattern bytes are never mis-tokenised
@@ -236,6 +239,17 @@ fn raw_tokens(input: &str) -> Vec<Raw> {
     let mut prev_kind: Option<SyntaxKind> = None;
     let mut prev_text: &str = "";
     let mut base = 0usize;
+    // One byte order mark at offset 0, which some editors write, is trivia
+    // (typl reference §2.1). It stays a token, so the tree stays lossless and
+    // every offset counts it. Anywhere else it is an invalid character.
+    if input.starts_with(BYTE_ORDER_MARK) {
+        base = BYTE_ORDER_MARK.len_utf8();
+        out.push(Raw {
+            kind: SyntaxKind::Whitespace,
+            start: 0,
+            end: base,
+        });
+    }
     'relex: loop {
         let mut lexer = RawToken::lexer(&input[base..]);
         while let Some(result) = lexer.next() {

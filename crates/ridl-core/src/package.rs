@@ -13,7 +13,7 @@
 //! [`package_of`] lookup query, and the pure package-declaration reader the
 //! loader's law checks build on.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use ridl_syntax::ast::{AstNode as _, PathType, ServiceDef, SourceFile};
 use ridl_syntax::{SyntaxKind, SyntaxNode};
@@ -111,17 +111,22 @@ pub struct Package {
 /// Every loaded package plus the workspace root's own `[imports]` map.
 ///
 /// `imports` is ADR-0002 §5 step 3 only — the shared default for every
-/// member. It is **not** merged with member maps: the task 9 resolver walks
-/// the order itself — workspace member ([`package_of`]) → the referencing
+/// member. It is **not** merged with member maps: the resolver in `ridl-sem`
+/// walks the order itself — workspace member ([`package_of`]) → the referencing
 /// package's own [`Package::imports`] → this map → error. In a standalone
-/// package load the manifest's `[imports]` ride on the packages and this map
-/// is empty.
+/// package load the manifest's `[imports]` ride on the packages and this map is
+/// empty.
 #[salsa::input(debug)]
 pub struct Workspace {
     #[returns(ref)]
     pub packages: Vec<Package>,
     #[returns(ref)]
     pub imports: BTreeMap<String, String>,
+    /// The URL of every remote unit the loader loaded, a unit with no package
+    /// included. Empty in a workspace the loader did not build.
+    #[default]
+    #[returns(ref)]
+    pub loaded_remotes: BTreeSet<String>,
 }
 
 /// The package named `name` in `ws`, or `None` when no loaded package carries

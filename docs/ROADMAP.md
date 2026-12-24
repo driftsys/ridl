@@ -899,9 +899,8 @@ at generation, as the FlatBuffers codec refuses one, so the ros2 corpus packages
 do not generate with proto3. Its as-built record is
 [the proto3 codec design record](design/proto3-codec.md). Follow-ups:
 driftsys/ridl#996 (a platform-wide payload ceiling for both codecs, which would
-cap such a bound instead of refusing it) and driftsys/ridl#997 (the codec does
-not reproduce the `.proto` emitter's name-collision refusals). The row stays in
-the table above, as the row of E11.7 does, because the section is not complete.
+cap such a bound instead of refusing it). The row stays in the table above, as
+the row of E11.7 does, because the section is not complete.
 
 **Known defects to clear with this work:** driftsys/ridl#302 (a union-arm
 retirement would shift FlatBuffers wire discriminants silently).
@@ -1176,19 +1175,25 @@ to be cut when all three had landed:
 - **E2.14, nested interface members** (driftsys/ridl#1084). The language surface
   is built and ships in the first release after 0.24.0, which shipped without
   it. Stage 1 of the Rust face and the catalog rows (driftsys/ridl#1512,
-  ADR-0038) landed on 2026-12-10; streams and uploads of a nested interface
-  (driftsys/ridl#1516), per-instance commit (driftsys/ridl#1518) and the bounded
-  form are not built.
+  ADR-0038) landed on 2026-12-10, and per-instance commit (driftsys/ridl#1518)
+  gives a view of an instance its own `commit` on a runtime that overrides
+  `commit_interface` (over a timed port the view commits the whole port). The
+  TypeScript client of a nested member (driftsys/ridl#1522) landed on
+  2026-12-17, and a nested interface of another package in the TypeScript output
+  (driftsys/ridl#1540) on 2026-12-22, and streams and uploads of a nested
+  interface in the Rust output (driftsys/ridl#1516) the same day, and in the
+  TypeScript output (driftsys/ridl#1552) the same day; the bounded form is not
+  built.
 - **E6.20, a partition under `machine`** (driftsys/ridl#1085). Not built, and no
   release is assigned to it.
 
 The maintainer also decided on 2026-11-25 that the `.rxdl` profile (E7.1,
 driftsys/ridl#68) is scheduled for 0.24.0.
 
-| ID    | Story                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Done when                                                                                                                                                                                                                                                                                                                                                             | Size |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| E2.14 | Nested interface members: an interface member, or a member of an inline service shape, names another interface in a named form (`slot0 : Widget`) or an indexed form (`slots : [Widget; 5]`), and each instance has its own interface number. **The language surface landed (driftsys/ridl#1084), and stage 1 of the Rust face over the per-instance numbers and the catalog rows landed (driftsys/ridl#1512, ADR-0038); streams and uploads of a nested interface (driftsys/ridl#1516) and the bounded form, which has no issue yet, are the follow-ups.** | a contract with a named and an indexed nested member is checked, locked and diffed; `ridl build` accepts it for the IR dumps, `--emit codegen-model`, `--emit catalog` and `--emit rust`, and `--emit typescript`, `proto`, `flatbuffers`, `podbuf`, `codegen-request` and `deployment` and every codegen plugin are refused with RIDL-167 before anything is written | L    |
-| E6.20 | A partition under `machine`: an optional grouping that carries an assurance level, with one implicit partition when a machine declares none, and a mixed-level placement rejected at check                                                                                                                                                                                                                                                                                                                                                                  | a component whose `labels` demand a higher level than its partition is rejected, and a machine that declares no partition lowers with one implicit partition                                                                                                                                                                                                          | M    |
+| ID    | Story                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Done when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Size |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| E2.14 | Nested interface members: an interface member, or a member of an inline service shape, names another interface in a named form (`slot0 : Widget`) or an indexed form (`slots : [Widget; 5]`), and each instance has its own interface number. **The language surface landed (driftsys/ridl#1084), stage 1 of the Rust face over the per-instance numbers and the catalog rows landed (driftsys/ridl#1512, ADR-0038), and the TypeScript client of a nested member landed (driftsys/ridl#1522); streams and uploads of a nested interface in the Rust output landed (driftsys/ridl#1516), and in the TypeScript output (driftsys/ridl#1552); the bounded form, which has no issue yet, is the follow-up.** | a contract with a named and an indexed nested member is checked, locked and diffed; `ridl build` accepts it for the IR dumps, `--emit codegen-model`, `--emit catalog`, `--emit rust`, `--emit typescript`, `--emit proto`, `--emit flatbuffers`, `--emit podbuf`, `--emit deployment` (driftsys/ridl#1527) and `--emit codegen-request`; a codegen plugin whose table does not set `nested-members = true` is refused with RIDL-167 before anything is written, and a plugin whose table sets it is sent the member (driftsys/ridl#1526) | L    |
+| E6.20 | A partition under `machine`: an optional grouping that carries an assurance level, with one implicit partition when a machine declares none, and a mixed-level placement rejected at check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | a component whose `labels` demand a higher level than its partition is rejected, and a machine that declares no partition lowers with one implicit partition                                                                                                                                                                                                                                                                                                                                                                              | M    |
 
 **E2.14 is recorded by ADR-0037.** The maintainer took the nested-interface
 design note,
@@ -1199,10 +1204,15 @@ The row is the note's first step, the language and the IR, and it has landed.
 Stage 1 of its second step, the Rust face over the per-instance numbers
 (driftsys/ridl#1512), landed on 2026-12-10 and is recorded by
 [ADR-0038](decisions/ADR-0038-nested-members-rust-face.md): the Rust face, the
-catalog rows, the attach table rows and the rsdl lowering. Streams and uploads
-of a nested interface are driftsys/ridl#1516, per-instance commit is
-driftsys/ridl#1518, and the third step, the bounded form, is not in this
-release; none of the three has a row yet.
+catalog rows, the attach table rows and the rsdl lowering, and the TypeScript
+client of a nested member (driftsys/ridl#1522) landed on 2026-12-17. Streams and
+uploads of a nested interface in the Rust output (driftsys/ridl#1516) landed on
+2026-12-22, and in the TypeScript output (driftsys/ridl#1552) the same day; the
+next step, the bounded form, is not in this release and has no row yet. A nested
+interface of another package in the TypeScript output (driftsys/ridl#1540)
+landed on 2026-12-22. Per-instance commit (driftsys/ridl#1518) gives a view of
+an instance its own `commit` on a runtime that overrides `commit_interface`;
+over a timed port the view commits the whole port.
 
 **E6.20 reopens decision D-2.** D-2 of
 [`2026-09-12-rsdl-rewrite-decisions.md`](archive/2026-09-12-rsdl-rewrite-decisions.md)

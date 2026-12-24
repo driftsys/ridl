@@ -1003,7 +1003,7 @@ expression: log
             {
               "id": "RIDL-167",
               "shortDescription": {
-                "text": "nested interface members are not generated yet"
+                "text": "nested interface members are not sent to a codegen plugin"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -1012,7 +1012,7 @@ expression: log
             {
               "id": "RIDL-168",
               "shortDescription": {
-                "text": "nested member that `--emit rust` cannot generate"
+                "text": "nested member that the Rust or TypeScript output cannot generate"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -1294,15 +1294,6 @@ expression: log
               "id": "RSDL-307",
               "shortDescription": {
                 "text": "`Unit` written in source"
-              },
-              "defaultConfiguration": {
-                "level": "error"
-              }
-            },
-            {
-              "id": "RSDL-308",
-              "shortDescription": {
-                "text": "a component requires an interface listed by a service it offers"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -1787,7 +1778,7 @@ expression: log
             {
               "id": "MANI-015",
               "shortDescription": {
-                "text": "a `[backend.<name>]` value has the wrong shape: `encodings` is not an array of known, distinct encoding names, `wasm`, `codec` or `transcode` is not a boolean, or a `[limits]` value is not a non-negative integer or a table"
+                "text": "a `[backend.<name>]` value has the wrong shape: `encodings` is not an array of known, distinct encoding names, `wasm`, `codec`, `transcode` or `nested-members` is not a boolean, or a `[limits]` value is not a non-negative integer or a table"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -2069,7 +2060,7 @@ expression: log
         },
         {
           "ruleId": "MANI-101",
-          "ruleIndex": 205,
+          "ruleIndex": 204,
           "level": "error",
           "message": {
             "text": "could not fetch `demo`"

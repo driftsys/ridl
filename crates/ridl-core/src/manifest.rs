@@ -184,6 +184,10 @@ pub const CODEC_KEY: &str = "codec";
 /// least two encodings in the same table, which is MANI-020.
 pub const TRANSCODE_KEY: &str = "transcode";
 
+/// The key of a `[backend.<name>]` table that declares that the codegen plugin
+/// of that name reads nested interface members. Only the root manifest sets it.
+pub const NESTED_MEMBERS_KEY: &str = "nested-members";
+
 /// One `[backend.<name>]` table (ADR-0002 §4). The table is the same for every
 /// backend name; whether a backend honours it is the backend's concern.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -204,6 +208,10 @@ pub struct BackendTable {
     /// functions between the encodings of this table. `false` for an absent
     /// key and for a value that is not a boolean, which is MANI-015.
     pub transcode: bool,
+    /// The `nested-members` value: `true` declares that the codegen plugin of
+    /// this name reads nested interface members. `false` for an absent key and
+    /// for a value that is not a boolean, which is MANI-015.
+    pub nested_members: bool,
 }
 
 /// The raw `[defaults]` timing strings of one manifest, or the merge of
@@ -685,6 +693,7 @@ struct RawBackend {
     wasm: Option<Spanned<toml::Value>>,
     codec: Option<Spanned<toml::Value>>,
     transcode: Option<Spanned<toml::Value>>,
+    nested_members: Option<Spanned<toml::Value>>,
 }
 
 /// A value that is either the table or array shape a reader expects (`Right`)
@@ -807,6 +816,8 @@ shape_visitor!(
                 table.codec = Some(map.next_value()?);
             } else if key == TRANSCODE_KEY {
                 table.transcode = Some(map.next_value()?);
+            } else if key == NESTED_MEMBERS_KEY {
+                table.nested_members = Some(map.next_value()?);
             } else {
                 map.next_value::<serde::de::IgnoredAny>()?;
             }
@@ -930,6 +941,19 @@ fn collect_backends(
                     file_id,
                     transcode.span(),
                     format!("`[backend.{name}] transcode` holds `{other}`, which is not a boolean"),
+                )),
+            }
+        }
+        if let Some(nested_members) = table.nested_members {
+            match nested_members.get_ref() {
+                toml::Value::Boolean(value) => entry.nested_members = *value,
+                other => diags.push(error(
+                    DiagCode::MANI_015,
+                    file_id,
+                    nested_members.span(),
+                    format!(
+                        "`[backend.{name}] nested-members` holds `{other}`, which is not a boolean"
+                    ),
                 )),
             }
         }
@@ -1169,6 +1193,7 @@ pub const KNOWN_KEYS: &[(&str, &[KnownKey])] = &[
             (WASM_KEY, "boolean", ""),
             (CODEC_KEY, "boolean", "implies backend.rust.wasm"),
             (TRANSCODE_KEY, "boolean", "needs two encodings"),
+            (NESTED_MEMBERS_KEY, "boolean", "codegen plugins only"),
         ],
     ),
 ];
@@ -2225,6 +2250,37 @@ version = \"1.0.0\"
             manifest.expect("the manifest parses").backends["rust"].wasm,
             None
         );
+    }
+
+    #[test]
+    fn backend_table_reads_nested_members() {
+        let text = format!("{PACKAGE_HEAD}[backend.kotlin]\nnested-members = true\n");
+        let (manifest, diags) = parse(&text);
+        assert!(diags.is_empty(), "{diags:?}");
+        assert!(manifest.expect("the manifest parses").backends["kotlin"].nested_members);
+    }
+
+    #[test]
+    fn nested_members_defaults_to_false() {
+        for body in ["wasm = false\n", "nested-members = false\n"] {
+            let text = format!("{PACKAGE_HEAD}[backend.kotlin]\n{body}");
+            let (manifest, diags) = parse(&text);
+            assert!(diags.is_empty(), "{diags:?}");
+            assert!(!manifest.expect("the manifest parses").backends["kotlin"].nested_members);
+        }
+    }
+
+    #[test]
+    fn nested_members_that_is_not_a_boolean_is_mani_015() {
+        let text = format!("{PACKAGE_HEAD}[backend.kotlin]\nnested-members = \"yes\"\n");
+        let (manifest, diags) = parse(&text);
+        assert_eq!(codes(&diags), vec!["MANI-015"]);
+        assert_eq!(
+            diags[0].message,
+            "`[backend.kotlin] nested-members` holds `\"yes\"`, which is not a boolean"
+        );
+        assert_eq!(span_text(&text, &diags[0]), "\"yes\"");
+        assert!(!manifest.expect("the manifest parses").backends["kotlin"].nested_members);
     }
 
     #[test]

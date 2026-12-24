@@ -203,7 +203,12 @@ here because typl is the foundation document.
 Source files are encoded in **UTF-8**
 ([Unicode 15.0](https://www.unicode.org/versions/Unicode15.0.0/),
 [RFC 3629](https://www.rfc-editor.org/rfc/rfc3629)). Non-ASCII characters are
-permitted only inside string literals and doc comments.
+permitted only inside comments (line, block, and doc comments), string literals,
+and regex literals. Anywhere else a non-ASCII character is an invalid character,
+with one exception: a file may start with one byte order mark (U+FEFF), which
+some editors write. The mark at the start of the file carries no meaning, and
+`ridl fmt` removes it. A second U+FEFF after it is an invalid character. A
+diagnostic column on the first line counts the leading mark as one character.
 
 ### 2.2 Whitespace, Line Endings, Separators
 
@@ -395,6 +400,20 @@ three are hard errors.
 > wildcards outright. This document follows ADR-0002: wildcard import is a
 > **compile error** (TYPL-003). The RIDL Language Reference should be amended to
 > match.
+
+**An import of a declaration that is not there.** When the imported package is
+loaded and has no declaration of that name, or the declaration is `internal`,
+the import binds nothing. It is a warning, TYPL-007, when no reference uses the
+name, or when a local declaration or `ridl.std` answers it; the message says
+whether the declaration is missing or `internal`. Otherwise the import draws
+nothing, and the error, if there is one, is at the use. One limit: a bare
+identifier in a value or a contract clause counts as a use without being
+resolved, so the use of a parameter with the same name as the import counts as a
+use of the import, which then draws nothing.
+
+An import whose package does not resolve is an error of its own. An import under
+a pinned `[imports]` key whose unit was not loaded draws nothing at the import:
+the loader's diagnostic for the unit is the report.
 
 **Implicit imports** — always available: all definitions in the same package,
 and all definitions in `ridl.std` (Appendix A).
@@ -728,8 +747,9 @@ control an author needs: `integer [0..255]` _is_ a `uint8`, `integer [0..65535]`
 _is_ a `uint16`, and the compiler derives the narrowest safe width once (§4.2,
 §4.3) and passes it to every backend. The ten concrete width names
 (`uint8 … float64`) are not keywords, not primitives, and not writable anywhere
-in a `.typl` source — writing one is a parse error (there is no production for
-it).
+in a `.typl` source. Writing one is an error: where a type name is expected,
+such as a field or a constant, it is an unknown type (TYPL-011), and as the
+backing of a `type` it is read as a unit expression (TYPL-110).
 
 Range-driven inference has one known hazard: widening `[0..250]` to `[0..300]`
 silently flips the wire type `uint8 → uint16` — a wire ABI break from a
@@ -962,7 +982,9 @@ struct DriverProfile {
 }
 ```
 
-Re-declaring a field under a reserved name is a compile error (TYPL-210).
+Re-declaring a field under a reserved name is a compile error (TYPL-210). A
+second `reserved` entry for one name or one value in one body is a warning
+(TYPL-211); each entry still holds its own place in the declaration order.
 
 **`reserved` in an `enum` body.** Both forms are legal there, and they guarantee
 different things. `reserved 3` retires the wire **value** 3: it is never reused
@@ -1072,10 +1094,10 @@ open enum DtcStatus {
 
 **Evolution.**
 
-- Appending a value to an open enum is compatible, except under the podbuf
-  encoding when the value changes the integer width or the signedness of the
-  enum: that append is breaking (`ridl diff` reports it as
-  `podbuf_width_change`).
+- Appending a value to an enum that was already open and stays open is
+  compatible, except under the podbuf encoding when the value changes the
+  integer width or the signedness of the enum: that append is breaking
+  (`ridl diff` reports it as `podbuf_width_change`).
 - Appending a value to a strict enum is breaking for every encoding, because a
   reader that was built before the append refuses the new value.
 - Removing a value, or giving a value another number, is breaking, open or
@@ -1083,7 +1105,8 @@ open enum DtcStatus {
 - Changing a strict enum to an open enum is compatible on the wire, because
   every value that was valid stays valid. A consumer that matches the enum
   exhaustively in a language with exhaustive matching must handle the unknown
-  case.
+  case. A value appended in the same change is breaking, because a reader of the
+  strict enum refuses it.
 - Changing an open enum to a strict enum is breaking, because a producer may
   already send a value that the strict reader refuses.
 
@@ -1122,12 +1145,12 @@ An `enumset` is **strict** by default: a bit that the declaration does not name
 is invalid. The modifier `open` before `enumset` makes it **open**: any bit that
 fits the width is valid, an undeclared bit is kept, and the named flags are the
 declared bits that are set. The rules of §8.1 for evolution apply to bits in
-place of values: appending a bit to an open enumset is compatible (except under
-the podbuf encoding when the bit changes the integer width, which is breaking
-and reported by `ridl diff` as `podbuf_width_change`, and under the FlatBuffers
-encoding when the bit changes the FlatBuffers scalar
-(`flatbuffers_width_change`), and under the proto3 encoding when a bit at
-position 32 changes the field from `uint32` to `uint64`
+place of values: appending a bit to an enumset that was already open and stays
+open is compatible (except under the podbuf encoding when the bit changes the
+integer width, which is breaking and reported by `ridl diff` as
+`podbuf_width_change`, and under the FlatBuffers encoding when the bit changes
+the FlatBuffers scalar (`flatbuffers_width_change`), and under the proto3
+encoding when a bit at position 32 changes the field from `uint32` to `uint64`
 (`proto3_width_change`)), appending a bit to a strict enumset is breaking for
 every encoding, and removing a bit or moving it to another position is breaking.
 
@@ -1270,8 +1293,8 @@ struct SensorBounds {
   `snake_case` are refused (RIDL-149, ridl §16.4), as in a struct
 - The empty tuple `()` is the unit type (its interaction role is defined by
   ridl)
-- The same tuple shape used in multiple places draws a linter warning: extract a
-  named `struct` (TYPL-205)
+- The same tuple shape used in multiple places is a reason to extract a named
+  `struct`. The linter warning for it (TYPL-205) is not implemented
 
 ---
 
@@ -1463,10 +1486,12 @@ permitted; no semicolons.
 
 ### 15.3 Type Usage
 
-- `string` and `bytes` must not be used directly as field types — always define
-  a named `type` (the ridl profile grants streams an element-type exception, and
-  the element has no bound there: `<bytes>` is a byte stream and `<string>` a
-  UTF-8 text stream, ridl §12.2; there is no exception inside typl)
+- A bare `string` or `bytes`, one with no constraint, must not be used as a
+  field type, a tuple field type, an array element or a map value (TYPL-208):
+  define a named `type`, or constrain the primitive inline (`bytes [8]`,
+  `string [1..10]`). A map key is not a field position (§12.2). The ridl profile
+  grants streams an element-type exception, and the element has no bound there:
+  `<bytes>` is a byte stream and `<string>` a UTF-8 text stream (ridl §12.2)
 - All variable-size types declare explicit bounds
 - `union` arms reference named types only
 - Prefer named types over inline primitives for all domain concepts
@@ -1500,19 +1525,19 @@ scope is checked under, is in ridl §16.4.
 
 ### 16.1 Module (TYPL-0xx)
 
-| Code     | Rule                                                         | Severity |
-| -------- | ------------------------------------------------------------ | -------- |
-| TYPL-001 | more than one `package` declaration in a file                | error    |
-| TYPL-002 | package name does not mirror the directory path              | error    |
-| TYPL-003 | wildcard, relative, or re-exporting import                   | error    |
-| TYPL-004 | circular package imports                                     | error    |
-| TYPL-005 | a public declaration exposes an `internal` type              | error    |
-| TYPL-006 | conflicting imports without an alias                         | error    |
-| TYPL-007 | unused import                                                | warning  |
-| TYPL-008 | import alias without an actual collision                     | warning  |
-| TYPL-009 | duplicate definition of the same name in a package           | error    |
-| TYPL-010 | package name is reserved for a package the compiler provides | error    |
-| TYPL-011 | type reference names no visible declaration (§3.2, §3.3)     | error    |
+| Code     | Rule                                                                                                         | Severity |
+| -------- | ------------------------------------------------------------------------------------------------------------ | -------- |
+| TYPL-001 | more than one `package` declaration in a file                                                                | error    |
+| TYPL-002 | package name does not mirror the directory path                                                              | error    |
+| TYPL-003 | wildcard, relative, or re-exporting import                                                                   | error    |
+| TYPL-004 | circular package imports                                                                                     | error    |
+| TYPL-005 | a public declaration exposes an `internal` type                                                              | error    |
+| TYPL-006 | conflicting imports without an alias                                                                         | error    |
+| TYPL-007 | unused import — also an import of a declaration that the package does not have, or that is `internal` (§3.2) | warning  |
+| TYPL-008 | import alias without an actual collision                                                                     | warning  |
+| TYPL-009 | duplicate definition of the same name in a package                                                           | error    |
+| TYPL-010 | package name is reserved for a package the compiler provides                                                 | error    |
+| TYPL-011 | type reference names no visible declaration (§3.2, §3.3)                                                     | error    |
 
 ### 16.2 Scalars and Constants (TYPL-1xx)
 
@@ -1524,12 +1549,12 @@ scope is checked under, is in ridl §16.4.
 | TYPL-104 | range `min > max`                                                                                                                                                                                                                                 | error                                              |
 | TYPL-105 | `step` type mismatch, non-positive, or larger than the range                                                                                                                                                                                      | error                                              |
 | TYPL-106 | invalid regex syntax in `match` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                               | error                                              |
-| TYPL-107 | regex contradicts declared character bound                                                                                                                                                                                                        | warning                                            |
+| TYPL-107 | regex contradicts declared character bound — not implemented: the compiler does not emit it                                                                                                                                                       | warning                                            |
 | TYPL-108 | `const` value violates its declared type constraints                                                                                                                                                                                              | error                                              |
 | TYPL-109 | init `= value` incompatible with the type or field constraints                                                                                                                                                                                    | error                                              |
 | TYPL-110 | unknown or malformed UCUM unit expression                                                                                                                                                                                                         | error                                              |
 | TYPL-111 | integer range bound outside the `int64` domain (`[-2⁶³..2⁶³−1]`)                                                                                                                                                                                  | error                                              |
-| TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6)                                                                                                                                        | error                                              |
+| TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6) — not implemented: the compiler does not emit it (§5.6 states what a width name draws)                                                 | error                                              |
 | TYPL-115 | type has no derivable init value and no declared `= value` (§5.8)                                                                                                                                                                                 | info — escalated by consumers that require an init |
 | TYPL-116 | `string`/`bytes` bound above what the largest payload of any kind can carry — a `string` bound above 16,256 characters or a `bytes` bound above 65,280 bytes (§4.4, §4.5), reported on the bound; the largest payload of any kind is 65,280 bytes | warning                                            |
 
@@ -1541,10 +1566,10 @@ scope is checked under, is in ridl §16.4.
 | TYPL-202 | map without explicit bounds                                                                                                                                                        | error    |
 | TYPL-203 | enum values not unique or not explicitly assigned                                                                                                                                  | error    |
 | TYPL-204 | union arm with a primitive type                                                                                                                                                    | error    |
-| TYPL-205 | same tuple shape used in multiple places                                                                                                                                           | warning  |
+| TYPL-205 | same tuple shape used in multiple places — not implemented: the compiler does not emit it                                                                                          | warning  |
 | TYPL-206 | recursive composite reference, direct or transitive                                                                                                                                | error    |
 | TYPL-207 | enumset bit positions not unique                                                                                                                                                   | error    |
-| TYPL-208 | `string`/`bytes` used directly as a field type                                                                                                                                     | error    |
+| TYPL-208 | `string`/`bytes` used directly as a field type (a bare one, with no constraint; a tuple field type, an array element and a map value count too, §15.3)                             | error    |
 | TYPL-209 | map key is not a named string type or a primitive                                                                                                                                  | error    |
 | TYPL-210 | field, arm, or enum value re-declared under a `reserved` entry (a name or a value)                                                                                                 | error    |
 | TYPL-211 | duplicate `reserved` entry — a dangling entry (a name or value never previously used) falls under this rule too, but its check needs the previous IR snapshot and is not built     | warning  |
@@ -1580,8 +1605,8 @@ a `.ridl` file, as its row says:
 | Code     | Rule                                                                                                                                                                     | Severity |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
 | TYPL-401 | doc link or `@see` target that does not resolve — the name is unknown, is `internal` in another package, or names no member of the declaration                           | warning  |
-| TYPL-402 | `@labels` identifier not recognised by active profile                                                                                                                    | info     |
-| TYPL-403 | `@labels` combination invalid per active profile                                                                                                                         | error    |
+| TYPL-402 | `@labels` identifier not recognised by active profile — not implemented: the compiler does not emit it                                                                   | info     |
+| TYPL-403 | `@labels` combination invalid per active profile — not implemented: the compiler does not emit it                                                                        | error    |
 | TYPL-404 | blank line between a doc comment and its carrier — a declaration or a member                                                                                             | warning  |
 | TYPL-405 | `@deprecated` doc tag without a reason string                                                                                                                            | warning  |
 | TYPL-406 | item without a doc comment — a declaration that is not `internal`, a member of one, or an rsdl declaration; a doc made only of tags is missing                           | warning  |
@@ -1819,10 +1844,11 @@ it is [ADR-0013](../decisions/ADR-0013-codegen-backend-scope.md) decision 6's: a
 deployment that needs to widen a range on a FlatBuffers-bound contract without a
 coordinated flag day.
 
-**One catalogue entry moves with the clause.** TYPL-112 makes a concrete
-wire-width name written in source an error (§16.2). A `wire` clause makes that
-rule conditional — the name becomes writable in exactly one position — so the
-two are reconciled together when the clause lands.
+**One catalogue entry moves with the clause.** TYPL-112 is reserved for a
+concrete wire-width name written in source (§16.2) and is not implemented; such
+a name is refused today by other rules (§5.6). A `wire` clause makes the name
+writable in exactly one position, so the two are reconciled together when the
+clause lands.
 
 **The half that is not deferred** is the consequence a fixed inline layout
 carries, which is now stated in §5.6: a resolved width change is a layout break
@@ -2269,8 +2295,10 @@ scalar        = int_lit | float_lit | SCREAMING_SNAKE_ID ;   (* constants usable
 
 (* ---------- Constants ---------- *)
 
-const_def     = doc_comment? "const" SCREAMING_SNAKE_ID ( ":" type_ref )? "="
-                ( literal | regex_lit ) ;
+const_def     = doc_comment? "const" SCREAMING_SNAKE_ID
+                ( ":" ( primitive | type_ref ) )? "=" ( literal | regex_lit ) ;
+
+primitive     = "boolean" | "integer" | "float" | "string" | "bytes" ;
 
 (* ---------- Struct ---------- *)
 
@@ -2279,8 +2307,8 @@ field         = doc_comment? camelCase_id ":" field_type init_value? ;
 reserved      = "reserved" ( camelCase_id | int_lit ) ;   (* tombstone — §7.4 *)
 
 field_type    = "boolean"
-              | ( "integer" | "float" ) constraint?      (* inline constrained primitive;
-                                                            string/bytes need a named type — §15.3 *)
+              | ( "integer" | "float" ) constraint?      (* inline constrained primitive *)
+              | ( "string" | "bytes" ) constraint        (* a bare one is TYPL-208 — §15.3 *)
               | type_ref
               | tuple_type
               | field_type "?"
@@ -2289,8 +2317,10 @@ field_type    = "boolean"
               ;
 
 bound         = int_lit | int_lit ".." int_lit ;
-key_type      = type_ref | "string" | "integer" ;
-tuple_type    = "(" named_field { "," named_field } ")" ;
+key_type      = type_ref                            (* a named string type *)
+              | "boolean"
+              | ( "integer" | "float" | "string" | "bytes" ) constraint? ;
+tuple_type    = "(" [ named_field { "," named_field } ] ")" ;  (* "()" is the unit type — §11 *)
 named_field   = camelCase_id ":" field_type ;
 type_ref      = qualified_id ;                                     (* Type or pkg.Type *)
 

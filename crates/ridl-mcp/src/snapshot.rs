@@ -478,9 +478,8 @@ pub(crate) mod tests {
         .unwrap()
         .unwrap();
         // The tools read `vendor/` and then the cache, and never fetch: a URL
-        // with no `ridl.lock` entry is MANI-103, with the fix named, and the
-        // import under the pinned key binds nothing, so it is the resolver's
-        // uncoded error naming the unit's URL.
+        // with no `ridl.lock` entry is MANI-103, with the fix named. No unit
+        // is loaded, so the import under the pinned key draws no second line.
         assert!(
             snap.output.diagnostics.iter().any(|d| {
                 d.code.as_str() == "MANI-103" && d.message.contains("run `ridl check`")
@@ -489,13 +488,11 @@ pub(crate) mod tests {
             snap.output.diagnostics
         );
         assert!(
-            snap.output.diagnostics.iter().any(|d| {
-                d.severity == ridl_core::Severity::Error
-                    && d.message
-                        == format!(
-                            "unresolved import: `ext` is not a package of the remote unit at `https://{address}/ext.git`"
-                        )
-            }),
+            !snap
+                .output
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("is not a package of the remote unit")),
             "{:?}",
             snap.output.diagnostics
         );

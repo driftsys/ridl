@@ -1,0 +1,16 @@
+package nested.hidden
+
+/// A level.
+type Level : integer [0..100]
+
+/// A screen that only the package uses.
+internal interface Screen {
+  /// The widget.
+  slot : Widget
+}
+
+/// A widget.
+interface Widget {
+  /// The widget's level.
+  signal level : Level @10ms
+}

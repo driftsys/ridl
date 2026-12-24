@@ -7,7 +7,7 @@ use ridl_rt::face::{Bind, Face, ProviderFace};
 use ridl_rt::port::{Attached, Encoded};
 
 use crate::error::TimedError;
-use crate::options::TimingOptions;
+use crate::options::{MemberMargins, TimingOptions};
 use crate::timed::{Timed, TimedExt};
 use crate::timer::Timer;
 
@@ -73,10 +73,11 @@ impl<E> From<TimedError> for TimedBindError<E> {
 ///
 /// The port of the source must implement `Attached` and `Encoded`. A face
 /// that needs an `EventSink`, as a generated `Publisher` does for an interface
-/// that has an event, also needs the port to implement `EventRaiseAt` and
-/// `Clock`, because the wrapper is an `EventSink` only over such a port (see
-/// "Event timestamps" in the crate documentation). A face of an interface that
-/// has signals and no event needs neither trait.
+/// that has an event of its own or of a nested interface, also needs the port
+/// to implement `EventRaiseAt` and `Clock`, because the wrapper is an
+/// `EventSink` only over such a port (see "Event timestamps" in the crate
+/// documentation). A face of an interface that has signals and no such event
+/// needs neither trait.
 ///
 /// The face must be a [`ProviderFace`] of an interface for which the
 /// component implements [`Provides`]. In the examples, `Cruise` provides
@@ -192,6 +193,11 @@ impl<E> From<TimedError> for TimedBindError<E> {
 /// }
 /// ```
 ///
+/// A face of an interface with nested members gets a wrapper that also times
+/// every instance in `Interface::NESTED`: a write to a member of an instance
+/// through the face is admitted and timed like a write to a member of the
+/// outer interface.
+///
 /// [`Timer::run`]: crate::Timer::run
 /// [`Timer::run_blocking`]: crate::Timer::run_blocking
 pub trait TimedComponent: Component {
@@ -236,9 +242,34 @@ pub trait TimedComponent: Component {
         F: Bind<Port = Timed<<F as Face>::Interface, S::Port>> + ProviderFace,
         Self: Provides<F::Interface>,
     {
+        Self::timed_publisher_with_margins::<F, S>(source, opts, MemberMargins::default())
+    }
+
+    /// The same as
+    /// [`timed_publisher_with`](TimedComponent::timed_publisher_with), with
+    /// the margins of single members. A member with an entry in `margins`
+    /// uses it in place of `margin_ratio` and `margin_floor` of `opts`.
+    ///
+    /// # Errors
+    ///
+    /// [`TimedBindError::Source`] when the source returns no producer port,
+    /// and [`TimedBindError::Timing`] when a timing of the interface cannot be
+    /// met with `opts` and `margins`.
+    #[allow(clippy::type_complexity)]
+    fn timed_publisher_with_margins<F, S>(
+        source: &S,
+        opts: TimingOptions,
+        margins: MemberMargins<F::Interface>,
+    ) -> Result<(F, Timed<F::Interface, S::Port>, Timer<S::Port>), TimedBindError<S::Error>>
+    where
+        S: PortSource,
+        S::Port: Attached + Encoded,
+        F: Bind<Port = Timed<<F as Face>::Interface, S::Port>> + ProviderFace,
+        Self: Provides<F::Interface>,
+    {
         let port =
             Self::producer_port::<F::Interface, S>(source).map_err(TimedBindError::Source)?;
-        let (timed, timer) = port.timed_with::<F::Interface>(opts)?;
+        let (timed, timer) = port.timed_with_margins::<F::Interface>(opts, margins)?;
         let clone = timed.clone();
         Ok((F::new(timed), clone, timer))
     }

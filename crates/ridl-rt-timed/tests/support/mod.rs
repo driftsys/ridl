@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::task::Waker;
 
 use ridl_loopback::Loopback;
-use ridl_rt::contract::{CatalogRef, InterfaceNo, Ordinal};
+use ridl_rt::contract::{CatalogRef, InterfaceNo, Ordinal, Tolerance};
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::port::{
     Attached, Check, Clock, EventSource, Interest, RawOccurrence, RawSample, ReadError,
@@ -53,6 +53,10 @@ impl Clock for AfterRead {
 impl SignalReader for AfterRead {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check) {
         self.inner.check_with(iface, ord, check);
+    }
+
+    fn tolerance(&self, iface: InterfaceNo, ord: Ordinal) -> Tolerance {
+        self.inner.tolerance(iface, ord)
     }
 
     fn read(

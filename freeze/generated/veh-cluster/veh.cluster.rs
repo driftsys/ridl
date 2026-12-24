@@ -13054,9 +13054,19 @@ pub mod wheel_history {
         crate::veh::common::Temperature: ::ridl_rt::payload::Payload<W::Encoding>,
         crate::veh::common::Ratio: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface
+                == <super::WheelHistory as ::ridl_rt::contract::Interface>::NUMBER
+            {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Invalidate
@@ -13510,9 +13520,19 @@ pub mod wheel_summary {
         super::WheelSummary: ::ridl_rt::contract::Sizes<W::Encoding>,
         super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface
+                == <super::WheelSummary as ::ridl_rt::contract::Interface>::NUMBER
+            {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<W: ::ridl_rt::port::Encoded + ::ridl_rt::port::SignalWriter> Invalidate
@@ -14322,6 +14342,109 @@ pub mod fault_log {
         /// - `filter`
         fn faults(&mut self, filter: &super::DiagFilter) -> Self::Faults;
     }
+    impl<H, P> Streams<H, P>
+    where
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler,
+        P: Provider,
+        super::FaultLog: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::DiagFilter: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::FaultResult: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn claim(
+            &mut self,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError> {
+            let streams = self;
+            match claim.ord {
+                ::ridl_rt::contract::Ordinal(1u32) => {
+                    let decoded = match ::ridl_rt::payload::Ref::<
+                        super::DiagFilter,
+                        H::Encoding,
+                    >::verify(&buf[..claim.len]) {
+                        Ok(checked) => Ok(checked.decode()),
+                        Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                        Err(::ridl_rt::payload::VerifyError::Contract(violation)) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Contract(
+                                    ::ridl_rt::error::Contract::InvalidValue(violation),
+                                ),
+                            )
+                        }
+                        Err(_) => {
+                            Err(
+                                ::ridl_rt::error::CallError::Transport(
+                                    ::ridl_rt::error::Transport::Corrupt,
+                                ),
+                            )
+                        }
+                    };
+                    match decoded {
+                        Err(error) => h.settle(claim.id, Err(error)),
+                        Ok(__arg) => {
+                            match <super::FaultLogFaults as ::ridl_rt::contract::Query>::require(
+                                &__arg,
+                            ) {
+                                Err(()) => {
+                                    h.settle(
+                                        claim.id,
+                                        Err(
+                                            ::ridl_rt::error::CallError::Contract(
+                                                ::ridl_rt::error::Contract::PreconditionFailed,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                Ok(()) => {
+                                    if streams.faults.is_some() {
+                                        h.settle(
+                                            claim.id,
+                                            Err(
+                                                ::ridl_rt::error::CallError::Transport(
+                                                    ::ridl_rt::error::Transport::Busy,
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        streams.faults = Some(
+                                            __ridl_boxed(|| StreamSlot {
+                                                claim: claim.id,
+                                                source: p.faults(&__arg),
+                                                buffer: <super::FaultResult as ::ridl_rt::payload::Payload<
+                                                    H::Encoding,
+                                                >>::BUFFER,
+                                                held: None,
+                                            }),
+                                        );
+                                        streams.__started = true;
+                                        Ok(())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    h.settle(
+                        claim.id,
+                        Err(
+                            ::ridl_rt::error::CallError::Contract(
+                                ::ridl_rt::error::Contract::UnknownInteraction,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     pub(crate) fn dispatch<H, P>(
         h: &mut H,
         p: &mut P,
@@ -14376,91 +14499,7 @@ pub mod fault_log {
                             ),
                         )
                     } else {
-                        match claim.ord {
-                            ::ridl_rt::contract::Ordinal(1u32) => {
-                                let decoded = match ::ridl_rt::payload::Ref::<
-                                    super::DiagFilter,
-                                    H::Encoding,
-                                >::verify(&buf[..claim.len]) {
-                                    Ok(checked) => Ok(checked.decode()),
-                                    Err(::ridl_rt::payload::VerifyError::Structure(_)) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                    Err(
-                                        ::ridl_rt::payload::VerifyError::Contract(violation),
-                                    ) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Contract(
-                                                ::ridl_rt::error::Contract::InvalidValue(violation),
-                                            ),
-                                        )
-                                    }
-                                    Err(_) => {
-                                        Err(
-                                            ::ridl_rt::error::CallError::Transport(
-                                                ::ridl_rt::error::Transport::Corrupt,
-                                            ),
-                                        )
-                                    }
-                                };
-                                match decoded {
-                                    Err(error) => h.settle(claim.id, Err(error)),
-                                    Ok(__arg) => {
-                                        match <super::FaultLogFaults as ::ridl_rt::contract::Query>::require(
-                                            &__arg,
-                                        ) {
-                                            Err(()) => {
-                                                h.settle(
-                                                    claim.id,
-                                                    Err(
-                                                        ::ridl_rt::error::CallError::Contract(
-                                                            ::ridl_rt::error::Contract::PreconditionFailed,
-                                                        ),
-                                                    ),
-                                                )
-                                            }
-                                            Ok(()) => {
-                                                if streams.faults.is_some() {
-                                                    h.settle(
-                                                        claim.id,
-                                                        Err(
-                                                            ::ridl_rt::error::CallError::Transport(
-                                                                ::ridl_rt::error::Transport::Busy,
-                                                            ),
-                                                        ),
-                                                    )
-                                                } else {
-                                                    streams.faults = Some(StreamSlot {
-                                                        claim: claim.id,
-                                                        source: p.faults(&__arg),
-                                                        buffer: <super::FaultResult as ::ridl_rt::payload::Payload<
-                                                            H::Encoding,
-                                                        >>::BUFFER,
-                                                        held: None,
-                                                    });
-                                                    streams.__started = true;
-                                                    Ok(())
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                h.settle(
-                                    claim.id,
-                                    Err(
-                                        ::ridl_rt::error::CallError::Contract(
-                                            ::ridl_rt::error::Contract::UnknownInteraction,
-                                        ),
-                                    ),
-                                )
-                            }
-                        }
+                        streams.claim(h, p, &claim, buf)
                     }
                 }
             };
@@ -14472,6 +14511,11 @@ pub mod fault_log {
         Ok(settled)
     }
     const SERVE_BUDGET: usize = 32;
+    type __RidlSlot<S> = ::core::option::Option<::std::boxed::Box<S>>;
+    #[inline(never)]
+    fn __ridl_boxed<S>(make: impl ::core::ops::FnOnce() -> S) -> ::std::boxed::Box<S> {
+        ::std::boxed::Box::new(make())
+    }
     type ElementBuffer<H, T> = <T as ::ridl_rt::payload::Payload<
         <H as ::ridl_rt::port::Encoded>::Encoding,
     >>::Buffer;
@@ -14481,21 +14525,25 @@ pub mod fault_log {
         buffer: B,
         held: ::core::option::Option<(usize, usize)>,
     }
-    pub(crate) struct Streams<H, P>
-    where
-        H: ::ridl_rt::port::Encoded,
-        P: Provider,
-        super::FaultResult: ::ridl_rt::payload::Payload<H::Encoding>,
-    {
-        __started: bool,
-        __port: ::core::marker::PhantomData<H>,
-        faults: ::core::option::Option<
-            StreamSlot<P::Faults, ElementBuffer<H, super::FaultResult>>,
-        >,
+    pub(crate) mod __ridl_streams {
+        use super::*;
+        pub struct Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded,
+            P: Provider,
+            super::super::FaultResult: ::ridl_rt::payload::Payload<H::Encoding>,
+        {
+            pub(super) __started: bool,
+            pub(super) __port: ::core::marker::PhantomData<H>,
+            pub(super) faults: __RidlSlot<
+                StreamSlot<P::Faults, ElementBuffer<H, super::super::FaultResult>>,
+            >,
+        }
     }
+    use __ridl_streams::Streams;
     fn drive_stream<H, T, S>(
         h: &mut H,
-        slot: &mut ::core::option::Option<StreamSlot<S, ElementBuffer<H, T>>>,
+        slot: &mut __RidlSlot<StreamSlot<S, ElementBuffer<H, T>>>,
         cx: &mut ::core::task::Context<'_>,
         budget: &mut usize,
     ) -> bool
@@ -14642,6 +14690,81 @@ pub mod fault_log {
             _ => {}
         }
     }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::FaultLog: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::FaultResult: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn new() -> Self {
+            Streams {
+                __started: false,
+                __port: ::core::marker::PhantomData,
+                faults: None,
+            }
+        }
+        pub(crate) fn take_started(&mut self) -> bool {
+            ::core::mem::take(&mut self.__started)
+        }
+        pub(crate) fn stop(&mut self, h: &mut H) {
+            if let Some(stream) = self.faults.take() {
+                let _ = h
+                    .abort_claim(
+                        stream.claim,
+                        ::ridl_rt::port::REPLY_STREAM,
+                        ::ridl_rt::error::CallError::Transport(
+                            ::ridl_rt::error::Transport::Interrupted,
+                        ),
+                    );
+            }
+        }
+    }
+    impl<
+        H: ::ridl_rt::port::Encoded + ::ridl_rt::port::Handler
+            + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+        P: Provider,
+    > Streams<H, P>
+    where
+        super::FaultLog: ::ridl_rt::contract::Sizes<H::Encoding>,
+        super::DiagFilter: ::ridl_rt::payload::Payload<H::Encoding>,
+        super::FaultResult: ::ridl_rt::payload::Payload<H::Encoding>,
+    {
+        pub(crate) fn drive(
+            &mut self,
+            h: &mut H,
+            _p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool {
+            let mut again = false;
+            if let Some(stream) = self.faults.as_ref() {
+                let claim = stream.claim;
+                h.wake_on_claim_forget(claim, cx.waker());
+                if h.claim_forget(claim) != ::ridl_rt::port::ClaimForget::NotForgotten {
+                    stop_stream(
+                        h,
+                        claim,
+                        ::ridl_rt::port::PushError::Failed(
+                            ::ridl_rt::error::CallError::Transport(
+                                ::ridl_rt::error::Transport::Interrupted,
+                            ),
+                        ),
+                    );
+                    self.faults = None;
+                }
+            }
+            again
+                |= drive_stream::<
+                    H,
+                    super::FaultResult,
+                    P::Faults,
+                >(h, &mut self.faults, cx, budget);
+            again
+        }
+    }
     /// Serves interface `FaultLog`'s commands and queries with `p`, over the handler port `h`, and returns the future that does the serving. `Handler::serve` is called with the interface's command and query ordinals when this function runs; a refusal is a future that is ready with `ProviderError::Serve`. Each poll of the future registers its interest in the interface's claims, then takes and settles the claims the handler has, at most 32 in one poll, so that one poll does not hold a single-threaded executor while callers keep sending. A poll that took 32 claims wakes the future's waker and is `Pending`, so the executor polls it again after other tasks have run; a poll that found no claim left before 32 is `Pending` without waking it. Under `ridl_rt::task::noop_waker` that wake is discarded, so a frame loop that polls the future once per frame settles at most 32 claims per frame; a frame loop that polls with `ridl_rt::task::flag_waker` polls again while its flag was set, up to the loop's own limit of polls per frame. The future resolves only when the handler port fails, to `ProviderError::Claim`; every claim settled before the failure stays settled. `h` is held by value and `p` by `&mut` until the future is dropped.
     ///
     /// # Panics
@@ -14650,7 +14773,7 @@ pub mod fault_log {
     ///
     /// # Streamed replies
     ///
-    /// A query whose reply is a stream is served from the source its `Provider` method returns, once the arguments and the `require` clauses pass. Each poll of the future first drives every stream it holds, then takes claims: a stream whose last element found the window full pushes that element again, after it registered its interest in the stream, and polls its source only once the element was taken; otherwise the source is polled once, which counts as one of the 32 claims of the poll. An element is encoded into a buffer inline in the future and checked against its type before it is pushed; one that fails stops the stream with `Contract::InvalidValue` and is not sent. `Ready(None)` ends the stream, and the claim is settled `Ok`; `Ready(Some(Err(Interrupted)))` stops it with `Transport::Interrupted`; a push above the member's limit (`PushError::TooLarge`) stops it with `Transport::Interrupted`; a push the caller refused or stopped reading (`PushError::Failed`) ends the claim. The source is dropped once its stream ended or stopped. The future drives one stream per member at a time: a call of a member whose stream is still running is settled `Transport::Busy`. Before driving a source, the future registers with `wake_on_claim_forget` and queries `claim_forget`. A reported forget drops the source without polling it and frees the member. A runtime using the provided defaults reports no forget; there a pending source keeps the member busy until its next push fails. Dropping the future stops every stream it still drives with `Transport::Interrupted` and drops its source.
+    /// A query whose reply is a stream is served from the source its `Provider` method returns, once the arguments and the `require` clauses pass. Each poll of the future first drives every stream it holds, then takes claims: a stream whose last element found the window full pushes that element again, after it registered its interest in the stream, and polls its source only once the element was taken; otherwise the source is polled once, which counts as one of the 32 claims of the poll. An element is encoded into the buffer of its running stream and checked against its type before it is pushed; one that fails stops the stream with `Contract::InvalidValue` and is not sent. `Ready(None)` ends the stream, and the claim is settled `Ok`; `Ready(Some(Err(Interrupted)))` stops it with `Transport::Interrupted`; a push above the member's limit (`PushError::TooLarge`) stops it with `Transport::Interrupted`; a push the caller refused or stopped reading (`PushError::Failed`) ends the claim. The source is dropped once its stream ended or stopped. The buffer of a stream is allocated when the stream starts and freed when the source is dropped. The future drives one stream per member at a time: a call of a member whose stream is still running is settled `Transport::Busy`. Before driving a source, the future registers with `wake_on_claim_forget` and queries `claim_forget`. A reported forget drops the source without polling it and frees the member. A runtime using the provided defaults reports no forget; there a pending source keeps the member busy until its next push fails. Dropping the future stops every stream it still drives with `Transport::Interrupted` and drops its source.
     #[track_caller]
     pub fn serve<H, P>(mut h: H, p: &mut P) -> Serve<'_, H, P>
     where
@@ -14678,11 +14801,7 @@ pub mod fault_log {
                 H::Encoding,
             >>::CLAIM_BUFFER,
             state,
-            streams: Streams {
-                __started: false,
-                __port: ::core::marker::PhantomData,
-                faults: None,
-            },
+            streams: Streams::new(),
         }
     }
     ///The future `serve` returns over interface `FaultLog`. It holds the handler, the provider, and the claim buffer of `<FaultLog as Sizes<H::Encoding>>::MAX_BUFFER_SIZE` bytes, in the encoding the handler port carries. It never resolves to `Ok`, and polling it again after it resolved panics.
@@ -14758,31 +14877,9 @@ pub mod fault_log {
                             cx.waker(),
                         );
                     let mut budget = SERVE_BUDGET;
-                    let mut again = false;
-                    if let Some(stream) = this.streams.faults.as_ref() {
-                        let claim = stream.claim;
-                        this.handler.wake_on_claim_forget(claim, cx.waker());
-                        if this.handler.claim_forget(claim)
-                            != ::ridl_rt::port::ClaimForget::NotForgotten
-                        {
-                            stop_stream(
-                                &mut this.handler,
-                                claim,
-                                ::ridl_rt::port::PushError::Failed(
-                                    ::ridl_rt::error::CallError::Transport(
-                                        ::ridl_rt::error::Transport::Interrupted,
-                                    ),
-                                ),
-                            );
-                            this.streams.faults = None;
-                        }
-                    }
-                    again
-                        |= drive_stream::<
-                            H,
-                            super::FaultResult,
-                            P::Faults,
-                        >(&mut this.handler, &mut this.streams.faults, cx, &mut budget);
+                    let again = this
+                        .streams
+                        .drive(&mut this.handler, &mut *this.provider, cx, &mut budget);
                     match dispatch(
                         &mut this.handler,
                         &mut *this.provider,
@@ -14791,9 +14888,7 @@ pub mod fault_log {
                         &mut this.streams,
                     ) {
                         Ok(_) => {
-                            if ::core::mem::take(&mut this.streams.__started)
-                                || budget == 0 || again
-                            {
+                            if this.streams.take_started() || budget == 0 || again {
                                 cx.waker().wake_by_ref();
                             }
                             ::core::task::Poll::Pending
@@ -14819,28 +14914,124 @@ pub mod fault_log {
         super::FaultResult: ::ridl_rt::payload::Payload<H::Encoding>,
     {
         fn drop(&mut self) {
-            if let Some(stream) = self.streams.faults.take() {
-                let _ = self
-                    .handler
-                    .abort_claim(
-                        stream.claim,
-                        ::ridl_rt::port::REPLY_STREAM,
-                        ::ridl_rt::error::CallError::Transport(
-                            ::ridl_rt::error::Transport::Interrupted,
-                        ),
-                    );
-            }
+            self.streams.stop(&mut self.handler);
         }
     }
     pub(crate) mod __ridl_face {
-        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {}
+        pub trait __RidlFace<E: ::ridl_rt::encoding::Encoding> {
+            type Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_new<H, P>() -> Self::Streams<H, P>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_claim<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_drive<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                cx: &mut ::core::task::Context<'_>,
+                budget: &mut usize,
+            ) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+            #[allow(dead_code)]
+            fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+            where
+                H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+                P: super::Provider;
+        }
     }
     impl<E: ::ridl_rt::encoding::Encoding> __ridl_face::__RidlFace<E> for super::FaultLog
     where
         super::FaultLog: ::ridl_rt::contract::Sizes<E>,
         super::DiagFilter: ::ridl_rt::payload::Payload<E>,
         super::FaultResult: ::ridl_rt::payload::Payload<E>,
-    {}
+    {
+        type Streams<H, P> = Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider;
+        fn streams_new<H, P>() -> Self::Streams<H, P>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            Streams::new()
+        }
+        fn streams_claim<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            claim: &::ridl_rt::port::Claim,
+            buf: &mut [u8],
+        ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.claim(h, p, claim, buf)
+        }
+        fn streams_drive<H, P>(
+            streams: &mut Self::Streams<H, P>,
+            h: &mut H,
+            p: &mut P,
+            cx: &mut ::core::task::Context<'_>,
+            budget: &mut usize,
+        ) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.drive(h, p, cx, budget)
+        }
+        fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.take_started()
+        }
+        fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+        where
+            H: ::ridl_rt::port::Encoded<Encoding = E> + ::ridl_rt::port::Handler
+                + ::ridl_rt::port::Wakeable + ::ridl_rt::port::StreamHandler,
+            P: Provider,
+        {
+            streams.stop(h)
+        }
+    }
     ///The traits a consumer of interface `FaultLog`'s face needs in scope. Glob-import this module, `use <this interface's module>::prelude::*;`, and every method of those traits — `new` — is called as an inherent method would be. Only the `ridl-rt` traits are re-exported by name; this module's own traits are re-exported as `_`, so the preludes of two interfaces can share one scope.
     pub mod prelude {
         pub use ::ridl_rt::face::Bind;
@@ -15491,9 +15682,17 @@ pub mod wheels {
         super::FanLevel: ::ridl_rt::payload::Payload<W::Encoding>,
         super::FilterState: ::ridl_rt::payload::Payload<W::Encoding>,
     {
-        /// Publishes every staged signal change.
+        /// Publishes the staged signal changes: every change staged
+        /// through this publisher and through each of its views when
+        /// this is the publisher of its interface, and only the
+        /// changes staged under this instance's interface number
+        /// when this is the view of one instance.
         fn commit(&mut self) {
-            self.port.commit()
+            if self.iface == <super::Wheels as ::ridl_rt::contract::Interface>::NUMBER {
+                self.port.commit()
+            } else {
+                self.port.commit_interface(self.iface)
+            }
         }
     }
     impl<

@@ -12,8 +12,8 @@ use std::time::Duration as Wall;
 use futures::{stream, Sink, SinkExt, StreamExt};
 use ridl_loopback::Loopback;
 use ridl_rt::contract::{
-    CatalogHash, CatalogRef, Event, Interaction, Interface, InterfaceNo, Kind, Member, Ordinal,
-    Signal, Timing, TimingMode,
+    CatalogHash, CatalogRef, Event, Instance, Interaction, Interface, InterfaceNo, Kind, Member,
+    NestedInstance, NestedMember, Ordinal, Signal, Timing, TimingMode,
 };
 use ridl_rt::encoding::FlatBuffers;
 use ridl_rt::payload::{EncodeError, Encoded, Payload, Ref, VerifyError};
@@ -629,4 +629,210 @@ impl EventRaiseAt for Refuse {
     ) -> Result<(), RaiseError> {
         PortEventSink::raise(self, iface, ord, bytes, trace)
     }
+}
+
+// The sinks of a nested instance. `Nest` has the members of `Tm` and one
+// nested member `slots` with two instances of a widget. The signal and the
+// event of the widget have the ordinals of `a` and `e` on purpose, so that a
+// sink under the wrong number writes a member that exists.
+
+const SLOT0: InterfaceNo = InterfaceNo(2);
+const SLOT1: InterfaceNo = InterfaceNo(3);
+/// `signal w @[20ms..200ms]` of a widget, the ordinal of `a`.
+const W: Ordinal = A;
+/// `event we @[50ms..500ms]` of a widget, the ordinal of `e`.
+const WE: Ordinal = E;
+
+struct Nest;
+
+impl Interface for Nest {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = NO;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Nest";
+    const MEMBERS: &'static [Member] = MEMBERS;
+    const NESTED: &'static [NestedInstance] = &[
+        NestedInstance::new(SLOT0, "Nest.slots.0", MEMBERS),
+        NestedInstance::new(SLOT1, "Nest.slots.1", MEMBERS),
+    ];
+}
+
+struct Widget;
+
+impl Interface for Widget {
+    const CATALOG: &'static CatalogRef = &CAT;
+    const NUMBER: InterfaceNo = SLOT0;
+    const PROVISIONAL: bool = false;
+    const NAME: &'static str = "Widget";
+    const MEMBERS: &'static [Member] = MEMBERS;
+}
+
+struct NestSlots;
+
+impl NestedMember for NestSlots {
+    type Outer = Nest;
+    type Iface = Widget;
+    const INSTANCES: &'static [InterfaceNo] = &[SLOT0, SLOT1];
+}
+
+struct WidgetW;
+
+impl Interaction for WidgetW {
+    type Iface = Widget;
+    const MEMBER: &'static Member = &MEMBERS[0];
+    const ROW: usize = 0;
+}
+
+impl Signal for WidgetW {
+    type Payload = Byte;
+    fn init() -> Byte {
+        Byte(0)
+    }
+}
+
+struct WidgetWe;
+
+impl Interaction for WidgetWe {
+    type Iface = Widget;
+    const MEMBER: &'static Member = &MEMBERS[1];
+    const ROW: usize = 1;
+}
+
+impl Event for WidgetWe {
+    type Payload = Byte;
+}
+
+fn slot(index: usize) -> Instance<NestSlots> {
+    Instance::<NestSlots>::new(index).expect("an instance of `slots`")
+}
+
+/// The bytes of the latest publication of `(iface, ord)`, `None` before the
+/// first.
+fn read_at(lb: &Loopback<FlatBuffers>, iface: InterfaceNo, ord: Ordinal) -> Option<Vec<u8>> {
+    let mut out = [0u8; 16];
+    let sample = lb.reader().read(iface, ord, &mut out).expect("a read");
+    match sample.provenance {
+        Provenance::Init => None,
+        _ => Some(out[..sample.len].to_vec()),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_instance_signal_sink_publishes_under_the_number_of_the_instance() {
+    let lb = Loopback::new(CAT);
+    let (port, task) = lb.attach().timed::<Nest>().expect("a valid timing").spawn();
+    let mut first = port.clone().signal_sink_in::<WidgetW, _>(slot(0));
+    let mut second = port.signal_sink_in::<WidgetW, _>(slot(1));
+    first.send(Byte(7)).await.expect("the value is sent");
+    assert_eq!(read_at(&lb, SLOT0, W), Some(vec![7]), "under instance 0");
+    assert_eq!(read_at(&lb, SLOT1, W), None, "instance 1 is untouched");
+    assert_eq!(read_at(&lb, NO, A), None, "the outer signal is untouched");
+    second.send(Byte(9)).await.expect("the value is sent");
+    assert_eq!(read_at(&lb, SLOT1, W), Some(vec![9]), "under instance 1");
+    assert_eq!(read_at(&lb, SLOT0, W), Some(vec![7]), "instance 0 is kept");
+    assert_eq!(read_at(&lb, NO, A), None, "the outer signal is untouched");
+    drop((first, second));
+    task.join().await.expect("the task does not panic");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_instance_event_sink_raises_under_the_number_of_the_instance() {
+    let lb = Loopback::new(CAT);
+    let mut source = lb.source();
+    source.subscribe(NO, &[E]).unwrap();
+    source.subscribe(SLOT0, &[WE]).unwrap();
+    source.subscribe(SLOT1, &[WE]).unwrap();
+    let (port, task) = lb.attach().timed::<Nest>().expect("a valid timing").spawn();
+    let mut first = port.clone().event_sink_in::<WidgetWe, _>(slot(0));
+    let mut second = port.event_sink_in::<WidgetWe, _>(slot(1));
+    first.send(Byte(7)).await.expect("the occurrence is sent");
+    second.send(Byte(9)).await.expect("the occurrence is sent");
+    drop((first, second));
+    task.join().await.expect("the task does not panic");
+    let mut got = Vec::new();
+    let mut out = [0u8; 8];
+    while let Some(occurrence) = source.next(&mut out).unwrap() {
+        got.push((occurrence.iface, occurrence.ord, out[0]));
+    }
+    got.sort_by_key(|(iface, _, _)| iface.0);
+    assert_eq!(got, vec![(SLOT0, WE, 7), (SLOT1, WE, 9)]);
+}
+
+/// A port that answers `Busy` to the first raises and records the interface
+/// number of every raise.
+struct Spy {
+    seen: Arc<std::sync::Mutex<Vec<InterfaceNo>>>,
+    busy_until: usize,
+}
+
+impl Attached for Spy {
+    fn catalog(&self) -> &CatalogRef {
+        &CAT
+    }
+}
+
+impl PortEncoded for Spy {
+    type Encoding = FlatBuffers;
+}
+
+impl PortEventSink for Spy {
+    fn raise(
+        &mut self,
+        iface: InterfaceNo,
+        _: Ordinal,
+        _: &[u8],
+        _: Option<ridl_rt::trace::TraceContext>,
+    ) -> Result<(), RaiseError> {
+        let mut seen = self.seen.lock().unwrap();
+        seen.push(iface);
+        if seen.len() <= self.busy_until {
+            Err(RaiseError::Busy)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl Clock for Spy {
+    fn now(&self) -> Timestamp {
+        Timestamp(0)
+    }
+}
+
+impl EventRaiseAt for Spy {
+    fn raise_at(
+        &mut self,
+        iface: InterfaceNo,
+        ord: Ordinal,
+        bytes: &[u8],
+        trace: Option<ridl_rt::trace::TraceContext>,
+        _: Timestamp,
+    ) -> Result<(), RaiseError> {
+        PortEventSink::raise(self, iface, ord, bytes, trace)
+    }
+}
+
+/// The retry of a refused occurrence uses the number of the instance too.
+#[tokio::test(start_paused = true)]
+async fn an_instance_event_sink_retries_a_busy_under_the_number_of_the_instance() {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let port = Spy {
+        seen: Arc::clone(&seen),
+        busy_until: 3,
+    };
+    let (port, task) = port.timed::<Nest>().expect("a valid timing").spawn();
+    let sink = port.event_sink_in::<WidgetWe, _>(slot(1));
+    tokio::time::timeout(
+        Wall::from_secs(5),
+        stream::iter([Ok(Byte(1))]).forward(sink),
+    )
+    .await
+    .expect("the sink is woken")
+    .expect("the occurrence is raised");
+    task.join().await.expect("the task does not panic");
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![SLOT1; 4],
+        "three refusals and one send, all under instance 1"
+    );
 }

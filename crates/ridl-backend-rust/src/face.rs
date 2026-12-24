@@ -14,8 +14,8 @@
 //!   `Caller` when it declares a command or a query, plus `Clock` for a call's
 //!   deadline and `Wakeable` for a call's or an event's wait. The interface of
 //!   a nested member adds the ports its own signals, events and calls need,
-//!   because a view of an instance is that interface's client over the same
-//!   port. A signal read
+//!   `StreamCaller` included, because a view of an instance is that
+//!   interface's client over the same port. A signal read
 //!   returns its sample; a command, a query and `next_event` each return a
 //!   named future;
 //! - one future type per command and per query, `<Name>Call`, which sends
@@ -68,7 +68,7 @@
 //!   handler port fails. For a query whose reply is a stream it keeps the
 //!   source the provider returned and drives it over the `StreamHandler`
 //!   port, which joins the handler's bounds only when the interface declares
-//!   such a member;
+//!   such a member or has a nested member whose interface does;
 //! - `blocking`, under the emitted crate's `std` feature, when the interface
 //!   declares an event, a command or a query, or has a nested member whose
 //!   interface has an event or a call: a `Client` that is the async
@@ -94,7 +94,10 @@
 //!   module's `pub(crate)` module `__ridl_face` so that a public impl of
 //!   another face can name it in its bounds,
 //!   with the check registration, the event decoding and the per-claim step
-//!   of `dispatch` the module has, and with no routine when it has none of
+//!   of `dispatch` the module has, and, for an interface with a stream member
+//!   or an upload and no nested member whose interface has one, the associated
+//!   type `Streams` and the five routines that make, claim into, drive, read
+//!   the start flag of and stop one, and with no routine when it has none of
 //!   them ([`face_trait`]);
 //! - for a nested member whose interface has a signal, an event or a call,
 //!   an accessor on `Client` and on the blocking `Client` that returns a view
@@ -115,7 +118,13 @@
 //!   the nested interface's call ordinals, and `dispatch` routes a claim by
 //!   its interface number to the instance's provider through the nested
 //!   module's `__RidlFace::dispatch_claim`. A nested member whose interface
-//!   has a stream member or an upload is refused ([`nested_refusal`]);
+//!   has a stream member or an upload keeps one `Streams` of the nested
+//!   interface for each instance in the outer `Streams`, which it names
+//!   through `__RidlFace::Streams`, because the payload types of an interface
+//!   of another package are not known to the outer face; `dispatch` routes a
+//!   claim under the instance's number to that `Streams`, and `serve` drives,
+//!   starts and stops each one ([`nested_refusal`] refuses a model whose
+//!   instances do not match the member's count only);
 //!
 //! An item for which neither the interface nor the interface of one of its
 //! nested members declares anything is not emitted: a signal-only interface
@@ -313,8 +322,15 @@ struct Nested<'a> {
     signal: bool,
     event: bool,
     call: bool,
-    /// The ordinals of the nested interface's commands and queries, which
-    /// `serve` registers under each instance's number.
+    /// Whether the nested interface has a command or a query that is not a
+    /// stream member and has no upload, which its blocking client waits on.
+    wait_call: bool,
+    /// Whether the nested interface has a stream member or an upload, so
+    /// each instance keeps its running streams in a `Streams` of the nested
+    /// interface that the outer `Streams` holds.
+    stream: bool,
+    /// The ordinals of the nested interface's commands and queries, streamed
+    /// ones included, which `serve` registers under each instance's number.
     call_ordinals: Vec<u32>,
 }
 
@@ -436,13 +452,17 @@ fn nested_members<'a>(
             signal,
             event,
             call,
+            wait_call: target.members.iter().any(|member| {
+                !member.streamed
+                    && (member.kind == v1::Kind::Command as i32
+                        || member.kind == v1::Kind::Query as i32)
+            }),
+            stream: target.members.iter().any(|member| member.streamed),
             call_ordinals: target
                 .members
                 .iter()
                 .filter(|member| {
-                    !member.streamed
-                        && (member.kind == v1::Kind::Command as i32
-                            || member.kind == v1::Kind::Query as i32)
+                    member.kind == v1::Kind::Command as i32 || member.kind == v1::Kind::Query as i32
                 })
                 .map(|member| member.ordinal)
                 .collect(),
@@ -451,18 +471,11 @@ fn nested_members<'a>(
     members
 }
 
-/// Refuses `interface` when one of its nested members names an interface with
-/// a stream member or an upload: a view of an instance is the nested
-/// interface's face over a borrowed port, which carries no stream, and the
-/// outer `serve` routes an instance's claim through the nested interface's
-/// per-claim step, which such an interface does not have
-/// (driftsys/ridl#1516). `ridl build` refuses the same member with RIDL-168
-/// before the backend runs; this refusal is for a direct caller.
-///
-/// It also refuses a nested member whose instances in the model are not as
-/// many as its count (one for the named form): the accessors, `serve` and
-/// `dispatch` address an instance by its row, so a model handed to the
-/// backend contract with a missing or an extra instance has no face.
+/// Refuses `interface` when one of its nested members lists instances in the
+/// model that are not as many as its count (one for the named form): the
+/// accessors, `serve` and `dispatch` address an instance by its row, so a model
+/// handed to the backend contract with a missing or an extra instance has no
+/// face.
 pub(crate) fn nested_refusal(
     model: &v1::Model,
     interface: &v1::Interface,
@@ -480,22 +493,6 @@ pub(crate) fn nested_refusal(
                     declared(slot.name.as_ref()),
                     slot.instances.len(),
                     outer.declared(),
-                ),
-            });
-        }
-        let Some(target) = slot.target.as_ref() else {
-            continue;
-        };
-        if target.members.iter().any(|member| member.streamed) {
-            let outer = shape_name(model, interface)?;
-            return Err(GenerateError {
-                message: format!(
-                    "nested member `{}.{}` names interface `{}`, which has a stream \
-                     member or an upload, and the face of a nested interface with one \
-                     is not generated yet (driftsys/ridl#1516)",
-                    outer.declared(),
-                    declared(slot.name.as_ref()),
-                    target.reference,
                 ),
             });
         }
@@ -798,7 +795,7 @@ pub(crate) fn one_interface(
         return Ok(None);
     }
     body.push(face_trait(
-        &iface, &payloads, &signals, &events, &commands, &queries, &streams,
+        &iface, &payloads, &signals, &events, &commands, &queries, &streams, &nested,
     ));
 
     // The prelude follows every trait it re-exports, and the blocking module
@@ -812,6 +809,7 @@ pub(crate) fn one_interface(
         &signals,
         &events,
         nested_events(&nested),
+        nested.iter().any(|member| member.signal),
         blocking.is_some()
             && (!signals.is_empty()
                 || !events.is_empty()
@@ -908,6 +906,7 @@ fn client_bounds(
             .chain(queries)
             .chain(streams)
             .any(Call::upload)
+        || nested.iter().any(|member| member.stream)
     {
         bounds.push(quote! { ::ridl_rt::port::StreamCaller });
     }
@@ -1262,13 +1261,11 @@ fn client(
 }
 
 /// The face a nested member's accessor is emitted on, and the view it
-/// returns: the nested module's type of the same name. `commit` is whether
-/// the outer `Publisher` implements `ridl_rt::face::Publish`, which it does
-/// only when the outer interface has a signal of its own.
+/// returns: the nested module's type of the same name.
 #[derive(Clone, Copy)]
 enum ViewOf {
     Client,
-    Publisher { commit: bool },
+    Publisher,
 }
 
 /// The accessor of one nested member on `Client` or on `Publisher`: a view of
@@ -1290,7 +1287,7 @@ fn accessor(iface: &Ident, member: &Nested, of: ViewOf) -> TokenStream {
              instance's interface number"
                 .to_string(),
         ),
-        ViewOf::Publisher { .. } => {
+        ViewOf::Publisher => {
             let verbs = match (member.signal, member.event) {
                 (true, true) => "stages signals and raises events",
                 (true, false) => "stages signals",
@@ -1315,16 +1312,13 @@ fn accessor(iface: &Ident, member: &Nested, of: ViewOf) -> TokenStream {
              `Event::{}`.",
             member.camel
         ),
-        ViewOf::Publisher { commit: true } if member.signal => " The views of one \
-             face share its commit: a commit through a view or through this \
-             publisher publishes every value staged through this publisher and \
-             through each of its views."
-            .to_string(),
-        ViewOf::Publisher { commit: false } if member.signal => " The views of one \
-             face share its commit: this publisher has no `commit` of its own, \
-             because its interface has no signal of its own, and a commit \
-             through a view publishes every value staged through each view of \
-             this publisher."
+        ViewOf::Publisher if member.signal => " A commit through a view \
+             publishes the values staged under that instance on a port that \
+             has a commit of its own for each interface \
+             (`SignalWriter::commit_interface`); a port that keeps the default \
+             of that method commits every staged value. The commit of this \
+             publisher commits every value staged through it and through each \
+             of its views."
             .to_string(),
         _ => String::new(),
     };
@@ -1464,13 +1458,15 @@ fn invalidate_trait(subject: &str, signals: &[(Member, &str)]) -> TokenStream {
 /// module's own `Subscribe` and `Invalidate` re-exported as `_`, so that two
 /// interfaces' preludes glob-imported into one scope do not conflict. Nothing
 /// is re-exported that no type of the module implements: no `Events` with no
-/// event, no `Publish` and no `Invalidate` with no signal, no `Subscribe`
+/// event, no `Publish` with no signal of its own and no nested signal, no
+/// `Invalidate` with no signal of its own, no `Subscribe`
 /// with no event, and `Timeout` only where the `blocking` module is emitted.
 fn prelude(
     subject: &str,
     signals: &[(Member, &str)],
     events: &[(Member, &str)],
     nested_events: bool,
+    nested_signals: bool,
     has_blocking: bool,
 ) -> TokenStream {
     let mut uses: Vec<TokenStream> = vec![quote! { pub use ::ridl_rt::face::Bind; }];
@@ -1480,8 +1476,10 @@ fn prelude(
     if !events.is_empty() {
         uses.push(quote! { pub use super::Subscribe as _; });
     }
-    if !signals.is_empty() {
+    if !signals.is_empty() || nested_signals {
         uses.push(quote! { pub use ::ridl_rt::face::Publish; });
+    }
+    if !signals.is_empty() {
         uses.push(quote! { pub use super::Invalidate as _; });
     }
     if has_blocking {
@@ -1499,8 +1497,11 @@ fn prelude(
     } else if nested_events {
         methods.push("`next_event`");
     }
+    if !signals.is_empty() || nested_signals {
+        methods.push("`commit`");
+    }
     if !signals.is_empty() {
-        methods.extend(["`commit`", "`invalidate_<signal>`"]);
+        methods.push("`invalidate_<signal>`");
     }
     if has_blocking {
         methods.extend(["`with_timeout`", "`set_timeout`"]);
@@ -1914,17 +1915,35 @@ fn publisher(
     }
 
     for member in &views {
-        methods.push(accessor(
-            iface,
-            member,
-            ViewOf::Publisher {
-                commit: !signals.is_empty(),
-            },
-        ));
+        methods.push(accessor(iface, member, ViewOf::Publisher));
     }
 
     // The member methods above are inherent; `new` and `commit` and the
     // derived `invalidate_<signal>` are trait methods (ADR-0023 decision 7).
+    // `commit` exists when the interface or a nested member has a signal;
+    // `invalidate_<signal>` only for the interface's own signals.
+    let has_commit = !signals.is_empty() || views.iter().any(|member| member.signal);
+    let publish = has_commit.then(|| {
+        quote! {
+            impl<W: #(#bounds)+*> ::ridl_rt::face::Publish for Publisher<W>
+            where
+                #encoding
+            {
+                /// Publishes the staged signal changes: every change staged
+                /// through this publisher and through each of its views when
+                /// this is the publisher of its interface, and only the
+                /// changes staged under this instance's interface number
+                /// when this is the view of one instance.
+                fn commit(&mut self) {
+                    if self.iface == #number {
+                        #loan.commit()
+                    } else {
+                        #loan.commit_interface(self.iface)
+                    }
+                }
+            }
+        }
+    });
     let fixed = (!signals.is_empty()).then(|| {
         let invalidates = signals.iter().map(|(member, _)| {
             let invalidate = format_ident!("invalidate_{}", member.method);
@@ -1938,16 +1957,6 @@ fn publisher(
             }
         });
         quote! {
-            impl<W: #(#bounds)+*> ::ridl_rt::face::Publish for Publisher<W>
-            where
-                #encoding
-            {
-                /// Publishes every staged signal change.
-                fn commit(&mut self) {
-                    #loan.commit()
-                }
-            }
-
             impl<W: #(#bounds)+*> Invalidate for Publisher<W>
             where
                 #encoding
@@ -1958,10 +1967,14 @@ fn publisher(
     });
 
     // The rustdoc names only the traits this interface's publisher
-    // implements: `Publish` and `Invalidate` exist on it only when the
-    // interface declares a signal.
-    let traits = if signals.is_empty() {
+    // implements: `Publish` exists on it when the interface or a nested
+    // member declares a signal, and `Invalidate` only when the interface
+    // declares one.
+    let traits = if !has_commit {
         "`new` is `ridl_rt::face::Bind`'s, in scope through `prelude`."
+    } else if signals.is_empty() {
+        "`new` is `ridl_rt::face::Bind`'s and `commit` is \
+         `ridl_rt::face::Publish`'s, both in scope through `prelude`."
     } else {
         "`new` is `ridl_rt::face::Bind`'s, `commit` is \
          `ridl_rt::face::Publish`'s and `invalidate_<signal>` is this \
@@ -1982,10 +1995,11 @@ fn publisher(
     } else {
         quote! { port, }
     };
-    // A publisher whose interface has no signal and no event of its own only
-    // hands out views, and no method reads its number: the field is kept, so
-    // every face has one shape, and allowed as dead code.
-    let unread = (signals.is_empty() && events.is_empty()).then(|| quote! { #[allow(dead_code)] });
+    // A publisher whose interface has no signal and no event of its own and
+    // no `commit` only hands out views, and no method reads its number: the
+    // field is kept, so every face has one shape, and allowed as dead code.
+    let unread = (signals.is_empty() && events.is_empty() && !has_commit)
+        .then(|| quote! { #[allow(dead_code)] });
     quote! {
         #[doc = #doc]
         pub struct Publisher<W: #(#bounds)+*> {
@@ -2036,6 +2050,8 @@ fn publisher(
             #encoding
         {
         }
+
+        #publish
 
         #fixed
     }
@@ -2294,7 +2310,14 @@ pub(super) fn catalog_panics_doc(iface: &Ident, port: &str, when: &str) -> Strin
 /// - `decode_event`, when it has an event: the ordinal match of the event
 ///   poll ([`decode_event`]);
 /// - `dispatch_claim`, when it has a command or a query and no stream member
-///   and no upload: the per-claim match of `dispatch` ([`dispatch_claim`]).
+///   and no upload: the per-claim match of `dispatch` ([`dispatch_claim`]);
+/// - `Streams` and the routines `streams_new`, `streams_claim`,
+///   `streams_drive`, `streams_take_started` and `streams_stop`, when it has a
+///   stream member or an upload and no nested member whose interface has one:
+///   the generic associated type is the interface's `Streams`, and each
+///   routine is the method of that name, so that an outer face holds the
+///   `Streams` of each instance of a nested member without naming the payload
+///   types of the nested interface.
 ///
 /// The module's own `Bind::new` of `Client`, `poll_next_event` and
 /// `dispatch` call these routines, so one code path serves the module's own
@@ -2308,6 +2331,7 @@ fn face_trait(
     commands: &[Call],
     queries: &[Call],
     streams: &[Call],
+    nested: &[Nested],
 ) -> TokenStream {
     let mut declarations: Vec<TokenStream> = Vec::new();
     let mut routines: Vec<TokenStream> = Vec::new();
@@ -2359,6 +2383,94 @@ fn face_trait(
         });
         routines.push(dispatch_claim(commands, queries));
     }
+    if has_streams(commands, queries, streams) && !nested.iter().any(|member| member.stream) {
+        // The bounds of the handler and the provider that the inherent items
+        // of `Streams` carry, over the encoding `E`. An outer face names
+        // `Streams` through this trait and not by its own path, because the
+        // payload types of an interface of another package are not known to
+        // it, and states these bounds once, here.
+        let bounds = |provider: TokenStream| {
+            quote! {
+                H: ::ridl_rt::port::Encoded<Encoding = E>
+                    + ::ridl_rt::port::Handler
+                    + ::ridl_rt::port::Wakeable
+                    + ::ridl_rt::port::StreamHandler,
+                P: #provider
+            }
+        };
+        let declared_bounds = bounds(quote! { super::Provider });
+        let bounds = bounds(quote! { Provider });
+        // The routines have a caller only in the face of an interface that
+        // nests this one, which this package may not have, so an unused one
+        // is no defect.
+        declarations.push(quote! {
+            type Streams<H, P> where #declared_bounds;
+            #[allow(dead_code)]
+            fn streams_new<H, P>() -> Self::Streams<H, P> where #declared_bounds;
+            #[allow(dead_code)]
+            fn streams_claim<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where #declared_bounds;
+            #[allow(dead_code)]
+            fn streams_drive<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                cx: &mut ::core::task::Context<'_>,
+                budget: &mut usize,
+            ) -> bool
+            where #declared_bounds;
+            #[allow(dead_code)]
+            fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+            where #declared_bounds;
+            #[allow(dead_code)]
+            fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+            where #declared_bounds;
+        });
+        routines.push(quote! {
+            type Streams<H, P> = Streams<H, P> where #bounds;
+            fn streams_new<H, P>() -> Self::Streams<H, P> where #bounds {
+                Streams::new()
+            }
+            fn streams_claim<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                claim: &::ridl_rt::port::Claim,
+                buf: &mut [u8],
+            ) -> ::core::result::Result<(), ::ridl_rt::port::SettleError>
+            where #bounds
+            {
+                streams.claim(h, p, claim, buf)
+            }
+            fn streams_drive<H, P>(
+                streams: &mut Self::Streams<H, P>,
+                h: &mut H,
+                p: &mut P,
+                cx: &mut ::core::task::Context<'_>,
+                budget: &mut usize,
+            ) -> bool
+            where #bounds
+            {
+                streams.drive(h, p, cx, budget)
+            }
+            fn streams_take_started<H, P>(streams: &mut Self::Streams<H, P>) -> bool
+            where #bounds
+            {
+                streams.take_started()
+            }
+            fn streams_stop<H, P>(streams: &mut Self::Streams<H, P>, h: &mut H)
+            where #bounds
+            {
+                streams.stop(h)
+            }
+        });
+    }
     let encoding = encoding_bounds_over(&quote! { E }, iface, payloads);
     // Private, so no doc: the routines a face of another interface calls for
     // an instance of this one, under the instance's number, and that this
@@ -2380,6 +2492,12 @@ fn face_trait(
             #(#routines)*
         }
     }
+}
+
+/// Whether the interface keeps a running stream in a slot of `Streams`: it has
+/// a stream member, or a command or a query with a stream parameter.
+fn has_streams(commands: &[Call], queries: &[Call], streams: &[Call]) -> bool {
+    !streams.is_empty() || commands.iter().chain(queries).any(Call::upload)
 }
 
 /// The path through which a generic item of the face module calls a routine

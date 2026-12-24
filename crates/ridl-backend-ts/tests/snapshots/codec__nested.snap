@@ -1,0 +1,753 @@
+---
+source: crates/ridl-backend-ts/tests/codec.rs
+expression: "module(&nested_model(), \"nested.demo\")"
+---
+import * as $rt from "@driftsys/ridl-runtime";
+import * as flatbuffers from "flatbuffers";
+import * as t from "./nested.demo.js";
+// `flatc --ts --gen-object-api` writes this module when its `-o` is the directory
+// of this file.
+import * as fb from "./nested/demo.js";
+
+/** The name of the catalog unit this package belongs to. */
+export const CATALOG_NAME = "nested.demo";
+/** The hash of the catalog unit, which the wasm module carries. */
+export const CATALOG_HASH: globalThis.Uint8Array = globalThis.Uint8Array.from([198, 4, 74, 32, 111, 169, 228, 46, 218, 209, 43, 59, 179, 226, 134, 148, 95, 195, 225, 127, 190, 143, 212, 98, 219, 150, 239, 29, 130, 211, 216, 146]);
+/** The qualified names of the payload types of this package, which name the wasm type ids. */
+export const PAYLOAD_TYPES = [
+  "nested.demo.Level",
+  "nested.demo.Pair",
+  "nested.demo.WidgetLinesParams",
+  "nested.demo.WidgetPutParams",
+  "nested.demo.WidgetSendParams",
+] as const;
+/** The text of each rule code the wasm module reports, rule code n at index n - 2. */
+export const RULES = ["length", "pattern", "range", "step", "unique", "utf8", "variant"] as const;
+
+/** The induced tuple of `Widget.lines`. */
+export type WidgetLinesParams = globalThis.Record<string, never>;
+
+/** The induced tuple of `Widget.put`. */
+export type WidgetPutParams = globalThis.Record<string, never>;
+
+/** The induced tuple of `Widget.send`. */
+export type WidgetSendParams = globalThis.Record<string, never>;
+
+/** Encodes a `nested.demo.Level` payload. */
+export function encodeLevel(value: t.Level): globalThis.Uint8Array {
+  const builder = new flatbuffers.Builder();
+  builder.finish(new fb.LevelBoxT(value).pack(builder));
+  return builder.asUint8Array();
+}
+/** Decodes a `nested.demo.Level` payload the codec has verified. */
+export function decodeLevel(bytes: globalThis.Uint8Array): t.Level {
+  return t.makeLevelUnchecked(fb.LevelBox.getRootAsLevelBox(new flatbuffers.ByteBuffer(bytes)).unpack().value);
+}
+
+/** Encodes a `nested.demo.Pair` payload. */
+export function encodePair(value: t.Pair): globalThis.Uint8Array {
+  const builder = new flatbuffers.Builder();
+  builder.finish(packPair(value).pack(builder));
+  return builder.asUint8Array();
+}
+/** Decodes a `nested.demo.Pair` payload the codec has verified. */
+export function decodePair(bytes: globalThis.Uint8Array): t.Pair {
+  return unpackPair(fb.Pair.getRootAsPair(new flatbuffers.ByteBuffer(bytes)).unpack());
+}
+
+function packPair(value: t.Pair): fb.PairT {
+  const object = new fb.PairT();
+  object.a = value.a;
+  object.b = value.b;
+  return object;
+}
+function unpackPair(object: fb.PairT): t.Pair {
+  return {
+    a: t.makeLevelUnchecked(object.a),
+    b: t.makeLevelUnchecked(object.b),
+  };
+}
+
+/** Encodes a `nested.demo.WidgetLinesParams` payload. */
+export function encodeWidgetLinesParams(value: WidgetLinesParams): globalThis.Uint8Array {
+  const builder = new flatbuffers.Builder();
+  builder.finish(packWidgetLinesParams(value, "nested.demo.WidgetLinesParams").pack(builder));
+  return builder.asUint8Array();
+}
+/** Decodes a `nested.demo.WidgetLinesParams` payload the codec has verified. */
+export function decodeWidgetLinesParams(bytes: globalThis.Uint8Array): WidgetLinesParams {
+  return unpackWidgetLinesParams(fb.WidgetLinesParams.getRootAsWidgetLinesParams(new flatbuffers.ByteBuffer(bytes)).unpack());
+}
+
+function packWidgetLinesParams(_value: WidgetLinesParams, _at: string): fb.WidgetLinesParamsT {
+  const tuple = new fb.WidgetLinesParamsT();
+  return tuple;
+}
+function unpackWidgetLinesParams(_object: fb.WidgetLinesParamsT): WidgetLinesParams {
+  return {};
+}
+
+/** Encodes a `nested.demo.WidgetPutParams` payload. */
+export function encodeWidgetPutParams(value: WidgetPutParams): globalThis.Uint8Array {
+  const builder = new flatbuffers.Builder();
+  builder.finish(packWidgetPutParams(value, "nested.demo.WidgetPutParams").pack(builder));
+  return builder.asUint8Array();
+}
+/** Decodes a `nested.demo.WidgetPutParams` payload the codec has verified. */
+export function decodeWidgetPutParams(bytes: globalThis.Uint8Array): WidgetPutParams {
+  return unpackWidgetPutParams(fb.WidgetPutParams.getRootAsWidgetPutParams(new flatbuffers.ByteBuffer(bytes)).unpack());
+}
+
+function packWidgetPutParams(_value: WidgetPutParams, _at: string): fb.WidgetPutParamsT {
+  const tuple = new fb.WidgetPutParamsT();
+  return tuple;
+}
+function unpackWidgetPutParams(_object: fb.WidgetPutParamsT): WidgetPutParams {
+  return {};
+}
+
+/** Encodes a `nested.demo.WidgetSendParams` payload. */
+export function encodeWidgetSendParams(value: WidgetSendParams): globalThis.Uint8Array {
+  const builder = new flatbuffers.Builder();
+  builder.finish(packWidgetSendParams(value, "nested.demo.WidgetSendParams").pack(builder));
+  return builder.asUint8Array();
+}
+/** Decodes a `nested.demo.WidgetSendParams` payload the codec has verified. */
+export function decodeWidgetSendParams(bytes: globalThis.Uint8Array): WidgetSendParams {
+  return unpackWidgetSendParams(fb.WidgetSendParams.getRootAsWidgetSendParams(new flatbuffers.ByteBuffer(bytes)).unpack());
+}
+
+function packWidgetSendParams(_value: WidgetSendParams, _at: string): fb.WidgetSendParamsT {
+  const tuple = new fb.WidgetSendParamsT();
+  return tuple;
+}
+function unpackWidgetSendParams(_object: fb.WidgetSendParamsT): WidgetSendParams {
+  return {};
+}
+
+const codecLevel: $rt.PayloadCodec<t.Level> = { type: "nested.demo.Level", encode: encodeLevel, decode: decodeLevel };
+const codecPair: $rt.PayloadCodec<t.Pair> = { type: "nested.demo.Pair", encode: encodePair, decode: decodePair };
+const codecWidgetLinesParams: $rt.PayloadCodec<WidgetLinesParams> = { type: "nested.demo.WidgetLinesParams", encode: encodeWidgetLinesParams, decode: decodeWidgetLinesParams };
+const codecWidgetPutParams: $rt.PayloadCodec<WidgetPutParams> = { type: "nested.demo.WidgetPutParams", encode: encodeWidgetPutParams, decode: decodeWidgetPutParams };
+const codecWidgetSendParams: $rt.PayloadCodec<WidgetSendParams> = { type: "nested.demo.WidgetSendParams", encode: encodeWidgetSendParams, decode: decodeWidgetSendParams };
+
+/**
+ * Makes the view of one instance of `Widget`, for the generated module of a package that nests it.
+ * `WidgetClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newWidgetClientView: (port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => WidgetClient;
+
+/**
+ * Makes the view of one instance of `Gauge`, for the generated module of a package that nests it.
+ * `GaugeClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newGaugeClientView: (port: $rt.SignalReader, codec: $rt.Codec, iface: number) => GaugeClient;
+
+/**
+ * Makes the view of one instance of `Screen`, for the generated module of a package that nests it.
+ * `ScreenClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newScreenClientView: (port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => ScreenClient;
+
+/**
+ * Makes the view of one instance of `Rack`, for the generated module of a package that nests it.
+ * `RackClient` sets it in a static block. It is not part of the API of this package.
+ *
+ * @internal
+ */
+export let newRackClientView: (port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, iface: number) => RackClient;
+
+/** The members of interface `Widget`, interface number `13`. */
+export const Widget = {
+  iface: 13,
+  level: { iface: 13, ord: 1, kind: "signal", payload: codecLevel },
+  moved: { iface: 13, ord: 2, kind: "event", payload: codecPair },
+  setLevel: { iface: 13, ord: 3, kind: "command", request: codecLevel },
+  read: { iface: 13, ord: 4, kind: "query", request: codecLevel, reply: codecPair },
+  chunks: { iface: 13, ord: 5, kind: "query", request: codecLevel, streams: [{ no: 0, form: "elements", element: codecPair }] },
+  lines: { iface: 13, ord: 6, kind: "query", request: codecWidgetLinesParams, streams: [{ no: 0, form: "text" }] },
+  put: { iface: 13, ord: 7, kind: "command", request: codecWidgetPutParams, streams: [{ no: 1, form: "bytes" }] },
+  send: { iface: 13, ord: 8, kind: "query", request: codecWidgetSendParams, reply: codecLevel, streams: [{ no: 1, form: "elements", element: codecPair }] },
+} as const;
+
+/** One occurrence of an event of interface `Widget`, as `WidgetClient.onEvent` delivers it. */
+export type WidgetEvent =
+  | { readonly event: "moved"; readonly occurrence: $rt.Occurrence<t.Pair> };
+
+const streamEntry = Widget.chunks;
+
+const streamEntry1 = Widget.lines;
+
+const streamEntry2 = Widget.put;
+
+const streamEntry3 = Widget.send;
+
+const $table_Widget = Widget;
+
+/**
+ * One widget of a screen.
+ */
+export class WidgetClient {
+  readonly #port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource;
+  readonly #codec: $rt.Codec;
+  readonly #iface: number;
+  readonly #ids: { readonly level: { readonly payload: number }; readonly moved: { readonly payload: number }; readonly setLevel: { readonly request: number }; readonly read: { readonly request: number; readonly reply: number }; readonly chunks: { readonly request: number; readonly element: number }; readonly lines: { readonly request: number }; readonly put: { readonly request: number }; readonly send: { readonly request: number; readonly element: number; readonly reply: number } };
+
+  private constructor(port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
+    this.#port = port;
+    this.#codec = codec;
+    this.#iface = $iface;
+    this.#ids = {
+      level: { payload: codec.typeId($table_Widget.level.payload.type) },
+      moved: { payload: codec.typeId($table_Widget.moved.payload.type) },
+      setLevel: { request: codec.typeId($table_Widget.setLevel.request.type) },
+      read: { request: codec.typeId($table_Widget.read.request.type), reply: codec.typeId($table_Widget.read.reply.type) },
+      chunks: { request: codec.typeId(streamEntry.request.type), element: codec.typeId(streamEntry.streams[0].element.type) },
+      lines: { request: codec.typeId(streamEntry1.request.type) },
+      put: { request: codec.typeId(streamEntry2.request.type) },
+      send: { request: codec.typeId(streamEntry3.request.type), element: codec.typeId(streamEntry3.streams[0].element.type), reply: codec.typeId(streamEntry3.reply.type) },
+    };
+  }
+
+  /**
+   * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
+   * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
+   */
+  static bind<P extends $rt.StreamCaller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): WidgetClient {
+    $rt.checkCatalog(CATALOG_HASH, port, codec);
+    const client = new WidgetClient(port, codec, $table_Widget.iface);
+    {
+      const entry = signalCheck(codec, $table_Widget.level, client.#ids.level.payload);
+      port.checkWith(client.#iface, entry.ord, entry.check);
+    }
+    return client;
+  }
+
+  static {
+    newWidgetClientView = (port, codec, iface) => new WidgetClient(port, codec, iface);
+  }
+
+  /** Subscribes to signal `level`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
+  subscribeLevel(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Widget.level.ord, opts);
+  }
+
+  /**
+   * The widget's level.
+   *
+   * @remarks
+   * Rules:
+   * - period 10000 us
+   *
+   * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
+   */
+  level(): $rt.Sample<t.Level> {
+    const raw = this.#port.sample(this.#iface, $table_Widget.level.ord);
+    return raw === globalThis.undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Widget.level.payload, this.#ids.level.payload, raw, t.initLevel);
+  }
+
+  /** Waits for the next publish of signal `level`. `opts.bound` and `opts.signal` limit the wait. */
+  async readLevel(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Level>> {
+    const raw = await this.#port.read(this.#iface, $table_Widget.level.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Widget.level.payload, this.#ids.level.payload, raw, t.initLevel);
+  }
+
+  /** Calls `listener` with every accepted publish of signal `level` and returns the function that removes it. */
+  watchLevel(listener: (sample: $rt.Sample<t.Level>) => void): () => void {
+    return this.#port.watch(this.#iface, $table_Widget.level.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Widget.level.payload, this.#ids.level.payload, raw, t.initLevel)));
+  }
+
+  /** Subscribes to event `moved`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
+  subscribeMoved(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Widget.moved.ord, opts);
+  }
+
+  /**
+   * Sets the widget's level.
+   *
+   * @remarks
+   * Rules:
+   * - response within 50000 us
+   *
+   * @param level - Rules:
+   * - range 0 ..= 100
+   * @param opts - The bound defaults to the declared maximum response time, 50 ms. `opts.signal` aborts the call; a provider that already received the command may still run it.
+   * @returns Resolves when the provider accepted the command.
+   */
+  async setLevel(level: t.Level, opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<void> {
+    const args = $rt.encodeRequest(this.#codec, $table_Widget.setLevel.request, this.#ids.setLevel.request, level);
+    await this.#port.command(this.#iface, $table_Widget.setLevel.ord, args, { ...opts, bound: opts?.bound ?? 50 });
+  }
+
+  /**
+   * Reads two levels at `at`.
+   *
+   * @remarks
+   * Rules:
+   * - response within 200000 us
+   *
+   * @param at - Rules:
+   * - range 0 ..= 100
+   * @param opts - The bound defaults to the declared maximum response time, 200 ms. `opts.signal` aborts the call.
+   */
+  async read(at: t.Level, opts?: globalThis.Partial<$rt.CallOptions>): globalThis.Promise<t.Pair> {
+    const args = $rt.encodeRequest(this.#codec, $table_Widget.read.request, this.#ids.read.request, at);
+    const raw = await this.#port.query(this.#iface, $table_Widget.read.ord, args, { ...opts, bound: opts?.bound ?? 200 });
+    return $rt.decodeReply(this.#codec, $table_Widget.read.reply, this.#ids.read.reply, raw);
+  }
+
+  /**
+   * Streams the level pairs from `from`.
+   *
+   * @remarks
+   * Rules:
+   * - response within 200000 us
+   *
+   * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
+   */
+  chunks(from: t.Level, opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<t.Pair> {
+    const entry = streamEntry;
+    const element = entry.streams[0].element;
+    const elementType = this.#ids.chunks.element;
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.chunks.request, from, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
+    return raw.pipeThrough($rt.decodeStream((bytes) => element.decode(bytes), (bytes) => this.#codec.verify(elementType, bytes)));
+  }
+
+  /**
+   * Streams the widget's log lines.
+   *
+   * @remarks
+   * Rules:
+   * - response within 200000 us
+   *
+   * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts at the request and ends at the first element of the reply stream or at its end, not at the end of the transfer. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
+   */
+  lines(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): globalThis.ReadableStream<string> {
+    const entry = streamEntry1;
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.lines.request, {}, globalThis.undefined);
+    const raw = this.#port.queryStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
+    return raw.pipeThrough($rt.decodeTextStream());
+  }
+
+  /**
+   * Uploads the widget's image.
+   *
+   * @remarks
+   * Rules:
+   * - response within 200000 us
+   *
+   * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts at the request and ends when the provider accepts the command. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
+   */
+  put(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<globalThis.Uint8Array>; accepted: globalThis.Promise<void> } {
+    const entry = streamEntry2;
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.put.request, {}, globalThis.undefined);
+    const raw = this.#port.commandStream(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
+    const upload = $rt.byteUpload(raw.upload, 16128);
+    return { upload, accepted: raw.accepted };
+  }
+
+  /**
+   * Uploads level pairs and replies with their highest level.
+   *
+   * @remarks
+   * Rules:
+   * - response within 200000 us
+   *
+   * @param opts - The bound defaults to the declared maximum response time, 200 ms. The bound starts when the upload closes and ends at the reply. A stream method does not read `opts.signal`: cancel the returned stream, or abort the upload, to end the call.
+   */
+  send(opts?: globalThis.Partial<globalThis.Omit<$rt.CallOptions, "signal">>): { upload: globalThis.WritableStream<t.Pair>; reply: globalThis.Promise<t.Level> } {
+    const entry = streamEntry3;
+    const element = entry.streams[0].element;
+    const elementType = this.#ids.send.element;
+    const args = $rt.encodeRequest(this.#codec, entry.request, this.#ids.send.request, {}, globalThis.undefined);
+    const raw = this.#port.queryWithUpload(this.#iface, entry.ord, args, { bound: opts?.bound ?? 200 });
+    const upload = $rt.encodeUpload(raw.upload, (value: t.Pair) => element.encode(value), (bytes) => this.#codec.verify(elementType, bytes), 16128);
+    const reply = raw.reply.then((bytes) => $rt.decodeReply(this.#codec, entry.reply, this.#ids.send.reply, bytes));
+    return { upload, reply };
+  }
+
+  /**
+   * Calls `listener` with every accepted occurrence of every subscribed event of the
+   * interface, in arrival order, and returns the function that removes it. An occurrence
+   * that the port refused, and one whose payload fails the verification of this class
+   * (a rule failure included), has `occurrence.detected` set to `"corrupt"` and no value.
+   */
+  onEvent(listener: (event: WidgetEvent) => void): () => void {
+    return this.#port.listen(this.#iface, (raw) => {
+      switch (raw.ord) {
+        case $table_Widget.moved.ord:
+          listener({
+            event: "moved",
+            occurrence: $rt.decodeOccurrence(this.#codec, $table_Widget.moved.payload, this.#ids.moved.payload, raw),
+          });
+          break;
+      }
+    });
+  }
+}
+
+/** The members of interface `Gauge`, interface number `1`. */
+export const Gauge = {
+  iface: 1,
+  value: { iface: 1, ord: 1, kind: "signal", payload: codecLevel },
+} as const;
+
+const $table_Gauge = Gauge;
+
+/**
+ * A gauge, which has a signal only.
+ */
+export class GaugeClient {
+  readonly #port: $rt.SignalReader;
+  readonly #codec: $rt.Codec;
+  readonly #iface: number;
+  readonly #ids: { readonly value: { readonly payload: number } };
+
+  private constructor(port: $rt.SignalReader, codec: $rt.Codec, $iface: number) {
+    this.#port = port;
+    this.#codec = codec;
+    this.#iface = $iface;
+    this.#ids = {
+      value: { payload: codec.typeId($table_Gauge.value.payload.type) },
+    };
+  }
+
+  /**
+   * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
+   * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
+   */
+  static bind<P extends $rt.SignalReader>(port: P, codec: $rt.Codec): GaugeClient {
+    $rt.checkCatalog(CATALOG_HASH, port, codec);
+    const client = new GaugeClient(port, codec, $table_Gauge.iface);
+    {
+      const entry = signalCheck(codec, $table_Gauge.value, client.#ids.value.payload);
+      port.checkWith(client.#iface, entry.ord, entry.check);
+    }
+    return client;
+  }
+
+  static {
+    newGaugeClientView = (port, codec, iface) => new GaugeClient(port, codec, iface);
+  }
+
+  /** Subscribes to signal `value`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
+  subscribeValue(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Gauge.value.ord, opts);
+  }
+
+  /**
+   * The gauge's value.
+   *
+   * @remarks
+   * Rules:
+   * - period 10000 us
+   *
+   * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
+   */
+  value(): $rt.Sample<t.Level> {
+    const raw = this.#port.sample(this.#iface, $table_Gauge.value.ord);
+    return raw === globalThis.undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel);
+  }
+
+  /** Waits for the next publish of signal `value`. `opts.bound` and `opts.signal` limit the wait. */
+  async readValue(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Level>> {
+    const raw = await this.#port.read(this.#iface, $table_Gauge.value.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel);
+  }
+
+  /** Calls `listener` with every accepted publish of signal `value` and returns the function that removes it. */
+  watchValue(listener: (sample: $rt.Sample<t.Level>) => void): () => void {
+    return this.#port.watch(this.#iface, $table_Gauge.value.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Gauge.value.payload, this.#ids.value.payload, raw, t.initLevel)));
+  }
+}
+
+/** The members of interface `Plate`, interface number `2`. */
+export const Plate = {
+  iface: 2,
+  id: { iface: 2, ord: 1, kind: "fixed", payload: codecLevel },
+} as const;
+
+/** The members of interface `Screen`, interface number `6`. */
+export const Screen = {
+  iface: 6,
+  brightness: { iface: 6, ord: 1, kind: "signal", payload: codecLevel },
+  dimmed: { iface: 6, ord: 2, kind: "event", payload: codecLevel },
+  slots: { ord: 3, kind: "nested", instances: [12, 11, 10, 14], table: Widget },
+  slot0: { ord: 4, kind: "nested", instances: [9], table: Widget },
+  gauge: { ord: 5, kind: "nested", instances: [7], table: Gauge },
+  plate: { ord: 6, kind: "nested", instances: [8], table: Plate },
+} as const;
+
+/** One occurrence of an event of interface `Screen`, as `ScreenClient.onEvent` delivers it. */
+export type ScreenEvent =
+  | { readonly event: "dimmed"; readonly occurrence: $rt.Occurrence<t.Level> }
+  | { readonly event: "slots"; readonly index: number; readonly inner: WidgetEvent }
+  | { readonly event: "slot0"; readonly inner: WidgetEvent };
+
+const $table_Screen = Screen;
+
+/**
+ * A screen with indexed and named widgets, a gauge and a plate.
+ */
+export class ScreenClient {
+  readonly #port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource;
+  readonly #codec: $rt.Codec;
+  readonly #iface: number;
+  readonly #ids: { readonly brightness: { readonly payload: number }; readonly dimmed: { readonly payload: number } };
+  readonly #nested_slots: readonly WidgetClient[];
+  readonly #nested_slot0: WidgetClient;
+  readonly #nested_gauge: GaugeClient;
+
+  /** The number of instances of `slots`. */
+  static readonly SLOTS = 4;
+
+  private constructor(port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
+    this.#port = port;
+    this.#codec = codec;
+    this.#iface = $iface;
+    this.#ids = {
+      brightness: { payload: codec.typeId($table_Screen.brightness.payload.type) },
+      dimmed: { payload: codec.typeId($table_Screen.dimmed.payload.type) },
+    };
+    this.#nested_slots = $table_Screen.slots.instances.map(($number) => newWidgetClientView(port, codec, $number));
+    this.#nested_slot0 = newWidgetClientView(port, codec, $table_Screen.slot0.instances[0]);
+    this.#nested_gauge = newGaugeClientView(port, codec, $table_Screen.gauge.instances[0]);
+  }
+
+  /**
+   * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
+   * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
+   */
+  static bind<P extends $rt.StreamCaller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): ScreenClient {
+    $rt.checkCatalog(CATALOG_HASH, port, codec);
+    const client = new ScreenClient(port, codec, $table_Screen.iface);
+    {
+      const entry = signalCheck(codec, $table_Screen.brightness, client.#ids.brightness.payload);
+      port.checkWith(client.#iface, entry.ord, entry.check);
+    }
+    {
+      const $type = codec.typeId($table_Widget.level.payload.type);
+      for (const $number of [...$table_Screen.slots.instances, ...$table_Screen.slot0.instances]) {
+        const entry = signalCheck(codec, $table_Widget.level, $type);
+        port.checkWith($number, entry.ord, entry.check);
+      }
+    }
+    {
+      const $type = codec.typeId($table_Gauge.value.payload.type);
+      for (const $number of $table_Screen.gauge.instances) {
+        const entry = signalCheck(codec, $table_Gauge.value, $type);
+        port.checkWith($number, entry.ord, entry.check);
+      }
+    }
+    return client;
+  }
+
+  static {
+    newScreenClientView = (port, codec, iface) => new ScreenClient(port, codec, iface);
+  }
+
+  /**
+   * The indexed widgets.
+   *
+   * @returns The view of instance `index`, or `undefined` when `index` is not an integer from 0 to `SLOTS - 1`.
+   */
+  slots(index: number): WidgetClient | undefined {
+    return this.#nested_slots[index];
+  }
+
+  /**
+   * The named widget.
+   */
+  slot0(): WidgetClient {
+    return this.#nested_slot0;
+  }
+
+  /**
+   * The gauge.
+   */
+  gauge(): GaugeClient {
+    return this.#nested_gauge;
+  }
+
+  /** Subscribes to signal `brightness`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
+  subscribeBrightness(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Screen.brightness.ord, opts);
+  }
+
+  /**
+   * The screen's brightness.
+   *
+   * @remarks
+   * Rules:
+   * - period 10000 us
+   *
+   * @returns The held sample at once. After the session ended the session holds no sample, so this method returns the init sample (`readX` and `subscribeX` reject with `down`). Before the first publish it is the init sample: provenance `init` and the init value of the type. Under `init` and `invalid` the value is the last good one when there is one, else the init value. A live payload that fails verification becomes provenance `invalid` with `detected` set. The method throws the `CodecError` of the codec when the codec fails, for example for an unknown type id or an unknown rule text.
+   */
+  brightness(): $rt.Sample<t.Level> {
+    const raw = this.#port.sample(this.#iface, $table_Screen.brightness.ord);
+    return raw === globalThis.undefined ? $rt.initSample(t.initLevel) : $rt.decodeSample(this.#codec, $table_Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel);
+  }
+
+  /** Waits for the next publish of signal `brightness`. `opts.bound` and `opts.signal` limit the wait. */
+  async readBrightness(opts?: $rt.WaitOptions): globalThis.Promise<$rt.Sample<t.Level>> {
+    const raw = await this.#port.read(this.#iface, $table_Screen.brightness.ord, opts);
+    return $rt.decodeSample(this.#codec, $table_Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel);
+  }
+
+  /** Calls `listener` with every accepted publish of signal `brightness` and returns the function that removes it. */
+  watchBrightness(listener: (sample: $rt.Sample<t.Level>) => void): () => void {
+    return this.#port.watch(this.#iface, $table_Screen.brightness.ord, (raw) => listener($rt.decodeSample(this.#codec, $table_Screen.brightness.payload, this.#ids.brightness.payload, raw, t.initLevel)));
+  }
+
+  /** Subscribes to event `dimmed`. The promise resolves when the provider answered; `opts.bound` and `opts.signal` limit the wait, and the promise rejects with a `CallError` of the category `down` when the session has ended. */
+  subscribeDimmed(opts?: $rt.WaitOptions): globalThis.Promise<void> {
+    return this.#port.subscribe(this.#iface, $table_Screen.dimmed.ord, opts);
+  }
+
+  /**
+   * Calls `listener` with every accepted occurrence of every subscribed event of the
+   * interface, in arrival order, and returns the function that removes it. An occurrence
+   * that the port refused, and one whose payload fails the verification of this class
+   * (a rule failure included), has `occurrence.detected` set to `"corrupt"` and no value.
+   * An event of an instance of a nested member arrives as the variant of the member, with
+   * the index of the instance for an indexed member.
+   */
+  onEvent(listener: (event: ScreenEvent) => void): () => void {
+    const $removals = [
+      this.#port.listen(this.#iface, (raw) => {
+        switch (raw.ord) {
+          case $table_Screen.dimmed.ord:
+            listener({
+              event: "dimmed",
+              occurrence: $rt.decodeOccurrence(this.#codec, $table_Screen.dimmed.payload, this.#ids.dimmed.payload, raw),
+            });
+            break;
+        }
+      }),
+      ...this.#nested_slots.map(($view, $index) =>
+        $view.onEvent(($inner) => listener({ event: "slots", index: $index, inner: $inner }))
+      ),
+      this.#nested_slot0.onEvent(($inner) => listener({ event: "slot0", inner: $inner })),
+    ];
+    return () => {
+      for (const $remove of $removals) $remove();
+    };
+  }
+
+  // plate has no accessor: interface Plate has no client class
+}
+
+/** The members of interface `Rack`, interface number `3`. */
+export const Rack = {
+  iface: 3,
+  rearSlots: { ord: 1, kind: "nested", instances: [4, 5], table: Widget },
+} as const;
+
+/** One occurrence of an event of interface `Rack`, as `RackClient.onEvent` delivers it. */
+export type RackEvent =
+  | { readonly event: "rearSlots"; readonly index: number; readonly inner: WidgetEvent };
+
+const $table_Rack = Rack;
+
+/**
+ * A rack, which nests indexed widgets only.
+ */
+export class RackClient {
+  readonly #port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource;
+  readonly #codec: $rt.Codec;
+  readonly #iface: number;
+  readonly #nested_rearSlots: readonly WidgetClient[];
+
+  /** The number of instances of `rearSlots`. */
+  static readonly REAR_SLOTS = 2;
+
+  private constructor(port: $rt.StreamCaller & $rt.SignalReader & $rt.EventSource, codec: $rt.Codec, $iface: number) {
+    this.#port = port;
+    this.#codec = codec;
+    this.#iface = $iface;
+    this.#nested_rearSlots = $table_Rack.rearSlots.instances.map(($number) => newWidgetClientView(port, codec, $number));
+  }
+
+  /**
+   * Binds the client to a port and a loaded codec, and registers the check of each signal with the port. Throws `CatalogMismatch` when
+   * the catalog hash of the port or of the codec differs from `CATALOG_HASH`.
+   */
+  static bind<P extends $rt.StreamCaller & $rt.SignalReader & $rt.EventSource>(port: P, codec: $rt.Codec): RackClient {
+    $rt.checkCatalog(CATALOG_HASH, port, codec);
+    const client = new RackClient(port, codec, $table_Rack.iface);
+    {
+      const $type = codec.typeId($table_Widget.level.payload.type);
+      for (const $number of $table_Rack.rearSlots.instances) {
+        const entry = signalCheck(codec, $table_Widget.level, $type);
+        port.checkWith($number, entry.ord, entry.check);
+      }
+    }
+    return client;
+  }
+
+  static {
+    newRackClientView = (port, codec, iface) => new RackClient(port, codec, iface);
+  }
+
+  /**
+   * The rear widgets.
+   *
+   * @returns The view of instance `index`, or `undefined` when `index` is not an integer from 0 to `REAR_SLOTS - 1`.
+   */
+  rearSlots(index: number): WidgetClient | undefined {
+    return this.#nested_rearSlots[index];
+  }
+
+  /**
+   * Calls `listener` with every accepted occurrence of every subscribed event of the
+   * interface, in arrival order, and returns the function that removes it. An occurrence
+   * that the port refused, and one whose payload fails the verification of this class
+   * (a rule failure included), has `occurrence.detected` set to `"corrupt"` and no value.
+   * An event of an instance of a nested member arrives as the variant of the member, with
+   * the index of the instance for an indexed member.
+   */
+  onEvent(listener: (event: RackEvent) => void): () => void {
+    const $removals = [
+      ...this.#nested_rearSlots.map(($view, $index) =>
+        $view.onEvent(($inner) => listener({ event: "rearSlots", index: $index, inner: $inner }))
+      ),
+    ];
+    return () => {
+      for (const $remove of $removals) $remove();
+    };
+  }
+}
+
+function signalCheck(codec: $rt.Codec, entry: { readonly iface: number; readonly ord: number; readonly payload: { readonly type: string } }, typeId: number = codec.typeId(entry.payload.type)): $rt.SignalCheckEntry {
+  return {
+    iface: entry.iface,
+    ord: entry.ord,
+    check: (bytes) => {
+      const result = codec.verify(typeId, bytes);
+      if (result.ok) return globalThis.undefined;
+      if (result.kind !== "rule") return "corrupt";
+      const rule = (RULES as readonly string[]).find((known) => known === result.rule);
+      if (rule === globalThis.undefined) throw new $rt.CodecError("unknown rule during signal verification");
+      return { rule: rule as (typeof RULES)[number] };
+    },
+  };
+}
+
+/** Returns the check of each signal of this package, for the `checks` option of `connect`. The checks resolve the type ids of `codec` once, here. */
+export function signalChecks(codec: $rt.Codec): readonly $rt.SignalCheckEntry[] {
+  return [
+    signalCheck(codec, $table_Widget.level),
+    signalCheck(codec, $table_Gauge.value),
+    signalCheck(codec, $table_Screen.brightness),
+    ...[...$table_Screen.slots.instances, ...$table_Screen.slot0.instances].map(($number) => signalCheck(codec, { ...$table_Widget.level, iface: $number })),
+    ...$table_Screen.gauge.instances.map(($number) => signalCheck(codec, { ...$table_Gauge.value, iface: $number })),
+    ...$table_Rack.rearSlots.instances.map(($number) => signalCheck(codec, { ...$table_Widget.level, iface: $number })),
+  ];
+}

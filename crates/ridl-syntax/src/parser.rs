@@ -78,9 +78,23 @@
 //! keyword treats its `{` as unclosed (FORM-103) and hands the keyword back to
 //! the top level rather than swallowing the next declaration. A family reserved
 //! word where a declared name is expected is held in an `ErrorNode` and flagged
-//! FORM-105, so the rest of the declaration still parses. Every [`SyntaxError`]
+//! FORM-105, so the rest of the declaration still parses. A word the profile
+//! uses as a keyword is not a `ReservedWord`; it is flagged the same way where
+//! `:`, `=` or `(` follows it in the position of a name. A struct, enum,
+//! enumset or union body reads a reserved word before `:` or `=` as a member.
+//! An interface body, a parameter list and a tuple type do so before `:`, and
+//! in an interface body an interaction keyword starts an interaction. Every [`SyntaxError`]
 //! carries the narrowest honest range — the offending token — while the
 //! `ErrorNode` carries the wider skipped span.
+//!
+//! # Lexical errors
+//!
+//! Where the grammar stops at a [`SyntaxKind::Error`] token, the diagnostic is
+//! the lexical one, at the token's span, in place of the grammar's own:
+//! **FORM-001** for an invalid character, **FORM-002**, **FORM-003** and
+//! **FORM-004** for an unterminated string, regex or block comment. A missing
+//! `package` stays FORM-104 when the file starts with such a token. An `Error`
+//! token inside a run that recovery skips draws nothing.
 //!
 //! # One diagnostic per source position
 //!
@@ -168,6 +182,34 @@ fn is_value_token(kind: SyntaxKind) -> bool {
             | SyntaxKind::Regex
             | SyntaxKind::Ident
     )
+}
+
+/// The tokens that make a reserved word before them a name. Each body loop
+/// passes a prefix of this list to [`Parser::at_reserved_name`] and
+/// [`Parser::name`] passes all of it, so `name` consumes every word a loop
+/// hands to a member, and the loop advances.
+const AFTER_A_NAME: [SyntaxKind; 3] = [SyntaxKind::Colon, SyntaxKind::Eq, SyntaxKind::LParen];
+
+/// The diagnostic for a [`SyntaxKind::Error`] token. The lexer produces one
+/// for an unterminated string, regex or block comment, which starts with its
+/// opening delimiter, and for a character no token starts with.
+fn lexical_error(text: &str) -> (&'static str, String) {
+    if text.starts_with('"') {
+        ("FORM-002", "unterminated string literal".to_string())
+    } else if text.starts_with("/*") {
+        ("FORM-004", "unterminated block comment".to_string())
+    } else if text.starts_with('/') {
+        ("FORM-003", "unterminated regex literal".to_string())
+    } else {
+        let c = text.chars().next().unwrap_or_default();
+        let code_point = format!("U+{:04X}", u32::from(c));
+        let message = if c.is_ascii_graphic() {
+            format!("invalid character `{c}` ({code_point})")
+        } else {
+            format!("invalid character {code_point}")
+        };
+        ("FORM-001", message)
+    }
 }
 
 /// Names the literal shape a `reserved` tombstone refused, for the FORM-102
@@ -420,6 +462,14 @@ impl<'a> Parser<'a> {
         self.current() == Some(kind)
     }
 
+    /// Whether the current token is a family reserved word, keyword or not,
+    /// that is followed by `after`: a word written where a member name is
+    /// expected.
+    fn at_reserved_name(&self, after: &[SyntaxKind]) -> bool {
+        keywords::is_reserved(self.current_text())
+            && self.nth(1).is_some_and(|kind| after.contains(&kind))
+    }
+
     /// Source text of the next significant token, or `""` at end of input —
     /// for a message that quotes the word the author wrote.
     fn current_text(&self) -> &'a str {
@@ -484,7 +534,13 @@ impl<'a> Parser<'a> {
     /// same boundary token first (`[0..10ms]` reports both). A TYPL-302 token
     /// is always consumed at the site that raises it, so it can never be the
     /// stuck-cursor flood source the suppression guards against.
-    fn error_at_current(&mut self, code: &'static str, message: String) {
+    fn error_at_current(&mut self, mut code: &'static str, mut message: String) {
+        // At an `Error` token the lexical error is what gets reported. A
+        // missing `package` is a separate fact about the file and keeps its
+        // code.
+        if code != "FORM-104" && self.at(SyntaxKind::Error) {
+            (code, message) = lexical_error(self.current_text());
+        }
         let i = self.significant_pos();
         let start = TextSize::new(self.offsets[i] as u32);
         if code != "TYPL-302"
@@ -1195,6 +1251,13 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 Some(SyntaxKind::Comma) => self.bump(),
+                // A reserved word before `:` names a nested member, unless
+                // it is a keyword that starts an interaction.
+                Some(kind)
+                    if !is_interaction_start(kind) && self.at_reserved_name(&AFTER_A_NAME[..1]) =>
+                {
+                    self.nested_member();
+                }
                 Some(SyntaxKind::ReservedKw) => self.reserved_entry(),
                 Some(SyntaxKind::SignalKw) => self.value_interaction(SyntaxKind::SignalDef),
                 Some(SyntaxKind::EventKw) => self.value_interaction(SyntaxKind::EventDef),
@@ -1503,6 +1566,7 @@ impl<'a> Parser<'a> {
                 }
                 Some(SyntaxKind::Comma) => self.bump(),
                 Some(SyntaxKind::Ident) => self.param(),
+                Some(_) if self.at_reserved_name(&AFTER_A_NAME[..1]) => self.param(),
                 // An unclosed `(`: the list ran into an interaction, body,
                 // or top-level boundary. Report it and hand the token back.
                 Some(kind)
@@ -2217,6 +2281,9 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 Some(SyntaxKind::Comma) => self.bump(),
+                Some(_) if self.at_reserved_name(&AFTER_A_NAME[..2]) => {
+                    member(self);
+                }
                 Some(SyntaxKind::ReservedKw) if allow_reserved => self.reserved_entry(),
                 Some(SyntaxKind::Ident) => member(self),
                 // An unclosed `{`: the body ran into the next top-level
@@ -2431,6 +2498,7 @@ impl<'a> Parser<'a> {
                 }
                 Some(SyntaxKind::Comma) => self.bump(),
                 Some(SyntaxKind::Ident) => self.tuple_field(),
+                Some(_) if self.at_reserved_name(&AFTER_A_NAME[..1]) => self.tuple_field(),
                 // An unclosed `(`: the tuple ran into a block or top-level
                 // boundary. Report it and let the enclosing loop recover.
                 Some(kind) if kind == SyntaxKind::RBrace || is_top_level_start(kind) => {
@@ -2691,7 +2759,7 @@ impl<'a> Parser<'a> {
             self.start(SyntaxKind::Name);
             self.bump();
             self.builder.finish_node();
-        } else if self.at(SyntaxKind::ReservedWord) {
+        } else if self.at(SyntaxKind::ReservedWord) || self.at_reserved_name(&AFTER_A_NAME) {
             // A family reserved word (typl reference §1.4) used where a
             // declared name is expected: hold it in an `ErrorNode` so the
             // rest of the declaration still parses, and flag FORM-105.
@@ -4096,5 +4164,269 @@ interface I {{
                 );
             }
         });
+    }
+
+    /// Each diagnostic as its code and the source text its range covers.
+    fn codes_at(profile: Profile, source: &str) -> Vec<(&'static str, &str)> {
+        parse(source, profile)
+            .errors()
+            .iter()
+            .map(|e| (e.code, &source[std::ops::Range::<usize>::from(e.range)]))
+            .collect()
+    }
+
+    #[test]
+    fn a_lexical_error_at_the_top_level_has_its_own_code() {
+        for (source, code, text) in [
+            ("package p\n\u{1}\ntype A : boolean\n", "FORM-001", "\u{1}"),
+            ("package p\n\"abc\ntype A : boolean\n", "FORM-002", "\"abc"),
+            ("package p\n/* abc\n", "FORM-004", "/* abc\n"),
+            ("package p\n/** abc\n", "FORM-004", "/** abc\n"),
+        ] {
+            let found = codes_at(Profile::Typl, source);
+            let lexical: Vec<_> = found.iter().filter(|(_, at)| *at == text).collect();
+            assert_eq!(lexical, [&(code, text)], "{source:?}: {found:?}");
+        }
+    }
+
+    #[test]
+    fn a_lexical_error_inside_a_body_has_its_own_code() {
+        for (source, code, text) in [
+            (
+                "package p\nstruct S {\n  \u{1}\n  b: boolean\n}\ntype A : boolean\n",
+                "FORM-001",
+                "\u{1}",
+            ),
+            (
+                "package p\nstruct S {\n  \"abc\n  b: boolean\n}\ntype A : boolean\n",
+                "FORM-002",
+                "\"abc",
+            ),
+        ] {
+            assert_eq!(
+                codes_at(Profile::Typl, source),
+                [(code, text)],
+                "{source:?}"
+            );
+            assert_eq!(def_names(source), ["S", "A"], "{source:?}");
+        }
+    }
+
+    #[test]
+    fn a_lexical_error_in_value_position_is_reported_alone() {
+        for (source, code, text) in [
+            (
+                "package p\nconst A : integer = \u{1}\ntype B : boolean\n",
+                "FORM-001",
+                "\u{1}",
+            ),
+            (
+                "package p\nconst A : string = \"abc\ntype B : boolean\n",
+                "FORM-002",
+                "\"abc",
+            ),
+            (
+                "package p\nconst A : string = /abc\ntype B : boolean\n",
+                "FORM-003",
+                "/abc",
+            ),
+            (
+                "package p\ntype A : string [8 match /abc\ntype B : boolean\n",
+                "FORM-003",
+                "/abc",
+            ),
+        ] {
+            let found = codes_at(Profile::Typl, source);
+            assert_eq!(found.first(), Some(&(code, text)), "{source:?}");
+            assert!(
+                found[1..].iter().all(|(_, at)| *at != text),
+                "{source:?}: {found:?}"
+            );
+            assert_eq!(def_names(source), ["A", "B"], "{source:?}");
+        }
+    }
+
+    #[test]
+    fn the_invalid_character_message_names_the_code_point() {
+        for (character, message) in [
+            ("\u{1}", "invalid character U+0001"),
+            ("\u{feff}", "invalid character U+FEFF"),
+            ("$", "invalid character `$` (U+0024)"),
+        ] {
+            let source = format!("package p\n{character}\n");
+            assert_eq!(ridl_messages(&source), [message]);
+        }
+    }
+
+    // The lexical error sits at the offset of FORM-104, and the parser records
+    // one diagnostic per offset.
+    #[test]
+    fn a_leading_invalid_character_without_a_package_draws_form_104() {
+        assert_eq!(error_codes("\u{1}\ntype A : boolean\n"), ["FORM-104"]);
+    }
+
+    // One U+FEFF at offset 0, which some editors write, is trivia. It stays
+    // in the tree, so every offset counts it.
+    #[test]
+    fn a_leading_byte_order_mark_is_accepted_under_every_profile() {
+        for profile in [Profile::Typl, Profile::Ridl, Profile::Rsdl] {
+            for rest in [
+                "package p\n",
+                "// a comment\npackage p\n",
+                "/// A doc.\npackage p\n",
+                "/* c */package p\n",
+                "\r\npackage p\n",
+            ] {
+                let source = format!("\u{feff}{rest}");
+                assert_eq!(codes_at(profile, &source), [], "{profile:?} {source:?}");
+                assert_eq!(
+                    parse(&source, profile).syntax().text().to_string(),
+                    source,
+                    "{profile:?}"
+                );
+            }
+        }
+    }
+
+    // A file that holds the mark and nothing else reads as an empty file.
+    #[test]
+    fn a_byte_order_mark_alone_reads_as_an_empty_file() {
+        for profile in [Profile::Typl, Profile::Ridl, Profile::Rsdl] {
+            let errors = parse("\u{feff}", profile).errors().to_vec();
+            let codes: Vec<_> = errors.iter().map(|error| error.code).collect();
+            assert_eq!(codes, ["FORM-104"], "{profile:?}");
+            assert_eq!(errors[0].range, TextRange::empty(3.into()), "{profile:?}");
+        }
+    }
+
+    #[test]
+    fn a_leading_byte_order_mark_keeps_the_spans() {
+        let source = "\u{feff}package p\n$\n";
+        let errors = parse(source, Profile::Typl).errors().to_vec();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].range, TextRange::new(13.into(), 14.into()));
+    }
+
+    // Only the mark at offset 0 is accepted.
+    #[test]
+    fn a_byte_order_mark_elsewhere_is_an_invalid_character() {
+        for profile in [Profile::Typl, Profile::Ridl, Profile::Rsdl] {
+            for source in ["package p\n\u{feff}\n", "\u{feff}package p\n\u{feff}\n"] {
+                assert_eq!(
+                    codes_at(profile, source),
+                    [("FORM-001", "\u{feff}")],
+                    "{profile:?} {source:?}"
+                );
+            }
+            // A second mark at the start reports what any other invalid
+            // character reports there.
+            assert_eq!(
+                codes_at(profile, "\u{feff}\u{feff}package p\n"),
+                [("FORM-104", "\u{feff}")],
+                "{profile:?}"
+            );
+        }
+    }
+
+    // A skipped run draws one diagnostic, however many lexical errors it holds.
+    #[test]
+    fn a_run_of_invalid_characters_draws_one_diagnostic() {
+        let source = format!("package p\n{}\n", "\u{1}".repeat(1000));
+        assert_eq!(codes_at(Profile::Typl, &source), [("FORM-001", "\u{1}")]);
+    }
+
+    #[test]
+    fn alternating_valid_and_invalid_tokens_draw_one_diagnostic() {
+        let source = format!("package p\n{}\n", "\u{1} x ".repeat(1000));
+        assert_eq!(codes_at(Profile::Typl, &source), [("FORM-001", "\u{1}")]);
+    }
+
+    #[test]
+    fn each_unterminated_literal_has_its_message() {
+        for (source, message) in [
+            ("const A : string = \"abc", "unterminated string literal"),
+            ("const A : string = \"", "unterminated string literal"),
+            ("const A : string = /abc", "unterminated regex literal"),
+            ("/* abc", "unterminated block comment"),
+        ] {
+            let source = format!("package p\n{source}\n");
+            assert_eq!(ridl_messages(&source), [message], "{source:?}");
+        }
+    }
+
+    #[test]
+    fn an_invalid_character_in_a_comment_or_a_string_is_accepted() {
+        let source = "package p\n/// a \u{1}\n/** \u{1} */\nconst A : string = \"\u{1}\"\n";
+        assert_eq!(codes_at(Profile::Typl, source), []);
+    }
+
+    #[test]
+    fn a_reserved_word_as_a_member_name_flags_form_105() {
+        for (profile, source, word) in [
+            (Profile::Typl, "struct S { signal: A, b: A }", "signal"),
+            (Profile::Ridl, "struct S { signal: A, b: A }", "signal"),
+            (Profile::Typl, "struct S { type: A, b: A }", "type"),
+            (Profile::Typl, "struct S { reserved: A, b: A }", "reserved"),
+            (Profile::Typl, "enum S { step = 1, B = 2 }", "step"),
+            (Profile::Typl, "enumset S { match = 1, B = 2 }", "match"),
+            (Profile::Typl, "union S { struct: A, b: B }", "struct"),
+            (Profile::Typl, "struct S { a: (const: A, b: B) }", "const"),
+            (Profile::Ridl, "interface S { model: Other }", "model"),
+            (Profile::Ridl, "interface S { type: Other }", "type"),
+            (Profile::Ridl, "interface S { signal event: A }", "event"),
+            (Profile::Ridl, "interface S { command query() }", "query"),
+            (
+                Profile::Ridl,
+                "interface S { command f(signal: A, b: B) }",
+                "signal",
+            ),
+        ] {
+            let source = format!("package p\n{source}\ntype Z : boolean\n");
+            assert_eq!(
+                codes_at(profile, &source),
+                [("FORM-105", word)],
+                "{source:?}"
+            );
+            // `definitions` lists typl definitions, so not the interface.
+            assert_eq!(
+                def_names_in(profile, &source).last().map(String::as_str),
+                Some("Z"),
+                "{source:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_keyword_that_starts_an_interface_member_stays_legal() {
+        let source = "package p\ninterface S {\n  signal a: A\n  event b: A\n  command c()\n  \
+                      query d(): A\n  fixed e: A\n  reserved old\n}\n";
+        assert_eq!(codes_at(Profile::Ridl, source), []);
+    }
+
+    // Only a reserved word is reported as one: another token before `:` keeps
+    // the code of its position.
+    #[test]
+    fn a_token_that_is_not_reserved_before_a_colon_is_not_form_105() {
+        let source = "package p\nstruct S { 5: A }\n";
+        assert_eq!(
+            codes_at(Profile::Typl, source),
+            [("FORM-102", "5"), ("FORM-101", "}")]
+        );
+    }
+
+    // No `:`, `=` or `(` follows the word, so only its `ReservedWord` kind
+    // marks it.
+    #[test]
+    fn a_reserved_word_as_a_declaration_name_flags_form_105() {
+        let source = "package p\nstruct signal { a: A }\n";
+        assert_eq!(codes_at(Profile::Typl, source), [("FORM-105", "signal")]);
+    }
+
+    // An interaction keyword directly before `:` starts an interaction whose
+    // name is missing, not a nested member named by that word.
+    #[test]
+    fn an_interaction_without_a_name_is_not_a_reserved_member_name() {
+        let source = "package p\ninterface S { signal: A }\n";
+        assert_eq!(codes_at(Profile::Ridl, source), [("FORM-101", ":")]);
     }
 }

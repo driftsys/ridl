@@ -10,9 +10,19 @@
 //!
 //! A port is attached to one catalog ([`Attached`]), and the interface numbers
 //! and ordinals its methods take are scoped by that catalog. A port type may
-//! also state the encoding of the bytes it carries ([`Encoded`]); no port in
-//! this crate's workspace implements it yet, and the generated face does not
-//! read it yet.
+//! also state the encoding of the bytes it carries ([`Encoded`]), which is what
+//! the generated face reads.
+//!
+//! One participant may hold both sides of an interface, and it is not excluded
+//! from what it sends. A signal it publishes is readable by a signal reader of
+//! its own, and an event it raises reaches an event source of its own that
+//! subscribed. A command or a query it sends can be presented to a handler of
+//! its own that serves the member, on the same terms as to any other
+//! participant's handler, and is presented to it when no other handler serves
+//! the member. This holds also when the participant holds its provider port and
+//! its consumer port as two separate values of one attached instance. The rule
+//! promises no order between these sends, and no delivery before the sending
+//! call returns.
 //!
 //! [`ScannableSignals`], [`CoherentSignals`], [`SignalWake`] and
 //! [`EventRaiseAt`] are extensions.
@@ -37,7 +47,7 @@
 use core::task::Waker;
 
 pub use crate::contract::StreamNo;
-use crate::contract::{CatalogRef, InterfaceNo, Ordinal};
+use crate::contract::{CatalogRef, InterfaceNo, Ordinal, Tolerance};
 use crate::encoding::Encoding;
 use crate::error::{CallError, Contract};
 use crate::sample::{Duration, Envelope, Freshness, Provenance, Timestamp};
@@ -124,6 +134,17 @@ pub trait SignalReader: Attached {
     /// it while holding its own lock.
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check);
 
+    /// The tolerance the runtime adds to the staleness bound of one signal
+    /// when it resolves the freshness of a read.
+    ///
+    /// A runtime that holds a tolerance returns it, so that a consumer built
+    /// over the port applies the same bound. The default is
+    /// [`Tolerance::EXACT`], the bound of the contract alone.
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        let _ = (iface, ordinal);
+        Tolerance::EXACT
+    }
+
     /// Copies the signal's current value into the front of `out` and returns
     /// its provenance, its freshness and its envelope. The runtime resolves
     /// both the provenance and the freshness.
@@ -182,6 +203,27 @@ pub trait SignalWriter: Attached {
     /// `touch`, never from that `commit`. What becomes of the changes staged
     /// before a commit whose runtime has already detached is not fixed here.
     fn commit(&mut self);
+    /// Publishes the changes staged under `iface` and leaves every change
+    /// staged under another interface staged.
+    ///
+    /// It follows the rules of [`commit`](SignalWriter::commit): one
+    /// generation increment and one timestamp for `iface`, and it cannot
+    /// fail.
+    ///
+    /// A conforming runtime overrides this method to publish only the changes
+    /// staged under `iface`. The provided body calls `commit`, which publishes
+    /// everything staged. It exists so that a runtime written before this
+    /// method still compiles, and such a runtime does not conform: the
+    /// conformance test
+    /// `a_commit_of_one_interface_leaves_another_interface_staged` fails for it.
+    /// `ridl_rt_timed::Timed` is the documented exception: it keeps the default
+    /// by design. It is a timing wrapper that commits its whole port, so a
+    /// commit through any number hands every write that the clone staged to the
+    /// timing state.
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        let _ = iface;
+        self.commit()
+    }
 }
 
 /// Events, consumer side.
@@ -1283,6 +1325,9 @@ impl<P: SignalReader + ?Sized> SignalReader for &P {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check) {
         (**self).check_with(iface, ord, check);
     }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        (**self).tolerance(iface, ordinal)
+    }
     fn read(
         &self,
         iface: InterfaceNo,
@@ -1296,6 +1341,9 @@ impl<P: SignalReader + ?Sized> SignalReader for &P {
 impl<P: SignalReader + ?Sized> SignalReader for &mut P {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check) {
         (**self).check_with(iface, ord, check);
+    }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        (**self).tolerance(iface, ordinal)
     }
     fn read(
         &self,
@@ -1319,6 +1367,9 @@ impl<P: SignalWriter + ?Sized> SignalWriter for &mut P {
     }
     fn commit(&mut self) {
         (**self).commit();
+    }
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        (**self).commit_interface(iface);
     }
 }
 
@@ -1569,8 +1620,8 @@ impl<P: Wakeable + ?Sized> Wakeable for &mut P {
 ///
 /// It implements the port traits a view of an instance calls:
 /// [`Attached`], [`Encoded`], [`Clock`], [`Wakeable`], [`SignalReader`],
-/// [`SignalWriter`], [`EventSource`], [`EventSink`] and [`Caller`]. It does
-/// not implement [`Handler`], [`EventRaiseAt`], [`StreamCaller`],
+/// [`SignalWriter`], [`EventSource`], [`EventSink`], [`Caller`] and
+/// [`StreamCaller`]. It does not implement [`Handler`], [`EventRaiseAt`],
 /// [`StreamHandler`], [`FixedReader`], [`ScannableSignals`],
 /// [`CoherentSignals`] or [`SignalWake`], which `&mut P` implements for a
 /// port that does.
@@ -1581,11 +1632,13 @@ impl<P: Wakeable + ?Sized> Wakeable for &mut P {
 /// stream of the face that owns the port, which routes it by interface
 /// number. [`Caller::expire_at`] is forwarded.
 ///
-/// [`SignalWriter::commit`] is forwarded too, to the one port the views
-/// share, so the views of one face share its commit: a commit through one
-/// view, or through the face when the face has a `commit` of its own,
-/// publishes every value staged through the face and through each of its
-/// views.
+/// [`SignalWriter::commit`] and [`SignalWriter::commit_interface`] are
+/// forwarded too, to the one port the views share. A generated view of a
+/// nested instance commits through `commit_interface` with the instance's
+/// interface number, so a runtime that overrides it publishes only the
+/// changes staged under that instance. A face that holds the port commits
+/// through `commit`, which publishes every value staged through the face and
+/// through each of its views.
 ///
 /// The view keeps a copy of the port's [`CatalogRef`], read when it is built,
 /// because [`Attached::catalog`] returns a reference that cannot outlive a
@@ -1634,6 +1687,9 @@ impl<P: SignalReader> SignalReader for Borrowed<'_, P> {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: Check) {
         self.cell.borrow().check_with(iface, ord, check);
     }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        self.cell.borrow().tolerance(iface, ordinal)
+    }
     fn read(
         &self,
         iface: InterfaceNo,
@@ -1656,6 +1712,9 @@ impl<P: SignalWriter> SignalWriter for Borrowed<'_, P> {
     }
     fn commit(&mut self) {
         self.cell.borrow_mut().commit();
+    }
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        self.cell.borrow_mut().commit_interface(iface);
     }
 }
 
@@ -1717,5 +1776,20 @@ impl<P: Caller> Caller for Borrowed<'_, P> {
     }
     fn expire_at(&mut self, c: Correlation, deadline: Timestamp) {
         self.cell.borrow_mut().expire_at(c, deadline);
+    }
+}
+
+impl<P: StreamCaller> StreamCaller for Borrowed<'_, P> {
+    fn pull(&mut self, c: Correlation, s: StreamNo, out: &mut [u8]) -> Result<Pull, ReadError> {
+        self.cell.borrow_mut().pull(c, s, out)
+    }
+    fn push(&mut self, c: Correlation, s: StreamNo, chunk: &[u8]) -> Result<usize, PushError> {
+        self.cell.borrow_mut().push(c, s, chunk)
+    }
+    fn end(&mut self, c: Correlation, s: StreamNo) -> Result<(), PushError> {
+        self.cell.borrow_mut().end(c, s)
+    }
+    fn abort(&mut self, c: Correlation, s: StreamNo, e: CallError) -> Result<(), PushError> {
+        self.cell.borrow_mut().abort(c, s, e)
     }
 }

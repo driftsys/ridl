@@ -484,8 +484,11 @@ fn indentation_before(token: &SyntaxToken) -> String {
         // A whitespace token with no line break is the indentation only when
         // it starts the file or follows a line break.
         None => match previous.prev_token() {
+            // A byte order mark is the start of the file, not indentation.
+            None if text == "\u{feff}" => String::new(),
             None => text.to_string(),
             Some(before) if ends_with_line_break(before.text()) => text.to_string(),
+            Some(before) if before.text() == "\u{feff}" => text.to_string(),
             Some(_) => String::new(),
         },
     }
@@ -644,6 +647,23 @@ mod tests {
         assert_eq!(typl_410(&fixed), Vec::<&Diagnostic>::new(), "{rewritten}");
         assert_eq!(doc_of(&checked, "S"), "First.\nSecond.\n  indented");
         assert_eq!(doc_of(&fixed, "S"), doc_of(&checked, "S"), "{rewritten}");
+    }
+
+    /// A byte order mark before a block doc comment on the first line is not
+    /// indentation: the fix-it does not copy it into the lines it writes. The
+    /// spaces after the mark are indentation.
+    #[test]
+    fn a_byte_order_mark_is_not_the_indentation_of_a_doc_comment() {
+        for (indent, mark_and_indent) in [("", "\u{feff}"), ("  ", "\u{feff}  ")] {
+            let text = format!("{mark_and_indent}/** First.\n  Second. */\npackage demo\n");
+            let checked = check_source("demo.typl", &text);
+            let found = typl_410(&checked);
+            assert_eq!(found.len(), 1, "{:?}", checked.diagnostics);
+            assert_eq!(
+                found[0].fixits[0].replacement,
+                format!("/// First.\n{indent}/// Second.")
+            );
+        }
     }
 
     /// The replacement of the comment `/**{body}*/` at column 0.

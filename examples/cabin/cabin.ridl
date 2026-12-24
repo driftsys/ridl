@@ -1,13 +1,13 @@
 // The worked example the end-to-end proof compiles and runs: one package
-// carrying one of every interaction kind that has a payload, plus a second,
-// smaller interface.
+// carrying a signal, an event, a command and a query, plus a second, smaller
+// interface.
 //
-// `crates/ridlc/tests/cabin_example.rs` builds this package with
-// `ridl build --emit rust`, compiles the emitted crate and a consumer program
-// against it with plain `rustc`, runs the program, and asserts the six round
-// trips. It is the proof that what the CLI writes is a crate an application
-// outside this workspace can link and run, which `ridl build --emit rust` makes
-// true (driftsys/ridl#444).
+// `crates/ridlc/tests/cabin_example.rs` builds this package with `ridl build
+// --emit rust`, compiles the emitted crate and a consumer program against it
+// with plain `rustc`, runs the program, and asserts a signal, an event, a
+// command and a query round trip. It is the proof that what the CLI writes
+// is a crate an application outside this workspace can link and run, which
+// `ridl build --emit rust` makes true (driftsys/ridl#444).
 // ANCHOR: schema
 package veh.cabin
 
@@ -43,7 +43,7 @@ struct Warning {
 }
 
 /// The cabin's own interface: a signal, an event, a command and a query, so
-/// the proof covers every interaction kind that carries a payload.
+/// the proof covers each of these four interaction kinds.
 interface Cabin {
   /// The current cabin air temperature.
   signal temperature: Temperature @10ms

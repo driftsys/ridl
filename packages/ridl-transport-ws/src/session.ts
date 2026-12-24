@@ -115,13 +115,46 @@ export interface MemberEntry {
 }
 
 /**
+ * A nested member of a generated interface table: the entry
+ * `<Interface>.<member>` of a member whose type is another interface. It has
+ * no interface number of its own. `instances` lists the interface numbers of
+ * its instances, in index order, and `table` is the generated table of the
+ * interface it nests. `connect` reads each member of `table` under each number
+ * of `instances`, with the ordinal of the member.
+ */
+export interface NestedEntry {
+  /** The ordinal of the slot in the outer interface. */
+  readonly ord: number;
+  readonly kind: "nested";
+  /** The interface number of each instance. */
+  readonly instances: readonly number[];
+  /**
+   * The generated table of the nested interface. Its own nested entries are
+   * not read: nesting is one level deep.
+   */
+  readonly table: MemberTable;
+}
+
+/**
+ * The properties of a generated table. The type admits a nested entry, so a
+ * generated table is assignable whether or not it nests; `connect` does not
+ * read the nested entries of a table that is itself nested.
+ */
+type MemberTable = {
+  readonly [member: string]: MemberEntry | number | NestedEntry;
+};
+
+/**
  * A generated interface table: the object `export const <Interface>` of a
  * generated `<base>.codec.ts` module, whose `iface` is the interface number
- * and whose other properties are its members.
+ * and whose other properties are its members. A member that nests an
+ * interface is a {@link NestedEntry}, which names the table of that
+ * interface; the nested members of a table that is itself nested are not
+ * read. A reader checks `kind` before it uses `iface` or `limit`: a property
+ * is a number (`iface`), a {@link MemberEntry} or a {@link NestedEntry}, and a
+ * nested entry has neither of those two properties.
  */
-export type InterfaceTable = {
-  readonly [member: string]: MemberEntry | number;
-};
+export type InterfaceTable = MemberTable;
 
 /**
  * What the consumer records about the session. A `violation` ends the
@@ -182,7 +215,11 @@ export interface ConnectOptions extends WaitOptions {
    * reads each member's payload limit. A received payload longer than its
    * member's limit is refused before it reaches the application. A member no
    * table names, and every member when no table is given, has the default
-   * ceiling of its kind.
+   * ceiling of its kind. The table of an interface that nests others also
+   * gives the members of each nested interface under the number of each
+   * instance, so the tables of the nested interfaces need not be listed. The
+   * table of a nested interface that is also listed is read under its own
+   * number too. Nesting is one level deep.
    */
   interfaces?: readonly InterfaceTable[];
   /** Per-signal payload checks; a later entry replaces an earlier one. */
@@ -383,6 +420,35 @@ const KIND_CODES: Record<MemberEntry["kind"], Kind> = {
 };
 
 /**
+ * Each member entry of `tables`, with the interface number it is recorded
+ * under: the `iface` of the entry, or, for a member of the table of a nested
+ * entry, each number of the instances of that entry. A nested entry yields no
+ * member of its own, and the tables of a nested table are not read.
+ */
+function* memberEntries(
+  tables: readonly InterfaceTable[] | undefined,
+): Generator<{ entry: MemberEntry; iface: number }> {
+  for (const table of tables ?? []) {
+    for (const entry of Object.values(table)) {
+      if (typeof entry !== "object") continue;
+      if (entry.kind !== "nested") {
+        yield { entry, iface: entry.iface };
+        continue;
+      }
+      for (const member of Object.values(entry.table)) {
+        // The language allows one level of nesting, so a generated nested
+        // table holds no nested entry. The type admits one, so that the guard
+        // below is what keeps a deeper table from being read as a member.
+        if (typeof member !== "object" || member.kind === "nested") continue;
+        for (const iface of entry.instances) {
+          yield { entry: member, iface };
+        }
+      }
+    }
+  }
+}
+
+/**
  * The limits the generated tables record, keyed by the identity of the
  * member. A member with no `limit` has no entry.
  */
@@ -390,15 +456,10 @@ function recordedLimits(
   tables: readonly InterfaceTable[] | undefined,
 ): Map<string, number> {
   const limits = new Map<string, number>();
-  for (const table of tables ?? []) {
-    for (const entry of Object.values(table)) {
-      if (typeof entry !== "object" || entry.limit === undefined) continue;
-      const kind = KIND_CODES[entry.kind];
-      limits.set(
-        identity({ kind, iface: entry.iface, ord: entry.ord }),
-        entry.limit,
-      );
-    }
+  for (const { entry, iface } of memberEntries(tables)) {
+    if (entry.limit === undefined) continue;
+    const kind = KIND_CODES[entry.kind];
+    limits.set(identity({ kind, iface, ord: entry.ord }), entry.limit);
   }
   return limits;
 }
@@ -408,11 +469,8 @@ function recordedKinds(
   tables: readonly InterfaceTable[] | undefined,
 ): Map<string, Kind> {
   const kinds = new Map<string, Kind>();
-  for (const table of tables ?? []) {
-    for (const entry of Object.values(table)) {
-      if (typeof entry !== "object") continue;
-      kinds.set(channel(entry.iface, entry.ord), KIND_CODES[entry.kind]);
-    }
+  for (const { entry, iface } of memberEntries(tables)) {
+    kinds.set(channel(iface, entry.ord), KIND_CODES[entry.kind]);
   }
   return kinds;
 }

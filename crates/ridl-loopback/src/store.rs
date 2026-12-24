@@ -47,7 +47,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::task::Waker;
 
-use ridl_rt::contract::{default_ceiling, InterfaceNo, Kind, Ordinal, StreamNo, Timing};
+use ridl_rt::contract::{default_ceiling, InterfaceNo, Kind, Ordinal, StreamNo, Timing, Tolerance};
 use ridl_rt::correlate::{Forgotten, Settled, Table, Waiters};
 use ridl_rt::error::{CallError, Contract, Transport};
 use ridl_rt::port::{
@@ -379,6 +379,9 @@ pub(crate) struct Store {
     /// a source that steps back.
     now: Timestamp,
     source: ClockSource,
+    /// The time the store was created, which is the time every channel of the
+    /// runtime was created. A signal with no publication is stamped with it.
+    created: Timestamp,
     signals: BTreeMap<Key, SignalEntry>,
     checks: BTreeMap<Key, Check>,
     generations: BTreeMap<InterfaceNo, u64>,
@@ -392,6 +395,14 @@ pub(crate) struct Store {
     /// The timing of each member `register`, or a `Node` from its descriptor,
     /// recorded. A member with no entry reads as `Freshness::Unbounded`.
     timings: BTreeMap<Key, Timing>,
+    /// The tolerance of each signal `set_signal_tolerance_at` named. It beats
+    /// the tolerance of the interface.
+    signal_tolerances: BTreeMap<Key, Tolerance>,
+    /// The tolerance of each interface `register_with` or
+    /// `set_interface_tolerance` gave one.
+    interface_tolerances: BTreeMap<InterfaceNo, Tolerance>,
+    /// The tolerance of every signal that has neither of the two above.
+    default_tolerance: Tolerance,
     sources: BTreeMap<usize, SourceState>,
     next_source_id: usize,
     /// The stamp of the last occurrence raised on each event, which the next
@@ -422,9 +433,10 @@ pub(crate) struct Store {
 
 impl Store {
     pub(crate) fn new(source: ClockSource) -> Self {
-        Store {
+        let mut store = Store {
             now: Timestamp(0),
             source,
+            created: Timestamp(0),
             last_event_stamp: BTreeMap::new(),
             signals: BTreeMap::new(),
             checks: BTreeMap::new(),
@@ -433,6 +445,9 @@ impl Store {
             fixed: BTreeMap::new(),
             limits: BTreeMap::new(),
             timings: BTreeMap::new(),
+            signal_tolerances: BTreeMap::new(),
+            interface_tolerances: BTreeMap::new(),
+            default_tolerance: Tolerance::DEFAULT,
             sources: BTreeMap::new(),
             next_source_id: 0,
             table: Calls::new(None),
@@ -446,7 +461,9 @@ impl Store {
             handlers: BTreeMap::new(),
             next_handler_id: 0,
             fail_next_settle: false,
-        }
+        };
+        store.created = store.now();
+        store
     }
 
     // -- the member timings ------------------------------------------------
@@ -458,6 +475,30 @@ impl Store {
     /// Removes every timing recorded under the interface number `iface`.
     pub(crate) fn clear_timings(&mut self, iface: InterfaceNo) {
         self.timings.retain(|&(number, _), _| number != iface);
+    }
+
+    // -- the tolerances ----------------------------------------------------
+
+    pub(crate) fn set_default_tolerance(&mut self, tolerance: Tolerance) {
+        self.default_tolerance = tolerance;
+    }
+
+    pub(crate) fn set_interface_tolerance(&mut self, iface: InterfaceNo, tolerance: Tolerance) {
+        self.interface_tolerances.insert(iface, tolerance);
+    }
+
+    pub(crate) fn set_signal_tolerance(&mut self, key: Key, tolerance: Tolerance) {
+        self.signal_tolerances.insert(key, tolerance);
+    }
+
+    /// The tolerance of signal `(iface, ord)`: its own override, else the
+    /// tolerance of its interface, else the default of the store.
+    pub(crate) fn tolerance(&self, iface: InterfaceNo, ord: Ordinal) -> Tolerance {
+        self.signal_tolerances
+            .get(&(iface, ord))
+            .or_else(|| self.interface_tolerances.get(&iface))
+            .copied()
+            .unwrap_or(self.default_tolerance)
     }
 
     // -- the member limits -------------------------------------------------
@@ -529,7 +570,7 @@ impl Store {
     ) -> Result<RawSample, ReadError> {
         let now = self.now();
         let Some(entry) = self.signals.get(&(iface, ord)) else {
-            return Ok(unpublished());
+            return Ok(unpublished(self.created));
         };
         if out.len() < entry.bytes.len() {
             return Err(ReadError::Short {
@@ -541,6 +582,7 @@ impl Store {
             entry,
             now,
             self.timings.get(&(iface, ord)).copied(),
+            &self.tolerance(iface, ord),
         ))
     }
 
@@ -697,12 +739,16 @@ impl Store {
         let mut written = 0usize;
         for (index, ord) in ords.iter().enumerate() {
             match self.signals.get(&(iface, *ord)) {
-                None => samples[index] = unpublished(),
+                None => samples[index] = unpublished(self.created),
                 Some(entry) => {
                     out[written..written + entry.bytes.len()].copy_from_slice(&entry.bytes);
                     written += entry.bytes.len();
-                    samples[index] =
-                        sample_of(entry, now, self.timings.get(&(iface, *ord)).copied());
+                    samples[index] = sample_of(
+                        entry,
+                        now,
+                        self.timings.get(&(iface, *ord)).copied(),
+                        &self.tolerance(iface, *ord),
+                    );
                 }
             }
         }
@@ -2190,14 +2236,15 @@ fn register(
 
 /// The sample a channel with no publication answers with: the consumer's
 /// binding supplies the init value, so the port reports `Init` and copies
-/// nothing (ridl §4.4). It has no stamp to measure, so its freshness is
-/// `Unbounded` whatever the member's timing is.
-fn unpublished() -> RawSample {
+/// nothing (ridl §4.4). It has no publication to measure, so its freshness is
+/// `Unbounded` whatever the member's timing is. The envelope carries sequence
+/// number 0 and `created`, the time of the channel's creation.
+fn unpublished(created: Timestamp) -> RawSample {
     RawSample {
         provenance: Provenance::Init,
         freshness: Freshness::Unbounded,
         envelope: Envelope {
-            stamp: Timestamp(0),
+            stamp: created,
             seq: 0,
         },
         len: 0,
@@ -2206,11 +2253,17 @@ fn unpublished() -> RawSample {
 
 /// The sample of a published channel. Its freshness is measured against the
 /// member's staleness bound when a timing was recorded (by `register`, or by a
-/// `Node` from its descriptor), and is `Unbounded` otherwise.
-fn sample_of(entry: &SignalEntry, now: Timestamp, timing: Option<Timing>) -> RawSample {
+/// `Node` from its descriptor), and is `Unbounded` otherwise. The bound
+/// includes the member's tolerance.
+fn sample_of(
+    entry: &SignalEntry,
+    now: Timestamp,
+    timing: Option<Timing>,
+    tolerance: &Tolerance,
+) -> RawSample {
     RawSample {
         provenance: entry.provenance,
-        freshness: Freshness::of(&entry.envelope, now, timing),
+        freshness: Freshness::of_with(&entry.envelope, now, timing, tolerance),
         envelope: entry.envelope,
         len: entry.bytes.len(),
     }

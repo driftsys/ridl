@@ -28,12 +28,14 @@
 //!
 //! `ridl-loopback` is the first runtime to run it
 //! (`crates/ridl-loopback/tests/conformance.rs`). The tests came from that
-//! crate's `tests/ports.rs` (driftsys/ridl#514), which keeps
-//! the tests only the loopback can express, each listed with its reason in
-//! that file's module documentation.
+//! crate's `tests/ports.rs` (driftsys/ridl#514). The module documentation of
+//! that file lists the tests it keeps, by name or by section, and says why
+//! they are there.
 //!
 //! The opt-in `identity` flag uses [`identity::IdentityFactory`] and the packaged
 //! deployment fixture instead of the base factory's descriptor-free runtime.
+//! It checks the grants of a positive instance, and that an instance attached
+//! twice receives through one attachment what it sends through the other.
 //! `identity_debug` adds twin exclusion, reservation lifetime and listener
 //! permissions; enable this crate's `debug` feature to select it. Both flags
 //! leave the original [`Factory`] hooks unchanged.
@@ -47,14 +49,23 @@
 //!
 //! This is the one list of what the suite does not test. A runtime that
 //! wants one of these pinned keeps its own test of it;
-//! `crates/ridl-loopback/tests/ports.rs` names the loopback's tests and the
-//! reason each one stays, which is an item of this list or a choice that is
-//! the loopback's alone.
+//! `crates/ridl-loopback/tests/ports.rs` names the loopback's tests and says
+//! why each one stays.
 //!
 //! - **What the port contract leaves to a runtime.** Where the clock starts,
 //!   what [`Factory::advance`] does with a negative duration, and which error
 //!   the fault of [`Factory::fail_next_settle`] reports beyond not being
 //!   `UnknownClaim`.
+//! - **The exact creation stamp of a signal with no publication.** The suite
+//!   cannot observe when a runtime created its channels, so it only requires
+//!   the stamp to be no later than the clock reading taken after
+//!   [`Factory::runtime`] returns. A runtime that stamps an earlier time
+//!   passes.
+//! - **A participant's own messages without the `identity` flag.** The rule
+//!   that a participant is not excluded from what it sends, over two separate
+//!   port values of one attached instance, is tested in the `identity` group,
+//!   because only [`identity::IdentityFactory`] can attach an instance twice.
+//!   A runtime that omits the flag tests that itself.
 //! - **A handler that has served nothing.** [`Handler::serve`] starts
 //!   presentation at the members listed, and every handler in the suite calls
 //!   it before it takes a claim. `ridl-loopback` deviates from that on
@@ -302,6 +313,10 @@ macro_rules! suite {
             signals::a_signal_publish_and_read_round_trips,
             signals::a_signal_with_no_publication_reads_as_init_and_copies_nothing,
             signals::a_staged_value_is_not_visible_until_commit,
+            signals::a_commit_of_one_interface_leaves_another_interface_staged,
+            signals::a_commit_of_one_interface_leaves_an_invalidation_of_another_staged,
+            signals::a_commit_of_one_interface_continues_the_channel_sequence_number,
+            signals::a_commit_of_one_interface_publishes_its_signals_under_one_timestamp,
             signals::one_commit_publishes_every_staged_signal_under_one_timestamp,
             signals::a_channel_sequence_number_counts_that_channel_publications,
             signals::invalidate_keeps_the_last_good_value_and_reports_the_declared_cause,
@@ -475,6 +490,7 @@ macro_rules! suite {
     (@identity $factory:ty) => {
         $crate::suite!(@tests $factory;
             identity::identity_positive_grants,
+            identity::identity_one_instance_receives_what_it_sends,
         );
     };
     (@identity_debug $factory:ty) => {
@@ -495,6 +511,8 @@ macro_rules! suite {
 // ---------------------------------------------------------------------------
 
 const IFACE: InterfaceNo = InterfaceNo(1);
+/// A second interface, which a runtime under test must accept for a signal.
+const OTHER_IFACE: InterfaceNo = InterfaceNo(2);
 const ORD: Ordinal = Ordinal(1);
 const OTHER: Ordinal = Ordinal(2);
 
@@ -696,11 +714,17 @@ mod tests {
                     asked.push(Arm::Trace);
                 }
                 if module == "identity" {
-                    asked.push(if name == "identity_positive_grants" {
-                        Arm::Identity
-                    } else {
-                        Arm::IdentityDebug
-                    });
+                    asked.push(
+                        if matches!(
+                            name,
+                            "identity_positive_grants"
+                                | "identity_one_instance_receives_what_it_sends"
+                        ) {
+                            Arm::Identity
+                        } else {
+                            Arm::IdentityDebug
+                        },
+                    );
                 }
                 let arm = match asked[..] {
                     [] => Arm::Base,

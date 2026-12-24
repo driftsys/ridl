@@ -62,7 +62,7 @@ use std::marker::PhantomData;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::Waker;
 
-use ridl_rt::contract::{CatalogRef, InterfaceNo, Kind, Ordinal, StreamNo};
+use ridl_rt::contract::{CatalogRef, InterfaceNo, Kind, Ordinal, StreamNo, Tolerance};
 use ridl_rt::encoding::{Encoding, FlatBuffers};
 use ridl_rt::error::{CallError, Contract};
 use ridl_rt::port::{
@@ -169,6 +169,9 @@ impl<E: Encoding> Wakeable for ReaderHandle<E> {
 impl<E: Encoding> SignalReader for ReaderHandle<E> {
     fn check_with(&self, iface: InterfaceNo, ord: Ordinal, check: ridl_rt::port::Check) {
         lock(&self.shared).check_with(iface, ord, check);
+    }
+    fn tolerance(&self, iface: InterfaceNo, ordinal: Ordinal) -> Tolerance {
+        lock(&self.shared).tolerance(iface, ordinal)
     }
     fn read(
         &self,
@@ -294,6 +297,23 @@ impl<E: Encoding> SignalWriter for WriterHandle<E> {
     fn commit(&mut self) {
         locked(&self.shared, |store, wake| {
             store.commit(&mut self.staged, &mut self.seqs, wake);
+        });
+    }
+
+    fn commit_interface(&mut self, iface: InterfaceNo) {
+        // Split the staged entries before the lock is taken: the entries of
+        // `iface` move out, and the entries of every other interface stay
+        // staged, a `touch` among them. The publication itself is one locked
+        // commit, so the store sees the entries of `iface` as one commit.
+        let mut own: BTreeMap<Key, Staged> = {
+            let (own, rest) = std::mem::take(&mut self.staged)
+                .into_iter()
+                .partition(|(key, _)| key.0 == iface);
+            self.staged = rest;
+            own
+        };
+        locked(&self.shared, |store, wake| {
+            store.commit(&mut own, &mut self.seqs, wake);
         });
     }
 }

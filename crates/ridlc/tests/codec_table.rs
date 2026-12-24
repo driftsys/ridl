@@ -153,7 +153,7 @@ fn the_codec_table_names_what_the_wasm_module_lists() {
     let rust_hash = list_after(&wasm, "constCATALOG_HASH:[::core::primitive::u8;32]=[");
     let ts_hash = list_after(
         &codec,
-        "exportconstCATALOG_HASH:Uint8Array=Uint8Array.from([",
+        "exportconstCATALOG_HASH:globalThis.Uint8Array=globalThis.Uint8Array.from([",
     );
     assert_eq!(rust_hash.len(), 32, "{wasm}");
     assert_eq!(ts_hash, rust_hash);

@@ -283,6 +283,59 @@ constant `Interface::NESTED`, `attach` gains `InterfaceUse::instance`, and
 `port` gains `Borrowed` and the variant `ReadError::Borrowed`. Every item is
 additive under decision 10. Tracked as driftsys/ridl#1512.
 
+**Amended 2026-12-19 — decision 24** adds `contract::NestedMember` and
+`contract::Instance<N>`. `NestedMember` is a trait with the associated types
+`Outer` and `Iface` and the constant `INSTANCES`, the interface numbers of the
+instances of one nested member in index order. `Instance<N>` is the typed handle
+of one instance: `Instance::new(index)` is a `const fn` that returns `None` for
+an index of `INSTANCES.len()` or more, and `number` returns the interface
+number. `Instance` is `Clone`, `Copy` and `Debug` for every `N`. Both items are
+additive under decision 10. Tracked as driftsys/ridl#1538.
+
+**Amended 2026-12-12 — decision 11** adds the provided method
+`SignalWriter::commit_interface(iface)`. It publishes the changes staged under
+one interface, with the rules of `commit`, and leaves the changes staged under
+every other interface staged. A conforming runtime overrides it to publish only
+the changes staged under `iface`. The default body calls `commit` and publishes
+everything staged. It exists so that a runtime written before the method still
+compiles, and such a runtime does not conform: the conformance test
+`a_commit_of_one_interface_leaves_another_interface_staged` fails for it. It is
+an addition, so an existing `impl SignalWriter` compiles, and the forwarding
+impls for `&mut P` and `Borrowed` forward it. `ridl_rt_timed::Timed` is the
+documented exception: it keeps the default by design, because it is a timing
+wrapper that commits its whole port (ADR-0038). This amendment supersedes "No
+port trait changes" in decision 24. Tracked as driftsys/ridl#1518.
+
+**Amended 2026-12-16 — decision 11** adds the provided method
+`SignalReader::tolerance(iface, ordinal)`. It returns the `contract::Tolerance`
+that the port applies to the staleness bound of one signal, so that a layer
+above the port reports `Stale` by the same rule. The default body returns
+`Tolerance::EXACT`, the bound of the contract alone, so an existing
+`impl SignalReader` compiles and keeps its behaviour. The forwarding impls for
+`&P`, `&mut P` and `Borrowed` forward it. `Timing::staleness_bound`,
+`Member::staleness_bound` and `Freshness::of` keep the exact bound, and the
+functions that take a tolerance have the suffix `_with`. The rule and its
+defaults are in
+[the `ridl-rt` design record](../design/ridl-rt.md#the-consumer-tolerance). This
+amendment also supersedes "No port trait changes" in decision 24, for
+`SignalReader`. Landed in driftsys/ridl#1533.
+
+**Amended 2026-12-22 — decision 24:** `port::Borrowed<'a, P>` implements
+`StreamCaller` for a `P` that implements it, so that a view of a nested instance
+can pull, push, end and abort a stream. Each of the four methods borrows the
+cell for its own length and forwards unchanged. The impl is an addition under
+decision 10. Tracked as driftsys/ridl#1516.
+
+**Amended 2026-12-22 — decision 8:** a generated package with a stream member or
+an upload needs an allocator for its server face (driftsys/ridl#1554).
+
+**Amended 2026-12-23 — decision 12:** one participant may hold both sides of an
+interface and is not excluded from what it sends, because a system can now
+declare a component that requires an interface it offers
+([rsdl reference](../specification/rsdl-language-reference.md) §3.2). The
+`ridl_rt::port` module documentation states the rule in full and the `identity`
+group of `ridl-rt-conformance` tests it; no signature changes.
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime
@@ -567,6 +620,12 @@ with no `unsafe` and no second verification pass.
    The FlatBuffers runtime crate that ADR-0020 decision 5 permits under this
    feature stays permitted and unused; a later story that takes it would restore
    this paragraph's obligation with it.
+
+   **Amended 2026-12-22 (driftsys/ridl#1554): the sentence above on a package
+   with no allocator no longer holds for a package with a stream member or an
+   upload.** The generated server face boxes the slot of a running stream or
+   upload, so it needs `alloc` and an allocator, whatever the payload types own
+   (ADR-0038). `ridl-rt` still allocates nothing.
 
    **Amended 2026-09-21 (story E11.7, stage K5): the `flatbuffers` feature gains
    one public item, `Builder::push_offset_vector`.** It writes a vector of
@@ -1360,25 +1419,29 @@ with no `unsafe` and no second verification pass.
       the number, name and members of `instance`.
     - **`port::Borrowed<'a, P>`** — a port over `&'a RefCell<P>` that implements
       `Attached`, `Encoded`, `Clock`, `Wakeable`, `SignalReader`,
-      `SignalWriter`, `EventSource`, `EventSink` and `Caller`, and no other port
-      trait: not `Handler`, `EventRaiseAt`, `StreamCaller`, `StreamHandler`,
-      `FixedReader`, `ScannableSignals`, `CoherentSignals` or `SignalWake`,
-      which the `&mut P` implementations still forward. A forwarded call borrows
-      the cell for its own length only, so several views over one cell make
-      calls in turn. It keeps a copy of the port's `CatalogRef`, which
-      `Attached::catalog` returns without a borrow. It forwards
-      `Caller::expire_at` and `SignalWriter::commit`, so the views of one face
-      share its commit (driftsys/ridl#1518).
+      `SignalWriter`, `EventSource`, `EventSink`, `Caller` and, since the
+      amendment of 2026-12-22, `StreamCaller`, and no other port trait: not
+      `Handler`, `EventRaiseAt`, `StreamHandler`, `FixedReader`,
+      `ScannableSignals`, `CoherentSignals` or `SignalWake`, which the `&mut P`
+      implementations still forward. A forwarded call borrows the cell for its
+      own length only, so several views over one cell make calls in turn. It
+      keeps a copy of the port's `CatalogRef`, which `Attached::catalog` returns
+      without a borrow. It forwards `Caller::expire_at`, `SignalWriter::commit`
+      and `SignalWriter::commit_interface`, so a view of an instance commits
+      through the one port with its interface number (driftsys/ridl#1518).
     - **`ReadError::Borrowed`** — what `Borrowed`'s `EventSource::next` returns.
       It takes nothing from the queue, because the face that owns the port takes
       every occurrence and routes it by interface number. `ReadError` is
       `#[non_exhaustive]` (decision 9), so the variant is additive.
 
-    No port trait changes, the port key stays (interface number, ordinal), and
-    no port type gains a `Clone` bound. `cargo semver-checks` reports no
-    required update for `ridl-rt`. The rustdoc of `Sizes::MAX_BUFFER_SIZE` and
-    `Sizes::EVENT_SOURCE_BUFFER_SIZE` says that an outer interface's sizes
-    include its nested interfaces'. Refs driftsys/ridl#1512.
+    No port trait changes (superseded by two amendments of decision 11: the one
+    of 2026-12-12 adds the provided `SignalWriter::commit_interface`, and the
+    one of 2026-12-16 adds the provided `SignalReader::tolerance`), the port key
+    stays (interface number, ordinal), and no port type gains a `Clone` bound.
+    `cargo semver-checks` reports no required update for `ridl-rt`. The rustdoc
+    of `Sizes::MAX_BUFFER_SIZE` and `Sizes::EVENT_SOURCE_BUFFER_SIZE` says that
+    an outer interface's sizes include its nested interfaces'. Refs
+    driftsys/ridl#1512.
 
 ## Alternatives considered
 
@@ -1558,6 +1621,15 @@ with no `unsafe` and no second verification pass.
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The signal sketch includes registration and the invalid-value rule. (2026-11-04, decision 23)                                                                                                                                                                                                                                    |
 | [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptors, the ports and the errors name `NestedInstance`, `Interface::NESTED`, `InterfaceUse::instance`, `Borrowed` and `ReadError::Borrowed`. (2026-12-10, decision 24)                                                                                                                                |
 | [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `Interface` sketch includes `NESTED`. (2026-12-10, decision 24)                                                                                                                                                                                                                                                              |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalWriter` listing includes the provided `commit_interface`, and the ports section states its contract. (2026-12-12, decision 11)                                                                                                                                                                                        |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The `Borrowed` paragraph of the ports section lists `StreamCaller` among the traits it implements. (2026-12-22, decision 24)                                                                                                                                                                                                     |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The `SignalReader` listing includes the provided `tolerance`, and a section states the rule of the consumer tolerance. (2026-12-16, decision 11)                                                                                                                                                                                 |
+| [ridl-rt-by-example.md](../technotes/ridl-rt-by-example.md)                                      | The `SignalWriter` sketch includes `commit_interface`. (2026-12-12, decision 11)                                                                                                                                                                                                                                                 |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The module table, the descriptor listing and the nested-instance paragraph name `NestedMember` and `Instance`. (2026-12-19, decision 24)                                                                                                                                                                                         |
+| `crates/ridl-rt/src/port.rs`                                                                     | the module documentation states that a participant is not excluded from what it sends (2026-12-23, decision 12)                                                                                                                                                                                                                  |
+| [writing-a-port.md](../book/writing-a-port.md)                                                   | "The port traits" states what a runtime does for such a participant, and "Testing a port" the second attachment (2026-12-23, decision 12)                                                                                                                                                                                        |
+| `crates/ridl-rt-conformance`                                                                     | the `identity` group gains `identity_one_instance_receives_what_it_sends` (2026-12-23, decision 12)                                                                                                                                                                                                                              |
+| [ridl-rt.md](../design/ridl-rt.md)                                                               | The ports section states that a participant is not excluded from what it sends. (2026-12-23, decision 12)                                                                                                                                                                                                                        |
 
 ## References
 
