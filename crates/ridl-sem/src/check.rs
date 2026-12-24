@@ -10157,6 +10157,12 @@ mod tests {
     }
 
     #[test]
+    fn typl_212_error_on_a_constant() {
+        let checked = check_source("app", "package app\nerror const LIMIT: integer = 1\n");
+        assert_eq!(codes(&checked), vec!["TYPL-212"]);
+    }
+
+    #[test]
     fn typl_212_error_on_an_enumset() {
         for declaration in [
             "error enumset Flags : Warning",
