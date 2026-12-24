@@ -238,11 +238,12 @@ every crate the workspace holds — see `AGENTS.md` for that.
   reach; `ridl baseline` and `ridl build` read it for the compatible catalogs.
   `diff_refs_with_contexts` and `diff_workspaces_with_contexts` check
   independent historical scopes. `remote_inline.rs` attributes remote growth to
-  old consumer paths, with missing-evidence issues kept separate from proved
-  changes. The partial-report API preserves known per-unit judgments without
-  affirming issue-affected units. Legacy shared-context entry points remain
-  available. It re-exports the snapshot loader `load_ir_json` and its
-  `LoadError` from `ridl-ir` (ADR-0008 decision 9).
+  old consumer paths, and compares each used remote declaration by the local
+  rules, with missing-evidence issues kept separate from proved changes. The
+  partial-report API preserves known per-unit judgments without affirming
+  issue-affected units. Legacy shared-context entry points remain available. It
+  re-exports the snapshot loader `load_ir_json` and its `LoadError` from
+  `ridl-ir` (ADR-0008 decision 9).
 
 - **`crates/ridlc`** — the pipeline as a library plus the plumbing binary.
   `compile` runs a single file end to end; `compile_workspace` runs the loaded

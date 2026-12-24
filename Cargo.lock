@@ -2201,6 +2201,7 @@ dependencies = [
  "num-bigint",
  "ridl-core",
  "ridl-ir",
+ "ridlc",
  "serde",
  "serde_json",
 ]

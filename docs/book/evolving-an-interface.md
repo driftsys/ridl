@@ -187,27 +187,25 @@ cases:
   or an enum-set flag appended to an enum or an enum set (`strict_enum_append`,
   once per compared declaration, with the appended names). The rule applies to
   every enum and enum set of the compared package, whether or not an interface
-  reaches it and whether or not it is `internal`. Remote reporting follows
-  [ADR-0031][adr-0031] decision 13's remote strict enum amendment. The Rust
-  codecs built from the old declaration refuse a value it does not name, under
-  every encoding, so the verdict does not depend on `--encoding`. The generated
-  TypeScript codec module, which reads FlatBuffers only, refuses it too. Declare
-  the enum or the enum set `open` in a version before the append to make a later
-  append compatible: an append made in the change that adds `open` is still
-  breaking, because a reader of the old version refuses the value. Closing an
-  `open` declaration is breaking (`enum_closed`), because a producer of the old
-  version may still send a value the new reader refuses. This applies also to a
-  remote declaration that a changed import pin closes: `enum_closed` is reported
-  at each consumer path that reaches it ([ADR-0031][adr-0031] decision 13).
-- **Breaking, a remote declaration that changes kind**: a changed import pin
-  that replaces a remote scalar type, struct, enum, enum set or union with a
-  declaration of another of these kinds is `kind_changed` at each consumer path
-  that reaches it ([ADR-0031][adr-0031] decision 13).
-- **Remote lines and renamed interfaces**: every line that `ridl diff` reports
-  for a remote declaration at the consumer path follows an interface or an
-  inline service that is renamed with its interface number kept, or moved to
-  another package of its unit, in the same step, and is reported at its new path
-  ([ADR-0031][adr-0031] decision 13).
+  reaches it and whether or not it is `internal`. The Rust codecs built from the
+  old declaration refuse a value it does not name, under every encoding, so the
+  verdict does not depend on `--encoding`. The generated TypeScript codec
+  module, which reads FlatBuffers only, refuses it too. Declare the enum or the
+  enum set `open` in a version before the append to make a later append
+  compatible: an append made in the change that adds `open` is still breaking,
+  because a reader of the old version refuses the value. Closing an `open`
+  declaration is breaking (`enum_closed`), because a producer of the old version
+  may still send a value the new reader refuses.
+- **A remote type that the workspace uses**: a changed import pin that changes a
+  remote scalar type, struct, enum, enum set or union is breaking when the same
+  change of a local declaration is, for the verdicts that do not depend on
+  `--encoding` and with exceptions such as a remote scalar that no interaction
+  reaches. The line has the same category, at each consumer path that reaches
+  the type, also under an interface or an inline service that is renamed or
+  moved in the same step. This comparison draws no line for a compatible change,
+  or for a type that nothing uses; the scalar constraint rule and the encoding
+  rules report their own lines. [ADR-0031][adr-0031] decision 13 states the
+  rule, the line values and the exceptions.
 - **Compatible, for an `open` declaration**: an enum value or an enum-set flag
   appended to a declaration that was already `open` and stays `open` (no
   category of its own: the append is a compatible `decl_added`), under every

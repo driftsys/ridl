@@ -79,6 +79,10 @@ changes.** The remote rules follow a renamed or moved interface, and report a
 remote declaration that changes kind as `kind_changed`. Decision 13 carries the
 dated notes.
 
+**Amended 2026-12-24 — decision 13, one rule for a used remote declaration.**
+`ridl diff` compares each remote declaration that the workspace uses by the
+rules of a local declaration. Decision 13 carries the dated note.
+
 This record is the projection record that
 [ADR-0020](ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 4 asks for, in the shape of
@@ -1037,6 +1041,81 @@ a field is appended.
       issue, so the comparison exits 2 with no report, as before. Shared-context
       entry points do not report it.
 
+      _Amended 2026-12-24 — one rule for a used remote declaration._ The rule
+      covers the changes that are judged without `--encoding`. A verdict that
+      depends on `--encoding` comes only from the encoding rules, and
+      `podbuf_width_change` has no remote form: a remote podbuf width is judged
+      by `podbuf_remote_inline_growth` where the declaration is held inline. A
+      change of a remote scalar type, struct, enum, enum set or union that a
+      surviving old consumer use reaches is breaking exactly when the same
+      change of a local declaration is, with two exceptions: its visibility and,
+      in one case, the width and the constraint of a scalar type, both stated
+      below. The comparison of a local declaration runs on the old and the new
+      remote declaration, each side with its own packages, and each change that
+      it classifies breaking is reported at the consumer path, once per path,
+      remote declaration, member and category. A use is an interaction's
+      payload, parameter, return value (both fallible arms) or stream element,
+      or a field or a union arm of a struct or union of a compared package, also
+      one that no interaction reaches, and every declaration that such a type
+      holds. Which uses survive, and the pairing of renamed interfaces, are as
+      in the notes above.
+
+      `<id>` below is the qualified name of the remote declaration.
+
+      | Category                                             | before                  | after                   |
+      | ---------------------------------------------------- | ----------------------- | ----------------------- |
+      | `decl_removed` of a member                           | `<id>/<member>`         | none                    |
+      | `decl_added` of a member                             | none                    | `<id>/<member>`         |
+      | `member_reordered`                                   | `<id>/<member>: <slot>` | `<id>/<member>: <slot>` |
+      | `constraint_changed` of a struct, enum, set or union | `<id>: old body`        | `<id>: new body`        |
+      | `init_changed` of a scalar type                      | `<id>: <init>`          | `<id>: <init>`          |
+      | `kind_changed`                                       | `<id>: <kind>`          | `<id>: <kind>`          |
+      | `enum_closed`                                        | `<id>: open`            | `<id>: strict`          |
+      | `strict_enum_append`                                 | `<id>: <names>`         | `<id>: <names>`         |
+
+      A changed kind stops the comparison of the declaration. A compatible
+      change draws no line from this rule, so a field appended to a remote
+      struct draws one only when the same append to a local struct is breaking:
+      for example when an old payload without the field is not legal
+      (`decl_added`, ADR-0008 decision 14), or when the append changes the
+      derived `fixed_layout` flag of a struct that holds the appended one
+      (`constraint_changed` on that struct). As for a local declaration, a
+      removed member is breaking also when it is retired with `reserved`.
+      Documentation and visibility draw no line. Visibility is the first
+      exception: a local declaration that becomes `internal` is breaking, and a
+      remote declaration that becomes `internal` already fails the consumer's
+      compile. A side without remote context supplies no line, and the
+      shared-context entry points report no remote line.
+
+      Two rules stay separate. The encoding rules
+      (`podbuf_remote_inline_growth`, `flatbuffers_width_change` and
+      `proto3_width_change`) are unchanged, and a strict append still draws no
+      width line. The scalar rule of [ADR-0008](ADR-0008-e2-execution.md)
+      decision 14 stays the only source of `width_changed` and
+      `constraint_changed` for a remote scalar type, with its direction rule. It
+      reads interaction uses only, which gives the second exception: a remote
+      scalar that only a local struct or union reaches, and no interaction,
+      draws neither line, where the same change of a local scalar can be
+      breaking.
+
+      This note replaces these earlier statements: "general dependency semantic
+      comparison remain deferred" in decision 10 (note of 2026-11-02),
+      "Reorders, removals, value changes and changes without an appended member
+      draw no line from this rule" (note of 2026-11-09), "A reorder without an
+      appended member, a removal and a value change still draw no line from the
+      remote rule" (note of 2026-12-23), and "the implemented rule still judges
+      only growth, not general dependency compatibility" (under the alternatives
+      for remote baseline evidence). It adds no category and changes no catalog
+      hash, no context issue and no requirement on remote evidence. A comparison
+      that exited 0 can exit 1 ([ADR-0029](ADR-0029-stability-policy.md),
+      amendment of 2026-12-24).
+
+      The owner chose to compare every used remote type by the local rules
+      (2026-12-23). One more remote rule for each missing case was rejected,
+      because adding them one at a time left the gaps. A comparison of the
+      remote packages as compared packages was rejected, because it reports
+      types that nothing uses, at paths that differ from the other remote lines.
+
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
       context amendment of 2026-10-31 from driftsys/ridl#1141._ CLI and MCP
       comparisons use distinct old/new resolution contexts. Remote packages
@@ -1345,6 +1424,11 @@ rationale are preserved in the
 | [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-23: remote lines under a renamed interface, and `kind_changed` for a remote declaration                               |
 | [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-23: remote kind changes and renamed interfaces                                                                        |
 | [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-23: the summary of ADR-0031: renamed interfaces and remote kind changes                                               |
+| [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-24: the verdict changes for used remote declarations, and their release requirement                                   |
+| [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-24: the one rule for used remote declarations                                                                         |
+| [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-24: the one rule for used remote declarations                                                                         |
+| [ADR-0037](ADR-0037-nested-interface-members.md)                                               | amended 2026-12-24: decision 8, what `ridl diff` compares of a remote package                                                         |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-24: the summary of ADR-0031: used remote declarations                                                                 |
 
 ## Trace
 

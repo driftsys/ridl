@@ -986,8 +986,8 @@ diag_codes! {
             "nested member count is 0 or above 255";
 
         /// A nested member that names an interface of another unit (ridl
-        /// §14.1, §16.4). `ridl diff` does not compare a remote package, so a
-        /// change there would alter the wire with no row. Error; as an error
+        /// §14.1, §16.4). `ridl diff` does not compare the interfaces of a
+        /// remote package, so a change there would alter the wire with no row. Error; as an error
         /// code it has no name and no level. Emitted by the checker, on the
         /// nested member.
         RIDL_166 = "RIDL-166", Error,

@@ -76,6 +76,9 @@ accepts a nested member and lists each instance of a deployed interface in the
 deployment descriptor (decision 7; ADR-0038 decisions 1 and 10, and
 [the deployment descriptor record](../design/deployment-descriptor.md)).
 
+**Amended 2026-12-24 — decision 8, what `ridl diff` compares of a remote
+package.** Decision 8 carries the dated note.
+
 ## Context
 
 A contract sometimes needs the same interface several times under one service: a
@@ -304,6 +307,11 @@ narrows it, and this record states what the two decided.
    nested interface would change the outer unit's wire with no diff row.
    Allowing the reference later, with the change attributed to the consumer's
    member path, is additive.
+
+   _Amended 2026-12-24._ `ridl diff` compares the remote declarations that a
+   workspace uses ([ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13),
+   but not the interfaces of a remote package. The reason for RIDL-166 is that
+   second limit.
 
 9. **`ridl diff` reports a change of a member as one row, with the count.** A
    change of the member itself (its count, its name, its target, its removal) is

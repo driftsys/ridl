@@ -2703,6 +2703,74 @@ fn remote_pin_closing_an_enum_of_a_retired_and_redeclared_interface_carries_hist
     assert_eq!(history_lines_of(root, UNIT), vec![new_hash, old_hash]);
 }
 
+/// A change inside a remote type that no encoding rule reads ends the history,
+/// and `ridl diff` reports it at the consumer path.
+#[test]
+fn remote_pin_member_changes_exit_one_and_empty_history() {
+    for (label, declaration, before, after, line) in [
+        (
+            "struct-field",
+            "T",
+            "struct T {\n  a: integer [0..1]\n  b: integer [0..1]\n}\n",
+            "struct T {\n  a: integer [0..1]\n}\n",
+            "decl_removed veh.cluster/I/read: dep.T/b -> (removed)",
+        ),
+        (
+            "enum-value",
+            "T",
+            "enum T {\n  A = 0\n  B = 1\n}\n",
+            "enum T {\n  A = 0\n  B = 2\n}\n",
+            "member_reordered veh.cluster/I/read: dep.T/B: value 1 -> dep.T/B: value 2",
+        ),
+        (
+            "union-arm",
+            "T",
+            "struct S {\n  v: integer [0..1]\n}\nunion T {\n  a: S\n  b: S\n}\n",
+            "struct S {\n  v: integer [0..1]\n}\nunion T {\n  a: S\n}\n",
+            "decl_removed veh.cluster/I/read: dep.T/b -> (removed)",
+        ),
+    ] {
+        let dir = TempDir::new(&format!("remote-{label}"));
+        let home = TempDir::new(&format!("remote-{label}-home"));
+        let out = TempDir::new(&format!("remote-{label}-out"));
+        vendored_pin(&dir, before);
+        dir.write(
+            "cluster.ridl",
+            &format!(
+                "package veh.cluster\nimport dep.{declaration}\ninterface I {{ signal read: {declaration} @10ms }}\n"
+            ),
+        );
+        let root = dir.path();
+        remote_command(root, home.path(), &["lock"]);
+        remote_command(root, home.path(), &["baseline"]);
+        vendored_pin(&dir, after);
+        let baseline = baseline_dir(root);
+        let (code, stdout, stderr) = remote_support::ridl(
+            root,
+            home.path(),
+            &["diff", baseline.to_str().unwrap(), root.to_str().unwrap()],
+        );
+        assert_eq!(code, 1, "{label}: {stdout}\n{stderr}");
+        assert!(stdout.contains(line), "{label}: {stdout}");
+        remote_command(
+            root,
+            home.path(),
+            &[
+                "build",
+                "--emit",
+                "catalog",
+                "--out-dir",
+                out.path().to_str().unwrap(),
+            ],
+        );
+        assert_eq!(
+            compatible_of(out.path(), UNIT),
+            Vec::<String>::new(),
+            "{label}"
+        );
+    }
+}
+
 /// `ridl` with a `HOME` of its own, returning stdout of a run that exits 0.
 fn remote_command_output(root: &Path, home: &Path, args: &[&str]) -> String {
     let (code, stdout, stderr) = remote_support::ridl(root, home, args);

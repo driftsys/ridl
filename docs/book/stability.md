@@ -157,31 +157,27 @@ starts its history again at the current hash. The rules are in
 [ADR-0031 decisions 12 and 13](../decisions/ADR-0031-podbuf-projection-rules.md).
 See also [Evolving an interface](evolving-an-interface.md).
 
-## Closed remote enum verdicts
+## Remote type verdicts
 
-`ridl diff` now exits 1 for one more comparison that exited 0: through a changed
-import pin, an enum or an enum set of the remote package that was `open` and is
-strict now (`enum_closed`). The change also ends the compatible catalog history:
-`ridl build` lists no earlier catalog for the affected unit, and `ridl baseline`
-starts its history again at the current hash. The rule is in
-[ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md). See
-also [Evolving an interface](evolving-an-interface.md).
+Through a changed import pin, `ridl diff` now judges each remote type that the
+workspace uses by the rules of a local type, so more comparisons exit 1. This
+covers the verdicts that do not depend on `--encoding`, with exceptions such as
+a remote scalar that no interaction reaches. Among them:
 
-## Renamed interfaces and remote kind changes
+- a struct field or a union arm removed, renamed, reordered or retyped, and an
+  enum value or an enum-set flag removed, renamed or renumbered, also when the
+  member is retired with `reserved`;
+- a changed init value of a scalar type;
+- an enum or an enum set that was `open` and is strict now (`enum_closed`);
+- a type replaced by one of another kind, such as an enum replaced by a scalar
+  type (`kind_changed`).
 
-Through a changed import pin, `ridl diff` now reports more remote lines. When an
-interface or an inline service is renamed with its interface number kept, or
-moved to another package of its unit, in the same step as the change of the
-remote package, these lines are reported at its new path: `enum_closed`,
-`strict_enum_append`, `kind_changed` and, under the matching encoding,
-`podbuf_remote_inline_growth`, `flatbuffers_width_change` and
-`proto3_width_change`. A remote change that none of the remote rules reports,
-such as a removed struct field, still draws no line. A remote declaration
-replaced by one of another kind (`kind_changed`), for example an enum replaced
-by a scalar type, is breaking. A comparison that exited 0 can therefore exit 1,
-and a breaking verdict ends the compatible catalog history: `ridl build` lists
-no earlier catalog for the affected unit, and `ridl baseline` starts its history
-again at the current hash.
+The remote lines of an interface or an inline service that is renamed with its
+interface number kept, or moved to another package of its unit, in the same step
+as the change of the remote package, are reported at its new path. A breaking
+verdict on a type that an interface of the unit reaches also ends the unit's
+compatible catalog history: `ridl build` lists no earlier catalog for the unit,
+and `ridl baseline` starts its history again at the current hash.
 
 One comparison is now less strict: an interface that is retired and declared
 again under the same name with a new number no longer draws the remote lines of
@@ -189,7 +185,7 @@ the old one, so the comparison can exit 0 where it exited 1, and the catalog
 history continues. The local rules treat the retirement as compatible and the
 new declaration as a new interface.
 
-The rules are in
+The rule and its exceptions are in
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md). See
 also [Evolving an interface](evolving-an-interface.md).
 

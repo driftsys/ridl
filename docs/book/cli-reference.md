@@ -1881,8 +1881,18 @@ heads and induced interaction tuples. A direct payload root, variable array
 element, map entry or union arm has a producer size or stride, so its own growth
 is not an inline break; its nested inline members can still be affected. New
 holders do not establish a published inline copy. Equal-size pad-fit appends
-draw no remote-growth line. Equal-size remote layout changes, shrinkage and
-general dependency semantic changes remain outside this rule.
+draw no remote-growth line, and neither do equal-size remote layout changes and
+shrinkage.
+
+With per-side remote context, `ridl diff` also compares each remote scalar type,
+struct, enum, enum set and union that a surviving old consumer use reaches by
+the rules of a local declaration. A change that is breaking for a local
+declaration without `--encoding` draws its category at the consumer path, once
+per path, remote declaration, member and category, with values that name the
+remote declaration, such as `dep.types.Reading/unit` for a removed field. This
+comparison draws no line for a compatible change; the scalar constraint and
+encoding rules report their own lines. [ADR-0031][adr-0031] decision 13 states
+the rule, the line values and the exceptions.
 
 These rules are owned by [ADR-0031][adr-0031] decisions 10 and 13,
 [ADR-0019](../decisions/ADR-0019-flatbuffers-projection-rules.md) decision 10
@@ -1892,11 +1902,10 @@ definitions. With explicit `--encoding podbuf`, inability to judge remote inline
 compatibility exits 2 with consumer paths and repair/reset guidance; it is not
 exit 1, which means a proved break. Without podbuf, the command returns its
 ordinary report without an affirmative remote inline or remote width
-compatibility judgment; a side without remote context draws no remote width,
-strict-append, `enum_closed` or `kind_changed` line. Malformed enriched context
-is exit 2 with or without that flag. See [baseline context](#baseline-context)
-for snapshot pairing and [recovery](#baseline-publication-and-recovery) for
-migration.
+compatibility judgment; a side without remote context draws no remote line.
+Malformed enriched context is exit 2 with or without that flag. See
+[baseline context](#baseline-context) for snapshot pairing and
+[recovery](#baseline-publication-and-recovery) for migration.
 
 ```sh
 ridl diff --explain podbuf_remote_inline_growth
@@ -1912,8 +1921,9 @@ pin changes and the local consumer declaration is unchanged. Producer-sized
 roots, array elements, map entries and union arms may grow, but their inline
 members may not. An append that fits entirely in the old head's pad bytes
 keeps the head size and draws no line; verify does not check pads.
-Shrinkage, other equal-size layout changes and general dependency semantic
-changes are deferred; this category judges only remote inline growth.
+This category judges only remote inline growth; another breaking change of a
+used remote declaration that does not depend on `--encoding` draws its own
+category.
   breaking    with `--encoding podbuf`
   compatible  otherwise; listed under the heading "breaking under podbuf"
 ```
