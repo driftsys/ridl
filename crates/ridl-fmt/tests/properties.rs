@@ -133,6 +133,94 @@ fn formatting_preserves_content_tokens_over_trailing_comment_shapes() {
     }
 }
 
+/// The declarations where `=` is followed by a value, with an attribute on a
+/// declaration as the one attribute host. `{c}` stands for the text
+/// between the `=` and the value.
+const AFTER_EQUALS_POSITIONS: &[(&str, &str, Profile)] = &[
+    (
+        "type init",
+        "package p\ntype C : integer [0..9] ={c}5\n",
+        Profile::Typl,
+    ),
+    (
+        "struct field init",
+        "package p\nstruct S { a : C ={c}3 }\n",
+        Profile::Typl,
+    ),
+    (
+        "const value",
+        "package p\nconst K : integer ={c}5\n",
+        Profile::Typl,
+    ),
+    (
+        "enum value",
+        "package p\nenum E { A ={c}0 }\n",
+        Profile::Typl,
+    ),
+    (
+        "enumset bit",
+        "package p\nenumset E { A ={c}0 }\n",
+        Profile::Typl,
+    ),
+    (
+        "signal init",
+        "package p\ninterface I { signal s : C ={c}5 @100ms }\n",
+        Profile::Ridl,
+    ),
+    (
+        "event init",
+        "package p\ninterface I { event e : C ={c}5 }\n",
+        Profile::Ridl,
+    ),
+    (
+        "fixed init",
+        "package p\ninterface I { fixed f : C ={c}5 }\n",
+        Profile::Ridl,
+    ),
+    (
+        "header attribute",
+        "package p\ncomponent X [ instances ={c}(a, b) ] {}\n",
+        Profile::Rsdl,
+    ),
+    (
+        "component line attribute",
+        "package p\ncomponent X { offers Y [ linux.cpuset ={c}(2) ] }\n",
+        Profile::Rsdl,
+    ),
+    (
+        "member line attribute",
+        "package p\nsystem S { X [ linux.cpuset ={c}(2) ] }\n",
+        Profile::Rsdl,
+    ),
+    (
+        "placement line attribute",
+        "package p\ndeployment D for S { machine M { X [ slots ={c}2 ] } }\n",
+        Profile::Rsdl,
+    ),
+];
+
+#[test]
+fn formatting_keeps_a_comment_written_after_an_equals_sign() {
+    let mut failures = Vec::new();
+    for (position, template, profile) in AFTER_EQUALS_POSITIONS {
+        for comment in [" /* why */ ", " // why\n ", " /// why\n ", " /** why */ "] {
+            let source = template.replace("{c}", comment);
+            let name = format!("{position} with `{}`", comment.trim());
+            let options = FormatOptions::default();
+            let once = format_ok(&source, *profile, &options, &name);
+            assert_eq!(
+                once,
+                format_ok(&once, *profile, &options, &name),
+                "`{name}` is not idempotent"
+            );
+            if content_tokens(&source, *profile) != content_tokens(&once, *profile) {
+                failures.push(name);
+            }
+        }
+    }
+    assert!(failures.is_empty(), "lost a comment: {failures:#?}");
+}
+
 #[test]
 fn formatting_preserves_content_tokens_over_the_ok_corpus() {
     for path in corpus_files("ok") {
