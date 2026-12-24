@@ -270,16 +270,18 @@ must ship in a declared pre-1.0 minor release, never a patch, and the release
 notes must state that these comparisons now exit 1 and end that history.
 [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rule.
 
-**Amended 2026-12-24 — derived struct layout.** `ridl diff` no longer compares
-the `fixed_layout` flag that is derived for a struct, for a local declaration or
-a used remote one. A struct whose own declaration did not change, but which
-holds a struct that stopped or started being fixed, drew a breaking
-`constraint_changed` and now draws no line. The owner approved this less strict
-verdict. It is a policy-frozen contract under decisions 1, 3 and 4; no dump row
-exists for it. A comparison that exited 1 can exit 0, and `ridl build` and
-`ridl baseline` then keep the earlier compatible catalog hashes of the affected
-unit. This change must ship in a declared pre-1.0 minor release, never a patch,
-and the release notes must state that the comparison can now exit 0.
+**Amended 2026-12-24 — derived struct layout.** `ridl diff` no longer reports a
+struct whose only difference is the derived `fixed_layout` flag, when it finds
+every declaration that the struct holds on both sides and reports a break in one
+on its own line. Such a struct drew a breaking `constraint_changed` although its
+declaration did not change. The owner approved this less strict verdict. It is a
+policy-frozen contract under decisions 1, 3 and 4; no dump row exists for it. A
+comparison that exited 1 can exit 0, and `ridl build` and `ridl baseline` then
+keep the earlier compatible catalog hashes of the affected unit. When a held
+declaration is not found, for example with a single `.ir.json` file or a
+snapshot directory without `context.json`, the verdict does not change. This
+change must ship in a declared pre-1.0 minor release, never a patch, and the
+release notes must state that the comparison can now exit 0.
 [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rule.
 
 ## Context

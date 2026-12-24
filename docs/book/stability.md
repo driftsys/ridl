@@ -191,13 +191,19 @@ also [Evolving an interface](evolving-an-interface.md).
 
 ## Derived struct layout verdicts
 
-`ridl diff` can now exit 0 for a comparison that exited 1. A struct is no longer
-reported as `constraint_changed` when its declaration did not change and only
-its derived fixed-layout property did, which happens when a struct that it holds
-gains, for example, an optional string field. The change of the held struct is
-reported with its own verdict. When nothing else in the comparison is breaking,
+`ridl diff` can now exit 0 for a comparison that exited 1. A struct can stop
+being fixed-layout when only a struct that it holds changes, for example by
+gaining an optional string field. Its own `constraint_changed` is left out when
+`ridl diff` finds every declaration that the struct holds on both sides and
+reports a break in one on its own line. The change of the held declaration then
+has its own verdict, and when nothing else in the comparison is breaking,
 `ridl build` and `ridl baseline` keep the earlier compatible catalog hashes of
-the unit. The rule is in
+the unit.
+
+The `constraint_changed` stays, as before, when a held declaration is not found.
+A single `.ir.json` file and a snapshot directory without `context.json` carry
+no declaration of a remote package, and a single file carries none of another
+local package. The rule is in
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md).
 
 ## FlatBuffers enum width adoption

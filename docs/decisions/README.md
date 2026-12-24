@@ -730,8 +730,9 @@ other entry below is Accepted.
   without `--encoding`, a change of a remote declaration that the workspace uses
   is breaking when the same change of a local declaration is, except for its
   visibility, and for the width and the constraint of a remote scalar that no
-  interaction reaches. Amended 2026-12-24, decision 13: `ridl diff` does not
-  compare the derived `fixed_layout` flag of a struct.
+  interaction reaches. Amended 2026-12-24, decision 13: a struct whose only
+  difference is the derived `fixed_layout` flag draws no line when every
+  declaration that it holds is found on both sides.
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;
