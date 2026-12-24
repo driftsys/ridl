@@ -85,7 +85,8 @@ rules of a local declaration. Decision 13 carries the dated note.
 
 **Amended 2026-12-24 — decision 13, the derived `fixed_layout` flag of a
 struct.** `ridl diff` leaves out a difference in the flag alone when it finds
-every declaration that the struct holds. Decision 13 carries the dated note.
+every declaration that the struct holds and would report a break in any of them
+on its own line. Decision 13 carries the dated note with the full condition.
 
 This record is the projection record that
 [ADR-0020](ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
@@ -1128,21 +1129,22 @@ a field is appended.
       `ridl diff` draws no `constraint_changed` for a struct whose only
       difference is the flag, for a local declaration or a used remote one, when
       every declaration that the struct holds, through all held types, is found
-      on both sides and a break in it gets its own line in the same comparison.
-      Such a declaration is one of a package that both sides compare, one of
-      `ridl.std`, or one of a remote package that each side supplies in its own
-      context, other than a scalar type whose backing changed. In every other
-      case the line stays, breaking, because it can be the only sign of the
-      change: for example a single `.ir.json` file or a snapshot directory
-      without `context.json`, for a type of a remote package or of another local
-      package, and the shared-context entry points, for a type of a context
-      package. Those results are unchanged, and so is what `ridl baseline` does
-      over a legacy baseline. Where the line is left out, the change of the held
-      declaration keeps its own verdict, every change of a field of `Outer` is
-      still reported, and the statement in the note above that an append which
-      changes the derived flag of a holding struct draws `constraint_changed` no
-      longer applies. A comparison that exited 1 can then exit 0, and the
-      compatible catalog history continues
+      on both sides and `ridl diff` would report a break in any of them on its
+      own line. Such a declaration is one of a package that both sides compare,
+      one of `ridl.std`, or one of a remote package that each side supplies in
+      its own context to the per-side entry points, other than a scalar type
+      whose definition changed. In every other case the line stays, breaking,
+      because it can be the only sign of the change: for example a single
+      `.ir.json` file, for a type of a remote package or of another local
+      package; a snapshot directory without `context.json`, for a type of a
+      remote package; the shared-context entry points, for a type of a context
+      package; and a changed remote scalar type. Those results are unchanged,
+      and so is what `ridl baseline` does over a legacy baseline. Where the line
+      is left out, the change of the held declaration keeps its own verdict,
+      every change of a field of `Outer` is still reported, and the statement in
+      the note above that an append which changes the derived flag of a holding
+      struct draws `constraint_changed` no longer applies. A comparison that
+      exited 1 can then exit 0, and the compatible catalog history continues
       ([ADR-0029](ADR-0029-stability-policy.md), amendment of 2026-12-24).
 
       _Amended 2026-11-02, from driftsys/ridl#1163; supersedes the shared
