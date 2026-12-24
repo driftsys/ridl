@@ -489,10 +489,15 @@ passed to all backends:
 | larger signed or no range                          | `int64`   |
 
 **Integer domain.** Every integer range must fit within `[-2⁶³ .. 2⁶³−1]` — the
-`int64` domain. Bounds outside it are a compile error (TYPL-111). This closes
-the u64 hole: the language layer for integer scalars is `int64` (Kotlin `Long`,
-C++ `int64_t`), which cannot hold the top half of full-range `uint64`. A value
-that genuinely needs all 64 unsigned bits is modelled as `bytes [8]`.
+`int64` domain. Bounds outside it are a compile error (TYPL-111), and so is a
+`reserved` value outside it. A length or count bound of a `string`, `bytes`,
+array or map is at most 2⁶⁴−1, and the count of a fixed-count array at most
+2⁶³−1 (TYPL-111). An integer constant outside the domain is TYPL-108, and an
+integer init value outside it is TYPL-109, also where the type's range is open
+on that side. This closes the u64 hole: the language layer for integer scalars
+is `int64` (Kotlin `Long`, C++ `int64_t`), which cannot hold the top half of
+full-range `uint64`. A value that genuinely needs all 64 unsigned bits is
+modelled as `bytes [8]`.
 
 **Language layer for integer scalars** — `int64`. **Transport layer** —
 narrowest wire type that safely contains the range. The resolved width is part
@@ -1060,8 +1065,9 @@ enum GearPosition {
   value, so an enum cannot declare two
 - Declared values must fit `int32`, from -2147483648 through 2147483647,
   inclusive (TYPL-225), for strict and open enums. Negative values are allowed.
-  Retired (`reserved`) values outside int32 remain legal in source; the proto
-  schema and proto3 codec backends refuse them.
+  Retired (`reserved`) values outside int32 and inside int64 remain legal in
+  source; the proto schema and proto3 codec backends refuse them. A retired
+  value outside int64 is TYPL-111.
 - First value conventionally `= 0` for proto3 compatibility
 - String-backed enums are not supported in v0.1; planned for v0.2 (§17.1)
 
@@ -1553,7 +1559,7 @@ scope is checked under, is in ridl §16.4.
 | TYPL-108 | `const` value violates its declared type constraints                                                                                                                                                                                              | error                                              |
 | TYPL-109 | init `= value` incompatible with the type or field constraints                                                                                                                                                                                    | error                                              |
 | TYPL-110 | unknown or malformed UCUM unit expression                                                                                                                                                                                                         | error                                              |
-| TYPL-111 | integer range bound outside the `int64` domain (`[-2⁶³..2⁶³−1]`)                                                                                                                                                                                  | error                                              |
+| TYPL-111 | integer bound or `reserved` value outside its domain — a range bound or `reserved` value outside the `int64` domain (`[-2⁶³..2⁶³−1]`), a length or count bound above 2⁶⁴−1, or a fixed array count above 2⁶³−1                                    | error                                              |
 | TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6) — not implemented: the compiler does not emit it (§5.6 states what a width name draws)                                                 | error                                              |
 | TYPL-115 | type has no derivable init value and no declared `= value` (§5.8)                                                                                                                                                                                 | info — escalated by consumers that require an init |
 | TYPL-116 | `string`/`bytes` bound above what the largest payload of any kind can carry — a `string` bound above 16,256 characters or a `bytes` bound above 65,280 bytes (§4.4, §4.5), reported on the bound; the largest payload of any kind is 65,280 bytes | warning                                            |

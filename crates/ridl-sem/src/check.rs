@@ -1920,6 +1920,34 @@ impl Checker<'_> {
             }
         }
 
+        // TYPL-108: an integer constant is an `int64` (§4.2). A value that
+        // also violates the declared range is reported above.
+        let integer_constant = type_ref.as_deref() == Some("integer")
+            || target_type.as_ref().is_some_and(|target| {
+                matches!(
+                    self.symbol_init_target(target),
+                    InitTarget::Scalar(BackingClass::Integer)
+                )
+            });
+        if !nominal_reported
+            && integer_constant
+            && let Some(LitKind::Number { value }) = &value_kind
+            && value.0.is_integer()
+            && outside_int64(value)
+            && bounds
+                .as_ref()
+                .is_none_or(|(min, max, _)| !out_of_bounds(value, min.as_ref(), max.as_ref()))
+        {
+            self.error(
+                DiagCode::TYPL_108,
+                value_range,
+                format!(
+                    "const `{name}` value {} is outside the `int64` domain `[-2^63..2^63-1]`",
+                    value.to_decimal_string()
+                ),
+            );
+        }
+
         let float_constant = type_ref.as_deref() == Some("float")
             || target_type.as_ref().is_some_and(|target| {
                 matches!(
@@ -2333,6 +2361,9 @@ impl Checker<'_> {
         decl_span: TextRange,
     ) -> ScalarParts {
         let len_bound = constraint.as_ref().and_then(ast::Constraint::len);
+        if let Some(bound) = &len_bound {
+            self.check_length_bound(bound);
+        }
         let (len_min, len_max) = match &len_bound {
             Some(bound) => {
                 let min = bound
@@ -2545,6 +2576,19 @@ impl Checker<'_> {
                             value.to_decimal_string(),
                             render_bound(parts.min.as_ref()),
                             render_bound(parts.max.as_ref()),
+                        ),
+                    );
+                } else if valid_kind
+                    && matches!(target, InitTarget::Scalar(BackingClass::Integer))
+                    && outside_int64(&value)
+                {
+                    // An open range side does not widen the domain (§4.2).
+                    self.error(
+                        violation,
+                        range,
+                        format!(
+                            "init value {} is outside the `int64` domain `[-2^63..2^63-1]`",
+                            value.to_decimal_string()
                         ),
                     );
                 } else if valid_kind
@@ -3495,6 +3539,34 @@ impl Checker<'_> {
         )
     }
 
+    /// Checks the written limits of a length or count bound, on `string`,
+    /// `bytes`, an array and a map: TYPL-111 for a limit past `u64`, the width
+    /// the IR holds it in. Returns whether the bound passes.
+    fn check_length_bound(&mut self, bound: &ast::Bound) -> bool {
+        let mut valid = true;
+        for literal in [bound.min(), bound.max()].into_iter().flatten() {
+            let Some(value) = self.numeric_literal(&literal) else {
+                continue;
+            };
+            // A negative value is a separate matter.
+            if value.0.is_integer()
+                && value.0.numer().sign() != num_bigint::Sign::Minus
+                && exact_to_u64(&value).is_none()
+            {
+                self.error(
+                    DiagCode::TYPL_111,
+                    literal.syntax().text_range(),
+                    format!(
+                        "length bound {} is outside `[0..2^64-1]`",
+                        value.to_decimal_string()
+                    ),
+                );
+                valid = false;
+            }
+        }
+        valid
+    }
+
     fn collection_bounds(
         &mut self,
         bound: Option<ast::Bound>,
@@ -3506,11 +3578,15 @@ impl Checker<'_> {
             self.error(code, span, format!("{what} without explicit bounds"));
             return (0, 0);
         };
+        if !self.check_length_bound(&bound) {
+            // Reported; a missing-bounds report would misstate the cause.
+            return (0, 0);
+        }
         let min = bound
             .min()
             .and_then(|literal| self.numeric_literal(&literal))
             .and_then(|value| exact_to_u64(&value));
-        if bound.dotdot_token().is_some() {
+        let (min, max) = if bound.dotdot_token().is_some() {
             let max = bound
                 .max()
                 .and_then(|literal| self.numeric_literal(&literal))
@@ -3526,7 +3602,17 @@ impl Checker<'_> {
         } else {
             let n = min.unwrap_or(0);
             (n, n)
+        };
+        // TYPL-111: a fixed count is the length of a fixed-size array in the
+        // generated code, which the target cannot hold past `int64`.
+        if what == "array" && min == max && i64::try_from(min).is_err() {
+            self.error(
+                DiagCode::TYPL_111,
+                bound.syntax().text_range(),
+                format!("array count {min} is outside the `int64` domain `[-2^63..2^63-1]`"),
+            );
         }
+        (min, max)
     }
 
     // --- enums, enum sets -------------------------------------------------
@@ -4028,6 +4114,7 @@ impl Checker<'_> {
             }
             return;
         }
+        self.check_reserved_value(entry);
         if let Some(value) = entry
             .literal()
             .and_then(|literal| match literal_kind(&literal) {
@@ -4075,6 +4162,25 @@ impl Checker<'_> {
     //   AST accessors read each child wherever it sits, and the postfix-order
     //   question is recorded in the tracker.
 
+    /// TYPL-111: a `reserved` value outside the `int64` domain has no IR
+    /// representation, so `lower_reserved` would drop it.
+    fn check_reserved_value(&mut self, entry: &ast::ReservedEntry) {
+        if let Some(literal) = entry.literal()
+            && let LitKind::Number { value } = literal_kind(&literal)
+            && value.0.is_integer()
+            && outside_int64(&value)
+        {
+            self.error(
+                DiagCode::TYPL_111,
+                literal.syntax().text_range(),
+                format!(
+                    "`reserved` value {} is outside the `int64` domain `[-2^63..2^63-1]`",
+                    value.to_decimal_string()
+                ),
+            );
+        }
+    }
+
     /// The reserved names of an interaction body, each with the span of its
     /// first entry, which RIDL-401 points at. A later entry for one name or
     /// one value is TYPL-211: it holds an ordinal of its own, as every entry
@@ -4089,6 +4195,7 @@ impl Checker<'_> {
             let ast::InterfaceMember::Reserved(entry) = member else {
                 continue;
             };
+            self.check_reserved_value(&entry);
             let range = member_name_range(entry.name(), entry.syntax());
             let (written, first) = if let Some(name) = member_name(entry.name()) {
                 match names.entry(name.clone()) {
@@ -6968,6 +7075,12 @@ fn lower_timing_spec(spec: timing::TimingSpec) -> v2::Timing {
     }
 }
 
+/// Whether `value` lies outside `[-2^63..2^63-1]`, the domain of an integer
+/// (typl §4.2). `ExactValue` is exact, so this holds for any magnitude.
+pub(crate) fn outside_int64(value: &ExactValue) -> bool {
+    !crate::scalar::range_accepts(value, Some(&int64_edge(false)), Some(&int64_edge(true)))
+}
+
 /// The int64 domain edge an omitted bound defaults to (§5.5).
 fn int64_edge(upper: bool) -> ExactValue {
     let text = if upper {
@@ -8148,6 +8261,200 @@ mod tests {
             .map(|bit| (bit.name.as_str(), bit.value))
             .collect();
         assert_eq!(bits, vec![("A", 1)]);
+    }
+
+    /// The diagnostics of `checked` as `(code, spanned source text)` pairs.
+    fn spanned_codes<'a>(checked: &'a CheckedPackage, source: &'a str) -> Vec<(&'a str, &'a str)> {
+        checked
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .map(|d| {
+                (
+                    d.code.as_str(),
+                    &source
+                        [usize::from(d.primary.range.start())..usize::from(d.primary.range.end())],
+                )
+            })
+            .collect()
+    }
+
+    /// An integer constant is an `int64` (typl §4.2), so a value outside that
+    /// domain is TYPL-108, whether written directly, through a constant, or
+    /// typed by a named integer type. The `int64` edges are accepted.
+    #[test]
+    fn an_integer_constant_outside_int64_is_typl_108() {
+        for value in ["9223372036854775808", "-9223372036854775809"] {
+            let source = format!(
+                "package app\ntype T : integer\ntype H : integer [0..]\n\
+                 const A : integer = {value}\nconst B : T = {value}\n"
+            );
+            let checked = check_source("app", &source);
+            assert_eq!(
+                spanned_codes(&checked, &source),
+                vec![("TYPL-108", value), ("TYPL-108", value)],
+                "{:?}",
+                checked.diagnostics
+            );
+        }
+        let source =
+            "package app\nconst A : integer = 9223372036854775808\nconst B : integer = A\n";
+        let checked = check_source("app", source);
+        assert_eq!(
+            spanned_codes(&checked, source),
+            vec![("TYPL-108", "9223372036854775808"), ("TYPL-108", "A")]
+        );
+        // A range that the value also violates draws one report.
+        let source = "package app\ntype T : integer [0..9]\nconst A : T = 9223372036854775808\n";
+        let checked = check_source("app", source);
+        assert_eq!(
+            spanned_codes(&checked, source),
+            vec![("TYPL-108", "9223372036854775808")]
+        );
+        // The edges, a float constant and an untyped constant are accepted:
+        // the last two can be bounds of a float range.
+        let checked = check_source(
+            "app",
+            "package app\nconst A : integer = 9223372036854775807\n\
+             const B : integer = -9223372036854775808\n\
+             const C : float = 9223372036854775808\nconst D = 9223372036854775808\n",
+        );
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .all(|d| d.severity != Severity::Error)
+        );
+    }
+
+    /// An init value of an integer type with an open range is still an
+    /// `int64`: TYPL-109 for a type or field, RIDL-110 for a signal override.
+    #[test]
+    fn an_integer_init_outside_int64_is_refused() {
+        let big = "9223372036854775808";
+        let source = format!(
+            "package app\ntype T : integer = {big}\n\
+             struct S {{ a : integer = {big}, b : integer [0..] = {big} }}\n"
+        );
+        let checked = check_source("app", &source);
+        assert_eq!(
+            spanned_codes(&checked, &source),
+            vec![("TYPL-109", big); 3],
+            "{:?}",
+            checked.diagnostics
+        );
+        let source =
+            format!("package app\ntype T : integer\ninterface I {{\n  signal s : T = {big}\n}}\n");
+        let checked = check_ridl("app", &source);
+        assert_eq!(
+            spanned_codes(&checked, &source),
+            vec![("RIDL-110", big)],
+            "{:?}",
+            checked.diagnostics
+        );
+    }
+
+    /// A `reserved` value outside `int64` was dropped from the IR without a
+    /// diagnostic.
+    #[test]
+    fn a_reserved_value_outside_int64_is_typl_111() {
+        let big = "9223372036854775808";
+        let source = format!(
+            "package app\nstruct S {{ a : boolean, reserved {big} }}\n\
+             enum E {{ A = 0, reserved {big} }}\nunion U {{ a : S, reserved {big} }}\n"
+        );
+        let checked = check_source("app", &source);
+        assert_eq!(
+            spanned_codes(&checked, &source),
+            vec![("TYPL-111", big); 3],
+            "{:?}",
+            checked.diagnostics
+        );
+        let source = format!("package app\ninterface I {{\n  reserved {big}\n}}\n");
+        let checked = check_ridl("app", &source);
+        assert_eq!(
+            spanned_codes(&checked, &source),
+            vec![("TYPL-111", big)],
+            "{:?}",
+            checked.diagnostics
+        );
+        // A value outside `int32` but inside `int64` stays legal (typl §8).
+        let checked = check_source(
+            "app",
+            "package app\nenum E { A = 0, reserved 2147483648 }\n",
+        );
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .all(|d| d.severity != Severity::Error)
+        );
+    }
+
+    /// A length or count bound past `u64`, the width the IR holds it in, was
+    /// replaced by the default bound or by zero.
+    #[test]
+    fn a_length_bound_past_u64_is_typl_111() {
+        let big = "18446744073709551616";
+        for declaration in [
+            format!("type A : string [0..{big}]"),
+            format!("type A : string [{big}]"),
+            format!("type A : bytes [{big}..{big}]"),
+            format!("struct S {{ a : [boolean; {big}] }}"),
+            format!("struct S {{ a : [boolean; 0..{big}] }}"),
+            format!("struct S {{ a : [boolean: boolean; 0..{big}] }}"),
+        ] {
+            let source = format!("package app\n{declaration}\n");
+            let checked = check_source("app", &source);
+            let found = spanned_codes(&checked, &source);
+            assert!(
+                !found.is_empty() && found.iter().all(|d| *d == ("TYPL-111", big)),
+                "{declaration}: {:?}",
+                checked.diagnostics
+            );
+        }
+        // `u64::MAX` is how a source spells a sequence with no practical
+        // upper limit.
+        let checked = check_source(
+            "app",
+            "package app\ntype A : string [0..18446744073709551615]\n\
+             struct S { a : [boolean; 0..18446744073709551615] }\n",
+        );
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .all(|d| d.severity != Severity::Error)
+        );
+    }
+
+    /// A fixed-count array becomes a fixed-size array of the generated code,
+    /// which cannot hold more than `int64` elements.
+    #[test]
+    fn a_fixed_array_count_outside_int64_is_typl_111() {
+        for count in ["9223372036854775808", "18446744073709551615"] {
+            for bound in [count.to_string(), format!("{count}..{count}")] {
+                let source = format!("package app\nstruct S {{ a : [boolean; {bound}] }}\n");
+                let checked = check_source("app", &source);
+                assert_eq!(
+                    spanned_codes(&checked, &source),
+                    vec![("TYPL-111", bound.as_str())],
+                    "{:?}",
+                    checked.diagnostics
+                );
+            }
+        }
+        let checked = check_source(
+            "app",
+            "package app\nstruct S { a : [boolean; 9223372036854775807], \
+             m : [boolean: boolean; 9223372036854775808] }\n",
+        );
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .all(|d| d.severity != Severity::Error)
+        );
     }
 
     /// An integer too large for `int64`, in either direction, was dropped by

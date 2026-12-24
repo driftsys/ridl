@@ -417,10 +417,10 @@ diag_codes! {
         TYPL_110 = "TYPL-110", Error,
             "unknown or malformed UCUM unit expression";
 
-        /// Integer range bound (or enumset bit position) outside the `int64`
-        /// domain (typl §4.2, §16.2).
+        /// Integer range bound, length or count bound, `reserved` value or
+        /// enumset bit position outside the `int64` domain (typl §4.2, §16.2).
         TYPL_111 = "TYPL-111", Error,
-            "integer range bound outside the `int64` domain";
+            "integer bound or `reserved` value outside its domain";
 
         /// Type has no derivable init value and no declared `= value`
         /// (typl §5.8, §16.2). Info — escalated to an error only by consumers

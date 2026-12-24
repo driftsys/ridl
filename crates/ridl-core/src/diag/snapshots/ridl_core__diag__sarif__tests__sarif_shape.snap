@@ -317,7 +317,7 @@ expression: log
             {
               "id": "TYPL-111",
               "shortDescription": {
-                "text": "integer range bound outside the `int64` domain"
+                "text": "integer bound or `reserved` value outside its domain"
               },
               "defaultConfiguration": {
                 "level": "error"
