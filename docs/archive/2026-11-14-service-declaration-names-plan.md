@@ -149,8 +149,7 @@ Exempt targets, each red only because its input is in the old form:
 | `just demo`, `just compat-check`, `just cabin-ws-demo`, `just ts-e2e`, `cargo xtask eval`                                                                                                                         | 3        | 7        | `examples/cabin`, `evals/tasks/*`                                               |
 
 For each task from 3 to 6, run
-`cargo test --workspace --no-fail-fast 2>&1 |
-tee target/1390-task<N>.log` once
+`cargo test --workspace --no-fail-fast 2>&1 | tee target/1390-task<N>.log` once
 and confirm that every failing test is in the exempt table and fails on
 RIDL-142, RSDL-310, RSDL-312, RSDL-602, RSDL-702, RSDL-903, or an insta diff
 whose new side shows one of those. Any other failure is a defect of the task.
@@ -262,7 +261,7 @@ snapshots, and doc comments that say "dotted name".
 | `crates/ridl-lsp/src/nav.rs:520-545`                                                         | `is_definition`: services excluded                                             | (T6) include `SyntaxKind::ServiceDef` (via the declared name)                                                                                    |
 | `crates/ridl-lsp/src/hover.rs:93, 1027-1056, 1403`                                           | `service_hover` on a `DottedName`, IR lookup by dotted text                    | (T3) IR lookup by join; render `service Name : …`                                                                                                |
 | `crates/ridl-lsp/src/hover.rs:1068-1084`                                                     | `enclosing_shape`: a `ServiceDef` ancestor keyed by its written text           | (T3, H1) key `format!("{package}.{declared}")`; regression test: hover on an interaction of an inline shape                                      |
-| `crates/ridl-lsp/src/inlay.rs:303-309`                                                       | `shape_hints`: `ir.shapes().find(                                              | found                                                                                                                                            |
+| `crates/ridl-lsp/src/inlay.rs:303-309`                                                       | ``shape_hints``: `ir.shapes().find(                                            | found                                                                                                                                            |
 | `crates/ridl-lsp/src/complete.rs:216, 290-300, 345-365`                                      | `offers` completion from `service_catalog` entries (dotted)                    | (T6) complete services as symbols: bare in scope, imported, qualified                                                                            |
 | `crates/ridl-lsp/src/rsdl.rs:11-30, 65-66, 239-240`                                          | hover and definition for `Target::Service`                                     | (T6) unchanged shape; `service_site` finds the declaration by join                                                                               |
 | `crates/ridl-lsp/src/rsdl.rs:350, 385, 457`                                                  | rename refused for a service                                                   | (T6) allow: rename the declaration, rsdl references, imports and doc links                                                                       |
@@ -1171,9 +1170,8 @@ each in `skills`, `examples`, `crates/ridl-rt-conformance`, `crates/ridl-mcp`,
   transport tests that read it.
 - `crates/ridl-transport-ws/**`, `crates/ridl-loopback/**` test strings.
 - `examples/cabin/{cabin.ridl,system.rsdl,server/src/main.rs}`
-  (`service
-  Control: Cabin, Horn`, `offers Control`), and its README if it
-  names the service; `examples/docstore` has no service.
+  (`service Control: Cabin, Horn`, `offers Control`), and its README if it names
+  the service; `examples/docstore` has no service.
 - `docs/book/{getting-started.md,rsdl.md,cli-reference.md,documenting.md}`
   (fences are compiled), `docs/technotes/rsdl-implementation.md`,
   `docs/design/{ridl-transport-ws.md,codegen-plugins.md,deployment-descriptor.md}`,
@@ -1227,8 +1225,7 @@ request as `baseline` (ADR-0029 decision 4). Commit:
 ## 5. Pull request
 
 - Title (the squash subject):
-  `feat(ridl-sem)!: name a service with one
-  CamelCase identifier`.
+  `feat(ridl-sem)!: name a service with one CamelCase identifier`.
 - Body: the summary, the ADR-0034 acceptance request ("ADR-0034 is _Proposed_;
   this pull request asks the owner to accept it, and its Status becomes Accepted
   before the merge"), the ADR-0029 approval statement for the four surfaces —

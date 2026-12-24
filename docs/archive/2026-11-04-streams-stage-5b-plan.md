@@ -91,18 +91,15 @@ only if a Chromium-family browser is installed.
   note" gives the same behaviour with no timer; a refused upload of a call still
   in flight is marked `Stopped` and its chunks are dropped (B-6).
 - (d) R-17 says the retention clock "runs from the receipt of the consumer's
-  `stream_end end`", where today's clock is
-  `min(request.stamp, receipt) +
-  max`. Recommendation:
-  `min(end.stamp, end receipt) + max` (B-8), the same formula over the
-  `stream_end`'s envelope, so a client stamp ahead of the server's clock is
-  still capped.
+  `stream_end end`", where today's clock is `min(request.stamp, receipt) + max`.
+  Recommendation: `min(end.stamp, end receipt) + max` (B-8), the same formula
+  over the `stream_end`'s envelope, so a client stamp ahead of the server's
+  clock is still capped.
 - (e) Decoding code 7. `frame::decode` is stateless, and today 7 is an unknown
   `detail` in every version (`tests/decode_errors.rs` asserts it). The design
   says the code arrives with version 3. Recommendation: the codecs decode 7 as
   `Utf8` in every version, and the sender gates it: the server's
-  `carried(c,
-  frame_version)` sends `Utf8` as `corrupt` with
+  `carried(c, frame_version)` sends `Utf8` as `corrupt` with
   `Note::RuleNotCarried` on a session below version 3 (B-11). Reason: version
   gating in the decoder would need a version parameter on `decode` (a break of
   the frozen crate), and a server below version 3 never has a text stream to
@@ -143,10 +140,8 @@ limit are `corrupt`".
   them in the report; the driving session runs them. Session unit tests in
   `src/server/` and the Deno tests under `tests/` use no socket; run them.
 - Run only focused tests:
-  `cargo test -p ridl-transport-ws --all-features
-  --locked --lib`,
-  `cargo clippy -p ridl-transport-ws --all-targets
-  --all-features -- -D warnings`,
+  `cargo test -p ridl-transport-ws --all-features --locked --lib`,
+  `cargo clippy -p ridl-transport-ws --all-targets --all-features -- -D warnings`,
   and in `packages/ridl-transport-ws` `deno task test` (or `deno test tests/`),
   `deno check mod.ts`, `deno lint`, `deno fmt --check`. CI runs the full gate.
 - Every test below names the **mutation** it must catch. The reviewer applies
@@ -331,10 +326,7 @@ And the constraints of the binding:
 
 - [ ] **Step 2: Write the failing Rust tests.** In `tests/vectors.rs`, add
       `"stream-end-utf8"` to `KNOWN_3` and its frame to `expected_3`:
-      `Frame::StreamEnd { target: Target { kind: Command, iface: 1, ord: 3 },
-      envelope: { stamp: 0x0123456789AC, seq: 1 }, correlation: 2, stream: 1,
-      outcome: StreamOutcome::Contract(Contract::InvalidValue(Violation {
-      type_name: None, rule: Rule::Utf8 })) }`.
+      `Frame::StreamEnd { target: Target { kind: Command, iface: 1, ord: 3 }, envelope: { stamp: 0x0123456789AC, seq: 1 }, correlation: 2, stream: 1, outcome: StreamOutcome::Contract(Contract::InvalidValue(Violation { type_name: None, rule: Rule::Utf8 })) }`.
       In `tests/decode_errors.rs`, change the two `[0, 7]` loops
       (`an_unknown_rule_is_an_unknown_code`,
       `stream_end_interrupted_with_nonzero_detail_is_refused`) to `[0, 8]`. In
@@ -343,8 +335,7 @@ And the constraints of the binding:
       with `detail` 7 decodes to `Rule::Utf8`. In `session.rs` tests, add
       `a_utf8_violation_is_carried_from_version_3_only`: a query whose provider
       settles
-      `Err(Contract(InvalidValue(Violation { type_name:
-      Some("Text"), rule: Utf8 })))`
+      `Err(Contract(InvalidValue(Violation { type_name: Some("Text"), rule: Utf8 })))`
       is answered `response contract` with `detail` 7 on a version 3 session,
       and `response corrupt` with `Note::RuleNotCarried` on a version 2 session.
       Mutation: drop the version check in `carried` (the version 2 case fails);
@@ -362,9 +353,8 @@ And the constraints of the binding:
 - [ ] **Step 6: TypeScript.** Add `"utf8"` to `Rule` and `RULES`. Mirror Step 2
       in `vectors_test.ts` (`KNOWN_3` and the switch), `decode_errors_test.ts`
       (`[0, 8]`) and `codes_test.ts`. Run `deno test tests/` and
-      `deno check
-      mod.ts`; they pass after the change and the vector test
-      fails before it.
+      `deno check mod.ts`; they pass after the change and the vector test fails
+      before it.
 - [ ] **Step 7: Commit** (driver):
       `feat(ridl-transport-ws): carry the UTF-8 rule as detail 7 of frame version 3`.
 
@@ -486,8 +476,8 @@ And the constraints of the binding:
     99, and a chunk after a refusing response: nothing sent, no note, no close.
     Mutation: `StreamCreditExceeded` for an unknown correlation.
   - `a_chunk_on_a_stream_the_member_does_not_declare_closes_1002` — `UPLOAD`
-    with stream 2, and `COMMAND` with stream 1: `StreamCreditExceeded`, close
-    1002. Mutation: create uploads for every stream number.
+    with stream 2, and `COMMAND` with stream 1: `StreamCreditExceeded`,
+    close 1002. Mutation: create uploads for every stream number.
   - `a_chunk_seq_gap_interrupts_the_upload` — `seq` 1 then 3: one
     `stream_end interrupted` on stream 1; the provider reads
     `Failed(Interrupted)`; no note. Mutation: queue the chunk after a gap.
@@ -540,11 +530,9 @@ And the constraints of the binding:
 - Consumes: Task 2's `Upload`, `InFlight::{uploads, settled}`,
   `MemberTable::{set_parameter_streams, parameter_streams}`.
 - Produces (test support, `tests/support/provider.rs`):
-  `UPLOAD: Ordinal =
-  Ordinal(11)`, `UPLOAD_QUERY = Ordinal(12)`,
+  `UPLOAD: Ordinal = Ordinal(11)`, `UPLOAD_QUERY = Ordinal(12)`,
   `FETCH = Ordinal(13)`, `DUPLEX = Ordinal(14)`, `MODE_REFUSE_RANGE: u8 = 1`,
-  `MODE_REFUSE_UTF8: u8 =
-  2`, `FETCH_CHUNK: usize = 16_128`; `member_table()`
+  `MODE_REFUSE_UTF8: u8 = 2`, `FETCH_CHUNK: usize = 16_128`; `member_table()`
   holds the four with a bound of 1 s; `provider()` serves them; `Streams` gains
   the open uploads, the open fetches and `store: BTreeMap<u8, Vec<u8>>`. Task 5
   mirrors these values.
@@ -566,8 +554,7 @@ And the constraints of the binding:
     and sends nothing. Mutation: measure from `sent` of the request.
   - `a_query_upload_refusal_reaches_the_upload_and_the_reply` — the provider
     aborts stream 1 with
-    `Contract(InvalidValue(Violation { type_name:
-    Some("Text"), rule: Utf8 }))`
+    `Contract(InvalidValue(Violation { type_name: Some("Text"), rule: Utf8 }))`
     and settles `Err` with the same error: the next chunk is answered
     `stream_end contract` with `detail` 7 on stream 1, and a tick sends
     `response contract` with `detail` 7; no other frame. Mutation: forget at the
@@ -688,17 +675,15 @@ And the constraints of the binding:
     Mutation: send `end`.
   - `a_stream_end_contract_on_stream_1_rejects_the_next_write_and_accepted_stays_resolved`
     (R-33 step 5) — `accepted` resolved, then the server's
-    `stream_end
-    contract(invalid-value range)` on stream 1: the next `write`
+    `stream_end contract(invalid-value range)` on stream 1: the next `write`
     rejects with a `SessionError` of category `contract` and that contract;
     `accepted` is still resolved. Mutation: reject only on `close`.
   - `a_refusal_rejects_a_write_waiting_for_credit` — the fifth `write` pending,
     then `stream_end corrupt` on stream 1: it rejects `corrupt`. Mutation: leave
     the waiting `write` unsettled.
   - `queryWithUpload_reply_rejects_with_the_upload_refusal` —
-    `stream_end
-    contract(invalid-value utf8)` on stream 1 rejects `reply`
-    with rule `"utf8"`. Mutation: leave `reply` pending.
+    `stream_end contract(invalid-value utf8)` on stream 1 rejects `reply` with
+    rule `"utf8"`. Mutation: leave `reply` pending.
   - `queryWithUpload_bound_runs_from_close` — 60 ms with the upload open:
     `reply` still pending; `close`, then 60 ms: `reply` rejects `timeout`.
     Mutation: start the timer at the `request`.
@@ -774,8 +759,7 @@ And the constraints of the binding:
       `just ts-browser-e2e` when a Chromium-family browser is installed, and CI
       runs it otherwise.
 - [ ] **Step 4: Check** with `deno check e2e/*.ts`, `deno lint`,
-      `deno fmt
-      --check`.
+      `deno fmt --check`.
 - [ ] **Step 5: Commit** (driver):
       `test(ridl-transport-ws): upload 200,000 bytes end to end and read them back`.
 

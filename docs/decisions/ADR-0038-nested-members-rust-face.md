@@ -360,12 +360,11 @@ table, the rsdl lowering and the Rust face. The design for the stage is
 6. **Events are routed by interface number.** The port's event stream is shared
    by the outer interface and its instances. The outer `Event` enum gains one
    variant per nested member whose interface has an event,
-   `Slots(usize,
-   widget::Event)` and `Slot0(widget::Event)`, and the outer
-   event poll routes an occurrence by its interface number. An `Event` enum with
-   such a variant derives `Debug`, `Clone` and `PartialEq` only. `next_event`
-   waits on the outer number and on the number of every instance of a member
-   whose interface has an event.
+   `Slots(usize, widget::Event)` and `Slot0(widget::Event)`, and the outer event
+   poll routes an occurrence by its interface number. An `Event` enum with such
+   a variant derives `Debug`, `Clone` and `PartialEq` only. `next_event` waits
+   on the outer number and on the number of every instance of a member whose
+   interface has an event.
 
 7. **The outer buffers hold the nested payloads.** The outer interface's
    `Sizes::MAX_BUFFER_SIZE` is the largest of its own call payloads and of each
@@ -401,8 +400,7 @@ table, the rsdl lowering and the Rust face. The design for the stage is
 
 9. **The descriptors list the instances, and so does the attach table.**
    `ridl_rt::contract::Interface` gains
-   `const NESTED: &'static
-   [NestedInstance] = &[]`, and the generated
+   `const NESTED: &'static [NestedInstance] = &[]`, and the generated
    `impl Interface` of an outer interface lists one `NestedInstance` (number,
    catalog row name, members) per instance, in the order of the catalog rows.
    The attach table of a system component lists, beside the row of each outer

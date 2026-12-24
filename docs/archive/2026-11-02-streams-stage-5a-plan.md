@@ -43,8 +43,7 @@ document's rulings; S5-n are this plan's.
   compile error) before you write the code that makes it pass.
 - Run only the focused tests of the crates you touch
   (`cargo test -p <crate> --locked`, plus
-  `cargo clippy -p <crate> --all-targets
-  -- -D warnings`). CI runs the full
+  `cargo clippy -p <crate> --all-targets -- -D warnings`). CI runs the full
   gate.
 - Commits follow Conventional Commits, linted by `.git-std.toml`. Scopes used
   here: `ridl-rt`, `ridl-backend-rust`, `ridlc`, `examples`, `xtask`, `docs`.
@@ -296,8 +295,7 @@ amendment differ, the amendment holds.
 - A chunk is at most the member's limit in both directions (design, "As built").
   A text chunk holds whole code points and is valid UTF-8.
 - A UTF-8 violation is
-  `CallError::Contract(Contract::InvalidValue(Violation {
-  type_name: Some("string"), rule: Rule::Utf8 }))`.
+  `CallError::Contract(Contract::InvalidValue(Violation { type_name: Some("string"), rule: Rule::Utf8 }))`.
 - R-33: a provider's refusal of a parameter stream after a command's
   acknowledgment reaches the producer through its next sink call and leaves the
   `<Name>Call` result as it was.
@@ -427,13 +425,11 @@ amendment differ, the amendment holds.
 
 - Consumes: Task 1's `ByteSource`, `Rule::Utf8`.
 - Produces, for `query fetch(..): <bytes>`:
-  `Client::fetch(&mut self, ..) ->
-  FetchCall<'_, P>` resolving to
+  `Client::fetch(&mut self, ..) -> FetchCall<'_, P>` resolving to
   `FetchStream<'_, P>`, with
   `poll_read(&mut self, cx, buf: &mut [u8]) -> Poll<Result<usize, ClientError>>`
   (`Ok(0)` is the end) and
-  `async fn read(&mut self, buf: &mut [u8]) ->
-  Result<usize, ClientError>`; a
+  `async fn read(&mut self, buf: &mut [u8]) -> Result<usize, ClientError>`; a
   staging field `[u8; LIMIT]` serves a short `buf` (R-21), `LIMIT` per S5-12.
   `Provider`: `type Fetch: ridl_rt::face::ByteSource;` and
   `fn fetch(&mut self, <args>) -> Self::Fetch;`.
@@ -603,8 +599,7 @@ text.
 
 - Consumes: Task 3's sink values and `serve` feeding; stage 3's reply stream.
 - Produces:
-  `Client::summarize(&mut self) -> (SummarizeCall<'_, P>,
-  SummarizeSink<'_, P>)`,
+  `Client::summarize(&mut self) -> (SummarizeCall<'_, P>, SummarizeSink<'_, P>)`,
   `SummarizeCall` resolving to the reply as a plain query's call does;
   `Provider`: `type Summarize: Consumer<Item = Reading>;`,
   `fn summarize(&mut self) -> Self::Summarize;`,

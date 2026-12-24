@@ -86,8 +86,7 @@ two functions: `node(bytes, machine)` builds the named machine from a deployment
 descriptor, and `attach(node, who, catalog)` reserves an identity on a catalog
 or refuses it. The tests use the descriptor that this crate packages as
 `identity::DESCRIPTOR`, with the catalogs
-`identity::{ALPHA, BETA, MAPPED,
-REMOTE}`, so a runtime needs no compiler
+`identity::{ALPHA, BETA, MAPPED, REMOTE}`, so a runtime needs no compiler
 dependency. Then add a flag to `suite!`:
 
 - `identity` checks that a positive instance receives the catalogs it offers and

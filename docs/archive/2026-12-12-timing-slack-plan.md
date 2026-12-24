@@ -140,8 +140,7 @@ errors of the crate do.
   - `bound_saturates`: `max = Duration(i64::MAX)` with `DEFAULT`, range and
     strict, gives `Some(Duration(i64::MAX))`.
   - `bound_is_const`:
-    `const B: Option<Duration> =
-    TIMING.staleness_bound_with(&Tolerance::DEFAULT);`
+    `const B: Option<Duration> = TIMING.staleness_bound_with(&Tolerance::DEFAULT);`
     compiles.
   - In `tests/port_forwarding.rs`, following its existing pattern: a double
     whose `tolerance` returns a value that is neither `DEFAULT` nor `EXACT` is
@@ -149,9 +148,8 @@ errors of the crate do.
     does not override the method returns `Tolerance::EXACT`.
 
 - [ ] **Step 2: Run**
-      `cargo test -p ridl-rt --test tolerance --test
-      port_forwarding`.
-      Expected: it does not compile (`Tolerance` not found).
+      `cargo test -p ridl-rt --test tolerance --test port_forwarding`. Expected:
+      it does not compile (`Tolerance` not found).
 - [ ] **Step 3: Implement** the interfaces above. Rounding to thousandths is
       `(x * 1000.0 + 0.5) as u32` after the checks for finite and for the sign;
       the lower limit of the factor is checked on the rounded value. The
@@ -160,12 +158,10 @@ errors of the crate do.
 - [ ] **Step 4: Run** `cargo test -p ridl-rt` and
       `cargo test -p ridl-rt --all-features`, then
       `cargo clippy -p ridl-rt --all-targets --all-features -- -D warnings` and
-      `cargo check -p ridl-rt --no-default-features --features debug --target
-      thumbv7em-none-eabihf`.
+      `cargo check -p ridl-rt --no-default-features --features debug --target thumbv7em-none-eabihf`.
       Expected: all pass.
 - [ ] **Step 5: Commit**
-      `feat(ridl-rt): add a consumer tolerance to the
-      staleness bound`.
+      `feat(ridl-rt): add a consumer tolerance to the staleness bound`.
 
 ### Task 2: freshness on read (`ridl-loopback`)
 
@@ -243,15 +239,13 @@ tolerance of the interface.
       Change no assertion.
 - [ ] **Step 5: Run** `cargo test -p ridl-loopback --features node`,
       `cargo test -p ridl-loopback --features debug`, and
-      `cargo clippy -p ridl-loopback --all-targets --features node -- -D
-      warnings`.
+      `cargo clippy -p ridl-loopback --all-targets --features node -- -D warnings`.
       Expected: all pass.
 - [ ] **Step 6: Commit**
-      `feat(ridl-loopback): apply a tolerance to the
-      freshness of a read`.
-      The body states the behaviour change, with a `BREAKING CHANGE:` footer:
-      with nothing set, a signal read from a loopback or a `Node` becomes
-      `Stale` later, by `max(0.10 × max, 10 ms)`.
+      `feat(ridl-loopback): apply a tolerance to the freshness of a read`. The
+      body states the behaviour change, with a `BREAKING CHANGE:` footer: with
+      nothing set, a signal read from a loopback or a `Node` becomes `Stale`
+      later, by `max(0.10 × max, 10 ms)`.
 
 ### Task 3: the consumer stream (`ridl-rt-timed`)
 
@@ -306,17 +300,14 @@ consumer is built. `consume` is `consume_with` with the default options.
       from its caller; it does not read a port.
 - [ ] **Step 4: Run** `cargo test -p ridl-rt-timed --all-features`,
       `cargo test -p ridl-rt-timed --no-default-features`,
-      `cargo clippy -p ridl-rt-timed --all-targets --all-features -- -D
-      warnings`
+      `cargo clippy -p ridl-rt-timed --all-targets --all-features -- -D warnings`
       and
-      `cargo check -p ridl-rt-timed --no-default-features --target
-      thumbv7em-none-eabihf`.
+      `cargo check -p ridl-rt-timed --no-default-features --target thumbv7em-none-eabihf`.
       A test double that does not override `tolerance` keeps the exact rule, so
       existing tests pass unchanged; one that runs over a loopback sets
       `Tolerance::EXACT` on it.
 - [ ] **Step 5: Commit**
-      `feat(ridl-rt-timed): take the tolerance of the
-      consumer stream from the port`,
+      `feat(ridl-rt-timed): take the tolerance of the consumer stream from the port`,
       with a `BREAKING CHANGE:` footer for the stream over a loopback or a
       `Node`.
 
@@ -367,8 +358,7 @@ the signal, else the tolerance of `Config`. The event path is not touched.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `cargo test -p ridl-transport-ws --features descriptor`
       and
-      `cargo clippy -p ridl-transport-ws --all-targets --features descriptor
-      -- -D warnings`.
+      `cargo clippy -p ridl-transport-ws --all-targets --features descriptor -- -D warnings`.
       Existing tests and examples that assert the exact rule
       (`tests/descriptor.rs`, `examples/support/debug_gateway.rs`,
       `provided/tests.rs`) set `with_tolerance(Tolerance::EXACT)`. If
@@ -376,8 +366,7 @@ the signal, else the tolerance of `Config`. The event path is not touched.
       `packages/ridl-transport-ws/e2e/provide_test.ts` must still agree with it;
       read it and say so in the report.
 - [ ] **Step 5: Commit**
-      `feat(ridl-transport-ws): apply a tolerance to the
-      freshness of a provided signal`,
+      `feat(ridl-transport-ws): apply a tolerance to the freshness of a provided signal`,
       with a `BREAKING CHANGE:` footer.
 
 ### Task 5: documentation
@@ -419,8 +408,7 @@ the signal, else the tolerance of `Config`. The event path is not touched.
       `just doc-path-check`, `just story-id-check`, `just book-check`, and
       `cargo test -p ridl-cli --test book_examples`. Expected: all pass.
 - [ ] **Step 3: Run**
-      `cargo test --doc -p ridl-rt -p ridl-loopback -p
-      ridl-rt-timed --all-features`.
+      `cargo test --doc -p ridl-rt -p ridl-loopback -p ridl-rt-timed --all-features`.
       Expected: pass.
 - [ ] **Step 4: Commit** `docs(docs): describe the consumer tolerance`.
 
@@ -496,5 +484,4 @@ entry for one member replaces the first. `TimingOptions` is not changed.
       one example of a member margin, then run `just fmt`, `just check` and
       `cargo test -p ridl-cli --test book_examples`.
 - [ ] **Step 6: Commit**
-      `feat(ridl-rt-timed): set the producer margin of one
-      member`.
+      `feat(ridl-rt-timed): set the producer margin of one member`.

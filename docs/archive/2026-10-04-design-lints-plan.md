@@ -358,9 +358,8 @@ the corpus by anyone writing a rubric before this task is committed.
     diagnostics.
   - `inconsistent_unit_follows_aliases_optional_and_inline_scalars` (Review
     Focus 2): `speed: Alias` where `type Alias = Speed`,
-    `speed: optional
-    SpeedMs`, `speed: float km/h [0.0..1.0 step 0.1]`
-    resolve to their units; `speed: array SpeedMs` is skipped.
+    `speed: optional SpeedMs`, `speed: float km/h [0.0..1.0 step 0.1]` resolve
+    to their units; `speed: array SpeedMs` is skipped.
   - `inconsistent_unit_covers_parameters_and_signals`: a `command` parameter and
     a `signal` payload named `speed` take part.
   - `design_lints_are_silent_without_applicable_findings` (Review Focus 1): a
@@ -571,11 +570,10 @@ string: `cargo xtask <codegen|descriptor-codegen|calibrate>`).
   typed `metric` from the message: shape `{kind: "struct" | "enum", count}` from
   `fields`/`variants`; cohesion `{kind: "cohesion", groups, min_group_size}`
   from the declared group count and listed groups; fan-out
-  `{kind: "fan-out",
-  count}` from the count. Unit and abbreviation records
-  have no metric. Fail on missing/malformed metadata or a cohesion count
-  inconsistent with its listed groups. Preserve these records unchanged through
-  labels and merge.
+  `{kind: "fan-out", count}` from the count. Unit and abbreviation records have
+  no metric. Fail on missing/malformed metadata or a cohesion count inconsistent
+  with its listed groups. Preserve these records unchanged through labels and
+  merge.
 - `cargo xtask calibrate derive` (alias: `cargo xtask calibrate --derive`):
   reads `evals/calibration/<lint-name>.toml` (§7.3 format), the unchanged review
   rubrics and `evals/calibration/recall.toml` (§7.4). Print, per check and
@@ -596,8 +594,8 @@ string: `cargo xtask <codegen|descriptor-codegen|calibrate>`).
       also cover fan-out and reject malformed metadata);
       `derive_picks_the_least_strict_threshold_meeting_the_bar`: 16 distinct
       fan-out findings: four dismissals at metric 4, two dismissals at 5, eight
-      accepts and two dismissals at 6. Precision is 8/16 = 50 % at >3, 8/12 at
-      >4, and 8/10 = 80 % at >5: expect maximum 5 and Warning, with ten
+      accepts and two dismissals at 6. Precision is 8/16 = 50 % at >3, 8/12
+      at >4, and 8/10 = 80 % at >5: expect maximum 5 and Warning, with ten
       surviving findings; >6 retains no findings and cannot qualify;
       `derive_caps_a_check_with_fewer_than_ten_findings_at_info`;
       `derive_drops_a_check_below_the_floor`;
@@ -620,9 +618,7 @@ string: `cargo xtask <codegen|descriptor-codegen|calibrate>`).
       shipped level. Recall uses the reviewed mapping of §7.4 and never selects
       or gates a threshold.
 - [ ] **Step 4: Run** `cargo test -p xtask` and
-      `cargo xtask calibrate dump
-  <scratch>` — expect PASS and five JSON
-      files.
+      `cargo xtask calibrate dump <scratch>` — expect PASS and five JSON files.
 - [ ] **Step 5: Commit** — `feat(repo): add cargo xtask calibrate`. (Use the
       `xtask` scope instead if `.git-std.toml` lists one.)
 

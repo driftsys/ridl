@@ -361,8 +361,7 @@ A `require` over provider-internal state is legal at the software boundary
 disable a control whose condition it cannot evaluate).
 
 ridl's own example already satisfies this by accident —
-`require position !=
-GearPosition.PARK || currentSpeed == 0.0` references a
+`require position != GearPosition.PARK || currentSpeed == 0.0` references a
 signal in the same interface, so a subscriber can evaluate it. The rule is
 working and nothing enforces it.
 

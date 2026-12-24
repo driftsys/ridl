@@ -45,8 +45,8 @@ including its "Builder check resolutions" section. Read it with this plan. The
   when every release refusal in it is MANI-026.
 - Selection for a hand-off: the highest complete, undamaged installed release
   compatible with **every** MANI-026 pin of the run. The running binary is never
-  a candidate. No such release: no hand-off; the refusal prints as today, exit
-  2.
+  a candidate. No such release: no hand-off; the refusal prints as today,
+  exit 2.
 - Guard variable `RIDL_TOOLCHAIN_HANDOFF`, value the parent's running release
   (`ridlc::running_release().to_string()`). A process where the variable is
   present (any value, including empty) never hands off and never installs.
@@ -91,8 +91,7 @@ including its "Builder check resolutions" section. Read it with this plan. The
   `minisign-verify`, `minisign` and the packages `minisign` pulls in
   (`ct-codecs`, `scrypt` and their dependencies, `rpassword`); no other new
   `[[package]]`. After adding a dependency, run
-  `cargo check -p ridl-cli
-  --tests` once without `--locked`, then review
+  `cargo check -p ridl-cli --tests` once without `--locked`, then review
   `git diff Cargo.lock`.
 - Windows: no Windows CI job is added by this change. Platform-independent
   hand-off logic (pin collection, selection, guard and auto-install decisions,
@@ -430,16 +429,15 @@ a clause are values observed from the fixture the step describes.
       run `cargo xtask freeze update` and keep only the added `uninstall` lines;
       add the transcripts and the row (`removed directory printed` /
       `release not installed` /
-      `invalid or below-floor version, running
-      release, lock or I/O failure`)
-      to `cli-reference.md` and the matching row plus one evidence sentence
-      naming the four `toolchain_uninstall_*` tests to ADR-0010. Write the
-      directory record's "Uninstall" section (lock, stage name, symlink not
-      followed, running release refused, no script serialization) and the
-      release-pin chapter sentences. In the chapter, replace "A relative
-      override is resolved against the current directory." with "`ridl` refuses
-      a relative override, exit 2." and add: "`describe` and a `diff` directory
-      input report a root release refusal before an I/O error of the input."
+      `invalid or below-floor version, running release, lock or I/O failure`) to
+      `cli-reference.md` and the matching row plus one evidence sentence naming
+      the four `toolchain_uninstall_*` tests to ADR-0010. Write the directory
+      record's "Uninstall" section (lock, stage name, symlink not followed,
+      running release refused, no script serialization) and the release-pin
+      chapter sentences. In the chapter, replace "A relative override is
+      resolved against the current directory." with "`ridl` refuses a relative
+      override, exit 2." and add: "`describe` and a `diff` directory input
+      report a root release refusal before an I/O error of the input."
 
 - [ ] **Step 14: Run the surface and doc checks.** Run
       `cargo test --locked -p xtask freeze::cli`,
@@ -491,8 +489,7 @@ a clause are values observed from the fixture the step describes.
     `std::sync::OnceLock`s.
   - `pub fn sign(bytes: &[u8], trusted_comment: &str) -> String` — a prehashed
     signature from the first test key, through
-    `minisign::sign(Some(&pk), &sk,
-    bytes, Some(trusted_comment), Some("signature from a ridl test key"))`
+    `minisign::sign(Some(&pk), &sk, bytes, Some(trusted_comment), Some("signature from a ridl test key"))`
     and `SignatureBox::into_string()`.
   - `pub fn fixture_for(base: &Path, version: &str, target: &str, entries: &[(&str, u8, &[u8])]) -> PathBuf`
     writing `editor-v<version>/ridl-<target>.tar.gz`, `.sha256` and `.minisig`
@@ -750,8 +747,8 @@ a clause are values observed from the fixture the step describes.
   - `pub(crate) const GUARD: &str = "RIDL_TOOLCHAIN_HANDOFF";`
   - `pub(crate) enum Install { Never, WhenOptedIn }` (Task 4 gives `WhenOptedIn`
     its behaviour; in this task both behave as `Never`).
-  - `pub(crate) fn refusal(diagnostics: &[Diagnostic], sources: &SourceMap) -> Option<ExitCode>`
-    = `hand_off(diagnostics, sources, Install::WhenOptedIn)`.
+  - `pub(crate) fn refusal(diagnostics: &[Diagnostic], sources: &SourceMap) -> Option<ExitCode>` =
+    `hand_off(diagnostics, sources, Install::WhenOptedIn)`.
   - `pub(crate) fn hand_off(diagnostics: &[Diagnostic], sources: &SourceMap, install: Install) -> Option<ExitCode>`
     — `None` means "no hand-off; the caller prints its refusal as today".
   - `fn pins(diagnostics: &[Diagnostic], sources: &SourceMap) -> Option<Vec<Release>>`

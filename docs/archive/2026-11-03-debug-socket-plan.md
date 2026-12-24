@@ -822,8 +822,7 @@ name it.
   `ridl-loopback` when it includes a fixture outside the package. No
   `gate-parity` change.
 - **P-5 (Tasks 3 and 4).** Add
-  `cargo test --locked -p ridl-loopback --features
-  debug` and
+  `cargo test --locked -p ridl-loopback --features debug` and
   `cargo test --locked -p ridl-rt-conformance --features debug` to the `test`
   recipe, and the matching clippy lines to `lint`. Gate `tests/node.rs` with
   `required-features`, so that `cargo test --workspace` still compiles.

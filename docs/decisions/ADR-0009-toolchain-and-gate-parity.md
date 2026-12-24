@@ -59,8 +59,7 @@ of the five let a tree that is clean locally fail CI, or the reverse.
 
 5. **The commit-message lint was written down twice, and the copies had already
    drifted.** The `convco` job ran
-   `git std lint --range
-   origin/$base_ref..HEAD`; the `verify` recipe ran
+   `git std lint --range origin/$base_ref..HEAD`; the `verify` recipe ran
    `origin/main..HEAD`. They agreed only for PRs based on `main`. This one was
    not in the review that opened this ADR — it was found in review of the commit
    that first stated the rule against exactly this, in the same workflow file
@@ -206,9 +205,8 @@ prediction.
    form is unreliable. With CI invoking `just check`, the flags have no place
    left to live.
 
-   _Amended (2026-09-12):_ markdownlint-cli is retired in favor of
-   `prim
-   lint`, which honors `.gitignore`/`.ignore`/`.primignore` on its own.
+   _Amended (2026-09-12):_ markdownlint-cli is retired in favor of `prim lint`,
+   which honors `.gitignore`/`.ignore`/`.primignore` on its own.
    `.markdownlintignore` is deleted with nothing replacing it; the exclusions it
    held (`book/`, `node_modules/`, `target/`) were already covered by
    `.gitignore`.

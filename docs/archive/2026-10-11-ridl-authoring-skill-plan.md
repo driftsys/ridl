@@ -746,9 +746,8 @@ fn the_anchor_rule_matches_the_references_own_tables_of_contents() {
 }
 ```
 
-If it fails, fix `anchor` until it passes (for example, `### 1.2 The
-\`.typl\`
-profile`must give`12-the-typl-profile`).
+If it fails, fix ``anchor`` until it passes (for example,
+``### 1.2 The \``.typl\` profile``must give``12-the-typl-profile`).
 
 - [ ] **Step 4: Version pin and scope**
 

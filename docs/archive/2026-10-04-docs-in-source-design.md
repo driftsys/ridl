@@ -325,13 +325,11 @@ ADR-0014.
 
 - `Param` gains `doc`.
 - Every message that has `doc` gains `repeated DocLink links`,
-  `repeated DocLink
-  see` and `repeated string since`.
-  `DocLink { string text; uint32 offset;
-  uint32 len; string target; }`:
-  `offset` and `len` are byte offsets into `doc` (zero for a `see` entry), and
-  `target` is the canonical qualified name with an optional `.member`. A link
-  that did not resolve is not stored.
+  `repeated DocLink see` and `repeated string since`.
+  `DocLink { string text; uint32 offset; uint32 len; string target; }`: `offset`
+  and `len` are byte offsets into `doc` (zero for a `see` entry), and `target`
+  is the canonical qualified name with an optional `.member`. A link that did
+  not resolve is not stored.
 - In `system.proto`, `System`, `Component`, `Offer`, `Require`, `Distribution`,
   `Deployment`, `Machine` and `MemberLine` gain `doc`, `links`, `see` and
   `since`.

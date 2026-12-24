@@ -204,8 +204,7 @@ Implements D-3 (table) and D-4 (the `Model` field).
       `a_declaration_carries_its_proto3_root_bound` — over a fixture with a
       struct, a union, a named scalar, an enum, an enum set and a constant: each
       kind's `proto3` equals
-      `size_state(home, &PayloadShape::Named(name), &ctx,
-  Encoding::Proto3)`
+      `size_state(home, &PayloadShape::Named(name), &ctx, Encoding::Proto3)`
       lowered to `v1::SizeState`, and the constant's is `None`;
       `a_declaration_with_an_optional_array_has_no_proto3_bound` (absent,
       `RefusedMember`).
@@ -336,8 +335,7 @@ Implements D-17's oracle, cases 1, 2 and 10 for Task 3's shapes, and the
 - [ ] **Step 1: Failing tests:**
       `the_checked_in_prost_code_is_what_prost_build_writes` (regenerates with
       `protox::compile` +
-      `prost_build::Config::new()
-  .btree_map(["."]).out_dir(tmp).compile_fds(..)`
+      `prost_build::Config::new() .btree_map(["."]).out_dir(tmp).compile_fds(..)`
       and compares bytes; `RIDL_UPDATE_GENERATED=1` rewrites);
       `bytes_this_codec_writes_equal_prost_bytes` and `prost_bytes_decode_here`
       over a value table for the Task 3 shapes (every scalar at 0, 1, min, max;

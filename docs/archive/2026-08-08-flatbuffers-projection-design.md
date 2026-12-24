@@ -103,8 +103,7 @@ kinds at all, and the plan built from it instructed the backend to refuse an arm
 typed by a named scalar, an enum or an enum set — a FlatBuffers union member
 must be a table, and none of the three has one. That instruction is
 **reversed**: such an arm becomes
-`table <Union><Arm>Box { value: <resolved
-type> (id: 0); }`, the same idiom this
+`table <Union><Arm>Box { value: <resolved type> (id: 0); }`, the same idiom this
 section already uses to isolate the union itself, with the wrapped field
 resolved exactly as an ordinary field would be — scalar or qualified name, the
 `= null` default of §3.6 when it applies, the constraint comment. A struct or
@@ -180,8 +179,7 @@ does not have.
 
 **Amendment from execution (Task 7) — the inline-scalar row was missing, in the
 code as well as here.** `resolve_field_type` as first written had no arm for the
-IR's `InlineScalar` kind, so a field written `radius : integer
-[0..100]`
+IR's `InlineScalar` kind, so a field written `radius : integer [0..100]`
 directly — the anonymous counterpart of a named scalar — was refused as
 unprojectable, though every other backend handles the kind. Task 7 found the gap
 while implementing the union-arm wrapper and fixed it in the same commit: the

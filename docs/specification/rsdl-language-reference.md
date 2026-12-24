@@ -1200,22 +1200,18 @@ What the lowering derives, and what it reports:
 - **Instances**: `Cruise.primary`, `Cruise.backup`, `Lane.Unit`, `Panel.Unit`,
   `Backend.Unit`, `veh.diag.FaultAccess.Unit` (§7).
 - **Links, Production** (§8, §10): `Cruise.primary → Lane.Unit` same machine;
-  `Cruise.backup → Lane.Unit` different machine; `Panel.Unit →
-  Cruise.primary`
+  `Cruise.backup → Lane.Unit` different machine; `Panel.Unit → Cruise.primary`
   different machine; `Panel.Unit → Cruise.backup` same machine;
-  `Panel.Unit → Lane.Unit` different machine; `Backend.Unit →
-  Cruise.primary`,
-  `Backend.Unit → Cruise.backup` and
-  `Backend.Unit →
-  veh.diag.FaultAccess.Unit` off-board. The three `Backend`
-  links are the surface set (§13): the external side consumes.
+  `Panel.Unit → Lane.Unit` different machine; `Backend.Unit → Cruise.primary`,
+  `Backend.Unit → Cruise.backup` and `Backend.Unit → veh.diag.FaultAccess.Unit`
+  off-board. The three `Backend` links are the surface set (§13): the external
+  side consumes.
 - **Links, Bench**: every link is same machine; the `Backend` links stay in the
   surface set, because the flag and not the machine defines the boundary.
 - **Warnings**: RSDL-409 twice, for `Panel`'s and `Backend`'s
-  `requires
-  CruiseControl` — `Cruise` is a redundant provider set. RSDL-804
-  for `linux.cpuset` when no `linux` backend is configured; the key is carried
-  on `Panel`'s placement line in `Cockpit` either way.
+  `requires CruiseControl` — `Cruise` is a redundant provider set. RSDL-804 for
+  `linux.cpuset` when no `linux` backend is configured; the key is carried on
+  `Panel`'s placement line in `Cockpit` either way.
 - **Regions** (§13): one, `veh`, because the three interfaces belong to one
   unit. Its interfaces are `adas.CruiseControl` and `adas.LaneAssist`, named
   relative to the unit, and the inline shape `veh.diag.FaultAccess`, which keeps

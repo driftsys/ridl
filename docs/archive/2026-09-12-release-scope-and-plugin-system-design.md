@@ -214,20 +214,19 @@ The design is two changes, in this order:
    ordinals and constraint tables already flat. Every backend — in-tree or
    plugin — consumes that model and is mostly a printer.
 2. **One backend contract, two hosts.**
-   `generate(CodegenRequest) →
-   CodegenResponse`. The request carries the
-   lowered model in ADR-0014's canonical encoding plus the backend options; the
-   response carries files (path, bytes) and diagnostics. The in-tree backends
-   (Rust, TypeScript) implement the contract in-process. The process host
-   implements it by running an executable named `ridlc-gen-<language>` found on
-   `PATH` (or given with a flag), writing the request to its stdin and reading
-   the response from its stdout. The plugin never touches the filesystem;
-   `ridlc` writes the files, so output and dry-run options behave the same for
-   every backend. A non-zero exit or a malformed response is a `ridlc` error
-   naming the plugin. A backend also declares the attribute keys it consumes,
-   under its own namespace; the compiler carries a namespaced key into the IR
-   uninterpreted and warns about a namespace no configured backend claims
-   (amended 2026-09-13 by the rsdl rewrite, decisions note D-6).
+   `generate(CodegenRequest) → CodegenResponse`. The request carries the lowered
+   model in ADR-0014's canonical encoding plus the backend options; the response
+   carries files (path, bytes) and diagnostics. The in-tree backends (Rust,
+   TypeScript) implement the contract in-process. The process host implements it
+   by running an executable named `ridlc-gen-<language>` found on `PATH` (or
+   given with a flag), writing the request to its stdin and reading the response
+   from its stdout. The plugin never touches the filesystem; `ridlc` writes the
+   files, so output and dry-run options behave the same for every backend. A
+   non-zero exit or a malformed response is a `ridlc` error naming the plugin. A
+   backend also declares the attribute keys it consumes, under its own
+   namespace; the compiler carries a namespaced key into the IR uninterpreted
+   and warns about a namespace no configured backend claims (amended 2026-09-13
+   by the rsdl rewrite, decisions note D-6).
 
 A plugin is any executable, in any language: a Rust binary, a JVM launcher
 script, a Deno script, a Python file.
@@ -370,8 +369,7 @@ Two corrections the first consumer's sketch exposed:
   runtime has to fake. The portable answer decision 10 already names is the
   struct idiom of ridl §17.3.
 - **`commit` takes no `now`.** §6 and §8 write
-  `commit(&mut self, now:
-  Timestamp)`; the note's own RA-28 says no port takes
+  `commit(&mut self, now: Timestamp)`; the note's own RA-28 says no port takes
   `now`. The publisher stamps through the `Clock` port, so the signature is
   `commit(&mut self)`.
 

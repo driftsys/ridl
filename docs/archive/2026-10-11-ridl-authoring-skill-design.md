@@ -140,8 +140,7 @@ through its independent review and the maintainer's approval before any run.
 
 ### 6.2 The runner (D-7)
 
-`cargo xtask eval [--task <id>]... [--host claude|codex]... [--runs <n>]
-[--skill with|without|both]`:
+`cargo xtask eval [--task <id>]... [--host claude|codex]... [--runs <n>] [--skill with|without|both]`:
 
 1. Copies the task's workspace to a temporary directory.
 2. Gives each run an isolated configuration (its own `HOME` or the host's

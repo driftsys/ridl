@@ -2722,8 +2722,7 @@ nothing else changes.
   ```
 
 - §5, after the rationale paragraph, a new sub-heading
-  `**Remote units**
-  (amended 2026-10-12)` with three paragraphs, one per
+  `**Remote units** (amended 2026-10-12)` with three paragraphs, one per
   decision V-1, V-2, V-3, in this wording:
 
   ```markdown

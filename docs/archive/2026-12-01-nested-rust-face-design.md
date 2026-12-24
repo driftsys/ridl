@@ -221,13 +221,11 @@ the same path.
   constant for a nested view.
 - **Accessors on the outer client and publisher.** For `slots : [Widget; 5]`:
   `pub const SLOTS: usize = 5;` and
-  `fn slots(&self, index: usize) ->
-  Option<widget::...>` returning a view on
-  the outer face's port with the instance's number; `None` when `index >= 5`.
-  For `slot0 : Widget`: `fn
-  slot0(&self) -> widget::...`. The view borrows the
-  outer face's port through `&self`, so several views of one outer face are open
-  at the same time; it adds no `Clone` bound on a port. The mechanism is the
+  `fn slots(&self, index: usize) -> Option<widget::...>` returning a view on the
+  outer face's port with the instance's number; `None` when `index >= 5`. For
+  `slot0 : Widget`: `fn slot0(&self) -> widget::...`. The view borrows the outer
+  face's port through `&self`, so several views of one outer face are open at
+  the same time; it adds no `Clone` bound on a port. The mechanism is the
   builder's call (§6), within the anti-goals.
 - **Events.** The port's event stream is shared by the outer interface and its
   instances. The outer face's `Event` enum gains one variant per nested member,
@@ -236,8 +234,7 @@ the same path.
   number. A view does not take events from the port.
 - **Provider.** The outer `Provider` trait gains, per member, an associated type
   bounded by the nested `Provider` and an accessor:
-  `type Slots:
-  widget::Provider; fn slots(&mut self, index: usize) -> &mut Self::Slots;`
+  `type Slots: widget::Provider; fn slots(&mut self, index: usize) -> &mut Self::Slots;`
   and `type Slot0: widget::Provider; fn slot0(&mut self) -> &mut Self::Slot0;`.
   The generated `serve` registers the outer number and each instance number with
   their ordinals. The generated `dispatch` routes a claim by `claim.iface`: the
@@ -251,10 +248,8 @@ the same path.
 
 All additive:
 
-- `contract::NestedInstance { number: InterfaceNo, name: &'static str,
-  members: &'static [Member] }`,
-  and `const NESTED: &'static [NestedInstance] =
-  &[];` on `Interface`. The
+- `contract::NestedInstance { number: InterfaceNo, name: &'static str, members: &'static [Member] }`,
+  and `const NESTED: &'static [NestedInstance] = &[];` on `Interface`. The
   members are needed by the attach table and by the later timed stage.
 - `attach::InterfaceUse::instance(outer: Role, instance: &NestedInstance, ...)`,
   a const constructor for an instance row.

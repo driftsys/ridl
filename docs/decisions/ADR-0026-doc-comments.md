@@ -179,8 +179,7 @@ decision 9 recorded as a limitation.
 
 6. **The IR changes add fields only** (ADR-0014). `Param` gains `doc`. Every IR
    v2 message that has `doc` gains `repeated DocLink links`,
-   `repeated DocLink
-   see` and `repeated string since`. In the system IR,
+   `repeated DocLink see` and `repeated string since`. In the system IR,
    `System`, `MemberLine`, `Component`, `Offer`, `Require`, `Distribution`,
    `Deployment` and `Machine` gain `doc`, the links, `see` and `since`; on
    `Deployment` the links field is `doc_links`, because `links` already names
@@ -330,8 +329,8 @@ From the design's alternatives. The numbers are the decisions that reject them.
   out-of-repository plugin cannot do it. Rejected for decision 5.
 - **Hover formats the rules itself.** Less work now, but spec 2b would write a
   second formatter that can disagree with the editor. **Defining the IR's rule
-  data now** takes a decision that spec 2b and the catalog descriptor work (Epic
-  16) should take together while Epic 16 still changes the descriptor IR.
+  data now** takes a decision that spec 2b and the catalog descriptor work
+  (Epic 16) should take together while Epic 16 still changes the descriptor IR.
   Rejected for decision 9.
 - **Signature help on declarations.** Signature help serves call sites, and the
   grammar has no call expression (`call_expr` is expr-core V2, roadmap E5.1).

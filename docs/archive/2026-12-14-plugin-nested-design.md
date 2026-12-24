@@ -119,8 +119,7 @@ one.
 - `codegen-protocol`: no line changes. The `NestedSlot` lines are already in the
   committed dump and are added lines against the baseline, so they pass.
 - `manifest`: one added line,
-  `backend.*.nested-members boolean (codegen
-  plugins only)`. Additive: no line
+  `backend.*.nested-members boolean (codegen plugins only)`. Additive: no line
   of the baseline dump is removed.
 - `diagnostics`, `cli`, `generated-crate`, `runtime-crates`: no change. RIDL-167
   keeps its code and severity, and no flag is added.

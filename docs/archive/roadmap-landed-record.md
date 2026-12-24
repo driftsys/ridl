@@ -89,14 +89,14 @@ snapshots and reachable from no command; the `--emit typescript` path landed
 afterwards, as a prerequisite for E3.3 (driftsys/ridl#172).
 
 **The interaction layer this epic shipped is retracted by
-[ADR-0018](../decisions/ADR-0018-runtime-core-and-generated-surface.md) decision
-15.** The exit criterion above was met literally and by output that no runtime
-can implement: the interaction vocabulary is emitted once per package, so two
-packages produce two incompatible `Provenance` types and no runtime crate can
-implement a trait that does not exist until codegen runs. The layer does compile
-— `corpus.rs` runs `rustc` and `tsc` over it with anti-vacuity guards — but
-compiling proves syntax, not that anything can implement it. Epic 11 restores
-the face as a client and a server over a runtime that exists.
+[ADR-0018](../decisions/ADR-0018-runtime-core-and-generated-surface.md)
+decision 15.** The exit criterion above was met literally and by output that no
+runtime can implement: the interaction vocabulary is emitted once per package,
+so two packages produce two incompatible `Provenance` types and no runtime crate
+can implement a trait that does not exist until codegen runs. The layer does
+compile — `corpus.rs` runs `rustc` and `tsc` over it with anti-vacuity guards —
+but compiling proves syntax, not that anything can implement it. Epic 11
+restores the face as a client and a server over a runtime that exists.
 
 E2 also paid three codes of the E1 debt
 [ADR-0007](../decisions/ADR-0007-e1-execution.md) d10 recorded: TYPL-301,
@@ -352,23 +352,23 @@ this story is tier 1 and tier 2, and nothing above them:** E9.8 emits no
 as a side effect of adding a backend.
 
 **The conflict left for E9.11 — now resolved by
-[ADR-0018](../decisions/ADR-0018-runtime-core-and-generated-surface.md) decision
-18.** ADR-0013 decision 2 says a wire backend emits "no `service` block, no call
-face, no value store"; ADR-0016 decision 10 describes the dispatcher as "one
-service definition per provided interface" — in proto3, a `service` block. E9.8
-avoided the conflict by emitting neither, and E9.11 could not, so decision 18
-separates the two readings: **no service block that projects interactions as RPC
-methods** (decision 2's concern, since such a schema understates the contract),
-but one **access service** whose methods are kind-blind access operations keyed
-by ordinal, which carries §4.4's last value, §4.5's provenance and §3.1's
-envelope in its messages. That service is optional, independent of the generated
-package, and not generated at all — the operations do not vary by contract, so
-it is one published schema a consumer takes or ignores in favour of their own
-binding. The store and dispatcher work now sits in Epic 11. A second consequence
-for E9.11 to inherit: tier 2 emits only the ordinal enum and never an
-interaction's payload type, so no payload type reaches the import path today —
-the store and the dispatcher will need to import the payload types tier 2 never
-touches.
+[ADR-0018](../decisions/ADR-0018-runtime-core-and-generated-surface.md)
+decision 18.** ADR-0013 decision 2 says a wire backend emits "no `service`
+block, no call face, no value store"; ADR-0016 decision 10 describes the
+dispatcher as "one service definition per provided interface" — in proto3, a
+`service` block. E9.8 avoided the conflict by emitting neither, and E9.11 could
+not, so decision 18 separates the two readings: **no service block that projects
+interactions as RPC methods** (decision 2's concern, since such a schema
+understates the contract), but one **access service** whose methods are
+kind-blind access operations keyed by ordinal, which carries §4.4's last value,
+§4.5's provenance and §3.1's envelope in its messages. That service is optional,
+independent of the generated package, and not generated at all — the operations
+do not vary by contract, so it is one published schema a consumer takes or
+ignores in favour of their own binding. The store and dispatcher work now sits
+in Epic 11. A second consequence for E9.11 to inherit: tier 2 emits only the
+ordinal enum and never an interaction's payload type, so no payload type reaches
+the import path today — the store and the dispatcher will need to import the
+payload types tier 2 never touches.
 
 **E9.9 landed 2026-08-09** as `ridl-backend-flatbuffers`, the second wire
 backend, under the same ceiling as E9.8: the typl surface plus the interaction

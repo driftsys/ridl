@@ -96,8 +96,7 @@ Anti-goals — the work fails, even if every test passes, when:
   features, a crate that turns on `ridl-loopback/debug` turns on `ridl-rt/debug`
   for the whole run and compiles the doctest out. So the `test` recipe of the
   justfile gains a run of `-p ridl-rt` alone without `debug` (the only
-  `-p
-  ridl-rt` run today uses `--all-features`), and the plan shows that the
+  `-p ridl-rt` run today uses `--all-features`), and the plan shows that the
   doctest runs and fails as expected in that line.
 
 ## 4. Part 2 — the attach rules
@@ -285,8 +284,7 @@ foresees:
 - The consuming role gets its own backend trait over
   `SignalWriter + EventSink + Handler` (plus what the session needs from
   `Attached`, `Encoded` and `Clock`). **(call)** The trait is `ProvidedBackend`
-  and the entry point is `serve_provided(conn, backend,
-  config)`, with a
+  and the entry point is `serve_provided(conn, backend, config)`, with a
   selector form like §5.1. The builder may choose better names; the plan states
   them.
 - **What the server asks for.** **(call)** Right after `attached`, the server

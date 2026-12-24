@@ -368,11 +368,10 @@ each names the record or the issue that owns it.
   §6.1 says for a negative acknowledgment, and not to the contract.
 - (b) **A named element type above the kind's ceiling.** A stream whose named
   element type is larger than the interaction's limit
-  (`type Big: bytes
-  [1..40000]`, then `<Big>` on a query) passes RIDL-157
-  today, because the sizer gives a stream no size (decision 14). Each element of
-  such a stream cannot be carried as one chunk. The check belongs to the stream
-  work (driftsys/ridl#336).
+  (`type Big: bytes [1..40000]`, then `<Big>` on a query) passes RIDL-157 today,
+  because the sizer gives a stream no size (decision 14). Each element of such a
+  stream cannot be carried as one chunk. The check belongs to the stream work
+  (driftsys/ridl#336).
 - (c) **Duplicate suppression and a streamed reply.** The frame's duplicate
   suppression (frame specification §7) keeps a settled response and re-sends it
   to a retransmitted request. A streamed reply is not one response, and a

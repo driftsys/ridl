@@ -148,8 +148,7 @@ vs command vs query vs fixed; `case`/`when`/`match`), the doctrines as rules, a
 `.rxdl` worked examples (cruise-control is the canonical seed).
 
 **Provenance discipline.** The skill is _generated from the reference docs_, not
-hand-written in parallel, so it cannot drift from the specs. Once `ridl
-doc`
+hand-written in parallel, so it cannot drift from the specs. Once `ridl doc`
 exists (ADR-0004 §10), the skill's tables and examples become one of its emit
 targets — the same SSOT-from-IR principle the platform applies to bindings and
 docs applies to agent knowledge.

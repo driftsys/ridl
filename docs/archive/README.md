@@ -201,8 +201,7 @@ provenance. Nothing here is normative — the current references live in
   block deletes.
 - **2026-09-13-ridl-mcp-v0-design.md** and **2026-09-13-ridl-mcp-v0-plan.md** —
   the design and plan for the JSON diagnostic contract,
-  `ridl check --format
-  json`, the `ridl-mcp` crate, and the `ridl lsp` /
+  `ridl check --format json`, the `ridl-mcp` crate, and the `ridl lsp` /
   `ridl mcp` subcommands. The durable claims are in ADR-0005 (host coverage),
   ADR-0010 (exit codes), the CLI reference, and `crates/ridl-mcp/README.md`.
 - **2026-09-13-vscode-extension-distribution-design.md** and

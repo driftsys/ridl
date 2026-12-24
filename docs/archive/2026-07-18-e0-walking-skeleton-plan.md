@@ -548,8 +548,7 @@ ridlc build <INPUT.typl> --out-dir <DIR>
 - Expose the pipeline as a library function so the test does not shell out:
   `pub fn compile(input_path, source_text) -> Result<CompileOutput, …>` in
   `crates/ridlc/src/lib.rs` with
-  `CompileOutput { rust_source: String,
-  module: ridl_ir::Module, diagnostics: Vec<String> }`;
+  `CompileOutput { rust_source: String, module: ridl_ir::Module, diagnostics: Vec<String> }`;
   `main.rs` is a thin clap wrapper over it.
 
 **Steps:**

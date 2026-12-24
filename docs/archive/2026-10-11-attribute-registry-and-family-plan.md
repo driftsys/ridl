@@ -317,10 +317,8 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 - [ ] **Step 1: Rewrite the "reserved family-wide" paragraph of typl §1.4**
 
 Replace the paragraph that begins
-`Keywords **reserved family-wide** but
-rejected by`.typl`` and ends
-`the union of those sections **is** the registry
-until the platform spec extracts it as a standalone normative list.`
+`Keywords **reserved family-wide** but rejected by`.typl`` and ends
+`the union of those sections **is** the registry until the platform spec extracts it as a standalone normative list.`
 with these two paragraphs:
 
 ```markdown
@@ -463,8 +461,7 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 - [ ] **Step 1: Add the amendment paragraph under `## Status`**
 
 After the paragraph that begins
-`**Amendment, 2026-08-03 — where the extensions
-live.**` and before
+`**Amendment, 2026-08-03 — where the extensions live.**` and before
 `The exploration that produced it is recorded in`, insert:
 
 ```markdown
@@ -486,8 +483,7 @@ stay reserved. Recorded under decision 4. Issue driftsys/ridl#370.
 - [ ] **Step 2: Append the note to decision 4**
 
 After the last paragraph of decision 4 (the one that begins
-`The empty cells are
-consequences, not gaps`), add, at the same indentation as
+`The empty cells are consequences, not gaps`), add, at the same indentation as
 the decision's paragraphs:
 
 ```markdown
@@ -1678,8 +1674,7 @@ value changes no link and no contract, and `ridl diff` reads neither
 
 - In the "composition changed" bullet, after `a component made`external``,
   insert
-  `, a`labels`,`deprecated`,`tier`or backend key changed on the
-  system, on a component, on a distribution or on one of their lines`.
+  `, a`labels`,`deprecated`,`tier`or backend key changed on the system, on a component, on a distribution or on one of their lines`.
 
 In `docs/book/rsdl.md`, "Comparing two systems", after the sentence that ends
 `are listed under`composition changed`instead.` add:
@@ -1800,9 +1795,7 @@ pub fn dump(_root: &Path) -> Result<Vec<String>, String> {
 ```
 
 Update the module doc to
-`//! The keyword registry: which word is an active
-keyword in which profile, and the attribute registry: which key is accepted on
-which site.`
+`//! The keyword registry: which word is an active keyword in which profile, and the attribute registry: which key is accepted on which site.`
 
 - [ ] **Step 4: Run the tests, regenerate, check**
 
@@ -2854,10 +2847,10 @@ to 4 — Task 4 (1, 2) and Task 6 (3, 4). Section 4.4 (the dump) — Task 7. Sec
 the `CommandShape` deviation flagged in the PR 3 preamble. Section 5.3
 (`check_interaction_class`, the readers and writers) — Task 9. Section 5.4
 (lowering, the hash test, `InteractionClassChanged`) — Tasks 8 and 10. Section
-5.5 (lenient plugins, the protocol dump, the Kotlin heads-up) — Tasks 8, 9 and
-10. Section 5.6 (ADR-0012 decision 6) — Task 10. Section 6 (three pull requests,
-rebase and `freeze update`, no diagnostic change, the mutation checks for
-reviewers) — the three preambles and the Global Constraints; the reviewer
+5.5 (lenient plugins, the protocol dump, the Kotlin heads-up) — Tasks 8, 9
+and 10. Section 5.6 (ADR-0012 decision 6) — Task 10. Section 6 (three pull
+requests, rebase and `freeze update`, no diagnostic change, the mutation checks
+for reviewers) — the three preambles and the Global Constraints; the reviewer
 mutations named in section 6 (delete a `Compared` arm, accept
 `(command, intent, none)`) are caught by Task 6's registry test and Task 9's
 table test.

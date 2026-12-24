@@ -39,8 +39,7 @@ tasks. The sandbox cannot commit, cannot bind a TCP port and has no network.
   confirm that only pattern text, `matches` entries or catalog hashes changed.
 - Text written into `crates/`, `docs/book/`, `docs/design/` or
   `docs/specification/` names no story, stage, lane or epic
-  (`just
-  story-id-check`). Prose is plain and literal.
+  (`just story-id-check`). Prose is plain and literal.
 - A test is written first and must fail by assertion. Where a new function would
   make the test fail by a compile error, first add the function with a body that
   returns a wrong value (`String::new()`, `Ok(())`), then write the test, then
@@ -376,8 +375,7 @@ Behaviour of each site:
 - Writer (`lower_len_scalar`, `named_string_constraint`): `matches` holds one
   `Match` with today's `pattern` (the literal) and `pattern_const`; fields 6 and
   7 keep today's values. `string_pattern` returns
-  `Vec<(Option<String>,
-  Option<String>)>` (one entry for now).
+  `Vec<(Option<String>, Option<String>)>` (one entry for now).
 - `check_string_init`, `init::string_init`, `constraint_is_vacuous`,
   `codec_proto3` absent rule: a pattern is present when `clauses` is non-empty.
   `check_string_init` tests every clause with today's `regress` search.
@@ -413,10 +411,8 @@ Behaviour of each site:
     legacy, none) and of `model_match_clauses`.
   - `ridl-sem` `check.rs` tests: `type Vin : string [17 match /[A-Z]{17}/]`
     lowers to
-    `matches == [Match { pattern: Some("/[A-Z]{17}/"), pattern_const:
-    None }]`;
-    through `const VIN = /…/` the clause has `pattern_const:
-    Some("VIN")`.
+    `matches == [Match { pattern: Some("/[A-Z]{17}/"), pattern_const: None }]`;
+    through `const VIN = /…/` the clause has `pattern_const: Some("VIN")`.
   - `ridl-ir` `lib.rs` `vacuous_constraint` (`:2904`): a constraint with only
     `matches` is not vacuous; the reference walk finds a constant named only in
     `matches[1]`.
@@ -564,19 +560,16 @@ Refs #597
     `pattern` is `/[0-9]/`; a type with two clauses is TYPL-115 when it has no
     init; an invalid second inline clause `/[/` is TYPL-106.
   - Rust payload: add
-    `struct Twice { text : string [2..2 match /[0-9]/ match
-    /[A-Z]/] }` to
-    the fixture; `"1a"` is refused with `Rule::Pattern` and `"1A"` is accepted.
+    `struct Twice { text : string [2..2 match /[0-9]/ match /[A-Z]/] }` to the
+    fixture; `"1a"` is refused with `Rule::Pattern` and `"1A"` is accepted.
   - TypeScript ctor: add
-    `type Twice : string [0..8 match /[0-9]/ match
-    /[A-Z]/]`;
-    `makeTwice("1a")` throws a `ConstraintError` whose message names `/[A-Z]/`;
-    `makeTwice("1A")` returns.
+    `type Twice : string [0..8 match /[0-9]/ match /[A-Z]/]`; `makeTwice("1a")`
+    throws a `ConstraintError` whose message names `/[A-Z]/`; `makeTwice("1A")`
+    returns.
 - [ ] **Step 2: Run** `cargo test -p ridl-syntax`, `cargo test -p ridl-fmt`,
       `cargo test -p ridl-sem`,
-      `cargo test -p ridl-backend-rust --test
-      payload_constraints` —
-      expected: FAIL (the second `match` is a parse error today).
+      `cargo test -p ridl-backend-rust --test payload_constraints` — expected:
+      FAIL (the second `match` is a parse error today).
 - [ ] **Step 3: Implement**, then `cargo xtask codegen`.
 - [ ] **Step 4: Run** the same commands plus `cargo test -p xtask codegen` (the
       drift test), `cargo test -p ridl-cli --test book_examples`, and
@@ -617,8 +610,7 @@ Refs #597
   legacy clause keeps today's text. Rewrite the comment at `:1684-1686`.
 - Modify: `crates/ridl-backend-ts/src/lib.rs:532-552`, `:690-696`: for a
   non-legacy clause,
-  `new globalThis.RegExp(ts_string(search_engine_text(
-  normalised_pattern(literal))), "u")`;
+  `new globalThis.RegExp(ts_string(search_engine_text( normalised_pattern(literal))), "u")`;
   a legacy clause keeps `new globalThis.RegExp(body)` with no flag. The
   `ConstraintError` text stays the author's literal.
 - Modify: proto comments of Task 3 to the final meaning: `Match.pattern` in
@@ -656,18 +648,13 @@ accepts U+2028 and U+2029 in both engines), `"\n"`, `"\r"`, `""`, `"ab"`
 
 - [ ] **Step 1: Write the failing tests.**
   - `pattern_agreement.rs`: for every row,
-    `normalised_pattern(literal) ==
-    normalised`;
-    `Regex::new(&rust_engine_text(&n))?.is_match(value) ==
-    accepted`; and
-    the search with the deprecated text,
+    `normalised_pattern(literal) == normalised`;
+    `Regex::new(&rust_engine_text(&n))?.is_match(value) == accepted`; and the
+    search with the deprecated text,
     `Regex::new(&search_engine_text(&n))?.is_match(value) == accepted`.
-  - `check_test.ts`:
-    `Deno.test("the RegExp engine text agrees with the
-    table")` reads the
-    JSON
-    (`new URL("../../../crates/ridl-ir/tests/
-    pattern_agreement.json", import.meta.url)`)
+  - `check_test.ts`: `Deno.test("the RegExp engine text agrees with the table")`
+    reads the JSON
+    (`new URL("../../../crates/ridl-ir/tests/ pattern_agreement.json", import.meta.url)`)
     and asserts `new RegExp("^(?:" + n + ")$", "u").test(value) === accepted`
     per row. Add `"\r"`, `" "` and `"\u{1F600}"` to `Glyph`'s values, and `"١"`
     and `"a\n1"` to `Digited`'s.
@@ -682,22 +669,18 @@ accepts U+2028 and U+2029 in both engines), `"\n"`, `"\r"`, `""`, `"ab"`
     `:1658`, `:2418`, `:2939`, `:2979`, `:3003`, `:3016` as the new text
     requires.
   - `ridl-ir` `codegen` tests: the model of `/a.b/` has
-    `matches[0].pattern ==
-    "a[^\\n\\r]b"` and deprecated
+    `matches[0].pattern == "a[^\\n\\r]b"` and deprecated
     `pattern == "^(?:a[^\\n\\r]b)$"`; ridl-sem: deprecated IR
     `pattern == "/^(?:[A-Z]{17})$/"`.
   - ctor_test.ts: `makeContains("xxabxx")` still returns; add `makeDot(" ")`
     agrees with the wasm codec (the existing differential test).
 - [ ] **Step 2: Run** `cargo test -p ridl-ir`,
-      `cargo test -p
-      ridl-backend-rust --lib`,
+      `cargo test -p ridl-backend-rust --lib`,
       `cargo test -p ridl-backend-ts --lib` — expected: FAIL by assertion.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same, `cargo test -p ridl-sem`, `cargo test -p ridlc`,
-      `INSTA_UPDATE=always cargo test -p ridlc --test
-      corpus`,
-      `INSTA_UPDATE=always cargo test -p ridl-backend-ts --test
-      codec`,
+      `INSTA_UPDATE=always cargo test -p ridlc --test corpus`,
+      `INSTA_UPDATE=always cargo test -p ridl-backend-ts --test codec`,
       `cargo test --workspace --locked`,
       `cargo clippy --workspace --all-targets -- -D warnings`. The Deno tests
       run in CI (`just cabin-ws-demo`); report whether the sandbox ran them.
@@ -734,24 +717,20 @@ Refs #597
 
 **Files:**
 
-- Modify: `crates/ridl-sem/src/check.rs:1830-1869` (`validate_regex`): call
-  `pattern::check(&ridl_ir::pattern::pattern_text(raw))`; on `Err(r)` emit
-  TYPL-106 with `r.message` on the literal's range; otherwise
-  `regex_crate_verdict(&rust_engine_text(&normalised_pattern(raw)))`, TYPL-220
-  with the message `the Rust \`regex\` crate cannot compile this pattern:
-  {reason} (typl §2.7)`.
-  Rewrite the doc comment (no ECMA-262, no`regress`).
+- Modify: ``crates/ridl-sem/src/check.rs:1830-1869`` (``validate_regex``): call
+  ``pattern::check(&ridl_ir::pattern::pattern_text(raw))``; on ``Err(r)`` emit
+  TYPL-106 with ``r.message`` on the literal's range; otherwise
+  ``regex_crate_verdict(&rust_engine_text(&normalised_pattern(raw)))``, TYPL-220
+  with the message ``the Rust \``regex\` crate cannot compile this pattern:
+  {reason} (typl §2.7)``. Rewrite the doc comment (no ECMA-262, no``regress`).
 - Modify: `crates/ridl-sem/src/check.rs:6311-6330` (`regex_crate_refusal`), the
   size-limit text:
-  `the compiled pattern exceeds the crate's size limit of
-  {limit} bytes; a counted repetition inside another counted repetition is the
-  usual cause`.
-- Modify: `crates/ridl-sem/src/check.rs:2416-2425` (`check_string_init`): for
-  each clause literal,
-  `regex::Regex::new(&rust_engine_text(
-  &normalised_pattern(lit)))` and
-  `is_match(text)`; a refused value reports the clause: `init string \`{text}\`
-  does not match the type's \`match\` pattern {lit}`.
+  `the compiled pattern exceeds the crate's size limit of {limit} bytes; a counted repetition inside another counted repetition is the usual cause`.
+- Modify: ``crates/ridl-sem/src/check.rs:2416-2425`` (``check_string_init``):
+  for each clause literal,
+  ``regex::Regex::new(&rust_engine_text( &normalised_pattern(lit)))`` and
+  ``is_match(text)``; a refused value reports the clause:
+  ``init string \``{text}\` does not match the type's \`match\` pattern {lit}`.
 - Modify: `crates/ridl-sem/src/check.rs:6242-6246`: delete `regex_body` if
   nothing uses it any more.
 - Remove `regress`: `crates/ridl-sem/Cargo.toml:25`, the root `Cargo.toml:144`
@@ -836,8 +815,7 @@ Tests of `check.rs` to rewrite, not only migrate:
 - `typl_106_*` (`:10153`, `:10159`): assert the new message
   `invalid regular expression syntax: unclosed class`.
 - New tests: one per row of the note §3.3 (`^`, `&&`, `~~`, `--`, `\-`, `\p{L}`)
-  as a TYPL-106 with its message; `type D : ridl.std.Date =
-  "x2026-11-18"`,
+  as a TYPL-106 with its message; `type D : ridl.std.Date = "x2026-11-18"`,
   `"2026-11-18\n"` and the Arabic-Indic date are TYPL-109, `"2026-11-18"` is
   clean; a two-clause type whose init fails only the second clause is TYPL-109
   and the message names the second literal; an init with `\r` under `/./` is

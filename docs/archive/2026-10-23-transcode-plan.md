@@ -69,8 +69,7 @@ and edition 2021 compatibility), `quote`, `cargo semver-checks` via
 **Interfaces:**
 
 - Produces: `ridl_rt::payload::TranscodeError` (`#[non_exhaustive]`,
-  `Clone, Copy, Debug,
-  PartialEq, Eq`, variants `Verify(VerifyError)`,
+  `Clone, Copy, Debug, PartialEq, Eq`, variants `Verify(VerifyError)`,
   `Encode(EncodeError)`, `From` for both) and
   `pub fn transcode<'o, T, S, D>(bytes: &[u8], out: &'o mut [u8]) -> Result<Ref<'o, T, D>, TranscodeError> where T: Payload<S> + Payload<D>, S: Encoding, D: Encoding`.
 

@@ -85,8 +85,7 @@ R-9). Read it before any task.
 **Interfaces:**
 
 - Produces:
-  - `ridl_descriptor::deployment::{FILE_IDENTIFIER: [u8; 4] = *b"RDLD",
-    FILE_SUFFIX: &str = ".deployment.binfb", SCHEMA_VERSION: u32 = 1}`
+  - `ridl_descriptor::deployment::{FILE_IDENTIFIER: [u8; 4] = *b"RDLD", FILE_SUFFIX: &str = ".deployment.binfb", SCHEMA_VERSION: u32 = 1}`
   - the generated owned and `Ref` types re-exported from
     `ridl_descriptor::deployment`: `Deployment`, `EmbeddedCatalog`,
     `DeployedInterface`, `Machine`, `Component`, `Instance`, `InterfaceKey`,
@@ -99,35 +98,21 @@ R-9). Read it before any task.
 
 - [ ] **Step 1: Write `deployment.fbs`.** Tables and fields in exactly the order
       of design R-3. Exact field names:
-  - `Deployment { version: uint32; system: string; name: string; package:
-    string; catalogs: [EmbeddedCatalog]; interfaces: [DeployedInterface];
-    machines: [Machine]; components: [Component]; instances: [Instance];
-    links: [Link]; routes: [Route]; surface: [Surface]; system_attributes:
-    [Attribute]; attributes: [Attribute]; }`,
+  - `Deployment { version: uint32; system: string; name: string; package: string; catalogs: [EmbeddedCatalog]; interfaces: [DeployedInterface]; machines: [Machine]; components: [Component]; instances: [Instance]; links: [Link]; routes: [Route]; surface: [Surface]; system_attributes: [Attribute]; attributes: [Attribute]; }`,
     `root_type Deployment;`, `file_identifier "RDLD";`
-  - `EmbeddedCatalog { name: string; hash: [ubyte]; bytes: [ubyte]
-    (nested_flatbuffer: "ridl.descriptor.Catalog"); }`
+  - `EmbeddedCatalog { name: string; hash: [ubyte]; bytes: [ubyte] (nested_flatbuffer: "ridl.descriptor.Catalog"); }`
     — if planus 1.3 rejects the `nested_flatbuffer` attribute or the
     cross-namespace include, drop the attribute and keep `[ubyte]`, and say so
     in a schema comment.
   - `InterfaceKey { catalog: string; number: uint32; }` (a table)
-  - `DeployedInterface { catalog: string; number: uint32; name: string;
-    inline: bool; provisional: bool; service: string; }`
-  - `Machine { name: string; external: bool; labels: [string]; attributes:
-    [Attribute]; }`
-  - `Component { name: string; implicit: bool; external: bool; instances:
-    [string]; labels: [string]; attributes: [Attribute]; }`
-  - `Instance { component: string; instance: string; machine: string;
-    external: bool; attributes: [Attribute]; offers: [InterfaceKey]; maps:
-    [string]; }`
+  - `DeployedInterface { catalog: string; number: uint32; name: string; inline: bool; provisional: bool; service: string; }`
+  - `Machine { name: string; external: bool; labels: [string]; attributes: [Attribute]; }`
+  - `Component { name: string; implicit: bool; external: bool; instances: [string]; labels: [string]; attributes: [Attribute]; }`
+  - `Instance { component: string; instance: string; machine: string; external: bool; attributes: [Attribute]; offers: [InterfaceKey]; maps: [string]; }`
   - `Endpoint { component: string; instance: string; machine: string; }`
-  - `enum Crossing: ubyte { SameMachine = 0, DifferentMachine = 1, OffBoard =
-    2 }`
-  - `Link { catalog: string; number: uint32; service: string; consumer:
-    Endpoint; producer: Endpoint; crossing: Crossing; attributes: [Attribute];
-    }`
-  - `Route { catalog: string; number: uint32; ordinal: uint32; interface:
-    string; member: string; service: string; producers: [Endpoint]; }`
+  - `enum Crossing: ubyte { SameMachine = 0, DifferentMachine = 1, OffBoard = 2 }`
+  - `Link { catalog: string; number: uint32; service: string; consumer: Endpoint; producer: Endpoint; crossing: Crossing; attributes: [Attribute]; }`
+  - `Route { catalog: string; number: uint32; ordinal: uint32; interface: string; member: string; service: string; producers: [Endpoint]; }`
   - `enum SurfaceDirection: ubyte { ExternalConsumes = 0, ExternalOffers = 1 }`
   - `Surface { link: uint32; direction: SurfaceDirection; }`
   - `Attribute { namespace: string; key: string; value: AttributeValue; }`
@@ -167,8 +152,7 @@ R-9). Read it before any task.
       `cargo test -p ridl-descriptor --locked --no-default-features`,
       `cargo test -p xtask --locked descriptor` — all PASS.
 - [ ] **Step 6: Commit**
-      `feat(ridl-descriptor): the deployment descriptor schema
-      and its verifier`.
+      `feat(ridl-descriptor): the deployment descriptor schema and its verifier`.
 
 ### Task 2: The lowering and the JSON view
 
@@ -182,12 +166,9 @@ R-9). Read it before any task.
 
 - Consumes: Task 1's owned types, `finish`.
 - Produces:
-  - `pub fn lower(system: &ridl_ir::v2::System, deployment: &str, packages:
-    &[&ridl_ir::v2::Package], catalogs: &BTreeMap<String, Vec<u8>>) ->
-    Result<Vec<u8>, DeploymentLowerError>`
+  - `pub fn lower(system: &ridl_ir::v2::System, deployment: &str, packages: &[&ridl_ir::v2::Package], catalogs: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, DeploymentLowerError>`
     (under `std`)
-  - `pub enum DeploymentLowerError { UnknownDeployment(String),
-    MissingCatalog(String), HashMismatch { catalog: String } }`
+  - `pub enum DeploymentLowerError { UnknownDeployment(String), MissingCatalog(String), HashMismatch { catalog: String } }`
     with `Display` and `std::error::Error`
   - `pub fn to_json(deployment: DeploymentRef<'_>) -> planus::Result<Value>`
     (under `std`)
@@ -214,9 +195,8 @@ R-9). Read it before any task.
     convention); `bytes` is not printed in full — print its length as
     `bytes_len` and the embedded catalog's JSON under `catalog`.
 - [ ] **Step 2: Run**
-      `cargo test -p ridl-descriptor --locked --test
-      deployment_lower` —
-      FAIL (no `lower`).
+      `cargo test -p ridl-descriptor --locked --test deployment_lower` — FAIL
+      (no `lower`).
 - [ ] **Step 3: Implement `lower`.** Find the deployment by name in
       `system.deployments` (else `UnknownDeployment`). Call
       `ridl_ir::codegen::lower_deployment(system, deployment, packages)` and
@@ -233,8 +213,7 @@ R-9). Read it before any task.
       conventions (key order as the schema's, `null` for an absent field).
 - [ ] **Step 5: Run** `cargo test -p ridl-descriptor --locked` — PASS.
 - [ ] **Step 6: Commit**
-      `feat(ridl-descriptor): lower a deployment descriptor
-      from the system IR`.
+      `feat(ridl-descriptor): lower a deployment descriptor from the system IR`.
 
 ### Task 3: `--emit deployment` and `ridl describe`
 
@@ -253,21 +232,17 @@ R-9). Read it before any task.
 **Interfaces:**
 
 - Consumes:
-  `ridl_descriptor::deployment::{lower, FILE_SUFFIX, verify,
-  to_json}`,
-  Task 2.
+  `ridl_descriptor::deployment::{lower, FILE_SUFFIX, verify, to_json}`, Task 2.
 
 - [ ] **Step 1: Write the failing tests** in `deployment_descriptor.rs` (reuse
       the `system_and_packages` approach of `crates/ridlc/tests/layout.rs` or
       drive the `ridlc` binary as `crates/ridlc/tests/cli.rs` does):
   - `cabin_writes_one_descriptor_per_deployment`:
-    `ridlc build --emit
-    deployment` over `examples/cabin` writes
+    `ridlc build --emit deployment` over `examples/cabin` writes
     `<pkg>.Bench.deployment.binfb` (and one per other deployment); each
     verifies; the `Climate` instance's offers name the cabin interface.
   - `the_embedded_catalog_equals_the_standalone_file`: with
-    `--emit catalog
-    --emit deployment`, each embedded `bytes` equals the
+    `--emit catalog --emit deployment`, each embedded `bytes` equals the
     `.catalog.binfb` written beside it.
   - `a_dependency_unit_catalog_is_embedded` (Review Focus 1).
   - `no_deployment_writes_no_file` (a system with no deployment) and
@@ -292,12 +267,9 @@ R-9). Read it before any task.
       else the catalog path unchanged; a verify error of an embedded catalog
       exits 2 with the catalog's name in the message.
 - [ ] **Step 4: Run**
-      `cargo test -p ridlc --locked --test
-      deployment_descriptor`,
-      `cargo test -p ridl --locked`, then `cargo xtask
-      freeze update` and
-      check that only `freeze/cli.txt` changed (and only by the new value) —
-      PASS.
+      `cargo test -p ridlc --locked --test deployment_descriptor`,
+      `cargo test -p ridl --locked`, then `cargo xtask freeze update` and check
+      that only `freeze/cli.txt` changed (and only by the new value) — PASS.
 - [ ] **Step 5: Update `docs/book/cli-reference.md`**: add `deployment` to the
       `--emit` list with its file name, and the deployment descriptor to
       `ridl describe`; run `just book-check link-check doc-path-check`.
@@ -308,8 +280,7 @@ R-9). Read it before any task.
 **Files:**
 
 - Modify: `crates/ridl-ir/proto/ridl/codegen/v1/deployment.proto`
-  (`message
-  Attribute`, `message AttributeValue`, `message AttributeList` with
+  (`message Attribute`, `message AttributeValue`, `message AttributeList` with
   the IR's shapes; `Instance.attributes = 7`)
 - Modify: `crates/ridl-ir/src/codegen/deployment.rs` (`instances`)
 - Modify: `docs/design/codegen-plugins.md` §7 "What the section carries", item 3
@@ -326,22 +297,19 @@ R-9). Read it before any task.
 - [ ] **Step 1: Write the failing test**
       `an_instance_carries_its_placement_line_keys`: a placement with
       `shm.service = 3` gives
-      `Instance.attributes == [Attribute { namespace:
-      "shm", key: "service", value: scalar "3" }]`;
+      `Instance.attributes == [Attribute { namespace: "shm", key: "service", value: scalar "3" }]`;
       an instance placed with no keys has an empty list.
 - [ ] **Step 2: Run** — FAIL.
 - [ ] **Step 3: Implement**: add the messages and the field, copy the
       placement's attributes in `instances`.
 - [ ] **Step 4: Run** `cargo test -p ridl-ir --locked`,
-      `cargo test -p ridlc
-      --locked --test layout --test codegen_model`,
+      `cargo test -p ridlc --locked --test layout --test codegen_model`,
       `cargo xtask freeze update`; the dump changes only by the new field —
       PASS.
 - [ ] **Step 5: Update `codegen-plugins.md` §7** item 3: "the backend keys of
       the placement line that placed the instance".
 - [ ] **Step 6: Commit**
-      `feat(ridl-ir): carry the placement's backend keys in
-      the codegen deployment section`.
+      `feat(ridl-ir): carry the placement's backend keys in the codegen deployment section`.
 
 ### Task 5: Records
 

@@ -394,8 +394,7 @@ on 2026-09-25 and not as decisions. F2 may reject one; the note then says why.
 sending (`SendError`) and a failed outcome (`CallError`). `CallError` is
 exhaustive by ADR-0021 decision 9, so adding a `Send` variant to it is a
 breaking change and is ruled out. Proposal:
-`pub enum ClientError { Send(SendError),
-Call(CallError) }` in `ridl-rt`,
+`pub enum ClientError { Send(SendError), Call(CallError) }` in `ridl-rt`,
 `#[non_exhaustive]`, `Copy`, so a call returns `Result<T, ClientError>` and `?`
 works with one type. Say whether it is `ridl-rt`'s or the face's, and why.
 
@@ -424,8 +423,7 @@ of "exactly one waiter is woken". State what a second task waiting on the same
 interface's events observes.
 
 **F-6. The key set.**
-`Wake::{Outcome(Correlation), Slot, Event(InterfaceNo),
-Claim(InterfaceNo)}` is
+`Wake::{Outcome(Correlation), Slot, Event(InterfaceNo), Claim(InterfaceNo)}` is
 the proposal. Decide whether `Event` and `Claim` are keyed per interface or per
 interface and ordinal, and what a runtime that cannot key (a single "something
 changed" source) is allowed to do.

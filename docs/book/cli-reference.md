@@ -343,8 +343,7 @@ cannot be read — a permission error, or a symbolic link loop — is not absent
 **The baseline desk check.** With `.ridl/baseline/` present at the workspace
 root — written by [`ridl baseline`](#ridl-baseline) — `ridl check` compares the
 workspace against it and warns (RIDL-407) on every interaction whose declaration
-order moved, and every struct field or union arm change `ridl
-diff` gates on
+order moved, and every struct field or union arm change `ridl diff` gates on
 that concerns an ordinal. At its default level the warning does not change the
 exit code; RIDL-407 is the lint `ordinal-changed`, so `ordinal-changed = "deny"`
 in [`[lints]`](lints.md) reports it as an error, which makes the run exit 1, and
@@ -900,8 +899,7 @@ embedded descriptor is the same bytes the build writes for `--emit catalog`, so
 the two emits state one fact. A deployment that an `RSDL-7xx` error removed from
 the system gets no file, the build exits 1 for that error, and the other
 deployments are written. A single-file build, and a workspace with no `system`,
-write no deployment descriptor. [`ridl
-describe`](#ridl-describe) prints the
+write no deployment descriptor. [`ridl describe`](#ridl-describe) prints the
 file.
 
 **The compatible catalogs.** When the build writes a catalog descriptor or
@@ -1596,8 +1594,7 @@ error: `--samples` must be at least 1
 
 Note the overloaded meaning: exit 1 here is a **test failure** (the toolchain
 found a problem worth failing the run over), not the _breaking_ verdict
-`ridl diff` uses the same code for, and not the _diagnostic error_ `ridl
-check`
+`ridl diff` uses the same code for, and not the _diagnostic error_ `ridl check`
 uses it for. A `suspect` finding — no sampled input satisfies a precondition —
 is reported in the same output but does **not** fail the run; only a self-corpus
 failure or an evaluation error does.
@@ -1835,8 +1832,7 @@ names a manifest's `[backend.<name>] encodings` list takes (`flatbuffers`,
 encodings a workspace builds, so the command does not read them from a manifest.
 Three categories are judged by encoding: they are breaking with
 `--encoding podbuf`, compatible without it, and listed under
-`breaking under
-podbuf` either way. A compatible verdict without podbuf does not
+`breaking under podbuf` either way. A compatible verdict without podbuf does not
 certify all dependency changes for other encodings.
 
 - `podbuf_inline_append`: a local field append grows a struct held inline by an
@@ -2494,15 +2490,13 @@ the key, the command exits 2 and names both files.
   an entry. A `/` on one side only exits 2. Printed as `renamed Old New N`, one
   line per entry.
 - `--retire veh.Cruise/backup` marks one entry retired, and
-  `--retire
-  veh.Cruise` marks every live entry under the component retired,
-  when the system has no such instance any more. Printed as `retired Key N`, one
-  line per entry.
+  `--retire veh.Cruise` marks every live entry under the component retired, when
+  the system has no such instance any more. Printed as `retired Key N`, one line
+  per entry.
 
 An instance or component edit does not need `PATH` to resolve to one unit, and
 it exits 2 with
-`` `instances.lock` belongs to the workspace root: run `ridl
-lock <root>` ``
+`` `instances.lock` belongs to the workspace root: run `ridl lock <root>` ``
 when `PATH` is inside a member.
 
 **Renaming a service.** An inline shape uses a `service:` key in its unit's

@@ -262,8 +262,7 @@ Run: `cargo test -p ridl-transport-ws --lib members::` Expected: compile error,
 once, and compares
 `table.name() == catalog.name && *table.hash() == catalog.hash`.
 `TableMismatch`'s `Display`:
-``the member table describes `{name}` with hash
-{hash}, and the ports serve `{ports.name}` with hash {ports.hash}``
+``the member table describes `{name}` with hash {hash}, and the ports serve `{ports.name}` with hash {ports.hash}``
 (hashes as 64 lowercase hexadecimal digits).
 
 - [ ] **Step 4: Run the tests of Step 1 to verify they pass**

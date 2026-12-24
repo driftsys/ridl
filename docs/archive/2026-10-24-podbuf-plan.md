@@ -279,8 +279,7 @@ encoding changes; `#[repr(C)]` stays where it describes a Rust attribute.
 - Produces: `pub struct ridl_rt::encoding::Podbuf;` with
   `impl Encoding for Podbuf { const NAME: &'static str = "podbuf"; }`; the
   feature `podbuf = []` in `ridl-rt`;
-  `ENCODING_NAMES: [&str; 3] =
-  ["flatbuffers", "proto3", "podbuf"]`;
+  `ENCODING_NAMES: [&str; 3] = ["flatbuffers", "proto3", "podbuf"]`;
   `v1::Encoding::Podbuf` (JSON name `ENCODING_PODBUF`, value 3);
   `ridl_ir::projection::size::Encoding::Podbuf`; the catalog descriptor enum
   value `Podbuf = 2`.
@@ -1857,18 +1856,18 @@ In `freeze/surfaces.toml`, add `runtime-crates`, `wire`, `codegen-protocol` and
   rules, map order, NUL: Tasks 2, 7, 8. §6.1 totality and limits: Tasks 2, 3. §7
   verify list, not-checked list, encoder duty: Tasks 6, 7, 8, 10. §8.1
   compatible changes: Tasks 10, 11. §8.2 breaks: Tasks 11, 14 (the prerequisite
-  owns strict and open flips). §8.4 checks: Tasks 11, 12. §8.5 open enums: Task
-  13. §9 floats: Task 8 (`a_float_with_no_range_accepts_nan`). §10 artifacts and
-  exposure: Tasks 4, 5, 7, 8. §14 settled items: Tasks 6 to 10. §16 builder
-  items: Global Constraints, Tasks 3, 4, 12, 16.
+  owns strict and open flips). §8.4 checks: Tasks 11, 12. §8.5 open enums:
+  Task 13. §9 floats: Task 8 (`a_float_with_no_range_accepts_nan`). §10
+  artifacts and exposure: Tasks 4, 5, 7, 8. §14 settled items: Tasks 6 to 10.
+  §16 builder items: Global Constraints, Tasks 3, 4, 12, 16.
 - **Step scan.** Every task has a failing test, a run with its expected failure,
   an implementation step with signatures, a passing run and a commit with a
   scope in `.git-std.toml` (`ridl-backend-podbuf` is added by Task 5).
 - **Type consistency.** `Head`, `Placement`, `Form`, `DescriptorKind` (Task 2)
   feed `PodbufProjection` (Task 4), `codec_podbuf` (Tasks 7, 8, 9), the C header
   (Task 5), the diff (Tasks 11, 14) and the lint (Task 12);
-  `ridl_rt::podbuf::{Preamble, Region, Desc, ArrayDesc, Writer, Aligned}` (Task
-  6) are what the generated code of Tasks 7 to 9 calls.
+  `ridl_rt::podbuf::{Preamble, Region, Desc, ArrayDesc, Writer, Aligned}`
+  (Task 6) are what the generated code of Tasks 7 to 9 calls.
 - **Review Focus.** Each of the five has its test in the task named.
 - **Proportion.** One body is written out, `place` (Task 2); every other step
   gives signatures, test names and assertions.
