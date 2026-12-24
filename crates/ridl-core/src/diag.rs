@@ -566,6 +566,12 @@ diag_codes! {
         TYPL_226 = "TYPL-226", Error,
             "`match` clause that cannot apply";
 
+        /// A strict `enum` that declares no value, or a `union` that declares
+        /// no arm (typl §8, §10): no value of the type exists. An `open enum`
+        /// without a value is legal and draws TYPL-413.
+        TYPL_227 = "TYPL-227", Error,
+            "strict enum or union declares no value or arm";
+
         /// Stream type `<T>` outside interaction position (typl §16.4, ridl
         /// §12.3). Emitted by the parser in a `.typl` parse and by the checker
         /// for struct fields and collections in a `.ridl` file.

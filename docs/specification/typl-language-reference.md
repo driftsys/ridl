@@ -1063,6 +1063,8 @@ enum GearPosition {
   unique (TYPL-203)
 - A value name is unique within its enum (TYPL-216): a name identifies one
   value, so an enum cannot declare two
+- A strict enum declares at least one value (TYPL-227); a `reserved` entry is
+  not a value. An open enum may declare none (§8.1)
 - Declared values must fit `int32`, from -2147483648 through 2147483647,
   inclusive (TYPL-225), for strict and open enums. Negative values are allowed.
   Retired (`reserved`) values outside int32 and inside int64 remain legal in
@@ -1218,6 +1220,7 @@ union SensorResult {
   (TYPL-204)
 - An arm name is unique within its union (TYPL-217): a name identifies one arm,
   so a union cannot declare two
+- A union declares at least one arm (TYPL-227); a `reserved` entry is not an arm
 - Untagged unions and intersections (JSON Schema `anyOf`/`allOf`) are
   deliberately not supported — see Appendix G
 - Maps to `oneof` in proto3, `union` in FlatBuffers, `sealed class` in Kotlin,
@@ -1592,6 +1595,7 @@ scope is checked under, is in ridl §16.4.
 | TYPL-224 | duplicate declaration shape                                                                                                                                                        | info     |
 | TYPL-225 | enum value outside the `int32` range (declared live values only)                                                                                                                   | error    |
 | TYPL-226 | `match` clause that cannot apply — a `match` on `bytes` (§5.4), or a `match` that names no constant or a constant that is not a regex; numbered in this range, but not a composite | error    |
+| TYPL-227 | strict enum or union declares no value or arm — a strict `enum` with no value, or a `union` with no arm                                                                            | error    |
 
 ### 16.4 Profile Boundary (TYPL-3xx)
 

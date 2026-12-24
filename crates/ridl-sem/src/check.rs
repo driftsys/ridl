@@ -3772,6 +3772,15 @@ impl Checker<'_> {
                 since: doc_info.since,
             });
         }
+        // Judged on the source: a value that is refused above is still
+        // declared.
+        if !decl.is_open() && decl.values().next().is_none() {
+            self.error(
+                DiagCode::TYPL_227,
+                name_range(decl),
+                "enum declares no value, so no value of the type exists".to_owned(),
+            );
+        }
         if decl.is_open() && values.is_empty() {
             self.warning(
                 DiagCode::TYPL_413,
@@ -3961,6 +3970,14 @@ impl Checker<'_> {
         let mut reserved_values: HashSet<i64> = HashSet::new();
         for entry in decl.reserved() {
             self.record_reserved(&entry, &mut reserved_names, &mut reserved_values);
+        }
+
+        if decl.arms().next().is_none() {
+            self.error(
+                DiagCode::TYPL_227,
+                name_range(decl),
+                "union declares no arm, so no value of the type exists".to_owned(),
+            );
         }
 
         // TYPL-217, keyed on the raw source name.
@@ -7365,7 +7382,7 @@ mod tests {
         let named = check_source("p", "package p\nopen enum E { A = 0 }\n");
         assert_eq!(codes(&named), Vec::<&str>::new());
         let strict = check_source("p", "package p\nenum E {}\n");
-        assert_eq!(codes(&strict), Vec::<&str>::new());
+        assert_eq!(codes(&strict), ["TYPL-227"]);
     }
 
     /// `reserved` entries are not declared values, so an open enum holding
@@ -8527,6 +8544,49 @@ mod tests {
                 checked.diagnostics
             );
         }
+    }
+
+    /// A strict enum without a value and a union without an arm have no
+    /// inhabitant: TYPL-227 on the declaration name. `reserved` entries are
+    /// neither.
+    #[test]
+    fn an_empty_enum_or_union_is_typl_227() {
+        for declaration in [
+            "enum E {}",
+            "error enum E {}",
+            "enum E { reserved 1 }",
+            "union E {}",
+            "error union E {}",
+            "union E { reserved a }",
+        ] {
+            let source = format!("package app\n{declaration}\n");
+            let checked = check_source("app", &source);
+            assert_eq!(
+                spanned_codes(&checked, &source),
+                vec![("TYPL-227", "E")],
+                "{declaration}: {:?}",
+                checked.diagnostics
+            );
+        }
+    }
+
+    /// The reference allows an open enum without a value (TYPL-413 warns), an
+    /// enum set without a bit and a struct without a field. An enum whose one
+    /// value is refused is not reported as empty too.
+    #[test]
+    fn other_empty_declarations_are_not_typl_227() {
+        let checked = check_source(
+            "app",
+            "package app\nopen enum O {}\nenumset W {}\nopen enumset X {}\nstruct S {}\n",
+        );
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .all(|d| d.severity != Severity::Error)
+        );
+        let checked = check_source("app", "package app\nenum E { A = x }\n");
+        assert_eq!(codes(&checked), ["TYPL-203"]);
     }
 
     /// An integer too large for `int64`, in either direction, was dropped by

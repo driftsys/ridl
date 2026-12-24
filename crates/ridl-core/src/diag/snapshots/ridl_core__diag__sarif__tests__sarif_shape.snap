@@ -554,6 +554,15 @@ expression: log
               }
             },
             {
+              "id": "TYPL-227",
+              "shortDescription": {
+                "text": "strict enum or union declares no value or arm"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
               "id": "TYPL-301",
               "shortDescription": {
                 "text": "stream type `<T>` outside interaction position"
@@ -1995,7 +2004,7 @@ expression: log
       "results": [
         {
           "ruleId": "RIDL-100",
-          "ruleIndex": 74,
+          "ruleIndex": 75,
           "level": "warning",
           "message": {
             "text": "signal without a timing annotation"
@@ -2060,7 +2069,7 @@ expression: log
         },
         {
           "ruleId": "MANI-101",
-          "ruleIndex": 204,
+          "ruleIndex": 205,
           "level": "error",
           "message": {
             "text": "could not fetch `demo`"
