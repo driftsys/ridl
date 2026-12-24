@@ -14,7 +14,7 @@ breaking lines, at the consumer path.
 
 **Tech stack:** Rust, `crates/ridl-diff`; Markdown records.
 
-**Spec:** `docs/wip/2026-12-23-remote-type-comparison-design.md`
+**Spec:** `docs/archive/2026-12-23-remote-type-comparison-design.md`
 
 ## Global constraints
 

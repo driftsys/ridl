@@ -1,6 +1,7 @@
 # Compare the remote types a workspace uses
 
-Status: approved by the owner on 2026-12-24. Short design, for one pull request.
+Status: implemented. Approved by the owner on 2026-12-24. Short design, for one
+pull request.
 
 ## Why
 

@@ -1377,3 +1377,15 @@ provenance. Nothing here is normative — the current references live in
   [Describing a system](../book/rsdl.md),
   [the generated code chapter](../book/generated-code.md) and
   [Writing a port](../book/writing-a-port.md).
+- **2026-12-23-remote-type-comparison-design.md** and
+  **2026-12-23-remote-type-comparison-plan.md** — the design/plan pair for the
+  comparison by `ridl diff` of used remote types by the local rules. Archived on
+  2026-12-24, after the implementation tests passed on the development branch;
+  this is not a merge or release claim. The design's status line and its
+  statement about the catalog hash are corrected, and the plan names the design
+  by its new path. The plan's tasks are not a description of the as-built code.
+  The durable records are the 2026-12-24 amendments of
+  [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md),
+  [ADR-0029](../decisions/ADR-0029-stability-policy.md) and
+  [ADR-0037](../decisions/ADR-0037-nested-interface-members.md), and
+  [Evolving an interface](../book/evolving-an-interface.md).
