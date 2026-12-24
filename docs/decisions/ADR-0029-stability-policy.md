@@ -258,6 +258,18 @@ comparisons now exit 1 and end that history, and that the comparison of a
 retired and declared-again interface can now exit 0.
 [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rules.
 
+**Amended 2026-12-24 — used remote declarations.** Through a changed import pin,
+`ridl diff` judges a remote declaration that the workspace uses by the rules of
+a local one, so comparisons that reported `identical` or `compatible` can report
+breaking: for example a removed, renamed or reordered struct field, union arm or
+enum value, a renumbered enum value, a retyped struct field or union arm, and a
+changed init value of a scalar type. These are policy-frozen contracts under
+decisions 1, 3 and 4; no dump row exists for them. Each also ends the compatible
+catalog history of a unit whose interfaces reach the declaration. This change
+must ship in a declared pre-1.0 minor release, never a patch, and the release
+notes must state that these comparisons now exit 1 and end that history.
+[ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rule.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first

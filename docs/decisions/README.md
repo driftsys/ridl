@@ -726,7 +726,10 @@ other entry below is Accepted.
   set that lost `open` is reported as `enum_closed` at surviving consumer paths.
   Amended 2026-12-23, decision 13: the remote lines follow a renamed or moved
   interface to its new path, and a remote declaration that changes kind is
-  `kind_changed`.
+  `kind_changed`. Amended 2026-12-24, decision 13: a change of a remote
+  declaration that the workspace uses is breaking when the same change of a
+  local declaration is, except for its visibility, and for the width and the
+  constraint of a remote scalar that no interaction reaches.
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;
