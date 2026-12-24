@@ -495,3 +495,66 @@ interface Cabin {
         "the face must be skipped, or this test proves nothing:\n{emitted}"
     );
 }
+
+/// Member names whose snake case is a method of a standard library trait that a
+/// generated or runtime value can implement: a dot call finds such a trait
+/// method before an inherent `&mut self` method.
+const TRAIT_METHOD_NAMES: [&str; 12] = [
+    "into", "tryInto", "clone", "borrow", "asRef", "toOwned", "from", "default", "drop", "eq",
+    "hash", "fmt",
+];
+
+/// Writes one member declaration of a kind for a member name.
+type Member = fn(&str) -> String;
+
+/// The emitter calls a member through a path that names it, so a member whose
+/// name is also a trait method's compiles: every member kind, every stream form
+/// and a nested interface member, on the async client, the blocking client and
+/// the dispatcher.
+#[test]
+fn members_named_like_trait_methods_compile() {
+    let kinds: [(&str, Member); 9] = [
+        ("Cmd", |n| format!("command {n}(x: V) @[..50ms]")),
+        ("Qry", |n| format!("query {n}(x: V): V @[..50ms]")),
+        ("Sig", |n| format!("signal {n} : V @10ms")),
+        ("Evt", |n| format!("event {n} : V @[100ms..1s]")),
+        ("Up", |n| format!("command {n}(x: <bytes>) @[..1s]")),
+        ("Ret", |n| format!("query {n}(x: V): <V> @[..1s]")),
+        ("Feed", |n| format!("query {n}(x: <V>): V @[..1s]")),
+        ("Dup", |n| format!("query {n}(x: <bytes>): <bytes> @[..1s]")),
+        ("Nest", |n| format!("{n} : Leaf")),
+    ];
+    let mut source = String::from(
+        "package probe.traitnames\n\
+         type V : integer [0..5]\n\
+         interface Leaf { command set(x: V) @[..50ms] }\n",
+    );
+    for (interface, member) in kinds {
+        source.push_str(&format!("interface {interface} {{\n"));
+        for name in TRAIT_METHOD_NAMES {
+            source.push_str(&format!("  {}\n", member(name)));
+        }
+        source.push_str("}\n");
+    }
+    // `Into::into` takes `self` by value, so on a client held by value a dot
+    // call finds it before the member. The consumer reaches the member by
+    // its path, or by a dot call on a `&mut` reference.
+    let consumer = "
+        pub fn reach_the_member<P>(mut client: cmd::Client<P>, level: V)
+        where
+            P: ::ridl_rt::port::Encoded<Encoding = ::ridl_rt::encoding::FlatBuffers>
+                + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable,
+        {
+            drop(cmd::Client::into(&mut client, level));
+            let reference = &mut client;
+            drop(reference.into(level));
+        }
+    ";
+    let emitted = pipeline_compiles_with("trait_method_names", &source, consumer, &[]);
+    assert!(
+        !emitted.contains("__RIDL_NO_FACE_"),
+        "the face must not be skipped, got:\n{emitted}"
+    );
+}

@@ -7552,7 +7552,7 @@ pub mod log {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.clear(&__arg);
+                                    Provider::clear(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -7618,7 +7618,7 @@ pub mod log {
                                             streams.upload = Some(
                                                 __ridl_boxed(|| InputSlot {
                                                     claim: claim.id,
-                                                    consumer: p.upload(&__arg),
+                                                    consumer: Provider::upload(&mut *p, &__arg),
                                                     buffer: <super::Reading as ::ridl_rt::payload::Payload<
                                                         H::Encoding,
                                                     >>::BUFFER,
@@ -7695,7 +7695,7 @@ pub mod log {
                                                     H::Encoding,
                                                 >>::BUFFER,
                                                 held: None,
-                                                consumer: p.summarize(&__arg),
+                                                consumer: Provider::summarize(&mut *p, &__arg),
                                                 args: __arg,
                                                 __port: ::core::marker::PhantomData,
                                             }),
@@ -7769,7 +7769,7 @@ pub mod log {
                                                     H::Encoding,
                                                 >>::BUFFER,
                                                 held: None,
-                                                consumer: p.checked(&__arg),
+                                                consumer: Provider::checked(&mut *p, &__arg),
                                                 args: __arg,
                                                 __port: ::core::marker::PhantomData,
                                             }),
@@ -7840,7 +7840,7 @@ pub mod log {
                                         streams.history = Some(
                                             __ridl_boxed(|| StreamSlot {
                                                 claim: claim.id,
-                                                source: p.history(&__arg),
+                                                source: Provider::history(&mut *p, &__arg),
                                                 buffer: <super::Reading as ::ridl_rt::payload::Payload<
                                                     H::Encoding,
                                                 >>::BUFFER,
@@ -7920,7 +7920,7 @@ pub mod log {
                                                     __ridl_boxed(|| StreamSlot {
                                                         claim: claim.id,
                                                         source: __RidlPipeSource {
-                                                            inner: p.pipe(&__arg),
+                                                            inner: Provider::pipe(&mut *p, &__arg),
                                                             input_done: false,
                                                         },
                                                         buffer: <super::Reading as ::ridl_rt::payload::Payload<
@@ -8468,7 +8468,7 @@ pub mod log {
             }
             __RidlUploadStep::End => {
                 ::ridl_rt::face::Consumer::end(&mut stream.consumer);
-                let reply = p.summarize_reply(stream.consumer);
+                let reply = Provider::summarize_reply(&mut *p, stream.consumer);
                 let mut __buf = <super::Summary as ::ridl_rt::payload::Payload<
                     H::Encoding,
                 >>::BUFFER;
@@ -8715,7 +8715,7 @@ pub mod log {
             }
             __RidlUploadStep::End => {
                 ::ridl_rt::face::Consumer::end(&mut stream.consumer);
-                let reply = p.checked_reply(stream.consumer);
+                let reply = Provider::checked_reply(&mut *p, stream.consumer);
                 let mut __buf = <super::Level as ::ridl_rt::payload::Payload<
                     H::Encoding,
                 >>::BUFFER;
@@ -9681,7 +9681,7 @@ pub mod log {
                 level: super::super::Level,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.clear(level);
+                let mut __call = super::Client::clear(&mut self.inner, level);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -10491,7 +10491,7 @@ pub mod plain {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.latest(&__arg);
+                                    let reply = Provider::latest(&mut *p, &__arg);
                                     match <super::PlainLatest as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -10623,7 +10623,7 @@ pub mod plain {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.latest(limit);
+                let mut __call = super::Client::latest(&mut self.inner, limit);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -11884,7 +11884,7 @@ pub mod twin {
                                         streams.left = Some(
                                             __ridl_boxed(|| StreamSlot {
                                                 claim: claim.id,
-                                                source: p.left(&__arg),
+                                                source: Provider::left(&mut *p, &__arg),
                                                 buffer: <super::Reading as ::ridl_rt::payload::Payload<
                                                     H::Encoding,
                                                 >>::BUFFER,
@@ -11957,7 +11957,7 @@ pub mod twin {
                                         streams.right = Some(
                                             __ridl_boxed(|| StreamSlot {
                                                 claim: claim.id,
-                                                source: p.right(&__arg),
+                                                source: Provider::right(&mut *p, &__arg),
                                                 buffer: <super::Level as ::ridl_rt::payload::Payload<
                                                     H::Encoding,
                                                 >>::BUFFER,
@@ -14697,7 +14697,7 @@ pub mod docs {
                                             streams.put = Some(
                                                 __ridl_boxed(|| ByteInputSlot {
                                                     claim: claim.id,
-                                                    consumer: p.put(&__arg),
+                                                    consumer: Provider::put(&mut *p, &__arg),
                                                     buffer: [0u8; 16128],
                                                     held: None,
                                                 }),
@@ -14770,7 +14770,7 @@ pub mod docs {
                                             streams.note = Some(
                                                 __ridl_boxed(|| ByteInputSlot {
                                                     claim: claim.id,
-                                                    consumer: p.note(&__arg),
+                                                    consumer: Provider::note(&mut *p, &__arg),
                                                     buffer: [0u8; 16128],
                                                     held: None,
                                                 }),
@@ -14842,7 +14842,7 @@ pub mod docs {
                                         streams.fetch = Some(
                                             __ridl_boxed(|| ByteStreamSlot {
                                                 claim: claim.id,
-                                                source: p.fetch(&__arg),
+                                                source: Provider::fetch(&mut *p, &__arg),
                                                 buffer: [0u8; 16128],
                                                 held: None,
                                                 len: 0,
@@ -14915,7 +14915,7 @@ pub mod docs {
                                         streams.text = Some(
                                             __ridl_boxed(|| ByteStreamSlot {
                                                 claim: claim.id,
-                                                source: p.text(&__arg),
+                                                source: Provider::text(&mut *p, &__arg),
                                                 buffer: [0u8; 16128],
                                                 held: None,
                                                 len: 0,
@@ -17269,7 +17269,7 @@ pub mod raw_queries {
                                                 claim: claim.id,
                                                 buffer: [0u8; 16128],
                                                 held: None,
-                                                consumer: p.sum(&__arg),
+                                                consumer: Provider::sum(&mut *p, &__arg),
                                                 args: __arg,
                                                 __port: ::core::marker::PhantomData,
                                             }),
@@ -17345,7 +17345,7 @@ pub mod raw_queries {
                                                     __ridl_boxed(|| StreamSlot {
                                                         claim: claim.id,
                                                         source: __RidlPipeSource {
-                                                            inner: p.pipe(&__arg),
+                                                            inner: Provider::pipe(&mut *p, &__arg),
                                                             input_done: false,
                                                         },
                                                         buffer: <super::Reading as ::ridl_rt::payload::Payload<
@@ -17780,7 +17780,7 @@ pub mod raw_queries {
             }
             __RidlUploadStep::End => {
                 ::ridl_rt::face::ByteConsumer::end(&mut stream.consumer);
-                let reply = p.sum_reply(stream.consumer);
+                let reply = Provider::sum_reply(&mut *p, stream.consumer);
                 let mut __buf = <super::Summary as ::ridl_rt::payload::Payload<
                     H::Encoding,
                 >>::BUFFER;

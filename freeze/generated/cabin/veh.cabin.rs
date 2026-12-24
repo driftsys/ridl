@@ -4464,7 +4464,7 @@ pub mod cabin {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.set_level(&__arg);
+                                    Provider::set_level(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -4516,7 +4516,7 @@ pub mod cabin {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.average(&__arg);
+                                    let reply = Provider::average(&mut *p, &__arg);
                                     match <super::CabinAverage as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -4650,7 +4650,7 @@ pub mod cabin {
                 ::ridl_rt::sample::Sample<super::super::Temperature>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.temperature()
+                super::Client::temperature(&self.inner)
             }
             /// Sets the cabin level, below 100.
             ///
@@ -4670,7 +4670,7 @@ pub mod cabin {
                 level: super::super::Level,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.set_level(level);
+                let mut __call = super::Client::set_level(&mut self.inner, level);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -4713,7 +4713,7 @@ pub mod cabin {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.average(window);
+                let mut __call = super::Client::average(&mut self.inner, window);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {

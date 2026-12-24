@@ -1,6 +1,5 @@
 ---
 source: crates/ridlc/tests/corpus.rs
-assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
 ---
@@ -2375,7 +2374,7 @@ pub mod telemetry {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.fuel_level(&__arg);
+                                    let reply = Provider::fuel_level(&mut *p, &__arg);
                                     match <super::TelemetryFuelLevel as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -2505,7 +2504,7 @@ pub mod telemetry {
                 ::ridl_rt::sample::Sample<super::super::Odometer>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.distance()
+                super::Client::distance(&self.inner)
             }
             ///Sends query `fuelLevel` and waits for its outcome, as `block_on` over `Client::fuel_level`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Timeout`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
@@ -2521,7 +2520,7 @@ pub mod telemetry {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.fuel_level(args);
+                let mut __call = super::Client::fuel_level(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {

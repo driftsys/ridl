@@ -460,7 +460,7 @@ fn claim_arms(commands: &[Call], queries: &[Call], streams: &[Call]) -> TokenStr
                                 // arguments and `require` pass and before the
                                 // application's method runs (`Handler`).
                                 let accepted = h.settle(claim.id, Ok(&[]));
-                                p.#method(&__arg);
+                                Provider::#method(&mut *p, &__arg);
                                 accepted
                             }
                         }
@@ -509,7 +509,7 @@ fn claim_arms(commands: &[Call], queries: &[Call], streams: &[Call]) -> TokenStr
                                 )),
                             ),
                             Ok(()) => {
-                                let reply = p.#method(&__arg);
+                                let reply = Provider::#method(&mut *p, &__arg);
                                 match <#descriptor as ::ridl_rt::contract::Query>::ensure(
                                     &__arg,
                                     &reply,
@@ -585,7 +585,7 @@ fn claim_arms(commands: &[Call], queries: &[Call], streams: &[Call]) -> TokenStr
                                 } else {
                                     streams.#method = Some(__ridl_boxed(|| #slot {
                                         claim: claim.id,
-                                        source: p.#method(&__arg),
+                                        source: Provider::#method(&mut *p, &__arg),
                                         buffer: #buffer,
                                         held: None,
                                         #raw_fields

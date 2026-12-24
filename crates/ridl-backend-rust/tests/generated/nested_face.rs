@@ -2886,7 +2886,7 @@ pub mod widget {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.set_level(&__arg);
+                                    Provider::set_level(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -2938,7 +2938,7 @@ pub mod widget {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.read(&__arg);
+                                    let reply = Provider::read(&mut *p, &__arg);
                                     match <super::WidgetRead as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -3069,7 +3069,7 @@ pub mod widget {
                 ::ridl_rt::sample::Sample<super::super::Level>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.level()
+                super::Client::level(&self.inner)
             }
             /// Sets the widget's level.
             ///
@@ -3088,7 +3088,7 @@ pub mod widget {
                 level: super::super::Level,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.set_level(level);
+                let mut __call = super::Client::set_level(&mut self.inner, level);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -3129,7 +3129,7 @@ pub mod widget {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.read(at);
+                let mut __call = super::Client::read(&mut self.inner, at);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -4439,7 +4439,7 @@ pub mod screen {
                 ::ridl_rt::sample::Sample<super::super::Level>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.brightness()
+                super::Client::brightness(&self.inner)
             }
             /// The five indexed widgets.
             ///
@@ -4450,8 +4450,7 @@ pub mod screen {
             ) -> ::core::option::Option<
                 super::super::widget::blocking::Client<::ridl_rt::port::Borrowed<'_, P>>,
             > {
-                self.inner
-                    .slots(index)
+                super::Client::slots(&self.inner, index)
                     .map(|view| super::super::widget::blocking::Client::__ridl_view(
                         view,
                         self.timeout,
@@ -4466,7 +4465,7 @@ pub mod screen {
                 ::ridl_rt::port::Borrowed<'_, P>,
             > {
                 super::super::widget::blocking::Client::__ridl_view(
-                    self.inner.slot0(),
+                    super::Client::slot0(&self.inner),
                     self.timeout,
                 )
             }
@@ -5809,7 +5808,7 @@ pub mod panel {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.dim(&__arg);
+                                    Provider::dim(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -5861,7 +5860,7 @@ pub mod panel {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.glow(&__arg);
+                                    let reply = Provider::glow(&mut *p, &__arg);
                                     match <super::PanelGlow as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -5996,7 +5995,7 @@ pub mod panel {
                 level: super::super::Level,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.dim(level);
+                let mut __call = super::Client::dim(&mut self.inner, level);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -6037,7 +6036,7 @@ pub mod panel {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.glow(at);
+                let mut __call = super::Client::glow(&mut self.inner, at);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -6067,7 +6066,7 @@ pub mod panel {
                 ::ridl_rt::port::Borrowed<'_, P>,
             > {
                 super::super::widget::blocking::Client::__ridl_view(
-                    self.inner.widget(),
+                    super::Client::widget(&self.inner),
                     self.timeout,
                 )
             }

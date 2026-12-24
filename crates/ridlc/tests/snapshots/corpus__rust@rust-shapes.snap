@@ -14446,7 +14446,7 @@ pub mod station {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.set(&__arg);
+                                    Provider::set(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -14499,7 +14499,7 @@ pub mod station {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.reset(&__arg);
+                                    Provider::reset(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -14565,7 +14565,7 @@ pub mod station {
                                             streams.load = Some(
                                                 __ridl_boxed(|| ByteInputSlot {
                                                     claim: claim.id,
-                                                    consumer: p.load(&__arg),
+                                                    consumer: Provider::load(&mut *p, &__arg),
                                                     buffer: [0u8; 16128],
                                                     held: None,
                                                 }),
@@ -14638,7 +14638,7 @@ pub mod station {
                                             streams.feed = Some(
                                                 __ridl_boxed(|| InputSlot {
                                                     claim: claim.id,
-                                                    consumer: p.feed(&__arg),
+                                                    consumer: Provider::feed(&mut *p, &__arg),
                                                     buffer: <super::Inner as ::ridl_rt::payload::Payload<
                                                         H::Encoding,
                                                     >>::BUFFER,
@@ -14699,7 +14699,7 @@ pub mod station {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.read(&__arg);
+                                    let reply = Provider::read(&mut *p, &__arg);
                                     match <super::StationRead as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -14812,7 +14812,7 @@ pub mod station {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.outcome(&__arg);
+                                    let reply = Provider::outcome(&mut *p, &__arg);
                                     match <super::StationOutcome as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -14925,7 +14925,7 @@ pub mod station {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.checked(&__arg);
+                                    let reply = Provider::checked(&mut *p, &__arg);
                                     match <super::StationChecked as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -15038,7 +15038,7 @@ pub mod station {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.bounds(&__arg);
+                                    let reply = Provider::bounds(&mut *p, &__arg);
                                     match <super::StationBounds as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -15153,7 +15153,7 @@ pub mod station {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.old(&__arg);
+                                    let reply = Provider::old(&mut *p, &__arg);
                                     match <super::StationOld as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -15279,7 +15279,7 @@ pub mod station {
                                         streams.dump = Some(
                                             __ridl_boxed(|| ByteStreamSlot {
                                                 claim: claim.id,
-                                                source: p.dump(&__arg),
+                                                source: Provider::dump(&mut *p, &__arg),
                                                 buffer: [0u8; 16128],
                                                 held: None,
                                                 len: 0,
@@ -15359,7 +15359,7 @@ pub mod station {
                                                     __ridl_boxed(|| StreamSlot {
                                                         claim: claim.id,
                                                         source: __RidlBlendSource {
-                                                            inner: p.blend(&__arg),
+                                                            inner: Provider::blend(&mut *p, &__arg),
                                                             input_done: false,
                                                         },
                                                         buffer: <super::Inner as ::ridl_rt::payload::Payload<
@@ -16963,7 +16963,7 @@ pub mod station {
                 ::ridl_rt::sample::Sample<super::super::Count>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.tick()
+                super::Client::tick(&self.inner)
             }
             /// A range with both bounds, and an init value.
             ///
@@ -16978,7 +16978,7 @@ pub mod station {
                 ::ridl_rt::sample::Sample<super::super::Heat>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.heat()
+                super::Client::heat(&self.inner)
             }
             /// A lower bound only.
             ///
@@ -16993,7 +16993,7 @@ pub mod station {
                 ::ridl_rt::sample::Sample<super::super::Modes>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.modes()
+                super::Client::modes(&self.inner)
             }
             /// An upper bound only.
             ///
@@ -17008,7 +17008,7 @@ pub mod station {
                 ::ridl_rt::sample::Sample<super::super::Inner>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.inner()
+                super::Client::inner(&self.inner)
             }
             /// A command with two parameters, which induces its parameter struct.
             ///
@@ -17029,7 +17029,7 @@ pub mod station {
                 args: super::super::StationSetParams,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.set(args);
+                let mut __call = super::Client::set(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -17068,7 +17068,7 @@ pub mod station {
                 count: super::super::Count,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.reset(count);
+                let mut __call = super::Client::reset(&mut self.inner, count);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -17110,7 +17110,7 @@ pub mod station {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.read(tag);
+                let mut __call = super::Client::read(&mut self.inner, tag);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -17146,7 +17146,7 @@ pub mod station {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.outcome(args);
+                let mut __call = super::Client::outcome(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -17182,7 +17182,7 @@ pub mod station {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.checked(args);
+                let mut __call = super::Client::checked(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -17218,7 +17218,7 @@ pub mod station {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.bounds(args);
+                let mut __call = super::Client::bounds(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -17254,7 +17254,7 @@ pub mod station {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.old(args);
+                let mut __call = super::Client::old(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
