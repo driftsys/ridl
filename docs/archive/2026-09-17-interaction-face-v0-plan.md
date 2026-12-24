@@ -226,8 +226,7 @@ byte-identical.**
 
 This follows the convention the repository already pinned for exactly this
 situation. ADR-0017 decision 1 gave the proto backend
-`generate_with(package,
-others)` with "`generate(package)` retained as
+`generate_with(package, others)` with "`generate(package)` retained as
 `generate_with(package, &[])`", and recorded that later backends inherit the
 API. A companion entry point is also the less committed choice against ADR-0020
 decision 7, which replaces a backend's entry point with
@@ -401,16 +400,14 @@ descriptor shape.
 
 - [ ] **Step 1: Write failing dispatch-generation tests.** Assert in the
       generated source that
-      `dispatch<H, P>(h: &mut H, p: &mut P, buf: &mut
-      [u8]) -> usize`
-      checks the caller-owned buffer before polling, matches unknown interface
-      and ordinal values, maps the two `VerifyError` variants, evaluates
-      `require`, calls the provider, evaluates query `ensure`, maps
-      `EncodeError::Capacity` to the explicit invariant branch, and increments
-      its result only after successful settlement. Assert that it uses the
-      argument/reply maximum and that the event source uses its separate
-      event-only constant. Runtime behavior is tested after the include and
-      loopback harness exist in Task 5.
+      `dispatch<H, P>(h: &mut H, p: &mut P, buf: &mut [u8]) -> usize` checks the
+      caller-owned buffer before polling, matches unknown interface and ordinal
+      values, maps the two `VerifyError` variants, evaluates `require`, calls
+      the provider, evaluates query `ensure`, maps `EncodeError::Capacity` to
+      the explicit invariant branch, and increments its result only after
+      successful settlement. Assert that it uses the argument/reply maximum and
+      that the event source uses its separate event-only constant. Runtime
+      behavior is tested after the include and loopback harness exist in Task 5.
 - [ ] **Step 2: Run the focused test and verify failure.** Run:
       `cargo test -p ridl-backend-rust --test dispatch_generation` Expected:
       FAIL because `dispatch` is not generated.

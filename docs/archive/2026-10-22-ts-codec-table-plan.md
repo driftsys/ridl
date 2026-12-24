@@ -231,16 +231,17 @@ export interface Codec {
 }
 ```
 
-`loadCodec` reads the export `ridl_type_id` with `fn(exports, "ridl_type_id")`,
-so a module without it throws `CodecError` with `exportName` `ridl_type_id` at
-load. With `payloadTypes`, it resolves each name in order before it returns and
-rejects with `UnknownPayloadType` of the first miss. `typeId(name)` returns the
-cached id when the name was resolved, and otherwise encodes `name` with
-`TextEncoder`, allocates `bytes.length` bytes (a length of 0 calls
-`ridl_type_id(0, 0)` and allocates nothing), copies, calls, frees in `finally`,
-caches a result of 0 or more in a `Map<string, number>`, throws
-`UnknownPayloadType(name)` for -1, and throws `CodecError(\`ridl_type_id
-returned the invalid code ${code}\`)` for a code below -1.
+``loadCodec`` reads the export ``ridl_type_id`` with
+``fn(exports, "ridl_type_id")``, so a module without it throws ``CodecError``
+with ``exportName`` ``ridl_type_id`` at load. With ``payloadTypes``, it resolves
+each name in order before it returns and rejects with ``UnknownPayloadType`` of
+the first miss. ``typeId(name)`` returns the cached id when the name was
+resolved, and otherwise encodes ``name`` with ``TextEncoder``, allocates
+``bytes.length`` bytes (a length of 0 calls ``ridl_type_id(0, 0)`` and allocates
+nothing), copies, calls, frees in ``finally``, caches a result of 0 or more in a
+``Map<string, number>``, throws ``UnknownPayloadType(name)`` for -1, and throws
+``CodecError(\``ridl_type_id returned the invalid code ${code}\`)` for a code
+below -1.
 
 - [ ] **Step 1: Extend the fixture**
 
@@ -577,7 +578,7 @@ TypeScript backend accepting any value (the `yes` case).
        interface `<Name>`, interface number `<n>`."; and one sentence each for
        the four constants.
   - Refusals (`GenerateError::Unrepresentable`):
-    - `malformed codegen model: \`Catalog.hash\` is <n> bytes, not 32`;
+    - ``malformed codegen model: \``Catalog.hash\` is <n> bytes, not 32`;
     - a `tuple_collisions` entry:
       ``the induced tuple `<name>` has two shapes, (<first_fields joined by ", ">) and (<second_fields joined by ", ">); the codec module cannot name both``;
     - an induced tuple whose `InducedName.rust` equals a declared name:
@@ -726,11 +727,11 @@ snapshot, Task 7's round trip).
     `object.<f> = value.<f> === undefined ? null : <packed>`; unpack builds the
     literal of the required fields as `const result: t.<Name> = { … };` then
     `if (object.<f> !== null) result.<f> = <unpacked>;` and returns `result`.
-  - required field of an enum without a zero member (`= null` in the `.fbs`,
-    `FbSlot.needs_null_default`): unpack reads
-    `object.<f> === null ? absent("<qualified>", "<f>") : Number(object.<f>) as t.<E>`
-    where `function absent(type: string, field: string): never` throws
-    `new RangeError(\`field ${field} of ${type} is absent\`)`, emitted once at
+  - required field of an enum without a zero member (``= null`` in the ``.fbs``,
+    ``FbSlot.needs_null_default``): unpack reads
+    ``object.<f> === null ? absent("<qualified>", "<f>") : Number(object.<f>) as t.<E>``
+    where ``function absent(type: string, field: string): never`` throws
+    ``new RangeError(\``field ${field} of ${type} is absent\`)`, emitted once at
     the top of the file when needed.
   - induced tuple of an interaction (D-9):
     `export interface <InducedName.rust> { <field>: <ts type>; … }` emitted

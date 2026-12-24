@@ -19,8 +19,7 @@ supplies the catalog descriptor bytes.
 
 **Tech Stack:** Rust (edition 2021 for `ridl-rt`, rust-version 1.88), prost and
 protox for the codegen protocol, `quote` in the Rust backend,
-`cargo xtask
-freeze` for the frozen surfaces.
+`cargo xtask freeze` for the frozen surfaces.
 
 **Spec:** `docs/wip/2026-11-27-component-attach-tables-design.md`
 

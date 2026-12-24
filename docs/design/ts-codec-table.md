@@ -546,8 +546,7 @@ Named `bytes` and `string` types remain whole named elements.
 name. Its `failure` is `{ category: "corrupt" }` for malformed bytes, an
 oversized encoding, or any other exception a generated `encode` or `decode`
 throws, or
-`{ category: "contract", contract: { category:
-"invalid-value", rule } }` for a
+`{ category: "contract", contract: { category: "invalid-value", rule } }` for a
 constraint or UTF-8 violation, including a `RuleError` a generated `encode` or
 `decode` throws and the `ConstraintError` with rule `utf8` that a generated
 `encode` or `decode` throws for a string that is not well-formed. A `RuleError`

@@ -150,8 +150,7 @@ Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
 - Test: `crates/ridl-ir/src/codegen/tests.rs`
 
 Today `Path::interaction` starts with empty `rust` and `wire` and
-`named:
-false`, and the doc comment on `Path::named` says "every interaction
+`named: false`, and the doc comment on `Path::named` says "every interaction
 position today". Both change: the path starts at the interface name plus the
 interaction name, and it is named.
 
@@ -1427,8 +1426,7 @@ encoding of this request shape", which is what a plugin reads.
 
 Both sizers are keyed on a declaration's name today. Sizing an induced struct
 needs a second entry in each: proto3 already has
-`tuple_size(def, home, walk,
-depth)`; FlatBuffers already has
+`tuple_size(def, home, walk, depth)`; FlatBuffers already has
 `tuple_table_bound(home, tuple)`.
 
 - [ ] **Step 1: Write the failing test**

@@ -135,8 +135,7 @@ closure lives and where the ADR should send a reader directly.
 Separately, driftsys/ridl#184 made `just build` reach **two** members decision
 11 names, not one, and the sentence above is corrected in place rather than
 dated because it undercounted on the day it was written. It read
-"`cargo fmt
---all --check` sits in no `just` recipe, so `just verify` does not
+"`cargo fmt --all --check` sits in no `just` recipe, so `just verify` does not
 enforce one of the five things this decision names". At `4cffb74` the recipe
 read `build: compile test lint check` and `verify` ran `just build`, so two
 members were unreachable, not one: `cargo fmt --all --check` sat in no recipe at
@@ -991,8 +990,7 @@ disagreeing sources is the correct one.
     A are compiled or parsed in this workspace, not one, and the binding above
     covers only the first. PR #173 edited that one and the reference itself;
     both now read `FaultPage | DiagError`. The other two still declare
-    `union
-    FaultPageResult` and return it:
+    `union FaultPageResult` and return it:
 
     - `crates/ridl-syntax/test_data/parser/ok/appendix_a_full_example.ridl`,
       with its parser corpus snapshot. Parsing is all this fixture does, so no

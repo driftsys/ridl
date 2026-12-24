@@ -658,18 +658,16 @@ decided that the note above did not already carry.
    count in the position, every product of nested counts, and every locally
    known leaf, together: `[[veh.other.Speed; 0..2^20]; 0..2^20]` is refused over
    the product of its two counts,
-   `map<veh.other.Key, [boolean; 0..2^20];
-   0..2^20>` over its entry count
-   times its value's count, and `[(veh.other.Speed, [boolean; 0..2^31]); 0..4]`
-   over four of a local inner array that fits alone. What it does not charge is
+   `map<veh.other.Key, [boolean; 0..2^20]; 0..2^20>` over its entry count times
+   its value's count, and `[(veh.other.Speed, [boolean; 0..2^31]); 0..4]` over
+   four of a local inner array that fits alone. What it does not charge is
    anything at or below an unjudgeable leaf, and the leaf is the **whole named
    reference**, not only the foreign part of it: a local composite that reaches
    a foreign reference anywhere inside it is one leaf to
    `member_resolves_locally`, and the stand-in collapses all of it — its offset,
    its table, its vtable, its other members — to one byte.
-   `[veh.other.Speed;
-   0..2^31]` stays exempt because at one byte an element
-   the count fits; and `[Mid; 0..2_000_000_000]` with a local
+   `[veh.other.Speed; 0..2^31]` stays exempt because at one byte an element the
+   count fits; and `[Mid; 0..2_000_000_000]` with a local
    `Mid { s: veh.other.Speed }` stays exempt too, although its real charge is
    roughly ten times the ceiling, because a local table worth about 26 bytes
    becomes one. That is not unsound — an exempt type carries no codec, so no
@@ -983,8 +981,7 @@ reading the recursion: nineteen positions, each built out of bound with
 `new_unchecked`, encoded, and checked with `verify` — every one refused. The one
 position this coverage does **not** reach is an _anonymous_ inline constraint,
 which carries no `NamedScalar` and so has no `check` to call at all
-(driftsys/ridl#469). A **vacuous** named scalar (`ctor ==
-"new"`,
+(driftsys/ridl#469). A **vacuous** named scalar (`ctor == "new"`,
 `crate::NamedScalar::ctor`) emits no `check` at all (`emit_vacuous_type_def`),
 so `verify` calls nothing for one and the structural read is unchanged for that
 position, which is correct: a vacuous type has no constraint for `check` to

@@ -199,8 +199,7 @@ the review goes back to Sol with the findings.
 ## 4. The candidate checks
 
 All five run in one workspace-level pass (§5). "The workspace" is what
-`ridl
-check` loads from its entry point. Types of the standard package
+`ridl check` loads from its entry point. Types of the standard package
 `ridl.std` are excluded from every check below.
 
 ### 4.1 `inconsistent-unit` (finding)

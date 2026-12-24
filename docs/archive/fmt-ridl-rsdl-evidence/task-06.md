@@ -34,8 +34,7 @@ checks exact output, successful reparsing, a second formatting pass, node entry
 and exit structure, and non-whitespace/non-comma content including comments.
 Local `task-06-red-tests.diff` records the test diff on the base.
 
-- `cargo test -p ridl-fmt ridl_struct_preserves_direct_and_array_stream_types
-  --locked`:
+- `cargo test -p ridl-fmt ridl_struct_preserves_direct_and_array_stream_types --locked`:
   exit 101, expected output assertion failure. Actual text dropped both streams;
   expected text preserves `<T>` and `[<T>; 1..2]`.
 - `cargo test -p ridl-fmt ridl_ --locked`: exit 101, 16 expected layout/type
@@ -74,8 +73,7 @@ fixture formatted with both `<T>` and `[<T>; 1..2]` retained, exit 0; a second
 `task-06-stream-after.log`.
 
 The first initializer-preservation attempt exited 101 with
-`T= /* initializer */
-DEFAULT`: the parser excludes trivia before `=` from
+`T= /* initializer */ DEFAULT`: the parser excludes trivia before `=` from
 `InitValue`. Adding the canonical space before the verbatim initializer repairs
 that separate spacing assertion. Intermediate log:
 `task-06-intermediate-init-spacing.log`.

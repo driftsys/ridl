@@ -178,8 +178,7 @@ Each ruling: what was decided — why — what it costs if wrong.
   release from `main` is then marked breaking. — The breaking changes were
   accepted on driftsys/ridl#1059. — None; no tag and no publish follow.
 - **R-26** — `with_max_message_bytes` returns one error,
-  `LimitOutOfRange
-  { given }`, for both ends of the range 294 to 16,292; it
+  `LimitOutOfRange { given }`, for both ends of the range 294 to 16,292; it
   replaces `LimitTooSmall`. — `LimitTooSmall` is a false name for a value above
   the range, and one type is simpler than an enum of two. — A rename if the
   owner prefers two types.

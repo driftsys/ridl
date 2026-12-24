@@ -115,8 +115,7 @@ over its wrapper, and a named scalar, an enum and an enum set over the box table
 ADR-0019 decision 8 gives them. A constant projects no type and gets none.
 
 **The box root is decision 2's box read at the root.**
-`table <Name>Box { value:
-<resolved type> (id: 0); }` is the same table a
+`table <Name>Box { value: <resolved type> (id: 0); }` is the same table a
 non-table union arm is isolated in, and the two share one implementation rather
 than two that agree: `Codec::box_bodies` writes the encode, the verify and the
 decode once, and decision 2's arm and decision 8's root both call it. The slot

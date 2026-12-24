@@ -190,8 +190,7 @@ Interfaces block repeats the final signature.
 - Modify: `docs/specification/ridl-family-overview.md` §7 (MANI table, lines
   340-346): rows for MANI-015 and MANI-016
 - Modify: `docs/decisions/ADR-0002-*.md`: an
-  `Amended 2026-10-xx by
-  driftsys/ridl#801` line in the Status block and a
+  `Amended 2026-10-xx by driftsys/ridl#801` line in the Status block and a
   "**The `[backend.<name>]` tables**" paragraph in §4 after the `[codegen]` one
   (line 260), in the same form, with the toml example of spec section 3.1 and
   the sentence that separates it from rsdl's `backend.key` namespace

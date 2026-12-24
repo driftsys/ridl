@@ -657,8 +657,7 @@ indistinguishable, so no claim about any of the three can be exercised.
     what such a trace needs. A consumer that genuinely needs the last N samples
     of a state value can say so with existing vocabulary — a lookback query
     whose bounded return type carries the depth
-    (`query recentSpeed(): [Speed;
-    1..8]`), where the bound is already an IR
+    (`query recentSpeed(): [Speed; 1..8]`), where the bound is already an IR
     fact.
 
 23. **The retry-schedule check belongs to a downstream tool, not to `ridlc`.**

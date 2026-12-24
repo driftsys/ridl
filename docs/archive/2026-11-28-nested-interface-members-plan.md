@@ -44,9 +44,8 @@ both before Task 1.
   byte order of the key over the whole unit, as today.
 - IR change additive (ADR-0014): new oneof arm and new messages only.
 - Shared refusal message:
-  `nested interface members are not generated yet
-  (driftsys/ridl#1084)`,
-  naming the member.
+  `nested interface members are not generated yet (driftsys/ridl#1084)`, naming
+  the member.
 - ADR number: ADR-0037.
 - Prose is plain literal English. No story id (`E2.14`) in `crates/`,
   `docs/book/`, `docs/design/`, `docs/technotes/`, or the ridl reference (the
@@ -119,8 +118,7 @@ requires every catalogued code in `RIDL_PROFILE_CODES` with a living example.
 - Create: `docs/decisions/ADR-0037-nested-interface-members.md`
 - Modify: `docs/decisions/ADR-0015-qos-absorption-and-rpc-bounds.md` (decision
   16 at line 468, decision 17 at line 483: dated amendment paragraphs;
-  `##
-  Status` line)
+  `## Status` line)
 - Modify: `docs/decisions/README.md` (summary row for ADR-0037)
 - Modify: `docs/specification/ridl-language-reference.md` — §11 (line 1173, lock
   keys and the evolution rules of the member, which is where the reference
@@ -208,8 +206,7 @@ EOF
 - Modify: `crates/ridl-syntax/src/syntax_kind.rs:151` (add `NestedMemberDef`
   beside `SignalDef`)
 - Regenerate: `crates/ridl-syntax/src/ast/generated.rs` with
-  `cargo xtask
-  codegen`
+  `cargo xtask codegen`
 - Modify: `crates/ridl-syntax/src/ast.rs:223-250` (`InterfaceMember::Nested`),
   `ast.rs:380-400` (`is_doc_carrier`), `HasName`/`HasDocComments` impls
 - Modify: `crates/ridl-syntax/src/parser.rs:1156-1222` (`interface_body`),
@@ -223,9 +220,8 @@ EOF
 - Create: `crates/ridl-sem/src/check/nested.rs` (`mod nested;` in `check.rs`)
 - Modify: `crates/ridl-sem/src/check.rs:4061-4195` (member loop and
   `lower_interaction`; skip nested members in the signal pre-pass, the timing
-  pass and the contract environment); tests appended to `check.rs`'s
-  `mod
-  tests` beside `ridl_143_reports_per_shape_in_the_list` (line 16804)
+  pass and the contract environment); tests appended to `check.rs`'s `mod tests`
+  beside `ridl_143_reports_per_shape_in_the_list` (line 16804)
 - Modify: `crates/ridl-core/src/diag.rs` (RIDL-159 to RIDL-165 after RIDL_157 at
   line 925)
 - Modify: `crates/ridlc/tests/corpus.rs:570` (`RIDL_PROFILE_CODES`) and
@@ -243,14 +239,10 @@ EOF
   - `ast::InterfaceMember::Nested(NestedMemberDef)`.
   - `DiagCode::RIDL_159` … `DiagCode::RIDL_165`.
   - In `check/nested.rs`:
-    `pub(super) struct NestedTarget { pub qualified: String,
-    pub count: Option<u32> }`
+    `pub(super) struct NestedTarget { pub qualified: String, pub count: Option<u32> }`
     and
-    `pub(super) fn check_nested_member(checker:
-    &mut Checker, member: &ast::NestedMemberDef, outer_public: bool) ->
-    Option<NestedTarget>`;
-    `pub(super) fn reaches_itself(start: &str, edges:
-    &dyn Fn(&str) -> Vec<String>) -> Option<Vec<String>>`
+    `pub(super) fn check_nested_member(checker: &mut Checker, member: &ast::NestedMemberDef, outer_public: bool) -> Option<NestedTarget>`;
+    `pub(super) fn reaches_itself(start: &str, edges: &dyn Fn(&str) -> Vec<String>) -> Option<Vec<String>>`
     (the cycle walk, depth-independent).
   - Until Task 3 the lowering emits nothing for a nested member except its
     ordinal slot: `lower_interaction` is not called for it, and the ordinal
@@ -259,8 +251,7 @@ EOF
 - [ ] **Step 1: Write the failing parser tests**
 
 `nested_members.ridl` declares `interface Widget { signal data : u8 }` and
-`interface Screen { slot0 : Widget, /// doc\n slots : [Widget; 5], signal
-active : u8 }`,
+`interface Screen { slot0 : Widget, /// doc\n slots : [Widget; 5], signal active : u8 }`,
 and an inline `service Doors { left : Widget  right : Widget }`. The ok-corpus
 test `ridl_ok_corpus_is_lossless_error_free_and_matches_snapshots` picks it up.
 In `crates/ridl-syntax/src/ast.rs` tests:
@@ -300,8 +291,7 @@ Run: `cargo test -p ridl-syntax nested` Expected: FAIL — `NestedMemberDef` and
 - [ ] **Step 3: Implement the production**
 
 In `interface_body`, add the arm
-`Some(SyntaxKind::Ident) =>
-self.nested_member()`.
+`Some(SyntaxKind::Ident) => self.nested_member()`.
 `fn nested_member(&mut self)`: start `NestedMemberDef`, `self.name()`,
 `self.expect(SyntaxKind::Colon)`, `self.field_type()` (it already builds
 `PathType` or `ArrayType` through `array_or_map`, `parser.rs:2406`),
@@ -426,9 +416,7 @@ member loop, so RIDL-402 and RIDL-149 apply unchanged.
 Add RIDL-159, RIDL-161 to RIDL-165 as `Showcase` in `RIDL_PROFILE_CODES` with
 one source line each in `ridl-diag-showcase/main` and a line in its `NOTES`;
 RIDL-160 as
-`Elsewhere { fixture: "crates/ridl-sem/src/check/nested.rs",
-reason: "unreachable at nesting depth 1; provoked by a unit test of the
-checker" }`.
+`Elsewhere { fixture: "crates/ridl-sem/src/check/nested.rs", reason: "unreachable at nesting depth 1; provoked by a unit test of the checker" }`.
 Run `cargo xtask freeze update`.
 
 - [ ] **Step 11: Run the focused tests**
@@ -484,19 +472,15 @@ git commit -m "feat(ridl-sem): check nested interface members (RIDL-159 to RIDL-
 - Consumes: `ast::NestedMemberDef`, `check/nested.rs::NestedTarget` (Task 2).
 - Produces:
   - proto: `NestedMember nested_member = 22;` in `Decl.kind`;
-    `message NestedMember { string interface_ref = 1; optional uint32 count = 2;
-    repeated NestedInstance instances = 3; }`
+    `message NestedMember { string interface_ref = 1; optional uint32 count = 2; repeated NestedInstance instances = 3; }`
     and `message NestedInstance { uint32 number = 1; bool provisional = 2; }`.
     `Decl.name` holds the member name and `Decl.ordinal` its ordinal;
     `interface_ref` is the qualified name (`ui.Widget`); `instances` has one
     element for the named form and `count` elements in index order otherwise.
     (`InstanceNumber` already names a component instance in `system.proto:162`,
     hence `NestedInstance`.)
-  - `ridl_ir::v2::InstanceSlot<'a> { pub shape: InterfaceShape<'a>, pub member:
-    &'a Decl, pub index: Option<u32>, pub instance: &'a NestedInstance }`;
-    `impl Package { pub fn instances(&self) -> impl Iterator<Item =
-    InstanceSlot<'_>>; pub fn instance_name(&self, slot: &InstanceSlot<'_>) ->
-    String }`
+  - `ridl_ir::v2::InstanceSlot<'a> { pub shape: InterfaceShape<'a>, pub member: &'a Decl, pub index: Option<u32>, pub instance: &'a NestedInstance }`;
+    `impl Package { pub fn instances(&self) -> impl Iterator<Item = InstanceSlot<'_>>; pub fn instance_name(&self, slot: &InstanceSlot<'_>) -> String }`
     — `instance_name` is `catalog_name(&slot.shape)` + `.member` + `.index` when
     indexed; the caller wraps it in `LockKey::Service` when
     `slot.shape.is_inline()`, else `LockKey::Interface`.
@@ -632,16 +616,13 @@ the `continue` guard at line 503. `check_package`'s `number` step fills each
 `NestedInstance` from `numbering.numbers`. RIDL-418 is reported by the package
 that declares the instance, at the member name: `lower_package` records each
 nested member's name range in `CheckedPackage` (new field
-`nested_sites:
-Vec<(String, TextRange)>`, keyed by the instance name prefix) for
+`nested_sites: Vec<(String, TextRange)>`, keyed by the instance name prefix) for
 this.
 
 - [ ] **Step 7: Implement the retired-key owner**
 
 Replace the owner computation at `check.rs:355` with
-`fn retired_owner(unit:
-&str, key: &str, lock: &InterfaceLock, unit_packages: &[String]) ->
-Option<String>`:
+`fn retired_owner(unit: &str, key: &str, lock: &InterfaceLock, unit_packages: &[String]) -> Option<String>`:
 today's `rsplit_once('.')` owner when it is a package of the unit; otherwise,
 when the key is an instance key of an outer key `O` (strip a trailing decimal
 segment, then one identifier segment; `O` must be a key the lock holds, live or
@@ -705,8 +686,7 @@ Expected: PASS with no changed snapshot (`git status --porcelain -- '*.snap'` is
 empty). Mint RIDL-418 with a `Showcase` example if the showcase can hold an
 interface named in lowercase in a package with an uppercase segment, else
 `Elsewhere` with a fixture under `crates/ridl/tests/fixtures/`; run
-`cargo xtask
-freeze update`.
+`cargo xtask freeze update`.
 
 - [ ] **Step 13: Commit**
 
@@ -748,14 +728,11 @@ EOF
 - Consumes: `Package::instances`, `Package::instance_name`, `NestedInstance`
   (Task 3).
 - Produces: `ridl_diff::walk::InstanceMatching<'a>` with
-  `fn new(old: &[&'a
-  v2::Package], new: &[&'a v2::Package]) -> Self` and
-  `fn pair(&self, package:
-  &str, name: &str) -> Option<(&'a v2::Package, InstanceSlot<'a>)>`
+  `fn new(old: &[&'a v2::Package], new: &[&'a v2::Package]) -> Self` and
+  `fn pair(&self, package: &str, name: &str) -> Option<(&'a v2::Package, InstanceSlot<'a>)>`
   (pairs by frozen number within the unit) and
-  `fn retires(&self, unit: &str, number: u32)
-  -> bool`. Task 5 reads it for
-  the member rows.
+  `fn retires(&self, unit: &str, number: u32) -> bool`. Task 5 reads it for the
+  member rows.
 
 - [ ] **Step 1: Write the failing baseline tests**
 
@@ -778,8 +755,7 @@ In `baseline_gate.rs`, following the file's fixture pattern:
 Run: `cargo test -p ridl-cli --test baseline_gate instance` — FAIL, then PASS.
 RIDL-411: `interface_refusals` also walks `package.instances()` and refuses each
 `instance.provisional`, the message naming `instance_name`. RIDL-412:
-`fn dropped_instance_numbers<'a>(published: &'a [v2::Package], fresh: &'a
-[v2::Package]) -> Vec<(&'a v2::Package, String, u32)>`
+`fn dropped_instance_numbers<'a>(published: &'a [v2::Package], fresh: &'a [v2::Package]) -> Vec<(&'a v2::Package, String, u32)>`
 — every published instance number that is frozen and non-zero, absent from the
 fresh instances and shapes of its unit, and not among the fresh `retired`
 numbers. It reads the snapshots directly rather than the diff report, so it does
@@ -855,13 +831,11 @@ git commit -m "feat(ridl-diff): match nested instance numbers in baseline and di
 
 - Consumes: `InstanceMatching` (Task 4), `NestedMember` (Task 3).
 - Produces:
-  `Category::{NestedCountRaised, NestedCountLowered,
-  NestedMemberRenamed, NestedTargetChanged, NestedDepthIntroduced}`,
+  `Category::{NestedCountRaised, NestedCountLowered, NestedMemberRenamed, NestedTargetChanged, NestedDepthIntroduced}`,
   words `nested_count_raised`, `nested_count_lowered`, `nested_member_renamed`,
   `nested_target_changed`, `nested_depth_introduced`; `DiagCode::RIDL_166`,
   `DiagCode::RIDL_167`;
-  `ridlc::nested_refusals(packages: &[&v2::Package],
-  sites: &Sites) -> Vec<Diagnostic>`.
+  `ridlc::nested_refusals(packages: &[&v2::Package], sites: &Sites) -> Vec<Diagnostic>`.
 
 - [ ] **Step 1: Write the failing classify tests**
 
@@ -933,8 +907,7 @@ FAIL, then PASS. Mint RIDL-166 and RIDL-167 (`Elsewhere`, fixtures under
 backend, so nothing is partly built; IR dump emits skip it (`Emit::is_ir_dump`).
 `resolve` emits RIDL-167 at `offers_site` for each closure service with an
 inline or listed interface that has a nested member. Run
-`cargo xtask freeze
-update`.
+`cargo xtask freeze update`.
 
 - [ ] **Step 5: Write the failing tooling tests, implement, run**
 
@@ -957,12 +930,11 @@ surface.
 
 - [ ] **Step 6: Write the book chapter**
 
-`docs/book/nested-members.md`: one verified fence `` ```ridl `` declaring its
-own package (unique book-wide, for example `book.nested`) with `Widget`, a
-`Screen` holding `slot0 : Widget` and `slots : [Widget; 3]`, and doc comments;
-the lock keys it gets; the addressing; evolution (raise, lower with
-`--retire
-Screen.slots`, rename); the statement that nested members are not
+`docs/book/nested-members.md`: one verified fence ` ```ridl ` declaring its own
+package (unique book-wide, for example `book.nested`) with `Widget`, a `Screen`
+holding `slot0 : Widget` and `slots : [Widget; 3]`, and doc comments; the lock
+keys it gets; the addressing; evolution (raise, lower with
+`--retire Screen.slots`, rename); the statement that nested members are not
 generated yet (driftsys/ridl#1084) and that both per-instance members and an
 index parameter are legal. No `system` fence (the book holds exactly one,
 RSDL-601). Link to ADR-0037 and the reference sections instead of restating

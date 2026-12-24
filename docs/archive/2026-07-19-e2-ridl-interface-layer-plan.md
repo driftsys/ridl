@@ -307,8 +307,7 @@ message Contract {
 ```
 
 - Rust helpers in `ridl_ir::v2`:
-  `pub fn fallible_transport_identity(interface: &str, ordinal: u32,
-  fallible: &FallibleType) -> String`
+  `pub fn fallible_transport_identity(interface: &str, ordinal: u32, fallible: &FallibleType) -> String`
   returning `"{interface}#{ordinal}:{ok}|{err}"` (e.g.
   `VehicleStatus#9:FaultPage|DiagError`) — the ADR-0008 decision 4 rule, the
   single derivation both the TypeScript backend and the diff classifier call;
@@ -380,13 +379,11 @@ pub fn profile_of_path(path: &str) -> Profile  // ".ridl" => Ridl, else Typl
   other profiles (uxdl/rmdl/rsdl) stay `ReservedWord` in both.
 - Parser profile boundary, both directions: in a `.typl` parse, an interaction
   keyword (`ReservedWord` whose text is one of the nine) at declaration-start
-  position emits **TYPL-304** (`interaction declaration in
-  typl context`)
+  position emits **TYPL-304** (`interaction declaration in typl context`)
   instead of the generic FORM-105 — the first ADR-0007 decision-10 debt item
   lands. In a `.ridl` parse, a `ReservedWord` at declaration-start position
   emits **RIDL-403**
-  (`behaviour, user-interaction, or architecture declaration in ridl
-  context`).
+  (`behaviour, user-interaction, or architecture declaration in ridl context`).
   Both recover exactly as FORM-105 does today (ErrorNode, resync at the next
   top-level keyword).
 - `parse_file` derives the profile from `InputFile.path` via `profile_of_path`;
@@ -485,9 +482,7 @@ duration      = int_lit ( "us" | "ms" | "s" ) ;
   `StreamType`, `FallibleType`, `Timing`, `TimingRange`, `AttrBlock`.
 - Generated AST accessors (consumed by tasks 5–6, 8–12, 19–20):
   `InterfaceDef::{name(), members()}` where a member is
-  `ast::InterfaceMember { Signal(SignalDef), Event(EventDef),
-  Command(CommandDef), Query(QueryDef), Final(FinalDef),
-  Reserved(ReservedEntry) }`
+  `ast::InterfaceMember { Signal(SignalDef), Event(EventDef), Command(CommandDef), Query(QueryDef), Final(FinalDef), Reserved(ReservedEntry) }`
   (manual enum in `ast.rs`, like `StructMember`);
   `SignalDef::{name(), payload(), init_value(), timing()}`;
   `EventDef::{name(), payload(), timing()}`;
@@ -582,8 +577,7 @@ path_head   = camelCase_id | CamelCase_id | SCREAMING_SNAKE_ID ;
 - Generated accessors (consumed by tasks 5, 11, 12, 21):
   `AttrBlock::attributes()`;
   `Attribute::{key(), value(), predicate_kind(), expr()}` where
-  `predicate_kind()` returns `Option<ast::PredicateKind { Require,
-  Ensure }>`;
+  `predicate_kind()` returns `Option<ast::PredicateKind { Require, Ensure }>`;
   `BinaryExpr::{lhs(), op_token(), rhs()}`;
   `PrefixExpr::{op_token(), operand()}`; `MemberExpr::{base(), member_token()}`;
   `PathExpr::name_token()`; `ParenExpr::inner()`; `LiteralExpr::token()`. A
@@ -698,8 +692,7 @@ pub struct CheckedInterface {
 **Steps:**
 
 - [ ] Failing tests first: one per code above (including
-      `reserved
-      resetCounters` followed by `query resetCounters(...)` →
+      `reserved resetCounters` followed by `query resetCounters(...)` →
       RIDL-401, and `type X: m` inside an interface body → RIDL-107), plus an
       ordinal test on the Appendix A interface — currentSpeed `#1`, engineTemp
       `#2`, warnings `#3`, doorOpened `#4`, setGear `#5`, the reserved tombstone
@@ -772,8 +765,7 @@ pub struct CheckedPackage {
 - [ ] Port `backends/rust` + `ridlc` goldens to v2; delete v1; full local gate;
       commit.
 
-**Done when:** the pipeline emits IR v2 end to end (`ridlc build --emit
-ir-json`
+**Done when:** the pipeline emits IR v2 end to end (`ridlc build --emit ir-json`
 writes v2 JSON); v1 is gone; all E1 goldens are re-reviewed as v2.
 
 ---
@@ -901,8 +893,7 @@ pub fn service_catalog(db: &dyn salsa::Database, ws: Workspace,
   ordinal sequence). The codes stay 140/141 as documented even though they sit
   in the 4xx table — ADR-0008 decision 6 accepts the anomaly.
 - Lowering: `Package.services` per task 1's `Service` message — `interface_ref`
-  canonical, or `inline` as an `Interface` with `name ==
-  ""`. Services are
+  canonical, or `inline` as an `Interface` with `name == ""`. Services are
   posture-neutral: nothing else lowers (providing/ requiring is E6).
 - `SymbolKind` is **not** extended: a service's dotted name lives in the catalog
   namespace, not the type namespace (`service.member` addressing has no E2
@@ -1034,14 +1025,12 @@ Branch `e2-3-fallible` · commits `feat(ridl-sem): …` · model: opus.
   —
   - Left arm: any non-error named type; an `error`-modified left arm is the
     checker's arm-order error (message
-    ``success arm `X` is an error type — write `T | E` with the error
-    arm second``,
+    ``success arm `X` is an error type — write `T | E` with the error arm second``,
     code RIDL-303 family: emitted under **RIDL-303** since a fallible return
     whose success arm is an error type has no success path).
   - Right arm: exactly one **error type** (`Symbol.is_error`); a non-error right
     arm is an error with the gf §6.1 wording
-    (`` `Y` is not an error type — compose failure kinds into an error
-    union first ``),
+    (`` `Y` is not an error type — compose failure kinds into an error union first ``),
     also RIDL-303 family → emitted as RIDL-303.
   - RIDL-303 proper: a query returning a **bare** error type (no success path),
     inline or named.
@@ -1066,9 +1055,8 @@ Branch `e2-3-fallible` · commits `feat(ridl-sem): …` · model: opus.
       `query f(): CalError` and `query f(): CalError | CalError` → RIDL-303;
       `command c(e: CalError)` → RIDL-304; `error enum X { INVALID_VALUE = 0 }`
       → RIDL-307; the IR JSON snapshot shows
-      `"fallible": { "ok": "CalReport", "err":
-      "veh.common.CalError" }`
-      for a cross-package error arm.
+      `"fallible": { "ok": "CalReport", "err": "veh.common.CalError" }` for a
+      cross-package error arm.
 - [ ] Implement; full local gate; commit.
 
 **Done when:** fallible queries check and lower per gf §6.1; all four codes fire
@@ -1231,13 +1219,11 @@ pub fn generate(pkg: &ridl_ir::v2::Package)
   `export type Speed = number & { readonly __ridl: 'veh.common.Speed' };`
   (U64/I64 widths brand `bigint` instead of `number` — exactness beyond 2^53);
   const → `export const MAX_SPEED = 250.0;` (`as const` for strings); struct →
-  `export interface DoorPayload { sensorId: number;
-  isOpen: boolean; }` with
+  `export interface DoorPayload { sensorId: number; isOpen: boolean; }` with
   optional fields as `name?:`; enum →
   `export enum GearPosition { PARK = 0, … }`; enumset → branded number +
   `export const WarningFlagsBits = { … } as const;`; union → discriminated union
-  `export type FaultPageResult = { kind: 'page'; value: FaultPage } |
-  { kind: 'err'; value: DiagError };`;
+  `export type FaultPageResult = { kind: 'page'; value: FaultPage } | { kind: 'err'; value: DiagError };`;
   tuple → inline object type with the named fields; array → `readonly T[]` with
   bounds in a JSDoc `@bounds` tag; map → `ReadonlyArray<readonly [K, V]>`
   (deterministic, the Rust `Vec<(K, V)>` decision carried over); init values →
@@ -1315,18 +1301,14 @@ export type Result<T, E> =
   `export interface XProvider` — command/query handlers plus `publish`-side
   signal/event emitters (`currentSpeed: { publish(value: Speed): void }`).
   Transport-error comments use the gf §6.4 wording verbatim:
-  `infrastructure failure —
-  detected, undeclared`.
+  `infrastructure failure — detected, undeclared`.
 - Timing metadata: per interface,
-  `export const xTiming = { currentSpeed: { mode: 'strict-periodic',
-  minUs: 10000n, maxUs: 10000n, defaultApplied: false }, … } as const;`
+  `export const xTiming = { currentSpeed: { mode: 'strict-periodic', minUs: 10000n, maxUs: 10000n, defaultApplied: false }, … } as const;`
   (bigint microseconds — exactness preserved).
 - Contracts: per interaction, the observer stubs as data —
-  `export const xContracts = [{ id: 'VehicleStatus.setGear.require[0]',
-  kind: 'require', source: '…', signals: […], params: […] }] as const;`.
+  `export const xContracts = [{ id: 'VehicleStatus.setGear.require[0]', kind: 'require', source: '…', signals: […], params: […] }] as const;`.
 - Services:
-  `export const services = { 'veh.adas.cruise':
-  { interface: 'CruiseControl' } } as const;`
+  `export const services = { 'veh.adas.cruise': { interface: 'CruiseControl' } } as const;`
   (inline shapes name their generated anonymous interface
   `Service_veh_adas_cruise`).
 - Fallible transport identity: emitted as a JSDoc tag
@@ -1378,8 +1360,7 @@ interfaces.
   `ReturnType`/`FallibleType` (task 10), observer stubs (task 12),
   `fallible_transport_identity` (task 1).
 - Produces (consumed by task 22): `generate` keeps its E1 signature —
-  `pub fn generate(pkg: &ridl_ir::v2::Package) -> Result<Generated,
-  GenerateError>`
+  `pub fn generate(pkg: &ridl_ir::v2::Package) -> Result<Generated, GenerateError>`
   — with `rust_source` now covering interactions. The Rust interaction
   vocabulary, emitted once per generated module, dependency-free (the
   rustc-compile harness builds with no external crates):
@@ -1417,11 +1398,9 @@ pub struct ContractStub { pub id: &'static str, pub kind: ContractKind,
   runtime-internal — the doc comment uses the §6.1 wording), queries as
   `async fn get_average_speed(&self, window: Duration) -> Speed`, fallible
   queries as
-  `async fn calibrate(&self, target: Axle)
-  -> Result<CalReport, CalError>`
+  `async fn calibrate(&self, target: Axle) -> Result<CalReport, CalError>`
   (native `Result`, exhaustive by construction), stream returns as
-  `fn stream_faults(&self, filter: DiagFilter)
-  -> impl RidlStream<Item = FaultEvent>`
+  `fn stream_faults(&self, filter: DiagFilter) -> impl RidlStream<Item = FaultEvent>`
   (stream params take `impl RidlStream<Item = T>`); and a provider trait —
   `fn publish_current_speed(&mut self, value: Speed)`,
   `fn raise_door_opened(&mut self, occurrence: DoorPayload)`,
@@ -1429,14 +1408,12 @@ pub struct ContractStub { pub id: &'static str, pub kind: ContractKind,
   handlers. Transport-failure doc comments use the gf §6.4 sentence verbatim:
   `infrastructure failure — detected, undeclared`.
 - Timing metadata:
-  `pub const VEHICLE_STATUS_TIMING: &[(&str,
-  TimingConst)] = &[("currentSpeed", TimingConst { … }), …];`
+  `pub const VEHICLE_STATUS_TIMING: &[(&str, TimingConst)] = &[("currentSpeed", TimingConst { … }), …];`
   (u64 microseconds — durations are integral, exactness preserved).
 - Contracts: `pub const VEHICLE_STATUS_CONTRACTS: &[ContractStub] = …;` from the
   task 12 observer stubs.
 - Services:
-  `pub const SERVICES: &[(&str, &str)] =
-  &[("veh.adas.cruise", "CruiseControl"), …];`
+  `pub const SERVICES: &[(&str, &str)] = &[("veh.adas.cruise", "CruiseControl"), …];`
   — an inline shape names its generated anonymous interface
   `ServiceVehHvacCabin` (CamelCase of the dotted name).
 - Fallible transport identity: a doc comment
@@ -1454,8 +1431,7 @@ pub struct ContractStub { pub id: &'static str, pub kind: ContractKind,
       external crates.
 - [ ] The Appendix A corpus package generates and passes the existing
       rustc-compile test
-      (`rustc --edition 2024 --crate-type lib
-      --emit metadata`).
+      (`rustc --edition 2024 --crate-type lib --emit metadata`).
 - [ ] Full local gate; commit.
 
 **Done when:** generated Rust for the Appendix A `.ridl` package compiles via
@@ -1628,12 +1604,10 @@ pub fn classify(change: &Change, old: &ridl_ir::v2::Package,
       `--explain`.
 - [ ] Failing gating test (`crates/ridl/tests/diff_gate.rs`, via
       `CARGO_BIN_EXE_ridl` — the task 21 `ridl test` precedent):
-      `ridl diff
-      test_data/gate/base test_data/gate/breaking` exits **1**,
-      `ridl diff
-      test_data/gate/base test_data/gate/compatible` exits
-      **0**. The test runs inside `cargo test --workspace`, so the local merge
-      gate itself exercises the CI gating contract (ADR-0008 decision 11).
+      `ridl diff test_data/gate/base test_data/gate/breaking` exits **1**,
+      `ridl diff test_data/gate/base test_data/gate/compatible` exits **0**. The
+      test runs inside `cargo test --workspace`, so the local merge gate itself
+      exercises the CI gating contract (ADR-0008 decision 11).
 - [ ] Full local gate; commit.
 
 **Done when:** every row of the table is enforced by a test; the roadmap exit
@@ -1704,8 +1678,7 @@ rule); gf §6.1 (canonical-form lint → RIDL-308).
 
 - Create: `crates/ridl-sem/src/lint.rs`
 - Modify: `crates/ridl-sem/src/check.rs` (run the pass),
-  `crates/ridl-sem/
-  src/lib.rs`
+  `crates/ridl-sem/ src/lib.rs`
 - Test: lint tests, one per code
 
 **Interfaces:**
@@ -1724,9 +1697,9 @@ rule); gf §6.1 (canonical-form lint → RIDL-308).
     `frameCounter`, `frameNo` — envelope duplication (ridl §3.1); the message
     quotes the §3.1 domain-time exception so the legitimate case knows to keep
     its field and ignore the info.
-  - **RIDL-308** (warning): a named result union (`UnionDef.is_result`) in query
-    return position — `inline \`T | E\` is canonical` (gf §6.1, the new code
-    from the Global Constraints allocation).
+  - **RIDL-308** (warning): a named result union (``UnionDef.is_result``) in
+    query return position — ``inline \``T | E\` is canonical` (gf §6.1, the new
+    code from the Global Constraints allocation).
 - Lints are ordinary coded diagnostics (severity warning/info) — no separate
   lint driver, no configuration surface in E2.
 - Traceability note: the E2.10 row's "alias-not-required" lint needs no new work
@@ -1739,9 +1712,8 @@ rule); gf §6.1 (canonical-form lint → RIDL-308).
       queries in three interfaces → RIDL-405 (two interfaces → silent); a
       `FaultEvent`-style payload with `timestamp` on a **query stream return**
       stays silent but the same struct as a signal payload draws RIDL-406;
-      `query getFaultPage(...):
-      FaultPageResult` → RIDL-308 while the
-      inline spelling is silent.
+      `query getFaultPage(...): FaultPageResult` → RIDL-308 while the inline
+      spelling is silent.
 - [ ] Implement; full local gate; commit.
 
 **Done when:** all four lints fire on a real interface (the roadmap exit line)
@@ -1774,14 +1746,12 @@ inlays), §6.4 (Stratum-3 wording); ridl reference §9.2, §14; the E1
 - Hover on an interaction: kind, payload type (unit/range via the E1 hover
   data), ordinal, resolved timing with mode + bounds + the derived per-kind
   reading per gf §6.2 (signal:
-  `min = rate floor (debounce),
-  max = staleness bound (refresh ceiling)`;
-  event: `… (throttle)` / `… (TTL: stale occurrences discarded)`), and
-  `default [100ms..1000ms]
-  applied` when `default_applied`. Hover on a
-  fallible return: both arms plus the strata note ending with the gf §6.4
-  sentence verbatim: `infrastructure failure — detected, undeclared`. Hover on a
-  service: its interface and the posture-neutral note (ridl §14.5).
+  `min = rate floor (debounce), max = staleness bound (refresh ceiling)`; event:
+  `… (throttle)` / `… (TTL: stale occurrences discarded)`), and
+  `default [100ms..1000ms] applied` when `default_applied`. Hover on a fallible
+  return: both arms plus the strata note ending with the gf §6.4 sentence
+  verbatim: `infrastructure failure — detected, undeclared`. Hover on a service:
+  its interface and the posture-neutral note (ridl §14.5).
 - Inlay hints: interaction ordinals (`#1`…) beside every interaction and
   reserved tombstone inside interface bodies and service inline shapes — the gf
   §6.3 mitigation's editor half (the E1 struct-field inlays already exist; this
@@ -1862,19 +1832,16 @@ pub fn eval_expr(expr: &ast::Expr, env: &EvalEnv)
      here is a checker/testgen bug surfacing).
   2. **Require satisfiability sampling:** for every `require` whose references
      are all generatable (params with ranged types; clauses reading signals are
-     reported `skipped: reads live state — observer
-     territory (E5)`), draw
-     N param tuples from the `testgen` strategies, evaluate via `eval_expr`, and
+     reported `skipped: reads live state — observer territory (E5)`), draw N
+     param tuples from the `testgen` strategies, evaluate via `eval_expr`, and
      report the satisfied count. Zero satisfied out of N → reported as
-     `suspect: no sampled
-     input satisfies this precondition` (test-plane
+     `suspect: no sampled input satisfies this precondition` (test-plane
      finding, not a compile diagnostic — no code burned).
   3. `ensure` clauses are listed as observer stubs only (nothing to evaluate
      without a provider — E5's oracle executes them).
 - Exit codes: 0 all runs pass; 1 any range self-corpus failure or evaluation
   error; 2 compile/I/O error. `--format json` emits
-  `{ package, contracts: [{ id, status, satisfied, samples }],
-  ranges: [{ type, status }] }`.
+  `{ package, contracts: [{ id, status, satisfied, samples }], ranges: [{ type, status }] }`.
 - CI wiring (decision 11 — local gate): a `ridlc` integration test runs
   `ridl test` over the corpus workspace and asserts exit 0, so
   `cargo test --workspace` carries the property runs.

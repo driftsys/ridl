@@ -155,8 +155,7 @@ Ruling: S6-6 — Recommend a runtime `StreamError` for locally detected failures
 with a structural `failure` property: corrupt for malformed payloads, or
 contract / invalid-value / rule for constraint and utf8 failures. Keep remote
 transport errors unchanged, including their identity. Do not promise
-`instanceof
-SessionError` for local errors. Unknown payload types and mismatched
+`instanceof SessionError` for local errors. Unknown payload types and mismatched
 wasm catalog hashes are setup errors, reported before a request. Transform
 errors cancel the raw stream through normal pipe propagation; this currently
 sends interrupted (C8), not a newly invented outbound contract frame. Q6 gates
@@ -337,9 +336,7 @@ data.
 - [ ] **Driver commit proposal:**
       `feat(ts-runtime)!: add verified stream decoding and utf8 payload rules`.
       Body:
-      `BREAKING CHANGE: generated TypeScript rule unions include utf8;
-      regenerate TypeScript and wasm codecs together. Sorted payload rule codes
-      assign utf8 7 and variant 8.`
+      `BREAKING CHANGE: generated TypeScript rule unions include utf8; regenerate TypeScript and wasm codecs together. Sorted payload rule codes assign utf8 7 and variant 8.`
       No version bump is performed in this task.
 
 ### Task 2: Generate reply-stream functions and their metadata

@@ -216,8 +216,7 @@ harness does not compile them.
   `["veh.cabin"]`. (Review Focus 2.) A component cannot require the same
   interface twice (RSDL-309), so no test covers that case.
 - `dependencies_count_component_requires`:
-  `veh.cabin.depends_on ==
-  ["veh.climate"]`,
+  `veh.cabin.depends_on == ["veh.climate"]`,
   `veh.climate.dependents == ["veh.cabin"]`.
 - `system_package_depends_on_member_component_packages`: a temporary copy of
   `ws-rsdl` (through `TempWorkspace::copy("ws-rsdl")`) with `"ops"` added to the
@@ -265,8 +264,7 @@ harness does not compile them.
       §4.3).
 
 - [ ] **Step 5: Run**:
-      `cargo test -p ridl-mcp --locked && cargo test -p
-      ridl-cli --locked --test servers`.
+      `cargo test -p ridl-mcp --locked && cargo test -p ridl-cli --locked --test servers`.
       Expected: pass.
 
 - [ ] **Step 6: Commit**:
@@ -306,9 +304,8 @@ shared and which you kept, and why.
       `ridlc::load_diff_side` from `git show edeec6e^:crates/ridl/src/main.rs`,
       near line 461.)
 - [ ] **Step 3:** Run
-      `cargo test -p ridlc --locked && cargo test -p ridl-cli
-      --locked`.
-      Every file under `crates/ridl/tests/` is unchanged and every test passes.
+      `cargo test -p ridlc --locked && cargo test -p ridl-cli --locked`. Every
+      file under `crates/ridl/tests/` is unchanged and every test passes.
       (Review Focus 4.)
 - [ ] **Step 4: Commit**:
       `refactor(ridlc): share one copy of the snapshot helpers with the CLI`
@@ -337,18 +334,16 @@ differ from `ws/` only by their own edits. Then update every test whose
 assertions these additions change (for example a declaration count), and say
 which in the commit message.
 
-- `diff_uses_std_as_context`: a fixture variant that appends to
-  `struct
-  Reading` a field whose type is from `ridl.std` (the #598 case);
-  `ridl_diff` gives the verdict `ridl diff --format json` gives on the same
-  pair, and the test fails when `&[ridlc::std_ir()]` is replaced by `&[]`.
+- `diff_uses_std_as_context`: a fixture variant that appends to `struct Reading`
+  a field whose type is from `ridl.std` (the #598 case); `ridl_diff` gives the
+  verdict `ridl diff --format json` gives on the same pair, and the test fails
+  when `&[ridlc::std_ir()]` is replaced by `&[]`.
 - `resolve_reports_visibility`: the internal declaration → `"internal"`; `Speed`
   → `"public"`.
 - `resolve_reports_each_kind`: `Reading` struct, `Health` enum, `Outcome` union,
   `Status` interface, the const, the enumset → their exact `kind` words.
 - `list_interactions_reports_the_header`:
-  `interface.doc == "The status
-  interface."`, plus the label, the deprecation
+  `interface.doc == "The status interface."`, plus the label, the deprecation
   reason and `number`.
 - `locations_are_complete`: `Speed`'s location equals the full
   `{path, start: {line, column}, end: {line, column}}` of the name `Speed` in
@@ -373,8 +368,7 @@ which in the commit message.
       Expected: pass. For each test, make its named change in the code, see it
       fail, restore the code.
 - [ ] **Step 2: Commit**:
-      `test(ridl-mcp): pin the lookup outputs and the
-      overlay file order`
+      `test(ridl-mcp): pin the lookup outputs and the overlay file order`
 
 ---
 
@@ -418,12 +412,10 @@ which in the commit message.
 - [ ] **Step 8: README.** Add that `ridl_dependencies.imports` lists the member
       manifest's `[imports]` only, not the workspace root's shared `[imports]`.
 - [ ] **Step 9:** Run `cargo test -p ridl-mcp -p ridl-core --locked`, then
-      `prim fmt` on changed Markdown and JSON, `just check`,
-      `just
-      link-check`, `just book-check`. Expected: pass.
+      `prim fmt` on changed Markdown and JSON, `just check`, `just link-check`,
+      `just book-check`. Expected: pass.
 - [ ] **Step 10: Commit**:
-      `fix(ridl-mcp): refuse source-mode overlays and
-      describe every tool input`,
+      `fix(ridl-mcp): refuse source-mode overlays and describe every tool input`,
       and a separate `docs(docs): link the MCP README from the book by URL` if
       you prefer to split the docs changes.
 

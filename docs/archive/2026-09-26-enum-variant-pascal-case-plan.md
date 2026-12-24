@@ -37,8 +37,8 @@ Read both before Task 1.
   new algorithm.
 - RIDL-149 over an enum's values is keyed on `pascal_case` **alone** (design
   §5.2). Do not add a `snake_case` key.
-- The message form is `Collision::Pascal(String)`, and its text is fixed in Task
-  3. It names `pascal_case` and no other transform.
+- The message form is `Collision::Pascal(String)`, and its text is fixed in
+  Task 3. It names `pascal_case` and no other transform.
 - A `reserved` enum value, and a value name repeated verbatim, stay out of the
   check (design §5.1, §5.3). The verbatim repeat is driftsys/ridl#554; do not
   fix it here.
@@ -372,8 +372,7 @@ git commit -m "feat(ridl-ir): carry the pascal_case spelling in the codegen mode
 
 - Consumes: `ridl_ir::name::pascal_case` (Task 1).
 - Produces: `Collision::Pascal(String)`; the method
-  `fn check_enum_value_projection(&mut self, name: &str, range: TextRange,
-pascal_seen: &mut HashMap<String, (String, TextRange)>)`.
+  `fn check_enum_value_projection(&mut self, name: &str, range: TextRange, pascal_seen: &mut HashMap<String, (String, TextRange)>)`.
 
 - [ ] **Step 1: Write the failing tests**
 

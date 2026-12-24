@@ -219,13 +219,10 @@ point, as RIDL-167 is.
 
 - [ ] `git -C /Users/sebastientasson/Workspace/driftsys/ridl-1512 log --oneline -3`
       shows
-      `67e4cf283 docs(ridl): plan the Rust face of nested interface
-      members, stage 1`
+      `67e4cf283 docs(ridl): plan the Rust face of nested interface members, stage 1`
       on top of
-      `b811b1def docs(ridl): design the Rust face
-      of nested interface members, stage 1`
-      and `cc276599e chore(release):
-      0.25.0`.
+      `b811b1def docs(ridl): design the Rust face of nested interface members, stage 1`
+      and `cc276599e chore(release): 0.25.0`.
 - [ ] `./bootstrap` has run in the worktree (hooks, `prim`, the pinned tools).
 - [ ] `cargo test -p ridl-backend-rust --test interaction_face` and
       `cargo test -p ridl --test nested_refusal` pass.
@@ -462,20 +459,16 @@ exits 1 with RIDL-167, and the message does not name the emit.
 
 At `lib.rs:1689`: refuse when `has_nested_member(&packages)` and either a
 resolved plugin exists or a requested emit has
-`accepts_nested_members() ==
-false`; name the first such emit in request order,
+`accepts_nested_members() == false`; name the first such emit in request order,
 else the first plugin. The message reads:
-``nested interface members are not generated for `<refused>`
-yet: `<Shape>.<member>` nests `<Target>`, so this build wrote nothing — build
-with an emit that generates them, or remove the member (driftsys/ridl#1512)``.
+``nested interface members are not generated for `<refused>` yet: `<Shape>.<member>` nests `<Target>`, so this build wrote nothing — build with an emit that generates them, or remove the member (driftsys/ridl#1512)``.
 Rewrite the RIDL-167 doc comment and the corpus reason text to state the emit
 rule; the rsdl site stays until Task 7.
 
 - [ ] **Step 9: Run the tests and refresh the protocol dump**
 
 Run:
-`cargo test -p ridl --test nested_refusal && cargo test -p ridlc && cargo
-xtask freeze update && cargo xtask freeze check`
+`cargo test -p ridl --test nested_refusal && cargo test -p ridlc && cargo xtask freeze update && cargo xtask freeze check`
 Expected: PASS; `git diff --stat freeze/` shows only `codegen-protocol.txt` with
 added lines.
 
@@ -553,12 +546,11 @@ EOF
 - Produces: in the descriptor, one `Interface` row per instance: `name` =
   `instance_row_name`, `number` and `provisional` from the instance, `members`
   and `reserved_ordinals` those of the nested interface,
-  `nested_in =
-  NestedOf { outer, member, index }` (`index` absent for the
-  named form). The outer row lists no member for the nested ordinal. Row order:
-  every row, an instance row included, in (number, name) order, as today;
-  `nested_in` says which outer interface a row belongs to. Task 5's `NESTED`
-  constant and Task 7's attach table follow the same order.
+  `nested_in = NestedOf { outer, member, index }` (`index` absent for the named
+  form). The outer row lists no member for the nested ordinal. Row order: every
+  row, an instance row included, in (number, name) order, as today; `nested_in`
+  says which outer interface a row belongs to. Task 5's `NESTED` constant and
+  Task 7's attach table follow the same order.
 
 ```fbs
 // The place of a nested interface instance (ADR-0037, ADR-0038).
@@ -576,8 +568,7 @@ table NestedOf {
       every literal**
 
 Run:
-`cargo xtask descriptor-codegen && cargo build -p ridl-descriptor -p
-ridl-transport-ws -p ridl-loopback --all-features`
+`cargo xtask descriptor-codegen && cargo build -p ridl-descriptor -p ridl-transport-ws -p ridl-loopback --all-features`
 Expected: builds; no row has `nested_in` yet.
 
 - [ ] **Step 2: Write the failing descriptor tests**
@@ -654,9 +645,7 @@ fn an_instance_row_gets_its_timings_under_its_own_number() {
 - [ ] **Step 3: Run them to verify they fail**
 
 Run:
-`cargo test -p ridl-descriptor nested instance && cargo test -p ridl-ir
-the_hash_covers && cargo test -p ridl-transport-ws --all-features --test
-descriptor && cargo test -p ridl-loopback --all-features instance_row`
+`cargo test -p ridl-descriptor nested instance && cargo test -p ridl-ir the_hash_covers && cargo test -p ridl-transport-ws --all-features --test descriptor && cargo test -p ridl-loopback --all-features instance_row`
 Expected: the descriptor tests FAIL on the row list (no instance rows; the zero
 rule does not fire). The hash, transport and loopback tests may already pass,
 because those readers treat every row alike; record which, and keep each as a
@@ -690,9 +679,7 @@ PASS after.
 - [ ] **Step 6: Run the crate tests and the freeze check**
 
 Run:
-`cargo test -p ridl-descriptor --all-features && cargo test -p ridl-ir &&
-cargo test -p ridl-transport-ws --all-features && cargo test -p ridl-loopback
---all-features && cargo xtask freeze check`
+`cargo test -p ridl-descriptor --all-features && cargo test -p ridl-ir && cargo test -p ridl-transport-ws --all-features && cargo test -p ridl-loopback --all-features && cargo xtask freeze check`
 Expected: tests PASS. With the `runtime-crates` row deleted, the freeze check
 passes and prints the notice for the row-less surface; the `wire` line
 `catalog-hash veh.cabin 59b9f924…` is unchanged, and so is
@@ -878,9 +865,7 @@ fn register_records_the_timings_of_each_instance() {
 - [ ] **Step 3: Run them to verify they fail**
 
 Run:
-`cargo test -p ridl-rt --all-features --test borrowed_port && cargo test
--p ridl-rt --all-features --lib && cargo test -p ridl-loopback --all-features
-register`
+`cargo test -p ridl-rt --all-features --test borrowed_port && cargo test -p ridl-rt --all-features --lib && cargo test -p ridl-loopback --all-features register`
 Expected: FAIL — `next` forwards and consumes, `instance` reports the outer
 number, and the loopback reads `Unbounded` for instance 7.
 
@@ -893,13 +878,10 @@ of `I::NESTED` with its number and members.
 - [ ] **Step 5: Run the tests, the doctests and the freeze check**
 
 Run:
-`cargo test -p ridl-rt --all-features && cargo test -p ridl-rt
---no-default-features && cargo test -p ridl-loopback --all-features && cargo
-xtask freeze check`
+`cargo test -p ridl-rt --all-features && cargo test -p ridl-rt --no-default-features && cargo test -p ridl-loopback --all-features && cargo xtask freeze check`
 Expected: PASS; `runtime-crates` reports additions only for `ridl-rt` and
 `ridl-loopback` (after Task 2 the surface is not compared until its row returns;
-then run `cargo semver-checks -p ridl-rt --baseline-rev
-cc276599e` by hand and
+then run `cargo semver-checks -p ridl-rt --baseline-rev cc276599e` by hand and
 expect no break).
 
 **Done when:** a `Borrowed` view forwards every call with the number it is
@@ -951,8 +933,7 @@ regenerated.
 - Modify: `crates/ridl-backend-rust/src/face/blocking.rs` (the blocking client's
   view constructor)
 - Regenerate: `crates/ridl-backend-rust/tests/generated/*.rs`
-  (`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test
-  interaction_face_regeneration`;
+  (`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test interaction_face_regeneration`;
   the same for the other regeneration tests), `freeze/generated/*`
   (`cargo xtask freeze update`)
 - Modify: `crates/ridl-backend-rust/tests/support/doubles.rs` (the number on
@@ -967,13 +948,11 @@ regenerated.
   - `Client` and `Publisher` gain the field
     `iface: ::ridl_rt::contract::InterfaceNo`; `Bind::new` sets it from
     `<Iface as Interface>::NUMBER`.
-  - `impl<P: <struct bounds>> Client<P> { #[allow(dead_code)] pub(crate) fn
-    __ridl_view(port: P, iface: InterfaceNo) -> Self }`,
+  - `impl<P: <struct bounds>> Client<P> { #[allow(dead_code)] pub(crate) fn __ridl_view(port: P, iface: InterfaceNo) -> Self }`,
     in an impl block with the struct's port bounds only and no encoding
     predicates; it checks no catalog and registers no check. The same on
     `Publisher<W>`, and on `blocking::Client<P>` as
-    `__ridl_view(inner: super::Client<P>, timeout:
-    Option<::std::time::Duration>) -> Self`.
+    `__ridl_view(inner: super::Client<P>, timeout: Option<::std::time::Duration>) -> Self`.
   - `send_<name>(__port: &mut P, __iface: InterfaceNo, <arg>: &T)`;
     `poll_next_event(port: &mut P, iface: InterfaceNo)`.
   - `pub(crate) trait __RidlFace<E: ::ridl_rt::encoding::Encoding>`, implemented
@@ -981,13 +960,10 @@ regenerated.
     `E`, with the routines the module has:
     - `fn register_checks<P: ::ridl_rt::port::SignalReader>(port: &P, iface: InterfaceNo)`
       when the interface has a signal;
-    - `fn decode_event(occurrence: &::ridl_rt::port::RawOccurrence, bytes: &[u8])
-      -> Result<Event, ::ridl_rt::port::ReadError>`
+    - `fn decode_event(occurrence: &::ridl_rt::port::RawOccurrence, bytes: &[u8]) -> Result<Event, ::ridl_rt::port::ReadError>`
       when it has an event (the ordinal match of `poll_next_event` today; the
       number is checked by the caller);
-    - `fn dispatch_claim<H, Pr: Provider>(h: &mut H, p: &mut Pr, claim:
-      &::ridl_rt::port::Claim, buf: &mut [u8]) -> Result<(),
-      ::ridl_rt::port::SettleError> where H: Handler + Encoded<Encoding = E>`
+    - `fn dispatch_claim<H, Pr: Provider>(h: &mut H, p: &mut Pr, claim: &::ridl_rt::port::Claim, buf: &mut [u8]) -> Result<(), ::ridl_rt::port::SettleError> where H: Handler + Encoded<Encoding = E>`
       when it has a command or a query and no stream member and no upload (the
       `match claim.ord` of `dispatch` today).
   - The module's own `Bind::new`, `poll_next_event` and `dispatch` call these
@@ -1010,8 +986,7 @@ In `crates/ridl-backend-rust/tests/interaction_face.rs`, over `RecordingPorts`
 `StreamCaller` and `Wakeable` calls, and no `Op` carries an interface number,
 and it implements neither `SignalWriter` nor `EventSink`. So first: log `read`,
 `subscribe` and `unsubscribe` too, add the number to `Command`, `Query` and the
-new variants, give `Op` an `iface(&self) ->
-Option<InterfaceNo>` (`None` for an
+new variants, give `Op` an `iface(&self) -> Option<InterfaceNo>` (`None` for an
 op keyed by correlation alone), and add a recording publisher double over the
 loopback's writer and sink handles that logs `set`, `invalidate` and `raise`
 with their numbers. The test asserts that every `Some` number is `n` and that
@@ -1061,8 +1036,7 @@ the trait.
 - [ ] **Step 5: Regenerate and run the backend tests**
 
 Run:
-`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test
-interaction_face_regeneration && cargo test -p ridl-backend-rust`
+`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test interaction_face_regeneration && cargo test -p ridl-backend-rust`
 Expected: PASS. Every other regeneration test in `tests/` is run the same way.
 
 - [ ] **Step 6: Refresh the frozen generated crates and check the surface**
@@ -1133,9 +1107,7 @@ EOF
   the nested module and type are absolute, built with `crate::package_prefix`
   from `NestedTarget.package` and `ident(&target.name.snake)`, so the same
   tokens work in `blocking`):
-  - `impl Interface for Screen { const NESTED: &'static [NestedInstance] = &[
-    NestedInstance::new(InterfaceNo(n), "<catalog_name>", <Widget as
-    Interface>::MEMBERS), … ]; }`,
+  - `impl Interface for Screen { const NESTED: &'static [NestedInstance] = &[ NestedInstance::new(InterfaceNo(n), "<catalog_name>", <Widget as Interface>::MEMBERS), … ]; }`,
     in the (number, name) order of the catalog rows (Task 2), so one member's
     instances need not be next to each other in `NESTED`.
   - On `Client<P>`: `pub const SLOTS: usize = 5;`,
@@ -1292,8 +1264,7 @@ The accessors exist and return views under the outer's own number; the event
 poll does not route nested occurrences yet; `NESTED` is emitted.
 
 Run:
-`cargo test -p ridl-backend-rust --test nested_face && cargo test -p
-ridl-backend-rust --test face_generation nested`
+`cargo test -p ridl-backend-rust --test nested_face && cargo test -p ridl-backend-rust --test face_generation nested`
 Expected: FAIL on assertions — the reads return the outer's values, the claim
 carries the outer number, the event is `UnknownInteraction`, `Sizes` names no
 nested maximum, and the wake log holds one number.
@@ -1314,9 +1285,7 @@ instance's, and decodes through `decode_event`.
 - [ ] **Step 5: Regenerate and run the tests**
 
 Run:
-`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test
-interaction_face_regeneration && cargo test -p ridl-backend-rust && cargo xtask
-freeze check`
+`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test interaction_face_regeneration && cargo test -p ridl-backend-rust && cargo xtask freeze check`
 Expected: PASS; no file under `freeze/` changes.
 
 **Done when:** a client reads, calls and subscribes on `slots[2]` and `slots[0]`
@@ -1368,8 +1337,7 @@ EOF
 - Modify: `crates/ridlc/tests/corpus.rs:570` (`RIDL-168`, `Elsewhere`)
 - Create: `crates/ridl/tests/fixtures/nested-members/streamed/` (`ridl.toml`,
   `screen.ridl`: `Widget` with `query feed(n: Level): <Level>` and
-  `command
-  put(data: <bytes>)`, nested by `Screen`)
+  `command put(data: <bytes>)`, nested by `Screen`)
 - Test: `crates/ridl-backend-rust/tests/nested_face.rs`,
   `crates/ridl/tests/nested_refusal.rs`, `crates/ridlc/tests/rust_crate_emit.rs`
 - Regenerate: `crates/ridl-backend-rust/tests/generated/nested_face.rs`,
@@ -1380,34 +1348,25 @@ EOF
 - Consumes: Tasks 1 to 5.
 - Produces:
   - On `Publisher<W>`: `pub const SLOTS: usize`,
-    `pub fn slots(&self, index:
-    usize) -> Option<widget::Publisher<Borrowed<'_, W>>>`,
-    `pub fn slot0(&self)
-    -> widget::Publisher<Borrowed<'_, W>>`, for a
-    nested interface with a signal or an event; the field is `RefCell<W>` then.
+    `pub fn slots(&self, index: usize) -> Option<widget::Publisher<Borrowed<'_, W>>>`,
+    `pub fn slot0(&self) -> widget::Publisher<Borrowed<'_, W>>`, for a nested
+    interface with a signal or an event; the field is `RefCell<W>` then.
   - On `Provider`, for a nested interface with a command or a query:
-    `type Slots: widget::Provider; fn slots(&mut self, index: usize) -> &mut
-    Self::Slots;`
+    `type Slots: widget::Provider; fn slots(&mut self, index: usize) -> &mut Self::Slots;`
     and
-    `type Slot0: widget::Provider; fn slot0(&mut self) -> &mut
-    Self::Slot0;`.
+    `type Slot0: widget::Provider; fn slot0(&mut self) -> &mut Self::Slot0;`.
     The dispatch calls `slots` only with an index below the count.
   - `serve` registers its own calls under `NUMBER` when it has any, and each
     instance number with the nested interface's call ordinals (from
     `NestedTarget.members`); `Serve::poll` registers `Interest::Claim` for each.
   - `dispatch` settles a claim whose number is an instance's through
-    `<Widget as widget::__RidlFace<H::Encoding>>::dispatch_claim(h,
-    p.slots(index), &claim, buf)`;
+    `<Widget as widget::__RidlFace<H::Encoding>>::dispatch_claim(h, p.slots(index), &claim, buf)`;
     a number that is neither its own nor an instance's settles
     `UnknownInteraction`, as today.
   - `DiagCode::RIDL_168`,
-    `"stream member or upload of a nested interface is not
-    generated yet"`;
+    `"stream member or upload of a nested interface is not generated yet"`;
     message:
-    `` `<Target>.<member>` is a stream member (or an
-    upload) of `<Target>`, which `<Outer>.<nested member>` nests, and stream
-    members and uploads of a nested interface are not generated yet, so this
-    build wrote nothing (driftsys/ridl#1516) ``,
+    `` `<Target>.<member>` is a stream member (or an upload) of `<Target>`, which `<Outer>.<nested member>` nests, and stream members and uploads of a nested interface are not generated yet, so this build wrote nothing (driftsys/ridl#1516) ``,
     at the stream member.
 
 - [ ] **Step 1: Add the `Provider` accessors and the `Publisher` views as
@@ -1491,8 +1450,7 @@ Remove `rust` from `REFUSED`.
 - [ ] **Step 3: Run them to verify they fail**
 
 Run:
-`cargo test -p ridl-backend-rust --test nested_face && cargo test -p ridl
---test nested_refusal`
+`cargo test -p ridl-backend-rust --test nested_face && cargo test -p ridl --test nested_refusal`
 Expected: FAIL on assertions — claims settle `UnknownInteraction`, the wake and
 serve logs hold one number, `--emit rust` exits 1 with RIDL-167, and RIDL-168 is
 not raised (mint the code first, with no emitter, so the test compiles).
@@ -1509,10 +1467,7 @@ emits and RIDL-167 found nothing. Add `RIDL-168` to `RIDL_PROFILE_CODES` as
 - [ ] **Step 5: Regenerate and run the tests and the freeze check**
 
 Run:
-`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test
-interaction_face_regeneration && cargo test -p ridl-backend-rust && cargo test
--p ridl --test nested_refusal && cargo test -p ridlc && cargo test -p ridl-core
-&& cargo xtask freeze update && cargo xtask freeze check`
+`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test interaction_face_regeneration && cargo test -p ridl-backend-rust && cargo test -p ridl --test nested_refusal && cargo test -p ridlc && cargo test -p ridl-core && cargo xtask freeze update && cargo xtask freeze check`
 Expected: PASS; `freeze/diagnostics.txt` gains `RIDL-168 error`.
 
 **Done when:** over the loopback, a command, a query, a signal and an event of
@@ -1565,9 +1520,8 @@ EOF
 - Create: `crates/ridlc/tests/corpus/nested-face/` (`ridl.toml` with
   `[backend.rust] encodings = ["flatbuffers", "proto3", "podbuf"]`,
   `screen.ridl` with Task 5's interfaces plus an inline
-  `service Doors { left :
-  Widget }`, `system.rsdl` with a component that
-  offers `Screen` and one that requires it)
+  `service Doors { left : Widget }`, `system.rsdl` with a component that offers
+  `Screen` and one that requires it)
 - Modify: `justfile` (`_cabin-generate` writes the crate to
   `examples/cabin/generated-nested`; `demo` gives it the gates of `lint_shapes`:
   clippy `-D warnings` with default features and with them off for
@@ -1647,8 +1601,7 @@ fn a_port_that_admits_the_attach_table_refuses_an_unlisted_number() {
 - [ ] **Step 2: Run them to verify they fail**
 
 Run:
-`cargo test -p ridl-backend-rust instance && cargo test -p ridl-sem
-nest && cargo test -p ridl-backend-rust --test nested_face admits`
+`cargo test -p ridl-backend-rust instance && cargo test -p ridl-sem nest && cargo test -p ridl-backend-rust --test nested_face admits`
 Expected: FAIL — no `instance` row in the table, and the rsdl tests still draw
 RIDL-167. The two admission tests pass already, because `TABLE` is written by
 hand; they pin the rule that the generated table must meet.
@@ -1658,8 +1611,7 @@ hand; they pin the rule that the generated table must meet.
 - [ ] **Step 4: Run the focused tests and the system fixture**
 
 Run:
-`cargo test -p ridl-backend-rust && cargo test -p ridl-sem && cargo test
--p ridl --test nested_refusal`
+`cargo test -p ridl-backend-rust && cargo test -p ridl-sem && cargo test -p ridl --test nested_refusal`
 Expected: PASS; `ridl check`, `ridl build --emit rust` and `ridl diff` of the
 `system` fixture exit 0, and `--emit deployment` exits 1 with RIDL-167.
 
@@ -1765,7 +1717,7 @@ ADR-0037: paragraphs headed `**Amended <date> (ADR-0038).**`. ADR-0021 amendment
 
 The book chapter states as built: the accessors, the views and that they borrow
 the outer face, the `Event` variants, the `Provider` composition, the catalog
-rows, the attach rows, the refused emits and RIDL-168. A `` ```ridl `` fence in
+rows, the attach rows, the refused emits and RIDL-168. A ` ```ridl ` fence in
 `docs/book/` is compiled by `crates/ridl/tests/book_examples.rs`: give it a
 `package` of its own and no `system`. `docs/design/interaction-face.md` adds
 that a client or a publisher with a view holds its port in a `RefCell` and is
@@ -1776,9 +1728,7 @@ therefore not `Sync`.
 - [ ] **Step 5: Format and run the documentation gates**
 
 Run:
-`prim fmt docs AGENTS.md && just book-check && just link-check && just
-doc-path-check && just story-id-check && cargo test -p ridl --test
-book_examples`
+`prim fmt docs AGENTS.md && just book-check && just link-check && just doc-path-check && just story-id-check && cargo test -p ridl --test book_examples`
 Expected: each exits 0.
 
 - [ ] **Step 6: Commit**

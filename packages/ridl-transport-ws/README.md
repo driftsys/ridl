@@ -217,8 +217,7 @@ member gives.
 ## A streamed reply
 
 On a session of frame version 3,
-`session.queryStream(iface, ord, args, {
-bound })` sends a query whose reply is
+`session.queryStream(iface, ord, args, { bound })` sends a query whose reply is
 a stream and returns a `ReadableStream<Uint8Array>` of the payloads of the
 `chunk` frames, in order. The reader's pace sets the server's: the session
 grants credit as the reader reads, and cancelling the stream stops the call. The

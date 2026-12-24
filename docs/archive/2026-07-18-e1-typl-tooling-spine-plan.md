@@ -201,9 +201,8 @@ needed).
     `ast::StructMember { Field(FieldDef), Reserved(ReservedEntry) }`;
     `FieldDef::{name(), field_type(), init_value()}`;
     `EnumDef::{name(), values(), reserved()}`; `EnumValue::{name(), value()}`;
-    `EnumSetDef::{name(), backing_ref(),
-    bits()}`;
-    `UnionDef::{name(), arms()}`; `UnionArm::{name(), type_ref()}`;
+    `EnumSetDef::{name(), backing_ref(), bits()}`; `UnionDef::{name(), arms()}`;
+    `UnionArm::{name(), type_ref()}`;
     `Constraint::{min(), max(), step(), len(), match_pattern()}`;
     `ast::Definition` enum over the six definition kinds with
     `{name(), is_internal(), is_error(), doc_comments()}` on each via a shared
@@ -252,8 +251,7 @@ Branch `e1-2b-parser` · commits `feat(ridl-syntax): …` · model: fable.
 - Keeps: `parse(&str) -> Parse`; `Parse::{syntax(), errors()}`; green-node
   identity equality (salsa relies on it).
 - Changes (consumed by tasks 4, 6):
-  `SyntaxError { message: String,
-  range: rowan::TextRange }` — the E0
+  `SyntaxError { message: String, range: rowan::TextRange }` — the E0
   `offset: usize` becomes a real range.
 - Produces: a CST for the full typl grammar whose nodes match `typl.ungram`
   exactly, for every construct: package, imports with alias, all six definition
@@ -420,8 +418,8 @@ pub fn render(diags: &[Diagnostic], sources: &SourceMap) -> String
 ```
 
 - Message-shape rule (fixes the #102 inconsistency): every message is
-  description-first with backticked names — `unknown type name \`X\``,`duplicate
-  declaration of \`X\``.
+  description-first with backticked names —
+  ``unknown type name \``X\```,``duplicate declaration of \`X\``.
 - Initial FORM catalogue (ADR-0007 decision 2): FORM-001 invalid character,
   FORM-002 unterminated string, FORM-003 unterminated regex, FORM-004
   unterminated block comment, FORM-005 leading zeros in integer literal,
@@ -771,43 +769,25 @@ concept note §8.2; ADR-0007 decision 9; ADR-0004 §4.
   layout are this task's design work; the names and semantics below are the
   contract):
   - `Package { name, decls: repeated Decl }`
-  - `Decl { name, visibility: Visibility, is_error: bool, doc: string,
-    labels: repeated string, deprecated: optional string,
-    kind: oneof { type_def: TypeDef, const_def: ConstDef,
-    struct_def: StructDef, enum_def: EnumDef, enum_set_def: EnumSetDef,
-    union_def: UnionDef } }`
-  - `TypeDef { backing: Backing, constraint: Constraint,
-    declared_init: optional string, init: InitValue }`
-  - `ConstDef { type_ref: optional string, value: string,
-    regex: optional string }`
+  - `Decl { name, visibility: Visibility, is_error: bool, doc: string, labels: repeated string, deprecated: optional string, kind: oneof { type_def: TypeDef, const_def: ConstDef, struct_def: StructDef, enum_def: EnumDef, enum_set_def: EnumSetDef, union_def: UnionDef } }`
+  - `TypeDef { backing: Backing, constraint: Constraint, declared_init: optional string, init: InitValue }`
+  - `ConstDef { type_ref: optional string, value: string, regex: optional string }`
   - `StructDef { members: repeated StructMember }`;
     `StructMember { oneof { field: Field, reserved: Reserved } }`;
-    `Field { name, ordinal: uint32, type: FieldType,
-    declared_init: optional string, init: InitValue, doc, labels,
-    deprecated }`;
-    `Reserved { ordinal: uint32, name: optional string,
-    value: optional int64 }`
+    `Field { name, ordinal: uint32, type: FieldType, declared_init: optional string, init: InitValue, doc, labels, deprecated }`;
+    `Reserved { ordinal: uint32, name: optional string, value: optional int64 }`
   - `EnumDef { values: repeated EnumValue, reserved: repeated Reserved }`;
     `EnumValue { name, value: int64, doc }`
-  - `EnumSetDef { backing_enum: optional string,
-    bits: repeated EnumValue, width: IntWidth }`
+  - `EnumSetDef { backing_enum: optional string, bits: repeated EnumValue, width: IntWidth }`
   - `UnionDef { arms: repeated UnionArm, is_result: bool }`;
     `UnionArm { name, ordinal: uint32, type_ref: string }`
-  - `FieldType { oneof { named: string, primitive: PrimitiveType,
-    inline_scalar: TypeDef, tuple: TupleType, array: ArrayType,
-    map: MapType } , optional: bool }`;
-    `TupleType { fields: repeated
-    TupleField }`;
-    `ArrayType { element: FieldType, min: uint64,
-    max: uint64 }`;
-    `MapType { key: FieldType, value: FieldType,
-    min: uint64, max: uint64 }`
+  - `FieldType { oneof { named: string, primitive: PrimitiveType, inline_scalar: TypeDef, tuple: TupleType, array: ArrayType, map: MapType } , optional: bool }`;
+    `TupleType { fields: repeated TupleField }`;
+    `ArrayType { element: FieldType, min: uint64, max: uint64 }`;
+    `MapType { key: FieldType, value: FieldType, min: uint64, max: uint64 }`
   - `Backing { oneof { primitive: PrimitiveType, unit: string } }` (unit =
     canonical UCUM)
-  - `Constraint { min: optional string, max: optional string,
-    step: optional string, len_min: optional uint64,
-    len_max: optional uint64, pattern: optional string,
-    pattern_const: optional string }`
+  - `Constraint { min: optional string, max: optional string, step: optional string, len_min: optional uint64, len_max: optional uint64, pattern: optional string, pattern_const: optional string }`
     — **every numeric value is a canonical decimal string** (decision 9), never
     a double
   - `InitValue { derivable: bool, value: optional string }` — the value is the
@@ -1196,8 +1176,7 @@ roadmap E1.13; tasks 8, 16, 17 interfaces.
 **Interfaces:**
 
 - `ridlc` (plumbing, stable): `ridlc check <PATH>` and
-  `ridlc build <PATH> --out-dir <DIR> [--emit rust,c-header,ir-json]
-  [--frozen]`
+  `ridlc build <PATH> --out-dir <DIR> [--emit rust,c-header,ir-json] [--frozen]`
   where `<PATH>` is a `.typl` file (single-file mode), a package directory, or a
   workspace root; exit 0 clean / 1 diagnostics with ≥1 error / 2 I/O or usage
   error; diagnostics render to stderr via task 6; `--emit` defaults to `rust`;
@@ -1208,9 +1187,7 @@ roadmap E1.13; tasks 8, 16, 17 interfaces.
   first; whichever merges second deletes the stub), PATH defaulting to the
   current directory.
 - Library face (consumed by task 22):
-  `ridlc::compile_workspace(db, entry:
-  &Path, frozen: Frozen) -> WorkspaceOutput { checked: Vec<CheckedPackage>,
-  diagnostics: Vec<Diagnostic> }`.
+  `ridlc::compile_workspace(db, entry: &Path, frozen: Frozen) -> WorkspaceOutput { checked: Vec<CheckedPackage>, diagnostics: Vec<Diagnostic> }`.
 
 **Steps:**
 
@@ -1282,12 +1259,9 @@ note §8.1; tasks 8, 20 interfaces.
 
 **Files:**
 
-- Create: `crates/ridl-lsp/Cargo.toml` (binary),
-  `crates/ridl-lsp/src/
-  main.rs`, `crates/ridl-lsp/src/server.rs`,
-  `crates/ridl-lsp/src/
-  convert.rs` (Diagnostic ↔ lsp_types::Diagnostic,
-  TextRange ↔ Range via a line-index)
+- Create: `crates/ridl-lsp/Cargo.toml` (binary), `crates/ridl-lsp/src/ main.rs`,
+  `crates/ridl-lsp/src/server.rs`, `crates/ridl-lsp/src/ convert.rs` (Diagnostic
+  ↔ lsp_types::Diagnostic, TextRange ↔ Range via a line-index)
 - Modify: workspace `Cargo.toml` (+ `lsp-server`, `lsp-types`), `.git-std.toml`
   (scope `ridl-lsp`)
 - Test: unit tests on `convert.rs`; an integration test driving the server over
@@ -1363,8 +1337,7 @@ Branch `e1-15c-lsp-edit` · commits `feat(ridl-lsp): …` · model: opus.
 
 **Files:**
 
-- Create: `crates/ridl-lsp/src/complete.rs`, `crates/ridl-lsp/src/
-  rename.rs`
+- Create: `crates/ridl-lsp/src/complete.rs`, `crates/ridl-lsp/src/ rename.rs`
 - Modify: `crates/ridl-lsp/src/server.rs`
 - Test: integration tests
 
@@ -1437,10 +1410,8 @@ model: sonnet.
 **Files:**
 
 - Create: `editors/vscode/package.json`,
-  `editors/vscode/
-  language-configuration.json`,
-  `editors/vscode/syntaxes/
-  typl.tmLanguage.json`,
+  `editors/vscode/ language-configuration.json`,
+  `editors/vscode/syntaxes/ typl.tmLanguage.json`,
   `editors/vscode/src/extension.ts`, `editors/vscode/tsconfig.json`,
   `editors/vscode/.vscodeignore`, `editors/vscode/README.md`
 - Modify: `.git-std.toml` (scope `editors`), root `.gitignore`

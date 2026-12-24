@@ -107,8 +107,7 @@ are the design's; S4-n are this plan's.
 - Header sizes: `chunk` 35, `stream_end` 37, `stream_credit` 23.
   `MAX_MESSAGE_LIMIT` stays 16,164; `chunk` is 35 + at most 16,128.
 - Initial credit is 4 chunks per stream (R-16, R-27):
-  `pub const INITIAL_CREDIT:
-  u32 = 4` in `frame.rs`, `INITIAL_CREDIT = 4` in
+  `pub const INITIAL_CREDIT: u32 = 4` in `frame.rs`, `INITIAL_CREDIT = 4` in
   `frame.ts`.
 - A stream frame's `kind` is `Command` or `Query`; any other kind is
   `ProtocolViolation::BadStream`.
@@ -160,17 +159,12 @@ are the design's; S4-n are this plan's.
 
 - Produces (Rust, `ridl_transport_ws::frame`):
   - `pub const FRAME_VERSION_3: u32 = 3;`,
-    `pub const SUBPROTOCOL_V3: &str =
-    "ridl-ws-v3";`,
+    `pub const SUBPROTOCOL_V3: &str = "ridl-ws-v3";`,
     `pub const INITIAL_CREDIT: u32 = 4;`
-  - `Frame::Chunk { target: Target, envelope: Envelope, correlation: u64,
-    stream: u8, payload: &'a [u8] }`
-  - `Frame::StreamEnd { target: Target, envelope: Envelope, correlation: u64,
-    stream: u8, outcome: StreamOutcome }`
-  - `Frame::StreamCredit { target: Target, correlation: u64, stream: u8,
-    credit: u32 }`
-  - `#[non_exhaustive] pub enum StreamOutcome { End, Contract(Contract), Corrupt,
-    Busy, Interrupted }`.
+  - `Frame::Chunk { target: Target, envelope: Envelope, correlation: u64, stream: u8, payload: &'a [u8] }`
+  - `Frame::StreamEnd { target: Target, envelope: Envelope, correlation: u64, stream: u8, outcome: StreamOutcome }`
+  - `Frame::StreamCredit { target: Target, correlation: u64, stream: u8, credit: u32 }`
+  - `#[non_exhaustive] pub enum StreamOutcome { End, Contract(Contract), Corrupt, Busy, Interrupted }`.
     Its codes are `end` 10, 3 to 6 with `detail` = the `Rule` code for 3 and 0
     otherwise, `corrupt` 7, `busy` 8 and `interrupted` 11.
   - `ProtocolViolation::BadStream`, for a stream frame whose kind is not
@@ -180,16 +174,11 @@ are the design's; S4-n are this plan's.
 - Produces (TS, `frame.ts`): `FRAME_VERSION_3`, `SUBPROTOCOL_V3`,
   `INITIAL_CREDIT`, `FORM_CHUNK = 12`, `FORM_STREAM_END = 13`,
   `FORM_STREAM_CREDIT = 14`. The `Frame` union also gains
-  `{ form: "chunk"; target; envelope; correlation: bigint; stream: number;
-  payload: Uint8Array }`,
-  `{ form: "stream_end"; target; envelope; correlation;
-  stream; outcome: StreamOutcome }`
-  and
-  `{ form: "stream_credit"; target;
-  correlation; stream; credit: number }`,
+  `{ form: "chunk"; target; envelope; correlation: bigint; stream: number; payload: Uint8Array }`,
+  `{ form: "stream_end"; target; envelope; correlation; stream; outcome: StreamOutcome }`
+  and `{ form: "stream_credit"; target; correlation; stream; credit: number }`,
   with
-  `type StreamOutcome = { kind: "end" } | { kind: "interrupted" } | { kind:
-  "corrupt" } | { kind: "busy" } | { kind: "contract"; contract: Contract }`.
+  `type StreamOutcome = { kind: "end" } | { kind: "interrupted" } | { kind: "corrupt" } | { kind: "busy" } | { kind: "contract"; contract: Contract }`.
   `Violation` gains `"bad-stream"`.
 
 - [ ] **Step 1: Write the version 3 section of the specification with its four
@@ -212,14 +201,12 @@ are the design's; S4-n are this plan's.
       table with version 3. `check_vector` admits forms 12 to 14 only at version
       3 or later and gives their header sizes. Add a unit test that a version 2
       table holding form 12 is refused, next to the existing form 11 test. Run
-      `cargo xtask freeze update` and confirm that
-      `git diff
-      freeze/wire.txt` only adds the four `frame-vector` lines.
+      `cargo xtask freeze update` and confirm that `git diff freeze/wire.txt`
+      only adds the four `frame-vector` lines.
 - [ ] **Step 3: Write the failing Rust vector test.** In `tests/vectors.rs`, add
       `every_version_3_vector_decodes_and_reencodes_byte_for_byte`. It reads the
       `**Version 3 test vectors.**` table and has
-      `KNOWN_3 = ["attach-3",
-      "chunk-reply", "stream-end-end", "stream-credit"]`.
+      `KNOWN_3 = ["attach-3", "chunk-reply", "stream-end-end", "stream-credit"]`.
       Its `expected_3` builds the frames of the table above, and it uses
       `assert_round_trip`. Add decode-error tests to `tests/decode_errors.rs`: -
       `stream_frame_of_kind_signal_is_bad_stream`; -
@@ -231,20 +218,16 @@ are the design's; S4-n are this plan's.
       Add a test to `tests/codes.rs` that maps every `StreamOutcome` to its
       code and back.
 - [ ] **Step 4: Run them and confirm they fail.** Run
-      `cargo test -p
-      ridl-transport-ws --test vectors --test decode_errors --test codes`.
+      `cargo test -p ridl-transport-ws --test vectors --test decode_errors --test codes`.
       The expected result is a compile failure on `Frame::Chunk`.
 - [ ] **Step 5: Implement the Rust codec.** Add the form constants
-      `FORM_CHUNK =
-      12`, `FORM_STREAM_END = 13` and
-      `FORM_STREAM_CREDIT = 14`, the header lengths `CHUNK_LEN = 35`,
-      `STREAM_END_LEN = 37` and `STREAM_CREDIT_LEN =
-      23`, the outcome
-      codes `OUT_END = 10` and `OUT_INTERRUPTED = 11`, and the `decode`,
-      `encoded_len` and `encode` arms. `decode` stays stateless. The session
-      gates versions (Tasks 2 and 3). `outcome_known` does not change, because
-      10 and 11 are known only to `stream_end`. Keep `FRAME_VERSION` and
-      `SUBPROTOCOL` as they are (S4-3).
+      `FORM_CHUNK = 12`, `FORM_STREAM_END = 13` and `FORM_STREAM_CREDIT = 14`,
+      the header lengths `CHUNK_LEN = 35`, `STREAM_END_LEN = 37` and
+      `STREAM_CREDIT_LEN = 23`, the outcome codes `OUT_END = 10` and
+      `OUT_INTERRUPTED = 11`, and the `decode`, `encoded_len` and `encode` arms.
+      `decode` stays stateless. The session gates versions (Tasks 2 and 3).
+      `outcome_known` does not change, because 10 and 11 are known only to
+      `stream_end`. Keep `FRAME_VERSION` and `SUBPROTOCOL` as they are (S4-3).
 - [ ] **Step 6: Run the Rust tests and confirm they pass.** Run the same
       command. All of them pass.
 - [ ] **Step 7: Write the failing TypeScript tests and then the TS codec.** In
@@ -253,8 +236,7 @@ are the design's; S4-n are this plan's.
       implement the `frame.ts` arms. Run `deno task test` in
       `packages/ridl-transport-ws` and `deno check`. Both pass.
 - [ ] **Step 8: Commit** with the message
-      `feat(ridl-transport-ws): add the
-      stream forms of frame version 3`.
+      `feat(ridl-transport-ws): add the stream forms of frame version 3`.
 
 ### Task 2: Negotiate version 3 and give the server the stream port and the stream table
 
@@ -283,8 +265,8 @@ are the design's; S4-n are this plan's.
   - `ws::handshake` takes `max_version: u32` (3, or 2 when S4-2's condition
     fails) and selects the newest offered version up to it.
   - `Session::frame_version` can be 3. On a session below 3, a received form 12,
-    13 or 14 is `Note::Violation(ProtocolViolation::UnknownCode)` and close
-    1002.
+    13 or 14 is `Note::Violation(ProtocolViolation::UnknownCode)` and
+    close 1002.
 
 - [ ] **Step 1: Write the failing tests.** In `ws.rs`, add
       `offers_v3_v2_v1_with_max_3_selects_v3` and
@@ -300,20 +282,17 @@ are the design's; S4-n are this plan's.
       In `tests/descriptor.rs`, add `the_table_reads_a_reply_stream` from a
       catalog fixture whose member has `streams: Some(..)` with entry 0.
 - [ ] **Step 2: Run them and confirm they fail.** Run
-      `cargo test -p
-      ridl-transport-ws`. The expected result is a compile
+      `cargo test -p ridl-transport-ws`. The expected result is a compile
       failure or the assertion failures.
 - [ ] **Step 3: Implement.** In `serve()`, compute `max_version` from S4-2
       before the handshake. The backend is already owned there, because the D-26
       check runs before the handshake. Add the session gate. Implement the
       `Backend` and `MemberTable` items above.
 - [ ] **Step 4: Run them and confirm they pass.** Run
-      `cargo test -p
-      ridl-transport-ws --all-features`. Every version 1
-      and version 2 test still passes.
+      `cargo test -p ridl-transport-ws --all-features`. Every version 1 and
+      version 2 test still passes.
 - [ ] **Step 5: Commit** with the message
-      `feat(ridl-transport-ws): select frame
-      version 3 when the backend serves streams`.
+      `feat(ridl-transport-ws): select frame version 3 when the backend serves streams`.
 
 ### Task 3: Serve a streamed reply on a version 3 session
 
@@ -350,8 +329,7 @@ The rulings are R-13, R-16, R-17 and S4-6 to S4-9:
    `stream_end` carrying the mapped outcome, `seq` 1 and stream 0, not with a
    `response`.
 2. Each `poll`, for each streamed call with credit left,
-   `streams().pull(corr,
-   REPLY_STREAM, buf)`. Grow `buf` on `Short` up to the
+   `streams().pull(corr, REPLY_STREAM, buf)`. Grow `buf` on `Short` up to the
    member's limit, then handle the result:
    - `Chunk(n)` sends a `chunk` with the next per-stream `seq`, starting at 1,
      and lowers the credit by one;
@@ -400,24 +378,19 @@ The rulings are R-13, R-16, R-17 and S4-6 to S4-9:
   - `an_abandoned_stream_ends_interrupted`: a short `call_abandon_after` and no
     credit give `stream_end interrupted` and `Note::CallAbandoned`.
 - [ ] **Step 2: Run them and confirm they fail.** Run
-      `cargo test -p
-      ridl-transport-ws --test serve`. The assertions fail:
-      today the server answers with a `response`, or never answers.
+      `cargo test -p ridl-transport-ws --test serve`. The assertions fail: today
+      the server answers with a `response`, or never answers.
 - [ ] **Step 3: Implement** the behaviour above in `session.rs` and `calls.rs`.
       Store the per-call stream state (`seq_out: u64`, `credit: u32`,
       `last_activity: Timestamp`) on the in-flight entry, next to the existing
       `InFlight` fields.
 - [ ] **Step 4: Run them and confirm they pass.** Run
-      `cargo test -p
-      ridl-transport-ws --all-features`, then
-      `cargo clippy -p
-      ridl-transport-ws --all-targets -- -D warnings` and
-      `cargo xtask freeze
-      check`. All pass, and the freeze check passes
-      with additions only.
+      `cargo test -p ridl-transport-ws --all-features`, then
+      `cargo clippy -p ridl-transport-ws --all-targets -- -D warnings` and
+      `cargo xtask freeze check`. All pass, and the freeze check passes with
+      additions only.
 - [ ] **Step 5: Commit** with the message
-      `feat(ridl-transport-ws): serve a
-      streamed reply over frame version 3`.
+      `feat(ridl-transport-ws): serve a streamed reply over frame version 3`.
 
 ### Task 4: `Session.queryStream` in the TypeScript client, with the end-to-end tests
 
@@ -435,8 +408,7 @@ The rulings are R-13, R-16, R-17 and S4-6 to S4-9:
 - Consumes: Task 1's TS frames; Task 3's `STREAM_QUERY` member on the example
   server (interface 1, ordinal 9, argument `n`, elements `[i; 1024]`).
 - Produces:
-  - `Session.queryStream(iface: number, ord: number, args: Uint8Array, { bound }:
-    { bound: number }): ReadableStream<Uint8Array>`
+  - `Session.queryStream(iface: number, ord: number, args: Uint8Array, { bound }: { bound: number }): ReadableStream<Uint8Array>`
   - `Session.frameVersion` can be 3.
   - `Failure` gains `{ category: "interrupted" }` and
     `{ category: "unsupported" }` (S4-5).
@@ -454,8 +426,7 @@ Behaviour:
   `d = controller.desiredSize - (granted - received)` and `d > 0` (R-19).
 - A `chunk` for the call is handled in this order:
   - `seq !== expected` is handled as an interruption: send
-    `stream_end
-    interrupted` and error with `"interrupted"`;
+    `stream_end interrupted` and error with `"interrupted"`;
   - `received === granted` is `ProtocolError("unexpected-form")`, because the
     server sent more than the credit;
   - a payload above the member's limit sends `stream_end corrupt` and errors
@@ -470,8 +441,7 @@ Behaviour:
   call.
 - If no `chunk` and no `stream_end` arrives within `bound` ms of the request,
   the stream errors with `"timeout"` and the client sends
-  `stream_end
-  interrupted`. Session down errors it with `"down"`.
+  `stream_end interrupted`. Session down errors it with `"down"`.
 
 - [ ] **Step 1: Write the failing unit tests** against `tests/fake_socket.ts`:
   - `queryStream_reads_chunks_in_order_and_closes_on_end`;
@@ -494,8 +464,7 @@ Behaviour:
       `packages/ridl-transport-ws`.
 - [ ] **Step 3: Implement** the behaviour in `session.ts` and `calls.ts`.
 - [ ] **Step 4: Run them and confirm they pass.** Run `deno task test`,
-      `deno
-      check`, `deno lint` and `deno fmt --check`. All pass.
+      `deno check`, `deno lint` and `deno fmt --check`. All pass.
 - [ ] **Step 5: Add the end-to-end tests.** In `e2e/deno_test.ts`, add
       `queryStream_receives_64_elements_over_loopback_server`, which reads the
       whole stream from interface 1, ordinal 9, with argument 64. It asserts
@@ -505,8 +474,7 @@ Behaviour:
       `just ts-browser-e2e` where a browser is installed, or say in the ledger
       that CI runs it.
 - [ ] **Step 6: Commit** with the message
-      `feat(ridl-transport-ws): read a
-      streamed reply in the TypeScript client`.
+      `feat(ridl-transport-ws): read a streamed reply in the TypeScript client`.
 
 ### Task 5: The records and the binding row
 
@@ -514,8 +482,7 @@ Behaviour:
 
 - Modify: `crates/ridl-ir/src/codegen/bindings.rs` (the `websocket` row:
   `version: "3"`, `frame_header_max_bytes: Some(21)`,
-  `envelope_bytes:
-  Some(16)`), and the tests that print it:
+  `envelope_bytes: Some(16)`), and the tests that print it:
   `crates/ridlc/tests/codegen_model.rs`, `crates/ridlc/tests/layout.rs`. Look
   for other readers with `grep -rn 'frame_header_max_bytes' crates`.
 - Modify: `docs/specification/frame-specification.md` §5.3 and §5.4 (a query's
@@ -539,8 +506,7 @@ Behaviour:
   `crates/ridl-transport-ws/README.md` if they list the versions or the API
 
 - [ ] **Step 1: Change the binding row and its tests.** Run
-      `cargo test -p ridlc
-      --test codegen_model --test layout` and
+      `cargo test -p ridlc --test codegen_model --test layout` and
       `cargo xtask freeze check`. If a frozen dump prints the row, update it
       with `cargo xtask freeze update`, confirm that it only adds lines or
       changes the row's own line, and name the change in the commit.
@@ -550,5 +516,4 @@ Behaviour:
       `just doc-path-check`, `just story-id-check`, `just book-check` and
       `prim fmt --check` (or `just check`). All pass.
 - [ ] **Step 4: Commit** with the message
-      `docs(docs): record frame version 3
-      and the streamed reply over WebSocket`.
+      `docs(docs): record frame version 3 and the streamed reply over WebSocket`.

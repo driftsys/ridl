@@ -91,8 +91,7 @@ For each struct, union and named induced tuple, the Rust codec emits:
   fails the build, on any target.
 - `TPodbufView<'a>`, the read-in-place view, with one accessor per field. A
   union has `TPodbufArm<'a>` beside it, one variant per arm.
-- `impl T { __ridl_podbuf_encode, __ridl_podbuf_encode_at,
-  __ridl_podbuf_verify, __ridl_podbuf_verify_at, __ridl_podbuf_decode }`.
+- `impl T { __ridl_podbuf_encode, __ridl_podbuf_encode_at, __ridl_podbuf_verify, __ridl_podbuf_verify_at, __ridl_podbuf_decode }`.
   The `_at` forms work at a given head offset, which is how a nested struct, an
   array element and a union arm are written and checked in place.
 - `impl Payload<Podbuf> for T`, with `MAX_SIZE`, an `Aligned` `Buffer` and

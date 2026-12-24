@@ -187,9 +187,8 @@ the parent path, and each `oneOf` branch on `<pointer>/oneOf/<n>`. Reordering
 
 - [ ] **Step 5: Regenerate the dump and check the change.** Run:
       `cargo xtask freeze update`, then `git diff --stat freeze/`. Expected:
-      only `freeze/mcp.txt` changes. In it, only the `ridl_explain
-      output`
-      lines change: lines under the old pointer become lines under `/oneOf/0` or
+      only `freeze/mcp.txt` changes. In it, only the `ridl_explain output` lines
+      change: lines under the old pointer become lines under `/oneOf/0` or
       `/oneOf/1`, and the root `ridl_explain output` lines (the type line and
       the root keywords) stay. Read `git diff freeze/mcp.txt` and confirm that
       no other tool's lines moved.
@@ -245,13 +244,10 @@ Behaviour:
   checker has that name". It fails with or without `--release`.
 - For each name in `rows_missing`:
   - without `--release`, `check` prints to stdout
-    `freeze: surface`<name>`is required but has no row; add it back with a
-    baseline before the next release`
+    `freeze: surface`<name>`is required but has no row; add it back with a baseline before the next release`
     and does not fail;
   - with `--release`, it is a failure:
-    `surface`<name>`is required but has no row: a release cannot leave a
-    frozen surface without a baseline (see freeze/README.md, "Approve a
-    break")`.
+    `surface`<name>`is required but has no row: a release cannot leave a frozen surface without a baseline (see freeze/README.md, "Approve a break")`.
 - The success line stays `freeze: <n> surface(s) checked.`
 
 - [ ] **Step 1: Write the failing unit tests** in the tests module of
@@ -299,8 +295,7 @@ Also update the existing `parse_surfaces` tests to read `.rows`.
     0, and stdout contains `is required but has no row`.
   - `release_check_fails_on_a_required_surface_without_a_row`: the same tree;
     `freeze check --release` exits non-zero, and stderr contains
-    `a release
-    cannot leave a frozen surface without a baseline`.
+    `a release cannot leave a frozen surface without a baseline`.
   - `release_check_passes_with_an_empty_required_list`: `required = []`, no
     rows; `freeze check --release` exits 0.
   - `check_fails_on_an_unknown_name_in_required`: `required = ["no-such"]`;
@@ -412,9 +407,8 @@ a table header as part of that table.
 - [ ] **Step 7: Document the guard.** In `freeze/README.md` ("Approve a break"),
       ADR-0029 decision 4 and its Consequences bullet, and `CONTRIBUTING.md`:
       the break PR removes the row and leaves the name in `required`. Until the
-      follow-up PR adds the row back, `just
-      freeze-check` prints a notice,
-      and `just release` fails. Remove any sentence that says nothing guards the
+      follow-up PR adds the row back, `just freeze-check` prints a notice, and
+      `just release` fails. Remove any sentence that says nothing guards the
       re-add. Read each docs diff before committing.
 
 - [ ] **Step 8: Run the checks.** Run `cargo test -p xtask`,

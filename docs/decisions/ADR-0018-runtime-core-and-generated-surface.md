@@ -643,11 +643,10 @@ be generated, and in what order", which is what this record answers.
 
     **What decision 2 forbids is a service that understates the contract**, and
     that is what a per-interaction projection does:
-    `rpc CurrentSpeed(…) returns
-    (stream Speed)` has nowhere to put §4.4's
-    last value, §4.5's provenance or §3.1's envelope, so the schema claims less
-    than the contract promises. An access service has somewhere to put all three
-    — they are fields of `Sample`, and `Subscribe` is specified to deliver the
+    `rpc CurrentSpeed(…) returns (stream Speed)` has nowhere to put §4.4's last
+    value, §4.5's provenance or §3.1's envelope, so the schema claims less than
+    the contract promises. An access service has somewhere to put all three —
+    they are fields of `Sample`, and `Subscribe` is specified to deliver the
     current value first. The semantics move into the messages, where proto3 can
     carry them.
 

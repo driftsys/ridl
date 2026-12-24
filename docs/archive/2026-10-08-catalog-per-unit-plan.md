@@ -95,8 +95,7 @@ below; each line's test is added to the owning task.
    no declaration, so it is RIDL-409, and the declaration `cluster.Speed` stays
    provisional. Test in Task 9.
 4. **A retired entry whose source package no longer exists**
-   (`cluster.Old 3
-   retired` after `cluster/` was deleted): the number stays
+   (`cluster.Old 3 retired` after `cluster/` was deleted): the number stays
    retired, the entry is carried by the unit's anchor package, and `ridl diff`
    still reports `InterfaceRetired`. Tests in Tasks 9 and 14.
 5. **Two source packages of one unit declaring the same short interface name**
@@ -291,8 +290,7 @@ fn stage_writes_one_flat_member_per_package() {
 ```
 
 - [ ] **Step 2: Run**
-      `cargo test -p ridl-cli --test book_examples
-      stage_writes_one_flat_member_per_package`
+      `cargo test -p ridl-cli --test book_examples stage_writes_one_flat_member_per_package`
       — expected: FAIL on `root.join("x.y/ridl.toml").is_file()`.
 - [ ] **Step 3: Implement**: replace both `package.replace('.', "/")` with
       `package` in `stage`.
@@ -344,9 +342,8 @@ fn the_vss_workspace_has_no_manifest_below_a_member() {
       records as the dump orders them. Assert by script that the set of ids in
       the dump equals the set of rewritten ids. Then
       `cargo xtask calibrate derive --write` and confirm
-      `git diff
-      evals/calibration/summary.md` shows no change to a count
-      or a threshold.
+      `git diff evals/calibration/summary.md` shows no change to a count or a
+      threshold.
 - [ ] **Step 5: Record the layout** in `PROVENANCE.md`: a new section "Layout"
       stating that each translated VSS branch is one top-level workspace member
       named after its package, because a unit's tree holds no second manifest
@@ -552,8 +549,7 @@ fn a_lock_in_a_subdirectory_is_not_read() {
     `debug_assert!` that `package` is `unit` or starts with `"{unit}."`.
   - `impl Package { pub fn catalog_name(&self, shape: &InterfaceShape<'_>) -> String }`
     — `shape.name` for an inline shape,
-    `relative_name(&self.unit, &self.name,
-    shape.name)` otherwise.
+    `relative_name(&self.unit, &self.name, shape.name)` otherwise.
   - `pub fn unit_of(package: &Package) -> &str` — `unit` when non-empty, else
     `name`.
 - The checker fills `unit: pkg.unit(db).clone()`.
@@ -682,8 +678,7 @@ expect exit 0 and OURS holding both lines.
   - `pub fn check_package(...)` keeps its signature: it calls `lower_package`,
     then `unit_numbering(unit)`, sets each shape's `number`/`provisional` from
     `numbers[key]` where `key` is
-    `LockKey::Interface(relative_name(unit,
-    pkg, name))` or
+    `LockKey::Interface(relative_name(unit, pkg, name))` or
     `LockKey::Service(service name)`, fills `retired` with the entries that name
     this package (an interface key whose directory part is this package's
     relative path, under its short name; the `service:` and orphan-package
@@ -1374,8 +1369,7 @@ texts.
   16).
 - Type consistency: `Package.unit` (ridl-core input) and `v2::Package.unit` (IR)
   are two fields with one value; `relative_name`, `catalog_name`, `unit_of`,
-  `unit_retired` live in `ridl_ir::v2`; `catalog_hash(unit,
-  packages)` and
+  `unit_retired` live in `ridl_ir::v2`; `catalog_hash(unit, packages)` and
   `reduced_unit(unit, packages)` in `ridl_ir::catalog_hash`;
   `lower(unit, packages)` in `ridl_descriptor`; `shape_key(package, shape)` in
   `ridl::lock`.
