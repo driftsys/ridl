@@ -98,7 +98,13 @@ fn diff_decls(pkg: &str, old: &[v2::Decl], new: &[v2::Decl], changes: &mut Vec<C
     }
 }
 
-fn diff_decl(pkg: &str, name: &str, old: &v2::Decl, new: &v2::Decl, changes: &mut Vec<Change>) {
+pub(crate) fn diff_decl(
+    pkg: &str,
+    name: &str,
+    old: &v2::Decl,
+    new: &v2::Decl,
+    changes: &mut Vec<Change>,
+) {
     let path = format!("{pkg}/{name}");
     if envelope_differs(old, new) || member_docs_differ(&old.kind, &new.kind) {
         emit(changes, path.clone(), Category::DocOnly, None, None);

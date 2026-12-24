@@ -8,11 +8,10 @@
 //! `ridlc`, so the compiler stays a pure source→IR function (the ISO 26262
 //! tool-qualification boundary, ADR-0008 decision 9).
 //!
-//! Per-side context entry points also attribute remote layout growth, integer
-//! width changes, scalar constraint changes, strict enum appends and closed
-//! enums to
-//! surviving old consumer uses (ADR-0031 decision 13; ADR-0008 decision 14 for
-//! scalar constraints).
+//! Per-side context entry points also attribute to surviving old consumer uses
+//! the breaking changes of remote declarations, remote layout growth, integer
+//! width changes and scalar constraint changes (ADR-0031 decision 13; ADR-0008
+//! decision 14 for scalar constraints).
 //!
 //! The comparison has two halves. The walk ([`walk`]) says *what* structurally
 //! differs, emitting one [`Change`] per difference with a [`Category`]; the
@@ -727,17 +726,19 @@ pub fn diff_refs_with_contexts(
 /// and remote declaration reached by a surviving old consumer use, at the
 /// consumer path, with `<remote declaration>: <integer>` values under
 /// FlatBuffers and `<remote declaration>: <scalar>` values under proto3. Only
-/// the per-side context entry points report remote widths. They also report
-/// remote strict enum and enum-set appends and remote enums and enum sets that
-/// lost the `open` keyword (ADR-0031 decision 13), and a breaking
-/// `kind_changed` for a remote declaration replaced by one of another kind.
-/// They also report scalar constraint changes at surviving consumer interaction
-/// paths, with the direction rule of `constraint_changed`. A side without remote
-/// context draws no remote width, constraint, strict-append, closed-enum or
-/// kind lines.
-/// A remote scalar's changed backing or resolved width also reports a breaking
-/// `width_changed` at each surviving consumer interaction path, even on send-only
-/// uses, once per path and remote declaration.
+/// the per-side context entry points report remote widths.
+///
+/// They also compare each remote declaration that a surviving old use reaches
+/// by the rules of a local declaration, and report each breaking change at the
+/// consumer path, once per path, remote declaration, member and category
+/// (ADR-0031 decision 13). Compatible changes, documentation and visibility
+/// draw no line. A side without remote context draws no remote line.
+///
+/// A remote scalar's constraint and width are the exception. A changed
+/// constraint is reported at each surviving consumer interaction path, with the
+/// direction rule of `constraint_changed`. A changed backing or resolved width
+/// reports a breaking `width_changed` there, even on send-only uses. A scalar
+/// that no interaction reaches draws neither line.
 /// An interface or inline service that was renamed with its frozen number, or
 /// moved to another package of its unit, keeps its uses: each of these remote
 /// lines is reported at the new side's path.
