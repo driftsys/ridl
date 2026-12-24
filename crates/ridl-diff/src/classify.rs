@@ -1702,7 +1702,8 @@ pub fn explain(category: Category) -> &'static str {
             "members may not. An append that fits entirely in the old head's pad bytes\n",
             "keeps the head size and draws no line; verify does not check pads.\n",
             "This category judges only remote inline growth; another breaking change of a\n",
-            "used remote declaration draws its own category.\n",
+            "used remote declaration that does not depend on `--encoding` draws its own\n",
+            "category.\n",
             "  breaking    with `--encoding podbuf`\n",
             "  compatible  otherwise; listed under the heading \"breaking under podbuf\""
         ),

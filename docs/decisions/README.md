@@ -726,10 +726,11 @@ other entry below is Accepted.
   set that lost `open` is reported as `enum_closed` at surviving consumer paths.
   Amended 2026-12-23, decision 13: the remote lines follow a renamed or moved
   interface to its new path, and a remote declaration that changes kind is
-  `kind_changed`. Amended 2026-12-24, decision 13: a change of a remote
-  declaration that the workspace uses is breaking when the same change of a
-  local declaration is, except for its visibility, and for the width and the
-  constraint of a remote scalar that no interaction reaches.
+  `kind_changed`. Amended 2026-12-24, decision 13: among the changes judged
+  without `--encoding`, a change of a remote declaration that the workspace uses
+  is breaking when the same change of a local declaration is, except for its
+  visibility, and for the width and the constraint of a remote scalar that no
+  interaction reaches.
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;
@@ -844,7 +845,9 @@ other entry below is Accepted.
   driftsys/ridl#1552: so does the TypeScript client), and the Rust face gives a
   view of an instance its own `commit` on a runtime that overrides
   `commit_interface` (driftsys/ridl#1518). Amended 2026-12-17
-  (driftsys/ridl#1522): `typescript` accepts a nested member too.
+  (driftsys/ridl#1522): `typescript` accepts a nested member too. Amended
+  2026-12-24, decision 8: `ridl diff` compares the used remote declarations, but
+  not the interfaces of a remote package.
 
 - **[ADR-0038 — The Rust face and the catalog of nested interface members](ADR-0038-nested-members-rust-face.md).**
   _Accepted 2026-12-10._ `ridl build` of a unit or a system that holds a nested

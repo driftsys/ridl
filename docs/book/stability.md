@@ -160,8 +160,9 @@ See also [Evolving an interface](evolving-an-interface.md).
 ## Remote type verdicts
 
 Through a changed import pin, `ridl diff` now judges each remote type that the
-workspace uses by the rules of a local type, so more comparisons exit 1. Among
-them:
+workspace uses by the rules of a local type, so more comparisons exit 1. This
+covers the verdicts that do not depend on `--encoding`, with exceptions such as
+a remote scalar that no interaction reaches. Among them:
 
 - a struct field or a union arm removed, renamed, reordered or retyped, and an
   enum value or an enum-set flag removed, renamed or renumbered, also when the

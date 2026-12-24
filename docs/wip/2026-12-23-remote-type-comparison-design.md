@@ -15,11 +15,11 @@ breaking for the same change of a local type:
 - an enum value or an enum-set flag removed, renamed or renumbered;
 - a union arm removed, renamed, retyped or reordered.
 
-Nothing else catches these for the consumer. The catalog hash covers the
-workspace's packages and the standard one, so it does not move, and `ridl build`
-keeps the earlier catalog in the compatible list. The remote package's own
-`ridl diff` reports the change to its author, not to the workspace that moves
-the pin.
+Nothing else catches these for the consumer. The catalog hash covers each remote
+declaration that an interface reaches, so it changes, but the verdict was not
+breaking, so `ridl build` kept the earlier catalog in the compatible list. The
+remote package's own `ridl diff` reports the change to its author, not to the
+workspace that moves the pin.
 
 ## Goal
 

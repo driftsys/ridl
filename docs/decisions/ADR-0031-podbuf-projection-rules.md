@@ -1041,14 +1041,18 @@ a field is appended.
       issue, so the comparison exits 2 with no report, as before. Shared-context
       entry points do not report it.
 
-      _Amended 2026-12-24 — one rule for a used remote declaration._ A change of
-      a remote scalar type, struct, enum, enum set or union that a surviving old
-      consumer use reaches is breaking exactly when the same change of a local
-      declaration is, with two exceptions: its visibility and, in one case, the
-      width and the constraint of a scalar type, both stated below. The
-      comparison of a local declaration runs on the old and the new remote
-      declaration, each side with its own packages, and each change that it
-      classifies breaking is reported at the consumer path, once per path,
+      _Amended 2026-12-24 — one rule for a used remote declaration._ The rule
+      covers the changes that are judged without `--encoding`. A verdict that
+      depends on `--encoding` comes only from the encoding rules, and
+      `podbuf_width_change` has no remote form: a remote podbuf width is judged
+      by `podbuf_remote_inline_growth` where the declaration is held inline. A
+      change of a remote scalar type, struct, enum, enum set or union that a
+      surviving old consumer use reaches is breaking exactly when the same
+      change of a local declaration is, with two exceptions: its visibility and,
+      in one case, the width and the constraint of a scalar type, both stated
+      below. The comparison of a local declaration runs on the old and the new
+      remote declaration, each side with its own packages, and each change that
+      it classifies breaking is reported at the consumer path, once per path,
       remote declaration, member and category. A use is an interaction's
       payload, parameter, return value (both fallible arms) or stream element,
       or a field or a union arm of a struct or union of a compared package, also
@@ -1075,13 +1079,13 @@ a field is appended.
       for example when an old payload without the field is not legal
       (`decl_added`, ADR-0008 decision 14), or when the append changes the
       derived `fixed_layout` flag of a struct that holds the appended one
-      (`constraint_changed` on that struct). A change that a local declaration
-      reports as breaking is breaking here too when it retires a member with
-      `reserved`. Documentation and visibility draw no line. Visibility is the
-      first exception: a local declaration that becomes `internal` is breaking,
-      and a remote declaration that becomes `internal` already fails the
-      consumer's compile. A side without remote context supplies no line, and
-      the shared-context entry points report no remote line.
+      (`constraint_changed` on that struct). As for a local declaration, a
+      removed member is breaking also when it is retired with `reserved`.
+      Documentation and visibility draw no line. Visibility is the first
+      exception: a local declaration that becomes `internal` is breaking, and a
+      remote declaration that becomes `internal` already fails the consumer's
+      compile. A side without remote context supplies no line, and the
+      shared-context entry points report no remote line.
 
       Two rules stay separate. The encoding rules
       (`podbuf_remote_inline_growth`, `flatbuffers_width_change` and
@@ -1097,12 +1101,14 @@ a field is appended.
       This note replaces these earlier statements: "general dependency semantic
       comparison remain deferred" in decision 10 (note of 2026-11-02),
       "Reorders, removals, value changes and changes without an appended member
-      draw no line from this rule" (note of 2026-11-09), and "A reorder without
-      an appended member, a removal and a value change still draw no line from
-      the remote rule" (note of 2026-12-23). It adds no category and changes no
-      catalog hash, no context issue and no requirement on remote evidence. A
-      comparison that exited 0 can exit 1
-      ([ADR-0029](ADR-0029-stability-policy.md), amendment of 2026-12-24).
+      draw no line from this rule" (note of 2026-11-09), "A reorder without an
+      appended member, a removal and a value change still draw no line from the
+      remote rule" (note of 2026-12-23), and "the implemented rule still judges
+      only growth, not general dependency compatibility" (under the alternatives
+      for remote baseline evidence). It adds no category and changes no catalog
+      hash, no context issue and no requirement on remote evidence. A comparison
+      that exited 0 can exit 1 ([ADR-0029](ADR-0029-stability-policy.md),
+      amendment of 2026-12-24).
 
       The owner chose to compare every used remote type by the local rules
       (2026-12-23). One more remote rule for each missing case was rejected,
@@ -1421,6 +1427,7 @@ rationale are preserved in the
 | [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-24: the verdict changes for used remote declarations, and their release requirement                                   |
 | [`docs/book/cli-reference.md`](../book/cli-reference.md)                                       | amended 2026-12-24: the one rule for used remote declarations                                                                         |
 | [`docs/book/evolving-an-interface.md`](../book/evolving-an-interface.md)                       | amended 2026-12-24: the one rule for used remote declarations                                                                         |
+| [ADR-0037](ADR-0037-nested-interface-members.md)                                               | amended 2026-12-24: decision 8, what `ridl diff` compares of a remote package                                                         |
 | [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-24: the summary of ADR-0031: used remote declarations                                                                 |
 
 ## Trace

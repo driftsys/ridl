@@ -751,7 +751,9 @@ pub fn diff_refs_with_contexts(
 /// by the rules of a local declaration, and report each breaking change at the
 /// consumer path, once per path, remote declaration, member and category
 /// (ADR-0031 decision 13). Compatible changes, documentation and visibility
-/// draw no line. A side without remote context draws no remote line.
+/// draw no line. A side without remote context draws no remote line. This
+/// comparison does not cover the verdicts that depend on `--encoding`
+/// (ADR-0031 decision 13).
 ///
 /// A remote scalar's constraint and width are the exception. A changed
 /// constraint is reported at each surviving consumer interaction path, with the
