@@ -189,6 +189,17 @@ The rule and its exceptions are in
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md). See
 also [Evolving an interface](evolving-an-interface.md).
 
+## Derived struct layout verdicts
+
+`ridl diff` can now exit 0 for a comparison that exited 1. A struct is no longer
+reported as `constraint_changed` when its declaration did not change and only
+its derived fixed-layout property did, which happens when a struct that it holds
+gains, for example, an optional string field. The change of the held struct is
+reported with its own verdict. When nothing else in the comparison is breaking,
+`ridl build` and `ridl baseline` keep the earlier compatible catalog hashes of
+the unit. The rule is in
+[ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md).
+
 ## FlatBuffers enum width adoption
 
 The owner decision of 2026-11-11 on driftsys/ridl#1020 changes every emitted
