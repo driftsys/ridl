@@ -1401,7 +1401,7 @@ impl<P: Handler> Handler for Admitted<P> {
 /// `Screen` and of its six instances. The fixture's lock-free numbers put
 /// `Screen` (3) before every instance (4 to 9). That the generated module
 /// writes its rows in (number, name) order is pinned by
-/// `a_component_lists_each_instance_in_number_order` in `src/instances.rs`,
+/// `a_component_lists_each_instance_in_number_order` in `src/attach.rs`,
 /// not by this table.
 const TABLE: &[InterfaceUse] = &[
     InterfaceUse::of::<generated::Screen>(Role::Both),
