@@ -1050,8 +1050,7 @@ from how coupled its two ends are; the table of defaults is in
 the loopback is the one row of it that is built.
 
 The codecs a package carries are listed in the manifest:
-`[backend.rust]
-encodings = [...]` (MANI-015), which `ridl build` sends the
+`[backend.rust] encodings = [...]` (MANI-015), which `ridl build` sends the
 backend as the request option `encodings`. `ridl_backend_rust::WireEncoding` is
 the parsed element and has two variants, `FlatBuffers` and, since 2026-10-20,
 `Proto3` and `Podbuf`, one per codec this backend emits. The option reaches the
@@ -1149,8 +1148,7 @@ an inner attribute, because one inside an `include!`d file is a hard compile
 error. A test in its own target, `tests/interaction_face_regeneration.rs`,
 regenerates the fixture and compares the result byte-for-byte against the
 checked-in file, failing with the instruction to regenerate
-(`RIDL_UPDATE_GENERATED=1 cargo test -p
-ridl-backend-rust --test interaction_face_regeneration`)
+(`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test interaction_face_regeneration`)
 when it drifts. A refresh run, with `RIDL_UPDATE_GENERATED=1`, writes the file
 and skips the pipeline comparison in the same target, because that test reads
 the file while the refresh writes it; run the target again without the variable
@@ -1599,8 +1597,7 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
   widgets 1,496. The test `an_idle_server_object_holds_no_stream_buffer` of that
   file bounds `Widget` at 512 bytes and each further instance at 128, and prints
   the sizes
-  (`cargo test -p ridl-backend-rust --test nested_streams -- --nocapture
-  server_object`).
+  (`cargo test -p ridl-backend-rust --test nested_streams -- --nocapture server_object`).
   The sizes follow the target, the port type, which the server object holds by
   value, and the claim buffer, sized for the largest argument or reply payload
   of the interface in the port's encoding. The server object holds `&mut` of the

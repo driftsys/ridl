@@ -502,12 +502,11 @@ defects it found are recorded as issue driftsys/ridl#196 rather than fixed here.
      `ridl baseline` all reach `ridl_core::load_workspace` or
      `ridlc::compile_workspace`, and their own error handling adds no path. In
      scenario (a) all five report
-     `` error: no `ridl.toml` found at or
-     above `<path>` `` — exit 2 is
-     right, the cause is wrong: `ridl_core::find_root` (named
-     `find_manifest_root` when this record was written) cannot distinguish "no
-     manifest here" from "cannot read this directory to look for one," and
-     reports the former unconditionally. In scenario (b) all five report a bare
+     `` error: no `ridl.toml` found at or above `<path>` `` — exit 2 is right,
+     the cause is wrong: `ridl_core::find_root` (named `find_manifest_root` when
+     this record was written) cannot distinguish "no manifest here" from "cannot
+     read this directory to look for one," and reports the former
+     unconditionally. In scenario (b) all five report a bare
      `error: Permission denied (os error 13)`, naming no path at all.
    - `ridl test` reaches `ridlc::compile_workspace` the same way and wraps
      whatever error it gets with the top-level path it was given
@@ -534,8 +533,7 @@ defects it found are recorded as issue driftsys/ridl#196 rather than fixed here.
    path or an unreadable directory reached mid-walk — silently treated the
    failure as an empty listing rather than reporting it (issue
    driftsys/ridl#194). It now returns
-   `Result<Vec<PathBuf>, (PathBuf,
-   io::Error)>`, propagating the first
+   `Result<Vec<PathBuf>, (PathBuf, io::Error)>`, propagating the first
    `read_dir` failure with the directory it failed on; `run_fmt` turns that into
    `error: cannot read <dir>: <err>` and exit 2. One code path fixes both
    symptoms issue #194 named, because a missing top-level path and an unreadable
@@ -573,10 +571,9 @@ defects it found are recorded as issue driftsys/ridl#196 rather than fixed here.
    symlinked directory rather than refusing it the way
    `ridl_core::load_workspace`'s own walk does (guarded there by its
    `a_symlinked_directory_is_not_followed` test). A symlink cycle under
-   `ridl
-   fmt` therefore collects the same file repeatedly and stops only when
-   a path hits the OS's length limit, silently — identically on `main`, before
-   and after this PR. Not introduced and not fixed here.
+   `ridl fmt` therefore collects the same file repeatedly and stops only when a
+   path hits the OS's length limit, silently — identically on `main`, before and
+   after this PR. Not introduced and not fixed here.
 
 7. **`--version` and `-V` were added to both `Cli` structs via clap's
    `#[command(version)]`, and `--frozen`'s doc comment in `ridl` now reads word

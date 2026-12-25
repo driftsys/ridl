@@ -12,8 +12,7 @@ failed in `a_blocking_client_with_no_timeout_set_waits_for_the_provider`:
 provider's 100 ms sleep before starting the caller's timer. A scheduling pause
 in that interval subtracts from the time the assertion measures.
 
-`cargo test -p ridl-backend-rust --test interaction_face
- a_blocking_client_with_no_timeout_set_waits_for_the_provider --locked`
+`cargo test -p ridl-backend-rust --test interaction_face a_blocking_client_with_no_timeout_set_waits_for_the_provider --locked`
 passed on the base without instrumentation. Adding a temporary 20 ms pause
 before the caller timer reproduced the same assertion failure, exit 101. Log:
 `pr-630-red-scheduling.log`. The pause was removed after the experiment.
@@ -74,8 +73,7 @@ incorrect empty summary. No refuter, ledger or GitHub review comments were used.
 - Docs: no code-to-prose finding.
 
 After these corrections,
-`cargo test -p ridl-backend-rust --test
-interaction_face --locked` exited 0 with
+`cargo test -p ridl-backend-rust --test interaction_face --locked` exited 0 with
 all 78 tests passing; log: `pr-630-reviewed-fix.log`. Neither the caller's
 timeout nor the success and minimum-wait assertions were weakened. QUICK
 corrections receive no QUICK pass of their own. Full verification and enabled

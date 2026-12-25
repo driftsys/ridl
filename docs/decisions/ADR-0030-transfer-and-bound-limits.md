@@ -166,8 +166,8 @@ Built 2026-10-30 (driftsys/ridl#1108, driftsys/ridl#1128): the amendments of
   member's limit from the generated codec module and rejects a received payload
   above it before `verify`, and the codegen model carries the limit.
 
-Built 2026-11-01 (driftsys/ridl#1129): the WebSocket blocks of decisions 15 and
-20. The binding carries frame version 2 under the subprotocol `ridl-ws-v2`
+Built 2026-11-01 (driftsys/ridl#1129): the WebSocket blocks of decisions 15
+and 20. The binding carries frame version 2 under the subprotocol `ridl-ws-v2`
 (frame specification §11.1, "Binding version 2"). The Rust provider serves frame
 version 2 only, and refuses every `attach` on a `ridl-ws-v1` connection with
 `frame_version_unsupported`. It sends a fixed whole when the payload fits one

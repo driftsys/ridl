@@ -145,9 +145,9 @@ writes the rule code and drops the name. The common header fields are one
 **D-4. Decode reports two kinds of failure.** §11.1 item 4 treats them
 differently, so the error says which:
 
-- `DecodeError::Violation(_)`: the receiver records the frame and closes with
-  1002. Every case item 4 lists: shorter than its header; a control-plane form
-  other than `attach` longer than its header; a code outside its table; an
+- `DecodeError::Violation(_)`: the receiver records the frame and closes
+  with 1002. Every case item 4 lists: shorter than its header; a control-plane
+  form other than `attach` longer than its header; a code outside its table; an
   outcome that is in the table but not allowed on that form (for example
   `refused` on a `response`); a nonzero `detail` where §11.1 requires 0;
   `interface` or `ordinal` 0; a `name_len` of 0 or one that does not match the
@@ -344,8 +344,7 @@ not".
   the backend's counter does.
 
 **D-15. Events.** `subscribe` of an event calls
-`EventSource::subscribe(iface,
-&[ord])`; `Ok` is answered `accepted`,
+`EventSource::subscribe(iface, &[ord])`; `Ok` is answered `accepted`,
 `Err(Contract(c))` is answered `contract(c)`. `unsubscribe` calls
 `EventSource::unsubscribe`. Each tick the server drains `EventSource::next` and
 sends one `occurrence` per occurrence, with the backend's `stamp` and the next

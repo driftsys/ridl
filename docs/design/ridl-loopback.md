@@ -945,9 +945,8 @@ So there is no table of members, only the timings `register` records (or, on a
   or `max_us` in a descriptor is written with a minus sign, is not a number, is
   not finite, or does not fit the clock type (only the rounding of a fractional
   value, to the nearest microsecond with halves away from zero, matches
-  `ridl
-  build`; non-numeric, negative and oversize text leave the member
-  untimed here), and a signal nothing has published yet. Every claim reads
+  `ridl build`; non-numeric, negative and oversize text leave the member untimed
+  here), and a signal nothing has published yet. Every claim reads
   `remaining: None`, because it is measured against a member's timing
   annotation. `Node::from_descriptor` records the timings of each catalog that
   an instance on the selected machine offers or maps, so a `Node` store needs no

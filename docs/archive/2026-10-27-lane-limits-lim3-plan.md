@@ -54,11 +54,9 @@ R-21, R-24 and R-25.
   holds no member table, and already decodes a `corrupt` response. ADR-0030's
   Status states it does not change here.
 - `ridl-descriptor` must still pass
-  `cargo test -p ridl-descriptor
-  --no-default-features` and
+  `cargo test -p ridl-descriptor --no-default-features` and
   `--no-default-features --features dedup`, and
-  `cargo check --target thumbv7em-none-eabihf -p ridl-descriptor
-  --no-default-features`
+  `cargo check --target thumbv7em-none-eabihf -p ridl-descriptor --no-default-features`
   (the `just test` and `just wasm-check` lines).
 - Implementers run the focused crate tests named in each task; CI runs the full
   gates. Plain, literal English. No story ids or plan names in code or in
@@ -90,8 +88,7 @@ R-21, R-24 and R-25.
 
 - Modify: `crates/ridl-core/src/workspace.rs` — `read_remote_unit` (around line
   1530): after the MANI-014 check and before `self.remote_units.insert(..)`,
-  insert `UnitLimits { manifest: file_id,
-  limits: manifest.limits }` into
+  insert `UnitLimits { manifest: file_id, limits: manifest.limits }` into
   `self.unit_limits` under `name` when the table is not empty. Update the doc
   comment of `LoadedWorkspace.unit_limits` (line 89): the map also holds each
   loaded remote unit's table.
@@ -121,8 +118,7 @@ R-21, R-24 and R-25.
     of
     `build_generates_the_remote_package_but_writes_no_snapshot_or_catalog_for_it`
     (interface `Probe` with `signal s: Speed @10ms`) with
-    `"[limits]\ndefault =
-    64\n"` appended to its `ridl.toml`. Write the same
+    `"[limits]\ndefault = 64\n"` appended to its `ridl.toml`. Write the same
     files to an owner directory and run `ridl build --emit rust --out-dir <a>`
     there; serve them from the stub and run the consumer's
     `ridl build --emit rust --out-dir <b>`. Assert that the text between
@@ -138,12 +134,10 @@ R-21, R-24 and R-25.
       tests fail on their `assert_eq!` (no entry; hashes differ).
 - [ ] **Step 3: Implement** the insert in `read_remote_unit`.
 - [ ] **Step 4: Run** `cargo test -p ridl-core`,
-      `cargo test -p ridl --test
-      remote_units`,
+      `cargo test -p ridl --test remote_units`,
       `cargo test -p ridlc --test limit_in_ir` — pass.
 - [ ] **Step 5: Commit**
-      `fix(ridl-core): load the [limits] table of a remote
-      unit`.
+      `fix(ridl-core): load the [limits] table of a remote unit`.
 
 ### Task 2: The limit column of the descriptor's member table
 
@@ -208,8 +202,7 @@ R-21, R-24 and R-25.
 - [ ] **Step 6: Commit**
       `feat(ridl-descriptor)!: carry each member's payload limit`, body ending
       with
-      `BREAKING CHANGE: the generated Member struct has a new public field,
-      limit.`
+      `BREAKING CHANGE: the generated Member struct has a new public field, limit.`
 
 ### Task 3: The limit in the transport's member table
 
@@ -254,8 +247,7 @@ R-21, R-24 and R-25.
 - [ ] **Step 4: Run** the two commands of Step 2 and
       `cargo test -p ridl-transport-ws` — pass.
 - [ ] **Step 5: Commit**
-      `feat(ridl-transport-ws): read each member's payload
-      limit into the member table`.
+      `feat(ridl-transport-ws): read each member's payload limit into the member table`.
 
 ### Task 4: Answer a request above its member's limit `corrupt`
 
@@ -265,8 +257,7 @@ R-21, R-24 and R-25.
   ~742): after the `known` check and before the backend call, when
   `self.backend.members()` gives the member a limit and `payload.len()` is above
   it, return
-  `self.respond(target, seq, ResponseOutcome::Corrupt, stamp,
-  receipt, out)`.
+  `self.respond(target, seq, ResponseOutcome::Corrupt, stamp, receipt, out)`.
   Update the method's doc comment.
 - Modify: `docs/design/ridl-transport-ws.md` D-16 — a new bullet: a request
   whose arguments are longer than the member's limit in the member table is
@@ -290,8 +281,7 @@ R-21, R-24 and R-25.
       where `t` is `(*table()).clone()` with `set_limit(IFACE, COMMAND.ord, 4)`
       (and `QUERY.ord` where named):
   - `a_request_above_its_members_limit_is_answered_corrupt` —
-    `request(COMMAND,
-    1, &[1; 5])` gives exactly one frame, decoding to
+    `request(COMMAND, 1, &[1; 5])` gives exactly one frame, decoding to
     `response(COMMAND, 0, 1, 1, ResponseOutcome::Corrupt)`; then
     `p.serve(IFACE, &[COMMAND.ord])` and `p.next_claim(&mut buf)` yields no
     claim (the backend saw no call).
@@ -319,12 +309,9 @@ R-21, R-24 and R-25.
 - [ ] **Step 3: Implement** the check in `request`.
 - [ ] **Step 4: Run** `cargo test -p ridl-transport-ws` — pass.
 - [ ] **Step 5: Commit**
-      `feat(ridl-transport-ws)!: answer a request above its
-      member's payload limit corrupt`,
+      `feat(ridl-transport-ws)!: answer a request above its member's payload limit corrupt`,
       body ending with
-      `BREAKING CHANGE: a
-      request whose arguments are longer than its member's limit in the member
-      table is answered corrupt and does not reach the backend.`
+      `BREAKING CHANGE: a request whose arguments are longer than its member's limit in the member table is answered corrupt and does not reach the backend.`
 
 ### Task 5: The 16,292-byte message limit and the fixed retained minimum
 
@@ -338,17 +325,14 @@ R-21, R-24 and R-25.
   - The default `max_message_bytes` is `MAX_MESSAGE_LIMIT`; the `Default` doc
     comment says 16,292 bytes.
   - `LimitTooSmall` is replaced by
-    `pub struct LimitOutOfRange { pub given:
-    usize }`, whose `Display` is
-    `a message limit of {given} bytes is outside
-    the allowed range, {MIN_MESSAGE_LIMIT} to {MAX_MESSAGE_LIMIT} bytes`.
+    `pub struct LimitOutOfRange { pub given: usize }`, whose `Display` is
+    `a message limit of {given} bytes is outside the allowed range, {MIN_MESSAGE_LIMIT} to {MAX_MESSAGE_LIMIT} bytes`.
     `with_max_message_bytes(n) -> Result<Self, LimitOutOfRange>` refuses
     `n < MIN_MESSAGE_LIMIT` and `n > MAX_MESSAGE_LIMIT`; its doc comment says
     the limit can only be lowered from the default.
   - `RetainedTooSmall` keeps `pub given: usize` and loses `message_limit`;
     `Display`:
-    `a retained-bytes cap of {given} bytes is below the smallest
-    allowed, {MAX_MESSAGE_LIMIT} bytes`.
+    `a retained-bytes cap of {given} bytes is below the smallest allowed, {MAX_MESSAGE_LIMIT} bytes`.
     `with_max_retained_bytes` refuses `n < MAX_MESSAGE_LIMIT`, whatever the
     message limit. Rewrite the doc comments of `max_retained_bytes` and
     `with_max_retained_bytes`: no mention of "the larger of" the cap and the
@@ -437,22 +421,16 @@ R-21, R-24 and R-25.
       finds no caller outside the crate and no stale name (examples/cabin and
       the e2e server set neither).
 - [ ] **Step 6: Commit**
-      `feat(ridl-transport-ws)!: limit a message to 16,292
-      bytes and drop the retained-cap clamp`,
+      `feat(ridl-transport-ws)!: limit a message to 16,292 bytes and drop the retained-cap clamp`,
       body ending with
-      `BREAKING CHANGE: the default message limit is 16,292 bytes instead of
-      1 MiB; with_max_message_bytes refuses a value above 16,292 with
-      LimitOutOfRange, which replaces LimitTooSmall; with_max_retained_bytes
-      refuses a value below 16,292, and RetainedTooSmall has no message_limit
-      field.`
+      `BREAKING CHANGE: the default message limit is 16,292 bytes instead of 1 MiB; with_max_message_bytes refuses a value above 16,292 with LimitOutOfRange, which replaces LimitTooSmall; with_max_retained_bytes refuses a value below 16,292, and RetainedTooSmall has no message_limit field.`
 
 ### Task 6: Approve the API break in the freeze table
 
 **Files:**
 
 - Modify: `freeze/surfaces.toml` — delete the
-  `[[surface]] name =
-  "runtime-crates"` row; keep `"runtime-crates"` in
+  `[[surface]] name = "runtime-crates"` row; keep `"runtime-crates"` in
   `required` (`freeze/README.md`, "Approve a break").
 - Modify: `docs/wip/2026-10-24-lane-limits-driver.md` — record the deletion as a
   ruling and the follow-up pull request that restores the row with the merge
@@ -470,14 +448,12 @@ R-21, R-24 and R-25.
       Markdown file, then `just link-check`, `just doc-path-check` and
       `just story-id-check` — pass.
 - [ ] **Step 4: Commit**
-      `chore(repo): approve the runtime-crates API break of
-      the transport limits`.
+      `chore(repo): approve the runtime-crates API break of the transport limits`.
 
 ## The pull request
 
 Title:
-`feat(ridl-transport-ws)!: payload limits in the descriptor and the
-transport`.
+`feat(ridl-transport-ws)!: payload limits in the descriptor and the transport`.
 Body: what each task did; the freeze approval ("the `runtime-crates` row is
 removed; the owner accepted the breaks on driftsys/ridl#1059 on 2026-10-24");
 `Closes #1059`, `Closes #1067`; and the `BREAKING CHANGE:` footer joining the

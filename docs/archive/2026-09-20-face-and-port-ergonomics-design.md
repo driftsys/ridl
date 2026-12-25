@@ -254,8 +254,7 @@ face: `docs/design/interaction-face.md`, which the table does name, and
 
 - Assessment: this session, 2026-09-20, over `main` at 2bcbab8; the two crates'
   test suites passed at b6544fe
-  (`cargo test -p ridl-rt -p ridl-backend-rust
-  --locked`).
+  (`cargo test -p ridl-rt -p ridl-backend-rust --locked`).
 - Evidence: `crates/ridl-rt/src/port.rs`,
   `crates/ridl-backend-rust/src/face.rs`,
   `crates/ridl-backend-rust/tests/generated/interaction_face.rs`,

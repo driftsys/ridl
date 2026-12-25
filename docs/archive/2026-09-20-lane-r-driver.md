@@ -101,8 +101,7 @@ D-1 and D-4, in `crates/ridl-backend-rust/src/face.rs`:
 - `Correlation` in `ridl-rt` stays untyped.
 
 Regenerate the fixture
-(`RIDL_UPDATE_GENERATED=1 cargo test -p
-ridl-backend-rust --test interaction_face`),
+(`RIDL_UPDATE_GENERATED=1 cargo test -p ridl-backend-rust --test interaction_face`),
 update the source-text assertions in `tests/face_generation.rs`, keep
 `tests/dispatch_generation.rs` and the dispatch body unchanged, and keep every
 round-trip test's shape — they still pass `&mut port`, which R2 makes compile.

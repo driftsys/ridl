@@ -145,8 +145,8 @@ derivation writes; `notes.md` is formatted and linted like any other Markdown.
 - `derive` (also `--derive`) reads the five label files and `recall.toml`, and
   prints, per check, the precision at every candidate threshold, the recall
   against the rubric issues, and the level and threshold ADR-0027 decision 4
-  gives; `--write` writes `summary.md`. Missing or invalid input exits with code
-  2.
+  gives; `--write` writes `summary.md`. Missing or invalid input exits with
+  code 2.
 
 The levels and thresholds are copied from the summary into the catalogue and the
 constants by hand, in the same change.

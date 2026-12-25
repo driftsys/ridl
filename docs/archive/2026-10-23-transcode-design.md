@@ -225,10 +225,9 @@ These were settled by the author from the code, not by the owner:
 - **Absent `encodings`.** An absent key and `encodings = []` both mean no
   encodings, so `transcode = true` with either gets the new MANI code. The key
   is independent of `wasm` and `codec`.
-- **Freeze.** The `runtime-crates` baseline stays `v0.12.0`;
-  `just
-  freeze-check` must pass in the same PR as the code. The `manifest`
-  surface dump gains the new key and is regenerated in the same PR.
+- **Freeze.** The `runtime-crates` baseline stays `v0.12.0`; `just freeze-check`
+  must pass in the same PR as the code. The `manifest` surface dump gains the
+  new key and is regenerated in the same PR.
 
 ## Left to the builder
 

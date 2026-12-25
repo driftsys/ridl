@@ -30,8 +30,7 @@ author wants every fault that matches the filter, and the bound `0..64` is the
 size of one transfer, not a fact about faults.
 
 The same interface already declares
-`query streamFaults(filter: DiagFilter):
-<FaultEvent> @[..1s]`. So the first
+`query streamFaults(filter: DiagFilter): <FaultEvent> @[..1s]`. So the first
 consumer of streams is a **query with a streamed reply of named elements**, and
 the first stage of the Rust face (stage 3) serves exactly that shape.
 
@@ -298,8 +297,7 @@ the whole parameter list, stream included
 (`crates/ridl-descriptor/src/lower.rs`, `request`), and after R-10 nothing would
 record how many streams a member has or which number each one carries. Reason:
 the frame (section 5), the port (section 3) and the faces (sections 7 and 8) all
-key a stream by `(call,
-StreamNo)`, so the descriptor has to say which numbers
+key a stream by `(call, StreamNo)`, so the descriptor has to say which numbers
 exist and what each one carries, in one place a reader need not infer from a
 spelling.
 
@@ -319,10 +317,8 @@ table Member { ...; limit: uint32 = null; streams: [StreamPayload]; }
 
 Entries are in ascending `no`. The `request` payload's `type_name` becomes the
 spelling of the non-stream parameters (R-10), so
-`replayTrace(samples:
-<FilterState>)` has the request `()` and one entry
-`{ no: 1, form: Elements,
-element: "veh.cluster.FilterState" }`; the `response`
+`replayTrace(samples: <FilterState>)` has the request `()` and one entry
+`{ no: 1, form: Elements, element: "veh.cluster.FilterState" }`; the `response`
 payload of a streamed-reply query keeps `type_name` `<T>`, as today, beside its
 entry `no: 0`. A file written before the field verifies and reads `streams` as
 absent, as `limit` and `compatible` did (D-3 of the catalog descriptor record).
@@ -336,8 +332,7 @@ row.** In the codegen model, `CommandShape.request_sizes` and
 `QueryShape.request_sizes` are therefore the induced struct's for every call (as
 `model.proto` already states for `request_tuple`), `reply_sizes` keeps
 `ABSENT_CAUSE_ENCODING_UNDEFINED` for a streamed reply, and a new
-`Interaction.streams: repeated StreamShape { uint32 no; StreamForm form; TypeRef
-element; PayloadSizes sizes; }`
+`Interaction.streams: repeated StreamShape { uint32 no; StreamForm form; TypeRef element; PayloadSizes sizes; }`
 carries each stream's element and its states. Reason: the per-element bound is
 what sizes a face's chunk buffer and what the codecs already compute for the
 element's declaration; a byte chunk's only bound is the member's `limit`. **What
@@ -356,8 +351,7 @@ backend's `RESERVATIONS` row (ruling U-6).
 lowering induces the argument struct over the non-stream parameters, zero
 parameters included, so `command put(info: DocInfo, data: <bytes>)` has the
 request `DocInfo` and one stream parameter, and
-`command upload(data:
-<FwBlock>)` has an induced struct with no field. `request`
+`command upload(data: <FwBlock>)` has an induced struct with no field. `request`
 or `request_tuple` is therefore present for every call, and the comment "no
 induced argument struct, because a parameter is a stream" goes. This changes the
 frozen veh-cluster copy's output in stage 1: `replayTrace` and `rebalance`
@@ -509,8 +503,7 @@ reports `Transport::Timeout` when neither a `chunk` nor a `stream_end` of the
 reply stream arrived within `max` of the request's stamp; on a query with a
 parameter stream and a plain reply, within `max` of its own `stream_end end`.
 The server's retention clock for such a query
-(`min(request.stamp, receipt) +
-max` today) runs from the receipt of the
+(`min(request.stamp, receipt) + max` today) runs from the receipt of the
 consumer's `stream_end end`, and so does `call_abandon_after`. Nothing about
 timing crosses (§8).
 
@@ -520,8 +513,7 @@ timing crosses (§8).
 reaches the producer through its next push, carries `contract(c)` or `corrupt`
 on the wire against the stream's direction, and leaves the acknowledgment as it
 was.** The owner's ruling of 2026-10-31. The chain, for
-`command put(info,
-data: <bytes>)` or `command upload(data: <FwBlock>)`:
+`command put(info, data: <bytes>)` or `command upload(data: <FwBlock>)`:
 
 1. The generated `serve` pulls a chunk, verifies it (structure, constraints,
    UTF-8 for `<string>`), and on a failure calls
@@ -797,8 +789,7 @@ Delivers: R-7 to R-11 and R-31, and the two record corrections of section 1.
   `Interaction.streams`, the comment of `request_tuple`; the lowering of the
   induced argument struct over non-stream parameters, R-10), `ridl-sem` (the
   induced struct rule), `ridl-rt`
-  (`contract::{StreamNo, StreamForm,
-  StreamInfo}`, `Member.streams`),
+  (`contract::{StreamNo, StreamForm, StreamInfo}`, `Member.streams`),
   `ridl-backend-rust` (`descriptors.rs` writes `streams` and the params struct
   of every call; the face still leaves a stream member out), `ridl`
   (`ridl describe` prints `streams`).
@@ -819,8 +810,7 @@ Delivers: R-7 to R-11 and R-31, and the two record corrections of section 1.
   built"; `docs/design/ridl-rt.md` "The interaction descriptors";
   `docs/design/codegen-plugins.md` for `Interaction.streams`.
 - **Tests**: `ridl-descriptor` lowers `streamFaults` to one entry
-  `{ 0,
-  Elements, veh.cluster.FaultEvent }` with the element's size rows,
+  `{ 0, Elements, veh.cluster.FaultEvent }` with the element's size rows,
   `replayTrace` to `{ 1, Elements, … }` with the request `()`, `rebalance` to
   entries 0 and 1, `<bytes>` to `Bytes` and `<string>` to `Text` with no size
   row, and a file written without the field reads an empty `streams`;
@@ -883,8 +873,7 @@ Delivers: section 7 for the first row of 7.3, R-20 to R-22.
   type, the `serve` arm; the `blocking` module; the two opt-in features in the
   emitted manifest), `ridlc` (the veh-cluster corpus: `cluster/services.ridl`
   gains
-  `interface FaultLog { query faults(filter: DiagFilter): <FaultResult>
-  @[..1s] }`
+  `interface FaultLog { query faults(filter: DiagFilter): <FaultResult> @[..1s] }`
   and `union FaultResult`; `getFaultPage` stays, because `appendix-a.ridl` is
   the reference's text), `ridl-loopback` (dev).
 - **R-24. The corpus gains a sibling, `FaultLog.faults`, in `services.ridl`, and
@@ -1521,12 +1510,11 @@ interop replaces the proposed faults fixture. The planning report remains in the
 implementation plan.
 
 - S6-1 → D-16: payload rules are sorted
-  `length, pattern, range, step, unique,
-  utf8, variant`, with `utf8` code 7
-  and `variant` code 8. The prior additive classification is incorrect: widening
-  the TypeScript union and moving the numeric `variant` code is breaking and
-  belongs to the next breaking release. Regenerate wasm and TypeScript together;
-  frame detail codes are separate.
+  `length, pattern, range, step, unique, utf8, variant`, with `utf8` code 7 and
+  `variant` code 8. The prior additive classification is incorrect: widening the
+  TypeScript union and moving the numeric `variant` code is breaking and belongs
+  to the next breaking release. Regenerate wasm and TypeScript together; frame
+  detail codes are separate.
 - S6-3 → D-17: functions receive `StreamSession = { transport, codec }`.
   Transport is structural and methods retain their receiver. Loading and
   connecting are explicit, with no WebSocket dependency in generated code or the

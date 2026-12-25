@@ -1010,8 +1010,7 @@ by its entries, an optional field (absent when the buffer leaves it out; an
 optional array, bytes or map field reads back as empty, because the object API
 cannot leave a vector out of the buffer), and an induced tuple of an
 interaction, which the codec file exports as an `interface`
-(`export type X = Record<string,
-never>` for one with no field). An optional
+(`export type X = Record<string, never>` for one with no field). An optional
 array element, map key or map value is refused, as the Rust codec refuses it. A
 named scalar converts through `make<Name>Unchecked` of its domain module when
 that module has one, and by a type assertion otherwise; this holds for a named
@@ -1283,10 +1282,8 @@ width of the set, on encode, with a `RuleError` whose `rule` is `range`.
 
 The `.proto` and `.fbs` files that the build writes carry one comment line above
 each enum that states the rule of its declaration:
-`// strict: a value outside
-this list is not valid` or
-`// open: a value outside this list is valid and is
-kept`. The comment states
+`// strict: a value outside this list is not valid` or
+`// open: a value outside this list is valid and is kept`. The comment states
 the rule, not who enforces it. The Rust codecs and the TypeScript codec refuse a
 value outside the list of a strict enum, and a bit outside the declared bits of
 a strict enum set, when they read it. The TypeScript codec throws a `RuleError`

@@ -276,9 +276,7 @@ time.
   existing verdicts. A removed member leaves a `reserved` tombstone, as any
   member does, and its lock entries are retired.
 - Renaming a nested member is a lock rename,
-  `ridl lock <pkg> --rename
-  Screen.slots=Screen.panels`, applied to every
-  index.
+  `ridl lock <pkg> --rename Screen.slots=Screen.panels`, applied to every index.
 - Reordering is impossible: the index is the key.
 - A change inside `Widget` is reported once, against `Widget`, not once per
   instance. The diff walk and the descriptors group the instances under the

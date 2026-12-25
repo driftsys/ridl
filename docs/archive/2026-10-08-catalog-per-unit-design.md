@@ -133,8 +133,7 @@ version = "1.0.0"
   per source package directory (ridl reference §11).
 - Its keys are the catalog names: `cluster.SpeedDisplay` for a declared
   interface, `Session` in the root source package, and
-  `service:<full dotted
-  name>` for an inline shape, as today.
+  `service:<full dotted name>` for an inline shape, as today.
 - The key grammar changes. Today an interface key is one identifier
   (`crates/ridl-core/src/interface_lock.rs`), so `cluster.SpeedDisplay` is
   rejected. The parser, `ridl lock --rename` and `--retire`

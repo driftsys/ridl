@@ -1002,8 +1002,7 @@ Fix: `#[allow(non_upper_case_globals)] const __RIDL_NO_FACE_HTTPServer` and
 `type HTTPServer : integer [0..100]` and `type HttpServer : integer [0..100]`:
 `pub(crate) fn __ridl_fb_encode_http_server(` twice, and the same for `verify`
 and `decode`;
-``error[E0428]: the name `__ridl_fb_encode_http_server` is defined
-multiple times``.
+``error[E0428]: the name `__ridl_fb_encode_http_server` is defined multiple times``.
 Fix, by placeholder (`Qqa`, `Qqb`, and a `struct Both` naming both so a
 cross-type call is exercised): the functions are
 `__ridl_fb_{encode,verify,decode}_HTTPServer` and `…_HttpServer`, each under
@@ -1059,8 +1058,7 @@ interface Cabin {
 
 `pub const CabinLevel: Level = …;` and the unit struct `pub struct CabinLevel;`,
 which is a value as well as a type;
-``error[E0428]: the name `CabinLevel` is
-defined multiple times``. Fix: claim
+``error[E0428]: the name `CabinLevel` is defined multiple times``. Fix: claim
 (value namespace).
 
 ### X-18: a type named like its child package (driftsys/ridl#416)

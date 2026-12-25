@@ -42,10 +42,8 @@ environment-gated publish step, plain-tarball releases, `install.sh` and
 Two deliberate differences:
 
 1. RIDL's extension keeps a `PATH` fallback so an unpackaged
-   extension-development launch works after
-   `cargo install --path
-   crates/ridl` with no setting; markspec's resolver
-   has no such tier.
+   extension-development launch works after `cargo install --path crates/ridl`
+   with no setting; markspec's resolver has no such tier.
 2. Gate commands are defined in the justfile and invoked from the workflows
    (ADR-0009); markspec writes them inline.
 

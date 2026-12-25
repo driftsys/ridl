@@ -17,8 +17,7 @@ a verifier and JSON view that read the field, then the removal of RIDL-167 for
 `Emit::Deployment` in `ridlc`. Routes and links do not change.
 
 **Tech stack:** Rust, FlatBuffers through planus
-(`cargo xtask
-descriptor-codegen`), the `ridl` CLI integration tests.
+(`cargo xtask descriptor-codegen`), the `ridl` CLI integration tests.
 
 **Design:** `docs/wip/2026-12-14-deployment-nested-design.md`.
 
@@ -192,8 +191,7 @@ fn instance_rows(view: CatalogRef<'_>, outer: &BTreeSet<u32>) -> Result<Vec<Inst
   - Change `a_deployment_follows_the_ir_rule` to assert exit 0 and a written
     file.
   - Add `a_codegen_request_beside_a_deployment_is_still_refused`:
-    `--emit
-    deployment,codegen-request` exits 1 with RIDL-167 naming
+    `--emit deployment,codegen-request` exits 1 with RIDL-167 naming
     `codegen-request` and writes nothing.
 - [ ] **Step 2: Run them and see them fail** with
       `cargo test -p ridlc --test deployment_descriptor` and

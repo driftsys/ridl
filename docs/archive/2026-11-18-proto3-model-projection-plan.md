@@ -133,8 +133,7 @@ decisions):
   - `a_struct_field_takes_its_ordinal_and_its_scalar`: one field of each width
     `u8 u16 u32 u64 i8 i16 i32 i64 f32 f64`, a `bool`, an unwidthed integer, a
     string and a bytes. Asserts each number, and per field
-    `UINT32, UINT32,
-    UINT32, UINT64, SINT32, SINT32, SINT32, SINT64, FLOAT, DOUBLE, BOOL, SINT64`
+    `UINT32, UINT32, UINT32, UINT64, SINT32, SINT32, SINT32, SINT64, FLOAT, DOUBLE, BOOL, SINT64`
     with wire types `VARINT` (the integers and the bool), `I32` (`f32`), `I64`
     (`f64`), then `text` and `bytes`.
   - `fields_are_in_number_order_and_a_retired_slot_has_none` (review focus 3).

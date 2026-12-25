@@ -40,14 +40,14 @@ inside decision 6.
 
 **Decision 2's conflict with
 [ADR-0016](ADR-0016-schema-projection-and-the-name-transform.md) decision 10 is
-resolved by [ADR-0018](ADR-0018-runtime-core-and-generated-surface.md) decision
-18.** Decision 2 says a wire backend emits "no `service` block"; ADR-0016
-decision 10 describes the dispatcher as "one service definition per provided
-interface", which on proto3 is a `service` block. E9.8 and E9.9 avoided the
-collision by emitting neither. ADR-0018 decision 18 separates the two readings:
-decision 2 holds with its scope made explicit — no service block that projects
-interactions as RPC methods — and decision 10 holds unqualified, satisfied by
-the access service that record defines.
+resolved by [ADR-0018](ADR-0018-runtime-core-and-generated-surface.md)
+decision 18.** Decision 2 says a wire backend emits "no `service` block";
+ADR-0016 decision 10 describes the dispatcher as "one service definition per
+provided interface", which on proto3 is a `service` block. E9.8 and E9.9 avoided
+the collision by emitting neither. ADR-0018 decision 18 separates the two
+readings: decision 2 holds with its scope made explicit — no service block that
+projects interactions as RPC methods — and decision 10 holds unqualified,
+satisfied by the access service that record defines.
 [ADR-0017](ADR-0017-proto3-projection-rules.md) records the rules E9.8 needed
 that neither record supplied.
 

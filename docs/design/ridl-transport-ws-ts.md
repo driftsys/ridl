@@ -932,8 +932,7 @@ bytes are the value the provider set.
   sequence of the crate's scenario without its last step, which the signal check
   test covers, so the two clients are checked against one provider behaviour. A
   separate test,
-  `a signal check
-  refuses a live publish, keeps the last good bytes and recovers`,
+  `a signal check refuses a live publish, keeps the last good bytes and recovers`,
   registers `SIGNAL_CHECKS` of `e2e/catalog.ts` in `checks`, which refuses one
   payload with the rule `range`. It sends a good command argument and sees a
   `live` sample with that `lastGood`, sends the refused argument and sees an

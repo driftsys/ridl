@@ -36,8 +36,7 @@ plan.
   value 1 to 63 steps ahead on the ring of 126 values, repeats ignored, 85
   reached by a checked step, then -40.
 - Prose is plain and literal; no story ids in `examples/`
-  (`just
-  story-id-check`).
+  (`just story-id-check`).
 - A gate command lives only in the `justfile`; the workflow runs
   `just cabin-browser-demo` (ADR-0009).
 
@@ -83,12 +82,9 @@ plan.
 - Produces, in `check.ts`:
   - `export const LOWEST = -40`, `HIGHEST = 85`, `RING = 126`, `MAX_STEP = 63`
     (with the comments that justify them, moved from `main.ts`).
-  - `export interface Progress { received: number; wraps: number;
-    sawHighest: boolean; sawLowestAfter: boolean }`
-  - `export type Verdict = { kind: "continue" } | { kind: "pass" } |
-    { kind: "fail"; cause: string }`
-  - `export class TemperatureCheck { accept(value: number): Verdict;
-    readonly progress: Progress }`
+  - `export interface Progress { received: number; wraps: number; sawHighest: boolean; sawLowestAfter: boolean }`
+  - `export type Verdict = { kind: "continue" } | { kind: "pass" } | { kind: "fail"; cause: string }`
+  - `export class TemperatureCheck { accept(value: number): Verdict; readonly progress: Progress }`
     — the logic of `onPublish` in `main.ts` today; after a `fail` every later
     call returns the same `fail`.
   - `export function decodeTemperature(payload: Uint8Array): number`
@@ -116,8 +112,7 @@ plan.
 - [ ] **Step 5:** Mutate: change `MAX_STEP` to 64 and the first-sample rule;
       each must make a test fail. Restore.
 - [ ] **Step 6: Commit**
-      `refactor(repo): move the cabin demo's check into a
-  module the browser can load`
+      `refactor(repo): move the cabin demo's check into a module the browser can load`
 
 ### Task 2: The browser page, its runner and the recipe
 
@@ -132,8 +127,7 @@ plan.
   `deno run -A browser.ts <server-executable>`. Starts the server and reads its
   `port`/`hash` lines (move that reader from `main.ts` into a shared `server.ts`
   with
-  `startServer(path): Promise<{ port: number; hash: string;
-  stop(): Promise<Deno.CommandStatus> }>`),
+  `startServer(path): Promise<{ port: number; hash: string; stop(): Promise<Deno.CommandStatus> }>`),
   bundles `page.ts` (`deno bundle --platform=browser`, as `e2e/browser_test.ts`
   does), serves `/` and `/page.js` from `Deno.serve` on port 0, `launch()`es the
   browser, `evaluate(url, "globalThis.result")` under a 30 000 ms limit, then
@@ -172,5 +166,4 @@ plan.
       `examples/cabin/web`; `just gate-parity`, `just link-check`,
       `just story-id-check`.
 - [ ] **Step 5: Commit**
-      `feat(repo): run the cabin temperature check in a
-  headless browser`
+      `feat(repo): run the cabin temperature check in a headless browser`

@@ -64,9 +64,9 @@ representative set is left to the builder (see "Left to the builder").
 | AArch64 Linux container, `iai-callgrind` | deterministic instruction counts and simulated cache misses, independent of the host        |
 | QEMU `mps3-an536` (Cortex-R52)           | ARMv8-R instruction counts for the `no_std` build; no time                                  |
 
-Phase 1: size and allocations for the whole corpus, then CPU load on the Pixel
-5. Phase 2: Valgrind counts, then QEMU R52. Phase 1 is the first deliverable and
-is useful alone.
+Phase 1: size and allocations for the whole corpus, then CPU load on the
+Pixel 5. Phase 2: Valgrind counts, then QEMU R52. Phase 1 is the first
+deliverable and is useful alone.
 
 The Pixel 5 is connected to the owner's machine over `adb` (serial
 `11181FDD4002MY`, Android 14, aarch64). Cores 0 to 5 are Cortex-A55 at up to 1.8
@@ -134,8 +134,7 @@ extension, and per-update CPU time is reported so that they can be computed.
 
 All three encodings implement the same trait, `ridl_rt::payload::Payload<E>`,
 for one generated value type, when the manifest lists them in
-`[backend.rust]
-encodings`. The bench is generic over `E` and measures three
+`[backend.rust] encodings`. The bench is generic over `E` and measures three
 calls:
 
 - **encode**: `Payload::encode` writes the value into a caller buffer;

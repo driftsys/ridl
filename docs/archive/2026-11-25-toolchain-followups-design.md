@@ -13,8 +13,7 @@ place (gardening edits the record; no new ADR). Extends
 ## Intent
 
 #1476 made a root `ridl.toml` pin a release and gave
-`ridl toolchain
-install/list/which`. A terminal user who hits MANI-026 must
+`ridl toolchain install/list/which`. A terminal user who hits MANI-026 must
 still copy a path from `ridl toolchain which` and run it by hand, and an agent
 host running `ridl mcp` from the terminal is refused with no recovery. Downloads
 are checked against a checksum from the same origin as the archive, so a
@@ -101,8 +100,7 @@ leftovers of #1479.
 ### C. Workspace Trust prompt
 
 - **C1 — limited untrusted support, prompt only (chosen).** Declare
-  `untrustedWorkspaces: { supported: "limited", restrictedConfigurations:
-  ["ridl.serverPath", "ridl.toolchain.autoInstall"] }`.
+  `untrustedWorkspaces: { supported: "limited", restrictedConfigurations: ["ridl.serverPath", "ridl.toolchain.autoInstall"] }`.
   In Restricted Mode the extension starts no language server and no MCP
   definition. For each RIDL root it runs only `ridl toolchain which --json` with
   the bundled binary (selection reads the manifest and never executes a
@@ -136,8 +134,7 @@ leftovers of #1479.
   installs; it prints its refusal and exits 2. **(call)**
 - Unix: `std::os::unix::process::CommandExt::exec` replaces the process, so
   standard input, signals and the exit status pass through unchanged. If `exec`
-  fails, print `error: could not run ridl <version> at <path>: <io
-  error>` and
+  fails, print `error: could not run ridl <version> at <path>: <io error>` and
   exit 2.
 - Windows: spawn the child with inherited handles, assign it to a Job Object
   created with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (so killing the parent kills

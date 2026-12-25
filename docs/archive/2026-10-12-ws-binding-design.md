@@ -288,8 +288,7 @@ carries a type identifier the receiver looks up in the shared catalog. — E11.1
 `contract(InvalidValue(violation))` (the one form that carries it: an `answer`
 never does, §6.2 and §6.3), the frame carries the `Rule` as a one-byte code
 (§9.6, section 3.1) and nothing else of the violation. The receiving runtime
-reports `Contract::InvalidValue(Violation { type_name: None,
-rule })`:
+reports `Contract::InvalidValue(Violation { type_name: None, rule })`:
 `Violation.type_name` becomes `Option<&'static str>`, `Some` when the violation
 was detected locally by the generated binding and `None` when it was reported by
 a peer. This is a breaking `ridl-rt` change, made in lane W step 2 with the
@@ -364,8 +363,7 @@ the same pull request to say "data-plane message". §11.1 states that a
 receiver's message size limit admits at least 294 bytes, so no limit can refuse
 a legitimate `attach`. The numbers live in two places: the frame specification
 §11.1 states them (the source), and `KNOWN` gains the row
-`{ name: "websocket", version: "1", frame_header_max_bytes: Some(20),
-envelope_bytes: Some(16) }`
+`{ name: "websocket", version: "1", frame_header_max_bytes: Some(20), envelope_bytes: Some(16) }`
 in the same pull request as the §11.1 amendment, so every deployment section
 carries it (#718's first half). This changes steering decision H, which had #265
 fill the `KNOWN` row and #718's row: the row moves from #265 to the amendment
@@ -700,9 +698,8 @@ response bound, §11.1 item 5)" and "The WebSocket binding's rulings:
   Kotlin plugin gets a heads-up. Lane C's 1b rewrite of ADR-0021 starts after
   this note is merged (lanes plan section 5) and carries the amendment through.
 - **`docs/design/ridl-rt.md`**, the `payload` item list
-  (`pub struct Violation
-  { pub type_name: &'static str, pub rule: Rule }`):
-  the field becomes `Option<&'static str>` with the step 2 change, one line.
+  (`pub struct Violation { pub type_name: &'static str, pub rule: Rule }`): the
+  field becomes `Option<&'static str>` with the step 2 change, one line.
 - **Frame specification §2, the `Violation` row**: section 3.1 above.
 - **Steering decision H**
   (`docs/archive/2026-10-06-ws-and-payload-formats-steering.md`, "Recorded, not

@@ -480,8 +480,7 @@ Under the existing `proto3` feature, a module `ridl_rt::proto3` holds what every
 generated implementation shares, as `ridl_rt::flatbuffers` does: varint and
 zigzag encoding and decoding, the tag, a forward `Writer` over `&mut [u8]` with
 capacity checks, a `Reader` over `&[u8]` that yields
-`(field number, wire type,
-value)` and skips an unknown field, the length
+`(field number, wire type, value)` and skips an unknown field, the length
 helpers, and `Verified<'a>`. No dependency, no allocation, no `unsafe`, Rust
 1.83 and edition 2021. It decides no layout: it is handed field numbers and
 scalars. `just test` (`--all-features`), `just wasm-check` and
@@ -583,8 +582,7 @@ hex lines from standard input and writes hex lines, and compiles it against
 12. `MAX_SIZE` equals the sizer's number for every fixture type, and the
     worst-case value fits (D-4).
 13. `the_generated_proto3_codec_checks_for_wasm32` —
-    `rustc --target
-    wasm32-unknown-unknown --emit=metadata` over the emitted
+    `rustc --target wasm32-unknown-unknown --emit=metadata` over the emitted
     source.
 
 **Mutations required at review.** Each codec task's reviewer mutates the codec

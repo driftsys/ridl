@@ -558,8 +558,7 @@ as its public contract.
    the first line of each file that can hold a comment, then the header lines,
    then one blank line; the plugin protocol does not check it. The in-tree
    helpers are
-   `ridl_ir::codegen::{generated_marker, GENERATED_MARKER_PREFIX,
-   comment_preamble, normalise_header}`,
+   `ridl_ir::codegen::{generated_marker, GENERATED_MARKER_PREFIX, comment_preamble, normalise_header}`,
    and, on the loader's side, `ridl_core`'s `header_control_character`, which
    refuses a header file holding a control character as MANI-011 before
    `normalise_header` sees it. The as-built record is
@@ -742,8 +741,8 @@ as its public contract.
    [the `wasm-exports` feature](../book/generated-code.md#the-wasm-exports-feature)
    gives the command, and the module's exports are raw, with no `wasm-bindgen`.
    The reasoning is in
-   [the archived TypeScript wasm codec
-   design](../archive/2026-10-21-ts-wasm-codec-design.md), D-1 and D-6.)
+   [the archived TypeScript wasm codec design](../archive/2026-10-21-ts-wasm-codec-design.md),
+   D-1 and D-6.)
 5. ~~**Whether the lowered model is a public artifact.**~~ **Closed
    2026-09-22.** It is: `ridl build --emit codegen-model` writes
    `<base>.codegen.json`, one per package, in the canonical encoding — the

@@ -36,8 +36,7 @@ its section numbers are cited below as "design §n").
   private field and is built only by `From<i64>`.
 - Prose (comments, docs, commit messages) is plain and literal English; no story
   ids or plan names in `crates/`, `docs/book/`, `docs/design/`
-  (`just
-  story-id-check`).
+  (`just story-id-check`).
 - Conventional Commits with the scopes in `.git-std.toml`. Every commit ends
   with the attribution line the session gives.
 - Implementers run the focused crate tests named in each task; CI runs the full
@@ -70,15 +69,13 @@ its section numbers are cited below as "design §n").
 
 - Modify: `crates/ridl-syntax/src/syntax_kind.rs` (add `OpenKw`),
   `crates/ridl-syntax/src/keywords.rs` (add
-  `pub const TYPL_CONTEXTUAL: &[&str]
-  = &["open"];`, not in any reserved
-  list), `crates/ridl-syntax/src/parser.rs` (`definition`, `modifiers`,
+  `pub const TYPL_CONTEXTUAL: &[&str] = &["open"];`, not in any reserved list),
+  `crates/ridl-syntax/src/parser.rs` (`definition`, `modifiers`,
   `is_top_level_start`, `is_typl_definition_start`, the rsdl foreign-declaration
   path), `crates/ridl-syntax/family.ungram` (`'open'?` before `'enum'` and
   `'enumset'`), `crates/ridl-syntax/src/ast.rs` (`HasModifiers::is_open`),
-  regenerated `crates/ridl-syntax/src/ast/generated.rs`
-  (`cargo xtask
-  codegen`), `crates/ridl-fmt/src/lib.rs` (`modifiers_prefix`),
+  regenerated `crates/ridl-syntax/src/ast/generated.rs` (`cargo xtask codegen`),
+  `crates/ridl-fmt/src/lib.rs` (`modifiers_prefix`),
   `xtask/src/freeze/keywords.rs` and `freeze/keywords.txt`,
   `docs/specification/typl-language-reference.md` (§1.4 a sentence that `open`
   is contextual; Appendix E as design §3.1)
@@ -134,13 +131,11 @@ fn dump_names_open_as_contextual_and_leaves_reserved_set_unchanged() {
       `contextual <word> typl` line per `TYPL_CONTEXTUAL` entry.
 
 - [ ] **Step 4: Run them** — the commands of Step 2, plus
-      `cargo xtask freeze
-  check` after `cargo xtask freeze update`. Expected:
+      `cargo xtask freeze check` after `cargo xtask freeze update`. Expected:
       PASS; the keywords dump diff is one added line.
 
 - [ ] **Step 5: Commit** —
-      `feat(ridl-syntax): parse the contextual keyword open
-  on enum and enumset`
+      `feat(ridl-syntax): parse the contextual keyword open on enum and enumset`
 
 ---
 
@@ -149,8 +144,7 @@ fn dump_names_open_as_contextual_and_leaves_reserved_set_unchanged() {
 **Files:**
 
 - Modify: `crates/ridl-ir/proto/ridl/ir/v2/ir.proto` (`EnumDef`:
-  `bool open =
-  3;`, `EnumSetDef`: `bool open = 4;`),
+  `bool open = 3;`, `EnumSetDef`: `bool open = 4;`),
   `crates/ridl-ir/proto/ridl/codegen/v1/model.proto` (`Enum`: `bool open = 5;`,
   `EnumSet`: `bool open = 5;`), `crates/ridl-sem/src/check.rs` (`lower_enum`,
   `lower_enum_set` set `open` from `is_open()`; the warning below),
@@ -196,9 +190,8 @@ The parity fixture adds `open enum` and `open enumset`; the test asserts the
 `Model` JSON carries `"open": true` on both.
 
 - [ ] **Step 2: Run them** —
-      `cargo test -p ridl-sem -p ridl-ir -p
-  ridlc-gen-model`. Expected: FAIL
-      (no `open` field).
+      `cargo test -p ridl-sem -p ridl-ir -p ridlc-gen-model`. Expected: FAIL (no
+      `open` field).
 
 - [ ] **Step 3: Implement** as listed in Files. The catalog hash needs no code:
       its input is the protobuf binary, and a `false` bool is not serialized, so
@@ -209,8 +202,7 @@ The parity fixture adds `open enum` and `open enumset`; the test asserts the
       freeze dumps gain lines only.
 
 - [ ] **Step 5: Commit** —
-      `feat(ridl-ir): carry the open flag of enums and enum
-  sets`
+      `feat(ridl-ir): carry the open flag of enums and enum sets`
 
 ---
 
@@ -239,16 +231,12 @@ The parity fixture adds `open enum` and `open enumset`; the test asserts the
 **Interfaces:**
 
 - Consumes: `v1::Enum.open`, `v1::EnumSet.open` (Task 2).
-- Produces (generated Rust, for `open enum DtcStatus` and
-  `open enumset
-  Flags`):
+- Produces (generated Rust, for `open enum DtcStatus` and `open enumset Flags`):
   - `#[non_exhaustive] pub enum DtcStatus { ..., Unknown(UnknownDtcStatus) }`,
     no `#[repr]`, no `TryFrom<i64>`;
   - `pub struct UnknownDtcStatus(i64)` (private field), derives
-    `Clone, Copy,
-    PartialEq, Eq, Hash, PartialOrd, Ord, Debug`,
-    `pub const fn raw(self) ->
-    i64`;
+    `Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug`,
+    `pub const fn raw(self) -> i64`;
   - `impl From<i64> for DtcStatus`, `impl From<DtcStatus> for i64`;
   - `impl From<i64> for Flags` (keeps every bit) in place of `TryFrom<i64>`,
     `pub const fn unknown_bits(self) -> i64`.
@@ -300,8 +288,7 @@ fn an_open_enum_in_a_podbuf_package_is_refused() {
 ```
 
 - [ ] **Step 2: Run them** —
-      `cargo test -p ridl-backend-rust -p ridlc -p
-  ridl-sem`. Expected: FAIL.
+      `cargo test -p ridl-backend-rust -p ridlc -p ridl-sem`. Expected: FAIL.
 
 - [ ] **Step 3: Implement.** Every codec site that checks or converts an enum
       through `TryFrom` branches on `open`: open uses `From<i64>` and has no
@@ -314,13 +301,11 @@ fn an_open_enum_in_a_podbuf_package_is_refused() {
       generation error rather than emitting strict code.
 
 - [ ] **Step 4: Run them** — Step 2's command, then
-      `cargo clippy -p
-  ridl-backend-rust --all-targets -- -D warnings`.
+      `cargo clippy -p ridl-backend-rust --all-targets -- -D warnings`.
       Expected: PASS.
 
 - [ ] **Step 5: Commit** —
-      `feat(ridl-backend-rust): emit an unknown variant for
-  an open enum`
+      `feat(ridl-backend-rust): emit an unknown variant for an open enum`
 
 ---
 
@@ -333,8 +318,7 @@ fn an_open_enum_in_a_podbuf_package_is_refused() {
   `crates/ridl-backend-proto/src/lib.rs` and
   `crates/ridl-backend-flatbuffers/src/lib.rs` (`emit_enum`: one comment line,
   `// strict: a value outside this list is refused by RIDL codecs` or
-  `// open:
-  a value outside this list is kept`), `docs/book/generated-code.md`
+  `// open: a value outside this list is kept`), `docs/book/generated-code.md`
 - Test: `crates/ridl-backend-ts/src/tests.rs` (+ snapshots),
   `crates/ridl-backend-ts/tests/codec.rs`, the proto and FlatBuffers
   `src/tests.rs` and their stability snapshots
@@ -343,8 +327,7 @@ fn an_open_enum_in_a_podbuf_package_is_refused() {
 
 - Consumes: `v1::Enum.open`, `v1::EnumSet.open` (Task 2).
 - Produces (generated TypeScript):
-  `export type DtcStatusValue = DtcStatus | {
-  readonly unknown: number };`
+  `export type DtcStatusValue = DtcStatus | { readonly unknown: number };`
   fields of an open enum type are typed `DtcStatusValue`;
   `FlagsBits.unknownBits(value: Flags): Flags`.
 
@@ -365,8 +348,7 @@ fn proto_and_flatbuffers_state_strict_or_open() {
 ```
 
 - [ ] **Step 2: Run them** —
-      `cargo test -p ridl-backend-ts -p
-  ridl-backend-proto -p ridl-backend-flatbuffers`.
+      `cargo test -p ridl-backend-ts -p ridl-backend-proto -p ridl-backend-flatbuffers`.
       Expected: FAIL.
 
 - [ ] **Step 3: Implement.** The strict-enum comment changes strict output; this
@@ -377,8 +359,7 @@ fn proto_and_flatbuffers_state_strict_or_open() {
       PASS.
 
 - [ ] **Step 5: Commit** —
-      `feat(ridl-backend-ts): expose the unknown value of an
-  open enum`
+      `feat(ridl-backend-ts): expose the unknown value of an open enum`
 
 ---
 
@@ -452,12 +433,10 @@ report and exit code for the strict append without `--encoding`.
       alongside any value changes.
 
 - [ ] **Step 4: Run them** — Step 2's command, `just link-check`,
-      `just
-  doc-path-check`, `just story-id-check`. Expected: PASS.
+      `just doc-path-check`, `just story-id-check`. Expected: PASS.
 
 - [ ] **Step 5: Commit** —
-      `feat(ridl-diff)!: classify enum appends by strict or
-  open` with a
+      `feat(ridl-diff)!: classify enum appends by strict or open` with a
       `BREAKING CHANGE:` footer: an append to a strict enum or enum set is now
       breaking for every encoding.
 

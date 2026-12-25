@@ -149,8 +149,8 @@ planned design lints need a level per lint, set per project, with the same
 result in the command line, the language server and the MCP server.
 
 The design numbers its decisions D-1 to D-9. In this record, **design D-n is
-decision n** for n from 1 to 9, so a citation of "D-8" is a citation of decision
-8.
+decision n** for n from 1 to 9, so a citation of "D-8" is a citation of
+decision 8.
 
 ## Decision
 

@@ -110,8 +110,7 @@ paths that no test reaches today, and the records.
 - [ ] **Step 1: the whole pipeline.** Build a system of one component that
       offers `A` (lists `W`) and `B` (lists `X`, with a signal, an event and a
       command) and requires `X`. Assert the row
-      `InterfaceUse::of::<..X>(..Role::Both)`, `impl
-  Provides<X>` and
+      `InterfaceUse::of::<..X>(..Role::Both)`, `impl Provides<X>` and
       `impl Requires<X>`, the link in the system artifact and in the deployment
       descriptor, and that the crate compiles. Assert that the crate of the same
       component with two instances compiles.

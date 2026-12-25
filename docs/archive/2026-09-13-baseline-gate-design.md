@@ -35,9 +35,9 @@ throwaway and are not checked in.
   it exits 0 and reports the append alone. The second baseline is what CI
   compares against once the republish has happened.
 - **#235.** With snapshots published to `ws/.ridl/baseline/`,
-  `ridl check ws --baseline ws` produces empty stdout and empty stderr and exits
-  0. `first_nested_snapshot_dir` descends exactly one level, which its own doc
-  comment records as deliberate and scoped to driftsys/ridl#230, and
+  `ridl check ws --baseline ws` produces empty stdout and empty stderr and
+  exits 0. `first_nested_snapshot_dir` descends exactly one level, which its own
+  doc comment records as deliberate and scoped to driftsys/ridl#230, and
   `load_baseline` returns an empty snapshot list that `desk_check` treats as "no
   baseline published yet" and short-circuits on.
 - **#314.** Swap two fields of a struct and `ridl diff` exits 1 with the single
@@ -149,8 +149,7 @@ gaps in the decision above. They are settled as follows.
 - **A reorder that arrives with a content change.** Emitting `MemberReordered`
   in place of the container `ConstraintChanged` hid the content change. An enum
   `PARK = 0, DRIVE = 1, REVERSE = 2` rewritten as
-  `DRIVE = 1, PARK = 0,
-  REVERSE = 5` reported the two members whose values did
+  `DRIVE = 1, PARK = 0, REVERSE = 5` reported the two members whose values did
   not change, and nothing about the one whose value did. When the name sequences
   differ, the walk now also compares the two bodies with member order and
   position-derived fields removed, and nothing else removed. If they still

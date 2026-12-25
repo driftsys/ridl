@@ -171,8 +171,7 @@ Scope resolution (the signature leaves this choice open, so it is fixed here):
 - [ ] **Step 5: Run** `cargo test -p ridl-core lint::directive` and
       `cargo test -p ridl-syntax`. Expected: PASS.
 - [ ] **Step 6: Commit**
-      `feat(ridl-core): read lint directives and resolve
-      their scope`.
+      `feat(ridl-core): read lint directives and resolve their scope`.
 
 ### Task 2: A directive removes the diagnostics it allows
 
@@ -225,8 +224,7 @@ application raised to `deny` is still removed on a second application.
       comment and the module doc to name the directive.
 - [ ] **Step 4: Run** `cargo test -p ridl-core`. Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(ridl-core): remove a lint diagnostic that a
-      directive allows`.
+      `feat(ridl-core): remove a lint diagnostic that a directive allows`.
 
 ### Task 3: TYPL-411 and TYPL-412
 
@@ -276,18 +274,15 @@ Catalogue rows (both `Info`):
 Diagnostic messages, with primary spans:
 
 - TYPL-411, on the name's range:
-  ``"`{name}` is allowed here, but no `{name}`
-  diagnostic is raised in this declaration"``.
+  ``"`{name}` is allowed here, but no `{name}` diagnostic is raised in this declaration"``.
 - TYPL-412, on the comment's range, or on the name's range for the two name
   problems:
   - `NotAllow`: ``"a lint directive only accepts `allow`, not `{word}`"``
   - `NoNames`: "the lint directive names no lint"
   - `UnknownName`:
-    ``"`{name}` is not a lint name; a directive names a lint by
-    its `[lints]` name, not by its code"``
+    ``"`{name}` is not a lint name; a directive names a lint by its `[lints]` name, not by its code"``
   - `DirectiveLintName`:
-    ``"a directive cannot allow `{name}`; set its level in
-    `[lints]`"``
+    ``"a directive cannot allow `{name}`; set its level in `[lints]`"``
   - `NoReason`: "the lint directive has no reason after `--`"
   - `NoDeclaration`: "the lint directive applies to no declaration; place it on
     the line before one, with no blank line, or at the end of the line where one
@@ -322,8 +317,7 @@ does not count.
       PASS.
 - [ ] **Step 6: Run** `cargo test -p ridl-core`. Expected: PASS.
 - [ ] **Step 7: Commit**
-      `feat(ridl-core): add TYPL-411 and TYPL-412 for lint
-      directives`.
+      `feat(ridl-core): add TYPL-411 and TYPL-412 for lint directives`.
 
 ### Task 4: The command line reports directives once
 
@@ -385,8 +379,7 @@ Placement of the report, at each call site:
 - [ ] **Step 4: Run** `cargo test -p ridlc` and
       `cargo test -p ridl --test lints`. Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(ridlc): apply lint directives in check and
-      build`.
+      `feat(ridlc): apply lint directives in check and build`.
 
 ### Task 5: The language server and the MCP tool, with parity
 
@@ -438,8 +431,7 @@ Placement:
 - [ ] **Step 3: Implement** the placements.
 - [ ] **Step 4: Run** the three commands of Step 2. Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(ridl-lsp): apply lint directives in the language
-      server and the MCP tool`.
+      `feat(ridl-lsp): apply lint directives in the language server and the MCP tool`.
 
 ### Task 6: The formatter keeps every directive on its declaration
 
@@ -479,9 +471,8 @@ of the nodes.
 - [ ] **Step 4: Run** the test file and `cargo test -p ridl-fmt`. Expected:
       PASS.
 - [ ] **Step 5: Commit**
-      `test(ridl-fmt): pin lint directive placement through
-      formatting`
-      (use `fix(ridl-fmt)` if Step 3 changed code).
+      `test(ridl-fmt): pin lint directive placement through formatting` (use
+      `fix(ridl-fmt)` if Step 3 changed code).
 
 ### Task 7: Document the directive as built
 
@@ -490,7 +481,7 @@ of the nodes.
 - Modify: `docs/book/lints.md`. Replace the sentence that says no source
   attribute changes a level. Add a section, "Allowing a lint on one
   declaration", with the spelling, the scope rules, the precedence, and TYPL-411
-  and TYPL-412. Include one verified `` ```ridl `` block that compiles with no
+  and TYPL-412. Include one verified ` ```ridl ` block that compiles with no
   diagnostic: it declares its own package, and a directive allows a lint the
   block would otherwise draw.
 - Modify: `docs/specification/typl-language-reference.md` §13. Add one sentence:

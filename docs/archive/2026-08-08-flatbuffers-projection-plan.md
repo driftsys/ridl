@@ -64,8 +64,7 @@ Every structural claim in it was verified against `flatc` 25.12.19 and `planus`
 
 - Consumes: `ridl_ir::v2::Package`.
 - Produces: `generate(&v2::Package) -> Result<Generated, GenerateError>` and
-  `generate_with(&v2::Package, &[&v2::Package]) -> Result<Generated,
-  GenerateError>`,
+  `generate_with(&v2::Package, &[&v2::Package]) -> Result<Generated, GenerateError>`,
   where `Generated { pub fbs_source: String }` and
   `GenerateError { pub message: String }`. Also
   `tests::compile_with_planus(file_name: &str, source: &str)`, the shared

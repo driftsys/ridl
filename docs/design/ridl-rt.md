@@ -775,8 +775,7 @@ target.
 **Since 2026-09-25 a fourth feature, `std`, exists, off by default.** It is not
 an encoding: it links the standard library and gates the `task` module, whose
 two functions are
-`block_on(fut, deadline: Option<Instant>)
--> Option<F::Output>` — a waker that
+`block_on(fut, deadline: Option<Instant>) -> Option<F::Output>` — a waker that
 unparks the current thread through `std::task::Wake` on an `Arc`,
 `thread::park_timeout` until the deadline, one poll per wake, a spurious wake
 harmless, `None` once the deadline has passed — and `noop_waker() -> Waker`,

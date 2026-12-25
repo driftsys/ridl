@@ -29,8 +29,7 @@ sends every occurrence with `raise_at`.
 - Public API additions update the freeze dumps (`cargo xtask freeze update`) and
   pass cargo-semver-checks as additive.
 - A runtime never accepts a stamp later than its `now()`; per
-  `(interface,
-  ordinal)` stamps never go backwards; the first occurrence is
+  `(interface, ordinal)` stamps never go backwards; the first occurrence is
   free; an equal stamp is accepted (spec §8.1, C3).
 - System clock to TAI: TAI = UTC + 37 s; the loopback never returns a time
   earlier than the last it returned (spec §8.4).
@@ -97,8 +96,7 @@ sends every occurrence with `raise_at`.
       `just freeze-check`. Expected: the dump gains the trait and the variant
       only.
 - [ ] **Step 5: Commit**
-      `feat(ridl-rt): add EventRaiseAt to raise an event with
-      its raise time`.
+      `feat(ridl-rt): add EventRaiseAt to raise an event with its raise time`.
 
 ### Task 2: The loopback implements `EventRaiseAt`, and its conformance tests
 
@@ -142,12 +140,9 @@ sends every occurrence with `raise_at`.
       `self.now`. The three handles forward to it.
 - [ ] **Step 4: Run** `cargo test -p ridl-loopback --features node` and
       `--features debug`, and
-      `cargo test -p ridl-rt-conformance --features
-      debug`. Expected:
-      PASS.
+      `cargo test -p ridl-rt-conformance --features debug`. Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(ridl-loopback): raise an event with a given
-      stamp`.
+      `feat(ridl-loopback): raise an event with a given stamp`.
 
 ### Task 3: The loopback clock source
 
@@ -166,8 +161,7 @@ sends every occurrence with `raise_at`.
   - `pub enum ClockSource { Manual, System, Supplied(Box<dyn Clock + Send + Sync>) }`
   - `Loopback::with_clock(catalog: CatalogRef, clock: ClockSource) -> Self`
     (`Loopback::new` is `with_clock(catalog, ClockSource::Manual)`)
-  - `Node::from_descriptor_with_clock(bytes: &'static [u8], machine: &str,
-    clock: impl Fn() -> ClockSource) -> Result<Node, NodeError>`
+  - `Node::from_descriptor_with_clock(bytes: &'static [u8], machine: &str, clock: impl Fn() -> ClockSource) -> Result<Node, NodeError>`
     (one source per store; `from_descriptor` passes `|| ClockSource::Manual`)
   - `pub const TAI_MINUS_UTC: Duration = Duration(37_000_000);`
 
@@ -193,8 +187,7 @@ sends every occurrence with `raise_at`.
 - [ ] **Step 4: Run** the crate tests with `--features node` and
       `--features debug`, clippy `-D warnings`. Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(ridl-loopback): stamp from a system or supplied
-      clock`.
+      `feat(ridl-loopback): stamp from a system or supplied clock`.
 
 ### Task 4: The timed producer sends with the raise time
 
@@ -237,8 +230,7 @@ sends every occurrence with `raise_at`.
 - [ ] **Step 4: Run** `cargo test -p ridl-rt-timed --all-features` and
       `--no-default-features`, clippy for both. Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(ridl-rt-timed): send a queued event with its
-      raise time`.
+      `feat(ridl-rt-timed): send a queued event with its raise time`.
 
 ### Task 5: Remove D-29 from the records
 
@@ -252,15 +244,14 @@ sends every occurrence with `raise_at`.
   table if it lists the port traits, `AGENTS.md` if it describes the event path.
 
 - [ ] **Step 1:**
-      `grep -rn "D-29\|stamped when.*sent\|stamped at send\|2 × max\|2 × \`max\`"
+      ``grep -rn "D-29\|stamped when.*sent\|stamped at send\|2 × max\|2 × \``max\`"
       docs crates AGENTS.md` and list every statement the change makes false.
 - [ ] **Step 2:** Correct each one in place; a dated ADR amendment is not
       edited, a new dated note is added instead.
 - [ ] **Step 3: Run** `just link-check doc-path-check story-id-check` (one
       recipe at a time) and `prim fmt`. Expected: PASS.
 - [ ] **Step 4: Commit**
-      `docs(docs): remove the send-time stamp deviation of
-      queued events`.
+      `docs(docs): remove the send-time stamp deviation of queued events`.
 
 ## Staging
 

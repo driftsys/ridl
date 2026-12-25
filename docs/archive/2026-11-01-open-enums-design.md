@@ -285,8 +285,7 @@ What the survey found today (2026-11-01, main at `e0d8abb9`):
   verified payload.
 
 **Q-1 (Sebastien).** A-1 and A-2 disagree today for every strict enum:
-`ridl
-diff` says an append is compatible, and an older Rust reader refuses the
+`ridl diff` says an append is compatible, and an older Rust reader refuses the
 new value. Decision 12 says that for a strict enum "adding a value is a break".
 The choices:
 

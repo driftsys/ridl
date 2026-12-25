@@ -143,8 +143,7 @@ rewritten line cannot pass in silence.
       `0.13`, run the test, confirm that it fails and names that file, then
       restore the file.
 - [ ] **Step 6: Commit**
-      `test(xtask): check that the derived version pins
-  follow the workspace version`.
+      `test(xtask): check that the derived version pins follow the workspace version`.
 
 ### Task 2: `release` syncs the derived pins; `release-push` keeps the order
 
@@ -240,8 +239,7 @@ rewritten line cannot pass in silence.
 - [ ] **Step 5:** Run `just fmt`, `just check`, `just link-check`,
       `just doc-path-check` and `just story-id-check`. Expected: all pass.
 - [ ] **Step 6: Commit**
-      `fix(repo): sync the derived version pins in just
-  release and push tags after CI passes`.
+      `fix(repo): sync the derived version pins in just release and push tags after CI passes`.
 
 ### Task 3: The crates.io publish waits for the index
 
@@ -286,8 +284,7 @@ rewritten line cannot pass in silence.
       the function sleeps 30 seconds. Check that
       `cargo test -p xtask --test release_publish_list` still passes.
 - [ ] **Step 6: Commit**
-      `fix(ci): wait for each crate to appear in the
-  crates.io index before publishing the next`.
+      `fix(ci): wait for each crate to appear in the crates.io index before publishing the next`.
 
 ### Task 4: The pre-push hook skips the gate on a push of tags only
 
@@ -326,8 +323,7 @@ rewritten line cannot pass in silence.
       (`git init --bare /tmp/…/remote.git`, push to its path). The hook must
       return at once. Delete the bare repository.
 - [ ] **Step 6: Commit**
-      `fix(hooks): skip the pre-push gate when a push holds
-  only tags`.
+      `fix(hooks): skip the pre-push gate when a push holds only tags`.
 
 ### Finish
 

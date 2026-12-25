@@ -237,7 +237,7 @@ git rev-parse HEAD   # record as BASE_A0
   Expected: exit 0. prim re-pads the tables; the hex cells keep their spaces.
 
   Run:
-  `awk '/^### 11.1 WebSocket/,/^### 11.2/' docs/specification/frame-specification.md | grep -c '^|`[a-z]'`Expected:`16`
+  ``awk '/^### 11.1 WebSocket/,/^### 11.2/' docs/specification/frame-specification.md | grep -c '^|``[a-z]'``Expected:``16`
   (7 layout-table rows + 9 vector rows).
 
   Run:
@@ -747,8 +747,7 @@ git rev-parse HEAD   # record as BASE_A0
 **Interfaces:**
 
 - Produces:
-  `KNOWN == [Known { name: "websocket", version: "1",
-  frame_header_max_bytes: Some(20), envelope_bytes: Some(16) }]`;
+  `KNOWN == [Known { name: "websocket", version: "1", frame_header_max_bytes: Some(20), envelope_bytes: Some(16) }]`;
   every deployment section's `bindings` equals
   `[v1::Binding { name: "websocket", version: "1", frame_header_max_bytes: Some(20), envelope_bytes: Some(16) }]`.
 
