@@ -636,6 +636,34 @@ mod tests {
         );
     }
 
+    /// A query from bytes to bytes is outside the face, so it claims no
+    /// method name of `Client` or of `Provider`: a nested member of the same
+    /// snake case is not refused.
+    #[test]
+    fn a_member_the_face_does_not_carry_claims_nothing_in_the_face_module() {
+        let bytes = |no| v1::StreamShape {
+            no,
+            form: v1::StreamForm::Bytes as i32,
+            ..Default::default()
+        };
+        let mut query = slot(
+            1,
+            "foo_bar",
+            v1::interaction::Shape::Query(Default::default()),
+        );
+        let Some(v1::interaction_slot::Occupant::Interaction(interaction)) = &mut query.occupant
+        else {
+            unreachable!("`slot` builds an interaction");
+        };
+        interaction.streams = vec![bytes(0), bytes(1)];
+        let iface = interface(vec![query, nested(2, "fooBar", v1::Kind::Command)]);
+        let module = face::module_ident(&v1::Model::default(), &iface)
+            .expect("a declared interface is named");
+        if let Err(err) = face_module(&iface, "Cabin", &module) {
+            panic!("the member claims a name: {}", err.message);
+        }
+    }
+
     #[test]
     fn a_signal_and_a_fixed_claim_nothing_in_the_face_module() {
         let iface = interface(vec![

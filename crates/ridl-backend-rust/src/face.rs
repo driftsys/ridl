@@ -53,7 +53,7 @@
 //! - `Provider`, the trait the application implements, with one method per
 //!   command and query, emitted when the interface declares a command, a
 //!   query or a stream member, or has a nested member whose interface has a
-//!   command or a query; for a query whose reply is a stream of named
+//!   command or a query that the face carries; for a query whose reply is a stream of named
 //!   elements, an associated type named after the member, bound on
 //!   `ridl_rt::face::Source` of the element, which the method returns;
 //!   bytes and text use `ridl_rt::face::ByteSource` instead;
@@ -68,13 +68,16 @@
 //!   handler port fails. For a query whose reply is a stream it keeps the
 //!   source the provider returned and drives it over the `StreamHandler`
 //!   port, which joins the handler's bounds only when the interface declares
-//!   such a member or has a nested member whose interface does;
+//!   such a member or has a nested member whose interface declares one that
+//!   the face carries;
 //! - `blocking`, under the emitted crate's `std` feature, when the interface
 //!   declares an event, a command or a query, or has a nested member whose
-//!   interface has an event or a call: a `Client` that is the async
+//!   interface has an event or a call that the face carries: a `Client` that
+//!   is the async
 //!   one with a timeout per client, each waiting method `block_on` over the
 //!   async method's future, and, when the interface declares a command or a
-//!   query or has a nested member whose interface has a call, a `serve` that is `block_on` over `serve` and returns `Ok(())`
+//!   query or has a nested member whose interface has a call that the face
+//!   carries, a `serve` that is `block_on` over `serve` and returns `Ok(())`
 //!   at its timeout;
 //! - the internal poll face those futures are built over, `pub(crate)`: one
 //!   `Copy` correlation newtype per command and per query,
@@ -95,12 +98,13 @@
 //!   another face can name it in its bounds,
 //!   with the check registration, the event decoding and the per-claim step
 //!   of `dispatch` the module has, and, for an interface with a stream member
-//!   or an upload and no nested member whose interface has one, the associated
+//!   or an upload and no nested member whose interface has one that the face
+//!   carries, the associated
 //!   type `Streams` and the five routines that make, claim into, drive, read
 //!   the start flag of and stop one, and with no routine when it has none of
 //!   them ([`face_trait`]);
-//! - for a nested member whose interface has a signal, an event or a call,
-//!   an accessor on `Client` and on the blocking `Client` that returns a view
+//! - for a nested member whose interface has a signal, an event or a call
+//!   that the face carries, an accessor on `Client` and on the blocking `Client` that returns a view
 //!   of one instance: the nested module's client over a
 //!   `ridl_rt::port::Borrowed` of the outer client's port, which the outer
 //!   client then holds in a `RefCell`, under the instance's number. An
@@ -112,13 +116,15 @@
 //!   The same accessors on `Publisher`, for a nested member whose interface
 //!   has a signal or an event, return the nested module's publisher over a
 //!   `Borrowed` of the outer publisher's port. For a nested member whose
-//!   interface has a call, `Provider` has an associated type bound on the
+//!   interface has a call that the face carries, `Provider` has an associated
+//!   type bound on the
 //!   nested module's `Provider` and an accessor that returns it for one
 //!   instance; `serve` registers and waits on each instance's number with
 //!   the nested interface's call ordinals, and `dispatch` routes a claim by
 //!   its interface number to the instance's provider through the nested
 //!   module's `__RidlFace::dispatch_claim`. A nested member whose interface
-//!   has a stream member or an upload keeps one `Streams` of the nested
+//!   has a stream member or an upload that the face carries keeps one
+//!   `Streams` of the nested
 //!   interface for each instance in the outer `Streams`, which it names
 //!   through `__RidlFace::Streams`, because the payload types of an interface
 //!   of another package are not known to the outer face; `dispatch` routes a
@@ -128,7 +134,8 @@
 //!
 //! An item for which neither the interface nor the interface of one of its
 //! nested members declares anything is not emitted: a signal-only interface
-//! whose nested members' interfaces have no call gets a `Client` and a
+//! whose nested members' interfaces have no call that the face carries gets a
+//! `Client` and a
 //! `Publisher` and no `Provider`, `dispatch` or `serve`, because no call can
 //! reach it. The outer `Event` enum is emitted when the interface declares an
 //! event or has a nested member whose interface has an event.
@@ -296,7 +303,7 @@ impl Call<'_> {
 }
 
 /// One nested interface member whose interface has a signal, an event or a
-/// call, so the client hands out a view of each of its instances.
+/// call that the face carries, so the client hands out a view of each of its instances.
 struct Nested<'a> {
     /// The accessor's name: the snake case of the member's declared name.
     method: Ident,
@@ -318,19 +325,21 @@ struct Nested<'a> {
     /// The package that declares the nested interface, or `None` when it is
     /// the package of the outer interface.
     package: Option<&'a str>,
-    /// Whether the nested interface has a signal, an event and a call.
+    /// Whether the nested interface has a signal, an event and a call that the
+    /// face carries.
     signal: bool,
     event: bool,
     call: bool,
     /// Whether the nested interface has a command or a query that is not a
     /// stream member and has no upload, which its blocking client waits on.
     wait_call: bool,
-    /// Whether the nested interface has a stream member or an upload, so
-    /// each instance keeps its running streams in a `Streams` of the nested
+    /// Whether the nested interface has a stream member or an upload that the
+    /// face carries, so each instance keeps its running streams in a `Streams` of the nested
     /// interface that the outer `Streams` holds.
     stream: bool,
-    /// The ordinals of the nested interface's commands and queries, streamed
-    /// ones included, which `serve` registers under each instance's number.
+    /// The ordinals of the nested interface's commands and queries that the
+    /// face carries, streamed ones included, which `serve` registers under each
+    /// instance's number.
     call_ordinals: Vec<u32>,
 }
 
@@ -728,8 +737,8 @@ pub(crate) fn one_interface(
     // item of the face is bounded on the `Payload` of each in the encoding its
     // port carries.
     let payloads = payload_types(&signals, &events, &commands, &queries, &streams);
-    // The nested members whose interface has a signal, an event or a call:
-    // the client hands out a view of each of their instances.
+    // The nested members whose interface has a signal, an event or a call that
+    // the face carries: the client hands out a view of each of their instances.
     let nested = nested_members(ctx, interface, &member_links);
     body.extend(correlations(&commands, &queries, &streams));
     if !signals.is_empty()
@@ -1568,8 +1577,8 @@ pub(crate) fn is_internal(interface: &v1::Interface) -> bool {
 /// The interaction kinds the face module carries: a signal, an event, a
 /// command and a query, including a query whose only stream is its reply.
 /// An interface that declares at least one live member of those kinds, or a
-/// nested member whose interface has a signal, an event, a command or a
-/// query, gets a face module when its face is emitted, and one that
+/// nested member whose interface has a signal, an event, or a command or a
+/// query that the face carries, gets a face module when its face is emitted, and one that
 /// declares none (only `fixed` members, members with a stream in another
 /// form, or no member) gets none, which is
 /// when [`one_interface`] returns `None`. An `internal` interface gets none
@@ -2054,8 +2063,8 @@ fn publisher(
 }
 
 /// The `Provider` trait: one method per command and query of the interface,
-/// and, for each nested member whose interface has a command or a query, an
-/// associated type bound on the nested module's `Provider` and an accessor
+/// and, for each nested member whose interface has a command or a query that
+/// the face carries, an associated type bound on the nested module's `Provider` and an accessor
 /// that returns the provider of one instance, which `dispatch` serves the
 /// instance's claims with.
 fn provider(
