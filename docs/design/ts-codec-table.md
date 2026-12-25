@@ -672,6 +672,13 @@ list is `FLATC_TS_KEYWORDS` in `codec.rs`. It applies to:
   does not export `Object_T`, so the codec file imports it from the table's own
   file, `./<barrel>/object.js`.
 
+The lower camel case of a field member is that of `flatc`, applied to
+`snake_case(declared)`: each `_` is dropped and the character after it is upper
+case. That character is used up, so of two `_` the second is kept, and a `_`
+that ends the name is kept. So `a__b` gives the member `a_b`, `a___b` gives
+`a_B`, and `eval_` keeps its name. The fixture `codec-escape` covers these
+names.
+
 `flatc` does not rename a name built from a type name, such as `<Name>Box`,
 `<Name>Union` or `getRootAs<Name>`. TypeScript matches two enums by their names
 and member names, so the codec file packs a strict enum that is named `Object`,
@@ -935,9 +942,6 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
     the codec file, every public `enum arguments` that has a member fails.
   - A public `struct` or `union` named `arguments`, in the codec file
     ([Names that `flatc` renames](#names-that-flatc-renames)).
-  - A field of a public `struct`, in the codec file, whose name ends in `_` or
-    holds `__`, for example `eval_`. The codec file drops each `_`, and `flatc`
-    keeps one of them, so the codec file reads another member.
   - An optional field named `constructor`, in `<base>.ts`, when the struct has
     an `init` function.
 - `flatc`'s TypeScript output does not qualify globals. A `struct`, `enum` or
