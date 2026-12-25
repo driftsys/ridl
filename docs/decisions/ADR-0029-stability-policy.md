@@ -284,6 +284,17 @@ must state that the comparison can now exit 0.
 [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the rule and
 states the full condition.
 
+**Amended 2026-12-25 — decision 4, the series rule holds for every series.**
+Decision 4 named the 0.10.x series only. The owner confirmed the general rule:
+within a 0.N.x series, the releases that share a minor number, no break of a
+frozen surface lands. A break lands only in a new minor release, the first
+release of a new series, never in a patch release. The one exception is a
+security fix, in any series; its reason is recorded in this record, in the same
+pull request that makes the fix. Every release since 0.10.0 followed this rule,
+and the amendments above that require "a declared pre-1.0 minor release, never a
+patch" each apply it to one change. Decision 4's bullet on the 0.10.x series is
+changed in place. The approval steps of decision 4 do not change.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first
@@ -475,9 +486,11 @@ design in each:
    - At 0.10.0, the release pull request was to move every baseline to
      `v0.10.0`. It did not (see the 2026-10-14 amendment): the baselines stay at
      commits until a pull request moves them to the tag.
-   - During 0.10.x, no break lands. The one exception is a security fix; its
-     reason is recorded in this record, in the same pull request that makes the
-     fix.
+   - Within a 0.N.x series, the releases that share a minor number, no break
+     lands. A break lands only in a new minor release, the first release of a
+     new series, never in a patch release. The one exception is a security fix;
+     its reason is recorded in this record, in the same pull request that makes
+     the fix. Until the 2026-12-25 amendment, this bullet named 0.10.x only.
    - 0.11 starts with a pull request that breaks surfaces on purpose, with the
      same two steps.
 

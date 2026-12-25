@@ -130,7 +130,8 @@ vector carries, among them the `kind` values 2 and 5 and the `attach` encodings
    not pass `--release-as patch` then. A security fix is the one exception, and
    its reason is recorded in ADR-0029. A break of a part that no tool checks has
    no row to delete: mark it with `!` and record the approval in a dated
-   amendment of ADR-0029.
+   amendment of ADR-0029. It also merges only on the maintainer's explicit
+   approval, and the release notes state the break.
 4. To start checking a new surface, add its dump in one pull request. Add its
    row to `freeze/surfaces.toml` in a follow-up pull request, with the merge
    commit of the first as the `baseline`. That pull request also adds its name

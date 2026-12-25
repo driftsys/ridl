@@ -1,12 +1,13 @@
 # Stability
 
-From release 0.10.0, you can move from one release of a 0.N.x series, the
-releases that share a minor number, to a later one of the same series without
-changing a source file, a manifest, a script that calls the CLI, a codegen
-plugin, a program that uses the generated Rust crate, or a deployed peer. This
-chapter lists what that promise covers and what it leaves out. Release 0.10.0 is
-published. `ridl vendor` and the `vendor/` layout were added after it, so the
-promise covers them from the first release that contains them.
+From release 0.10.0, apart from a security fix, you can move from one release of
+a 0.N.x series, the releases that share a minor number, to a later one of the
+same series without changing a source file, a manifest, a script that calls the
+CLI, a codegen plugin, a program that uses the generated Rust crate, or a
+deployed peer. This chapter lists what that promise covers and what it leaves
+out. Release 0.10.0 is published. `ridl vendor` and the `vendor/` layout were
+added after it, so the promise covers them from the first release that contains
+them.
 
 ## What will not change within a 0.N.x series
 
