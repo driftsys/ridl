@@ -2360,21 +2360,24 @@ impl Checker<'_> {
         constraint: Option<ast::Constraint>,
         decl_span: TextRange,
     ) -> ScalarParts {
-        let len_bound = constraint.as_ref().and_then(ast::Constraint::len);
+        let len_bound = constraint.as_ref().and_then(LengthLimits::of_constraint);
         if let Some(bound) = &len_bound {
-            self.check_length_bound(bound);
+            // §4.4–§4.5: the maximum of `[n..]` is the default one.
+            self.check_length_bound(bound, Some(256));
         }
         let (len_min, len_max) = match &len_bound {
             Some(bound) => {
                 let min = bound
-                    .min()
-                    .and_then(|literal| self.numeric_literal(&literal))
+                    .min
+                    .as_ref()
+                    .and_then(|literal| self.numeric_literal(literal))
                     .and_then(|value| exact_to_u64(&value));
                 let max = bound
-                    .max()
-                    .and_then(|literal| self.numeric_literal(&literal))
+                    .max
+                    .as_ref()
+                    .and_then(|literal| self.numeric_literal(literal))
                     .and_then(|value| exact_to_u64(&value));
-                let (len_min, len_max) = if bound.dotdot_token().is_some() {
+                let (len_min, len_max) = if bound.range {
                     (min.unwrap_or(0), max.unwrap_or(256))
                 } else {
                     // A single length is a fixed bound: `[N]` (§5.3–§5.4).
@@ -2391,7 +2394,7 @@ impl Checker<'_> {
                 if len_max > limit {
                     self.warning(
                         DiagCode::TYPL_116,
-                        bound.syntax().text_range(),
+                        bound.span,
                         format!(
                             "the `{noun}` bound {len_max} is above the advised limit of {limit} \
                              {unit}; the largest payload of any kind is {PAYLOAD_CEILING} bytes"
@@ -3213,16 +3216,16 @@ impl Checker<'_> {
         package: Package,
         constraint: Option<&ast::Constraint>,
     ) -> (u64, u64) {
-        let Some(bound) = constraint.and_then(ast::Constraint::len) else {
+        let Some(bound) = constraint.and_then(LengthLimits::of_constraint) else {
             return (0, 256);
         };
         let min = bound
-            .min()
+            .min
             .and_then(|literal| self.numeric_literal_in(package, &literal))
             .and_then(|value| exact_to_u64(&value));
-        if bound.dotdot_token().is_some() {
+        if bound.range {
             let max = bound
-                .max()
+                .max
                 .and_then(|literal| self.numeric_literal_in(package, &literal))
                 .and_then(|value| exact_to_u64(&value));
             (min.unwrap_or(0), max.unwrap_or(256))
@@ -3542,40 +3545,73 @@ impl Checker<'_> {
     /// Checks the written limits of a length or count bound, on `string`,
     /// `bytes`, an array and a map: TYPL-111 for a limit that is negative or
     /// past `u64`, the width the IR holds it in, and TYPL-104 for a minimum
-    /// above the maximum. Returns whether both limits lie in the domain.
-    fn check_length_bound(&mut self, bound: &ast::Bound) -> bool {
+    /// above the maximum. Returns whether every written limit lies in the
+    /// domain.
+    ///
+    /// `default_max` is given for `string` and `bytes`, and is the maximum of
+    /// `[n..]`. A limit of those two that is not an integer is TYPL-111, and
+    /// one that names no numeric constant is reported as a range bound is.
+    fn check_length_bound(&mut self, bound: &LengthLimits, default_max: Option<u64>) -> bool {
+        let scalar = default_max.is_some();
         let mut valid = true;
         let mut limits = [None, None];
-        for (slot, literal) in limits.iter_mut().zip([bound.min(), bound.max()]) {
+        for (slot, literal) in limits.iter_mut().zip([&bound.min, &bound.max]) {
             let Some(literal) = literal else {
                 continue;
             };
-            let Some(value) = self.numeric_literal(&literal) else {
-                continue;
-            };
-            let negative = value.0.numer().sign() == num_bigint::Sign::Minus;
-            if negative || (value.0.is_integer() && exact_to_u64(&value).is_none()) {
-                self.error(
-                    DiagCode::TYPL_111,
-                    literal.syntax().text_range(),
-                    format!(
-                        "length bound {} is outside `[0..2^64-1]`",
-                        value.to_decimal_string()
-                    ),
-                );
-                valid = false;
+            let value = if scalar {
+                self.resolve_range_bound(literal)
             } else {
-                *slot = Some(value);
-            }
+                self.numeric_literal(literal)
+            };
+            let written = match &value {
+                Some(value) => {
+                    let negative = value.0.numer().sign() == num_bigint::Sign::Minus;
+                    let in_domain = if value.0.is_integer() {
+                        exact_to_u64(value).is_some()
+                    } else {
+                        !scalar
+                    };
+                    if !negative && in_domain {
+                        *slot = Some(value.clone());
+                        continue;
+                    }
+                    value.to_decimal_string()
+                }
+                // A constant reference is reported where it is resolved.
+                None if scalar && !matches!(literal_kind(literal), LitKind::ConstRef(_)) => {
+                    literal.syntax().text().to_string()
+                }
+                None => {
+                    valid &= !scalar;
+                    continue;
+                }
+            };
+            self.error(
+                DiagCode::TYPL_111,
+                literal.syntax().text_range(),
+                format!("length bound {written} is outside `[0..2^64-1]`"),
+            );
+            valid = false;
         }
-        if let [Some(min), Some(max)] = &limits
-            && validate_range(min, max).is_some()
-        {
+        let [min, max] = limits;
+        let Some(min) = min else {
+            return valid;
+        };
+        let (max, which) = match (max, default_max) {
+            (Some(max), _) => (max, "maximum"),
+            (None, Some(default)) if bound.range && bound.max.is_none() => (
+                ExactValue(num_bigint::BigInt::from(default).into()),
+                "the default maximum",
+            ),
+            _ => return valid,
+        };
+        if validate_range(&min, &max).is_some() {
             self.error(
                 DiagCode::TYPL_104,
-                bound.syntax().text_range(),
+                bound.span,
                 format!(
-                    "length minimum {} is greater than maximum {}",
+                    "length minimum {} is greater than {which} {}",
                     min.to_decimal_string(),
                     max.to_decimal_string()
                 ),
@@ -3595,7 +3631,7 @@ impl Checker<'_> {
             self.error(code, span, format!("{what} without explicit bounds"));
             return (0, 0);
         };
-        if !self.check_length_bound(&bound) {
+        if !self.check_length_bound(&LengthLimits::of_bound(&bound), None) {
             // Reported; a missing-bounds report would misstate the cause.
             return (0, 0);
         }
@@ -7037,6 +7073,55 @@ fn body_parsed(decl: &ridl_syntax::SyntaxNode) -> bool {
             .any(|node| node.kind() == SyntaxKind::ErrorNode)
 }
 
+/// The written limits of a length or count bound.
+struct LengthLimits {
+    min: Option<ast::Literal>,
+    max: Option<ast::Literal>,
+    /// Written with `..`, and not as the single length `[N]`.
+    range: bool,
+    /// The bound as written, without the brackets.
+    span: TextRange,
+}
+
+impl LengthLimits {
+    fn of_bound(bound: &ast::Bound) -> Self {
+        Self {
+            min: bound.min(),
+            max: bound.max(),
+            range: bound.dotdot_token().is_some(),
+            span: bound.syntax().text_range(),
+        }
+    }
+
+    /// The length bound of a `string`/`bytes` constraint. The parser gives an
+    /// open-ended range (`[n..]`, `[..n]`), a range with a float limit and a
+    /// range with a `step` clause the shape of a value range, with no `Bound`
+    /// node, so those limits are read from the constraint itself. A `step`
+    /// clause has no meaning on a length and is ignored.
+    fn of_constraint(constraint: &ast::Constraint) -> Option<Self> {
+        if let Some(bound) = constraint.len() {
+            return Some(Self::of_bound(&bound));
+        }
+        let (min, max) = (constraint.min(), constraint.max());
+        if min.is_none() && max.is_none() {
+            return None;
+        }
+        let span = constraint
+            .syntax()
+            .children_with_tokens()
+            .take_while(|element| element.kind() != SyntaxKind::StepKw)
+            .filter(|element| matches!(element.kind(), SyntaxKind::Literal | SyntaxKind::DotDot))
+            .map(|element| element.text_range())
+            .reduce(TextRange::cover)?;
+        Some(Self {
+            min,
+            max,
+            range: true,
+            span,
+        })
+    }
+}
+
 fn lower_reserved(entry: &ast::ReservedEntry, ordinal: u32) -> v2::Reserved {
     let name = member_name(entry.name());
     let value = entry
@@ -8473,6 +8558,197 @@ mod tests {
         );
     }
 
+    /// `codes` without TYPL-115, the report that a minimum above 0 leaves no
+    /// derivable init value.
+    fn length_codes(checked: &CheckedPackage) -> Vec<&str> {
+        let mut found = codes(checked);
+        found.retain(|code| *code != "TYPL-115");
+        found
+    }
+
+    /// The `(len_min, len_max)` pairs of the alias `A`, of the struct field
+    /// `S.a` typed by it, and of the inline field `S.b`.
+    fn open_length_limits(primitive: &str, bound: &str) -> Vec<(Option<u64>, Option<u64>)> {
+        let checked = check_source(
+            "app",
+            &format!(
+                "package app\ntype A : {primitive} {bound}\n\
+                 struct S {{ a : A, b : {primitive} {bound} }}\n"
+            ),
+        );
+        assert!(
+            length_codes(&checked).is_empty(),
+            "{primitive} {bound}: {:?}",
+            checked.diagnostics
+        );
+        let v2::struct_member::Member::Field(field) = struct_def(&checked, "S").members[1]
+            .member
+            .as_ref()
+            .unwrap()
+        else {
+            panic!("expected a field");
+        };
+        let Some(v2::field_type::Kind::InlineScalar(inline)) = &field.r#type.as_ref().unwrap().kind
+        else {
+            panic!("expected an inline scalar");
+        };
+        [&type_def(&checked, "A").constraint, &inline.constraint]
+            .into_iter()
+            .map(|constraint| {
+                let constraint = constraint.as_ref().unwrap();
+                (constraint.len_min, constraint.len_max)
+            })
+            .collect()
+    }
+
+    /// `[n..]` sets the minimum and keeps the default maximum, `[..n]` sets
+    /// the maximum with a minimum of 0 (§5.3, §5.4). A `step` clause does not
+    /// hide the limits written before it.
+    #[test]
+    fn an_open_ended_length_sets_the_written_bound() {
+        for primitive in ["string", "bytes"] {
+            for (bound, limits) in [
+                ("[3..]", (3, 256)),
+                ("[256..]", (256, 256)),
+                ("[..3]", (0, 3)),
+                ("[..300]", (0, 300)),
+                ("[0..5 step 1]", (0, 5)),
+            ] {
+                assert_eq!(
+                    open_length_limits(primitive, bound),
+                    vec![(Some(limits.0), Some(limits.1)); 2],
+                    "{primitive} {bound}"
+                );
+            }
+        }
+    }
+
+    /// A limit that is negative, not an integer or past `u64` is TYPL-111 in
+    /// every written form, and no missing-bounds warning goes with it.
+    #[test]
+    fn a_length_limit_outside_the_domain_is_refused() {
+        let big = "18446744073709551616";
+        for primitive in ["string", "bytes"] {
+            for (bound, at) in [
+                ("[..-1]", "-1"),
+                ("[-1..]", "-1"),
+                ("[5..2.5]", "2.5"),
+                ("[2.5..1]", "2.5"),
+                ("[..2.5]", "2.5"),
+                ("[2.5]", "2.5"),
+                ("[1..2.5]", "2.5"),
+                ("[true]", "true"),
+                ("[true..]", "true"),
+                (&format!("[{big}..]"), big),
+                (&format!("[..{big}]"), big),
+            ] {
+                let source = format!("package app\ntype A : {primitive} {bound}\n");
+                let checked = check_source("app", &source);
+                assert_eq!(
+                    spanned_codes(&checked, &source),
+                    vec![("TYPL-111", at)],
+                    "{primitive} {bound}: {:?}",
+                    checked.diagnostics
+                );
+                assert_eq!(
+                    length_codes(&checked),
+                    vec!["TYPL-111"],
+                    "{primitive} {bound}"
+                );
+            }
+        }
+    }
+
+    /// A limit that names no numeric constant is refused as a range bound is.
+    #[test]
+    fn a_length_limit_that_names_no_number_is_refused() {
+        for bound in ["[NOPE]", "[NOPE..]", "[..NOPE]", "[0..NOPE]"] {
+            let source = format!("package app\ntype A : string {bound}\n");
+            let checked = check_source("app", &source);
+            assert_eq!(
+                spanned_codes(&checked, &source),
+                vec![("", "NOPE")],
+                "{bound}: {:?}",
+                checked.diagnostics
+            );
+            let source = format!(
+                "package app\nconst C = \"x\"\ntype A : string {}\n",
+                bound.replace("NOPE", "C")
+            );
+            let checked = check_source("app", &source);
+            assert_eq!(
+                spanned_codes(&checked, &source),
+                vec![("TYPL-105", "C")],
+                "{bound}: {:?}",
+                checked.diagnostics
+            );
+        }
+        let checked = check_source(
+            "app",
+            "package app\nconst LOW = 2\ntype A : string [LOW..]\n",
+        );
+        assert!(
+            length_codes(&checked).is_empty(),
+            "{:?}",
+            checked.diagnostics
+        );
+        let constraint = type_def(&checked, "A").constraint.as_ref().unwrap();
+        assert_eq!(
+            (constraint.len_min, constraint.len_max),
+            (Some(2), Some(256))
+        );
+    }
+
+    /// The default maximum of `[n..]` takes part in the minimum-and-maximum
+    /// check.
+    #[test]
+    fn an_open_ended_minimum_above_the_default_maximum_is_typl_104() {
+        for primitive in ["string", "bytes"] {
+            let source = format!("package app\ntype A : {primitive} [257..]\n");
+            let checked = check_source("app", &source);
+            assert_eq!(
+                length_codes(&checked),
+                vec!["TYPL-104"],
+                "{:?}",
+                checked.diagnostics
+            );
+            assert_eq!(
+                spanned_codes(&checked, &source),
+                vec![("TYPL-104", "257..")]
+            );
+        }
+    }
+
+    /// An open-ended length takes part in init validation and init derivation.
+    #[test]
+    fn an_open_ended_length_limits_an_init_value() {
+        for (bound, init) in [("[3..]", "ab"), ("[..3]", "abcd")] {
+            let source = format!(
+                "package app\ntype A : string {bound}\n\
+                 struct S {{ a : A = \"{init}\", b : string {bound} = \"{init}\" }}\n"
+            );
+            let checked = check_source("app", &source);
+            assert_eq!(
+                length_codes(&checked),
+                vec!["TYPL-109", "TYPL-109"],
+                "{bound}: {:?}",
+                checked.diagnostics
+            );
+        }
+        // No init value is derivable for an inline field when the empty
+        // string is too short.
+        let checked = check_ridl(
+            "app",
+            "package app\nstruct S { a : string [3..] }\ninterface I {\n  signal s : S @10ms\n}\n",
+        );
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-109"],
+            "{:?}",
+            checked.diagnostics
+        );
+    }
+
     /// A fixed-count array becomes a fixed-size array of the generated code,
     /// which cannot hold more than `int64` elements.
     #[test]
@@ -8638,19 +8914,6 @@ mod tests {
             "app",
             "package app\nstruct S { a : [boolean; 9223372036854775808..18446744073709551615] }\n",
         );
-        assert!(
-            checked
-                .diagnostics
-                .iter()
-                .all(|d| d.severity != Severity::Error)
-        );
-    }
-
-    /// A positive non-integer length is not diagnosed here: it keeps the
-    /// behaviour it had before the length checks.
-    #[test]
-    fn a_non_integer_length_draws_no_error() {
-        let checked = check_source("app", "package app\ntype A : string [2.5]\n");
         assert!(
             checked
                 .diagnostics

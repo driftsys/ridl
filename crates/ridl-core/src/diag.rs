@@ -392,7 +392,7 @@ diag_codes! {
             "range or length bound `min > max`";
 
         /// `step` type mismatch, non-positive, or larger than the range
-        /// (typl §16.2). Also borrowed by the checker for a range bound
+        /// (typl §16.2). Also borrowed by the checker for a range or length bound
         /// that references a non-numeric constant, a malformed bound const for
         /// which §16.2 defines no dedicated code.
         TYPL_105 = "TYPL-105", Error,
@@ -419,7 +419,8 @@ diag_codes! {
 
         /// Integer range bound, length or count bound, `reserved` value or
         /// enumset bit position outside its domain, including a negative length or
-        /// count bound written as `N` or `min..max` (typl §4.2, §16.2).
+        /// count bound and a `string`/`bytes` length limit that is not an integer
+        /// (typl §4.2, §5.3, §16.2).
         TYPL_111 = "TYPL-111", Error,
             "integer bound or `reserved` value outside its domain";
 
