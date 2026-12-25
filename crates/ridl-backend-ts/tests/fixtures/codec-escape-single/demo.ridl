@@ -1,0 +1,7 @@
+package solo
+
+/// A struct named `Object` in a package with one name component, whose `flatc`
+/// output is under `flatc_out/`.
+struct Object {
+  n: boolean
+}

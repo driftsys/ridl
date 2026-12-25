@@ -1,0 +1,29 @@
+package escape.enums
+
+/// An enum named `Object`, which `flatc` renames to `Object_`.
+enum Object {
+  A = 0
+  B = 1
+}
+
+/// A map key.
+type Key: string [0..8]
+
+/// A struct that holds the enum in every position of a field.
+struct Holder {
+  one: Object
+  maybe: Object?
+  list: [Object; 0..4]
+  table: [Key: Object; 0..3]
+}
+
+/// A union with an arm of the enum.
+union Pick {
+  one: Object
+}
+
+/// An interface whose command takes the enum.
+interface Control {
+  /// Selects a value.
+  command select(one: Object, other: Object) @[..50ms]
+}

@@ -1,0 +1,19 @@
+package escape.unions
+
+/// The payload of the arms.
+struct Leaf {
+  n: boolean
+}
+
+/// A union named `Object`, which `flatc` renames to `Object_`.
+union Object {
+  class: Leaf
+  other: Leaf
+}
+
+/// A struct that holds the union in every position of a field.
+struct Holder {
+  one: Object
+  maybe: Object?
+  list: [Object; 0..2]
+}

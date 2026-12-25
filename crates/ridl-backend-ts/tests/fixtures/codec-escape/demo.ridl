@@ -1,0 +1,151 @@
+package escape.demo
+
+/// A strict enum that declares every word of `flatc`'s TypeScript keyword set
+/// that ridl accepts as an enum value.
+enum Word {
+  arguments = 0
+  break = 1
+  catch = 2
+  class = 3
+  continue = 4
+  debugger = 5
+  default = 6
+  delete = 7
+  do = 8
+  export = 9
+  extends = 10
+  finally = 11
+  in = 12
+  instanceof = 13
+  new = 14
+  null = 15
+  Object = 16
+  return = 17
+  super = 18
+  switch = 19
+  this = 20
+  throw = 21
+  try = 22
+  typeof = 23
+  var = 24
+  void = 25
+  while = 26
+  with = 27
+  implements = 28
+  private = 29
+  protected = 30
+  public = 31
+  static = 32
+  yield = 33
+}
+
+/// A strict enum whose only renamed value is `Object`, the one word of the
+/// keyword set that is not lower case.
+enum OnlyObject {
+  A = 0
+  Object = 1
+}
+
+/// A strict enum with no zero member whose values are keywords.
+enum Mode {
+  class = 1
+  yield = 2
+}
+
+/// An open enum whose values are keywords.
+open enum Loose {
+  class = 0
+  yield = 1
+}
+
+/// An enum set whose members are keywords.
+enumset Bits {
+  class = 0
+  yield = 1
+}
+
+/// The payload of the union arms.
+struct Leaf {
+  n: boolean
+}
+
+/// A union that declares the same words as arms.
+union Arms {
+  arguments: Leaf
+  break: Leaf
+  catch: Leaf
+  class: Leaf
+  continue: Leaf
+  debugger: Leaf
+  default: Leaf
+  delete: Leaf
+  do: Leaf
+  export: Leaf
+  extends: Leaf
+  finally: Leaf
+  in: Leaf
+  instanceof: Leaf
+  new: Leaf
+  null: Leaf
+  Object: Leaf
+  return: Leaf
+  super: Leaf
+  switch: Leaf
+  this: Leaf
+  throw: Leaf
+  try: Leaf
+  typeof: Leaf
+  var: Leaf
+  void: Leaf
+  while: Leaf
+  with: Leaf
+  implements: Leaf
+  private: Leaf
+  protected: Leaf
+  public: Leaf
+  static: Leaf
+  yield: Leaf
+}
+
+/// A union whose arm names differ from the `.fbs` member name.
+union Cased {
+  Class: Leaf
+  Object: Leaf
+}
+
+/// A struct named `Object`, which `flatc` renames to `Object_`.
+struct Object {
+  n: boolean
+}
+
+/// A map key.
+type Key: string [0..8]
+
+/// A struct that holds the types above in every position of a field.
+struct Holder {
+  one: Word
+  mode: Mode
+  maybe: Mode?
+  list: [Word; 0..4]
+  table: [Key: Word; 0..3]
+  loose: Loose
+  bits: Bits
+  arms: Arms
+  cased: Cased
+  object: Object
+  objects: [Object; 0..2]
+  maybeObject: Object?
+  only: OnlyObject
+}
+
+/// A union with an enum arm and a struct arm.
+union Pick {
+  mode: Mode
+  object: Object
+}
+
+/// An interface whose command takes them as parameters.
+interface Control {
+  /// Selects a word, a mode and an object.
+  command select(word: Word, mode: Mode, object: Object) @[..50ms]
+}
