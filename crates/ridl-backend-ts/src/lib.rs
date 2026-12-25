@@ -68,8 +68,8 @@
 //! (typl §15.1) is not an all-lowercase TypeScript reserved word. A declaration
 //! named outside that convention can give a module that does not type-check
 //! (`enum arguments`). The codec module `<base>.codec.ts` names `flatc`'s
-//! output too, and follows the renames of `flatc` (`codec.rs`, "Names that
-//! `flatc` renames").
+//! output too, and follows the renames of `flatc` that `codec.rs` lists
+//! ("Names that `flatc` renames").
 
 use ridl_ir::codegen::v1;
 use ridl_ir::step::{FloatStepPlan, prepare_float_step};
