@@ -589,8 +589,8 @@ fn format_element(node: &SyntaxNode, indent: usize, options: &FormatOptions) -> 
     // `layout_container` places,
     // and their header-region comments are handled by `format_block_def`.
     if is_single_line_element(node)
-        && has_direct_comment(node)
-        && !has_only_inline_annotation_comments(node)
+        && (has_direct_comment(node) && !has_only_inline_annotation_comments(node)
+            || has_comment_in_type_or_field_init(node))
     {
         return vec![format!("{ind}{}", node.text())];
     }
@@ -1830,6 +1830,15 @@ fn contains_comment(node: &SyntaxNode) -> bool {
 fn has_direct_comment(node: &SyntaxNode) -> bool {
     node.children_with_tokens()
         .any(|e| matches!(e, NodeOrToken::Token(t) if is_comment(t.kind())))
+}
+
+/// Whether a comment is a direct child of the init of a `type` or of a struct
+/// field. Such a comment is a child of the `InitValue` node, not of the
+/// declaration, and the token stitching of those two declarations writes the
+/// literal only.
+fn has_comment_in_type_or_field_init(node: &SyntaxNode) -> bool {
+    matches!(node.kind(), SyntaxKind::TypeDef | SyntaxKind::FieldDef)
+        && child_node(node, SyntaxKind::InitValue).is_some_and(|init| has_direct_comment(&init))
 }
 
 /// Whether direct comments need the single-line fallback. Brace definitions
