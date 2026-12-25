@@ -116,7 +116,7 @@ vector carries, among them the `kind` values 2 and 5 and the `attach` encodings
 1. Run `cargo xtask freeze update` after a change that touches a surface, and
    commit the changed dumps. An added line is not a break.
 2. If `just freeze-check` reports a missing line or a Rust API break, the change
-   breaks the surface. Before 0.10.0, delete that surface's row from
+   breaks the surface. To make the break, delete that surface's row from
    `freeze/surfaces.toml` in the same pull request, put `!` in the title, and
    state the approval and the reason in the description. The pull request merges
    only on the maintainer's explicit approval. Leave the surface's name in the
@@ -124,8 +124,13 @@ vector carries, among them the `kind` values 2 and 5 and the `attach` encodings
    commit of the first as the `baseline`. The surface is unchecked between the
    two pull requests, `just freeze-check` prints a notice while the row is
    missing, and `just release` fails.
-3. During 0.10.x, do not break a frozen surface. A security fix is the one
-   exception, and its reason is recorded in ADR-0029.
+3. A break of a frozen surface ships in a new minor release, never in a patch
+   release. `just release` runs `git std bump`, which before 1.0 raises the
+   minor version when a commit since the last release is marked breaking, so do
+   not pass `--release-as patch` then. A security fix is the one exception, and
+   its reason is recorded in ADR-0029. A break of a part that no tool checks has
+   no row to delete: mark it with `!` and record the approval in a dated
+   amendment of ADR-0029.
 4. To start checking a new surface, add its dump in one pull request. Add its
    row to `freeze/surfaces.toml` in a follow-up pull request, with the merge
    commit of the first as the `baseline`. That pull request also adds its name

@@ -1,13 +1,15 @@
 # Stability
 
-From release 0.10.0, you can move from one 0.10.x release to the next without
-changing a source file, a manifest, a script that calls the CLI, a codegen
-plugin, a program that uses the generated Rust crate, or a deployed peer. This
-chapter lists what that promise covers and what it leaves out. Release 0.10.0 is
-published. `ridl vendor` and the `vendor/` layout were added after it, so the
-promise covers them from the first release that contains them.
+From release 0.10.0, apart from a security fix, you can move from one release of
+a 0.N.x series, the releases that share a minor number, to a later one of the
+same series without changing a source file, a manifest, a script that calls the
+CLI, a codegen plugin, a program that uses the generated Rust crate, or a
+deployed peer. This chapter lists what that promise covers and what it leaves
+out. Release 0.10.0 is published. `ridl vendor` and the `vendor/` layout were
+added after it, so the promise covers them from the first release that contains
+them.
 
-## What will not change in 0.10.x
+## What will not change within a 0.N.x series
 
 - **The language.** The syntax and the keywords of typl, ridl and rsdl, and the
   set of sources that compile without an error.
@@ -25,8 +27,8 @@ promise covers them from the first release that contains them.
   and the names of their cargo features, `podbuf` among them.
 - **The codegen plugin protocol.** The messages `ridl.ir.v2` and
   `ridl.codegen.v1`, as a plugin reads and writes them. An enum of the protocol
-  gains a value only in a minor release, such as 0.11, because a plugin rejects
-  an enum value that it does not know.
+  gains a value only in a new minor release, because a plugin rejects an enum
+  value that it does not know.
 - **The MCP tools.** The tool names and the input and output schemas.
 - **The wire format.** The frame envelope, the `attach` handshake, the inputs of
   the catalog hash, the emitted `.proto` and `.fbs` mapping, the encoding names,
@@ -38,7 +40,7 @@ promise covers them from the first release that contains them.
   and edition 2024 for `ridl-descriptor`. The generated crate compiles as
   edition 2021 with Rust 1.88 with every cargo feature on and with default
   features off, and `ridl build` writes `edition = "2021"` and
-  `rust-version = "1.88"` in its manifest. A 0.10.x release does not raise a
+  `rust-version = "1.88"` in its manifest. A patch release does not raise a
   minimum. Releases before the one that raised it to 1.88 had a minimum of Rust
   1.83.
 
@@ -54,14 +56,14 @@ build from a lockfile resolved that way. `just compat-check` resolves the
 lockfile of the crate it emits for its test corpus this way before it builds
 that crate with Rust 1.88.
 
-## What may change in 0.10.x
+## What may change within a 0.N.x series
 
 - **Additions.** A new subcommand, flag, manifest key, field, tool, cargo
   feature or transport default. A program that does not use an addition is not
   affected by it. A new flag, command-line argument or MCP tool input on an
-  existing subcommand or tool is optional: a 0.10.x release does not add a
-  required one to an existing subcommand or tool, and does not make an optional
-  one required. A new subcommand or tool may have required ones.
+  existing subcommand or tool is optional: a release of the same series does not
+  add a required one to an existing subcommand or tool, and does not make an
+  optional one required. A new subcommand or tool may have required ones.
 - **New lints.** A new lint starts at the `allow` or `info` level, so it does
   not fail a build that passed before. TYPL-116 (`bound-above-transfer`) is the
   one exception: it starts at `warn`, which does not fail `ridl check` either,
@@ -72,13 +74,15 @@ that crate with Rust 1.88.
   budget limits.
 - **Unpublished crates.** `xtask`, `ridlc-gen-model` and `ridlc-gen-rust`.
 
-A security fix is the one reason to break a frozen surface in a 0.10.x release.
-Its reason is recorded in the stability policy.
+A security fix is the one reason to break a frozen surface within a series. Its
+reason is recorded in the stability policy.
 
 ## When a break can happen
 
-A break can only land in 0.11 or a later release, and that release states it.
-The releases of 0.9.x and earlier are not covered by this promise.
+Apart from a security fix, a break of a frozen surface lands only in a new minor
+release, the first release of a new series, never in a patch release, and that
+release states it. Read the breaking changes in its changelog before you move to
+it. The releases of 0.9.x and earlier are not covered by this promise.
 
 ## Remote inline compatibility adoption
 
