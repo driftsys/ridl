@@ -2380,6 +2380,104 @@ interface Screen {
     lint_two_packages("nested_stream_cross", &parts_source, &holder_source);
 }
 
+/// The source of a nested interface whose stream queries the face carries no
+/// item for: `Raw` holds such a query alone, `Mixed` holds three of them beside
+/// one member of each kind the face carries. `Outer` nests both.
+const NESTED_UNCARRIED: &str = r#"
+package face.parts
+
+/// A level.
+type Level : integer [0..100]
+
+/// One query the face carries no item for.
+interface Raw {
+  /// Echoes bytes.
+  query echo(x: <bytes>): <bytes> @[..1s]
+}
+
+/// Queries the face carries no item for, beside members it carries.
+interface Mixed {
+  /// Echoes bytes.
+  query echo(x: <bytes>): <bytes> @[..1s]
+  /// Turns levels into bytes.
+  query pack(x: <Level>): <bytes> @[..1s]
+  /// Echoes text.
+  query say(x: <string>): <string> @[..1s]
+  /// The level.
+  signal level : Level @10ms
+  /// The level moved.
+  event moved : Level @[100ms..1s]
+  /// Sets the level.
+  command setLevel(level: Level) @[..50ms]
+  /// Reads a level.
+  query read(at: Level): Level @[..200ms]
+}
+
+/// One query with two streams the face carries.
+interface Duplex {
+  /// Turns bytes into levels.
+  query tail(x: <bytes>): <Level> @[..1s]
+}
+
+/// Nests all three.
+interface Outer {
+  /// The raw member.
+  bar : Raw
+  /// The mixed members.
+  mixed : [Mixed; 2]
+  /// The duplex member.
+  duplex : Duplex
+}
+"#;
+
+/// A nested member gets what the face of its interface carries and nothing
+/// else: a query from bytes to bytes has no item in the face of its interface,
+/// so a holder names no module, no `Provider` and no `Streams` for it.
+#[test]
+fn a_nested_bytes_to_bytes_query_compiles() {
+    let source = NESTED_UNCARRIED.replace("package face.parts", "package face.uncarried");
+    face_compiles("nested_uncarried", &source);
+    let generated = generate_pipeline(
+        &ridlc::compile("nested_uncarried.ridl", &source).package,
+        &[WireEncoding::FlatBuffers],
+        false,
+        &[],
+    )
+    .unwrap_or_else(|error| panic!("generate: {}", error.message));
+    assert_carried_members(&generated.rust_source);
+}
+
+/// The holder of [`NESTED_UNCARRIED`] has no accessor for `Raw`, has one for
+/// `Duplex`, whose only member has two streams the face carries, and registers
+/// of each `Mixed` instance the two calls the face carries.
+fn assert_carried_members(holder: &str) {
+    let compact: String = holder.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(!compact.contains("pubfnbar("), "{holder}");
+    assert!(compact.contains("pubfnduplex("), "{holder}");
+    assert!(
+        compact.contains(
+            "NESTED[2].number,&[::ridl_rt::contract::Ordinal(6u32),::ridl_rt::contract::Ordinal(7u32)"
+        ),
+        "{holder}"
+    );
+}
+
+/// The same holds when another package of the unit declares the nested
+/// interface, where the holder's model has only the facts of
+/// `NestedTarget.members`.
+#[test]
+fn a_nested_bytes_to_bytes_query_of_another_package_compiles() {
+    let (parts, holder) = NESTED_UNCARRIED
+        .split_once("/// Nests all three.")
+        .expect("the source holds the holder");
+    let holder = format!(
+        "package face.holder\n\nimport face.parts.Raw\nimport face.parts.Mixed\nimport face.parts.Duplex\n\n/// Nests all three.{holder}"
+    );
+    let (parts_source, holder_source) = nested_unit(parts, &holder);
+    assert_carried_members(&holder_source);
+    lint_two_packages("nested_uncarried_cross", &parts_source, &holder_source);
+}
+
 /// Generates the two packages of one unit, `face`, whose directory tree holds
 /// `face.parts` (from `parts`) and `face.holder` (from `holder`): a nested
 /// member names an interface of its own unit only (RIDL-166). Returns the

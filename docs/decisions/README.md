@@ -896,7 +896,10 @@ other entry below is Accepted.
   each slot of a stream or an upload is boxed, so it holds a buffer only while
   the stream runs; this adds an amendment of decision 8 to ADR-0021. Amended
   2026-12-23 (driftsys/ridl#1486): the TypeScript output generates the nested
-  members of an inline service body, with RIDL-168 on the same terms.
+  members of an inline service body, with RIDL-168 on the same terms. Amended
+  2026-12-25 (driftsys/ridl#1592): a holder covers only the members of a nested
+  interface that the interface's own face carries, and `NestedTargetMember`
+  gains `streams` for a member with two or more streams.
 
 ADR-0001 and ADR-0003 are not present in this repository; ADR-0003 ("the family
 decision") is noted as not-yet-written in the family overview, and ADR-0012

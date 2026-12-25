@@ -597,6 +597,19 @@ message NestedTargetMember {
   Kind kind = 2;
   // A stream parameter or a stream reply.
   bool streamed = 3;
+  // The forms of the member's streams, present when the member has two or
+  // more streams, so that a backend can tell which of those members its face
+  // carries without the nested interface. Absent for a member with one stream
+  // or none.
+  NestedStreams streams = 4;
+}
+
+// The streams of a member of a nested interface.
+message NestedStreams {
+  // The form of the reply stream; absent when the reply is not a stream.
+  optional StreamForm reply = 1;
+  // The form of each stream parameter, in declaration order.
+  repeated StreamForm params = 2;
 }
 
 message NestedInstanceSlot {

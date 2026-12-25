@@ -217,6 +217,12 @@ sees the `oneof` unset, and a strict JSON reader would reject the unknown key,
 so the host does not send the member unless the project says the plugin reads
 it.
 
+`NestedTargetMember` also carries `streams` (field 4, added 2026-12-25 and
+additive under [ADR-0029](../decisions/ADR-0029-stability-policy.md)): the form
+of the reply stream and of each stream parameter, present only for a member with
+two or more streams. The request reader of `ridl-ir` ignores a key it does not
+know.
+
 The declaration is the boolean key `nested-members` of the plugin's
 `[backend.<language>]` table in the root manifest, with the default `false`. A
 plugin is an executable found on `PATH` and has no manifest of its own, so the
