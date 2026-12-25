@@ -1483,10 +1483,11 @@ query that the face of that interface carries
 ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)). Every item the
 outer face holds for a nested member covers those members only, so a member with
 a stream form outside the face, such as a query from bytes to bytes, is absent
-from the holder as it is from the face of its interface. For a nested interface
-of another package the backend reads the forms from
-`NestedTargetMember.streams`. A member whose interface has `fixed` members only,
-or no member the face carries, gets no accessor. The fixture is
+from the holder as it is from the face of its interface. For every nested
+interface, of the same package or of another one, the backend reads the forms of
+a member with two or more streams from `NestedTargetMember.streams`. A member
+whose interface has `fixed` members only, or no member the face carries, gets no
+accessor. The fixture is
 `crates/ridl-backend-rust/tests/fixtures/nested_face.ridl`, its face is checked
 in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
 `ridl-loopback`.

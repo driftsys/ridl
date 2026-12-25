@@ -179,8 +179,12 @@ interface with no member the face carries gets no accessor. So that a backend
 can apply this to an interface of another package, `NestedTargetMember` gains
 `streams`, a `NestedStreams` message with the form of the reply stream and of
 each stream parameter, present when the member has two or more streams. The
-field is additive and the schema stays `ridl.codegen.v1`. Decision 2 carries the
-dated change.
+field is additive and the schema stays `ridl.codegen.v1`. The `serve` of an
+outer face registers, for each nested instance, only the ordinals of the calls
+the face carries, which is the set that the `serve` of the nested interface
+registers. Before this amendment it also registered the ordinals of the calls
+the face does not carry, which no generated client method can send. Decisions 2,
+5 and 8 carry the dated change.
 
 With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
 accepts a nested member from 2026-12-17, and the refusal of a codegen plugin
@@ -371,6 +375,10 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    so a nested interface with a stream query alone has a blocking module whose
    accessor returns the async view.
 
+   **Amended 2026-12-25 (driftsys/ridl#1592).** In this decision, a member that
+   a nested interface "has" is a member that the face of that interface carries.
+   A nested interface whose members are all outside the face has no accessor.
+
 6. **Events are routed by interface number.** The port's event stream is shared
    by the outer interface and its instances. The outer `Event` enum gains one
    variant per nested member whose interface has an event,
@@ -411,6 +419,12 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    reaches an instance's check registration, event decoding and claim dispatch,
    so a generic outer item names one predicate per nested interface and never
    the nested payload types.
+
+   **Amended 2026-12-25 (driftsys/ridl#1592).** In this decision, a command or a
+   query of a nested member's interface is one that the face of that interface
+   carries. A member whose interface has no such call gets no associated type
+   and no accessor, and `serve` registers, for each instance number, only the
+   ordinals of the calls the face carries.
 
 9. **The descriptors list the instances, and so does the attach table.**
    `ridl_rt::contract::Interface` gains

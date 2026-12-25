@@ -131,12 +131,12 @@ states the rows.
 **The Rust face** is generated when `[backend.rust]` lists an encoding (without
 one, `--emit rust` writes the types only). The `Client` of `Screen` reaches an
 instance through an accessor, for each nested member whose interface has a
-signal, an event, a command or a query; a nested interface with `fixed` members
-only has no accessor, and its instances appear in the descriptors and the
-catalog only. A view, and the outer `Provider`, hold what the face of the nested
-interface holds: a member that face does not carry, such as a query from bytes
-to bytes, is absent from both, and a nested interface with no other member gets
-no accessor:
+signal, an event, a command or a query that the face of that interface carries;
+a nested interface with `fixed` members only has no accessor, and its instances
+appear in the descriptors and the catalog only. A view, and the outer
+`Provider`, hold what the face of the nested interface holds: a member that face
+does not carry, such as a query from bytes to bytes, is absent from both, and a
+nested interface with no other member gets no accessor:
 
 ```rust,ignore
 let screen = screen::Client::new(port);
