@@ -61,8 +61,8 @@ what it holds.
 A Rust package names the generated crate by path, `ridl-loopback` for the ports,
 and `ridl-rt` for the items the program uses from it. This `Cargo.toml` fragment
 is an illustration and is not compiled; the program that `just demo` builds has
-the same three dependencies in `examples/cabin/consumer/Cargo.toml`. The
-fragment is written for that manifest, so its `path` is `../generated`:
+the same three dependencies in `examples/cabin/consumer/Cargo.toml`. The `path`
+of the fragment is the one that manifest uses, `../generated`:
 
 ```toml
 [dependencies]
