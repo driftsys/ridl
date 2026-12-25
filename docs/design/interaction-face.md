@@ -495,16 +495,15 @@ through the inherent path `blocking::Client::with_timeout(&mut client, x)`
 (`&client` for a signal read). A standard library trait method is found the same
 way: `Into::into` and `TryInto::try_into` take `self` by value, so with a member
 named `into` or `tryInto`, a dot call on a face held by value is the trait's
-method. A member that takes `&mut self` (a command, a query or a `Publisher`
-member) is reached by the path call of its face, such as
-`Client::into(&mut client, x)`, or by a dot call on a `&mut` borrow,
-`(&mut client).into(x)`. A member that takes `&self` (a signal read or a nested
-accessor) is reached by the path call `Client::into(&client)` or by a dot call
-on a `&` borrow, `(&client).into()`; on a `&mut` borrow, `into()` is still the
-trait's method. The emitted code calls every member through its path
-(`super::Client::<member>`, `Provider::<member>`), so no trait method is chosen
-there. `members_named_like_trait_methods_compile` in
-`tests/name_collision_compile.rs` compiles these statements.
+method. A member that takes `&mut self` (a command, a query or a publication) is
+reached by the path call of its face, such as `Client::into(&mut client, x)`, or
+by a dot call on a `&mut` borrow, `(&mut client).into(x)`. A member that takes
+`&self` (a signal read or a nested accessor) is reached by the path call
+`Client::into(&client)` or by a dot call on a `&` borrow, `(&client).into()`; on
+a `&mut` borrow, `into()` is still the trait's method. The emitted code calls
+every member through its path (`super::Client::<member>`, `Provider::<member>`),
+so no trait method is chosen there. `members_named_like_trait_methods_compile`
+in `tests/name_collision_compile.rs` compiles these statements.
 `tests/face_compile.rs` compiles one interface per colliding name, with the
 `std` cfg on and off, each with a consumer that dot-calls the member and reaches
 the face's method through the trait's path (and, for `withTimeout`, the
