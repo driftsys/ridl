@@ -114,17 +114,33 @@ pub(crate) fn generate_with(
     package: &v2::Package,
     model: &v1::Model,
 ) -> Result<GeneratedTs, GenerateError> {
+    generate_named(package, model, &package.name)
+}
+
+/// [`generate_with`] for a module that is written as `<artifact_base>.ts`,
+/// which a refusal names.
+pub(crate) fn generate_named(
+    package: &v2::Package,
+    model: &v1::Model,
+    artifact_base: &str,
+) -> Result<GeneratedTs, GenerateError> {
     check_constructor_names(package)?;
     // A doc link resolves only to an item this module emits or imports, and
     // both sets are known only once every declaration is emitted. A first
     // pass collects them, and its output is discarded.
-    let probe = Ctx::new(package, model, Output::default());
+    let probe = Ctx {
+        artifact_base,
+        ..Ctx::new(package, model, Output::default())
+    };
     emit_all(&probe)?;
     let output = Output {
         imports: probe.imports.take(),
         emitted: probe.emitted.take(),
     };
-    let ctx = Ctx::new(package, model, output);
+    let ctx = Ctx {
+        artifact_base,
+        ..Ctx::new(package, model, output)
+    };
     let blocks = emit_all(&ctx)?;
 
     let mut source = String::new();
@@ -179,6 +195,9 @@ struct Output {
 /// backend generates one package at a time).
 struct Ctx<'a> {
     package: &'a str,
+    /// The name of the module without `.ts`, for a refusal. It is the package
+    /// name unless [`generate_named`] sets it.
+    artifact_base: &'a str,
     decls_in_order: &'a [v2::Decl],
     decls: HashMap<&'a str, &'a v2::Decl>,
     /// The codegen model of the package, which every doc fact is read from.
@@ -218,6 +237,7 @@ impl<'a> Ctx<'a> {
             .collect();
         Ctx {
             package: &package.name,
+            artifact_base: &package.name,
             decls_in_order: &package.decls,
             decls,
             model,
@@ -394,9 +414,9 @@ pub(crate) const CONSTANT_WORDS: [&str; 35] = [
     "yield",
 ];
 
-/// Refuses a declaration whose name makes `<base>.ts` fail to type-check in
-/// every package. `has_init` says whether the module writes an `init<Name>`
-/// function for it.
+/// Refuses a declaration whose name, with what the declaration itself says,
+/// makes `<base>.ts` fail to type-check in every package. `has_init` says
+/// whether the module writes an `init<Name>` function for it.
 fn check_declared_name(ctx: &Ctx, decl: &v2::Decl, has_init: bool) -> Result<(), GenerateError> {
     let name = decl.name.as_str();
     let internal = decl.visibility == v2::Visibility::Internal as i32;
@@ -414,16 +434,13 @@ fn check_declared_name(ctx: &Ctx, decl: &v2::Decl, has_init: bool) -> Result<(),
     let refused = if kind == "constant" {
         CONSTANT_WORDS.contains(&name)
     } else {
-        DECLARED_TYPE_WORDS.contains(&name)
-            || (refers && REFERRED_TYPE_WORDS.contains(&name))
-            // `initarguments` reads a member of the function's `arguments`.
-            || (kind == "enum" && name == "arguments")
+        DECLARED_TYPE_WORDS.contains(&name) || (refers && REFERRED_TYPE_WORDS.contains(&name))
     };
     if refused {
         return Err(GenerateError::Unrepresentable(format!(
-            "the TypeScript emit refuses {kind} `{name}` of package `{}`: `<base>.ts` does not \
+            "the TypeScript emit refuses {kind} `{name}` of package `{}`: `{}.ts` does not \
              type-check with this name",
-            ctx.package
+            ctx.package, ctx.artifact_base
         )));
     }
     Ok(())

@@ -109,6 +109,8 @@ const FLATC_UNIONS: [&str; 7] = [
 ];
 /// The same for an enum, which has a box table.
 const FLATC_ENUMS: [&str; 4] = ["builder", "flatbuffers", "offset", "value"];
+/// The enum names of them that fail only when the enum declares the value 0.
+const FLATC_ZERO_ENUMS: [&str; 3] = ["builder", "offset", "value"];
 /// The members that the code of `flatc` for a table cannot take.
 const FLATC_FIELDS: [&str; 8] = [
     "await",
@@ -185,7 +187,7 @@ fn noun(kind: &str) -> &str {
 
 fn domain_message(kind: &str, name: &str) -> String {
     format!(
-        "the TypeScript emit refuses {} `{name}` of package `t.p`: `<base>.ts` does not \
+        "the TypeScript emit refuses {} `{name}` of package `t.p`: `t.p.ts` does not \
          type-check with this name",
         noun(kind)
     )
@@ -231,7 +233,6 @@ fn a_declaration_named_as_a_typescript_word_is_refused() {
             case(kind, name);
         }
     }
-    case("enum", "arguments");
     for name in CONSTANTS {
         case("const", name);
     }
@@ -401,5 +402,164 @@ fn a_close_neighbour_of_a_refused_name_is_accepted() {
             ]
         })
         .collect();
+    assert_refusals(cases);
+}
+
+/// Without a value 0, `flatc` writes `null` as the default of the box of the
+/// enum, and the box does not read a member from the enum.
+#[test]
+fn an_enum_name_that_needs_a_zero_value_is_accepted_without_one() {
+    let mut cases = Vec::new();
+    for name in FLATC_ZERO_ENUMS {
+        for body in [
+            format!("enum {name} {{\n  A = 1\n  B = 2\n}}"),
+            format!("enum {name} {{\n  A = 5\n}}"),
+            format!("enum {name} {{\n  A = -1\n  B = 2\n}}"),
+            format!("internal enum {name} {{\n  A = 1\n}}"),
+            format!("open enum {name} {{\n  A = 1\n}}"),
+            format!("open enum {name} {{\n}}"),
+            format!("enum {name} {{\n  A = 1\n}}\nstruct S {{ e : {name} }}"),
+        ] {
+            let body = format!("{PAYLOAD}{body}");
+            let package = package(&body);
+            cases.push((body, None, codec_refusal(&package)));
+        }
+        // The value 0 in any position, strict or open.
+        for body in [
+            format!("enum {name} {{\n  A = 1\n  B = 0\n}}"),
+            format!("open enum {name} {{\n  A = -1\n  B = 0\n}}"),
+            format!("internal enum {name} {{\n  A = 0\n}}"),
+        ] {
+            let body = format!("{PAYLOAD}{body}");
+            let package = package(&body);
+            cases.push((
+                body,
+                Some(flatc_message("enum", name)),
+                codec_refusal(&package),
+            ));
+        }
+    }
+    // `flatbuffers` fails with any values.
+    for body in [
+        "enum flatbuffers {\n  A = 1\n}",
+        "open enum flatbuffers {\n}",
+    ] {
+        let body = format!("{PAYLOAD}{body}");
+        let package = package(&body);
+        cases.push((
+            body,
+            Some(flatc_message("enum", "flatbuffers")),
+            codec_refusal(&package),
+        ));
+    }
+    assert_refusals(cases);
+}
+
+/// `initarguments` reads a member of the function's `arguments`, which fails
+/// for some member names only, so the name is not refused.
+#[test]
+fn an_enum_named_arguments_is_accepted() {
+    let cases = [
+        "enum arguments {\n  length = 0\n}",
+        "enum arguments {\n  A = 0\n}",
+        "open enum arguments {\n}",
+        "internal enum arguments {\n  length = 1\n  A = 2\n}",
+    ]
+    .into_iter()
+    .flat_map(|body| {
+        let body = format!("{PAYLOAD}{body}");
+        let package = package(&body);
+        [
+            (body.clone(), None, domain_refusal(&package)),
+            (body, None, codec_refusal(&package)),
+        ]
+    })
+    .collect();
+    assert_refusals(cases);
+}
+
+/// `flatc` keeps a `_` at the end of a field name, and drops one that precedes
+/// a letter or a digit, so only the member it writes counts.
+#[test]
+fn a_field_whose_flatc_member_is_not_a_refused_one_is_accepted() {
+    let cases = [
+        "eval_",
+        "await_",
+        "bb_",
+        "builder_",
+        "constructor_",
+        "pack_",
+        "pack__",
+        "unpack_",
+        "unpack_to_",
+        "unpack__to",
+        "bb_1",
+    ]
+    .into_iter()
+    .flat_map(|field| {
+        [
+            format!("{PAYLOAD}internal struct S {{ {field} : boolean }}"),
+            format!("{PAYLOAD}struct S {{ {field} : boolean }}"),
+        ]
+    })
+    .map(|body| {
+        let package = package(&body);
+        let actual = codec_refusal(&package);
+        (body, None, actual)
+    })
+    .collect();
+    assert_refusals(cases);
+}
+
+/// The scalar has no constructor, and its `init` function writes the name.
+#[test]
+fn an_internal_scalar_with_an_init_function_is_refused() {
+    let body = "internal type infer : integer [0..5]";
+    assert_eq!(
+        domain_refusal(&package(body)),
+        Some(domain_message("type", "infer"))
+    );
+}
+
+/// A constant of a bytes type is not emitted, so its name is not written.
+#[test]
+fn a_constant_that_is_not_emitted_takes_a_refused_name() {
+    let body = "type By : bytes [8]\nconst new : By = 1";
+    assert_eq!(domain_refusal(&package(body)), None, "{body}");
+}
+
+/// With no payload type there is no codec module to declare the constant.
+#[test]
+fn an_interface_without_a_codec_module_takes_a_refused_name() {
+    let body = "interface eval {\n}";
+    assert_eq!(codec_refusal(&package(body)), None, "{body}");
+}
+
+/// The class of a table named with one of these words does not parse, whether
+/// or not `<base>.ts` writes the name as a type.
+#[test]
+fn a_table_that_flatc_cannot_name_is_refused_without_an_init_function() {
+    let mut cases = Vec::new();
+    for name in REFERRED {
+        for body in [
+            format!("struct {name} {{ a : Req }}"),
+            format!("internal struct {name} {{ a : Req }}"),
+            format!("struct Hard {{ a : Req }}\nunion {name} {{ x : Hard  y : Req }}"),
+        ] {
+            let kind = if body.contains("union ") {
+                "union"
+            } else {
+                "struct"
+            };
+            let body = format!("type Req : bytes [8]\n{body}");
+            let package = package(&body);
+            cases.push((body.clone(), None, domain_refusal(&package)));
+            cases.push((
+                body,
+                Some(flatc_message(kind, name)),
+                codec_refusal(&package),
+            ));
+        }
+    }
     assert_refusals(cases);
 }
