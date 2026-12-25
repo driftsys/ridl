@@ -1166,6 +1166,7 @@ impl<'a> Lowering<'a> {
                     .interactions
                     .iter()
                     .filter_map(|member| {
+                        let streams = nested_streams(member);
                         let (kind, streamed) = match member.kind.as_ref()? {
                             v2::decl::Kind::SignalDef(_) => (v1::Kind::Signal, false),
                             v2::decl::Kind::EventDef(_) => (v1::Kind::Event, false),
@@ -1185,6 +1186,7 @@ impl<'a> Lowering<'a> {
                             ordinal: member.ordinal,
                             kind: kind as i32,
                             streamed,
+                            streams,
                         })
                     })
                     .collect()
@@ -1554,12 +1556,8 @@ impl<'a> Lowering<'a> {
                     sizes: payload.sizes,
                 })
             }
-            v2::stream_type::Element::Primitive(primitive) => {
-                let form = match v2::PrimitiveType::try_from(*primitive).ok()? {
-                    v2::PrimitiveType::Bytes => v1::StreamForm::Bytes,
-                    v2::PrimitiveType::String => v1::StreamForm::Text,
-                    _ => return None,
-                };
+            v2::stream_type::Element::Primitive(_) => {
+                let form = stream_form(stream)?;
                 Some(v1::StreamShape {
                     no,
                     form: form as i32,
@@ -2244,6 +2242,52 @@ fn is_stream(ty: &v2::FieldType) -> bool {
 }
 
 /// Whether a parameter is a stream parameter.
+/// The stream forms of a member of a nested interface, for a member with two
+/// or more streams; `None` otherwise.
+fn nested_streams(decl: &v2::Decl) -> Option<v1::NestedStreams> {
+    fn form(ty: &v2::FieldType) -> Option<v1::StreamForm> {
+        match ty.kind.as_ref() {
+            Some(v2::field_type::Kind::Stream(stream)) => stream_form(stream),
+            _ => None,
+        }
+    }
+    let (params, reply) = match decl.kind.as_ref()? {
+        v2::decl::Kind::CommandDef(command) => (&command.params, None),
+        v2::decl::Kind::QueryDef(query) => {
+            let reply = match query.return_type.as_ref().and_then(|ret| ret.kind.as_ref()) {
+                Some(v2::return_type::Kind::Value(ty)) => form(ty),
+                _ => None,
+            };
+            (&query.params, reply)
+        }
+        _ => return None,
+    };
+    let params: Vec<i32> = params
+        .iter()
+        .filter_map(|param| param.r#type.as_ref().and_then(form))
+        .map(|form| form as i32)
+        .collect();
+    (params.len() + usize::from(reply.is_some()) > 1).then(|| v1::NestedStreams {
+        reply: reply.map(|form| form as i32),
+        params,
+    })
+}
+
+/// The form of one stream's chunks, or `None` for an element the model does
+/// not carry.
+fn stream_form(stream: &v2::StreamType) -> Option<v1::StreamForm> {
+    match stream.element.as_ref()? {
+        v2::stream_type::Element::Named(_) => Some(v1::StreamForm::Elements),
+        v2::stream_type::Element::Primitive(primitive) => {
+            match v2::PrimitiveType::try_from(*primitive).ok()? {
+                v2::PrimitiveType::Bytes => Some(v1::StreamForm::Bytes),
+                v2::PrimitiveType::String => Some(v1::StreamForm::Text),
+                _ => None,
+            }
+        }
+    }
+}
+
 fn param_is_stream(param: &v2::Param) -> bool {
     param.r#type.as_ref().is_some_and(is_stream)
 }

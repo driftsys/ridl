@@ -431,7 +431,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-ir/src/codegen/tests.rs",
-        lines: 13,
+        lines: 14,
         why: "the global-service-name test reads the model interface identity; \
               one test fixture sets a package's named interfaces and reads \
               the lowered model's own `Model.interfaces` field back, to pin \
@@ -449,8 +449,10 @@ const ALLOWED: &[Allowed] = &[
               an eighth test fixture sets a package's named interface to \
               build a call with only a stream parameter; three nested-member \
               tests edit or replace a member of the fixture's second named \
-              interface, and a fourth reads the lowered model's own \
-              `Model.interfaces` field to find the inline service's shape",
+              interface, a fourth reads the lowered model's own \
+              `Model.interfaces` field to find the inline service's shape; \
+              and a fifth replaces the members of the fixture's nested \
+              interface, to pin the stream forms of the nested target",
     },
     Allowed {
         path: "crates/ridl-ir/src/lib.rs",

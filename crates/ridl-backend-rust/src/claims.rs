@@ -303,10 +303,7 @@ fn face_module(
         let emitted = match interaction.shape.as_ref() {
             Some(v1::interaction::Shape::Signal(_)) => true,
             Some(v1::interaction::Shape::Command(_) | v1::interaction::Shape::Query(_)) => {
-                !descriptors::has_stream(interaction)
-                    || descriptors::supported_stream_command(interaction)
-                    || descriptors::supported_stream_query(interaction)
-                    || descriptors::supported_stream_reply(interaction)
+                descriptors::face_carries(interaction)
             }
             _ => false,
         };
@@ -382,11 +379,7 @@ fn face_module(
             Some(v1::interaction::Shape::Command(_) | v1::interaction::Shape::Query(_))
         ) {
             let member = declared(interaction.name.as_ref());
-            let supported = !descriptors::has_stream(interaction)
-                || descriptors::supported_stream_command(interaction)
-                || descriptors::supported_stream_query(interaction)
-                || descriptors::supported_stream_reply(interaction);
-            if supported {
+            if descriptors::face_carries(interaction) {
                 provider_methods.claim(
                     &ident(snake_of(interaction.name.as_ref())),
                     format!("the provider method of `{member}`"),
@@ -537,6 +530,7 @@ mod tests {
                             ordinal: 1,
                             kind: kind as i32,
                             streamed: false,
+                            streams: None,
                         }],
                     }),
                     ..Default::default()

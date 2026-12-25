@@ -1227,6 +1227,54 @@ pub(crate) fn has_stream(interaction: &v1::Interaction) -> bool {
     !interaction.streams.is_empty()
 }
 
+/// Whether the face carries `interaction`: it has no stream, or its streams
+/// have one of the forms of [`supported_stream_reply`],
+/// [`supported_stream_command`] and [`supported_stream_query`].
+pub(crate) fn face_carries(interaction: &v1::Interaction) -> bool {
+    !has_stream(interaction)
+        || supported_stream_reply(interaction)
+        || supported_stream_command(interaction)
+        || supported_stream_query(interaction)
+}
+
+/// [`face_carries`] for a member of a nested interface, over the facts the
+/// outer interface's model holds. The model gives the stream forms of a member
+/// with two or more streams only: the face carries every member with one
+/// stream or none.
+pub(crate) fn face_carries_nested(member: &v1::NestedTargetMember) -> bool {
+    let Some(streams) = member.streams.as_ref() else {
+        return true;
+    };
+    let shape = match v1::Kind::try_from(member.kind) {
+        Ok(v1::Kind::Command) => v1::interaction::Shape::Command(Default::default()),
+        Ok(v1::Kind::Query) => v1::interaction::Shape::Query(Box::default()),
+        _ => return true,
+    };
+    // The forms as the interaction of the nested interface lists them: the
+    // reply stream as number 0, then each parameter from 1. An element
+    // stream names its element there, and here only its presence matters.
+    let stream = |no, form| v1::StreamShape {
+        no,
+        form,
+        element: (form == v1::StreamForm::Elements as i32).then(Default::default),
+        sizes: None,
+    };
+    face_carries(&v1::Interaction {
+        shape: Some(shape),
+        streams: streams
+            .reply
+            .map(|form| stream(0, form))
+            .into_iter()
+            .chain(
+                (1..)
+                    .zip(&streams.params)
+                    .map(|(no, form)| stream(no, *form)),
+            )
+            .collect(),
+        ..Default::default()
+    })
+}
+
 /// Whether a query replies with a stream: its stream number 0.
 pub(crate) fn has_stream_reply(interaction: &v1::Interaction) -> bool {
     stream_reply(interaction).is_some()

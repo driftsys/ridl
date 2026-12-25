@@ -6195,6 +6195,85 @@ fn a_nested_slot_takes_no_members_row() {
     assert_eq!(rows, [0, 1], "`go` is row 1, not row 2");
 }
 
+/// A member of a nested interface with two or more streams gives their forms,
+/// the reply first and then each stream parameter; a member with one stream or
+/// none gives none.
+#[test]
+fn a_nested_target_member_with_two_streams_gives_their_forms() {
+    let stream = |primitive: v2::PrimitiveType| v2::FieldType {
+        optional: false,
+        kind: Some(v2::field_type::Kind::Stream(v2::StreamType {
+            element: Some(v2::stream_type::Element::Primitive(primitive as i32)),
+        })),
+    };
+    let param = |name: &str, primitive| v2::Param {
+        name: name.to_string(),
+        r#type: Some(stream(primitive)),
+        ..Default::default()
+    };
+    let mut package = nested_package();
+    package.interfaces[0].interactions = vec![
+        ordinal_decl(
+            1,
+            "echo",
+            v2::decl::Kind::QueryDef(v2::QueryDef {
+                params: vec![param("data", v2::PrimitiveType::Bytes)],
+                return_type: Some(v2::ReturnType {
+                    kind: Some(v2::return_type::Kind::Value(stream(
+                        v2::PrimitiveType::String,
+                    ))),
+                }),
+                ..Default::default()
+            }),
+        ),
+        ordinal_decl(
+            2,
+            "join",
+            v2::decl::Kind::CommandDef(v2::CommandDef {
+                params: vec![
+                    param("left", v2::PrimitiveType::String),
+                    param("right", v2::PrimitiveType::Bytes),
+                ],
+                ..Default::default()
+            }),
+        ),
+        ordinal_decl(
+            3,
+            "upload",
+            v2::decl::Kind::CommandDef(v2::CommandDef {
+                params: vec![param("data", v2::PrimitiveType::Bytes)],
+                ..Default::default()
+            }),
+        ),
+    ];
+    let model = lower(&package, &[]);
+    let slot = nested_slot(interface_named(&model, "Screen"), 1);
+    let forms: Vec<_> = slot
+        .target
+        .as_ref()
+        .unwrap()
+        .members
+        .iter()
+        .map(|m| m.streams.clone())
+        .collect();
+    let bytes = v1::StreamForm::Bytes as i32;
+    let text = v1::StreamForm::Text as i32;
+    assert_eq!(
+        forms,
+        [
+            Some(v1::NestedStreams {
+                reply: Some(text),
+                params: vec![bytes],
+            }),
+            Some(v1::NestedStreams {
+                reply: None,
+                params: vec![text, bytes],
+            }),
+            None,
+        ]
+    );
+}
+
 /// The named form has one instance and no count; a qualified target that
 /// another package of the scope declares resolves there, with the target's
 /// stream members marked: a stream parameter of a command or a query, and a

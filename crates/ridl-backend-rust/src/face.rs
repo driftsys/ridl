@@ -180,9 +180,9 @@
 //! its future, and `blocking` the `blocking` module.
 
 use crate::descriptors::{
-    descriptor_ident, has_stream, interactions, nested_member_rows, nested_slots, query_param_type,
-    query_reply_type, shape_name, single_param_type, supported_stream_command,
-    supported_stream_query, supported_stream_reply,
+    descriptor_ident, face_carries, face_carries_nested, interactions, nested_member_rows,
+    nested_slots, query_param_type, query_reply_type, shape_name, single_param_type,
+    supported_stream_query,
 };
 use crate::docs::{self, DocLines, DocParts, Links};
 use crate::{
@@ -394,15 +394,20 @@ pub(crate) struct NestedKinds {
     pub call: bool,
 }
 
-/// The kinds of `target`'s members a view of it carries: a signal, an event,
+/// The members of `target` that its own face carries ([`face_carries_nested`]).
+/// A view of an instance, and the outer `Provider`, `Streams` and `serve`,
+/// hold items for these members only.
+fn carried(target: &v1::NestedTarget) -> impl Iterator<Item = &v1::NestedTargetMember> {
+    target
+        .members
+        .iter()
+        .filter(|member| face_carries_nested(member))
+}
+
+/// The kinds of the members of `target` its face carries: a signal, an event,
 /// and a call, which is a command or a query.
 pub(crate) fn nested_kinds(target: &v1::NestedTarget) -> NestedKinds {
-    let kind = |wanted: v1::Kind| {
-        target
-            .members
-            .iter()
-            .any(|member| member.kind == wanted as i32)
-    };
+    let kind = |wanted: v1::Kind| carried(target).any(|member| member.kind == wanted as i32);
     NestedKinds {
         signal: kind(v1::Kind::Signal),
         event: kind(v1::Kind::Event),
@@ -410,8 +415,8 @@ pub(crate) fn nested_kinds(target: &v1::NestedTarget) -> NestedKinds {
     }
 }
 
-/// Whether the client hands out a view of the instances of `slot`: its
-/// interface has a signal, an event or a call.
+/// Whether the client hands out a view of the instances of `slot`: the face
+/// of its interface carries a signal, an event or a call.
 pub(crate) fn has_accessor(slot: &v1::NestedSlot) -> bool {
     slot.target.as_ref().is_some_and(|target| {
         let kinds = nested_kinds(target);
@@ -452,15 +457,13 @@ fn nested_members<'a>(
             signal,
             event,
             call,
-            wait_call: target.members.iter().any(|member| {
+            wait_call: carried(target).any(|member| {
                 !member.streamed
                     && (member.kind == v1::Kind::Command as i32
                         || member.kind == v1::Kind::Query as i32)
             }),
-            stream: target.members.iter().any(|member| member.streamed),
-            call_ordinals: target
-                .members
-                .iter()
+            stream: carried(target).any(|member| member.streamed),
+            call_ordinals: carried(target)
                 .filter(|member| {
                     member.kind == v1::Kind::Command as i32 || member.kind == v1::Kind::Query as i32
                 })
@@ -602,11 +605,7 @@ pub(crate) fn one_interface(
     for (ordinal, interaction) in interactions(interface) {
         // The face carries reply streams and supported single-parameter
         // uploads; every form retains its descriptor row.
-        if has_stream(interaction)
-            && !supported_stream_reply(interaction)
-            && !supported_stream_command(interaction)
-            && !supported_stream_query(interaction)
-        {
+        if !face_carries(interaction) {
             continue;
         }
         let name = declared(interaction.name.as_ref());
@@ -1579,10 +1578,7 @@ pub(crate) fn emits_module(interface: &v1::Interface) -> bool {
     !is_internal(interface)
         && (nested_slots(interface).into_iter().any(has_accessor)
             || interactions(interface).iter().any(|(_, interaction)| {
-                (!has_stream(interaction)
-                    || supported_stream_reply(interaction)
-                    || supported_stream_command(interaction)
-                    || supported_stream_query(interaction))
+                face_carries(interaction)
                     && matches!(
                         interaction.shape.as_ref(),
                         Some(
