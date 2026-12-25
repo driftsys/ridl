@@ -96,6 +96,21 @@
 //! package needs a converter of its own, which the module does not write yet:
 //! a payload type that reaches one is refused with a [`GenerateError`] that
 //! names both.
+//!
+//! # Names that `flatc` renames
+//!
+//! `flatc --ts` appends `_` to a name that is in its keyword list
+//! (`FLATC_TS_KEYWORDS`), compared exactly, and the module names what `flatc`
+//! wrote: a field member (compared in lower camel case), a union arm in
+//! `fb.<Name>Union` (the arm name of the `.fbs`), and the class of a struct, a
+//! union or an enum named `Object` (`Object_`). A name built from a type name,
+//! such as `<Name>Box`, `<Name>Union` or `getRootAs<Name>`, is not renamed.
+//! `flatc`'s barrel does not export the object API class `Object_T`, so the
+//! module imports it from the file of the table. A strict enum that is named
+//! `Object`, or that has a value `flatc` renames, is packed with a type
+//! assertion, because TypeScript matches two enums by name and member names.
+//! The other type names that are TypeScript keywords are not followed, and
+//! `<base>.ts` and the `.fbs` keep the declared names.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -1646,8 +1661,9 @@ impl<'a> Codec<'a> {
                         nullable: false,
                         vector: false,
                     },
-                    Some(Kind::Enum(_)) => Rule {
-                        pack: "{}".to_string(),
+                    Some(Kind::Enum(shape)) => Rule {
+                        // A foreign enum is refused above, so this is local.
+                        pack: flatc_enum_pack(name, shape, "{}"),
                         unpack: format!("unpack{name}({{}})"),
                         plain: false,
                         nullable: false,
@@ -2072,6 +2088,12 @@ impl<'a> Codec<'a> {
             let (barrel, comment) = flatc_barrel(self.package);
             out.push_str(comment);
             let _ = writeln!(out, "import * as fb from \"./{barrel}.js\";");
+            if body.contains(OBJECT_T) {
+                let _ = writeln!(
+                    out,
+                    "import {{ Object_T as {OBJECT_T} }} from \"./{barrel}/object.js\";"
+                );
+            }
         }
         for package in self.codec_import_packages() {
             let _ = writeln!(
@@ -2208,8 +2230,9 @@ impl<'a> Codec<'a> {
         );
         let _ = writeln!(
             out,
-            "  return unpack{name}(fb.{table}.getRootAs{table}(new \
-             flatbuffers.ByteBuffer(bytes)).unpack());"
+            "  return unpack{name}(fb.{class}.getRootAs{table}(new \
+             flatbuffers.ByteBuffer(bytes)).unpack());",
+            class = flatc_type(table)
         );
         out.push_str("}\n");
     }
@@ -2234,7 +2257,13 @@ impl<'a> Codec<'a> {
                 format!("new fb.{name}BoxT(pack{name}(value))"),
                 Read::Assertion,
             ),
-            Some(Kind::Enum(_)) => (format!("new fb.{name}BoxT(value)"), Read::Strict),
+            Some(Kind::Enum(shape)) => (
+                format!(
+                    "new fb.{name}BoxT({})",
+                    flatc_enum_pack(name, shape, "value")
+                ),
+                Read::Strict,
+            ),
             Some(Kind::EnumSet(_)) => (format!("new fb.{name}BoxT(value)"), Read::Strict),
             Some(Kind::Scalar(scalar)) if scalar.class() == v1::ScalarClass::Bytes => (
                 format!("new fb.{name}BoxT(globalThis.Array.from(value))"),
@@ -2533,6 +2562,7 @@ impl<'a> Codec<'a> {
         fields: &[RecordField],
         qualified: &str,
     ) {
+        let object_t = object_class(table);
         out.push('\n');
         // A record with no field reads nothing from its parameter, which
         // `deno lint` accepts under a `_` prefix.
@@ -2553,9 +2583,9 @@ impl<'a> Codec<'a> {
         };
         let _ = writeln!(
             out,
-            "function pack{name}({unused}value: {spelled}{at_parameter}): fb.{table}T {{"
+            "function pack{name}({unused}value: {spelled}{at_parameter}): {object_t} {{"
         );
-        let _ = writeln!(out, "  const {object} = new fb.{table}T();");
+        let _ = writeln!(out, "  const {object} = new {object_t}();");
         for field in fields {
             let mut packed = fill_pack(
                 &field.rule.pack,
@@ -2583,7 +2613,7 @@ impl<'a> Codec<'a> {
         let _ = writeln!(out, "  return {object};\n}}");
         let _ = writeln!(
             out,
-            "function unpack{name}({unused}object: fb.{table}T): {spelled} {{"
+            "function unpack{name}({unused}object: {object_t}): {spelled} {{"
         );
         let mut required = Vec::new();
         let mut optional = Vec::new();
@@ -2645,6 +2675,7 @@ impl<'a> Codec<'a> {
         union: &'a v1::Union,
         qualified: &str,
     ) -> Result<(), GenerateError> {
+        let object_t = object_class(name);
         let mut packs = Vec::new();
         let mut unpacks = Vec::new();
         for arm in &union.arms {
@@ -2653,6 +2684,8 @@ impl<'a> Codec<'a> {
             };
             let declared = arm.name.as_ref().map_or("", |name| name.declared.as_str());
             let snake = arm.name.as_ref().map_or("", |name| name.snake.as_str());
+            // The member of `fb.<Name>Union` is the `.fbs` arm name, escaped.
+            let member = escape(snake);
             let ty = v1::Type {
                 optional: false,
                 kind: Some(v1::r#type::Kind::Named(reference.clone())),
@@ -2682,22 +2715,22 @@ impl<'a> Codec<'a> {
                     };
                     (
                         fill_pack(&rule.pack, "value.value", declared),
-                        format!("object.value as fb.{arm_table}T"),
+                        format!("object.value as {}", object_class(arm_table)),
                     )
                 }
             };
             packs.push(format!(
-                "    case \"{declared}\":\n      return new fb.{name}T(fb.{name}Union.{snake}, \
+                "    case \"{declared}\":\n      return new {object_t}(fb.{name}Union.{member}, \
                  {packed});"
             ));
             unpacks.push(format!(
-                "    case fb.{name}Union.{snake}:\n      return {{ kind: \"{declared}\", value: \
+                "    case fb.{name}Union.{member}:\n      return {{ kind: \"{declared}\", value: \
                  {} }};",
                 rule.unpack.replace("{}", &read)
             ));
         }
         out.push('\n');
-        let _ = writeln!(out, "function pack{name}(value: t.{name}): fb.{name}T {{");
+        let _ = writeln!(out, "function pack{name}(value: t.{name}): {object_t} {{");
         out.push_str("  switch (value.kind) {\n");
         for case in &packs {
             out.push_str(case);
@@ -2706,7 +2739,7 @@ impl<'a> Codec<'a> {
         out.push_str("  }\n}\n");
         let _ = writeln!(
             out,
-            "function unpack{name}(object: fb.{name}T): t.{name} {{"
+            "function unpack{name}(object: {object_t}): t.{name} {{"
         );
         out.push_str("  switch (object.valueType) {\n");
         for case in &unpacks {
@@ -4952,10 +4985,11 @@ fn parenthesized(spelled: String) -> String {
 }
 
 /// The names `flatc --ts` 25.12.19 escapes with a trailing `_`, from the
-/// keyword list of its TypeScript generator, `src/idl_gen_ts.cpp`. The check
-/// runs on the lower camel case name, so `my_class` is `myClass` and is not
-/// escaped.
-const FLATC_TS_KEYWORDS: [&str; 47] = [
+/// keyword list of its TypeScript generator, `src/idl_gen_ts.cpp`. `flatc`
+/// compares the name exactly, after it has converted the case of a field name
+/// to lower camel case (`my_class` is `myClass` and is not escaped). It does
+/// not convert the case of an enum value, a union arm or a type name.
+const FLATC_TS_KEYWORDS: [&str; 48] = [
     "arguments",
     "as",
     "break",
@@ -4985,6 +5019,7 @@ const FLATC_TS_KEYWORDS: [&str; 47] = [
     "let",
     "new",
     "null",
+    "Object",
     "package",
     "private",
     "protected",
@@ -5024,10 +5059,61 @@ fn accessor(declared: &str) -> String {
             out.push(c);
         }
     }
-    if FLATC_TS_KEYWORDS.contains(&out.as_str()) {
-        out.push('_');
+    escape(&out)
+}
+
+/// `name` as `flatc --ts` writes it: with a trailing `_` when it is in
+/// [`FLATC_TS_KEYWORDS`].
+fn escape(name: &str) -> String {
+    if FLATC_TS_KEYWORDS.contains(&name) {
+        format!("{name}_")
+    } else {
+        name.to_string()
     }
-    out
+}
+
+/// The name of the class or the enum `flatc --ts` writes for the `.fbs` table
+/// or enum `name`. Of [`FLATC_TS_KEYWORDS`], only `Object` is in the case of
+/// a type name, and it is the only one followed here. Names that `flatc`
+/// builds from a type name, such as `<Name>Box`, `<Name>Union` and the
+/// `getRootAs<Name>` method, are not escaped.
+fn flatc_type(name: &str) -> &str {
+    if name == "Object" { "Object_" } else { name }
+}
+
+/// The object API class of the table `name`: `fb.<Name>T`. For a table named
+/// `Object`, `flatc` writes `Object_T` and leaves it out of its barrel, so the
+/// module imports it from the file of the table as [`OBJECT_T`].
+fn object_class(name: &str) -> String {
+    if name == "Object" {
+        OBJECT_T.to_string()
+    } else {
+        format!("fb.{name}T")
+    }
+}
+
+/// The import alias of `flatc`'s `Object_T`. No ridl name holds a `$`.
+const OBJECT_T: &str = "$fbObjectT";
+
+/// `value`, a value of the strict enum `name` of `<base>.ts`, as the
+/// expression that `flatc`'s object takes. TypeScript matches two enums by
+/// their names and their member names, so an enum that `flatc` renames, or
+/// renames a value of, is not assignable to the one `flatc` writes and is
+/// asserted over `number`. Any other enum is copied as it is.
+fn flatc_enum_pack(name: &str, shape: &v1::Enum, value: &str) -> String {
+    let class = flatc_type(name);
+    let renamed = class != name
+        || shape.values.iter().any(|member| {
+            member
+                .name
+                .as_ref()
+                .is_some_and(|member| FLATC_TS_KEYWORDS.contains(&member.declared.as_str()))
+        });
+    if renamed {
+        format!("{value} as number as fb.{class}")
+    } else {
+        value.to_string()
+    }
 }
 
 fn declared_name(declaration: &v1::Declaration) -> &str {
@@ -5138,6 +5224,7 @@ mod tests {
                 "let",
                 "new",
                 "null",
+                "Object",
                 "package",
                 "private",
                 "protected",

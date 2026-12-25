@@ -3925,6 +3925,26 @@ _codec-ts-check:
     deno check --config "$shadow/deno.json" "$shadow/shadow.codec.ts" "$shadow/shadow.ts" "$shadow/shadow_test.ts"
     deno test --config "$shadow/deno.json" "$shadow/shadow_test.ts"
 
+    # Declarations that `flatc` renames with a trailing `_`: enum values and
+    # union arms named after a keyword, and a struct, an enum and a union named
+    # `Object` (one package each, because the three share the name).
+    for kind in "" -enum -union; do
+        case "$kind" in
+            "") pkg=demo ;;
+            -enum) pkg=enums ;;
+            -union) pkg=unions ;;
+        esac
+        escape="$tmp/escape$kind"
+        mkdir -p "$escape"
+        "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-escape$kind --emit typescript --emit flatbuffers --out-dir "$escape"
+        flatc --ts --gen-object-api -I "$escape" -o "$escape" "$escape/escape.$pkg.fbs"
+        sed "s#\.\./\.\./\.\./\.\./\.\./packages/ridl-runtime/mod.ts#$PWD/packages/ridl-runtime/mod.ts#" crates/ridl-backend-ts/tests/fixtures/codec-escape$kind/deno.json > "$escape/deno.json"
+        cp crates/ridl-backend-ts/tests/fixtures/codec-escape$kind/escape_test.ts "$escape/escape_test.ts"
+        deno lint --config "$escape/deno.json" "$escape/escape.$pkg.codec.ts" "$escape/escape_test.ts"
+        deno check --config "$escape/deno.json" "$escape/escape.$pkg.codec.ts" "$escape/escape.$pkg.ts" "$escape/escape_test.ts"
+        deno test --config "$escape/deno.json" "$escape/escape_test.ts"
+    done
+
     # Declarations named like the JavaScript globals that generated code uses:
     # interfaces and an inline service in the codec module, and types and
     # constants in the types module. Generated code writes each global as
