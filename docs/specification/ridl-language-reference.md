@@ -2115,17 +2115,18 @@ restated here.
 | RIDL-107 | type declaration inside an `interface` or `service` body — raised at parse time, where the declaration is recognised and recovered                                                                                                                                                                                                                                                  | error                                                      |
 | RIDL-108 | degenerate timing range `@[X..X]` — the rate floor equal to its staleness bound (§9.2); every kind that admits the range; also an `@[X..]` on a `command` or a `query` whose default maximum equals X (§9.3), unless the range did not parse whole: such a range draws FORM-101 and no RIDL-108 from the default maximum; a range with a bound that drew FORM-102 draws no RIDL-108 | warning                                                    |
 | RIDL-109 | signal payload has no derivable init and no `= value` override (§4.4)                                                                                                                                                                                                                                                                                                               | error                                                      |
-| RIDL-110 | signal `= value` init override violates the payload constraints (kind, finite float backing domain, range, step, length, pattern, enum discriminant, or supported value spelling)                                                                                                                                                                                                   | error                                                      |
+| RIDL-110 | signal `= value` init override violates the payload constraints (kind, `int64` domain of an integer, finite float backing domain, range, step, length, pattern, enum discriminant, or supported value spelling)                                                                                                                                                                     | error                                                      |
 | RIDL-112 | `command` or `query` takes the default response bound (§9.3) — a bare declaration, or the half-open `@[min..]`; `[defaults].command_timing` or `query_timing`, else `[..1s]` or `[..3s]`, applied                                                                                                                                                                                   | warning; error if active profile requires a response bound |
 
 **Init validation — RIDL-110.** Signal overrides use the same declared-init
 validation as typl types and struct fields (typl §5.8). Literal kinds and
 resolved constant kinds must match the backing, and unresolved references are
-invalid; numeric values must satisfy range and step constraints, and floats must
-fit the finite binary64 backing domain; strings must satisfy length and pattern
-constraints. An enum override must be an exactly integral declared discriminant.
-Struct, union, tuple, collection and enum-set overrides are rejected because the
-init syntax defines no value spelling for them. This closes the M2 portion of
+invalid; numeric values must satisfy range and step constraints, integers must
+lie in the `int64` domain (typl §4.2), and floats must fit the finite binary64
+backing domain; strings must satisfy length and pattern constraints. An enum
+override must be an exactly integral declared discriminant. Struct, union,
+tuple, collection and enum-set overrides are rejected because the init syntax
+defines no value spelling for them. This closes the M2 portion of
 driftsys/ridl#172; the other items in that issue retain their own dispositions.
 
 ### 16.2 Streams (RIDL-2xx)
@@ -2137,16 +2138,16 @@ driftsys/ridl#172; the other items in that issue retain their own dispositions.
 
 ### 16.3 Contracts and Errors (RIDL-3xx)
 
-| Code     | Rule                                                                                                                                                                                                               | Severity |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
-| RIDL-301 | `require` or `ensure` on `signal`, `event`, or `fixed`                                                                                                                                                             | error    |
-| RIDL-302 | `ensure` on `command`                                                                                                                                                                                              | error    |
-| RIDL-303 | fallible query return with no success path — a bare `error` type in return position, or an `error`-typed left arm of an inline `T \| E`                                                                            | error    |
-| RIDL-304 | `error`-typed or result-union parameter on a `command` or `query` — failure flowing toward a provider                                                                                                              | warning  |
-| RIDL-305 | `ensure` clause that never references `result`                                                                                                                                                                     | warning  |
-| RIDL-306 | `require`/`ensure` expression outside the guaranteed subset (expr-core specification §8), including a numeric literal outside the finite binary64 range and, beside an integer operand, outside the `int64` domain | error    |
-| RIDL-307 | contract-error category name declared in an `error` enum (`INVALID_VALUE`, …)                                                                                                                                      | warning  |
-| RIDL-308 | named result union in query return position — the inline `T \| E` spelling is canonical there (§10.1)                                                                                                              | warning  |
+| Code     | Rule                                                                                                                                                                                                                    | Severity |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| RIDL-301 | `require` or `ensure` on `signal`, `event`, or `fixed`                                                                                                                                                                  | error    |
+| RIDL-302 | `ensure` on `command`                                                                                                                                                                                                   | error    |
+| RIDL-303 | fallible query return with no success path — a bare `error` type in return position, or an `error`-typed left arm of an inline `T \| E`                                                                                 | error    |
+| RIDL-304 | `error`-typed or result-union parameter on a `command` or `query` — failure flowing toward a provider                                                                                                                   | warning  |
+| RIDL-305 | `ensure` clause that never references `result`                                                                                                                                                                          | warning  |
+| RIDL-306 | `require`/`ensure` expression outside the guaranteed subset (expr-core specification §8), including a numeric literal outside the finite binary64 range and, beside an integer-backed value, outside the `int64` domain | error    |
+| RIDL-307 | contract-error category name declared in an `error` enum (`INVALID_VALUE`, …)                                                                                                                                           | warning  |
+| RIDL-308 | named result union in query return position — the inline `T \| E` spelling is canonical there (§10.1)                                                                                                                   | warning  |
 
 ### 16.4 Evolution and Profile (RIDL-4xx)
 

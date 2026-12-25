@@ -419,7 +419,7 @@ diag_codes! {
 
         /// Integer range bound, length or count bound, `reserved` value or
         /// enumset bit position outside its domain, including a negative length or
-        /// count bound (typl §4.2, §16.2).
+        /// count bound written as `N` or `min..max` (typl §4.2, §16.2).
         TYPL_111 = "TYPL-111", Error,
             "integer bound or `reserved` value outside its domain";
 

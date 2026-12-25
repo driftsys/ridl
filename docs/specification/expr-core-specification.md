@@ -293,9 +293,10 @@ binary64 range. This check applies to integer and float literals and runs at
 compile time; it adds no runtime infinity check.
 
 An integer literal that is an operand of a comparison or an arithmetic operator
-whose other operand is integer-backed is refused with RIDL-306 if its value is
-outside the `int64` domain (typl §4.2). A float-backed operand takes any literal
-of the finite binary64 range.
+whose other operand is an integer-backed value is refused with RIDL-306 if it is
+outside the `int64` domain (typl §4.2). Here a value is a named value or an
+expression over one, not a bare literal. A float-backed operand takes any
+literal of the finite binary64 range.
 
 Rules the table implies, stated explicitly:
 
