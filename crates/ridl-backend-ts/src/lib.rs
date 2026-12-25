@@ -62,10 +62,14 @@
 //!
 //! The emitter is a plain string emitter: deterministic, stable source-order
 //! output, and total — every failure is a [`GenerateError`], never a panic
-//! (ADR-0004 section 5). typl names never need escaping in TypeScript:
-//! declaration names are CamelCase or SCREAMING_SNAKE (typl §15.1), which no
-//! all-lowercase TypeScript reserved word collides with, and property names
-//! admit any identifier, reserved words included.
+//! (ADR-0004 section 5). The types module `<base>.ts` writes typl names as
+//! declared, with no escaping. Property names admit any identifier, reserved
+//! words included, and a declaration name in CamelCase or SCREAMING_SNAKE
+//! (typl §15.1) is not an all-lowercase TypeScript reserved word. A declaration
+//! named outside that convention can give a module that does not type-check
+//! (`enum arguments`). The codec module `<base>.codec.ts` names `flatc`'s
+//! output too, and follows the renames of `flatc` (`codec.rs`, "Names that
+//! `flatc` renames").
 
 use ridl_ir::codegen::v1;
 use ridl_ir::step::{FloatStepPlan, prepare_float_step};

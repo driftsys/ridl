@@ -667,19 +667,19 @@ list is `FLATC_TS_KEYWORDS` in `codec.rs`. It applies to:
 
 - a field member, compared after its conversion to lower camel case;
 - a union arm, as the member of `fb.<Name>Union` (the arm name of the `.fbs`);
-- the class of a `struct`, `union` or `enum` named `Object`, which is `Object_`,
-  with the object API class `Object_T`. The barrel does not export `Object_T`,
-  so the codec file imports it from the table's own file,
-  `./<barrel>/object.js`.
+- the class of a `struct`, `union` or `enum` named `Object`, which is `Object_`.
+  A `struct` or `union` also has the object API class `Object_T`. The barrel
+  does not export `Object_T`, so the codec file imports it from the table's own
+  file, `./<barrel>/object.js`.
 
 `flatc` does not rename a name built from a type name, such as `<Name>Box`,
 `<Name>Union` or `getRootAs<Name>`. TypeScript matches two enums by their names
 and member names, so the codec file packs a strict enum that is named `Object`,
 or that has a renamed value, with a type assertion over `number`. The fixtures
-`codec-escape`, `codec-escape-enum` and `codec-escape-union` cover these names.
-The `.fbs` and `<base>.ts` keep the declared names. The codec file does not
-follow the rename of a lower case type name that is in the list
-(`struct arguments`).
+`codec-escape`, `codec-escape-enum`, `codec-escape-union` and
+`codec-escape-single` cover these names. The `.fbs` and `<base>.ts` keep the
+declared names. The codec file does not follow the rename of a lower case type
+name that is in the list (`struct arguments`).
 
 `decode<Name>` does not verify a constraint, and `encode<Name>` checks no
 constraint but one (D-11): the checks run in the generated Rust, compiled into

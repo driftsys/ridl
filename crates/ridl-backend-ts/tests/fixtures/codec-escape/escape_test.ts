@@ -27,6 +27,7 @@ const holder = (): t.Holder => ({
   object: { n: true },
   objects: [{ n: false }],
   maybeObject: { n: true },
+  only: t.OnlyObject.Object,
 });
 
 Deno.test("every keyword value of an enum round-trips", () => {

@@ -39,6 +39,13 @@ enum Word {
   yield = 33
 }
 
+/// A strict enum whose only renamed value is `Object`, the one word of the
+/// keyword set that is not lower case.
+enum OnlyObject {
+  A = 0
+  Object = 1
+}
+
 /// A strict enum with no zero member whose values are keywords.
 enum Mode {
   class = 1
@@ -128,6 +135,7 @@ struct Holder {
   object: Object
   objects: [Object; 0..2]
   maybeObject: Object?
+  only: OnlyObject
 }
 
 /// A union with an enum arm and a struct arm.
