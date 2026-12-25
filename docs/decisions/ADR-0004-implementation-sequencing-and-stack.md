@@ -340,8 +340,8 @@ footprint.
 ### 10. Ecosystem features and when they land
 
 Grouped by ring; the first two rings are table stakes for a usable V1, the last
-two are adoption multipliers. Mapped to epics in `docs/ROADMAP.md` (V1 ecosystem
-= E4; behaviour-dependent items = E7).
+two are adoption multipliers. Mapped to epics in `docs/ROADMAP.md` (V1
+ecosystem = E4; behaviour-dependent items = E7).
 
 **Inner loop (E1–E3, mandatory):** `ridl fmt` (tight-colon, rowan-based,
 diff-minimal); `ridl-lsp` with diagnostics, hover showing units/ranges,
@@ -365,8 +365,7 @@ exists.
 
 **Extensibility & governance (E4):** the IR plugin protocol (backends as IR
 consumers behind one boundary); `ridl init`/`ridl new` scaffolding;
-`ridl
-vendor` for air-gap; the family-wide keyword registry and attribute
+`ridl vendor` for air-gap; the family-wide keyword registry and attribute
 registry enforced as a CI test so profiles cannot define colliding keys; the IR
 stability policy versioned early (every plugin and `ridl diff` depend on it).
 The package registry and the spy/control bridge are V2 (E7).

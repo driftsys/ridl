@@ -1335,8 +1335,8 @@ encoding its `attach` names, and a provider that does not serve it refuses
 transport's, proto3, and the construction can name another.
 
 **4. Framing.** One frame is one WebSocket message with the binary opcode;
-WebSocket fragmentation is below this binding. A text message is closed with
-1003. A message the receiver cannot read — shorter than its header, a
+WebSocket fragmentation is below this binding. A text message is closed
+with 1003. A message the receiver cannot read — shorter than its header, a
 control-plane message other than `attach` that is longer than its header, a code
 outside its table, `interface` or `ordinal` 0, a message before `attach`, a
 second `attach`, a `name_len` that does not match the message, a `name` that is

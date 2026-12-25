@@ -134,8 +134,7 @@ and 14, and the lane driver `docs/wip/2026-10-24-lane-limits-driver.md`.
   name, with
   `pub struct UnitLimits { pub manifest: FileId, pub limits: Limits }`. A unit
   with no `[limits]` table has no entry.
-  `Compiled.limits:
-  BTreeMap<String, UnitLimits>`.
+  `Compiled.limits: BTreeMap<String, UnitLimits>`.
 
 - [ ] **Step 1: Write the failing tests** in `workspace.rs`:
   - `a_package_limits_table_is_loaded`: a single-package workspace with
@@ -178,18 +177,14 @@ and 14, and the lane driver `docs/wip/2026-10-24-lane-limits-driver.md`.
 **Interfaces:**
 
 - Consumes: `UnitLimits` (Task 2);
-  `ceiling::{payloads, entry, Size,
-  checked_encodings}`.
+  `ceiling::{payloads, entry, Size, checked_encodings}`.
 - Produces:
-  `pub(crate) fn check_payload_limits(..same inputs as
-  check_payload_ceiling.., limits: &BTreeMap<String, UnitLimits>) -> Vec<Diagnostic>`;
+  `pub(crate) fn check_payload_limits(..same inputs as check_payload_ceiling.., limits: &BTreeMap<String, UnitLimits>) -> Vec<Diagnostic>`;
   `fn resolve(limits: &Limits, kind: LimitKind, owner: &str, member: &str) -> Option<u32>`
   returning `None` when no entry applies.
 - Catalogue rows:
-  `RIDL_151 = "RIDL-151", Error, "payload above its declared
-  limit or with no finite bound"`;
-  `RIDL_152 = "RIDL-152", Error, "a [limits]
-  entry names no interaction of its unit"`.
+  `RIDL_151 = "RIDL-151", Error, "payload above its declared limit or with no finite bound"`;
+  `RIDL_152 = "RIDL-152", Error, "a [limits] entry names no interaction of its unit"`.
 
 - [ ] **Step 1: Write the failing tests** in `payload_limits.rs`:
   - `no_limits_table_reports_nothing_new`: a payload above the ceiling with no
@@ -228,8 +223,7 @@ and 14, and the lane driver `docs/wip/2026-10-24-lane-limits-driver.md`.
       matches none as RIDL-152 on `Span { file: manifest, range: key }`.
 - [ ] **Step 5: Run** `cargo test -p ridlc --test payload_limits`,
       `cargo test -p ridlc --test payload_ceiling`,
-      `cargo test -p ridlc --lib
-  design_lints` and
+      `cargo test -p ridlc --lib design_lints` and
       `cargo test -p ridlc --test corpus` — pass.
 - [ ] **Step 6: Commit**
       `feat(ridlc): report RIDL-151 for a payload above its declared limit`.

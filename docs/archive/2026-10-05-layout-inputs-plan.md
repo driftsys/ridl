@@ -200,9 +200,8 @@ Telemetry's is the different-machine link; neither machine is `external`.
   `v1::InterfaceKey`, `v1::Instance`, `v1::Endpoint`, `v1::Channel`,
   `v1::Consumer`, `v1::Depth`, `v1::Binding`, enums `v1::Crossing`,
   `v1::Encoding`, `v1::ValueSource`;
-  `v1::CodegenRequest::deployment:
-  Option<Deployment>`. Field numbers and
-  names: spec §5.1.
+  `v1::CodegenRequest::deployment: Option<Deployment>`. Field numbers and names:
+  spec §5.1.
 
 - [ ] **Step 1: Write the failing tests** in `tests.rs`:
 
@@ -307,14 +306,11 @@ assert_eq!(ceil_ratio("4294967296", "1"), None);
    whose `producer` equals this producer, mapped to
    `Consumer { crossing, encoding: encoding_of(crossing), .. }`, sorted by
    (component, instance). For an event: `depth` per consumer =
-   `Depth {
-   value: ceil_ratio(max, min), source: DERIVED }` or
-   `{ value: None, source:
-   UNDERIVABLE }` when either bound is absent or
+   `Depth { value: ceil_ratio(max, min), source: DERIVED }` or
+   `{ value: None, source: UNDERIVABLE }` when either bound is absent or
    `ceil_ratio` is `None`; the channel's `depth` = the max of the consumers'
    values, absent if any is absent. For a command or query:
-   `slots: Some(16), slots_source: DEFAULT,
-   budget: None, budget_source: UNSPECIFIED`.
+   `slots: Some(16), slots_source: DEFAULT, budget: None, budget_source: UNSPECIFIED`.
    For a signal or fixed: no sizing fields. Task 16 adds the declared sources.
 4. `bindings`: `bindings::KNOWN` (Task 11); until Task 11 lands, empty.
 

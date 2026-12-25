@@ -21,8 +21,7 @@ summaries contain the commands, results and relevant evidence.
 
 Recovered only the test paths from stash
 `8bd2716627d07aa342d9a98b17a8dba539ed6523` using
-`git diff <stash>^1 <stash>
--- crates/ridl/tests/facade.rs crates/ridl-lsp/tests/server.rs`,
+`git diff <stash>^1 <stash> -- crates/ridl/tests/facade.rs crates/ridl-lsp/tests/server.rs`,
 then `git apply`. Caller changes remained absent. The approved brace-glob
 fixture uses `.typl`.
 
@@ -31,8 +30,7 @@ fixture uses `.typl`.
   nested-root cases produced an inline 80-column tuple instead of the expected
   broken tuple. The `off` case broke the 200-column tuple instead of keeping it
   inline. These are configuration regressions; there was no parse failure.
-- `cargo test -p ridl-lsp --test server
-  formatting_reads_editorconfig_width_and_keeps_two_space_indentation --locked`:
+- `cargo test -p ridl-lsp --test server formatting_reads_editorconfig_width_and_keeps_two_space_indentation --locked`:
   exit 101, one failure. The edit used inline default-width output instead of
   breaking the 80-column tuple at 60. Its source is an overlay distinct from the
   file on disk.
@@ -102,8 +100,7 @@ query 9.
 
 `git push -u origin feat/387-fmt-callers` exited 0 with hooks enabled;
 `just pre-push` passed.
-`gh pr create --base docs/387-fmt-book-width --head
-feat/387-fmt-callers --title <title> --body-file <body-file>`
+`gh pr create --base docs/387-fmt-book-width --head feat/387-fmt-callers --title <title> --body-file <body-file>`
 exited 0. No PR has been merged. All CI checks passed on this head: book, ci,
 commit-lint, markdown, rust and wasm; Pages was skipped.
 
@@ -142,11 +139,9 @@ Correction checks on the working diff:
   test exited 101 with an assertion failure: LSP fixed width 60; LSP `off`
   replaced with 60; CLI 60 replaced with 61; CLI explicit-file default options.
   Commands were
-  `cargo test -p ridl-lsp --test server
-  formatting_resolves_distinct_widths_and_off_for_document_paths --locked`
+  `cargo test -p ridl-lsp --test server formatting_resolves_distinct_widths_and_off_for_document_paths --locked`
   for the two LSP mutations and
-  `cargo test -p ridl-cli --test facade
-  fmt_editorconfig_exact_width_applies_to_explicit_file_arguments --locked`
+  `cargo test -p ridl-cli --test facade fmt_editorconfig_exact_width_applies_to_explicit_file_arguments --locked`
   for the two CLI mutations. Local `task-05-mutation-*.log` files retain the
   actual failures. Production files are restored and the acceptance targets
   passed.

@@ -69,8 +69,7 @@ carried into the IR either way — the warning never blocks (rsdl §13).
 
 ## The lowering is a plain function over the checked model
 
-`ridl_sem::lower_system(system: &CheckedSystem, packages: &[&v2::Package],
-numbering: &InstanceNumbering) -> Option<v2::System>`
+`ridl_sem::lower_system(system: &CheckedSystem, packages: &[&v2::Package], numbering: &InstanceNumbering) -> Option<v2::System>`
 is a plain function, not a salsa query. Only `ridlc` and `ridl diff` lower, once
 per command run and after every query has returned; the language server never
 lowers, so nothing would reuse a memoized result.

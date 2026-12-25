@@ -1113,9 +1113,8 @@ with no `unsafe` and no second verification pass.
     feature:
     `Freshness::of(&Envelope, now, timing: Option<Timing>) -> Freshness` and
     `EventSeqTracker<const N: usize>` with
-    `observe(interface, ordinal, seq)
-    -> Result<Continuity, TrackerFull>`
-    and `forget`, in `sample`; `Member::call_deadline() -> Option<Duration>`,
+    `observe(interface, ordinal, seq) -> Result<Continuity, TrackerFull>` and
+    `forget`, in `sample`; `Member::call_deadline() -> Option<Duration>`,
     `Member::reservation<E>() -> Result<u64, Unsized>` and
     `table_budget<E>(&[Member]) -> Result<u64, Unsized>` in `contract`; and
     `Encoding::max_size(&EncodedSizes) -> Option<u32>` as a required item of the
@@ -1514,9 +1513,9 @@ with no `unsafe` and no second verification pass.
    carries one of these numbers in a narrower native field range-checks the
    catalog at attach and refuses the session, rather than narrowing the type
    ([the frame specification](../specification/frame-specification.md) §4).
-2. **driftsys/ridl#350 items 5, 12, 13 and 14, and `Watermark::seq`** (decision
-   10) — the API questions the reviews of 0.1 raised and did not resolve,
-   tracked on that issue. The review debt of driftsys/ridl#348 is
+2. **driftsys/ridl#350 items 5, 12, 13 and 14, and `Watermark::seq`**
+   (decision 10) — the API questions the reviews of 0.1 raised and did not
+   resolve, tracked on that issue. The review debt of driftsys/ridl#348 is
    driftsys/ridl#349.
 
    **Closed 2026-10-12.** Item 5 is answered by the WebSocket binding

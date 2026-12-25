@@ -82,8 +82,7 @@ check gate (§6.2), `lint_of` in `ridl_core::lint` returning `&CatalogEntry`
 ## Review Focus
 
 1. **A lint at `deny` must not hide the baseline check.**
-   `ridl check
-   --baseline` runs its desk check only when
+   `ridl check --baseline` runs its desk check only when
    `lock::only_lock_orphans` sees no other error. A lint raised to `deny` must
    not count as such an error, so a project gets both its denied lint and its
    RIDL-407 findings in one run. The filter is at the `ridl check` call site
@@ -155,11 +154,9 @@ check gate (§6.2), `lint_of` in `ridl_core::lint` returning `&CatalogEntry`
   The macro expands it to `lint: Some($lint)`, and to `lint: None` when it is
   absent. Add the name to each of the 23 rows in §4.2. Add the `MANI_010` row
   after `MANI_009` with the summary and name from Global Constraints, and a doc
-  comment that cites spec §5.3. Check with
-  `grep -rn "CatalogEntry {"
-      crates/` that no other site constructs
-  `diag::CatalogEntry`. Note that `ridl_core::CatalogEntry` is a different type
-  (`package::CatalogEntry`).
+  comment that cites spec §5.3. Check with `grep -rn "CatalogEntry {" crates/`
+  that no other site constructs `diag::CatalogEntry`. Note that
+  `ridl_core::CatalogEntry` is a different type (`package::CatalogEntry`).
 
 - [ ] **Step 4: Write `crates/ridl-core/src/lint.rs`** with the items in
       Produces, and unit tests:
@@ -302,8 +299,7 @@ check gate (§6.2), `lint_of` in `ridl_core::lint` returning `&CatalogEntry`
       `workspace_default_timing` pattern. Insert a scope per directory into a
       `lints: LintScopes` field, and move it into `LoadedWorkspace`. Update
       every `LoadedWorkspace { .. }` constructor
-      (`grep -rn "LoadedWorkspace {"
-      crates/`).
+      (`grep -rn "LoadedWorkspace {" crates/`).
 
 - [ ] **Step 6: Run.** `cargo test -p ridl-core --locked --all-features`.
       Expected: pass.
@@ -365,14 +361,12 @@ check gate (§6.2), `lint_of` in `ridl_core::lint` returning `&CatalogEntry`
   - `check_source_reports_the_lint_as_a_warning`: `ridlc::check_source` on the
     same text gives a RIDL-100 Warning.
   - `compile_workspace_keeps_emitted_severities`: with
-    `missing-timing =
-    "allow"`, `ridlc::compile_workspace` still reports
+    `missing-timing = "allow"`, `ridlc::compile_workspace` still reports
     RIDL-100 as a Warning, and `WorkspaceOutput.lints` gives `Allow` for the
     member's file.
   - `build_without_levels_writes_artifacts`:
-    `run_build_with(...,
-    ApplyLints::No)` with `missing-timing = "deny"` has
-    no error and writes the IR file.
+    `run_build_with(..., ApplyLints::No)` with `missing-timing = "deny"` has no
+    error and writes the IR file.
 
 - [ ] **Step 2: Run.** `cargo test -p ridlc --locked --test lint_levels`.
       Expected: fail.
@@ -708,9 +702,8 @@ check gate (§6.2), `lint_of` in `ridl_core::lint` returning `&CatalogEntry`
     `ridl_core::lint` and the `[lints]` table.
 
 - [ ] **Step 4: Run.**
-      `cargo test -p ridl --locked --test book_lints
-      --test book_examples`,
-      then `just book-check`, `just link-check`, `just doc-path-check` and
+      `cargo test -p ridl --locked --test book_lints --test book_examples`, then
+      `just book-check`, `just link-check`, `just doc-path-check` and
       `just check`. Expected: all pass.
 
 - [ ] **Step 5: Commit** in two commits:

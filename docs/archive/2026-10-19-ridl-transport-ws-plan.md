@@ -190,8 +190,7 @@ programming error with `unreachable!` documented on the match arm. A
       PASS.
 
 - [ ] **Step 7: Add to `justfile` `wasm-check`**, after the
-      `ridl-rt
-  --all-features` line, with a comment that this is the proof the
+      `ridl-rt --all-features` line, with a comment that this is the proof the
       codec needs no standard library (design C-3):
       `cargo check --target wasm32-unknown-unknown -p ridl-transport-ws --no-default-features`
       and

@@ -296,8 +296,7 @@ pub fn compile_workspace_with(
 ```
 
 `WorkspaceOutput` gains one public field,
-`imports: Vec<BTreeMap<String,
-String>>`: each checked package's manifest
+`imports: Vec<BTreeMap<String, String>>`: each checked package's manifest
 `[imports]` map (`Package::imports`), positional like `resolutions`. It is what
 `ridl_dependencies` reports as `imports`, and nothing else in `WorkspaceOutput`
 carries it.

@@ -74,8 +74,7 @@ Released binaries of `ridl` and `ridlc` are attached to the GitHub Releases
 tagged `editor-v<version>`. On Linux and macOS, `install.sh` downloads the
 newest one, verifies its SHA-256 checksum, and installs it. It supports x86_64
 and aarch64 Linux and x86_64 and arm64 macOS, and exits with
-`unsupported
-platform` on any other:
+`unsupported platform` on any other:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/driftsys/ridl/main/install.sh | bash
@@ -420,13 +419,13 @@ Two details in that listing:
 - `= "ABC"` is an **init value** — the value a consumer holds before anything
   real arrives. It is derived automatically for most types: `false` for
   booleans, `0` for a number whose range contains it and the range minimum
-  otherwise, and the empty value when a `string` or `bytes` bound allows length
-  0. It cannot be derived for a `string` type carrying a `match` pattern, or for
-  a `string` or `bytes` type with a non-zero minimum length, so those declare
-  one — which is why `ModelCode`, `Notes` and `Vin` above do. Without a declared
-  init such a type draws a `TYPL-115` note. That note stays informational,
-  always; what turns a missing init into an error is _using_ the type as a
-  signal payload, and the error is `RIDL-109`, raised at the signal.
+  otherwise, and the empty value when a `string` or `bytes` bound allows
+  length 0. It cannot be derived for a `string` type carrying a `match` pattern,
+  or for a `string` or `bytes` type with a non-zero minimum length, so those
+  declare one — which is why `ModelCode`, `Notes` and `Vin` above do. Without a
+  declared init such a type draws a `TYPL-115` note. That note stays
+  informational, always; what turns a missing init into an error is _using_ the
+  type as a signal payload, and the error is `RIDL-109`, raised at the signal.
 
 Standard library types are always available without an import: `Uuid`, `Ulid`,
 `Uri`, `Url`, `Email`, `Label`, `Name`, `Message`, `Timestamp`, `Duration`,

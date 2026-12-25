@@ -52,8 +52,7 @@ written with their reasons and are not timed.
   the length of the string field `mid.inner.z9`. It is timed for `bigItemList`,
   `deepNested`, `deepSparse` and `deepFull`, in FlatBuffers and podbuf. proto3
   generates no accessors (`docs/design/proto3-codec.md`), so its cell is
-  `n/a: no
-  accessors` in the report. The access is not part of the per-update
+  `n/a: no accessors` in the report. The access is not part of the per-update
   figure, and the report shows it in its own table, "Time per operation,
   access". Under FlatBuffers the accessor of a list returns the decoded list, so
   the accessors of `bigItemList` and `deepNested` decode the whole list

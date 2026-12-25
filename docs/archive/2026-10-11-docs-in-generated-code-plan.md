@@ -520,9 +520,7 @@ interface" below means an interface for which the face is emitted.
 **Files:**
 
 - Modify: `docs/book/generated-code.md` (a new
-  `## Documentation in the
-  generated code` section before
-  `## Further reading`)
+  `## Documentation in the generated code` section before `## Further reading`)
 - Modify: `docs/book/codegen-plugins.md` (the new `Model` doc fields and the
   `text` fallback)
 - Modify: `docs/design/codegen-plugins.md` §2 (one paragraph: the doc fields on

@@ -42,8 +42,7 @@ checks" bind every task.
 - No private or consumer project is named in any file, commit message or pull
   request text.
 - No story id in `crates/`, `docs/design/`, `docs/book/`
-  (`just
-  story-id-check`). An issue reference `driftsys/ridl#1514` is allowed.
+  (`just story-id-check`). An issue reference `driftsys/ridl#1514` is allowed.
 - Prose is plain and literal English. Markdown is formatted with `prim fmt`.
 - An implementer runs the focused tests of the crate it touched, with
   `--locked`. CI runs the full gate.

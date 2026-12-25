@@ -55,8 +55,7 @@ and `docs/wip/2026-10-24-lane-limits-driver.md` (rulings R-8, R-12, R-16).
 **Files:**
 
 - Modify: `crates/ridl-ir/proto/ridl/ir/v2/ir.proto` (`Decl`:
-  `optional uint32
-  limit = 31;`, with a comment: set only when a `[limits]`
+  `optional uint32 limit = 31;`, with a comment: set only when a `[limits]`
   entry applies, ADR-0030 decision 13)
 - Modify: every `v2::Decl { .. }` literal the compiler reports (ridl-sem
   lowering, ridl-ir, ridl-diff tests, ridl-backend-rust `clauses.rs`): add
@@ -80,8 +79,7 @@ and `docs/wip/2026-10-24-lane-limits-driver.md` (rulings R-8, R-12, R-16).
     and compare to the hash computed before the field existed, using the pinned
     value of an existing hash test).
   - `limit_in_ir.rs`: `a_name_entry_is_recorded_in_the_ir`
-    (`[limits.interaction]
-    "Iface.sig" = 64` → that decl's `limit` is
+    (`[limits.interaction] "Iface.sig" = 64` → that decl's `limit` is
     `Some(64)`, other decls `None`); `kind_and_default_are_recorded`;
     `no_table_records_nothing` (every decl `None`, and `ridl build`'s catalog
     hash equals the hash with no table);
@@ -140,8 +138,7 @@ and `docs/wip/2026-10-24-lane-limits-driver.md` (rulings R-8, R-12, R-16).
       two book chapters and the MCP tests
       (`grep -rn rpc_bound_changed crates docs` finds each list).
 - [ ] **Step 5: Run** `cargo test -p ridl-diff`,
-      `cargo test -p ridl --test
-  diff_gate`, `cargo test -p ridl-mcp`,
+      `cargo test -p ridl --test diff_gate`, `cargo test -p ridl-mcp`,
       `cargo xtask freeze update` then `cargo xtask freeze check` — pass; a
       changed dump only adds lines.
 - [ ] **Step 6: Commit**

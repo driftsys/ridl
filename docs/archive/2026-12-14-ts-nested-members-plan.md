@@ -297,8 +297,7 @@ over `@driftsys/ridl-runtime`'s `FakePort`, `just` recipes.
     `--emit typescript` exits 0 (the fixture has no `codec` option, so only the
     domain module is written; also run with a copy whose manifest adds
     `[backend.typescript] codec = true` and
-    `--emit typescript --emit
-    flatbuffers`, and assert `app.codec.ts` holds
+    `--emit typescript --emit flatbuffers`, and assert `app.codec.ts` holds
     `kind: "nested"`);
   - `ridl_168_refuses_each_stream_member_of_a_nested_interface_for_typescript`:
     the assertions of the `rust` test, with `--emit typescript`;

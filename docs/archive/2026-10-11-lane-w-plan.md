@@ -81,8 +81,7 @@ One pull request, `feat/lane-w-msrv`. Every task runs `just compat-check` and
 - `compat-check` emits the crate for `crates/ridlc/tests/corpus/veh-cluster`
   with the CLI it already builds, sets its edition to 2021 and its rust-version
   to the minimum if the emitted manifest does not, patches `ridl-rt` to the
-  packaged copy, and runs `cargo +<minimum> build
-  --all-features` on it. Keep
+  packaged copy, and runs `cargo +<minimum> build --all-features` on it. Keep
   the existing cabin cell.
 
 ### Task 4 — records

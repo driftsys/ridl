@@ -49,8 +49,7 @@ Section numbers (§n) refer to it.
 1. A build with two plugins, the first with the key and the second without:
    RIDL-167 names the second, and nothing is written (Task 2).
 2. The key on an in-tree emit's table changes nothing:
-   `[backend.typescript]
-   nested-members = true` with `--emit typescript` is
+   `[backend.typescript] nested-members = true` with `--emit typescript` is
    still RIDL-167 (Task 2).
 3. `backend_options` never carries `nested-members`, so the reference plugins,
    which refuse an unknown option key, still run (Task 2).
@@ -87,9 +86,8 @@ the backend section.
 
 - [ ] Write the failing tests in `manifest.rs`'s test module:
   - `backend_table_reads_nested_members`:
-    `[backend.kotlin]
-    nested-members = true` parses to
-    `nested_members == true` and no diagnostic.
+    `[backend.kotlin] nested-members = true` parses to `nested_members == true`
+    and no diagnostic.
   - `nested_members_defaults_to_false`: a table without the key parses to
     `false`.
   - `nested_members_that_is_not_a_boolean_is_mani_015`: `nested-members = "yes"`
@@ -142,8 +140,7 @@ The refusal looks for the first refused emit as today, then
 - [ ] Write the failing tests in `crates/ridl/tests/nested_refusal.rs`:
   - Remove `"codegen-request"` from `REFUSED`.
   - `build_writes_the_codegen_request_of_a_nested_unit`:
-    `--emit
-    codegen-request` on the `unit` fixture exits 0; the JSON holds
+    `--emit codegen-request` on the `unit` fixture exits 0; the JSON holds
     `"schema": "ridl.codegen.v1"`, `"nested"` and the catalog name of each
     instance (`catalogName` of `...slots.0` to the last index).
   - `build_refuses_a_plugin_whose_table_does_not_declare_nested_members`:
@@ -171,8 +168,7 @@ The refusal looks for the first refused emit as today, then
       and `cargo clippy -p ridlc -p ridl-cli --all-targets -- -D warnings`:
       pass.
 - [ ] Commit:
-      `feat(ridlc): send nested members to the codegen request and to
-  declared plugins`.
+      `feat(ridlc): send nested members to the codegen request and to declared plugins`.
 
 ### Task 3: The reference plugins read nested members
 
@@ -199,9 +195,7 @@ nested-members = true
 `InteractionSlot.nested` of every interface of the model; for a
 `NestedTargetMember` with `streamed` set it answers no file and one error
 diagnostic:
-`` `<Interface>.<member>` nests `<reference>`, whose member at ordinal <n> is a
-stream member or an upload, which the Rust face of a nested member does not
-generate yet (driftsys/ridl#1516) ``.
+`` `<Interface>.<member>` nests `<reference>`, whose member at ordinal <n> is a stream member or an upload, which the Rust face of a nested member does not generate yet (driftsys/ridl#1516) ``.
 
 - [ ] Write the failing tests:
   - In both parity tests, delete the `nested-face` special case so the entry is
@@ -226,8 +220,7 @@ generate yet (driftsys/ridl#1516) ``.
       corpus manifest change touches what it generates; otherwise CI runs it.
 - [ ] Run `just freeze-check`: pass, with no new dump change.
 - [ ] Commit:
-      `test(ridlc-gen-rust): compare the nested-face corpus through both
-  reference plugins`
+      `test(ridlc-gen-rust): compare the nested-face corpus through both reference plugins`
       (scope per the crate changed most; split into two commits if the guard is
       reviewed apart).
 

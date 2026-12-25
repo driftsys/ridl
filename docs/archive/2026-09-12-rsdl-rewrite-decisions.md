@@ -422,8 +422,7 @@ a service may list another package's interface, and an interface with no service
 has none. (h) A hybrid of inferred and explicit numbers: unstable under a merge.
 
 **Defect found in the current crates, filed as driftsys/ridl#315.**
-`ridl
-baseline` publishes a removed interaction with no `reserved` tombstone (it
+`ridl baseline` publishes a removed interaction with no `reserved` tombstone (it
 runs no desk check; RIDL-407 belongs to `ridl check`, which reads
 `.ridl/baseline/` at the workspace root or the `--baseline` path, and is a
 warning), a later append reuses the ordinal, and `ridl diff` reports the append

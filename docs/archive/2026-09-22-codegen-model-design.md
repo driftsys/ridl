@@ -980,8 +980,7 @@ model. Carrying the per-target keyword tables: see D-4.
 
 `ridl.codegen.v1.Model` has no `schema` or `toolchain` field. The
 `CodegenRequest` of stage P3 carries both as its first two fields, as D-6 of the
-preceding note fixes, and the model artifact `ridl build --emit
-codegen-model`
+preceding note fixes, and the model artifact `ridl build --emit codegen-model`
 writes is the request's `model` field byte for byte.
 
 **Reason.** The preceding note's reasoning for the IR artifacts holds here: the

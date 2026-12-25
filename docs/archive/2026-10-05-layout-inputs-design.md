@@ -446,8 +446,7 @@ the system IR (ADR-0022 decision 8) cannot be selected: the build already exits
 1 on that error.
 
 The flag gets a doc comment and a row in `docs/book/cli-reference.md`;
-`ridlc
-build` gets the same flag (ADR-0010: the same flag names for the same
+`ridlc build` gets the same flag (ADR-0010: the same flag names for the same
 things).
 
 **Alternatives considered.** Carrying every deployment in the request and
@@ -843,10 +842,9 @@ leaves room for the deployment section's own decisions, which start at DD-17).
   source of the link that supplies it", which left the source order-dependent
   when a declared link and a derived link carry the same value: the first link
   in emitted order supplied it. The maximum is taken over the rank
-  `(value, source is
-  declared)`, so on an equal value the declared link
-  supplies the source whatever its position. The record's sentence needs "and,
-  on an equal value, the declared source".
+  `(value, source is declared)`, so on an equal value the declared link supplies
+  the source whatever its position. The record's sentence needs "and, on an
+  equal value, the declared source".
 - **DD-42.** RSDL-806 covers every underivable contract bound, not only the
   explicit half-open range of D-6's table. An event whose `ceil(max / min)`
   exceeds 4294967295 is `UNDERIVABLE` in the emitter, so a link to it with no
@@ -981,9 +979,8 @@ instances, five channels (`temperature`, `warning`, `setLevel`, `average`,
 E17.5 states, from this request alone:
 
 - the `warning` channel's depth: `@[100ms..1s]` gives
-  `ceil(1000000 / 100000)
-  = 10`, source `DERIVED`, for both consumers; the
-  ring depth is 10;
+  `ceil(1000000 / 100000) = 10`, source `DERIVED`, for both consumers; the ring
+  depth is 10;
 - each call consumer link's `slots = 16` (`DEFAULT`) and no budget;
 - the FlatBuffers bound of each payload (a boxed scalar for `temperature`,
   `active`, `setLevel`'s `level` and `average`'s reply; the `Warning` table for

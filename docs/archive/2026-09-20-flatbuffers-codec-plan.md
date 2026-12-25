@@ -165,8 +165,7 @@ design record; it is the one part of this task that is not additive, and
 ADR-0021 decision 10 makes it a 0.x minor, not a break to avoid.
 
 **The proof mechanism, settled 2026-09-20 in stage K3:
-`--cfg
-feature="flatbuffers"` on the existing bare-rustc helpers.** Both helpers
+`--cfg feature="flatbuffers"` on the existing bare-rustc helpers.** Both helpers
 — `crates/ridlc/tests/support/mod.rs` and its twin in
 `crates/ridl-backend-rust/src/tests.rs` — now pass one `--cfg` argument per
 encoding feature when they build `ridl-rt` as an rlib, and their doc comments

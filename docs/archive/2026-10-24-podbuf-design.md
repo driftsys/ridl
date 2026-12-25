@@ -193,8 +193,8 @@ Only the buffer start carries a preamble. An element, a union arm or a map entry
 in the tail is a head without a preamble.
 
 `FaultEvent` shows that declaration order still affects packing for a type's
-first release: declaring `timestamp` before `message` gives 16 bytes instead of
-24. §8.4 adds a lint for that.
+first release: declaring `timestamp` before `message` gives 16 bytes instead
+of 24. §8.4 adds a lint for that.
 
 (`ClimateReport`'s temperatures were measured as scaled 16-bit integers. With
 scaled integers set aside, a quantized float is an `f32` or `f64` as typl
@@ -432,8 +432,7 @@ a consumer is the producer's and the gate's logic, not ridl's (Sebastien).
   declaration does not name. Adding a value is a break, so it is a new type
   version by the convention of §8.3.
 - An enum declared with the contextual keyword `open`
-  (`open enum DtcStatus
-  { ... }`) is **open**. `verify` accepts any value that
+  (`open enum DtcStatus { ... }`) is **open**. `verify` accepts any value that
   fits the integer width. The read-in-place accessor and the decode return a
   known value or `unknown(raw)`. Every consumer must handle `unknown`. Adding a
   value is compatible; an older reader sees it as unknown. The generated Rust

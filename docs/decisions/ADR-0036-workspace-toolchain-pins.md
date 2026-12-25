@@ -71,8 +71,7 @@ the source of side-by-side installations without another manifest or proxy.
    environment mirror override. Checksums detect altered bytes relative to that
    record; they do not authenticate a publisher independently of the release
    origin. Each `ridl` archive therefore also carries a minisign signature that
-   `ridl toolchain
-   install` verifies against a public key embedded in the
+   `ridl toolchain install` verifies against a public key embedded in the
    binary, after the checksum and before extraction; a missing or invalid
    signature is an install error. The directory record owns the verification
    rules, and the

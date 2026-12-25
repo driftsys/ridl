@@ -142,10 +142,10 @@ None of it joins `just build`.
 
 **Interfaces:**
 
-- Produces: `fn per_update_cpu_ns(entry, encoding) -> Stat` with
-  `Stat { median_ns, p05_ns, p95_ns, reps }`;
-  `fn sustained_cpu_percent(per_update_ns: f64, rate_per_s: f64) -> f64`;
-  `result JSON with a`provenance` block (date, commit, platform, core label,
+- Produces: ``fn per_update_cpu_ns(entry, encoding) -> Stat`` with
+  ``Stat { median_ns, p05_ns, p95_ns, reps }``;
+  ``fn sustained_cpu_percent(per_update_ns: f64, rate_per_s: f64) -> f64``;
+  ``result JSON with a``provenance` block (date, commit, platform, core label,
   toolchain, observed frequency when readable).
 - Consumes: Task 2's `corpus()`.
 

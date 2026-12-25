@@ -26,8 +26,8 @@ backend's text emitters in `crates/ridl-backend-rust/src/face.rs` and
 `src/face/`, `cargo xtask freeze`.
 
 **Spec:** `docs/wip/2026-10-31-streams-design.md` — section 7 (first row of
-7.3), R-20, R-22 as amended below, R-24, R-32, and the stage 3 entry of section
-9. Ruling numbers (R-n) are that document's; S3-n are this plan's.
+7.3), R-20, R-22 as amended below, R-24, R-32, and the stage 3 entry of
+section 9. Ruling numbers (R-n) are that document's; S3-n are this plan's.
 
 ## Rulings taken in this plan
 

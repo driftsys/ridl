@@ -72,8 +72,7 @@ works before there is any mapping to get wrong.
 
 - Consumes: `ridl_ir::v2::Package`.
 - Produces:
-  `ridl_backend_proto::generate(&v2::Package) -> Result<Generated,
-  GenerateError>`
+  `ridl_backend_proto::generate(&v2::Package) -> Result<Generated, GenerateError>`
   where `Generated { pub proto_source: String }` and
   `GenerateError { pub message: String }`. Every later task adds to `generate`.
   Also `ridl_backend_proto::tests::compile_with_protox(&str)`, the shared
@@ -573,8 +572,7 @@ separable into two commits without violating that decision.
 
 - Consumes: `type_name` and `check_field_number` from Task 2;
   `ridl_ir::name::snake_case`;
-  `Checker::colliding_projected_name(&mut self,
-  name, first, projected, range, first_range)`
+  `Checker::colliding_projected_name(&mut self, name, first, projected, range, first_range)`
   at `check.rs:3293`, the shared RIDL-149 helper already used by the
   interface-member and parameter checks.
 - Produces: `fn proto_scalar(td: &v2::TypeDef) -> &'static str` and
@@ -1509,8 +1507,7 @@ classifier tests the rule."
 **Interfaces:**
 
 - Consumes:
-  `ridl_diff::diff_packages(old: &Package, new: &Package) ->
-  DiffReport` and
+  `ridl_diff::diff_packages(old: &Package, new: &Package) -> DiffReport` and
   `ridl_diff::Verdict`; `generate`.
 - Produces: nothing.
 

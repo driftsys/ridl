@@ -163,8 +163,7 @@ Allocation, provisional numbering, `--rename` and `--retire` work per key as
 today. Raising the count allocates new keys; lowering it leaves live entries
 with no declaration, which is RIDL-409, resolved with `--retire` per index.
 Renaming a member is one `--rename` per key;
-`ridl lock --rename
-cluster.Screen.slots=cluster.Screen.panels` renames every
+`ridl lock --rename cluster.Screen.slots=cluster.Screen.panels` renames every
 index key under the prefix in one command. The outer interface's own `--rename`
 carries each instance key whose new key the source declares as an instance of
 the new outer interface; its `--retire` carries none.

@@ -179,8 +179,7 @@ any checked package's referenced set contains `ridl.std`, one further
 `rust`, `c-header`, `typescript` — follow the selection with no extra logic, so
 `--emit rust` alone writes only `ridl.std.rs`. `ir-json` is excluded, and the
 reason is that a `.ir.json` is a **contract snapshot**, not code.
-`ridl
-baseline` is `run_build(path, &staging, &[Emit::IrJson], …)`, and
+`ridl baseline` is `run_build(path, &staging, &[Emit::IrJson], …)`, and
 `ridl diff` compiles its current side through `compile_workspace().checked`,
 which deliberately excludes `ridl.std` because the standard package is not a
 workspace member. Writing `ridl.std.ir.json` into a published baseline therefore
@@ -213,12 +212,11 @@ Three tests cover the emit decision:
   naming none gets neither).
 - `crates/ridlc/tests/corpus.rs` — the biconditional over every compilable
   corpus entry, driven through the real `run_build` (§3.4).
-- `crates/ridl/tests/baseline_desk.rs` — `ridl baseline` followed by
-  `ridl
-  diff` over a fixture that names a standard type reports `identical`
-  and exits 0, and the published baseline holds no `ridl.std.ir.json` (§4.2).
-  Every other baseline and diff fixture names only its own declarations, which
-  is why none of them reached this path.
+- `crates/ridl/tests/baseline_desk.rs` — `ridl baseline` followed by `ridl diff`
+  over a fixture that names a standard type reports `identical` and exits 0, and
+  the published baseline holds no `ridl.std.ir.json` (§4.2). Every other
+  baseline and diff fixture names only its own declarations, which is why none
+  of them reached this path.
 
 ### 4.5 The drift guard
 

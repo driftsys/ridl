@@ -77,10 +77,10 @@ guard absent, and exactly one distinct pin. It prints `installing ridl <pin>…`
 calls `install` with the release origin and key from `release_origin()` and the
 build target, prints `installed ridl <pin> at <path>`, and runs the binary that
 `install` returns. A failure, including a toolchain root error, prints
-`error: <cause>` and returns to the caller, which prints the refusal and exits
-2. A selection error counts as nothing selected, so under the opt-in with one
-pin it leads to the installation attempt. `ridl mcp` calls `handoff::mcp()` as
-the first statement of `run_mcp`, before the Tokio runtime exists and before
+`error: <cause>` and returns to the caller, which prints the refusal and
+exits 2. A selection error counts as nothing selected, so under the opt-in with
+one pin it leads to the installation attempt. `ridl mcp` calls `handoff::mcp()`
+as the first statement of `run_mcp`, before the Tokio runtime exists and before
 standard input is read. It reads the root manifest at or above the current
 directory, requires MANI-026, and passes `Install::Never`.
 

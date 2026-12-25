@@ -284,13 +284,12 @@ never stated.
    output with `rustc` and passes no `--extern` flag at all, so a `generate`
    that emitted `::ridl_rt::…` would fail to compile there. The second
    constraint is deliberate and belongs to Epic 10 Task 3, which withholds
-   `--extern
-   ridl_rt=<path>` from that proof until the task that first makes
-   it correct to grant it — E11.13 taking that flag now would remove that
-   proof's detector ahead of the story that earns it. `generate_face(package)`
-   therefore emits what `generate` emits, plus the descriptor and face items,
-   and is the only caller of the clause translator and the only entry point
-   whose output names the runtime. This follows the precedent
+   `--extern ridl_rt=<path>` from that proof until the task that first makes it
+   correct to grant it — E11.13 taking that flag now would remove that proof's
+   detector ahead of the story that earns it. `generate_face(package)` therefore
+   emits what `generate` emits, plus the descriptor and face items, and is the
+   only caller of the clause translator and the only entry point whose output
+   names the runtime. This follows the precedent
    [ADR-0017](ADR-0017-proto3-projection-rules.md) decision 1 set for exactly
    this situation: `generate_with(package, others)`, with `generate(package)`
    retained as `generate_with(package, &[])` — later wire backends inherit that

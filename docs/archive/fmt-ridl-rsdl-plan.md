@@ -93,8 +93,7 @@ The order differs from the order of the note in one place: the breaking loop
 CLI reads the width needs a construct that breaks.
 
 Acceptance commands used below: `cargo test -p ridl-fmt`,
-`cargo test -p
-ridl-cli --test facade`, `cargo test -p ridl-lsp`, and the gates
+`cargo test -p ridl-cli --test facade`, `cargo test -p ridl-lsp`, and the gates
 of §5.
 
 ### Task 1 — `FormatOptions`, no behaviour change
@@ -462,8 +461,7 @@ change one literal in a formatted output, and assert the comparison reports it
   this plan needs: `ridl-fmt`, `ridl-lsp`, `ridl` (the CLI crate), `docs`,
   `deps` (the `ec4rs` dependency, if committed on its own), `repo`
   (`.editorconfig`, `justfile`). Example:
-  `feat(ridl-fmt): lay out interface
-  members`.
+  `feat(ridl-fmt): lay out interface members`.
 - Comments, commit messages, documentation and pull request descriptions are in
   plain, literal English, with no idioms or figures of speech. Technical terms
   stay as they are.
