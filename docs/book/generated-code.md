@@ -1293,6 +1293,14 @@ value outside the list of a strict enum, and a bit outside the declared bits of
 a strict enum set, when they read it. The TypeScript codec throws a `RuleError`
 whose `rule` is `variant`. The enum type itself is the same in both cases.
 
+The FlatBuffers emit refuses an enum value named `null`, in this exact case, in
+two situations, because `flatc` would reject the `.fbs`: the enum declares no
+zero member, or a field of it is optional (a struct field, a tuple field or a
+map value). The error names the package, the enum and the field. An enum with a
+zero member and no optional use of it is accepted, as are `Null`, `NULL`, and an
+enum set, a union arm or a struct field named `null`. The other emits accept all
+of these.
+
 ## Documentation in the generated code
 
 The doc comment of a declaration or a member (see
