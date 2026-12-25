@@ -407,7 +407,7 @@ fn driver(call: &Call) -> TokenStream {
                 __RidlUploadStep::Failed(e)=>{#failed},
                 __RidlUploadStep::End=>{
                     #consumer::end(&mut stream.consumer);
-                    let reply=p.#finish(stream.consumer);
+                    let reply=Provider::#finish(&mut *p,stream.consumer);
                     #buffer
                     let _=match <#descriptor as ::ridl_rt::contract::Query>::ensure(&stream.args,&reply){
                         Ok(())=>#encode,
@@ -455,10 +455,10 @@ pub(super) fn dispatch(call: &Call) -> TokenStream {
         let wrapper = wrapper_name(call);
         let out = super::payload_buffer(call.reply_type.unwrap(), &ident("H"));
         quote! {
-            reply:Some(__ridl_boxed(|| StreamSlot{claim:claim.id,source:#wrapper{inner:p.#method(&__arg),input_done:false},buffer:#out,held:None})),
+            reply:Some(__ridl_boxed(|| StreamSlot{claim:claim.id,source:#wrapper{inner:Provider::#method(&mut *p,&__arg),input_done:false},buffer:#out,held:None})),
         }
     } else {
-        quote! {consumer:p.#method(&__arg),args:__arg,}
+        quote! {consumer:Provider::#method(&mut *p,&__arg),args:__arg,}
     };
     quote! {
         #ordinal=>match #decode {

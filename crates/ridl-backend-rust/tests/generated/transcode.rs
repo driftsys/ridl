@@ -9437,7 +9437,7 @@ pub mod gauge {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.set(&__arg);
+                                    Provider::set(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -9506,7 +9506,7 @@ pub mod gauge {
                 args: super::super::GaugeSetParams,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.set(args);
+                let mut __call = super::Client::set(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {

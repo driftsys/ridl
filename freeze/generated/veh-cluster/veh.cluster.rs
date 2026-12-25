@@ -14417,7 +14417,7 @@ pub mod fault_log {
                                         streams.faults = Some(
                                             __ridl_boxed(|| StreamSlot {
                                                 claim: claim.id,
-                                                source: p.faults(&__arg),
+                                                source: Provider::faults(&mut *p, &__arg),
                                                 buffer: <super::FaultResult as ::ridl_rt::payload::Payload<
                                                     H::Encoding,
                                                 >>::BUFFER,
@@ -15819,7 +15819,7 @@ pub mod wheels {
                 ::ridl_rt::sample::Sample<super::super::FanLevel>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.ticks()
+                super::Client::ticks(&self.inner)
             }
         }
         impl<

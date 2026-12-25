@@ -224,7 +224,7 @@ fn client(
                 ::ridl_rt::sample::Sample<#path>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.#method()
+                super::Client::#method(&self.inner)
             }
         });
     }
@@ -480,9 +480,9 @@ fn accessor(member: &Nested) -> TokenStream {
             // what clippy reports as `map_identity`.
             let body = if blocking {
                 let view_value = wrap(quote! { view });
-                quote! { self.inner.#method(index).map(|view| #view_value) }
+                quote! { super::Client::#method(&self.inner, index).map(|view| #view_value) }
             } else {
-                quote! { self.inner.#method(index) }
+                quote! { super::Client::#method(&self.inner, index) }
             };
             quote! {
                 #doc
@@ -501,7 +501,7 @@ fn accessor(member: &Nested) -> TokenStream {
                 member.declared
             );
             let doc = member.doc.render(Some(&doc), &[]);
-            let view_value = wrap(quote! { self.inner.#method() });
+            let view_value = wrap(quote! { super::Client::#method(&self.inner) });
             quote! {
                 #doc
                 pub fn #method(&self) -> #view {
@@ -557,7 +557,7 @@ fn call_method(call: &Call, kind: &str, output: TokenStream, expired: &str) -> T
             #arg: #path,
         ) -> ::core::result::Result<#output, ::ridl_rt::error::ClientError> {
             let __deadline = __deadline_after(self.timeout);
-            let mut __call = self.inner.#method(#arg);
+            let mut __call = super::Client::#method(&mut self.inner, #arg);
             match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                 Some(outcome) => outcome,
                 None if __call.sent() => Err(::ridl_rt::error::ClientError::Call(

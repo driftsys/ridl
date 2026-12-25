@@ -1,6 +1,5 @@
 ---
 source: crates/ridlc/tests/corpus.rs
-assertion_line: 384
 expression: compiled.rust
 input_file: crates/ridlc/tests/corpus/rsdl-appendix-a/ridl.toml
 ---
@@ -1117,7 +1116,7 @@ pub mod cruise_control {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.set_lever(&__arg);
+                                    Provider::set_lever(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -1184,7 +1183,7 @@ pub mod cruise_control {
                 ::ridl_rt::sample::Sample<crate::veh::common::Engaged>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.engaged()
+                super::Client::engaged(&self.inner)
             }
             ///Reads signal `target`, as `Client::target` does: a read never waits.
             ///
@@ -1197,7 +1196,7 @@ pub mod cruise_control {
                 ::ridl_rt::sample::Sample<crate::veh::common::Speed>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.target()
+                super::Client::target(&self.inner)
             }
             ///Sends command `setLever` and waits for its outcome, as `block_on` over `Client::set_lever`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Undelivered`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
@@ -1213,7 +1212,7 @@ pub mod cruise_control {
                 cmd: crate::veh::common::LeverCmd,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.set_lever(cmd);
+                let mut __call = super::Client::set_lever(&mut self.inner, cmd);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -3378,7 +3377,7 @@ pub mod access {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.read_faults(&__arg);
+                                    let reply = Provider::read_faults(&mut *p, &__arg);
                                     match <super::AccessReadFaults as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -3507,7 +3506,7 @@ pub mod access {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.read_faults(args);
+                let mut __call = super::Client::read_faults(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {

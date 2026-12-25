@@ -7770,7 +7770,7 @@ pub mod cabin {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.set_level(&__arg);
+                                    Provider::set_level(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -7822,7 +7822,7 @@ pub mod cabin {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.average(&__arg);
+                                    let reply = Provider::average(&mut *p, &__arg);
                                     match <super::CabinAverage as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -7956,7 +7956,7 @@ pub mod cabin {
                 ::ridl_rt::sample::Sample<super::super::Temperature>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.temperature()
+                super::Client::temperature(&self.inner)
             }
             /// Sets the control level.
             ///
@@ -7976,7 +7976,7 @@ pub mod cabin {
                 level: super::super::Level,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.set_level(level);
+                let mut __call = super::Client::set_level(&mut self.inner, level);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -8021,7 +8021,7 @@ pub mod cabin {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.average(window);
+                let mut __call = super::Client::average(&mut self.inner, window);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -10539,7 +10539,7 @@ pub mod valve {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.open(&__arg);
+                                    Provider::open(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -10592,7 +10592,7 @@ pub mod valve {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.set_both(&__arg);
+                                    Provider::set_both(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -10644,7 +10644,7 @@ pub mod valve {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.pressure(&__arg);
+                                    let reply = Provider::pressure(&mut *p, &__arg);
                                     match <super::ValvePressure as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -10757,7 +10757,7 @@ pub mod valve {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.status(&__arg);
+                                    let reply = Provider::status(&mut *p, &__arg);
                                     match <super::ValveStatus as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -10888,7 +10888,7 @@ pub mod valve {
                 level: super::super::Level,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.open(level);
+                let mut __call = super::Client::open(&mut self.inner, level);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -10928,7 +10928,7 @@ pub mod valve {
                 args: super::super::ValveSetBothParams,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.set_both(args);
+                let mut __call = super::Client::set_both(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -10967,7 +10967,7 @@ pub mod valve {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.pressure(window);
+                let mut __call = super::Client::pressure(&mut self.inner, window);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -11003,7 +11003,7 @@ pub mod valve {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.status(args);
+                let mut __call = super::Client::status(&mut self.inner, args);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -12608,7 +12608,7 @@ pub mod zone {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.set_level(&__arg);
+                                    Provider::set_level(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -12660,7 +12660,7 @@ pub mod zone {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.average(&__arg);
+                                    let reply = Provider::average(&mut *p, &__arg);
                                     match <super::ZoneAverage as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -12792,7 +12792,7 @@ pub mod zone {
                 ::ridl_rt::sample::Sample<super::super::Level>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.level()
+                super::Client::level(&self.inner)
             }
             /// Sets the zone level.
             ///
@@ -12813,7 +12813,7 @@ pub mod zone {
                 level: super::super::Level,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.set_level(level);
+                let mut __call = super::Client::set_level(&mut self.inner, level);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -12856,7 +12856,7 @@ pub mod zone {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.average(window);
+                let mut __call = super::Client::average(&mut self.inner, window);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -14414,7 +14414,7 @@ pub mod zone_log {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.record(&__arg);
+                                    Provider::record(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -14466,7 +14466,7 @@ pub mod zone_log {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.recall(&__arg);
+                                    let reply = Provider::recall(&mut *p, &__arg);
                                     match <super::ZoneLogRecall as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -14579,7 +14579,7 @@ pub mod zone_log {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.tally(&__arg);
+                                    let reply = Provider::tally(&mut *p, &__arg);
                                     match <super::ZoneLogTally as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -14707,7 +14707,7 @@ pub mod zone_log {
                 ::ridl_rt::sample::Sample<super::super::Log>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.recent()
+                super::Client::recent(&self.inner)
             }
             ///Sends command `record` and waits for its outcome, as `block_on` over `Client::record`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Undelivered`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
@@ -14723,7 +14723,7 @@ pub mod zone_log {
                 entry: super::super::Log,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.record(entry);
+                let mut __call = super::Client::record(&mut self.inner, entry);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -14762,7 +14762,7 @@ pub mod zone_log {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.recall(window);
+                let mut __call = super::Client::recall(&mut self.inner, window);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -14801,7 +14801,7 @@ pub mod zone_log {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.tally(window);
+                let mut __call = super::Client::tally(&mut self.inner, window);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -15589,7 +15589,7 @@ pub mod zone_payload {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.read(&__arg);
+                                    let reply = Provider::read(&mut *p, &__arg);
                                     match <super::ZonePayloadRead as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -15719,7 +15719,7 @@ pub mod zone_payload {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.read(window);
+                let mut __call = super::Client::read(&mut self.inner, window);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -17235,7 +17235,7 @@ pub mod panel {
                                 }
                                 Ok(()) => {
                                     let accepted = h.settle(claim.id, Ok(&[]));
-                                    p.set_level(&__arg);
+                                    Provider::set_level(&mut *p, &__arg);
                                     accepted
                                 }
                             }
@@ -17287,7 +17287,7 @@ pub mod panel {
                                     )
                                 }
                                 Ok(()) => {
-                                    let reply = p.average(&__arg);
+                                    let reply = Provider::average(&mut *p, &__arg);
                                     match <super::PanelAverage as ::ridl_rt::contract::Query>::ensure(
                                         &__arg,
                                         &reply,
@@ -17418,7 +17418,7 @@ pub mod panel {
                 ::ridl_rt::sample::Sample<super::super::Level>,
                 ::ridl_rt::port::ReadError,
             > {
-                self.inner.level()
+                super::Client::level(&self.inner)
             }
             ///Sends command `setLevel` and waits for its outcome, as `block_on` over `Client::set_level`. At this client's timeout a call that was never sent, because no slot was free, is `ClientError::Send(SendError::Busy)`, and one that was sent is `Transport::Undelivered`, which this client answers because its timeout ended the wait; the port may expire the call earlier, at the member's bound. Either way nothing is left waiting at the port.
             ///
@@ -17435,7 +17435,7 @@ pub mod panel {
                 level: super::super::Level,
             ) -> ::core::result::Result<(), ::ridl_rt::error::ClientError> {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.set_level(level);
+                let mut __call = super::Client::set_level(&mut self.inner, level);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
@@ -17474,7 +17474,7 @@ pub mod panel {
                 ::ridl_rt::error::ClientError,
             > {
                 let __deadline = __deadline_after(self.timeout);
-                let mut __call = self.inner.average(window);
+                let mut __call = super::Client::average(&mut self.inner, window);
                 match ::ridl_rt::task::block_on(&mut __call, __deadline) {
                     Some(outcome) => outcome,
                     None if __call.sent() => {
