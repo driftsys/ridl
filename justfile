@@ -3927,7 +3927,8 @@ _codec-ts-check:
 
     # Declarations that `flatc` renames with a trailing `_`: enum values and
     # union arms named after a keyword, and a struct, an enum and a union named
-    # `Object` (one package each, because the three share the name).
+    # `Object` (one package each, because the three share the name). The first
+    # package also has field names that end in `_` or hold `__`.
     # The one-component package `solo` keeps `flatc` output under flatc_out/.
     for kind in "" -enum -union -single; do
         flatc_dir=.

@@ -5154,9 +5154,10 @@ const FLATC_REFUSED_MEMBERS: [&str; 8] = [
 ];
 
 /// The member `flatc --ts` writes for a field, before it escapes a keyword:
-/// the `.fbs` field in lower camel case, where a `_` is dropped and the
-/// character after it is upper case. A `_` that ends the name is kept.
-/// [`accessor`] drops that one too, so the two differ for such a field.
+/// the `.fbs` field, which is `ridl_ir::name::snake_case` of the declared
+/// name, in lower camel case. A `_` is dropped and the character after it is
+/// upper case. That character is used up, so of two `_` the second is kept
+/// (`a__b` is `a_b`), and a `_` that ends the name is kept (`eval_`).
 fn flatc_member(declared: &str) -> String {
     let snake = ridl_ir::name::snake_case(declared);
     let mut out = String::with_capacity(snake.len());
@@ -5173,26 +5174,10 @@ fn flatc_member(declared: &str) -> String {
     out
 }
 
-/// The name `flatc --ts` gives a field's member. The `.fbs` field is
-/// `ridl_ir::name::snake_case` of the declared name, and `flatc` writes it in
-/// lower camel case: each `_` is dropped and the character after it is upper
-/// case; every other character is kept, digits included. A name in
-/// [`FLATC_TS_KEYWORDS`] gets a trailing `_`, as `flatc` writes it.
+/// The name `flatc --ts` gives a field's member: [`flatc_member`], with a
+/// trailing `_` when it is in [`FLATC_TS_KEYWORDS`].
 fn accessor(declared: &str) -> String {
-    let snake = ridl_ir::name::snake_case(declared);
-    let mut out = String::with_capacity(snake.len() + 1);
-    let mut upper = false;
-    for c in snake.chars() {
-        if c == '_' {
-            upper = true;
-        } else if upper {
-            out.extend(c.to_uppercase());
-            upper = false;
-        } else {
-            out.push(c);
-        }
-    }
-    escape(&out)
+    escape(&flatc_member(declared))
 }
 
 /// `name` as `flatc --ts` writes it: with a trailing `_` when it is in
@@ -5401,6 +5386,17 @@ mod tests {
             ("eval", "eval"),
             ("object", "object"),
             ("toString", "toString"),
+            // A `_` upper-cases the character after it, a second `_`
+            // included, and a `_` that ends the name is kept.
+            ("eval_", "eval_"),
+            ("a__b", "a_b"),
+            ("a___b", "a_B"),
+            ("x__", "x_"),
+            ("x___", "x__"),
+            ("a_b_", "aB_"),
+            ("a__1", "a_1"),
+            ("new_", "new_"),
+            ("class__", "class_"),
         ] {
             assert_eq!(accessor(declared), expected, "{declared}");
         }
