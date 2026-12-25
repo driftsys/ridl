@@ -509,52 +509,136 @@ type Member = fn(&str) -> String;
 
 /// The emitter calls a member through a path that names it, so a member whose
 /// name is also a trait method's compiles: every member kind, every stream form
-/// and a nested interface member, on the async client, the blocking client and
-/// the dispatcher.
+/// the face carries, and a named and an indexed nested interface member, on the
+/// async client, the blocking client and the dispatcher.
 #[test]
 fn members_named_like_trait_methods_compile() {
-    let kinds: [(&str, Member); 9] = [
-        ("Cmd", |n| format!("command {n}(x: V) @[..50ms]")),
-        ("Qry", |n| format!("query {n}(x: V): V @[..50ms]")),
-        ("Sig", |n| format!("signal {n} : V @10ms")),
-        ("Evt", |n| format!("event {n} : V @[100ms..1s]")),
-        ("Up", |n| format!("command {n}(x: <bytes>) @[..1s]")),
-        ("Ret", |n| format!("query {n}(x: V): <V> @[..1s]")),
-        ("Feed", |n| format!("query {n}(x: <V>): V @[..1s]")),
-        ("Dup", |n| format!("query {n}(x: <bytes>): <bytes> @[..1s]")),
-        ("Nest", |n| format!("{n} : Leaf")),
+    // An interface has a blocking client only when it has a call, so the kinds
+    // whose member is not a call also hold the command `other`.
+    let kinds: [(&str, &str, Member); 11] = [
+        ("Cmd", "", |n| format!("command {n}(x: V) @[..50ms]")),
+        ("Qry", "", |n| format!("query {n}(x: V): V @[..50ms]")),
+        ("Sig", OTHER, |n| format!("signal {n} : V @10ms")),
+        ("Evt", OTHER, |n| format!("event {n} : V @[100ms..1s]")),
+        ("Up", "", |n| format!("command {n}(x: <bytes>) @[..1s]")),
+        ("Ret", "", |n| format!("query {n}(x: V): <V> @[..1s]")),
+        ("Feed", "", |n| format!("query {n}(x: <V>): V @[..1s]")),
+        ("Dup", "", |n| format!("query {n}(x: <V>): <V> @[..1s]")),
+        ("Nest", OTHER, |n| format!("{n} : Leaf")),
+        // The blocking client's accessor of an indexed member wraps the view
+        // of a nested interface that has a call, and returns as it is the
+        // view of one that has none.
+        ("Calls", OTHER, |n| format!("{n} : [Leaf; 2]")),
+        ("Reads", OTHER, |n| format!("{n} : [Quiet; 2]")),
     ];
     let mut source = String::from(
         "package probe.traitnames\n\
          type V : integer [0..5]\n\
-         interface Leaf { command set(x: V) @[..50ms] }\n",
+         interface Leaf { command set(x: V) @[..50ms] }\n\
+         interface Quiet { signal level : V @10ms }\n",
     );
-    for (interface, member) in kinds {
-        source.push_str(&format!("interface {interface} {{\n"));
+    for (interface, other, member) in kinds {
+        source.push_str(&format!("interface {interface} {{\n  {other}\n"));
         for name in TRAIT_METHOD_NAMES {
             source.push_str(&format!("  {}\n", member(name)));
         }
         source.push_str("}\n");
     }
-    // `Into::into` takes `self` by value, so on a client held by value a dot
-    // call finds it before the member. The consumer reaches the member by
-    // its path, or by a dot call on a `&mut` reference.
-    let consumer = "
-        pub fn reach_the_member<P>(mut client: cmd::Client<P>, level: V)
-        where
-            P: ::ridl_rt::port::Encoded<Encoding = ::ridl_rt::encoding::FlatBuffers>
-                + ::ridl_rt::port::Caller
-                + ::ridl_rt::port::Clock
-                + ::ridl_rt::port::Wakeable,
-        {
-            drop(cmd::Client::into(&mut client, level));
-            let reference = &mut client;
-            drop(reference.into(level));
-        }
-    ";
-    let emitted = pipeline_compiles_with("trait_method_names", &source, consumer, &[]);
+    // `Into::into` takes `self` by value, so on a face held by value a dot call
+    // finds it before the member. A member that takes `&mut self` (a command, a
+    // query or a publication) is reached by its path or by a dot call on a
+    // `&mut` borrow; a member that takes `&self` (a signal read or a nested
+    // accessor) by its path or by a dot call on a `&` borrow.
+    let consumer = consumer_of(
+        "
+            drop(cmd::Client::into(&mut command, level));
+            drop((&mut command).into(level));
+            drop((&mut command).try_into(level));
+            drop(qry::Client::into(&mut query, level));
+            drop((&mut query).into(level));
+            let _: Read = sig::Client::into(&signal);
+            let _: Read = (&signal).into();
+            let _: Read = (&signal).try_into();
+            let _: View<'_, P> = nest::Client::into(&nested);
+            let _: View<'_, P> = (&nested).into();
+            let _: Written = sig::Publisher::into(&mut publisher, level);
+            let _: Written = (&mut publisher).into(level);
+        ",
+    );
+    let emitted = pipeline_compiles_with("trait_method_names", &source, &consumer, &[]);
     assert!(
         !emitted.contains("__RIDL_NO_FACE_"),
         "the face must not be skipped, got:\n{emitted}"
     );
+    // The face leaves out a form it does not carry without a note, so the
+    // duplex member is looked for in the client of its interface.
+    let duplex = &emitted[emitted.find("pub mod dup {").expect("the face of `Dup`")..];
+    let duplex = &duplex[..duplex.find("\npub mod ").unwrap_or(duplex.len())];
+    assert!(
+        duplex.contains("pub fn into("),
+        "the duplex member must be on the face, got:\n{duplex}"
+    );
+    // The dot calls that the trait method takes: a face held by value, and a
+    // `&mut` borrow for a member that takes `&self`.
+    for (dot_call, code) in [
+        ("drop(command.into(level));", "E0061"),
+        ("let _: Read = signal.into();", "E0277"),
+        ("let _: View<'_, P> = nested.into();", "E0277"),
+        ("let _: Read = (&mut signal).into();", "E0277"),
+        ("let _: View<'_, P> = (&mut nested).into();", "E0277"),
+    ] {
+        let (_, compiled) = compile_pipeline(
+            "trait_method_names",
+            &source,
+            &consumer_of(dot_call),
+            true,
+            &[],
+        );
+        let stderr = String::from_utf8_lossy(&compiled.stderr);
+        assert!(
+            !compiled.status.success() && stderr.contains(code),
+            "`{dot_call}` must be refused with {code}, rustc said:\n{stderr}"
+        );
+    }
+}
+
+/// The command that gives an interface of the test above a blocking client.
+const OTHER: &str = "command other(x: V) @[..50ms]";
+
+/// A function of the consumer that holds five faces by value and runs `body`.
+fn consumer_of(body: &str) -> String {
+    format!(
+        "
+        /// What a read of a signal returns.
+        #[allow(dead_code)]
+        type Read =
+            ::core::result::Result<::ridl_rt::sample::Sample<V>, ::ridl_rt::port::ReadError>;
+        /// What the accessor of a nested member returns.
+        #[allow(dead_code)]
+        type View<'a, P> = leaf::Client<::ridl_rt::port::Borrowed<'a, P>>;
+        /// What the publication of a signal returns.
+        #[allow(dead_code)]
+        type Written = ::core::result::Result<(), ::ridl_rt::port::WriteError>;
+
+        #[allow(unused_mut, unused_variables)]
+        pub fn reach_the_member<P, W>(
+            mut command: cmd::Client<P>,
+            mut query: qry::Client<P>,
+            mut signal: sig::Client<P>,
+            mut nested: nest::Client<P>,
+            mut publisher: sig::Publisher<W>,
+            level: V,
+        ) where
+            P: ::ridl_rt::port::Encoded<Encoding = ::ridl_rt::encoding::FlatBuffers>
+                + ::ridl_rt::port::Caller
+                + ::ridl_rt::port::Clock
+                + ::ridl_rt::port::Wakeable
+                + ::ridl_rt::port::SignalReader,
+            W: ::ridl_rt::port::Encoded<Encoding = ::ridl_rt::encoding::FlatBuffers>
+                + ::ridl_rt::port::SignalWriter,
+        {{
+            {body}
+        }}
+    "
+    )
 }

@@ -495,19 +495,26 @@ through the inherent path `blocking::Client::with_timeout(&mut client, x)`
 (`&client` for a signal read). A standard library trait method is found the same
 way: `Into::into` and `TryInto::try_into` take `self` by value, so with a member
 named `into` or `tryInto`, a dot call on a face held by value is the trait's
-method, and the consumer writes the path call `Client::into(&mut client, x)` or
-calls through a `&mut` reference. The emitted code calls every member through
-such a path (`super::Client::<member>`, `Provider::<member>`), so no trait
-method is chosen there. `tests/face_compile.rs` compiles one interface per
-colliding name, with the `std` cfg on and off, each with a consumer that
-dot-calls the member and reaches the face's method through the trait's path
-(and, for `withTimeout`, the reverse), one consumer of two interfaces' preludes
-that calls both interfaces' `subscribe_<event>` and `invalidate_<signal>` and
-writes the qualified forms, and a proof that `Timeout` is under `ridl-rt`'s
-`std` feature; `tests/face_generation.rs` pins the trait impls, the preludes,
-and that no `Subscribe` is emitted without an event and no `Invalidate` without
-a signal. The `ridl-rt` side is ADR-0021 decision 19, and the design note with
-the inventory of every generated item and the compile experiments is
+method. A member that takes `&mut self` (a command, a query or a `Publisher`
+member) is reached by the path call of its face, such as
+`Client::into(&mut client, x)`, or by a dot call on a `&mut` borrow,
+`(&mut client).into(x)`. A member that takes `&self` (a signal read or a nested
+accessor) is reached by the path call `Client::into(&client)` or by a dot call
+on a `&` borrow, `(&client).into()`; on a `&mut` borrow, `into()` is still the
+trait's method. The emitted code calls every member through its path
+(`super::Client::<member>`, `Provider::<member>`), so no trait method is chosen
+there. `members_named_like_trait_methods_compile` in
+`tests/name_collision_compile.rs` compiles these statements.
+`tests/face_compile.rs` compiles one interface per colliding name, with the
+`std` cfg on and off, each with a consumer that dot-calls the member and reaches
+the face's method through the trait's path (and, for `withTimeout`, the
+reverse), one consumer of two interfaces' preludes that calls both interfaces'
+`subscribe_<event>` and `invalidate_<signal>` and writes the qualified forms,
+and a proof that `Timeout` is under `ridl-rt`'s `std` feature;
+`tests/face_generation.rs` pins the trait impls, the preludes, and that no
+`Subscribe` is emitted without an event and no `Invalidate` without a signal.
+The `ridl-rt` side is ADR-0021 decision 19, and the design note with the
+inventory of every generated item and the compile experiments is
 [`2026-09-28-face-fixed-methods-traits-design.md`](../archive/2026-09-28-face-fixed-methods-traits-design.md).
 
 **Nothing here waits (RA-20, as F-15 restates it).** Generated code contains no
