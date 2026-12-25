@@ -64,12 +64,11 @@
 //! output, and total — every failure is a [`GenerateError`], never a panic
 //! (ADR-0004 section 5). The types module `<base>.ts` writes typl names as
 //! declared, with no escaping. Property names admit any identifier, reserved
-//! words included, and a declaration name in CamelCase or SCREAMING_SNAKE
-//! (typl §15.1) is not an all-lowercase TypeScript reserved word. A declaration
-//! named outside that convention can give a module that does not type-check
-//! (`enum arguments`). The codec module `<base>.codec.ts` names `flatc`'s
-//! output too, and follows the renames of `flatc` that `codec.rs` lists
-//! ("Names that `flatc` renames").
+//! words included. The codec module `<base>.codec.ts` names `flatc`'s output
+//! too, and follows the renames of `flatc` that `codec.rs` lists ("Names that
+//! `flatc` renames"). Some names whose generated TypeScript does not type-check
+//! are refused with a [`GenerateError`]; "Refused names" in
+//! `docs/design/ts-codec-table.md` lists them.
 
 use ridl_ir::codegen::v1;
 use ridl_ir::step::{FloatStepPlan, prepare_float_step};
@@ -115,17 +114,33 @@ pub(crate) fn generate_with(
     package: &v2::Package,
     model: &v1::Model,
 ) -> Result<GeneratedTs, GenerateError> {
+    generate_named(package, model, &package.name)
+}
+
+/// [`generate_with`] for a module that is written as `<artifact_base>.ts`,
+/// which a refusal names.
+pub(crate) fn generate_named(
+    package: &v2::Package,
+    model: &v1::Model,
+    artifact_base: &str,
+) -> Result<GeneratedTs, GenerateError> {
     check_constructor_names(package)?;
     // A doc link resolves only to an item this module emits or imports, and
     // both sets are known only once every declaration is emitted. A first
     // pass collects them, and its output is discarded.
-    let probe = Ctx::new(package, model, Output::default());
+    let probe = Ctx {
+        artifact_base,
+        ..Ctx::new(package, model, Output::default())
+    };
     emit_all(&probe)?;
     let output = Output {
         imports: probe.imports.take(),
         emitted: probe.emitted.take(),
     };
-    let ctx = Ctx::new(package, model, output);
+    let ctx = Ctx {
+        artifact_base,
+        ..Ctx::new(package, model, output)
+    };
     let blocks = emit_all(&ctx)?;
 
     let mut source = String::new();
@@ -180,6 +195,9 @@ struct Output {
 /// backend generates one package at a time).
 struct Ctx<'a> {
     package: &'a str,
+    /// The name of the module without `.ts`, for a refusal. It is the package
+    /// name unless [`generate_named`] sets it.
+    artifact_base: &'a str,
     decls_in_order: &'a [v2::Decl],
     decls: HashMap<&'a str, &'a v2::Decl>,
     /// The codegen model of the package, which every doc fact is read from.
@@ -219,6 +237,7 @@ impl<'a> Ctx<'a> {
             .collect();
         Ctx {
             package: &package.name,
+            artifact_base: &package.name,
             decls_in_order: &package.decls,
             decls,
             model,
@@ -304,6 +323,130 @@ fn package_alias(package: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------
+// Refused names (docs/design/ts-codec-table.md, "Refused names").
+// ---------------------------------------------------------------------------
+
+/// The words TypeScript refuses where a type is declared.
+const DECLARED_TYPE_WORDS: [&str; 41] = [
+    "any",
+    "await",
+    "bigint",
+    "break",
+    "catch",
+    "class",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "export",
+    "extends",
+    "finally",
+    "implements",
+    "in",
+    "instanceof",
+    "never",
+    "new",
+    "null",
+    "number",
+    "object",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "static",
+    "super",
+    "switch",
+    "symbol",
+    "this",
+    "throw",
+    "try",
+    "typeof",
+    "undefined",
+    "unknown",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+];
+
+/// The words TypeScript declares a type with, and refuses where the bare name
+/// is then written as the type.
+const REFERRED_TYPE_WORDS: [&str; 4] = ["infer", "keyof", "readonly", "unique"];
+
+/// The words TypeScript refuses as the name of a constant of a module.
+pub(crate) const CONSTANT_WORDS: [&str; 35] = [
+    "arguments",
+    "await",
+    "break",
+    "catch",
+    "class",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "eval",
+    "export",
+    "extends",
+    "finally",
+    "implements",
+    "in",
+    "instanceof",
+    "new",
+    "null",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+];
+
+/// Refuses a declaration whose name, with what the declaration itself says,
+/// makes `<base>.ts` fail to type-check in every package. `has_init` says
+/// whether the module writes an `init<Name>` function for it.
+fn check_declared_name(ctx: &Ctx, decl: &v2::Decl, has_init: bool) -> Result<(), GenerateError> {
+    let name = decl.name.as_str();
+    let internal = decl.visibility == v2::Visibility::Internal as i32;
+    // `refers` is whether the module writes the bare name as a type: in the
+    // constructor of a scalar, or in the `init<Name>` function.
+    let (kind, refers) = match &decl.kind {
+        Some(v2::decl::Kind::ConstDef(_)) => ("constant", false),
+        Some(v2::decl::Kind::TypeDef(_)) => ("scalar", has_init || !internal),
+        Some(v2::decl::Kind::StructDef(_)) => ("struct", has_init),
+        Some(v2::decl::Kind::UnionDef(_)) => ("union", has_init),
+        Some(v2::decl::Kind::EnumDef(_)) => ("enum", true),
+        Some(v2::decl::Kind::EnumSetDef(_)) => ("enumset", true),
+        _ => return Ok(()),
+    };
+    let refused = if kind == "constant" {
+        CONSTANT_WORDS.contains(&name)
+    } else {
+        DECLARED_TYPE_WORDS.contains(&name) || (refers && REFERRED_TYPE_WORDS.contains(&name))
+    };
+    if refused {
+        return Err(GenerateError::Unrepresentable(format!(
+            "the TypeScript emit refuses {kind} `{name}` of package `{}`: `{}.ts` does not \
+             type-check with this name",
+            ctx.package, ctx.artifact_base
+        )));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // Declaration emission.
 // ---------------------------------------------------------------------------
 
@@ -324,11 +467,16 @@ fn emit_decl(ctx: &Ctx, decl: &v2::Decl, blocks: &mut Vec<String>) -> Result<(),
         // interfaces (task 14); at package level they carry nothing to emit.
         Some(_) | None => return Ok(()),
     }
-    if blocks.len() > before {
+    let emitted = blocks.len() > before;
+    if emitted {
         ctx.emitted.borrow_mut().insert(decl.name.clone());
     }
 
-    if let Some(init_fn) = init_function(ctx, decl) {
+    let init_fn = init_function(ctx, decl);
+    if emitted {
+        check_declared_name(ctx, decl, init_fn.is_some())?;
+    }
+    if let Some(init_fn) = init_fn {
         blocks.push(init_fn);
     }
     Ok(())

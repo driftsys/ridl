@@ -10,7 +10,7 @@
 use ridl_ir::codegen::{self, RawIr, v1};
 use ridl_ir::v2;
 
-use crate::{GenerateError, OtherPackage, generate_codec_with, generate_with};
+use crate::{GenerateError, OtherPackage, generate_codec_with, generate_named};
 
 /// The option that asks for the codec file beside the module, as the
 /// manifest's `[backend.typescript] codec = true` sets it, with the value
@@ -124,7 +124,7 @@ impl codegen::Backend for Backend<'_> {
                 &lowered
             }
         };
-        let generated = match generate_with(self.raw.package, model) {
+        let generated = match generate_named(self.raw.package, model, &request.artifact_base) {
             Ok(generated) => generated,
             Err(GenerateError::Unrepresentable(message)) => return refusal(message),
         };

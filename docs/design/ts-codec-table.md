@@ -679,7 +679,62 @@ or that has a renamed value, with a type assertion over `number`. The fixtures
 `codec-escape`, `codec-escape-enum`, `codec-escape-union` and
 `codec-escape-single` cover these names. The `.fbs` and `<base>.ts` keep the
 declared names. The codec file does not follow the rename of a lower case type
-name that is in the list (`struct arguments`).
+name that is in the list: a public `struct` or `union` named `arguments` builds,
+and its codec file does not type-check. An `internal` one type-checks, because
+the codec file does not name its class.
+
+### Refused names
+
+The TypeScript emit refuses some names whose generated TypeScript does not
+type-check. Each name is refused under the condition that its item gives, which
+is decided from the declaration alone. Under that condition the output fails
+whatever else the package declares. The refusal is a `GenerateError` that names
+the package, the declaration and, for a field, the field. It has no diagnostic
+code. No other emit refuses these names. The lists are those of `flatc`
+25.12.19. [Known gaps](#known-gaps) lists names that fail and are not refused.
+
+`<base>.ts` refuses, with or without the codec file, an `internal` declaration
+included:
+
+- a `struct`, `union`, `enum`, `enumset` or named scalar with one of these
+  names: `any`, `await`, `bigint`, `break`, `catch`, `class`, `continue`,
+  `debugger`, `default`, `delete`, `do`, `export`, `extends`, `finally`,
+  `implements`, `in`, `instanceof`, `never`, `new`, `null`, `number`, `object`,
+  `private`, `protected`, `public`, `return`, `static`, `super`, `switch`,
+  `symbol`, `this`, `throw`, `try`, `typeof`, `undefined`, `unknown`, `var`,
+  `void`, `while`, `with`, `yield`;
+- a declaration of those kinds named `infer`, `keyof`, `readonly` or `unique`,
+  when the module writes the name as a type: every `enum` and `enumset`, a named
+  scalar that has a constructor, and any declaration that has an `init<Name>`
+  function;
+- a constant named `arguments`, `await`, `break`, `catch`, `class`, `continue`,
+  `debugger`, `default`, `delete`, `do`, `eval`, `export`, `extends`, `finally`,
+  `implements`, `in`, `instanceof`, `new`, `null`, `private`, `protected`,
+  `public`, `return`, `static`, `super`, `switch`, `this`, `throw`, `try`,
+  `typeof`, `var`, `void`, `while`, `with` or `yield`.
+
+When the codec file is generated, it also refuses:
+
+- a `struct` named `bb`, `builder`, `flatbuffers`, `infer`, `keyof`, `obj`,
+  `readonly` or `unique`;
+- a `union` named `bb`, `builder`, `flatbuffers`, `infer`, `keyof`, `obj`,
+  `readonly`, `unique`, `value`, `valueOffset` or `valueType`;
+- an `enum` named `flatbuffers`;
+- an `enum` that declares the value 0 and is named `builder`, `offset` or
+  `value`. With no value 0, `flatc` writes `null` as the default of the box of
+  the enum, and the box reads no member of it;
+- a `struct` field whose `flatc` member is `await`, `bb`, `builder`,
+  `constructor`, `eval`, `pack`, `unpack` or `unpackTo` (the field `unpack_to`
+  has the member `unpackTo`). `flatc` keeps a `_` that ends a name, so the field
+  `pack_` has the member `pack_` and is not refused. A tuple field and a
+  parameter are positional in the `.fbs`, so they take any name;
+- an interface or an inline service body named `globalThis` or with a name that
+  a constant cannot take, because the file declares its member table as a
+  constant.
+
+A name that fails only beside another declaration, or only when a declaration
+has a field of some type, is not refused
+([driftsys/ridl#1588](https://github.com/driftsys/ridl/issues/1588)).
 
 `decode<Name>` does not verify a constraint, and `encode<Name>` checks no
 constraint but one (D-11): the checks run in the generated Rust, compiled into
@@ -867,14 +922,24 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
   so the file cannot leave the field out of the buffer. The generated Rust codec
   keeps absent and empty apart, so a buffer it wrote with the field absent reads
   as empty in TypeScript.
-- Some declaration names are accepted and give a module that does not
-  type-check:
+- Some names are accepted and give a module that does not type-check:
   - `const globalThis` or `enum globalThis`, in `<base>.ts`, when the module
-    reads a global, and `interface globalThis`, in the codec file. The
-    declaration is a value that hides the object the qualified names start from.
-    A `struct`, `union` or `type` named `globalThis` type-checks.
-  - A `struct`, `enum`, `union` or `type` named `undefined`, in `<base>.ts`:
-    TypeScript does not allow a type of that name.
+    reads a global. The declaration is a value that hides the object the
+    qualified names start from. A `struct`, `union` or `type` named `globalThis`
+    type-checks.
+  - An `enum` named `arguments`, in `<base>.ts`, when its `init` function reads
+    a member that the `arguments` object of a function does not give with a
+    fitting type. The `init` function reads the member of value 0, or else the
+    member of the lowest value. An enum whose member of that value is named
+    `length`, and an `open` enum with no member, type-check in `<base>.ts`. In
+    the codec file, every public `enum arguments` that has a member fails.
+  - A public `struct` or `union` named `arguments`, in the codec file
+    ([Names that `flatc` renames](#names-that-flatc-renames)).
+  - A field of a public `struct`, in the codec file, whose name ends in `_` or
+    holds `__`, for example `eval_`. The codec file drops each `_`, and `flatc`
+    keeps one of them, so the codec file reads another member.
+  - An optional field named `constructor`, in `<base>.ts`, when the struct has
+    an `init` function.
 - `flatc`'s TypeScript output does not qualify globals. A `struct`, `enum` or
   `union` named `Uint8Array` or `BigInt` gives `flatc` output that does not
   type-check when a table that holds it also has, for `Uint8Array`, a `bytes`

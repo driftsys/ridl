@@ -109,8 +109,11 @@
 //! module imports it from the file of the table. A strict enum that is named
 //! `Object`, or that has a value `flatc` renames, is packed with a type
 //! assertion, because TypeScript matches two enums by name and member names.
-//! The other type names that are TypeScript keywords are not followed, and
-//! `<base>.ts` and the `.fbs` keep the declared names.
+//! The rename of a lower case type name is not followed: a public struct or
+//! union named `arguments` gives a module that does not type-check, and the
+//! other such names are refused ("Refused names" of
+//! `docs/design/ts-codec-table.md`). `<base>.ts` and the `.fbs` keep the
+//! declared names.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -118,7 +121,7 @@ use std::fmt::Write as _;
 use ridl_ir::codegen::v1;
 use ridl_ir::v2;
 
-use crate::{GenerateError, GeneratedTs, RUNTIME};
+use crate::{CONSTANT_WORDS, GenerateError, GeneratedTs, RUNTIME};
 
 /// The text of the rule codes the wasm module reports, rule code `n` at
 /// index `n - 2`: the order of `WASM_RULES` in the generated crate.
@@ -204,6 +207,7 @@ fn generate_codec_inner(
     if !codec.has_codec_payload() {
         return Ok(None);
     }
+    codec.check_refused_names()?;
     codec.emit(artifact_base).map(Some)
 }
 
@@ -1008,6 +1012,67 @@ impl<'a> Codec<'a> {
                     .declaration
                     .is_some_and(|d| d.visibility() != v1::Visibility::Internal)
             })
+    }
+
+    /// Refuses the names of "Refused names" of
+    /// `docs/design/ts-codec-table.md` that concern this module:
+    /// those of the code `flatc --ts` writes for the `.fbs`, which the barrel
+    /// this module imports exports whole, and the interface names, which the
+    /// module declares as constants. `<base>.ts` refuses its own names.
+    fn check_refused_names(&self) -> Result<(), GenerateError> {
+        for declaration in &self.model.declarations {
+            let name = declared_name(declaration);
+            let (kind, names, fields): (&str, &[&str], Vec<&v1::Field>) = match &declaration.kind {
+                Some(v1::declaration::Kind::Struct(shape)) => {
+                    ("struct", &FLATC_REFUSED_STRUCTS, struct_fields(shape))
+                }
+                Some(v1::declaration::Kind::Union(_)) => {
+                    ("union", &FLATC_REFUSED_UNIONS, Vec::new())
+                }
+                // With no value 0, `flatc` writes `null` as the default of
+                // the box of the enum, and the box reads no member of it.
+                Some(v1::declaration::Kind::Enum(shape))
+                    if shape.values.iter().any(|value| value.value == 0) =>
+                {
+                    ("enum", &FLATC_REFUSED_ZERO_ENUMS, Vec::new())
+                }
+                Some(v1::declaration::Kind::Enum(_)) => ("enum", &FLATC_REFUSED_ENUMS, Vec::new()),
+                _ => continue,
+            };
+            if names.contains(&name) {
+                return refuse(format!(
+                    "the TypeScript codec refuses {kind} `{name}` of package `{}`: the code that \
+                     `flatc --ts` writes for it does not type-check with this name",
+                    self.package
+                ));
+            }
+            for field in fields {
+                let declared = field.name.as_ref().map_or("", |n| n.declared.as_str());
+                let member = flatc_member(declared);
+                if FLATC_REFUSED_MEMBERS.contains(&member.as_str()) {
+                    return refuse(format!(
+                        "the TypeScript codec refuses field `{declared}` of struct `{name}` of \
+                         package `{}`: the code that `flatc --ts` writes for its member \
+                         `{member}` does not type-check",
+                        self.package
+                    ));
+                }
+            }
+        }
+        for interface in &self.model.interfaces {
+            let name = declared_name_of_interface(self.model, interface);
+            // The module names `globalThis.Uint8Array`, which a constant of
+            // the name `globalThis` hides.
+            if CONSTANT_WORDS.contains(&name) || name == "globalThis" {
+                return refuse(format!(
+                    "the TypeScript codec refuses {} `{name}` of package `{}`: the codec module \
+                     cannot declare a constant of this name",
+                    shape_kind(interface),
+                    self.package
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Refuses two declarations of the module that spell the same name: a
@@ -5039,6 +5104,74 @@ const FLATC_TS_KEYWORDS: [&str; 48] = [
     "with",
     "yield",
 ];
+
+/// The struct names that the code `flatc --ts` writes cannot take: each one
+/// meets a parameter or an import of the file of the table, or is a word that
+/// cannot be written as the type of the class there.
+const FLATC_REFUSED_STRUCTS: [&str; 8] = [
+    "bb",
+    "builder",
+    "flatbuffers",
+    "infer",
+    "keyof",
+    "obj",
+    "readonly",
+    "unique",
+];
+
+/// The same for a union, whose box table adds the names of its parameters.
+const FLATC_REFUSED_UNIONS: [&str; 11] = [
+    "bb",
+    "builder",
+    "flatbuffers",
+    "infer",
+    "keyof",
+    "obj",
+    "readonly",
+    "unique",
+    "value",
+    "valueOffset",
+    "valueType",
+];
+
+/// The same for an enum that declares the value 0, which has a box table.
+const FLATC_REFUSED_ZERO_ENUMS: [&str; 4] = ["builder", "flatbuffers", "offset", "value"];
+
+/// The same for an enum with no value 0.
+const FLATC_REFUSED_ENUMS: [&str; 1] = ["flatbuffers"];
+
+/// The members of a table class that the code `flatc --ts` writes cannot
+/// take, in the spelling of [`flatc_member`].
+const FLATC_REFUSED_MEMBERS: [&str; 8] = [
+    "await",
+    "bb",
+    "builder",
+    "constructor",
+    "eval",
+    "pack",
+    "unpack",
+    "unpackTo",
+];
+
+/// The member `flatc --ts` writes for a field, before it escapes a keyword:
+/// the `.fbs` field in lower camel case, where a `_` is dropped and the
+/// character after it is upper case. A `_` that ends the name is kept.
+/// [`accessor`] drops that one too, so the two differ for such a field.
+fn flatc_member(declared: &str) -> String {
+    let snake = ridl_ir::name::snake_case(declared);
+    let mut out = String::with_capacity(snake.len());
+    let mut chars = snake.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '_' => match chars.next() {
+                Some(next) => out.extend(next.to_uppercase()),
+                None => out.push('_'),
+            },
+            _ => out.push(c),
+        }
+    }
+    out
+}
 
 /// The name `flatc --ts` gives a field's member. The `.fbs` field is
 /// `ridl_ir::name::snake_case` of the declared name, and `flatc` writes it in
