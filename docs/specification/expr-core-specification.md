@@ -292,6 +292,13 @@ The diagnostic names the literal and states that it is outside the finite
 binary64 range. This check applies to integer and float literals and runs at
 compile time; it adds no runtime infinity check.
 
+An integer literal that is an operand of a comparison or an arithmetic operator
+whose other operand is an integer-backed value is refused with RIDL-306 if it is
+outside the `int64` domain (typl §4.2). Here a value is a value with a named
+type or an expression over one, not a bare literal or a constant declared
+without a type. A float-backed operand takes any literal of the finite binary64
+range.
+
 Rules the table implies, stated explicitly:
 
 - **The root of a `require`/`ensure` expression must be boolean.** A non-boolean
@@ -394,6 +401,7 @@ That includes, non-exhaustively:
 | struct-field access — struct-typed base, not a tuple (§5.1) | `require filter.severity >= 4`       |
 | `%` over non-integer-backed operands (§5.3)                 | `require speed % 0.5 == 0.0`         |
 | numeric literal outside the finite binary64 range (§5.3)    | a 400-digit integer in a clause      |
+| integer literal outside `int64` beside an integer operand   | `n < 9223372036854775808`            |
 | non-boolean root (§5.3)                                     | `require 3`                          |
 | string/bytes operands; enum ordering (§5.3)                 | `require name == "x"`                |
 

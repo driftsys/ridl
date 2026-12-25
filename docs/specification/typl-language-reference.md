@@ -494,6 +494,13 @@ the u64 hole: the language layer for integer scalars is `int64` (Kotlin `Long`,
 C++ `int64_t`), which cannot hold the top half of full-range `uint64`. A value
 that genuinely needs all 64 unsigned bits is modelled as `bytes [8]`.
 
+A `reserved` value outside the domain is TYPL-111, an integer constant outside
+it is TYPL-108, and an integer init value outside it is TYPL-109, also where the
+type's range is open on that side. A length or count bound written as `N` or
+`min..max` with integers, on a `string`, `bytes`, array or map, is from 0 to
+2⁶⁴−1, and the count of a fixed-count array is at most 2⁶³−1 (TYPL-111); its
+minimum is not above its maximum (TYPL-104).
+
 **Language layer for integer scalars** — `int64`. **Transport layer** —
 narrowest wire type that safely contains the range. The resolved width is part
 of the contract: widening a range across a width boundary changes the wire type,
@@ -1058,10 +1065,13 @@ enum GearPosition {
   unique (TYPL-203)
 - A value name is unique within its enum (TYPL-216): a name identifies one
   value, so an enum cannot declare two
+- A strict enum declares at least one value (TYPL-227); a `reserved` entry is
+  not a value. An open enum may declare none (§8.1)
 - Declared values must fit `int32`, from -2147483648 through 2147483647,
   inclusive (TYPL-225), for strict and open enums. Negative values are allowed.
-  Retired (`reserved`) values outside int32 remain legal in source; the proto
-  schema and proto3 codec backends refuse them.
+  Retired (`reserved`) values outside int32 and inside int64 remain legal in
+  source; the proto schema and proto3 codec backends refuse them. A retired
+  value outside int64 is TYPL-111.
 - First value conventionally `= 0` for proto3 compatibility
 - String-backed enums are not supported in v0.1; planned for v0.2 (§17.1)
 
@@ -1212,6 +1222,7 @@ union SensorResult {
   (TYPL-204)
 - An arm name is unique within its union (TYPL-217): a name identifies one arm,
   so a union cannot declare two
+- A union declares at least one arm (TYPL-227); a `reserved` entry is not an arm
 - Untagged unions and intersections (JSON Schema `anyOf`/`allOf`) are
   deliberately not supported — see Appendix G
 - Maps to `oneof` in proto3, `union` in FlatBuffers, `sealed class` in Kotlin,
@@ -1541,22 +1552,22 @@ scope is checked under, is in ridl §16.4.
 
 ### 16.2 Scalars and Constants (TYPL-1xx)
 
-| Code     | Rule                                                                                                                                                                                                                                              | Severity                                           |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| TYPL-101 | `integer` without a range constraint                                                                                                                                                                                                              | warning; error if active profile requires          |
-| TYPL-102 | `float` without both a range and a `step`                                                                                                                                                                                                         | warning; error if active profile requires          |
-| TYPL-103 | `string`/`bytes` without explicit bounds — default `[0..256]` applied                                                                                                                                                                             | warning; error if active profile requires          |
-| TYPL-104 | range `min > max`                                                                                                                                                                                                                                 | error                                              |
-| TYPL-105 | `step` type mismatch, non-positive, or larger than the range                                                                                                                                                                                      | error                                              |
-| TYPL-106 | invalid regex syntax in `match` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                               | error                                              |
-| TYPL-107 | regex contradicts declared character bound — not implemented: the compiler does not emit it                                                                                                                                                       | warning                                            |
-| TYPL-108 | `const` value violates its declared type constraints                                                                                                                                                                                              | error                                              |
-| TYPL-109 | init `= value` incompatible with the type or field constraints                                                                                                                                                                                    | error                                              |
-| TYPL-110 | unknown or malformed UCUM unit expression                                                                                                                                                                                                         | error                                              |
-| TYPL-111 | integer range bound outside the `int64` domain (`[-2⁶³..2⁶³−1]`)                                                                                                                                                                                  | error                                              |
-| TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6) — not implemented: the compiler does not emit it (§5.6 states what a width name draws)                                                 | error                                              |
-| TYPL-115 | type has no derivable init value and no declared `= value` (§5.8)                                                                                                                                                                                 | info — escalated by consumers that require an init |
-| TYPL-116 | `string`/`bytes` bound above what the largest payload of any kind can carry — a `string` bound above 16,256 characters or a `bytes` bound above 65,280 bytes (§4.4, §4.5), reported on the bound; the largest payload of any kind is 65,280 bytes | warning                                            |
+| Code     | Rule                                                                                                                                                                                                                                                                                                                               | Severity                                           |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| TYPL-101 | `integer` without a range constraint                                                                                                                                                                                                                                                                                               | warning; error if active profile requires          |
+| TYPL-102 | `float` without both a range and a `step`                                                                                                                                                                                                                                                                                          | warning; error if active profile requires          |
+| TYPL-103 | `string`/`bytes` without explicit bounds — default `[0..256]` applied                                                                                                                                                                                                                                                              | warning; error if active profile requires          |
+| TYPL-104 | range or length bound `min > max` — a length or count bound is checked in its `min..max` form with integers                                                                                                                                                                                                                        | error                                              |
+| TYPL-105 | `step` type mismatch, non-positive, or larger than the range                                                                                                                                                                                                                                                                       | error                                              |
+| TYPL-106 | invalid regex syntax in `match` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                                                                                                                | error                                              |
+| TYPL-107 | regex contradicts declared character bound — not implemented: the compiler does not emit it                                                                                                                                                                                                                                        | warning                                            |
+| TYPL-108 | `const` value violates its declared type constraints                                                                                                                                                                                                                                                                               | error                                              |
+| TYPL-109 | init `= value` incompatible with the type or field constraints                                                                                                                                                                                                                                                                     | error                                              |
+| TYPL-110 | unknown or malformed UCUM unit expression                                                                                                                                                                                                                                                                                          | error                                              |
+| TYPL-111 | integer bound or `reserved` value outside its domain — a range bound or `reserved` value outside the `int64` domain (`[-2⁶³..2⁶³−1]`), an enumset bit position outside 0..63, or, in a length or count bound written as `N` or `min..max` with integers, a negative value, a value above 2⁶⁴−1, or a fixed array count above 2⁶³−1 | error                                              |
+| TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6) — not implemented: the compiler does not emit it (§5.6 states what a width name draws)                                                                                                                                  | error                                              |
+| TYPL-115 | type has no derivable init value and no declared `= value` (§5.8)                                                                                                                                                                                                                                                                  | info — escalated by consumers that require an init |
+| TYPL-116 | `string`/`bytes` bound above what the largest payload of any kind can carry — a `string` bound above 16,256 characters or a `bytes` bound above 65,280 bytes (§4.4, §4.5), reported on the bound; the largest payload of any kind is 65,280 bytes                                                                                  | warning                                            |
 
 ### 16.3 Composites (TYPL-2xx)
 
@@ -1586,6 +1597,7 @@ scope is checked under, is in ridl §16.4.
 | TYPL-224 | duplicate declaration shape                                                                                                                                                        | info     |
 | TYPL-225 | enum value outside the `int32` range (declared live values only)                                                                                                                   | error    |
 | TYPL-226 | `match` clause that cannot apply — a `match` on `bytes` (§5.4), or a `match` that names no constant or a constant that is not a regex; numbered in this range, but not a composite | error    |
+| TYPL-227 | strict enum or union declares no value or arm — a strict `enum` with no value, or a `union` with no arm                                                                            | error    |
 
 ### 16.4 Profile Boundary (TYPL-3xx)
 

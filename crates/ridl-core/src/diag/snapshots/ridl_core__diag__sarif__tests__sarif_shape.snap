@@ -263,7 +263,7 @@ expression: log
             {
               "id": "TYPL-104",
               "shortDescription": {
-                "text": "range `min > max`"
+                "text": "range or length bound `min > max`"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -317,7 +317,7 @@ expression: log
             {
               "id": "TYPL-111",
               "shortDescription": {
-                "text": "integer range bound outside the `int64` domain"
+                "text": "integer bound or `reserved` value outside its domain"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -548,6 +548,15 @@ expression: log
               "id": "TYPL-226",
               "shortDescription": {
                 "text": "`match` clause that cannot apply"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "TYPL-227",
+              "shortDescription": {
+                "text": "strict enum or union declares no value or arm"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -1995,7 +2004,7 @@ expression: log
       "results": [
         {
           "ruleId": "RIDL-100",
-          "ruleIndex": 74,
+          "ruleIndex": 75,
           "level": "warning",
           "message": {
             "text": "signal without a timing annotation"
@@ -2060,7 +2069,7 @@ expression: log
         },
         {
           "ruleId": "MANI-101",
-          "ruleIndex": 204,
+          "ruleIndex": 205,
           "level": "error",
           "message": {
             "text": "could not fetch `demo`"

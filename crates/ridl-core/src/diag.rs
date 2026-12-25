@@ -387,9 +387,9 @@ diag_codes! {
         TYPL_103 = "TYPL-103", Warning,
             "`string`/`bytes` without explicit bounds", lint = "unbounded-length";
 
-        /// Range `min > max` (typl §16.2).
+        /// Range or length bound `min > max` (typl §16.2).
         TYPL_104 = "TYPL-104", Error,
-            "range `min > max`";
+            "range or length bound `min > max`";
 
         /// `step` type mismatch, non-positive, or larger than the range
         /// (typl §16.2). Also borrowed by the checker for a range bound
@@ -417,10 +417,11 @@ diag_codes! {
         TYPL_110 = "TYPL-110", Error,
             "unknown or malformed UCUM unit expression";
 
-        /// Integer range bound (or enumset bit position) outside the `int64`
-        /// domain (typl §4.2, §16.2).
+        /// Integer range bound, length or count bound, `reserved` value or
+        /// enumset bit position outside its domain, including a negative length or
+        /// count bound written as `N` or `min..max` (typl §4.2, §16.2).
         TYPL_111 = "TYPL-111", Error,
-            "integer range bound outside the `int64` domain";
+            "integer bound or `reserved` value outside its domain";
 
         /// Type has no derivable init value and no declared `= value`
         /// (typl §5.8, §16.2). Info — escalated to an error only by consumers
@@ -564,6 +565,12 @@ diag_codes! {
         /// not a regex. No pattern would be checked. Emitted by the checker.
         TYPL_226 = "TYPL-226", Error,
             "`match` clause that cannot apply";
+
+        /// A strict `enum` that declares no value, or a `union` that declares
+        /// no arm (typl §8, §10): no value of the type exists. An `open enum`
+        /// without a value is legal and draws TYPL-413.
+        TYPL_227 = "TYPL-227", Error,
+            "strict enum or union declares no value or arm";
 
         /// Stream type `<T>` outside interaction position (typl §16.4, ridl
         /// §12.3). Emitted by the parser in a `.typl` parse and by the checker

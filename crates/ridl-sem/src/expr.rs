@@ -589,6 +589,30 @@ fn infer_binary(
     let range = binary.syntax().text_range();
     let (lhs, rhs) = (lhs?, rhs?);
 
+    if token.kind() != SyntaxKind::PipePipe && token.kind() != SyntaxKind::AmpAmp {
+        let operands = [(binary.lhs(), &rhs), (binary.rhs(), &lhs)];
+        for (operand, other) in operands {
+            if let Some(operand) = operand
+                // A bare literal has no type reference. Two literals are
+                // not an integer value beside a literal.
+                && matches!(other, ExprType::Numeric(reference, NumericBacking::Integer)
+                    if !reference.is_empty())
+                && int_literal(&operand).is_some_and(|value| crate::check::outside_int64(&value))
+            {
+                let range = operand.syntax().text_range();
+                error(
+                    out,
+                    range,
+                    format!(
+                        "numeric literal `{}` is outside the `int64` domain of the integer operand (expr-core §5.3)",
+                        canonical_expr_text(&operand)
+                    ),
+                );
+                return None;
+            }
+        }
+    }
+
     match token.kind() {
         SyntaxKind::PipePipe | SyntaxKind::AmpAmp => {
             if lhs == ExprType::Boolean && rhs == ExprType::Boolean {
@@ -703,6 +727,21 @@ fn infer_binary(
                 return None;
             }
             Some(ExprType::Numeric(reference, backing))
+        }
+        _ => None,
+    }
+}
+
+/// The value of an integer literal, through parentheses and unary `-`.
+fn int_literal(expr: &ast::Expr) -> Option<ExactValue> {
+    match expr {
+        ast::Expr::Literal(literal) => {
+            let token = literal.token()?;
+            (token.kind() == SyntaxKind::IntNumber).then(|| ExactValue::parse(token.text()))?
+        }
+        ast::Expr::Paren(paren) => int_literal(&paren.inner()?),
+        ast::Expr::Prefix(prefix) if prefix.op_token()?.kind() == SyntaxKind::Minus => {
+            int_literal(&prefix.operand()?).map(|value| ExactValue(-value.0))
         }
         _ => None,
     }
@@ -1286,6 +1325,59 @@ mod tests {
             } else {
                 assert!(diagnostics.is_empty(), "{literal}: {diagnostics:?}");
                 assert_eq!(ty, Some(ExprType::Boolean));
+            }
+        }
+    }
+
+    /// An integer-backed operand is an `int64`, so a literal compared or
+    /// combined with it has to be one too. A float-backed operand takes any
+    /// finite binary64 literal.
+    #[test]
+    fn an_integer_operand_refuses_a_literal_outside_int64() {
+        let db = RidlDatabase::default();
+        let resolution = resolution(&db);
+        let vocabulary = vocabulary();
+        let params = [("n".to_string(), count()), ("x".to_string(), speed())];
+        let scope = ContractScope {
+            params: &params,
+            result: None,
+            signals: &[],
+            vocabulary: &vocabulary,
+            resolution: &resolution,
+        };
+        for (clause, refused) in [
+            ("n < 9223372036854775807", None),
+            ("1 < 9223372036854775808", None),
+            ("x > 1 + 9223372036854775808", None),
+            ("n + 1 < 9223372036854775808", Some("9223372036854775808")),
+            ("n > -9223372036854775808", None),
+            ("x < 9223372036854775808", None),
+            ("n < 9223372036854775808", Some("9223372036854775808")),
+            ("9223372036854775808 != n", Some("9223372036854775808")),
+            ("n > -9223372036854775809", Some("-9223372036854775809")),
+            ("n == (9223372036854775808)", Some("(9223372036854775808)")),
+            ("n + 9223372036854775808 > 0", Some("9223372036854775808")),
+        ] {
+            let expr = parse_expr(clause);
+            let (ty, diagnostics) = check_contract_expr(&expr, &scope);
+            match refused {
+                None => assert!(diagnostics.is_empty(), "{clause}: {diagnostics:?}"),
+                Some(text) => {
+                    assert_eq!(codes(&diagnostics), vec!["RIDL-306"], "{clause}");
+                    assert_eq!(ty, None, "{clause}");
+                    assert!(
+                        diagnostics[0]
+                            .message
+                            .contains("outside the `int64` domain"),
+                        "{}",
+                        diagnostics[0].message
+                    );
+                    assert_eq!(
+                        spanned(&contract_source(clause), &diagnostics[0]),
+                        text,
+                        "{clause}"
+                    );
+                }
             }
         }
     }
