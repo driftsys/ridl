@@ -929,14 +929,17 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
     type-checks.
   - An `enum` named `arguments`, in `<base>.ts`, when its `init` function reads
     a member that the `arguments` object of a function does not give with a
-    fitting type. An enum whose first member is `length`, and an `open` enum
-    with no member, type-check.
+    fitting type. The `init` function reads the member of value 0, or else the
+    member of the lowest value. An enum whose member of that value is named
+    `length`, and an `open` enum with no member, type-check in `<base>.ts`. In
+    the codec file, every public `enum arguments` that has a member fails.
   - A public `struct` or `union` named `arguments`, in the codec file
     ([Names that `flatc` renames](#names-that-flatc-renames)).
   - A field of a public `struct`, in the codec file, whose name ends in `_` or
     holds `__`, for example `eval_`. The codec file drops each `_`, and `flatc`
     keeps one of them, so the codec file reads another member.
-  - An optional field named `constructor`, in `<base>.ts`.
+  - An optional field named `constructor`, in `<base>.ts`, when the struct has
+    an `init` function.
 - `flatc`'s TypeScript output does not qualify globals. A `struct`, `enum` or
   `union` named `Uint8Array` or `BigInt` gives `flatc` output that does not
   type-check when a table that holds it also has, for `Uint8Array`, a `bytes`
