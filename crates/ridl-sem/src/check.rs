@@ -3774,7 +3774,7 @@ impl Checker<'_> {
         }
         // Judged on the source: a value that is refused above is still
         // declared.
-        if !decl.is_open() && decl.values().next().is_none() {
+        if !decl.is_open() && decl.values().next().is_none() && body_parsed(decl.syntax()) {
             self.error(
                 DiagCode::TYPL_227,
                 name_range(decl),
@@ -3972,7 +3972,7 @@ impl Checker<'_> {
             self.record_reserved(&entry, &mut reserved_names, &mut reserved_values);
         }
 
-        if decl.arms().next().is_none() {
+        if decl.arms().next().is_none() && body_parsed(decl.syntax()) {
             self.error(
                 DiagCode::TYPL_227,
                 name_range(decl),
@@ -7026,6 +7026,17 @@ fn primitive_path_keyword(path: &ast::PathType) -> Option<String> {
     }
 }
 
+/// Whether a declaration's `{ }` body parsed: it is closed and holds no
+/// error node. A body that did not is not reported as empty, because the
+/// parser has already reported it.
+fn body_parsed(decl: &ridl_syntax::SyntaxNode) -> bool {
+    decl.children_with_tokens()
+        .any(|element| element.kind() == SyntaxKind::RBrace)
+        && !decl
+            .descendants()
+            .any(|node| node.kind() == SyntaxKind::ErrorNode)
+}
+
 fn lower_reserved(entry: &ast::ReservedEntry, ordinal: u32) -> v2::Reserved {
     let name = member_name(entry.name());
     let value = entry
@@ -8587,6 +8598,86 @@ mod tests {
         );
         let checked = check_source("app", "package app\nenum E { A = x }\n");
         assert_eq!(codes(&checked), ["TYPL-203"]);
+    }
+
+    /// A constant that already draws the nominal-type TYPL-108 (§5.7) draws
+    /// no second one for its value.
+    #[test]
+    fn a_nominal_violation_outside_int64_draws_one_typl_108() {
+        let source = "package app\ntype T : integer\ntype U : integer\n\
+                      const A : U = 9223372036854775808\nconst B : T = A\n";
+        let checked = check_source("app", source);
+        assert_eq!(
+            spanned_codes(&checked, source),
+            vec![("TYPL-108", "9223372036854775808"), ("TYPL-108", "A")],
+            "{:?}",
+            checked.diagnostics
+        );
+    }
+
+    /// A negative length is refused also when it is not an integer.
+    #[test]
+    fn a_negative_non_integer_length_is_typl_111() {
+        for declaration in ["type A : string [-2.5]", "struct S { a : [boolean; -2.5] }"] {
+            let source = format!("package app\n{declaration}\n");
+            let checked = check_source("app", &source);
+            assert_eq!(
+                spanned_codes(&checked, &source),
+                vec![("TYPL-111", "-2.5")],
+                "{declaration}: {:?}",
+                checked.diagnostics
+            );
+        }
+    }
+
+    /// The `int64` limit of a fixed array count does not apply to the limits
+    /// of a variable array.
+    #[test]
+    fn a_variable_array_count_may_exceed_int64() {
+        let checked = check_source(
+            "app",
+            "package app\nstruct S { a : [boolean; 9223372036854775808..18446744073709551615] }\n",
+        );
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .all(|d| d.severity != Severity::Error)
+        );
+    }
+
+    /// A positive non-integer length is not diagnosed here: it keeps the
+    /// behaviour it had before the length checks.
+    #[test]
+    fn a_non_integer_length_draws_no_error() {
+        let checked = check_source("app", "package app\ntype A : string [2.5]\n");
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .all(|d| d.severity != Severity::Error)
+        );
+    }
+
+    /// A declaration that did not parse is not also reported as empty.
+    #[test]
+    fn a_declaration_that_does_not_parse_draws_no_typl_227() {
+        for declaration in [
+            "enum E {",
+            "enum E",
+            "union E",
+            "union E | a | b",
+            "enum E { ! }",
+            "union E { ! }",
+        ] {
+            let source = format!("package app\n{declaration}\n");
+            let checked = check_source("app", &source);
+            assert!(
+                !codes_all(&checked).contains(&"TYPL-227"),
+                "{declaration}: {:?}",
+                checked.diagnostics
+            );
+        }
     }
 
     /// An integer too large for `int64`, in either direction, was dropped by

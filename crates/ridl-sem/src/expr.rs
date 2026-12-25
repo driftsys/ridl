@@ -593,7 +593,10 @@ fn infer_binary(
         let operands = [(binary.lhs(), &rhs), (binary.rhs(), &lhs)];
         for (operand, other) in operands {
             if let Some(operand) = operand
-                && matches!(other, ExprType::Numeric(_, NumericBacking::Integer))
+                // A bare literal has no type reference. Two literals are
+                // not an integer value beside a literal.
+                && matches!(other, ExprType::Numeric(reference, NumericBacking::Integer)
+                    if !reference.is_empty())
                 && int_literal(&operand).is_some_and(|value| crate::check::outside_int64(&value))
             {
                 let range = operand.syntax().text_range();
@@ -1344,6 +1347,9 @@ mod tests {
         };
         for (clause, refused) in [
             ("n < 9223372036854775807", None),
+            ("1 < 9223372036854775808", None),
+            ("x > 1 + 9223372036854775808", None),
+            ("n + 1 < 9223372036854775808", Some("9223372036854775808")),
             ("n > -9223372036854775808", None),
             ("x < 9223372036854775808", None),
             ("n < 9223372036854775808", Some("9223372036854775808")),
