@@ -170,6 +170,18 @@ build with `codec = true` raises RIDL-168 for them on the same terms. This
 replaces the sentences of this record that say such a member gets nothing in the
 TypeScript output. Decisions 1 and 10 carry the dated change.
 
+**Amended 2026-12-25 (driftsys/ridl#1592).** A view of an instance, and the
+items the outer face holds for a nested member, cover the members of the nested
+interface that its own face carries, and no others. A member whose streams have
+a form the Rust face does not carry, such as a query from bytes to bytes, gets
+nothing in the holder, as it gets nothing in the face of its interface; a nested
+interface with no member the face carries gets no accessor. So that a backend
+can apply this to an interface of another package, `NestedTargetMember` gains
+`streams`, a `NestedStreams` message with the form of the reply stream and of
+each stream parameter, present when the member has two or more streams. The
+field is additive and the schema stays `ridl.codegen.v1`. Decision 2 carries the
+dated change.
+
 With the entries of driftsys/ridl#1522 and #1526 above, every in-tree emit
 accepts a nested member from 2026-12-17, and the refusal of a codegen plugin
 whose table does not set `nested-members = true` is the only RIDL-167 left.
@@ -276,11 +288,13 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    `InteractionSlot.nested = 12` is a `NestedSlot` message: the member's name
    spellings, a `NestedTarget` (the canonical reference, the package and the
    name of the nested interface, and its members as `NestedTargetMember` entries
-   with ordinal, kind and a `streamed` flag), the count (absent for the named
-   form) and the instances in index order as `NestedInstanceSlot` entries, each
-   with its number, its provisional flag, its lock key path (`slots.2`) and its
-   catalog row name. A nested slot takes no row of the outer interface's
-   members. The change is additive to the `codegen-protocol` surface.
+   with ordinal, kind, a `streamed` flag and, amended 2026-12-25
+   (driftsys/ridl#1592), the stream forms of a member with two or more streams),
+   the count (absent for the named form) and the instances in index order as
+   `NestedInstanceSlot` entries, each with its number, its provisional flag, its
+   lock key path (`slots.2`) and its catalog row name. A nested slot takes no
+   row of the outer interface's members. The change is additive to the
+   `codegen-protocol` surface.
 
    **Amended 2026-12-17 (driftsys/ridl#1526).** The request sends these fields
    and adds none: its `model` is the value of `--emit codegen-model`, and
@@ -696,6 +710,7 @@ picked: A).
 | [interaction face](../design/interaction-face.md), "Nested members", [the book chapter](../book/nested-members.md), [writing a port](../book/writing-a-port.md)                       | the streams and uploads of an instance, the per-instance budget, the memory and the stack of the server object, the blocking accessor of a stream query, the ports an outer face needs (2026-12-22) |
 | [the CLI reference](../book/cli-reference.md), ridl reference §14.1, [the codec table record](../design/ts-codec-table.md), [the design of the plugins](../design/codegen-plugins.md) | RIDL-168 for a stream member or an upload of a nested interface only in a `typescript` build, with driftsys/ridl#1552 (2026-12-22)                                                                  |
 | ADR-0037, the codec table record, interaction face, the nested members chapter, the CLI reference, ridl §14.1                                                                         | the TypeScript client generates streams and uploads of a nested interface (2026-12-22)                                                                                                              |
+| [interaction face](../design/interaction-face.md), "Nested members", [the book chapter](../book/nested-members.md), [writing a codegen plugin](../book/codegen-plugins.md)            | a nested member gets the items its interface's face carries, and `NestedTargetMember.streams` (2026-12-25)                                                                                          |
 | [ADR-0021](ADR-0021-ridl-rt-0.1-api-and-release.md) Status, decision 8                                                                                                                | the allocator that a package with a stream or an upload needs (2026-12-22)                                                                                                                          |
 | [interaction face](../design/interaction-face.md), [the book chapter](../book/nested-members.md), [generated code](../book/generated-code.md)                                         | the slots on the heap while a stream or an upload runs, the allocator, the stack of a start (2026-12-22)                                                                                            |
 | ADR-0034, ADR-0037, the codec table record, the nested members and generated code chapters, the CLI reference, ridl §14.1 and §16                                                     | the TypeScript client of an inline service body, its nested members and RIDL-168 for them (2026-12-23)                                                                                              |

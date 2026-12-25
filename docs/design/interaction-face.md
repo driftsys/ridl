@@ -1479,8 +1479,14 @@ An interface that declares a nested member
 ([ADR-0037](../decisions/ADR-0037-nested-interface-members.md)) lists every
 instance of the member in `Interface::NESTED`, and its face reaches each
 instance of a member whose interface has a signal, an event, a command or a
-query ([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)). A member
-whose interface has `fixed` members only gets no accessor. The fixture is
+query that the face of that interface carries
+([ADR-0038](../decisions/ADR-0038-nested-members-rust-face.md)). Every item the
+outer face holds for a nested member covers those members only, so a member with
+a stream form outside the face, such as a query from bytes to bytes, is absent
+from the holder as it is from the face of its interface. For a nested interface
+of another package the backend reads the forms from
+`NestedTargetMember.streams`. A member whose interface has `fixed` members only,
+or no member the face carries, gets no accessor. The fixture is
 `crates/ridl-backend-rust/tests/fixtures/nested_face.ridl`, its face is checked
 in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
 `ridl-loopback`.

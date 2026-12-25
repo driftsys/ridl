@@ -508,26 +508,31 @@ instance row of the catalog descriptor come from these places. The last two are
 in the request only when the package of the request declares the nested
 interface:
 
-| Catalog instance row | Request field                                                                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`               | `NestedInstanceSlot.catalog_name`                                                                                                                 |
-| `number`             | `NestedInstanceSlot.number`                                                                                                                       |
-| `provisional`        | `NestedInstanceSlot.provisional`                                                                                                                  |
-| `nested_in.outer`    | `Interface.number` of the interface whose slot holds the `NestedSlot`                                                                             |
-| `nested_in.member`   | `NestedSlot.name`                                                                                                                                 |
-| `nested_in.index`    | the position in `NestedSlot.instances`, when `NestedSlot.count` is present; absent otherwise                                                      |
-| `members`            | the slots of the nested interface, which `NestedTarget.reference` names; `NestedTarget.members` has the ordinal, kind and `streamed` flag of each |
-| `reserved_ordinals`  | the retired slots of the nested interface                                                                                                         |
+| Catalog instance row | Request field                                                                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`               | `NestedInstanceSlot.catalog_name`                                                                                                                                                                      |
+| `number`             | `NestedInstanceSlot.number`                                                                                                                                                                            |
+| `provisional`        | `NestedInstanceSlot.provisional`                                                                                                                                                                       |
+| `nested_in.outer`    | `Interface.number` of the interface whose slot holds the `NestedSlot`                                                                                                                                  |
+| `nested_in.member`   | `NestedSlot.name`                                                                                                                                                                                      |
+| `nested_in.index`    | the position in `NestedSlot.instances`, when `NestedSlot.count` is present; absent otherwise                                                                                                           |
+| `members`            | the slots of the nested interface, which `NestedTarget.reference` names; `NestedTarget.members` has the ordinal, kind and `streamed` flag of each, and `streams` for a member with two or more streams |
+| `reserved_ordinals`  | the retired slots of the nested interface                                                                                                                                                              |
 
 `NestedInstanceSlot.key` is the lock key of the instance below its outer
 interface and has no catalog field.
 
 A request holds the model of one package. When another package declares the
 nested interface, the request does not hold that interface: the plugin has
-`NestedTarget.package`, `NestedTarget.name` and the ordinal, kind and `streamed`
-flag of each live member, and not the members in full or the retired ordinals.
-Those are in the request that the host sends for the package that declares the
-interface.
+`NestedTarget.package`, `NestedTarget.name` and the ordinal, kind, `streamed`
+flag and `streams` of each live member, and not the members in full or the
+retired ordinals. Those are in the request that the host sends for the package
+that declares the interface.
+
+`NestedTargetMember.streams` is set for a member with two or more streams only:
+`reply` is the form of the reply stream, absent when the reply is not a stream,
+and `params` holds the form of each stream parameter in declaration order. A
+member with one stream has `streamed` set and no `streams`.
 
 The deployment section is unchanged: a `Region` lists the outer interface and no
 instance, so a plugin finds the instance numbers of that interface in its nested
