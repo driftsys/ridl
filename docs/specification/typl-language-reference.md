@@ -499,7 +499,8 @@ it is TYPL-108, and an integer init value outside it is TYPL-109, also where the
 type's range is open on that side. A length or count bound written as `N` or
 `min..max` with integers, on a `string`, `bytes`, array or map, is from 0 to
 2⁶⁴−1, and the count of a fixed-count array is at most 2⁶³−1 (TYPL-111); its
-minimum is not above its maximum (TYPL-104).
+minimum is not above its maximum (TYPL-104). §5.3 states the further rules of a
+`string` or `bytes` length, including its open-ended forms.
 
 **Language layer for integer scalars** — `int64`. **Transport layer** —
 narrowest wire type that safely contains the range. The resolved width is part
@@ -697,6 +698,18 @@ type Frame   : bytes   [8]
 | `string [min..max]`               | min to max characters |
 | `string [N match PATTERN]`        | exactly N, validated  |
 | `string [min..max match PATTERN]` | range with validation |
+| `string [min..]`                  | min to 256 characters |
+| `string [..max]`                  | 0 to max characters   |
+
+Each limit of a length is an integer from 0 to 2⁶⁴−1, written as a literal or as
+the name of a numeric constant. A negative limit, a limit that is not an integer
+and a `true`, `false` or string literal are TYPL-111. A name that no constant
+declares is an error without a code, and the name of a constant that is not
+numeric is TYPL-105. The minimum is not above the maximum (TYPL-104). `[min..]`
+keeps the default maximum of 256, so a minimum above 256 written this way is
+also TYPL-104. An open-ended length is a written bound, so TYPL-103 is not
+reported for it. An open-ended length takes no `match` clause. A `step` clause
+has no meaning on a length and is ignored.
 
 A constraint takes `match` zero or more times after a length bound, and one or
 more times without a length bound. A value must match every clause. Clause order
@@ -719,10 +732,17 @@ See [§5.8](#58-init-values) for declared and derived init values.
 | ------------------ | ---------------- |
 | `bytes [N]`        | exactly N bytes  |
 | `bytes [min..max]` | min to max bytes |
+| `bytes [min..]`    | min to 256 bytes |
+| `bytes [..max]`    | 0 to max bytes   |
+
+The limits follow the rules of a `string` length (§5.3).
 
 No `match` — bytes are opaque. A `match` clause on `bytes` is TYPL-226.
 
 ### 5.5 Range Bounds
+
+This section covers numeric ranges; §5.3 covers the length of a `string` or
+`bytes`.
 
 Ranges are **closed** (inclusive) on both ends. Either bound may be omitted
 (`[0..]`, `[..255]`), in which case the missing bound defaults to the widest
@@ -1552,22 +1572,22 @@ scope is checked under, is in ridl §16.4.
 
 ### 16.2 Scalars and Constants (TYPL-1xx)
 
-| Code     | Rule                                                                                                                                                                                                                                                                                                                               | Severity                                           |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| TYPL-101 | `integer` without a range constraint                                                                                                                                                                                                                                                                                               | warning; error if active profile requires          |
-| TYPL-102 | `float` without both a range and a `step`                                                                                                                                                                                                                                                                                          | warning; error if active profile requires          |
-| TYPL-103 | `string`/`bytes` without explicit bounds — default `[0..256]` applied                                                                                                                                                                                                                                                              | warning; error if active profile requires          |
-| TYPL-104 | range or length bound `min > max` — a length or count bound is checked in its `min..max` form with integers                                                                                                                                                                                                                        | error                                              |
-| TYPL-105 | `step` type mismatch, non-positive, or larger than the range                                                                                                                                                                                                                                                                       | error                                              |
-| TYPL-106 | invalid regex syntax in `match` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                                                                                                                | error                                              |
-| TYPL-107 | regex contradicts declared character bound — not implemented: the compiler does not emit it                                                                                                                                                                                                                                        | warning                                            |
-| TYPL-108 | `const` value violates its declared type constraints                                                                                                                                                                                                                                                                               | error                                              |
-| TYPL-109 | init `= value` incompatible with the type or field constraints                                                                                                                                                                                                                                                                     | error                                              |
-| TYPL-110 | unknown or malformed UCUM unit expression                                                                                                                                                                                                                                                                                          | error                                              |
-| TYPL-111 | integer bound or `reserved` value outside its domain — a range bound or `reserved` value outside the `int64` domain (`[-2⁶³..2⁶³−1]`), an enumset bit position outside 0..63, or, in a length or count bound written as `N` or `min..max` with integers, a negative value, a value above 2⁶⁴−1, or a fixed array count above 2⁶³−1 | error                                              |
-| TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6) — not implemented: the compiler does not emit it (§5.6 states what a width name draws)                                                                                                                                  | error                                              |
-| TYPL-115 | type has no derivable init value and no declared `= value` (§5.8)                                                                                                                                                                                                                                                                  | info — escalated by consumers that require an init |
-| TYPL-116 | `string`/`bytes` bound above what the largest payload of any kind can carry — a `string` bound above 16,256 characters or a `bytes` bound above 65,280 bytes (§4.4, §4.5), reported on the bound; the largest payload of any kind is 65,280 bytes                                                                                  | warning                                            |
+| Code     | Rule                                                                                                                                                                                                                                                                                                                                                   | Severity                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| TYPL-101 | `integer` without a range constraint                                                                                                                                                                                                                                                                                                                   | warning; error if active profile requires          |
+| TYPL-102 | `float` without both a range and a `step`                                                                                                                                                                                                                                                                                                              | warning; error if active profile requires          |
+| TYPL-103 | `string`/`bytes` without explicit bounds — default `[0..256]` applied                                                                                                                                                                                                                                                                                  | warning; error if active profile requires          |
+| TYPL-104 | range or length bound `min > max` — a `string` or `bytes` length, also where `[min..]` takes the default maximum of 256 (§5.3), or a count bound written as `min..max` with integers                                                                                                                                                                   | error                                              |
+| TYPL-105 | `step` type mismatch, non-positive, or larger than the range                                                                                                                                                                                                                                                                                           | error                                              |
+| TYPL-106 | invalid regex syntax in `match` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                                                                                                                                    | error                                              |
+| TYPL-107 | regex contradicts declared character bound — not implemented: the compiler does not emit it                                                                                                                                                                                                                                                            | warning                                            |
+| TYPL-108 | `const` value violates its declared type constraints                                                                                                                                                                                                                                                                                                   | error                                              |
+| TYPL-109 | init `= value` incompatible with the type or field constraints                                                                                                                                                                                                                                                                                         | error                                              |
+| TYPL-110 | unknown or malformed UCUM unit expression                                                                                                                                                                                                                                                                                                              | error                                              |
+| TYPL-111 | integer bound or `reserved` value outside its domain — a range bound or `reserved` value outside the `int64` domain (`[-2⁶³..2⁶³−1]`), an enumset bit position outside 0..63, a negative value or a value above 2⁶⁴−1 in a length or count bound, a `string` or `bytes` length limit that is not an integer (§5.3), or a fixed array count above 2⁶³−1 | error                                              |
+| TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6) — not implemented: the compiler does not emit it (§5.6 states what a width name draws)                                                                                                                                                      | error                                              |
+| TYPL-115 | type has no derivable init value and no declared `= value` (§5.8)                                                                                                                                                                                                                                                                                      | info — escalated by consumers that require an init |
+| TYPL-116 | `string`/`bytes` bound above what the largest payload of any kind can carry — a `string` bound above 16,256 characters or a `bytes` bound above 65,280 bytes (§4.4, §4.5), reported on the bound; the largest payload of any kind is 65,280 bytes                                                                                                      | warning                                            |
 
 ### 16.3 Composites (TYPL-2xx)
 
