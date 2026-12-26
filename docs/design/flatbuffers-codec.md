@@ -168,6 +168,23 @@ bound has no box bound, so no IR that the codec accepts can reach it. It is dead
 code rather than an undertested path, and there is no fixture for it because
 there can be none.
 
+The schema writes a reference to a table of the package itself by its short
+name, or fully qualified (`a.b.Z`) where the schema of a parent package (`a`)
+declares the same name, a generated name included. `flatc` also looks a short
+name up in the parent namespaces: it takes a parent's enum or union before any
+table of the package, and a parent's table where the package's own table is not
+yet declared (driftsys/ridl#1611). The parent counts also where the schema does
+not include it, because a third schema can include the parent's file first. A
+reference to an enum of the package stays short, because the emit writes the
+enum before the tables that use it. This codec does not read the schema, so the
+spelling does not change what it encodes.
+
+A reference to another package is written `pkg.Name`, and `flatc` reads that
+name below the parent namespaces first too. With a package `b` and a package
+`a.b` that each declare `Z`, a reference to `b.Z` in the schema of `a.c` binds
+`a.b.Z` when `flatc` has read it. The schema syntax has no spelling that
+prevents this.
+
 ## `encode`, `verify`, `decode`, `MAX_SIZE`
 
 **`encode` builds at the tail.** A FlatBuffers builder writes back to front, so
