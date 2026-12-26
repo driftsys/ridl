@@ -78,8 +78,10 @@ file that the command line names and whose extension is not `.typl`, `.ridl` or
 `.rsdl`, in every subcommand that reads source files; `ridl fmt` does not write
 it. Before, the file was read as typl, or was ignored inside a package. A
 `.rxdl` or `.rmdl` file keeps its earlier treatment, except that `ridl fmt`
-refuses it. The [CLI reference](../book/cli-reference.md#source-file-extensions)
-states the rule and what it accepts besides the three extensions.
+refuses it. A `path` or a `ridl_diff` side of `ridl mcp` that names such a file
+is a tool error. The
+[CLI reference](../book/cli-reference.md#source-file-extensions) states the rule
+and what it accepts besides the three extensions.
 
 ## Context
 

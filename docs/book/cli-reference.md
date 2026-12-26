@@ -160,8 +160,13 @@ name the file and the three extensions, and write nothing. `ridl fmt` also
 refuses a `.rxdl` or `.rmdl` file, and the message says that the profile has no
 implementation; the other commands treat those two as the paragraph above says.
 Except for `ridl fmt`, a `ridl.toml` path is accepted: it names its workspace.
-`ridl diff` also accepts an `.ir.json` snapshot. An extension in upper case,
-such as `.RIDL`, is not refused; the file is read as typl.
+`ridl diff` also accepts an `.ir.json` snapshot.
+
+An extension in upper case, such as `.RIDL`, is not refused. A file with such an
+extension is read as typl when it is named with no `ridl.toml` at or above it,
+and by `ridl fmt`. Inside a package or a workspace member the loader ignores it,
+as it does in a directory: a command that names it runs on the package or
+workspace and does not read the file.
 
 **It writes `~/.ridl/cache` and `ridl.lock`, but only when the manifest declares
 `[imports]`.** `ridl check` loads, resolves, and checks the workspace. When the
@@ -1826,7 +1831,8 @@ Options:
 `OLD` and `NEW` each take one of three forms: an `.ir.json` snapshot, a
 directory of them (the shape `.ridl/baseline/` takes), or source — a file, a
 package directory, or a workspace root — compiled in process. A file that is
-neither an IR artifact nor a source file is refused
+neither an IR artifact nor a source file is refused, except a `ridl.toml`, and a
+`.rxdl` or `.rmdl` file inside a package
 ([Source file extensions](#source-file-extensions)). Only IR artifacts are
 recognised by name, and three inputs are refused rather than compiled (exit 2):
 an `.ir.txtpb` or `.ir.binpb` file, because diffs and baselines read `.ir.json`
