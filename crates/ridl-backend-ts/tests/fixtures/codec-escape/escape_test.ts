@@ -1,7 +1,7 @@
 // The codec over declarations that `flatc`'s TypeScript output renames with a
 // trailing `_`: enum values and union arms named after a keyword, and a struct
-// named `Object`. The recipe `_codec-ts-check` copies this file beside the
-// generated files.
+// named `Object`. Also over field names that end in `_` or hold `__`. The
+// recipe `_codec-ts-check` copies this file beside the generated files.
 
 import assert from "node:assert/strict";
 import * as codec from "./escape.demo.codec.ts";
@@ -76,5 +76,26 @@ Deno.test("a struct named Object and keyword values round-trip in every position
   assert.deepEqual(
     codec.decodeControlSelectParams(codec.encodeControlSelectParams(params)),
     params,
+  );
+});
+
+Deno.test("fields whose names end in _ or hold __ round-trip", () => {
+  const value: t.Underscored = {
+    eval_: true,
+    a__b: false,
+    a___b: true,
+    x__: false,
+    x___: true,
+    a_b_: false,
+    a__1: true,
+    new_: false,
+    class__: true,
+    maybe_: true,
+    leaf__: { n: true },
+    words_: [t.Word.class],
+  };
+  assert.deepEqual(
+    codec.decodeUnderscored(codec.encodeUnderscored(value)),
+    value,
   );
 });

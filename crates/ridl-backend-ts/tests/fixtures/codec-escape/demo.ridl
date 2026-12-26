@@ -144,6 +144,23 @@ union Pick {
   object: Object
 }
 
+/// A struct whose field names end in `_` or hold `__`, where `flatc` keeps
+/// an `_` in the member name.
+struct Underscored {
+  eval_: boolean
+  a__b: boolean
+  a___b: boolean
+  x__: boolean
+  x___: boolean
+  a_b_: boolean
+  a__1: boolean
+  new_: boolean
+  class__: boolean
+  maybe_: boolean?
+  leaf__: Leaf
+  words_: [Word; 0..4]
+}
+
 /// An interface whose command takes them as parameters.
 interface Control {
   /// Selects a word, a mode and an object.
