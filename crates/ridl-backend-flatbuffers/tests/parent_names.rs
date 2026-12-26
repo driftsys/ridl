@@ -276,7 +276,7 @@ fn a_name_that_would_capture_the_qualified_spelling_stays_short() {
 #[test]
 fn a_name_that_cannot_capture_does_not_stop_the_qualification() {
     let child = "struct S {\n  f: Z\n}\nstruct Z { q: T }\n";
-    for other in ["b.a.b", "a.c.a.b", "a.a.b.c"] {
+    for other in ["b.a.b", "a.c.a.b", "a.a.b.c", "aa.b"] {
         let out = schema(
             &[("a", PARENT_STRUCT), (other, PARENT_STRUCT), ("a.b", child)],
             "a.b",
