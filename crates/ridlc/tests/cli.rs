@@ -2871,3 +2871,29 @@ fn a_plugin_is_an_emitted_backend_the_lint_compares_against() {
         "the message names the plugin's table, got:\n{stderr}"
     );
 }
+
+/// A named file whose extension is not a RIDL extension is refused with exit
+/// 2 (driftsys/ridl#1577).
+#[test]
+fn a_file_with_an_unknown_extension_is_refused() {
+    let dir = TempDir::new("unknown-extension");
+    let file = dir.write("x.rdl", SPEED_SOURCE);
+    let out = dir.path().join("out");
+    for args in [
+        vec!["check".as_ref(), file.as_os_str()],
+        vec![
+            "build".as_ref(),
+            file.as_os_str(),
+            "--out-dir".as_ref(),
+            out.as_os_str(),
+        ],
+    ] {
+        let (code, stderr) = ridlc(&args);
+        assert_eq!(code, 2, "{stderr}");
+        assert!(
+            stderr.contains("`.rdl` is not a RIDL extension"),
+            "{stderr}"
+        );
+    }
+    assert!(!out.exists());
+}

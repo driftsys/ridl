@@ -18,7 +18,9 @@
 //! **single-file mode**: one synthetic package named from the file's
 //! declared package, exempt from TYPL-002. A bare `.rxdl` or `.rmdl` file is
 //! an [`io::ErrorKind::InvalidInput`] error that names the extension, because
-//! nothing in it can be compiled. A unit's manifest directory is read for an
+//! nothing in it can be compiled. An entry file with any other extension, or
+//! with none, is the same error with or without a manifest
+//! ([`entry_refusal`]). A unit's manifest directory is read for an
 //! `interfaces.lock`, which rides on every [`Package`] of the unit as its
 //! [`PackageLock`]; the bare file's directory is read the same way. A lock in
 //! any other directory is not read (RIDL-416), and a malformed one is
@@ -28,8 +30,8 @@
 //! nested workspace (MANI-004), a broken member (MANI-008), a file that is
 //! not valid UTF-8 — are accumulated [`Diagnostic`]s, never an error return
 //! (ADR-0004 §5). `std::io::Error` is reserved for real filesystem failures
-//! and for an entry the loader cannot compile at all, the bare `.rxdl` or
-//! `.rmdl` file.
+//! and for an entry the loader cannot compile at all: the bare `.rxdl` or
+//! `.rmdl` file, and a file [`entry_refusal`] refuses.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -221,9 +223,10 @@ pub struct Overlay {
 
 /// A filesystem failure or an overlay that cannot belong to the workspace.
 ///
-/// `Io` also carries the refusal of a lone `.rxdl` or `.rmdl` entry in
-/// single-file mode: an [`io::ErrorKind::InvalidInput`] error that names the
-/// extension (see [`load_workspace`]).
+/// `Io` also carries the refusal of an entry file that is not a source file,
+/// and of a lone `.rxdl` or `.rmdl` entry in single-file mode: an
+/// [`io::ErrorKind::InvalidInput`] error that names the extension (see
+/// [`load_workspace`]).
 #[derive(Debug)]
 pub enum LoadError {
     Io(io::Error),
@@ -287,6 +290,54 @@ fn unsupported_extension(path: &Path) -> Option<&str> {
         .filter(|ext| *ext == "rxdl" || *ext == "rmdl")
 }
 
+/// Why a file that a caller names is not read as a source file, or `None` when
+/// its extension is `typl`, `ridl` or `rsdl` in any letter case. The check is
+/// on the path as named: the file is not opened, and a symbolic link is not
+/// followed.
+///
+/// The loader applies it, through [`entry_refusal`], to an entry that is a
+/// file. A directory walk does not use it: a walk ignores a file with another
+/// extension.
+pub fn source_extension_refusal(path: &Path) -> Option<String> {
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    if extension.is_some_and(|extension| {
+        ["typl", "ridl", "rsdl"]
+            .iter()
+            .any(|known| extension.eq_ignore_ascii_case(known))
+    }) {
+        return None;
+    }
+    if let Some(extension) = unsupported_extension(path) {
+        return Some(format!(
+            "`{}` is not compiled: `.{extension}` is not a supported source file extension (the {extension} profile has no implementation)",
+            path.display()
+        ));
+    }
+    let cause = match path.extension() {
+        Some(extension) => format!("`.{}` is not a RIDL extension", extension.to_string_lossy()),
+        None => "it has no extension".to_string(),
+    };
+    Some(format!(
+        "`{}` is not a source file: {cause}; the source file extensions are `.typl`, `.ridl` and `.rsdl`",
+        path.display()
+    ))
+}
+
+/// [`source_extension_refusal`] for the path a command takes as its entry.
+/// `None` for a path that is not a file, for a `ridl.toml`, which names its
+/// workspace and is not read as a source file, and for a `.rxdl` or `.rmdl`
+/// file, which the loader handles itself: it refuses a bare one and reports
+/// RIDL-417 for one in a package directory.
+pub fn entry_refusal(path: &Path) -> Option<String> {
+    if !path.is_file()
+        || path.file_name().is_some_and(|name| name == "ridl.toml")
+        || unsupported_extension(path).is_some()
+    {
+        return None;
+    }
+    source_extension_refusal(path)
+}
+
 /// The comparison key for a path: its parent directory canonicalised, joined
 /// with its file name. `None` when the parent directory does not exist.
 fn overlay_key(path: &Path) -> Option<PathBuf> {
@@ -313,7 +364,9 @@ fn overlay_key(path: &Path) -> Option<PathBuf> {
 ///   loads in single-file mode. A `.rxdl` or `.rmdl` entry in single-file
 ///   mode is an [`io::ErrorKind::InvalidInput`] error that names the
 ///   extension; inside a package directory it draws RIDL-417, as every
-///   such file in the directory does;
+///   such file in the directory does. A file with any other extension, or
+///   with none, is an [`io::ErrorKind::InvalidInput`] error that names it
+///   ([`entry_refusal`]); a `ridl.toml` is accepted and names its workspace;
 /// - a package directory or workspace root — [`find_root`] from the
 ///   directory is the root; a `[package]` manifest loads that package's
 ///   directory tree, a `[workspace]` manifest loads every member.
@@ -531,6 +584,10 @@ fn load_inner(
             missing_directory: true,
         })?;
         loader.overlays.push((key, overlay.clone(), false));
+    }
+
+    if let Some(reason) = entry_refusal(entry) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, reason).into());
     }
 
     let root = root_release
@@ -1748,14 +1805,10 @@ impl Loader {
     /// can be compiled, and a warning would let a command report success over
     /// an empty build.
     fn load_single_file(&mut self, db: &mut RidlDatabase, path: &Path) -> io::Result<()> {
-        if let Some(extension) = unsupported_extension(path) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!(
-                    "`{}` is not compiled: `.{extension}` is not a supported source file extension (the {extension} profile has no implementation)",
-                    path.display()
-                ),
-            ));
+        if unsupported_extension(path).is_some()
+            && let Some(reason) = source_extension_refusal(path)
+        {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, reason));
         }
         let Some((input, decls)) = self.load_file(db, path, None)? else {
             // A non-UTF8 file: the diagnostic is recorded, nothing loads.

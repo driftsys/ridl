@@ -183,6 +183,10 @@ fn root_of(path: &Path) -> Result<PathBuf, ExitCode> {
             return Err(ExitCode::from(2));
         }
     }
+    if let Some(reason) = ridl_core::entry_refusal(path) {
+        errprintln!("error: {reason}");
+        return Err(ExitCode::from(2));
+    }
     manifest_root(path).ok_or_else(|| {
         errprintln!(
             "error: no `ridl.toml` found at or above `{}`",
