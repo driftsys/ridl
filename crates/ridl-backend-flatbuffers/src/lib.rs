@@ -27,7 +27,7 @@
 //! `= null` for an enum that declares a value named `null`, which `flatc`
 //! rejects ([`push_field`]).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ridl_ir::codegen::{self, v1, wire};
 use ridl_ir::projection::flatbuffers as projection;
@@ -280,6 +280,10 @@ fn screaming_snake_case(name: &str) -> String {
 /// table and a tuple's positional table — and the boxes, all of which are
 /// emitted after the declarations that reached them
 /// ([`emit_induced_tables`]).
+///
+/// The declarations keep their source order, with one exception: an enum that
+/// a struct declared before it needs is written before that struct's table
+/// ([`emit_enums_first`]).
 fn emit_structs(
     out: &mut String,
     packages: Packages,
@@ -288,10 +292,14 @@ fn emit_structs(
     original_count: usize,
 ) -> Result<(), GenerateError> {
     let mut induced: Vec<Induced> = Vec::new();
+    // The enums a table needed before their own place in the walk.
+    let mut moved: HashSet<&str> = HashSet::new();
     for (index, decl) in packages.package.decls.iter().enumerate() {
         match &decl.kind {
             Some(v2::decl::Kind::StructDef(def)) => {
                 if index < original_count {
+                    let later = &packages.package.decls[index + 1..];
+                    emit_enums_first(out, def, later, &mut moved)?;
                     emit_struct(out, packages, &decl.name, def, &mut induced, includes)?;
                 } else {
                     let tuple = v2::TupleType {
@@ -314,7 +322,11 @@ fn emit_structs(
                     emit_tuple_table(out, packages, &decl.name, &tuple, &mut induced, includes)?;
                 }
             }
-            Some(v2::decl::Kind::EnumDef(def)) => emit_enum(out, &decl.name, def)?,
+            Some(v2::decl::Kind::EnumDef(def)) => {
+                if !moved.contains(decl.name.as_str()) {
+                    emit_enum(out, &decl.name, def)?;
+                }
+            }
             Some(v2::decl::Kind::UnionDef(def)) => {
                 emit_union(
                     out,
@@ -336,6 +348,49 @@ fn emit_structs(
         }
     }
     emit_induced_tables(out, packages, &mut induced, names, includes)?;
+    Ok(())
+}
+
+/// Writes each enum of `later`, the declarations after a struct, that types a
+/// field of the struct, directly or as an array element. `flatc` accepts a
+/// forward reference to a table but not to an enum, so such an enum is written
+/// before the table (driftsys/ridl#1600). The other enums keep their place.
+///
+/// No other position needs this: a tuple, a map entry and a union arm box are
+/// tables written after every declaration ([`emit_induced_tables`]), and the
+/// enum of another package comes from an `include`. A reference spelled like a
+/// scalar keyword is skipped, because `flatc` reads it as the scalar.
+fn emit_enums_first<'a>(
+    out: &mut String,
+    def: &v2::StructDef,
+    later: &'a [v2::Decl],
+    moved: &mut HashSet<&'a str>,
+) -> Result<(), GenerateError> {
+    let needed: HashSet<&str> = def
+        .members
+        .iter()
+        .filter_map(|member| match member.member.as_ref()? {
+            v2::struct_member::Member::Field(field) => field.r#type.as_ref(),
+            v2::struct_member::Member::Reserved(_) => None,
+        })
+        .filter_map(|ty| match ty.kind.as_ref()? {
+            v2::field_type::Kind::Array(array) => array.element.as_ref()?.kind.as_ref(),
+            kind => Some(kind),
+        })
+        .filter_map(|kind| match kind {
+            v2::field_type::Kind::Named(reference) => Some(reference.as_str()),
+            _ => None,
+        })
+        .filter(|reference| !is_fbs_scalar_keyword(reference))
+        .collect();
+    for decl in later {
+        if let Some(v2::decl::Kind::EnumDef(def)) = &decl.kind
+            && needed.contains(decl.name.as_str())
+            && moved.insert(&decl.name)
+        {
+            emit_enum(out, &decl.name, def)?;
+        }
+    }
     Ok(())
 }
 
