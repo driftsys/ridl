@@ -112,6 +112,7 @@ fn fmt_does_not_rewrite_an_rmdl_or_rxdl_file() {
             )),
             "{text}"
         );
+        assert!(text.contains(EXTENSIONS), "{text}");
         assert_eq!(
             std::fs::read_to_string(dir.path().join(&file)).unwrap(),
             SPEED
@@ -209,4 +210,31 @@ fn vendor_refuses_a_file_with_an_unknown_extension() {
     for args in [vec!["vendor", "x.rdl"], vec!["vendor", "x.rdl", "--check"]] {
         assert_refused(dir.path(), &args, "x.rdl", "`.rdl` is not a RIDL extension");
     }
+}
+
+/// The manifest is recognised by its name in any letter case, for a file
+/// system that ignores case. Both files are written, so that the path exists
+/// on a case-sensitive file system too.
+#[test]
+fn the_manifest_path_is_recognised_in_any_letter_case() {
+    let dir = tree(&[MANIFEST, ("Ridl.toml", MANIFEST.1), ("a.typl", SPEED)]);
+    let (code, text) = ridl(dir.path(), &["check", "Ridl.toml"]);
+    assert_eq!(code, 0, "{text}");
+}
+
+/// Inside a package the walk ignores a file with an upper-case extension, so
+/// `check` does not read the named file. `fmt` reads it.
+#[test]
+fn an_upper_case_extension_in_a_package_is_not_loaded() {
+    let dir = tree(&[
+        MANIFEST,
+        ("a.typl", SPEED),
+        ("x.RIDL", "this is garbage (\n"),
+    ]);
+    let (code, text) = ridl(dir.path(), &["check", "x.RIDL"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(!text.contains("x.RIDL"), "{text}");
+    let (code, text) = ridl(dir.path(), &["fmt", "x.RIDL"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("x.RIDL"), "{text}");
 }

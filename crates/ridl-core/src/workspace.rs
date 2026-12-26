@@ -19,8 +19,8 @@
 //! declared package, exempt from TYPL-002. A bare `.rxdl` or `.rmdl` file is
 //! an [`io::ErrorKind::InvalidInput`] error that names the extension, because
 //! nothing in it can be compiled. An entry file with any other extension, or
-//! with none, is the same error with or without a manifest
-//! ([`entry_refusal`]). A unit's manifest directory is read for an
+//! with none, is the same error with or without a manifest, except a
+//! `ridl.toml`, which names its workspace ([`entry_refusal`]). A unit's manifest directory is read for an
 //! `interfaces.lock`, which rides on every [`Package`] of the unit as its
 //! [`PackageLock`]; the bare file's directory is read the same way. A lock in
 //! any other directory is not read (RIDL-416), and a malformed one is
@@ -309,7 +309,7 @@ pub fn source_extension_refusal(path: &Path) -> Option<String> {
     }
     if let Some(extension) = unsupported_extension(path) {
         return Some(format!(
-            "`{}` is not compiled: `.{extension}` is not a supported source file extension (the {extension} profile has no implementation)",
+            "`{}` is not compiled: `.{extension}` is not a supported source file extension (the {extension} profile has no implementation); the source file extensions are `.typl`, `.ridl` and `.rsdl`",
             path.display()
         ));
     }
@@ -324,13 +324,16 @@ pub fn source_extension_refusal(path: &Path) -> Option<String> {
 }
 
 /// [`source_extension_refusal`] for the path a command takes as its entry.
-/// `None` for a path that is not a file, for a `ridl.toml`, which names its
+/// `None` for a path that is not a file, for a `ridl.toml` (in any letter case,
+/// for a file system that ignores case), which names its
 /// workspace and is not read as a source file, and for a `.rxdl` or `.rmdl`
 /// file, which the loader handles itself: it refuses a bare one and reports
 /// RIDL-417 for one in a package directory.
 pub fn entry_refusal(path: &Path) -> Option<String> {
     if !path.is_file()
-        || path.file_name().is_some_and(|name| name == "ridl.toml")
+        || path
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("ridl.toml"))
         || unsupported_extension(path).is_some()
     {
         return None;
@@ -1805,10 +1808,14 @@ impl Loader {
     /// can be compiled, and a warning would let a command report success over
     /// an empty build.
     fn load_single_file(&mut self, db: &mut RidlDatabase, path: &Path) -> io::Result<()> {
-        if unsupported_extension(path).is_some()
-            && let Some(reason) = source_extension_refusal(path)
-        {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, reason));
+        if let Some(extension) = unsupported_extension(path) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "`{}` is not compiled: `.{extension}` is not a supported source file extension (the {extension} profile has no implementation)",
+                    path.display()
+                ),
+            ));
         }
         let Some((input, decls)) = self.load_file(db, path, None)? else {
             // A non-UTF8 file: the diagnostic is recorded, nothing loads.
