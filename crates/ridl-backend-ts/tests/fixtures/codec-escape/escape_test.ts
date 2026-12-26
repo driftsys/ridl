@@ -1,7 +1,7 @@
 // The codec over declarations that `flatc`'s TypeScript output renames with a
 // trailing `_`: enum values and union arms named after a keyword, and a struct
-// named `Object`. Also over field names that end in `_` or hold `__`. The recipe `_codec-ts-check` copies this file beside the
-// generated files.
+// named `Object`. Also over field names that end in `_` or hold `__`. The
+// recipe `_codec-ts-check` copies this file beside the generated files.
 
 import assert from "node:assert/strict";
 import * as codec from "./escape.demo.codec.ts";
