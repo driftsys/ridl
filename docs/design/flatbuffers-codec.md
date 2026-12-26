@@ -378,9 +378,11 @@ directly: the equally long prefix of the same buffer fails `verify`.
   write `= null` on a field of that enum, because `flatc` rejects the clash
   (driftsys/ridl#1593). Those fields are an optional field, tuple field or map
   value of the enum, and every field of an enum with no zero member, the `value`
-  field of its box table included. The name is not escaped, because the schema's
-  names are the pinned ones (ADR-0016). The refusal is the schema emit's only:
-  this codec does not read the schema, and the other emits accept the source.
+  field of its box table included. An enum named like a FlatBuffers scalar type
+  (`bool`, `long`) is not refused, because `flatc` reads such a field type as
+  the scalar. The name is not escaped, because the schema's names are the pinned
+  ones (ADR-0016). The refusal is the schema emit's only: this codec does not
+  read the schema, and the other emits accept the source.
 
 What this gives up is telling a missing non-optional scalar from a present 0
 where 0 is legal. FlatBuffers cannot state that difference in any case — no

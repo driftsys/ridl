@@ -58,6 +58,14 @@ fn an_optional_field_is_refused() {
 }
 
 #[test]
+fn a_null_value_that_is_not_the_first_value_is_refused() {
+    assert_refused(
+        "enum E {\n  a = 0\n  null = 1\n}\nstruct S {\n  f: E?\n}\n",
+        "S.f",
+    );
+}
+
+#[test]
 fn an_optional_tuple_field_is_refused() {
     assert_refused(
         &format!("{ZERO}struct S {{\n  f: (x: E?, y: E)\n}}\n"),
@@ -148,6 +156,26 @@ fn a_value_that_differs_in_case_is_accepted() {
             "enum E {{\n  {value} = 1\n  b = 2\n}}\nstruct S {{\n  f: E?\n}}\n"
         ));
     }
+}
+
+#[test]
+fn a_longer_name_that_starts_with_null_is_accepted() {
+    for value in ["null_", "nullable"] {
+        assert_accepted(&format!(
+            "enum E {{\n  {value} = 1\n  b = 2\n}}\nstruct S {{\n  f: E?\n}}\n"
+        ));
+    }
+}
+
+/// `flatc` reads a field type spelled like a scalar keyword as the scalar, not
+/// as the enum of that name, so no field of the schema is of the enum.
+#[test]
+fn an_enum_named_like_a_scalar_keyword_is_accepted() {
+    assert_accepted("enum bool {\n  null = 0\n  b = 1\n}\nstruct S {\n  f: boolean?\n}\n");
+    assert_accepted(
+        "enum ubyte {\n  null = 0\n  b = 1\n}\nstruct S {\n  f: integer [0..100]?\n}\n",
+    );
+    assert_accepted("enum bool {\n  null = 0\n  b = 1\n}\nstruct S {\n  f: bool?\n}\n");
 }
 
 #[test]

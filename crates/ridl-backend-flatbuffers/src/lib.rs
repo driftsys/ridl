@@ -690,9 +690,10 @@ fn push_field(
     comment: Option<String>,
     id: u32,
 ) -> Result<(), GenerateError> {
-    // `type_text` resolves to an enum exactly when the field is typed by one:
-    // a scalar keyword names no declaration.
+    // An enum may be named like a scalar keyword (`bool`, `long`). `flatc`
+    // reads such a field type as the scalar, so the field is not of the enum.
     if needs_null_default
+        && !is_fbs_scalar_keyword(type_text)
         && let Ok((decl, _)) = resolve_reference(packages, table, field_name, type_text)
         && let Some(v2::decl::Kind::EnumDef(def)) = &decl.kind
         && def.values.iter().any(|value| value.name == "null")
@@ -720,6 +721,35 @@ fn push_field(
         "  {field_name}: {type_text}{default_clause} (id: {id});\n"
     ));
     Ok(())
+}
+
+/// Whether `flatc` reads `type_text` as one of its built-in scalar types, even
+/// when the schema also declares an enum of that name.
+fn is_fbs_scalar_keyword(type_text: &str) -> bool {
+    matches!(
+        type_text,
+        "bool"
+            | "byte"
+            | "ubyte"
+            | "short"
+            | "ushort"
+            | "int"
+            | "uint"
+            | "float"
+            | "long"
+            | "ulong"
+            | "double"
+            | "int8"
+            | "uint8"
+            | "int16"
+            | "uint16"
+            | "int32"
+            | "uint32"
+            | "int64"
+            | "uint64"
+            | "float32"
+            | "float64"
+    )
 }
 
 /// The FlatBuffers type at one field position — tier 1's typl surface: a

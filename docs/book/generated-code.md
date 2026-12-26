@@ -1298,8 +1298,10 @@ two situations, because `flatc` would reject the `.fbs`: the enum declares no
 zero member, or a field of it is optional (a struct field, a tuple field or a
 map value). The error names the package, the enum and the field. An enum with a
 zero member and no optional use of it is accepted, as are `Null`, `NULL`, and an
-enum set, a union arm or a struct field named `null`. The other emits accept all
-of these.
+enum set, a union arm or a struct field named `null`. An enum whose name is a
+FlatBuffers scalar type name, such as `bool` or `long`, is also accepted:
+`flatc` reads a field of that type name as the scalar. A source that this emit
+refuses for a value named `null` is accepted by the other emits.
 
 ## Documentation in the generated code
 
