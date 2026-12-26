@@ -1,0 +1,169 @@
+package neighbours.demo
+
+// Each declaration is close to a source that the TypeScript codec refuses
+// because of a second name (crates/ridl-backend-ts/tests/refused_names.rs).
+// The `_codec-ts-check` recipe type-checks what `flatc` writes for them.
+
+type Word : string [0..4]
+type Wide : integer [0..9000000000000]
+type Narrow : integer [0..200]
+
+struct Item {
+  x : boolean
+}
+
+// The typed array method of a vector `a` is written for numbers, booleans and
+// enums, not for these.
+struct Words {
+  a : [Word; 0..4]
+  aArray : boolean
+}
+
+struct Wides {
+  a : [Wide; 0..4]
+  aArray : boolean
+}
+
+struct Items {
+  a : [Item; 0..4]
+  aArray : boolean
+}
+
+struct Mapped {
+  a : [Word: boolean; 0..4]
+  aArray : boolean
+}
+
+struct TrailingUnderscore {
+  a_ : [boolean; 0..4]
+  aArray : boolean
+}
+
+// The length method is written for a vector only.
+struct Lengths {
+  a : Word
+  aLength : boolean
+}
+
+// `flatc` writes no `create<S>` for a table with a table after the first field.
+struct NoCreate {
+  a : Word
+  aOffset : boolean
+  item : Item
+}
+
+struct RetiredFirst {
+  reserved 1
+  item : Item
+  a : Word
+  aOffset : boolean
+}
+
+struct BothOffsets {
+  a : Word
+  aOffset : Word
+}
+
+struct myS {
+  my_s : boolean
+  item : Item
+}
+
+struct Members {
+  a1 : boolean
+  a2 : boolean
+  x : boolean
+  x_ : boolean
+}
+
+// A field that has the name of an enum, where no default reads the enum.
+enum flag {
+  A = 0
+}
+
+struct Unread {
+  flag : boolean
+}
+
+struct Vector {
+  flag : [flag; 0..3]
+}
+
+struct Optional {
+  flag : flag?
+}
+
+// `length` of an earlier array parameter is a value of the enum.
+enum size {
+  length = 0
+}
+
+struct ArrayLength {
+  size : [boolean; 0..3]
+  x : size
+}
+
+// A table declared after the field with its name.
+struct Holder {
+  late : boolean
+}
+
+struct late {
+  a : boolean
+}
+
+// A scalar has no object class and no file.
+struct Scalar {
+  a : boolean
+}
+
+type ScalarT : integer [0..5]
+
+struct HttpX {
+  a : boolean
+}
+
+struct HTTPX {
+  a : boolean
+}
+
+struct Object {
+  a : boolean
+}
+
+struct ObjectT {
+  a : boolean
+}
+
+// Declarations named as globals, where no code of `flatc` reads the global.
+struct Int8Array {
+  x : boolean
+}
+
+struct Uint8Array {
+  x : boolean
+}
+
+struct BigInt {
+  x : boolean
+}
+
+struct Globals {
+  i8 : Int8Array
+  u8 : Uint8Array
+  big : BigInt
+}
+
+struct BoolsBesideBytes {
+  u8 : Uint8Array
+  flags : [boolean; 0..4]
+}
+
+struct OptionalWide {
+  big : BigInt
+  v : Wide?
+}
+
+struct TupleField {
+  u : (p: boolean, q: Narrow)
+}

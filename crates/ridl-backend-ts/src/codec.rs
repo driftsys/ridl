@@ -123,6 +123,8 @@ use ridl_ir::v2;
 
 use crate::{CONSTANT_WORDS, GenerateError, GeneratedTs, RUNTIME};
 
+mod clashes;
+
 /// The text of the rule codes the wasm module reports, rule code `n` at
 /// index `n - 2`: the order of `WASM_RULES` in the generated crate.
 const RULES: [&str; 7] = [
@@ -208,6 +210,10 @@ fn generate_codec_inner(
         return Ok(None);
     }
     codec.check_refused_names()?;
+    // Only a module with a payload type of its own imports `flatc`'s barrel.
+    if codec.has_local_payload() {
+        codec.check_flatc_clashes()?;
+    }
     codec.emit(artifact_base).map(Some)
 }
 
@@ -5159,7 +5165,11 @@ const FLATC_REFUSED_MEMBERS: [&str; 8] = [
 /// upper case. That character is used up, so of two `_` the second is kept
 /// (`a__b` is `a_b`), and a `_` that ends the name is kept (`eval_`).
 fn flatc_member(declared: &str) -> String {
-    let snake = ridl_ir::name::snake_case(declared);
+    lower_camel(&ridl_ir::name::snake_case(declared))
+}
+
+/// `snake`, a name of the `.fbs`, in the lower camel case of [`flatc_member`].
+fn lower_camel(snake: &str) -> String {
     let mut out = String::with_capacity(snake.len());
     let mut chars = snake.chars();
     while let Some(c) = chars.next() {

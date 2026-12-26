@@ -1075,6 +1075,36 @@ fn names_model() -> v1::Model {
     codegen::lower(&package, &[&output.std_ir])
 }
 
+/// With no payload type of its own the codec module does not import the barrel
+/// of `flatc`, so the code of `flatc` for the tables of the package is not
+/// part of its check. Each table here has no bound, and the one payload type is
+/// of `ridl.std`.
+#[test]
+fn a_module_without_the_barrel_accepts_the_names_of_its_tables() {
+    let copy = tempfile::tempdir().expect("a temp dir");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codec-foreign-only");
+    std::fs::copy(fixture.join("ridl.toml"), copy.path().join("ridl.toml"))
+        .expect("copy the manifest");
+    std::fs::write(
+        copy.path().join("names.ridl"),
+        "package veh.names\n\
+         struct X { a : [Name; 0..100000000] }\n\
+         struct XT { a : [Name; 0..100000000] }\n\
+         interface Names {\n  command rename(name: Name) @[..50ms]\n}\n",
+    )
+    .expect("write the source");
+    let mut db = ridl_core::RidlDatabase::default();
+    let output = ridlc::compile_workspace(&mut db, copy.path()).expect("load the package");
+    let package = &output
+        .checked
+        .iter()
+        .find(|checked| checked.ir.name == "veh.names")
+        .expect("the source declares veh.names")
+        .ir;
+    let source = module(&codegen::lower(package, &[&output.std_ir]), "veh.names");
+    assert!(!source.contains("import * as fb"), "{source}");
+}
+
 /// A package whose only payload root is a foreign scalar gets a module: its
 /// interface table, over the foreign package's codec module, with no builder,
 /// `<base>.ts` or barrel import, because the package has no table of its own.

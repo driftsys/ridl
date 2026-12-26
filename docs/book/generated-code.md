@@ -933,14 +933,14 @@ file: branded scalars, interfaces, enums, enum sets, discriminated unions and
 init functions. This domain module has no interaction face or feature selection.
 The TypeScript emit refuses some names that the Rust, proto and FlatBuffers
 emits accept, such as a struct named `new` or, with the codec, a field named
-`pack`, because the generated TypeScript would not type-check;
-[the codec table record][codec-table] lists them under "Refused names". The
-optional codec module also emits a client class for each interface that has a
-member with a method, with methods for its commands, queries, signals, events
-and supported stream members, and with an accessor for each nested member whose
-interface has a client class. An `internal` interface and an interface with no
-such member and no such accessor get no class. A `fixed` member, and a few
-signals and queries, have a table entry and no method;
+`pack` or a struct `X` beside a struct `XT`, because the generated TypeScript
+would not type-check; [the codec table record][codec-table] lists them under
+"Refused names". The optional codec module also emits a client class for each
+interface that has a member with a method, with methods for its commands,
+queries, signals, events and supported stream members, and with an accessor for
+each nested member whose interface has a client class. An `internal` interface
+and an interface with no such member and no such accessor get no class. A
+`fixed` member, and a few signals and queries, have a table entry and no method;
 [the codec table record][codec-table] lists them.
 
 A workspace that declares a `system` also writes `__ridl_instances.ts`, which
