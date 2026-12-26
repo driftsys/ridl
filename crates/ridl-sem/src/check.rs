@@ -26,7 +26,7 @@
 //!   is marked `{ derivable: false }` and reported as TYPL-115 (info).
 
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
@@ -75,6 +75,10 @@ pub struct CheckedPackage {
     /// the trailing index) and the span of the member name. [`check_package`]
     /// reports RIDL-418 at the site of a member whose instance key collides.
     pub nested_sites: Vec<(String, Span)>,
+    /// The constants a contract clause reads as float-backed, under the name
+    /// the package binds. The IR does not say this for a `const = const` chain
+    /// or for a value written `10.0`. Empty when the package has no clause.
+    pub float_constants: BTreeSet<String>,
 }
 
 /// Checks `pkg` and lowers it to IR v2 (typl reference §4–§12, §16.2–§16.3)
@@ -273,6 +277,14 @@ pub(crate) fn lower_package(
     // The doc lints (ADR-0026) over the package's `.typl` and `.ridl` files.
     doc_lint::lint_package(&mut checker, &files);
 
+    let float_constants = checker
+        .contract_vocabulary
+        .iter()
+        .flat_map(|vocabulary| &vocabulary.consts)
+        .filter(|(_, found)| matches!(found, ExprType::Numeric(_, expr::NumericBacking::Float)))
+        .map(|(name, _)| name.clone())
+        .collect();
+
     CheckedPackage {
         ir: v2::Package {
             name: package_name,
@@ -284,6 +296,7 @@ pub(crate) fn lower_package(
         },
         diagnostics: checker.diagnostics,
         nested_sites: checker.nested_sites,
+        float_constants,
     }
 }
 
@@ -5640,13 +5653,32 @@ impl Checker<'_> {
         // The declared type wins — it is what makes `MAX_SPEED` a `Speed` and
         // not a bare literal (expr-core §9, typl §5.7).
         if let Some(type_ref) = decl.type_ref() {
-            // A bare primitive names no declaration. Its reference is the
-            // primitive itself, so it unifies with literals and with values of
-            // the same primitive, never with a named type (expr-core §5.2).
-            let bare = |primitive: &str, backing| ExprType::Numeric(primitive.to_string(), backing);
-            return match significant_text(type_ref.syntax()).as_str() {
-                primitive @ "integer" => bare(primitive, expr::NumericBacking::Integer),
-                primitive @ "float" => bare(primitive, expr::NumericBacking::Float),
+            let backing = match significant_text(type_ref.syntax()).as_str() {
+                "integer" => expr::NumericBacking::Integer,
+                "float" => expr::NumericBacking::Float,
+                _ => return self.expr_type_of_path_in(&resolution, &type_ref),
+            };
+            // No other check reads the value of a bare-typed constant, so it
+            // is numeric only when its chain ends in a number, and in an
+            // integral one for `integer`. Otherwise it stays outside the
+            // domains, under the written primitive.
+            let mut seen = HashSet::new();
+            return match const_value_of_symbol(
+                self.db,
+                self.ws,
+                self.std,
+                symbol.clone(),
+                &mut seen,
+            ) {
+                Some(ConstValue::Number(value))
+                    if backing == expr::NumericBacking::Float || value.0.is_integer() =>
+                {
+                    // A bare primitive names no declaration. Its reference is
+                    // the primitive itself, so it unifies with literals and
+                    // with values of the same primitive, never with a named
+                    // type (expr-core §5.2).
+                    ExprType::Numeric(significant_text(type_ref.syntax()), backing)
+                }
                 _ => self.expr_type_of_path_in(&resolution, &type_ref),
             };
         }
@@ -15307,6 +15339,69 @@ const T : string = \"a\"";
             let message = &checked.diagnostics[0].message;
             assert!(message.contains(found), "{clause}: {message}");
         }
+    }
+
+    /// `require K > 5` after `consts` draws RIDL-306 for the type of `K`.
+    fn assert_constant_refused(consts: &str, declared: &str) {
+        let checked = check_ridl("app", &bare_constant_source(consts, "K > 5"));
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-306"],
+            "{:?}",
+            checked.diagnostics
+        );
+        let message = &checked.diagnostics[0].message;
+        let expected = format!("`K` is a constant of type `{declared}`");
+        assert!(message.contains(&expected), "{message}");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_string_in_an_integer_constant() {
+        assert_constant_refused("const K : integer = \"abc\"", "integer");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_string_in_a_float_constant() {
+        assert_constant_refused("const K : float = \"abc\"", "float");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_boolean_in_an_integer_constant() {
+        assert_constant_refused("const K : integer = true", "integer");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_boolean_in_a_float_constant() {
+        assert_constant_refused("const K : float = true", "float");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_regex_in_an_integer_constant() {
+        assert_constant_refused("const K : integer = /a+/", "integer");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_string_constant_reference() {
+        assert_constant_refused(
+            "const T : string = \"a\"\n\
+const K : integer = T",
+            "integer",
+        );
+    }
+
+    #[test]
+    fn a_contract_refuses_an_unresolved_reference() {
+        assert_constant_refused("const K : integer = MISSING", "integer");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_constant_cycle() {
+        assert_constant_refused("const K : integer = K", "integer");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_fraction_in_an_integer_constant() {
+        assert_constant_refused("const K : integer = 2.5", "integer");
     }
 
     #[test]

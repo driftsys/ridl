@@ -1399,3 +1399,61 @@ fn the_shipped_multi_member_corpus_evaluates_its_cross_package_clauses() {
         }
     }
 }
+
+// ==========================================================================
+// Constants without a named type
+// ==========================================================================
+
+/// Runs `ridl test` over one command that requires `clause` after `consts`, and
+/// asserts that the clause holds.
+fn assert_constant_clause_holds(label: &str, consts: &str, clause: &str) {
+    let dir = TempDir::new(label);
+    dir.write("ridl.toml", MANIFEST);
+    dir.write(
+        "app.ridl",
+        &format!(
+            "package app\n\ntype Ratio : float [0.0..100.0 step 0.5]\n\n{consts}\n\n\
+             interface I {{\n  command c(x: Ratio) [\n    require {clause}\n  ] @[..50ms]\n}}\n"
+        ),
+    );
+    let (code, stdout, stderr) = ridl(&["test", dir.path().to_str().expect("a UTF-8 path")]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(stdout.contains("ok, constant"), "{stdout}{stderr}");
+}
+
+#[test]
+fn a_bare_integer_constant_is_evaluated_as_its_value() {
+    assert_constant_clause_holds(
+        "bare_integer",
+        "const K : integer = 10",
+        "K == 10 && K / 4 == 2",
+    );
+}
+
+#[test]
+fn a_bare_float_constant_written_without_a_point_divides_as_a_float() {
+    assert_constant_clause_holds("bare_float", "const L : float = 10", "L / 4 == 2.5");
+}
+
+#[test]
+fn a_chain_to_a_bare_float_constant_divides_as_a_float() {
+    assert_constant_clause_holds(
+        "bare_float_chain",
+        "const L : float = 10\nconst J = L",
+        "J / 4 == 2.5",
+    );
+}
+
+#[test]
+fn a_chain_to_a_named_float_constant_divides_as_a_float() {
+    assert_constant_clause_holds(
+        "named_float_chain",
+        "const V : Ratio = 10\nconst J = V",
+        "J / 4 == 2.5",
+    );
+}
+
+#[test]
+fn an_untyped_constant_written_with_a_point_divides_as_a_float() {
+    assert_constant_clause_holds("untyped_float", "const M = 10.0", "M / 4 == 2.5");
+}

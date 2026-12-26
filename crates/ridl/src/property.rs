@@ -49,7 +49,7 @@
 //! time, machine, or iteration order, so two runs of one workspace produce
 //! byte-identical reports and a reported finding can be reproduced.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -245,6 +245,7 @@ pub fn run(path: &Path, samples: usize, format: TestFormat) -> ExitCode {
             run_package(
                 &Home {
                     ir: &checked.ir,
+                    float_constants: &checked.float_constants,
                     resolution,
                 },
                 &names,
@@ -732,6 +733,8 @@ fn milliseconds_to_micros(value: ExactValue) -> ExactValue {
 /// member's clauses against bounds it never declared.
 struct Home<'a> {
     ir: &'a v2::Package,
+    /// [`ridl_sem::CheckedPackage::float_constants`] of the same package.
+    float_constants: &'a BTreeSet<String>,
     resolution: &'a Resolution,
 }
 
@@ -835,9 +838,15 @@ impl<'a> Names<'a> {
                     else {
                         continue;
                     };
-                    let Some(value) = self.const_value(home, &symbol.package, const_def) else {
+                    let Some(mut value) = self.const_value(home, &symbol.package, const_def) else {
                         continue;
                     };
+                    // The checker's domain wins over the lowered spelling.
+                    if let Value::Num(_, backing) = &mut value
+                        && home.float_constants.contains(local)
+                    {
+                        *backing = NumericBacking::Float;
+                    }
                     bound.insert(local.clone(), value);
                 }
                 SymbolKind::Enum => {
