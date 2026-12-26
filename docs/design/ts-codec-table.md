@@ -693,12 +693,16 @@ the codec file does not name its class.
 ### Refused names
 
 The TypeScript emit refuses some names whose generated TypeScript does not
-type-check. Each name is refused under the condition that its item gives, which
-is decided from the declaration alone. Under that condition the output fails
-whatever else the package declares. The refusal is a `GenerateError` that names
-the package, the declaration and, for a field, the field. It has no diagnostic
-code. No other emit refuses these names. The lists are those of `flatc`
-25.12.19. [Known gaps](#known-gaps) lists names that fail and are not refused.
+type-check. Each name is refused under the condition that its item gives. The
+conditions of the two lists below are decided from the declaration alone, and
+under them the output fails whatever else the package declares. The conditions
+of
+[Names that fail beside another declaration](#names-that-fail-beside-another-declaration)
+depend on a second name of the package. The refusal is a `GenerateError` that
+names the package, the declaration and, for a field, the field. It has no
+diagnostic code. No other emit refuses these names. The lists are those of
+`flatc` 25.12.19. [Known gaps](#known-gaps) lists names that fail and are not
+refused.
 
 `<base>.ts` refuses, with or without the codec file, an `internal` declaration
 included:
@@ -739,9 +743,58 @@ When the codec file is generated, it also refuses:
   a constant cannot take, because the file declares its member table as a
   constant.
 
-A name that fails only beside another declaration, or only when a declaration
-has a field of some type, is not refused
-([driftsys/ridl#1588](https://github.com/driftsys/ridl/issues/1588)).
+#### Names that fail beside another declaration
+
+The codec file imports `flatc`'s barrel when the package has a payload type of
+its own, and then the codec also refuses the following. The message names both
+declarations of a pair. These are rules of the TypeScript generator and the
+schema parser of `flatc` 25.12.19, written once in
+`crates/ridl-backend-ts/src/codec/clashes.rs`. A _member_ is the name `flatc`
+gives a field ([Names that `flatc` renames](#names-that-flatc-renames)). A
+_table_ is a struct, the wrapper of a union, or a table the schema generates for
+a tuple, a map entry or a box.
+
+- Two fields of a struct with one member, as `a1` and `a_1`, or `new` and
+  `new_`.
+- A field whose member is `<a>Length`, beside a vector field `a` of the same
+  struct (an array, a map or `bytes`). `flatc` refuses the schema or declares
+  the method twice.
+- A field whose member is `<a>Array`, beside a field `a` that is a vector of
+  booleans, of 8 to 32 bit integers, of floats, of enums or of enum sets, or
+  `bytes`. A vector of 64-bit integers, strings or structs has no such method.
+- A field whose member is the parameter `<a>Offset` of `create<S>`, where `a` is
+  a field of the same struct that `flatc` passes as an offset (a string, bytes,
+  a table or a vector) and the other field is a number, a boolean or an enum.
+  `flatc` writes `create<S>` only when no field after the one of id 0 is a
+  table.
+- A field with the member of the name of an enum, in a table where a field of
+  that enum has a default: the constructor takes every field as a parameter,
+  which hides the enum. An optional field and a field of an enum with no value 0
+  have no default. One case type-checks and is accepted: the value 0 is named
+  `length`, and the hiding parameter is a vector declared before the field of
+  the enum.
+- A field of a struct `S` that hides the class `S`: a field that is not a
+  number, a boolean or an enum and has the member `S` (a local of `pack`), or,
+  when `flatc` writes `create<S>`, a parameter of `create<S>` named `S`.
+- A field whose name in the schema is the name of a struct or a union that
+  `flatc` has declared or referenced before it: `flatc` refuses the schema. This
+  includes the fields `value`, `key` and `field_<n>` of the generated tables.
+- A struct, union or enum, or a generated table or enum, named `XT` beside a
+  table `X`: `flatc` names the object class of `X` `XT`. A struct `S` with a
+  tuple field `t` is such a pair, because the table of the tuple is `ST`. A
+  table named `Object` is not part of it, because its `Object_T` is not in the
+  barrel.
+- Two types whose `flatc` file names are equal, as `AB` and `Ab`, or `FooBar`
+  and `Foo_bar`. The types are the tables, the enums, the `<Union>Union` enum of
+  each union and the `<Interface>Ordinal` enum of each interface.
+- A struct, union or enum named as a global that the file of a table reads, when
+  that table is the declaration or has a field of its type: `BigInt` for a table
+  with a 64-bit integer field that is not optional, or a vector of them;
+  `Int8Array`, `Int16Array`, `Uint16Array`, `Int32Array`, `Uint32Array`,
+  `Float32Array` or `Float64Array` for a table with a vector of that element (a
+  boolean is an `Int8Array` and an enum an `Int32Array`); and `Uint8Array` for a
+  table with a string, `bytes`, a vector of strings, or a vector of numbers that
+  are not 64-bit integers.
 
 `decode<Name>` does not verify a constraint, and `encode<Name>` checks no
 constraint but one (D-11): the checks run in the generated Rust, compiled into
@@ -944,11 +997,18 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
     ([Names that `flatc` renames](#names-that-flatc-renames)).
   - An optional field named `constructor`, in `<base>.ts`, when the struct has
     an `init` function.
-- `flatc`'s TypeScript output does not qualify globals. A `struct`, `enum` or
-  `union` named `Uint8Array` or `BigInt` gives `flatc` output that does not
-  type-check when a table that holds it also has, for `Uint8Array`, a `bytes`
-  field, and for `BigInt`, a required 64-bit integer field. A `struct` of one of
-  these names that has such a field itself fails too, with no holder.
+- Some names fail beside another declaration and are not refused:
+  - a struct `<F>Vector` with a vector field `<f>`, as
+    `struct AVector { a : [boolean; 0..4] }`, when `flatc` writes `create<S>`:
+    the class declares `createAVector` twice;
+  - a field `<a>_byte_vector` or `<a>ByteVector` beside a string field `a`:
+    `flatc` refuses the schema.
+- The rules of
+  [Names that fail beside another declaration](#names-that-fail-beside-another-declaration)
+  read the tables of one package. These cases are not probed: imports across
+  packages, interface and service names beyond the identity enum, names against
+  `<Name>Box` beyond the object class and file name rules, and several packages
+  in one output directory.
 - A foreign struct, union or enum reached from a payload is refused. The
   designed path is to emit self-contained converters for it into the reaching
   package's file from `model.foreign`, with an import of the foreign package's
