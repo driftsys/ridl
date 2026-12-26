@@ -701,15 +701,17 @@ type Frame   : bytes   [8]
 | `string [min..]`                  | min to 256 characters |
 | `string [..max]`                  | 0 to max characters   |
 
-Each limit of a length is an integer from 0 to 2⁶⁴−1, written as a literal or as
-the name of a numeric constant. A negative limit, a limit that is not an integer
-and a `true`, `false` or string literal are TYPL-111. A name that no constant
-declares is an error without a code, and the name of a constant that is not
-numeric is TYPL-105. The minimum is not above the maximum (TYPL-104). `[min..]`
-keeps the default maximum of 256, so a minimum above 256 written this way is
-also TYPL-104. An open-ended length is a written bound, so TYPL-103 is not
-reported for it. An open-ended length takes no `match` clause. A `step` clause
-has no meaning on a length and is ignored.
+Each limit of a length is a whole number from 0 to 2⁶⁴−1, written as a literal
+or as the name of a numeric constant. A limit written with a decimal point is
+accepted when its value is whole: `3.0` is 3. A negative limit, a limit with a
+fractional part and a `true`, `false` or string literal are TYPL-111. A name
+that no constant declares is an error without a code, and the name of a constant
+that is not numeric is TYPL-105. The minimum is not above the maximum
+(TYPL-104). `[min..]` keeps the default maximum of 256, so a minimum above 256
+written this way is also TYPL-104. An open-ended length is a written bound, so
+TYPL-103 is not reported for it. An open-ended length takes no `match` clause. A
+length takes no `step` clause: `step` quantizes floats (§4.3), and on a length
+it is TYPL-105.
 
 A constraint takes `match` zero or more times after a length bound, and one or
 more times without a length bound. A value must match every clause. Clause order
@@ -1578,7 +1580,7 @@ scope is checked under, is in ridl §16.4.
 | TYPL-102 | `float` without both a range and a `step`                                                                                                                                                                                                                                                                                                              | warning; error if active profile requires          |
 | TYPL-103 | `string`/`bytes` without explicit bounds — default `[0..256]` applied                                                                                                                                                                                                                                                                                  | warning; error if active profile requires          |
 | TYPL-104 | range or length bound `min > max` — a `string` or `bytes` length, also where `[min..]` takes the default maximum of 256 (§5.3), or a count bound written as `min..max` with integers                                                                                                                                                                   | error                                              |
-| TYPL-105 | `step` type mismatch, non-positive, or larger than the range                                                                                                                                                                                                                                                                                           | error                                              |
+| TYPL-105 | `step` type mismatch, non-positive, or larger than the range — also a `step` on a `string` or `bytes` length                                                                                                                                                                                                                                           | error                                              |
 | TYPL-106 | invalid regex syntax in `match` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                                                                                                                                    | error                                              |
 | TYPL-107 | regex contradicts declared character bound — not implemented: the compiler does not emit it                                                                                                                                                                                                                                                            | warning                                            |
 | TYPL-108 | `const` value violates its declared type constraints                                                                                                                                                                                                                                                                                                   | error                                              |
