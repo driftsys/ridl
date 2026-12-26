@@ -179,11 +179,13 @@ reference to an enum of the package stays short, because the emit writes the
 enum before the tables that use it. This codec does not read the schema, so the
 spelling does not change what it encodes.
 
-A reference to another package is written `pkg.Name`, and `flatc` reads that
-name below the parent namespaces first too. With a package `b` and a package
-`a.b` that each declare `Z`, a reference to `b.Z` in the schema of `a.c` binds
-`a.b.Z` when `flatc` has read it. The schema syntax has no spelling that
-prevents this.
+`flatc` also reads a dotted name below the parent namespaces first, and the
+schema syntax has no spelling that prevents this. From `a.b` it reads `a.b.Z` in
+the packages `a.a.b` and `a.b.a.b` before `a.b`, so where one of them declares
+`Z` the reference stays short, and a parent's `Z` can then take it as above. A
+reference to another package is written `pkg.Name` and has the same limit: with
+a package `b` and a package `a.b` that each declare `Z`, a reference to `b.Z` in
+the schema of `a.c` binds `a.b.Z` when `flatc` has read it.
 
 ## `encode`, `verify`, `decode`, `MAX_SIZE`
 
