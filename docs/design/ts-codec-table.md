@@ -784,9 +784,13 @@ a tuple, a map entry or a box.
   tuple field `t` is such a pair, because the table of the tuple is `ST`. A
   table named `Object` is not part of it, because its `Object_T` is not in the
   barrel.
+- A struct, union or enum named `Object` beside one named `Object_`: `flatc`
+  writes both as the type `Object_`.
 - Two types whose `flatc` file names are equal, as `AB` and `Ab`, or `FooBar`
   and `Foo_bar`. The types are the tables, the enums, the `<Union>Union` enum of
-  each union and the `<Interface>Ordinal` enum of each interface.
+  each union and the `<Interface>Ordinal` enum of each interface. The inline
+  body of a service has the enum of the qualified name of the service:
+  `TPSvOrdinal` for the service `Sv` of package `t.p`.
 - A struct, union or enum named as a global that the file of a table reads, when
   that table is the declaration or has a field of its type: `BigInt` for a table
   with a 64-bit integer field that is not optional, or a vector of them;
@@ -998,9 +1002,9 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
   - An optional field named `constructor`, in `<base>.ts`, when the struct has
     an `init` function.
 - Some names fail beside another declaration and are not refused:
-  - a struct `<F>Vector` with a vector field `<f>`, as
-    `struct AVector { a : [boolean; 0..4] }`, when `flatc` writes `create<S>`:
-    the class declares `createAVector` twice;
+  - a struct `<F>Vector` with a vector field `<f>` (an array, a map or `bytes`),
+    as `struct AVector { a : [boolean; 0..4] }`: the class declares
+    `start<F>Vector` twice, one to start the table and one to start the vector;
   - a field `<a>_byte_vector` or `<a>ByteVector` beside a string field `a`:
     `flatc` refuses the schema.
 - The rules of
