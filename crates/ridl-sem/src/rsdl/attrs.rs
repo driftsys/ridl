@@ -330,8 +330,8 @@ fn sizing_key(
     }
 }
 
-/// `file = "stem"` on a deployment (rsdl §3.4): the text between the quotes,
-/// when it is a valid stem (`ridl_ir::artifact::is_valid_file_stem`). Any
+/// `file = "stem"` on a deployment (rsdl §3.4): the value of the string
+/// literal, when it is a valid stem (`ridl_ir::artifact::is_valid_file_stem`). Any
 /// other value — none, a name, a number, a list, or a string that is not a
 /// valid stem — is RSDL-710.
 fn file_stem(value: Option<ast::AttrValue>, site: Site, reporter: &mut Reporter) -> Option<String> {
@@ -339,10 +339,7 @@ fn file_stem(value: Option<ast::AttrValue>, site: Site, reporter: &mut Reporter)
         .as_ref()
         .and_then(ast::AttrValue::literal)
         .and_then(|literal| literal.string_lit_token())
-        .and_then(|token| {
-            let text = token.text();
-            Some(text.strip_prefix('"')?.strip_suffix('"')?.to_string())
-        })
+        .and_then(|token| ridl_syntax::string_value(token.text()).ok())
         .filter(|stem| ridl_ir::artifact::is_valid_file_stem(stem));
     if stem.is_none() {
         let written = match &value {
@@ -388,31 +385,26 @@ fn labels(value: Option<ast::AttrValue>, site: Site, reporter: &mut Reporter) ->
     }
 }
 
-/// `deprecated = "reason"` (rsdl §5, general form §4.7): the text between the
-/// quotes. A value of another shape draws FORM-101 and is dropped.
+/// `deprecated = "reason"` (rsdl §5, general form §4.7): the value of the
+/// string literal. A value of another shape draws FORM-101 and is dropped, and
+/// so is a literal with an invalid escape, which the parser reports.
 fn deprecated(
     value: Option<ast::AttrValue>,
     site: Site,
     reporter: &mut Reporter,
 ) -> Option<String> {
-    let reason = value
+    let token = value
         .and_then(|value| value.literal())
-        .and_then(|literal| literal.string_lit_token())
-        .map(|token| {
-            let text = token.text();
-            text.strip_prefix('"')
-                .and_then(|rest| rest.strip_suffix('"'))
-                .unwrap_or(text)
-                .to_string()
-        });
-    if reason.is_none() {
+        .and_then(|literal| literal.string_lit_token());
+    let Some(token) = token else {
         reporter.error(
             DiagCode::FORM_101,
             site,
             "expected `deprecated = \"reason\"`, a string literal (rsdl reference §5)".to_string(),
         );
-    }
-    reason
+        return None;
+    };
+    ridl_syntax::string_value(token.text()).ok()
 }
 
 /// The name a single-literal value holds — `solo`, `PLATFORM` — or `None` for

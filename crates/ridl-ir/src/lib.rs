@@ -1236,6 +1236,32 @@ pub mod v2 {
     }
 }
 
+/// `text` with each control character written as an escape (`\n`, `\t`,
+/// `\u{0}`), for a report or a hover that shows a value on one line. The IR
+/// holds the value of a string literal, which can hold such a character.
+/// Every other character, a backslash and a quote included, is unchanged.
+pub fn escape_controls(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.chars().any(char::is_control) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        if character.is_control() {
+            out.extend(character.escape_default());
+        } else {
+            out.push(character);
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// The value of a constant or of an init as one line of a report or a hover:
+/// [`escape_controls`], with each backslash written as two, so that a
+/// backslash and a `t` do not read as a tab.
+pub fn escape_value(value: &str) -> String {
+    escape_controls(&value.replace('\\', "\\\\")).into_owned()
+}
+
 pub mod artifact;
 pub mod catalog_hash;
 pub mod class;

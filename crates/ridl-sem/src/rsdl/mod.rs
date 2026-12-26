@@ -2374,6 +2374,23 @@ deployment Bench for Vehicle {
         assert_eq!(system.deployments[0].file, None);
     }
 
+    /// The `deprecated` reason and the `file` stem are string literals, so
+    /// each holds the value of its literal (typl reference §2.6).
+    #[test]
+    fn an_rsdl_string_attribute_holds_the_value_of_its_literal() {
+        let text = format!(
+            "{SIZED}deployment D for Vehicle [ file = \"v\\u0065h\", \
+             deprecated = \"use \\\"E\\\"\" ] {{ machine A {{ {SIZED_LINES} }} }}\n"
+        );
+        let system = check_topology(&[("veh/topology/x.rsdl", text.as_str())]);
+        assert_eq!(codes(&system), [] as [&str; 0]);
+        assert_eq!(system.deployments[0].file.as_deref(), Some("veh"));
+        assert_eq!(
+            system.deployments[0].attrs.deprecated.as_deref(),
+            Some("use \"E\"")
+        );
+    }
+
     /// rsdl §3.4, §13: a `file` value that is not a lowercase stem inside the
     /// output directory is RSDL-710, which blocks its own deployment and no
     /// other.

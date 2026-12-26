@@ -10033,3 +10033,47 @@ mod derived_fixed_layout {
         }
     }
 }
+
+mod string_values {
+    use ridl_ir::v2;
+
+    use crate::{diff_refs_with, render_json, render_text};
+
+    fn constant(value: &str) -> v2::Package {
+        v2::Package {
+            name: "veh.cluster".to_string(),
+            decls: vec![v2::Decl {
+                name: "A".to_string(),
+                kind: Some(v2::decl::Kind::ConstDef(v2::ConstDef {
+                    value: value.to_string(),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    /// The IR holds the value of a string literal, which can hold a line break.
+    /// The text report keeps one line for each change; the JSON report holds
+    /// the value itself.
+    #[test]
+    fn a_control_character_in_a_value_does_not_break_the_text_line() {
+        let (old, new) = (constant("a"), constant("a\n\t\0\\b"));
+        let report = diff_refs_with(&[&old], &[&new], &[], &[]);
+        let text = render_text(&report);
+        assert!(text.contains(r"a -> a\n\t\u{0}\\b"), "{text:?}");
+        let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap();
+        assert_eq!(json["changes"][0]["after"], "a\n\t\0\\b");
+    }
+
+    /// A backslash is written as two, so that a backslash and a `t` do not
+    /// read as a tab. This is the change a value of an earlier release, which
+    /// held the source text of its literal, shows against the value now.
+    #[test]
+    fn a_backslash_in_a_value_does_not_read_as_an_escape() {
+        let (old, new) = (constant(r"a\tb"), constant("a\tb"));
+        let text = render_text(&diff_refs_with(&[&old], &[&new], &[], &[]));
+        assert!(text.contains(r"a\\tb -> a\tb"), "{text:?}");
+    }
+}

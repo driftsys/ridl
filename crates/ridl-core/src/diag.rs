@@ -257,7 +257,9 @@ diag_codes! {
         FORM_101 = "FORM-101", Error,
             "expected a specific token, or a construct the grammar admits here";
 
-        /// Unexpected token — also the code for nesting past the depth the
+        /// Unexpected token — also the code for a literal the reference grammar
+        /// does not admit, such as a string literal with an invalid escape
+        /// (typl reference §2.6), and for nesting past the depth the
         /// parser follows (`MAX_TYPE_DEPTH` in `ridl-syntax`): a type, an
         /// attribute value, a parenthesised group, or an expression tree,
         /// whose height each binary operator, member access, group and
