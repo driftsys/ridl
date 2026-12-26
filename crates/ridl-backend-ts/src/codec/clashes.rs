@@ -469,16 +469,7 @@ impl<'a> Codec<'a> {
                 ),
             ));
         }
-        // `flatc` writes the type `Object` as `Object_`.
-        let mut objects = types
-            .iter()
-            .filter(|(name, _)| flatc_type(name) == "Object_");
-        if let (Some((_, first)), Some((_, second))) = (objects.next(), objects.next()) {
-            return self.refusal(
-                &format!("{first} and {second}"),
-                "`flatc --ts` writes both as the type `Object_`",
-            );
-        }
+        self.check_object_pair()?;
         let names: HashMap<&str, &str> = types
             .iter()
             .map(|(name, label)| (flatc_type(name), label.as_str()))
@@ -512,6 +503,42 @@ impl<'a> Codec<'a> {
             files.insert(file, label);
         }
         Ok(())
+    }
+
+    /// `flatc` writes the type `Object` as `Object_`. The code generated for a
+    /// pair of the two does not type-check when `Object` is an enum, when
+    /// `Object_` is an enum and `Object` is public, or when `Object_` is a
+    /// struct or a union and is public.
+    fn check_object_pair(&self) -> Result<(), GenerateError> {
+        let find = |name: &str| {
+            self.model.declarations.iter().find(|declaration| {
+                declared_name(declaration) == name
+                    && matches!(
+                        declaration.kind,
+                        Some(
+                            v1::declaration::Kind::Struct(_)
+                                | v1::declaration::Kind::Union(_)
+                                | v1::declaration::Kind::Enum(_)
+                        )
+                    )
+            })
+        };
+        let (Some(object), Some(other)) = (find("Object"), find("Object_")) else {
+            return Ok(());
+        };
+        let is_enum = |declaration: &v1::Declaration| {
+            matches!(declaration.kind, Some(v1::declaration::Kind::Enum(_)))
+        };
+        let public =
+            |declaration: &v1::Declaration| declaration.visibility() != v1::Visibility::Internal;
+        let fails = is_enum(object) || public(if is_enum(other) { object } else { other });
+        if !fails {
+            return Ok(());
+        }
+        self.refusal(
+            &format!("{} and {}", label(object), label(other)),
+            "`flatc --ts` writes both as the type `Object_`",
+        )
     }
 
     /// The file of a table declares its own name and imports the types of its

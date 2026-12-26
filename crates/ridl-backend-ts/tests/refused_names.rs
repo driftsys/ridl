@@ -888,6 +888,15 @@ fn a_field_with_the_name_of_a_table_read_before_it_is_refused() {
             "struct reserved_1 { a : boolean }\nstruct H { reserved 1  b : boolean }",
             message("reserved_1", "struct `H`", "struct `reserved_1`"),
         ),
+        // The map is not the first field of its struct.
+        (
+            "struct key { x : boolean }\nstruct H { a : boolean  m : [string [0..2]: boolean; 0..2] }",
+            message(
+                "key",
+                "the entry table of the map in field `m` of struct `H`",
+                "struct `key`",
+            ),
+        ),
         (
             "struct value { x : boolean }\nstruct Q { a : boolean }\nstruct R { a : boolean }\n\
              union U { q : Q  r : R }",
@@ -1106,42 +1115,76 @@ fn a_type_that_hides_a_global_of_flatc_is_refused() {
     ]);
 }
 
-/// `flatc` writes the type `Object` as `Object_`.
+/// `flatc` writes the type `Object` as `Object_`. The pair fails when `Object`
+/// is an enum, when the `Object_` of an enum `Object_` beside it is public, or
+/// when a struct or union `Object_` is public.
 #[test]
 fn a_type_named_object_beside_one_named_object_underscore_is_refused() {
-    let message = |a: &str, b: &str| {
-        refuses(
-            &format!("{a} and {b}"),
-            "`flatc --ts` writes both as the type `Object_`",
+    let two = "struct Q { a : boolean }\nstruct R { a : boolean }\n";
+    let declaration = |visibility: &str, kind: &str, name: &str| match kind {
+        "struct" => format!("{visibility}struct {name} {{ a : boolean }}"),
+        "enum" => format!("{visibility}enum {name} {{\n  A = 0\n}}"),
+        "enum without 0" => format!("{visibility}enum {name} {{\n  B = 1\n}}"),
+        _ => format!("{visibility}union {name} {{ q : Q  r : R }}"),
+    };
+    let body = |object: (&str, &str), other: (&str, &str)| {
+        format!(
+            "{two}{}\n{}",
+            declaration(object.0, object.1, "Object"),
+            declaration(other.0, other.1, "Object_")
         )
     };
-    let two = "struct Q { a : boolean }\nstruct R { a : boolean }\n";
-    assert_codec_refuses(&[
-        (
-            "struct Object { a : boolean }\nstruct Object_ { a : boolean }",
-            message("struct `Object`", "struct `Object_`"),
-        ),
-        (
-            "struct Object { a : boolean }\nenum Object_ {\n  A = 0\n}",
-            message("struct `Object`", "enum `Object_`"),
-        ),
-        (
-            "enum Object {\n  A = 0\n}\nstruct Object_ { a : boolean }",
-            message("struct `Object_`", "enum `Object`"),
-        ),
-        (
-            "enum Object {\n  A = 0\n}\nenum Object_ {\n  A = 0\n}",
-            message("enum `Object`", "enum `Object_`"),
-        ),
-        (
-            &format!("{two}union Object {{ q : Q  r : R }}\nstruct Object_ {{ a : boolean }}"),
-            message("union `Object`", "struct `Object_`"),
-        ),
-    ]);
-    assert_accepted(&[
-        "struct Object_ { a : boolean }",
-        "struct Object { a : boolean }\ntype Object_ : integer [0..5]",
-    ]);
+    let noun = |kind: &str| kind.split(' ').next().unwrap_or_default().to_string();
+    let refused = [
+        (("", "struct"), ("", "struct")),
+        (("", "union"), ("", "struct")),
+        (("internal ", "struct"), ("", "struct")),
+        (("internal ", "union"), ("", "struct")),
+        (("", "struct"), ("", "enum")),
+        (("", "struct"), ("internal ", "enum")),
+        (("", "union"), ("internal ", "enum without 0")),
+        (("", "enum"), ("", "struct")),
+        (("", "enum"), ("internal ", "struct")),
+        (("internal ", "enum"), ("internal ", "struct")),
+        (("internal ", "enum without 0"), ("internal ", "union")),
+        (("", "enum"), ("", "enum")),
+    ];
+    let cases: Vec<(String, String)> = refused
+        .iter()
+        .map(|&(object, other)| {
+            let message = refuses(
+                &format!(
+                    "{} `Object` and {} `Object_`",
+                    noun(object.1),
+                    noun(other.1)
+                ),
+                "`flatc --ts` writes both as the type `Object_`",
+            );
+            (body(object, other), message)
+        })
+        .collect();
+    let cases: Vec<(&str, String)> = cases
+        .iter()
+        .map(|(body, message)| (body.as_str(), message.clone()))
+        .collect();
+    let accepted = [
+        (("", "struct"), ("internal ", "struct")),
+        (("", "union"), ("internal ", "struct")),
+        (("", "struct"), ("internal ", "union")),
+        (("internal ", "struct"), ("internal ", "struct")),
+        (("internal ", "struct"), ("", "enum")),
+        (("internal ", "struct"), ("", "enum without 0")),
+        (("internal ", "struct"), ("internal ", "enum")),
+        (("internal ", "union"), ("", "enum")),
+    ];
+    let mut bodies: Vec<String> = accepted
+        .iter()
+        .map(|&(object, other)| body(object, other))
+        .collect();
+    bodies.push("struct Object_ { a : boolean }".to_string());
+    bodies.push("struct Object { a : boolean }\ntype Object_ : integer [0..5]".to_string());
+    assert_accepted(&bodies.iter().map(String::as_str).collect::<Vec<_>>());
+    assert_codec_refuses(&cases);
 }
 
 /// The identity enum of the inline body of a service is named after the
