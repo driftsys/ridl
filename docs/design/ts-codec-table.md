@@ -784,8 +784,10 @@ a tuple, a map entry or a box.
   tuple field `t` is such a pair, because the table of the tuple is `ST`. A
   table named `Object` is not part of it, because its `Object_T` is not in the
   barrel.
-- A struct, union or enum named `Object` beside one named `Object_`: `flatc`
-  writes both as the type `Object_`.
+- A struct, union or enum named `Object` beside one named `Object_`, when
+  `Object` is an enum, when `Object_` is an enum and `Object` is public, or when
+  `Object_` is a struct or a union and is public. `flatc` writes both as the
+  type `Object_`.
 - Two types whose `flatc` file names are equal, as `AB` and `Ab`, or `FooBar`
   and `Foo_bar`. The types are the tables, the enums, the `<Union>Union` enum of
   each union and the `<Interface>Ordinal` enum of each interface. The inline
@@ -1005,6 +1007,10 @@ key. The TypeScript emit and `@driftsys/ridl-runtime` are not frozen surfaces.
   - a struct `<F>Vector` with a vector field `<f>` (an array, a map or `bytes`),
     as `struct AVector { a : [boolean; 0..4] }`: the class declares
     `start<F>Vector` twice, one to start the table and one to start the vector;
+  - an `internal` struct or union `Object` beside an enum `Object_`, when one
+    table has a field of each, as
+    `enum Object_ { A = 0 } internal struct Object { a : boolean } internal struct H { a : Object  b : Object_ }`:
+    the file of the table imports both as `Object_`;
   - a field `<a>_byte_vector` or `<a>ByteVector` beside a string field `a`:
     `flatc` refuses the schema.
 - The rules of
