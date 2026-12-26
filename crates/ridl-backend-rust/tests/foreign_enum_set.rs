@@ -17,10 +17,14 @@ enum Mode { OFF = 0  ON = 1 }
 enumset Modes : Mode
 enumset Bits { A = 0  B = 40 }
 open enumset Lamps { LOW = 0  HIGH = 1 }
+struct Local { twin : [Modes; 2] }
 ";
 
-/// Every position of an enum set in a payload. Each declaration after `x.a`
-/// is in the package `x.b`.
+/// The package `x.b`, which uses the enum sets of `x.a`: struct fields (plain,
+/// optional, fixed-length array, variable-length array, map value, tuple,
+/// deprecated), union arms, signal, event and fixed payloads, command and query
+/// parameters, query results (plain, tuple, fallible), both stream directions,
+/// and an inline service.
 const USING: &str = "package x.b
 struct Panel {
   modes : x.a.Modes
@@ -34,6 +38,7 @@ struct Panel {
   /// @deprecated \"read `modes`\"
   old : x.a.Modes
 }
+error enum Failure { BUSY = 0 }
 union Pick {
   modes : x.a.Modes
   bits : x.a.Bits
@@ -45,6 +50,15 @@ interface Station {
   signal modes : x.a.Modes @[50ms..500ms]
   command set(bits : x.a.Bits, lamps : x.a.Lamps) @[..50ms]
   query read(modes : x.a.Modes) : x.a.Lamps @[..50ms]
+  fixed flags : x.a.Modes
+  query both() : (modes : x.a.Modes, bits : x.a.Bits) @[..50ms]
+  query tryRead(lamps : x.a.Lamps) : Panel | Failure @[..50ms]
+  query history(bits : x.a.Bits) : <x.a.Modes> @[..1s]
+  command load(data : <x.a.Lamps>) @[..1s]
+}
+service Wheels {
+  signal ticks : x.a.Modes @[50ms..500ms]
+  event slipped : x.a.Bits @[50ms..500ms]
 }
 ";
 
@@ -125,13 +139,29 @@ fn an_enum_set_of_another_package_compiles_and_round_trips() {
         .expect("the build runs");
     assert!(!run.has_error(), "{:?}", run.diagnostics);
 
-    // The fill of a fixed-length array of a set of another package is not a
-    // closure around a bare `default` call, which `clippy::redundant_closure`
-    // refuses and this `rustc` build does not check.
-    let using = std::fs::read_to_string(out.join("x.b.rs")).expect("x.b.rs is read");
+    // `clippy` refuses two forms that this `rustc` build accepts, so they are
+    // checked in the text: `unwrap_or` over a `default` call
+    // (`clippy::unwrap_or_default`), and a closure around a bare `default`
+    // call (`clippy::redundant_closure`). Whitespace is removed because the
+    // layout of the generated file may break a call over lines.
+    let compact = |file: &str| -> String {
+        let text = std::fs::read_to_string(out.join(file)).expect("the module is read");
+        text.split_whitespace().collect()
+    };
+    let using = compact("x.b.rs");
     assert!(
-        !using.contains("unwrap_or_else(|| <"),
+        !using.contains("unwrap_or(<crate::x::a::"),
+        "an `unwrap_or` over a `default` call draws a clippy warning"
+    );
+    assert!(using.contains(".unwrap_or_default()"));
+    assert!(
+        !using.contains("unwrap_or_else(||<"),
         "a closure that only calls `default` draws a clippy warning"
+    );
+    // The code of the declaring package keeps the constructor.
+    assert!(
+        compact("x.a.rs").contains("unwrap_or_else(||Modes(0i64))"),
+        "a set of the same package is filled through its constructor"
     );
 
     let ridl_rt = rustc::ridl_rt_rlib(root);
