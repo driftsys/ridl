@@ -420,7 +420,7 @@ diag_codes! {
 
         /// Integer range bound, length or count bound, `reserved` value or
         /// enumset bit position outside its domain, including a negative length or
-        /// count bound and a `string`/`bytes` length limit that is not an integer
+        /// count bound and a `string`/`bytes` length limit that is not a whole number
         /// (typl §4.2, §5.3, §16.2).
         TYPL_111 = "TYPL-111", Error,
             "integer bound or `reserved` value outside its domain";
