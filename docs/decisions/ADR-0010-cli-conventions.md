@@ -73,6 +73,14 @@ Amended 2026-11-25 by [ADR-0036](ADR-0036-workspace-toolchain-pins.md) decision
 11: decision 1 states the exit status of a command that hands off to another
 release.
 
+Amended 2026-12-26 (issue driftsys/ridl#1577): decision 1's exit 2 includes a
+file that the command line names and whose extension is not `.typl`, `.ridl` or
+`.rsdl`, in every subcommand that reads source files; `ridl fmt` does not write
+it. Before, the file was read as typl, or was ignored inside a package. A
+`.rxdl` or `.rmdl` file keeps its earlier treatment, except that `ridl fmt`
+refuses it. The [CLI reference](../book/cli-reference.md#source-file-extensions)
+states the rule and what it accepts besides the three extensions.
+
 ## Context
 
 Issue driftsys/ridl#194, found while writing the book's CLI reference (PR

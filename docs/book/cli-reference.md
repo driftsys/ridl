@@ -120,7 +120,8 @@ Options:
 `PATH` is a `.typl`, `.ridl` or `.rsdl` file, a package directory, or a
 workspace root, and defaults to the current directory. A `.rxdl` or `.rmdl` file
 is refused as `PATH` when no `ridl.toml` is at or above it, as the next
-paragraph says. A `PATH` inside a workspace member loads the whole workspace
+paragraph says; [Source file extensions](#source-file-extensions) covers the
+other extensions. A `PATH` inside a workspace member loads the whole workspace
 whose `members` lists the member (ADR-0002 §4): the root's `[lints]`, the
 `[defaults]` keys and `[imports]` apply, imports of sibling members resolve, and
 the report holds only the diagnostics of files under the member, except for a
@@ -145,7 +146,22 @@ declarations are not in the build. A bare `.rxdl` or `.rmdl` file given as the
 entry with no `ridl.toml` at or above it is refused: every command that loads
 source through the loader, such as `ridl check`, `ridl build` and `ridl diff`,
 exits 2 with an error that names the extension as unsupported, and compiles
-nothing.
+nothing. A file with any other extension, or with none, is ignored in a package
+directory with no diagnostic.
+
+<a id="source-file-extensions"></a>
+
+**Source file extensions.** A file that the command line names must have the
+extension `.typl`, `.ridl` or `.rsdl`. `ridl check`, `ridl build`,
+`ridl baseline`, `ridl test`, `ridl diff`, `ridl lock`, `ridl vendor`,
+`ridl fmt`, `ridlc check` and `ridlc build` refuse a file with another
+extension, or with none, with or without a `ridl.toml` above it: they exit 2,
+name the file and the three extensions, and write nothing. `ridl fmt` also
+refuses a `.rxdl` or `.rmdl` file, and the message says that the profile has no
+implementation; the other commands treat those two as the paragraph above says.
+Except for `ridl fmt`, a `ridl.toml` path is accepted: it names its workspace.
+`ridl diff` also accepts an `.ir.json` snapshot. An extension in upper case,
+such as `.RIDL`, is not refused; the file is read as typl.
 
 **It writes `~/.ridl/cache` and `ridl.lock`, but only when the manifest declares
 `[imports]`.** `ridl check` loads, resolves, and checks the workspace. When the
@@ -1623,7 +1639,9 @@ canonical form, unless `--check` is given or the file fails to parse. The walk
 skips `vendor/` at every manifest root it meets, including one below a `PATH`
 that has no `ridl.toml`; [`ridl vendor`](#ridl-vendor) fills that directory with
 copies of remote units that belong to their own owners. A `PATH` that is such a
-directory or lies under it is refused with exit 2. An `.rsdl` file takes the
+directory or lies under it is refused with exit 2. A `PATH` that is a file with
+another extension than the three is refused with exit 2 and is not rewritten
+([Source file extensions](#source-file-extensions)). An `.rsdl` file takes the
 file layout (the header, one blank line between declarations). Systems,
 components, distributions, deployments and machines use canonical brace bodies,
 references and attributes. Deployments keep `for` before header attributes and
@@ -1807,24 +1825,25 @@ Options:
 
 `OLD` and `NEW` each take one of three forms: an `.ir.json` snapshot, a
 directory of them (the shape `.ridl/baseline/` takes), or source — a file, a
-package directory, or a workspace root — compiled in process. Only IR artifacts
-are recognised by name, and three inputs are refused rather than compiled (exit
-2): an `.ir.txtpb` or `.ir.binpb` file, because diffs and baselines read
-`.ir.json` only ([ADR-0014][adr-0014] decision 5); a directory that holds IR
-artifacts but no `.ir.json` snapshot and no source — no `ridl.toml` and no
-`.typl`/`.ridl` file — which is a snapshot directory in a refused encoding, not
-a source tree; and a directory with no source whose `.ir.json` snapshots sit one
-level below it, which is a path aimed one level too high. A directory is also
-exit 2, naming the entry, when an entry inside it named like a snapshot cannot
-be stat'ed — a symlink to a file that is gone — because skipping the entry would
-compare against a set one snapshot short; this is checked before the directory
-is read as a source tree, so a source directory holding such an entry is refused
-too. When the directory lies in a workspace whose root the running release
-refuses (a root release refusal: MANI-024, MANI-025 or MANI-026), that refusal
-replaces the message, and the command never hands it to another release. Every
-other input reaches the source compiler. Omit both and pass
-`--explain <CATEGORY>` instead to print that category's classification rule
-without comparing anything.
+package directory, or a workspace root — compiled in process. A file that is
+neither an IR artifact nor a source file is refused
+([Source file extensions](#source-file-extensions)). Only IR artifacts are
+recognised by name, and three inputs are refused rather than compiled (exit 2):
+an `.ir.txtpb` or `.ir.binpb` file, because diffs and baselines read `.ir.json`
+only ([ADR-0014][adr-0014] decision 5); a directory that holds IR artifacts but
+no `.ir.json` snapshot and no source — no `ridl.toml` and no `.typl`/`.ridl`
+file — which is a snapshot directory in a refused encoding, not a source tree;
+and a directory with no source whose `.ir.json` snapshots sit one level below
+it, which is a path aimed one level too high. A directory is also exit 2, naming
+the entry, when an entry inside it named like a snapshot cannot be stat'ed — a
+symlink to a file that is gone — because skipping the entry would compare
+against a set one snapshot short; this is checked before the directory is read
+as a source tree, so a source directory holding such an entry is refused too.
+When the directory lies in a workspace whose root the running release refuses (a
+root release refusal: MANI-024, MANI-025 or MANI-026), that refusal replaces the
+message, and the command never hands it to another release. Every other input
+reaches the source compiler. Omit both and pass `--explain <CATEGORY>` instead
+to print that category's classification rule without comparing anything.
 
 `--encoding <ENCODING>` names an encoding the change is judged for, with the
 names a manifest's `[backend.<name>] encodings` list takes (`flatbuffers`,
@@ -2939,7 +2958,8 @@ Options:
 is a unit directory, a workspace root or a file, and defaults to the current
 directory; the command acts on the manifest root above it, found as `ridl check`
 finds it, so `vendor/` is at the workspace root whichever member the command
-runs from. It then does three things:
+runs from. A file with another extension is refused
+([Source file extensions](#source-file-extensions)). It then does three things:
 
 1. It takes the union of the `[imports]` of the root manifest and of every
    member.
@@ -3314,6 +3334,9 @@ Reach for `ridl` unless you are scripting the compiler directly and want its
 stable, default-free flags.
 
 ## Exit codes across the toolchain
+
+Every command below that reads source files also exits 2 for a named file that
+is not a source file ([Source file extensions](#source-file-extensions)).
 
 | Command                      | 0                                                                                                                   | 1                                                                                                                                                                                                                                                                                                                                        | 2                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
