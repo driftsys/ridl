@@ -109,8 +109,8 @@ use crate::codec::{
 };
 use crate::descriptors::interactions;
 use crate::{
-    Ctx, GenerateError, ScalarBacking, allow_dead_code_if_internal, class_backing, declared, ident,
-    pascal_of, snake_of, type_path,
+    Ctx, GenerateError, ScalarBacking, allow_dead_code_if_internal, class_backing, declared,
+    empty_enum_set, ident, or_empty_enum_set, pascal_of, snake_of, type_path,
 };
 
 /// Emits the proto3 codec for the package `ctx` was built over.
@@ -535,9 +535,10 @@ impl Scalar {
             }
             Repr::EnumSet { name, .. } => {
                 let ty = type_path(name);
+                let or_empty = or_empty_enum_set(name);
                 quote! {
                     <#ty as ::core::convert::TryFrom<::core::primitive::i64>>::try_from(#language)
-                        .unwrap_or(#ty(0i64))
+                        #or_empty
                 }
             }
         }
@@ -569,10 +570,7 @@ impl Scalar {
                 let variant = ident(zero.as_ref().unwrap_or(first));
                 quote! { #ty::#variant }
             }
-            Repr::EnumSet { name, .. } => {
-                let ty = type_path(name);
-                quote! { #ty(0i64) }
-            }
+            Repr::EnumSet { name, .. } => empty_enum_set(name),
         }
     }
 
@@ -2651,11 +2649,22 @@ impl<'a> Codec<'a> {
                 WireKind::Array {
                     element, min, max, ..
                 } if min == max && !field.optional => {
-                    let fill = self.decode_default(element);
+                    // A closure that only calls the `default` of an enum set
+                    // of another package draws `clippy::redundant_closure`.
+                    let next = match &element.kind {
+                        WireKind::Scalar(Scalar {
+                            repr: Repr::EnumSet { name, .. },
+                            ..
+                        }) if name.contains('.') => quote! { __it.next().unwrap_or_default() },
+                        _ => {
+                            let fill = self.decode_default(element);
+                            quote! { __it.next().unwrap_or_else(|| #fill) }
+                        }
+                    };
                     quote! {
                         {
                             let mut __it = #binding.into_iter();
-                            ::core::array::from_fn(|_| __it.next().unwrap_or_else(|| #fill))
+                            ::core::array::from_fn(|_| #next)
                         }
                     }
                 }

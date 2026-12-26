@@ -72,8 +72,8 @@ use ridl_ir::codegen::v1;
 
 use crate::{
     Ctx, GenerateError, ScalarBacking, allow_dead_code_if_internal, check_flatbuffers_bound,
-    class_backing, declared, ident, model_type_tokens, pascal_of, tuple_name, type_path,
-    vis_tokens, zero_is_legal,
+    class_backing, declared, empty_enum_set, ident, model_type_tokens, or_empty_enum_set,
+    pascal_of, tuple_name, type_path, vis_tokens, zero_is_legal,
 };
 
 /// The alignment every buffer this codec writes is finished at: eight, the
@@ -430,10 +430,7 @@ impl Scalar {
                 let variant = ident(zero.as_ref().unwrap_or(first));
                 quote! { #ty::#variant }
             }
-            Repr::EnumSet { name, .. } => {
-                let ty = type_path(name);
-                quote! { #ty(0i64) }
-            }
+            Repr::EnumSet { name, .. } => empty_enum_set(name),
         }
     }
 
@@ -506,9 +503,10 @@ impl Scalar {
             }
             Repr::EnumSet { name, .. } => {
                 let ty = type_path(name);
+                let or_empty = or_empty_enum_set(name);
                 quote! {
                     <#ty as ::core::convert::TryFrom<::core::primitive::i64>>::try_from(#widened)
-                        .unwrap_or(#ty(0i64))
+                        #or_empty
                 }
             }
         }

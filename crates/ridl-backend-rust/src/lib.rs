@@ -2681,6 +2681,31 @@ pub(crate) fn type_path(reference: &str) -> TokenStream {
     }
 }
 
+/// The empty value of the enum set `reference`, as a decoder builds it.
+///
+/// The tuple constructor of a generated enum set is private to the module of
+/// its package, so code for a set of another package (a qualified
+/// `reference`) calls the public `Default` impl, which is the empty set.
+pub(crate) fn empty_enum_set(reference: &str) -> TokenStream {
+    let ty = type_path(reference);
+    if reference.contains('.') {
+        quote! { <#ty as ::core::default::Default>::default() }
+    } else {
+        quote! { #ty(0i64) }
+    }
+}
+
+/// The call that ends a `Result` of the enum set `reference` with its empty
+/// value, for the two cases [`empty_enum_set`] describes.
+pub(crate) fn or_empty_enum_set(reference: &str) -> TokenStream {
+    if reference.contains('.') {
+        quote! { .unwrap_or_default() }
+    } else {
+        let empty = empty_enum_set(reference);
+        quote! { .unwrap_or(#empty) }
+    }
+}
+
 /// `crate::<segments>::` for an item that package `package` defines at its
 /// own scope under the Rust name `item`, and
 /// `crate::<segments>::__ridl_package::` when a child package's module hides

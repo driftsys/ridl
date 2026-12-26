@@ -65,8 +65,8 @@ use crate::codec::{
 use crate::transcode::PayloadOwner;
 use crate::{
     Ctx, GenerateError, ScalarBacking, allow_dead_code_if_internal, camel_of, class_backing,
-    declared, defaults, ident, model_type_tokens, pascal_of, snake_of, tuple_name, type_path,
-    vis_tokens,
+    declared, defaults, ident, model_type_tokens, or_empty_enum_set, pascal_of, snake_of,
+    tuple_name, type_path, vis_tokens,
 };
 
 /// The layout one head struct was emitted from, as the drift test reads it:
@@ -2519,10 +2519,16 @@ impl<'a> Codec<'a> {
                         .unwrap_or(#path::#first)
                 }
             }
-            ScalarShape::EnumSet(_, path) => quote! {
-                <#path as ::core::convert::TryFrom<::core::primitive::i64>>::try_from(#widened)
-                    .unwrap_or(#path(0i64))
-            },
+            ScalarShape::EnumSet(_, path) => {
+                let Some(v1::r#type::Kind::Named(reference)) = ty.kind.as_ref() else {
+                    return fail("a podbuf enum set is read from no named type".to_string());
+                };
+                let or_empty = or_empty_enum_set(&reference.reference);
+                quote! {
+                    <#path as ::core::convert::TryFrom<::core::primitive::i64>>::try_from(#widened)
+                        #or_empty
+                }
+            }
             ScalarShape::Inline(..) => widened,
         })
     }
