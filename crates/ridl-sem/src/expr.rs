@@ -45,7 +45,8 @@ pub enum NumericBacking {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExprType {
     Boolean,
-    /// A numeric value: the canonical named-type reference, or the empty
+    /// A numeric value: the canonical named-type reference; `integer` or
+    /// `float` for a value declared with that bare primitive; or the empty
     /// string for a bare numeric literal, which unifies with any numeric
     /// operand (expr-core §5.2). The backing decides the `%` rule.
     Numeric(String, NumericBacking),
@@ -593,10 +594,11 @@ fn infer_binary(
         let operands = [(binary.lhs(), &rhs), (binary.rhs(), &lhs)];
         for (operand, other) in operands {
             if let Some(operand) = operand
-                // A bare literal has no type reference. Two literals are
-                // not an integer value beside a literal.
+                // Only a value of a named type counts: a named reference is
+                // qualified, so it holds a `.`. A literal and a bare
+                // `integer` value are not one (expr-core §5.3).
                 && matches!(other, ExprType::Numeric(reference, NumericBacking::Integer)
-                    if !reference.is_empty())
+                    if reference.contains('.'))
                 && int_literal(&operand).is_some_and(|value| crate::check::outside_int64(&value))
             {
                 let range = operand.syntax().text_range();

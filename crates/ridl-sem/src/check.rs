@@ -5640,7 +5640,15 @@ impl Checker<'_> {
         // The declared type wins — it is what makes `MAX_SPEED` a `Speed` and
         // not a bare literal (expr-core §9, typl §5.7).
         if let Some(type_ref) = decl.type_ref() {
-            return self.expr_type_of_path_in(&resolution, &type_ref);
+            // A bare primitive names no declaration. Its reference is the
+            // primitive itself, so it unifies with literals and with values of
+            // the same primitive, never with a named type (expr-core §5.2).
+            let bare = |primitive: &str, backing| ExprType::Numeric(primitive.to_string(), backing);
+            return match significant_text(type_ref.syntax()).as_str() {
+                primitive @ "integer" => bare(primitive, expr::NumericBacking::Integer),
+                primitive @ "float" => bare(primitive, expr::NumericBacking::Float),
+                _ => self.expr_type_of_path_in(&resolution, &type_ref),
+            };
         }
         let Some(literal) = decl.value() else {
             return unknown();
@@ -15227,6 +15235,106 @@ interface I {\n\
             "the message names both named types: {}",
             checked.diagnostics[0].message
         );
+    }
+
+    /// A source whose one command carries `require {clause}`, after the
+    /// constants in `consts`.
+    fn bare_constant_source(consts: &str, clause: &str) -> String {
+        format!(
+            "package app\n\
+type Count : integer [0..100]\n\
+type Ratio : float [0.0..100.0 step 0.5]\n\
+type Speed : km/h [0.0..300.0 step 0.5]\n\
+{consts}\n\
+interface I {{\n  command c(x: Count, f: Ratio, v: Speed) [ require {clause} ] @[..50ms]\n}}\n"
+        )
+    }
+
+    const BARE_CONSTANTS: &str = "const K : integer = 10\n\
+const L : float = 2.5\n\
+const M : integer = 3\n\
+const PLAIN = 3\n\
+const CHAIN = K\n\
+const TYPED_CHAIN : integer = K\n\
+const T : string = \"a\"";
+
+    #[test]
+    fn a_bare_integer_or_float_constant_is_in_the_numeric_domain() {
+        for clause in [
+            "K > 5 && x > 0",
+            "K == 10",
+            "K + 1 > K % 3",
+            "-K < 0",
+            "L > 1.0 && L < 3",
+            "K < M",
+            "K < PLAIN",
+            "K < CHAIN",
+            "K < TYPED_CHAIN",
+            // The `int64` rule needs a value with a named type (expr-core §5.3).
+            "K < 99999999999999999999",
+        ] {
+            let checked = check_ridl("app", &bare_constant_source(BARE_CONSTANTS, clause));
+            assert!(
+                codes(&checked).is_empty(),
+                "{clause}: {:?}",
+                checked.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn a_bare_constant_does_not_unify_with_another_type() {
+        for (clause, found) in [
+            ("x < K", "`app.Count` and `integer`"),
+            ("x + K > 0", "`app.Count` and `integer`"),
+            ("v < K", "`app.Speed` and `integer`"),
+            ("f < L", "`app.Ratio` and `float`"),
+            ("x < CHAIN", "`app.Count` and `integer`"),
+            ("x < TYPED_CHAIN", "`app.Count` and `integer`"),
+            ("K < L", "`integer` and `float`"),
+            ("x > K + 1", "`app.Count` and `integer`"),
+            ("L % 2 == 0", "`float` and a numeric literal"),
+            // A string constant stays outside the subset.
+            ("T == T", "constant of type `string`"),
+        ] {
+            let checked = check_ridl("app", &bare_constant_source(BARE_CONSTANTS, clause));
+            assert!(
+                !checked.diagnostics.is_empty()
+                    && codes(&checked).iter().all(|code| *code == "RIDL-306"),
+                "{clause}: {:?}",
+                checked.diagnostics
+            );
+            let message = &checked.diagnostics[0].message;
+            assert!(message.contains(found), "{clause}: {message}");
+        }
+    }
+
+    #[test]
+    fn an_imported_bare_constant_is_in_the_numeric_domain() {
+        let mut db = RidlDatabase::default();
+        let std = std_package(&mut db);
+        let common = package(
+            &db,
+            "veh.common",
+            "package veh.common\n\
+const K : integer = 10\n\
+const L : float = 2.5\n",
+        );
+        let cluster = ridl_package(
+            &db,
+            "veh.cluster",
+            "package veh.cluster\n\
+import veh.common.K\n\
+import veh.common.L\n\
+type Count : integer [0..100]\n\
+const H = K\n\
+interface I {\n\
+  query q(x: Count): Count [ require K > 5 && L > 1.0 && H > 5 ensure result > 0 && K > 0 ] @[..50ms]\n\
+}\n",
+        );
+        let ws = Workspace::new(&db, vec![cluster, common], BTreeMap::new());
+        let checked = check_package(&db, ws, cluster, std);
+        assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
     }
 
     #[test]
