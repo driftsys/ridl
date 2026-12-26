@@ -67,6 +67,15 @@ fn an_enum_used_before_its_declaration_is_written_first() {
     }
 }
 
+/// `flatc` rejects an enum written twice ("enum already exists").
+#[test]
+fn an_enum_that_two_tables_need_is_written_once() {
+    assert_order(
+        &format!("struct S {{\n  f: Z\n}}\nstruct T {{\n  f: Z\n}}\n{Z}"),
+        &["enum Z", "table S", "table T", "table ZBox"],
+    );
+}
+
 #[test]
 fn an_enum_with_a_null_value_used_before_its_declaration_is_written_first() {
     let null = "enum Z {\n  null = 0\n  b = 1\n}\n";
@@ -143,6 +152,49 @@ fn an_included_schema_writes_its_enum_first() {
     assert_eq!(
         declarations(package("q")),
         ["enum Z", "table T", "table ZBox"]
+    );
+}
+
+/// A field names an enum of its own package by the bare name, also when a
+/// package whose name is a prefix of this one declares the same name.
+#[test]
+fn a_local_enum_is_written_first_when_a_parent_package_has_the_same_name() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let write = |path: &str, text: &str| {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+        std::fs::write(path, text).expect("write");
+    };
+    write("ridl.toml", "[workspace]\nmembers = [\"a\", \"a.b\"]\n");
+    for name in ["a", "a.b"] {
+        write(
+            &format!("{name}/ridl.toml"),
+            &format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\n"),
+        );
+    }
+    write("a/a.typl", &format!("package a\n{Z}"));
+    write(
+        "a.b/b.typl",
+        &format!("package a.b\nstruct S {{\n  f: Z\n}}\n{Z}"),
+    );
+    let mut db = ridl_core::RidlDatabase::default();
+    let output = ridlc::compile_workspace(&mut db, dir.path()).expect("load");
+    assert!(
+        output
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code.as_str() == "TYPL-406"),
+        "{:?}",
+        output.diagnostics
+    );
+    let package = output
+        .checked
+        .iter()
+        .find(|checked| checked.ir.name == "a.b")
+        .expect("member");
+    assert_eq!(
+        declarations(&package.ir),
+        ["enum Z", "table S", "table ZBox"]
     );
 }
 
