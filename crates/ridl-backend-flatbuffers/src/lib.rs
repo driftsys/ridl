@@ -22,6 +22,10 @@
 //! to sort a container typl §12.2 gives no ordering; and the name guard
 //! models FlatBuffers' own scopes ([`Namespace`]), because proto3 scopes
 //! enum values as namespace siblings and this target does not.
+//!
+//! One source is refused for its value names: a field that would take
+//! `= null` for an enum that declares a value named `null`, which `flatc`
+//! rejects ([`push_field`]).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -636,12 +640,14 @@ fn emit_struct(
                     resolve_field_type(packages, name, &field.name, &hint, ty, induced, includes)?;
                 push_field(
                     out,
+                    packages,
+                    name,
                     &field_name,
                     &type_text,
                     needs_null_default,
                     comment,
                     id,
-                );
+                )?;
             }
             v2::struct_member::Member::Reserved(reserved) => {
                 let placeholder = format!("reserved_{}", reserved.ordinal);
@@ -666,14 +672,42 @@ fn emit_struct(
 /// the declared tables ([`emit_struct`]) and the generated ones
 /// ([`emit_tuple_table`], [`emit_entry_table`]), whose fields are ordinary
 /// table fields.
+///
+/// A field that takes `= null` for an enum declaring a value named `null` is
+/// refused: `flatc` reads `null` there as the marker and rejects the clash
+/// with the value name. The name is not escaped, because the schema's names
+/// are the pinned ones (ADR-0016). The check is made here, the one place that
+/// writes `= null`, so an enum is refused only where the schema would hold
+/// such a field.
+#[allow(clippy::too_many_arguments)]
 fn push_field(
     out: &mut String,
+    packages: Packages,
+    table: &str,
     field_name: &str,
     type_text: &str,
     needs_null_default: bool,
     comment: Option<String>,
     id: u32,
-) {
+) -> Result<(), GenerateError> {
+    // An enum may be named like a scalar keyword (`bool`, `long`). `flatc`
+    // reads such a field type as the scalar, so the field is not of the enum.
+    if needs_null_default
+        && !is_fbs_scalar_keyword(type_text)
+        && let Ok((decl, _)) = resolve_reference(packages, table, field_name, type_text)
+        && let Some(v2::decl::Kind::EnumDef(def)) = &decl.kind
+        && def.values.iter().any(|value| value.name == "null")
+    {
+        return Err(GenerateError {
+            message: format!(
+                "package `{}`: value `null` of enum `{type_text}` cannot be in the FlatBuffers \
+                 schema: field `{table}.{field_name}` of the schema takes `= null`, and flatc \
+                 rejects `= null` on a field of an enum that declares a value named `null`. \
+                 Rename the value.",
+                packages.package.name
+            ),
+        });
+    }
     if let Some(comment) = comment {
         out.push_str(&format!("  {comment}\n"));
     }
@@ -686,6 +720,36 @@ fn push_field(
     out.push_str(&format!(
         "  {field_name}: {type_text}{default_clause} (id: {id});\n"
     ));
+    Ok(())
+}
+
+/// Whether `flatc` reads `type_text` as one of its built-in scalar types, even
+/// when the schema also declares an enum of that name.
+fn is_fbs_scalar_keyword(type_text: &str) -> bool {
+    matches!(
+        type_text,
+        "bool"
+            | "byte"
+            | "ubyte"
+            | "short"
+            | "ushort"
+            | "int"
+            | "uint"
+            | "float"
+            | "long"
+            | "ulong"
+            | "double"
+            | "int8"
+            | "uint8"
+            | "int16"
+            | "uint16"
+            | "int32"
+            | "uint32"
+            | "int64"
+            | "uint64"
+            | "float32"
+            | "float64"
+    )
 }
 
 /// The FlatBuffers type at one field position — tier 1's typl surface: a
@@ -1228,6 +1292,7 @@ fn emit_induced_tables(
             } => {
                 emit_box_table(
                     out,
+                    packages,
                     &item.name,
                     type_text,
                     *needs_null_default,
@@ -1258,6 +1323,7 @@ fn emit_induced_tables(
 /// reference, never a container, so `induced` is not threaded through.
 fn emit_box_table(
     out: &mut String,
+    packages: Packages,
     name: &str,
     type_text: &str,
     needs_null_default: bool,
@@ -1276,12 +1342,14 @@ fn emit_box_table(
     out.push_str(&format!("\ntable {name} {{\n"));
     push_field(
         out,
+        packages,
+        name,
         "value",
         type_text,
         needs_null_default,
         comment,
         slot.id,
-    );
+    )?;
     out.push_str("}\n");
     Ok(())
 }
@@ -1319,12 +1387,14 @@ fn emit_tuple_table(
             resolve_field_type(packages, name, &field_name, &hint, ty, induced, includes)?;
         push_field(
             out,
+            packages,
+            name,
             &field_name,
             &type_text,
             needs_null_default,
             comment,
             id,
-        );
+        )?;
     }
     out.push_str("}\n");
     Ok(())
@@ -1367,12 +1437,14 @@ fn emit_entry_table(
     )?;
     push_field(
         out,
+        packages,
+        name,
         "key",
         &key_text,
         key_needs_null,
         key_comment,
         projection::MAP_ENTRY_KEY_ID,
-    );
+    )?;
     let (value_text, value_needs_null, value_comment) = resolve_field_type(
         packages,
         name,
@@ -1384,12 +1456,14 @@ fn emit_entry_table(
     )?;
     push_field(
         out,
+        packages,
+        name,
         "value",
         &value_text,
         value_needs_null,
         value_comment,
         projection::MAP_ENTRY_VALUE_ID,
-    );
+    )?;
     out.push_str("}\n");
     Ok(())
 }
