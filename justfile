@@ -3950,6 +3950,15 @@ _codec-ts-check:
         deno test --config "$escape/deno.json" "$escape/escape_test.ts"
     done
 
+    # Declarations close to the ones the codec refuses beside another name:
+    # the code `flatc` writes for them type-checks.
+    neighbours="$tmp/neighbours"
+    mkdir -p "$neighbours"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-neighbours --emit typescript --emit flatbuffers --out-dir "$neighbours"
+    flatc --ts --gen-object-api -I "$neighbours" -o "$neighbours" "$neighbours/neighbours.demo.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/ridl-runtime/mod.ts#$PWD/packages/ridl-runtime/mod.ts#" crates/ridl-backend-ts/tests/fixtures/codec-neighbours/deno.json > "$neighbours/deno.json"
+    deno check --config "$neighbours/deno.json" "$neighbours/neighbours.demo.codec.ts" "$neighbours/neighbours.demo.ts"
+
     # Declarations named like the JavaScript globals that generated code uses:
     # interfaces and an inline service in the codec module, and types and
     # constants in the types module. Generated code writes each global as

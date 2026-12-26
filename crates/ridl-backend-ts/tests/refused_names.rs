@@ -563,3 +563,497 @@ fn a_table_that_flatc_cannot_name_is_refused_without_an_init_function() {
     }
     assert_refusals(cases);
 }
+
+/// The codec refusal of `what` of package `t.p`.
+fn refuses(what: &str, why: &str) -> String {
+    format!("the TypeScript codec refuses {what} of package `t.p`: {why}")
+}
+
+/// Each body gets the codec refusal of its message, and no refusal of
+/// `<base>.ts`.
+fn assert_codec_refuses(cases: &[(&str, String)]) {
+    assert_refusals(
+        cases
+            .iter()
+            .flat_map(|(body, message)| {
+                let package = package(body);
+                [
+                    (body.to_string(), None, domain_refusal(&package)),
+                    (
+                        body.to_string(),
+                        Some(message.clone()),
+                        codec_refusal(&package),
+                    ),
+                ]
+            })
+            .collect(),
+    );
+}
+
+/// Neither module refuses any of `bodies`.
+fn assert_accepted(bodies: &[&str]) {
+    assert_refusals(
+        bodies
+            .iter()
+            .flat_map(|body| {
+                let package = package(body);
+                [
+                    (body.to_string(), None, domain_refusal(&package)),
+                    (body.to_string(), None, codec_refusal(&package)),
+                ]
+            })
+            .collect(),
+    );
+}
+
+/// `flatc --ts` writes one member for both names, so the class declares it
+/// twice.
+#[test]
+fn two_fields_with_one_flatc_member_are_refused() {
+    let pair = |a: &str, b: &str, member: &str| {
+        (
+            format!("struct S {{ {a} : boolean  {b} : boolean }}"),
+            refuses(
+                &format!("fields `{a}` and `{b}` of struct `S`"),
+                &format!("`flatc --ts` writes the member `{member}` for both"),
+            ),
+        )
+    };
+    let cases = [
+        pair("a1", "a_1", "a1"),
+        pair("class", "class__", "class_"),
+        pair("leaf_", "leaf__", "leaf_"),
+        pair("x_", "x__", "x_"),
+        pair("new", "new_", "new_"),
+    ];
+    assert_codec_refuses(&cases.each_ref().map(|(b, m)| (b.as_str(), m.clone())));
+    assert_accepted(&[
+        "struct S { a1 : boolean  a2 : boolean }",
+        "struct S { x : boolean  x_ : boolean }",
+        "struct S { a_b : boolean  a__b : boolean }",
+        "struct S { a1 : boolean }\nstruct R { a_1 : boolean }",
+    ]);
+}
+
+#[test]
+fn a_field_named_as_the_typed_array_method_of_a_vector_is_refused() {
+    let message = |field: &str, member: &str, vector: &str| {
+        refuses(
+            &format!("field `{field}` of struct `S`"),
+            &format!(
+                "its `flatc` member `{member}` is also the name of the typed array method of \
+                 vector field `{vector}`"
+            ),
+        )
+    };
+    let of = |element: &str| {
+        (
+            format!(
+                "type U : integer [0..200]\ntype F : float [0.0..1.0]\n\
+                 enum E {{\n  A = 0\n}}\nenumset Es {{\n  A = 0\n}}\ntype By : bytes [0..4]\n\
+                 struct S {{ a : {element}  aArray : boolean }}"
+            ),
+            message("aArray", "aArray", "a"),
+        )
+    };
+    let mut cases: Vec<(String, String)> = [
+        "[boolean; 0..4]",
+        "[U; 0..4]",
+        "[F; 0..4]",
+        "[E; 0..4]",
+        "[Es; 0..4]",
+        "By",
+    ]
+    .into_iter()
+    .map(of)
+    .collect();
+    cases.push((
+        "struct S { a_ : [boolean; 0..4]  a__array : boolean }".to_string(),
+        message("a__array", "a_array", "a_"),
+    ));
+    assert_codec_refuses(
+        &cases
+            .iter()
+            .map(|(b, m)| (b.as_str(), m.clone()))
+            .collect::<Vec<_>>(),
+    );
+    assert_accepted(&[
+        "type T : string [0..4]\nstruct S { a : [T; 0..4]  aArray : boolean }",
+        "type T : integer [0..9000000000000]\nstruct S { a : [T; 0..4]  aArray : boolean }",
+        "struct Q { x : boolean }\nstruct S { a : [Q; 0..4]  aArray : boolean }",
+        "type T : string [0..4]\nstruct S { a : [T: boolean; 0..4]  aArray : boolean }",
+        "struct S { a : boolean  aArray : boolean }",
+        "struct S { a_ : [boolean; 0..4]  aArray : boolean }",
+    ]);
+}
+
+#[test]
+fn a_field_named_as_the_length_method_of_a_vector_is_refused() {
+    let message = |field: &str, member: &str, vector: &str| {
+        refuses(
+            &format!("field `{field}` of struct `S`"),
+            &format!(
+                "its `flatc` member `{member}` is also the name of the length method of vector \
+                 field `{vector}`"
+            ),
+        )
+    };
+    assert_codec_refuses(&[
+        (
+            "type T : string [0..4]\nstruct S { a : [T; 0..4]  aLength : boolean }",
+            message("aLength", "aLength", "a"),
+        ),
+        (
+            "type By : bytes [0..4]\nstruct S { a : By  a_length : boolean }",
+            message("a_length", "aLength", "a"),
+        ),
+        (
+            "type T : string [0..4]\nstruct S { a : [T: boolean; 0..4]  aLength : boolean }",
+            message("aLength", "aLength", "a"),
+        ),
+        (
+            "struct S { a1 : [boolean; 0..4]  a_1_length : boolean }",
+            message("a_1_length", "a1Length", "a1"),
+        ),
+    ]);
+    assert_accepted(&[
+        "struct S { a : boolean  aLength : boolean }",
+        "type T : string [0..4]\nstruct S { a : T  aLength : boolean }",
+        "struct S { aLength : [boolean; 0..4]  a : boolean }",
+    ]);
+}
+
+/// `create<S>` takes `aOffset` for the field `a` of an offset type. `flatc`
+/// writes it only when no field after the first is a table.
+#[test]
+fn a_field_named_as_the_offset_parameter_of_another_is_refused() {
+    let message = refuses(
+        "field `aOffset` of struct `S`",
+        "`flatc --ts` writes the parameter `aOffset` of `createS` for it and for field `a`",
+    );
+    let t = "type T : string [0..4]\nstruct Q { x : boolean }\n";
+    let cases = [
+        "struct S { a : T  aOffset : boolean }",
+        "struct S { aOffset : boolean  a : T }",
+        "struct S { a : Q  aOffset : boolean }",
+        "struct S { a : T  aOffset : boolean  q : [Q; 0..3] }",
+        "struct S { a : T  reserved 2  aOffset : boolean }",
+        "enum E {\n  A = 0\n}\nstruct S { a : T  aOffset : E }",
+    ]
+    .map(|body| format!("{t}{body}"));
+    assert_codec_refuses(&cases.each_ref().map(|b| (b.as_str(), message.clone())));
+    let accepted = [
+        "struct S { a : T  aOffset : boolean  q : Q }",
+        "struct S { reserved 1  q : Q  a : T  aOffset : boolean }",
+        "struct R { x : boolean }\nunion U { q : Q  r : R }\n\
+         struct S { a : T  aOffset : boolean  u : U }",
+        "struct S { a : T  aOffset : boolean  u : (x: boolean, y: boolean) }",
+        "struct S { a : T  aOffset : T }",
+        "struct S { a : boolean  aOffset : boolean }",
+    ]
+    .map(|body| format!("{t}{body}"));
+    assert_accepted(&accepted.each_ref().map(String::as_str));
+}
+
+#[test]
+fn a_field_that_hides_the_enum_of_a_default_is_refused() {
+    let message = |field: &str, member: &str, table: &str, name: &str| {
+        refuses(
+            &format!("field `{field}` of struct `{table}`"),
+            &format!(
+                "the parameter `{member}` that `flatc --ts` writes for it hides enum `{name}`"
+            ),
+        )
+    };
+    assert_codec_refuses(&[
+        (
+            "enum e {\n  A = 0\n}\nstruct H { e : e }",
+            message("e", "e", "H", "e"),
+        ),
+        (
+            "enum e {\n  A = 0\n}\nstruct H { e : boolean  x : e }",
+            message("e", "e", "H", "e"),
+        ),
+        (
+            "enum e {\n  A = 0\n}\nstruct H { x : e  e : boolean }",
+            message("e", "e", "H", "e"),
+        ),
+        (
+            "enum myE {\n  A = 0\n}\nstruct H { my_e : boolean  x : myE }",
+            message("my_e", "myE", "H", "myE"),
+        ),
+        (
+            "enum e {\n  length = 0\n}\nstruct H { x : e  e : [boolean; 0..3] }",
+            message("e", "e", "H", "e"),
+        ),
+    ]);
+    assert_accepted(&[
+        "enum e {\n  A = 0\n}\nstruct H { e : boolean }",
+        "enum e {\n  A = 1\n}\nstruct H { e : e }",
+        "enum e {\n  A = 0\n}\nstruct H { e : e? }",
+        "enum e {\n  A = 0\n}\nstruct H { e : [e; 0..3] }",
+        // An earlier array parameter has the member `length`.
+        "enum e {\n  length = 0\n}\nstruct H { e : [boolean; 0..3]  x : e }",
+    ]);
+}
+
+/// A parameter or a local of `flatc`'s table takes the name of its class.
+#[test]
+fn a_field_that_hides_the_class_of_its_struct_is_refused() {
+    let message = |field: &str, local: &str, table: &str| {
+        refuses(
+            &format!("field `{field}` of struct `{table}`"),
+            &format!(
+                "the name `{local}` that `flatc --ts` writes for it hides the class of struct \
+                 `{table}`"
+            ),
+        )
+    };
+    assert_codec_refuses(&[
+        (
+            "type T : string [0..4]\nstruct myS { my_s : T }",
+            message("my_s", "myS", "myS"),
+        ),
+        (
+            "struct myS { my_s : boolean }",
+            message("my_s", "myS", "myS"),
+        ),
+        (
+            "struct Q { x : boolean }\nstruct myS { a : boolean  my_s : Q }",
+            message("my_s", "myS", "myS"),
+        ),
+        (
+            "struct Q { x : boolean }\nstruct aOffset { a : Q }",
+            message("a", "aOffset", "aOffset"),
+        ),
+    ]);
+    assert_accepted(&[
+        "struct Q { x : boolean }\nstruct myS { my_s : boolean  q : Q }",
+        "struct S { S : boolean }",
+    ]);
+}
+
+/// The schema parser of `flatc` refuses a field that has the name of a table it
+/// has declared or referenced before the field.
+#[test]
+fn a_field_with_the_name_of_a_table_read_before_it_is_refused() {
+    let message = |field: &str, owner: &str, table: &str| {
+        refuses(
+            &format!("field `{field}` of {owner}"),
+            &format!("`flatc` refuses a field with the name of {table}"),
+        )
+    };
+    let s = "struct `s`";
+    assert_codec_refuses(&[
+        ("struct s { s : boolean }", message("s", "struct `s`", s)),
+        (
+            "struct s { a : boolean }\nstruct H { s : boolean }",
+            message("s", "struct `H`", s),
+        ),
+        (
+            "struct H { x : s }\nstruct K { s : boolean }\nstruct s { a : boolean }",
+            message("s", "struct `K`", s),
+        ),
+        (
+            "struct H { x : s  s : boolean }\nstruct s { a : boolean }",
+            message("s", "struct `H`", s),
+        ),
+        (
+            "struct Q { x : boolean }\nunion U { q : Q  s : s }\nstruct H { s : boolean }\n\
+             struct s { a : boolean }",
+            message("s", "struct `H`", s),
+        ),
+        (
+            "struct value { x : boolean }\nenum E {\n  A = 0\n}",
+            message("value", "the box table of enum `E`", "struct `value`"),
+        ),
+        (
+            "struct key { x : boolean }\nstruct H { m : [string [0..2]: boolean; 0..2] }",
+            message(
+                "key",
+                "the entry table of the map in field `m` of struct `H`",
+                "struct `key`",
+            ),
+        ),
+    ]);
+    assert_accepted(&[
+        "struct H { s : boolean }\nstruct s { a : boolean }",
+        "struct H { s : boolean  x : s }\nstruct s { a : boolean }",
+        "struct H { s : s }\nstruct s { a : boolean }",
+    ]);
+}
+
+#[test]
+fn a_name_that_is_the_object_class_of_a_table_is_refused() {
+    let message = |what: &str, name: &str, table: &str| {
+        refuses(
+            what,
+            &format!(
+                "its name `{name}` is also the object class that `flatc --ts` writes for {table}"
+            ),
+        )
+    };
+    assert_codec_refuses(&[
+        (
+            "struct X { a : boolean }\nstruct XT { b : boolean }",
+            message("struct `XT`", "XT", "struct `X`"),
+        ),
+        (
+            "struct X { a : boolean }\nenum XT {\n  A = 0\n}",
+            message("enum `XT`", "XT", "struct `X`"),
+        ),
+        (
+            "struct Q { a : boolean }\nstruct R { a : boolean }\nunion X { a : Q  r : R }\n\
+             struct XT { b : boolean }",
+            message("struct `XT`", "XT", "union `X`"),
+        ),
+        (
+            "struct S { t : (a: boolean, b: boolean) }",
+            message("the table of the tuple at `S.t`", "ST", "struct `S`"),
+        ),
+        (
+            "struct S { fooT : (a: boolean, b: boolean) }\nstruct SFoo { b : boolean }",
+            message(
+                "the table of the tuple at `S.fooT`",
+                "SFooT",
+                "struct `SFoo`",
+            ),
+        ),
+    ]);
+    assert_accepted(&[
+        "struct X { a : boolean }\ntype XT : integer [0..5]",
+        "struct X { a : boolean }\nenumset XT {\n  A = 0\n}",
+        "enum X {\n  A = 0\n}\nstruct XT { b : boolean }",
+        "struct S { u : (a: boolean, b: boolean) }",
+        "struct Object { a : boolean }\nstruct ObjectT { b : boolean }",
+        "struct Object { a : boolean }\nstruct Object_T { b : boolean }",
+    ]);
+}
+
+#[test]
+fn two_types_that_flatc_writes_to_one_file_are_refused() {
+    let message = |a: &str, b: &str, file: &str| {
+        refuses(
+            &format!("{a} and {b}"),
+            &format!("`flatc --ts` writes both to the file `{file}.ts`"),
+        )
+    };
+    assert_codec_refuses(&[
+        (
+            "struct AB { a : boolean }\nstruct Ab { a : boolean }",
+            message("struct `AB`", "struct `Ab`", "ab"),
+        ),
+        (
+            "struct FooBar { a : boolean }\nstruct Foo_bar { a : boolean }",
+            message("struct `FooBar`", "struct `Foo_bar`", "foo-bar"),
+        ),
+        (
+            "struct A1 { a : boolean }\nstruct A_1 { a : boolean }",
+            message("struct `A1`", "struct `A_1`", "a1"),
+        ),
+        (
+            "struct AB { a : boolean }\nenum Ab {\n  A = 0\n}",
+            message("struct `AB`", "enum `Ab`", "ab"),
+        ),
+        (
+            "struct Q { a : boolean }\nstruct R { a : boolean }\nunion X { a : Q  r : R }\n\
+             struct Xunion { a : boolean }",
+            message("struct `Xunion`", "the arm enum of union `X`", "xunion"),
+        ),
+        (
+            "enum E {\n  A = 0\n}\nstruct Ebox { a : boolean }",
+            message("struct `Ebox`", "the box table of enum `E`", "ebox"),
+        ),
+        (
+            "struct S { m : [string [0..2]: boolean; 0..2] }\nstruct SMentry { a : boolean }",
+            message(
+                "struct `SMentry`",
+                "the entry table of the map in field `m` of struct `S`",
+                "smentry",
+            ),
+        ),
+        (
+            "struct Zz { a : boolean }\nstruct Iordinal { a : boolean }\n\
+             interface I {\n  event q : Zz @[1s..2s]\n}",
+            message(
+                "struct `Iordinal`",
+                "the identity table of interface `I`",
+                "iordinal",
+            ),
+        ),
+    ]);
+    assert_accepted(&[
+        "struct HttpX { a : boolean }\nstruct HTTPX { a : boolean }",
+        "struct AB { a : boolean }\ntype Ab : integer [0..5]",
+        "struct A_ { a : boolean }\nstruct A { a : boolean }",
+    ]);
+}
+
+#[test]
+fn a_type_that_hides_a_global_of_flatc_is_refused() {
+    let message = |kind: &str, name: &str, field: &str, table: &str| {
+        refuses(
+            &format!("{kind} `{name}`"),
+            &format!(
+                "the code that `flatc --ts` writes for field `{field}` of struct `{table}` reads \
+                 the global `{name}`, which this name hides"
+            ),
+        )
+    };
+    let holder = |name: &str, field: &str| {
+        (
+            format!("struct {name} {{ x : boolean }}\nstruct H {{ w : {name}  v : {field} }}"),
+            message("struct", name, "v", "H"),
+        )
+    };
+    let mut cases = vec![
+        holder("Int8Array", "[boolean; 0..4]"),
+        holder("Int8Array", "[integer [-5..5]; 0..4]"),
+        holder("Uint8Array", "[integer [0..200]; 0..4]"),
+        holder("Int16Array", "[integer [-30000..30000]; 0..4]"),
+        holder("Uint16Array", "[integer [0..60000]; 0..4]"),
+        holder("Int32Array", "[integer [-100000..100000]; 0..4]"),
+        holder("Uint32Array", "[integer [0..3000000000]; 0..4]"),
+        holder("Float64Array", "[float [0.0..1.0]; 0..4]"),
+        // The overload of the vector builder names `Uint8Array` for every
+        // number, and the accessor of a string does too.
+        holder("Uint8Array", "[integer [-5..5]; 0..4]"),
+        holder("Uint8Array", "string [0..4]"),
+        holder("Uint8Array", "[string [0..4]; 0..4]"),
+        holder("Uint8Array", "bytes [0..4]"),
+        holder("BigInt", "integer [0..9000000000000]"),
+        holder("BigInt", "[integer [0..9000000000000]; 0..4]"),
+    ];
+    cases.push((
+        "struct Int8Array { v : [boolean; 0..4] }".to_string(),
+        message("struct", "Int8Array", "v", "Int8Array"),
+    ));
+    cases.push((
+        "enum Int32Array {\n  A = 0\n}\nstruct H { e : [Int32Array; 0..4] }".to_string(),
+        message("enum", "Int32Array", "e", "H"),
+    ));
+    cases.push((
+        "struct Q { x : boolean }\nstruct R { x : boolean }\nunion Uint8Array { a : Q  r : R }\n\
+         struct H { s : string [0..4]  u : Uint8Array }"
+            .to_string(),
+        message("union", "Uint8Array", "s", "H"),
+    ));
+    assert_codec_refuses(
+        &cases
+            .iter()
+            .map(|(b, m)| (b.as_str(), m.clone()))
+            .collect::<Vec<_>>(),
+    );
+    assert_accepted(&[
+        "struct Int8Array { x : boolean }\nstruct Uint8Array { x : boolean }\n\
+         struct BigInt { x : boolean }",
+        "struct Uint8Array { x : boolean }\nstruct H { w : Uint8Array  v : [boolean; 0..4] }",
+        "struct Int16Array { x : boolean }\nstruct H { w : Int16Array  v : [boolean; 0..4] }",
+        "enum E {\n  A = 0\n}\nstruct Uint8Array { x : boolean }\n\
+         struct H { w : Uint8Array  v : [E; 0..4] }",
+        "struct BigInt { x : boolean }\n\
+         struct H { w : BigInt  v : integer [0..9000000000000]? }",
+        "struct BigInt { x : boolean }\n\
+         struct H { w : BigInt  v : [integer [0..200]; 0..4] }",
+    ]);
+}

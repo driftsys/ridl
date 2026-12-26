@@ -532,6 +532,13 @@ const ALLOWED: &[Allowed] = &[
               shapes are outside this check's scope",
     },
     Allowed {
+        path: "crates/ridl-backend-ts/src/codec/clashes.rs",
+        lines: 1,
+        why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, which \
+              is lowered from `Package::shapes()`: the check names the identity \
+              enum of every shape, an inline one included",
+    },
+    Allowed {
         path: "crates/ridl-backend-ts/src/codec.rs",
         lines: 18,
         why: "the reads are of `ridl_ir::codegen::v1::Model::interfaces`, not \
