@@ -392,9 +392,10 @@ diag_codes! {
             "range or length bound `min > max`";
 
         /// `step` type mismatch, non-positive, or larger than the range
-        /// (typl §16.2). Also borrowed by the checker for a range or length bound
-        /// that references a non-numeric constant, a malformed bound const for
-        /// which §16.2 defines no dedicated code.
+        /// (typl §16.2), or written on a `string`/`bytes` length (§5.3). Also
+        /// borrowed by the checker for a range or length bound that references a
+        /// non-numeric constant, a malformed bound const for which §16.2 defines
+        /// no dedicated code.
         TYPL_105 = "TYPL-105", Error,
             "`step` type mismatch, non-positive, or larger than the range";
 

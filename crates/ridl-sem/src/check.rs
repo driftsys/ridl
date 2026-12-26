@@ -1386,6 +1386,12 @@ impl Checker<'_> {
     /// way the width defers (the bound is written but unresolved) — the caller's
     /// `unresolved_bound` check still sees a `None`.
     fn resolve_range_bound(&mut self, literal: &ast::Literal) -> Option<ExactValue> {
+        self.resolve_bound(literal, "range bound")
+    }
+
+    /// [`Checker::resolve_range_bound`] for the bound that `what` names in the
+    /// report on an unresolved or non-numeric constant.
+    fn resolve_bound(&mut self, literal: &ast::Literal, what: &str) -> Option<ExactValue> {
         match literal_kind(literal) {
             LitKind::Number { value } => Some(value),
             LitKind::ConstRef(name) => match self.const_value_in(self.pkg, &name) {
@@ -1394,7 +1400,7 @@ impl Checker<'_> {
                     self.error(
                         DiagCode::TYPL_105,
                         literal.syntax().text_range(),
-                        format!("range bound constant `{name}` is not numeric"),
+                        format!("{what} constant `{name}` is not numeric"),
                     );
                     None
                 }
@@ -1402,7 +1408,7 @@ impl Checker<'_> {
                     self.error(
                         DiagCode::NONE,
                         literal.syntax().text_range(),
-                        format!("unknown constant `{name}` in range bound"),
+                        format!("unknown constant `{name}` in {what}"),
                     );
                     None
                 }
@@ -2360,6 +2366,14 @@ impl Checker<'_> {
         constraint: Option<ast::Constraint>,
         decl_span: TextRange,
     ) -> ScalarParts {
+        // TYPL-105: `step` quantizes floats only (§4.3).
+        if let Some(step) = constraint.as_ref().and_then(ast::Constraint::step) {
+            self.error(
+                DiagCode::TYPL_105,
+                step.syntax().text_range(),
+                format!("`step` is not valid on a `{noun}` length"),
+            );
+        }
         let len_bound = constraint.as_ref().and_then(LengthLimits::of_constraint);
         if let Some(bound) = &len_bound {
             // §4.4–§4.5: the maximum of `[n..]` is the default one.
@@ -3560,7 +3574,7 @@ impl Checker<'_> {
                 continue;
             };
             let value = if scalar {
-                self.resolve_range_bound(literal)
+                self.resolve_bound(literal, "length bound")
             } else {
                 self.numeric_literal(literal)
             };
@@ -7097,7 +7111,8 @@ impl LengthLimits {
     /// open-ended range (`[n..]`, `[..n]`), a range with a float limit and a
     /// range with a `step` clause the shape of a value range, with no `Bound`
     /// node, so those limits are read from the constraint itself. A `step`
-    /// clause has no meaning on a length and is ignored.
+    /// clause is not part of the limits or of their span;
+    /// [`Checker::lower_len_scalar`] refuses it.
     fn of_constraint(constraint: &ast::Constraint) -> Option<Self> {
         if let Some(bound) = constraint.len() {
             return Some(Self::of_bound(&bound));
@@ -8602,8 +8617,8 @@ mod tests {
     }
 
     /// `[n..]` sets the minimum and keeps the default maximum, `[..n]` sets
-    /// the maximum with a minimum of 0 (§5.3, §5.4). A `step` clause does not
-    /// hide the limits written before it.
+    /// the maximum with a minimum of 0 (§5.3, §5.4). A single length above the
+    /// default maximum stays a fixed length.
     #[test]
     fn an_open_ended_length_sets_the_written_bound() {
         for primitive in ["string", "bytes"] {
@@ -8612,7 +8627,7 @@ mod tests {
                 ("[256..]", (256, 256)),
                 ("[..3]", (0, 3)),
                 ("[..300]", (0, 300)),
-                ("[0..5 step 1]", (0, 5)),
+                ("[300]", (300, 300)),
             ] {
                 assert_eq!(
                     open_length_limits(primitive, bound),
@@ -8659,6 +8674,116 @@ mod tests {
         }
     }
 
+    /// A limit written with a decimal point is accepted when its value is a
+    /// whole number (§5.3).
+    #[test]
+    fn a_whole_length_limit_written_with_a_decimal_point_is_accepted() {
+        for primitive in ["string", "bytes"] {
+            for (bound, limits) in [
+                ("[3.0]", (3, 3)),
+                ("[3.0..]", (3, 256)),
+                ("[..3.0]", (0, 3)),
+                ("[1.0..3.0]", (1, 3)),
+            ] {
+                assert_eq!(
+                    open_length_limits(primitive, bound),
+                    vec![(Some(limits.0), Some(limits.1)); 2],
+                    "{primitive} {bound}"
+                );
+            }
+            let checked = check_source(
+                "app",
+                &format!("package app\nconst N = 3.0\ntype A : {primitive} [N]\n"),
+            );
+            assert!(
+                length_codes(&checked).is_empty(),
+                "{:?}",
+                checked.diagnostics
+            );
+            let constraint = type_def(&checked, "A").constraint.as_ref().unwrap();
+            assert_eq!((constraint.len_min, constraint.len_max), (Some(3), Some(3)));
+        }
+    }
+
+    /// `step` quantizes floats only (§4.3), so on a length it is TYPL-105. The
+    /// limits written before it are still checked, and the report on them does
+    /// not cover the `step` clause.
+    #[test]
+    fn a_step_on_a_length_is_refused() {
+        for primitive in ["string", "bytes"] {
+            for (bound, at) in [
+                ("[0..5 step 1]", "1"),
+                ("[3.. step 2]", "2"),
+                ("[..3 step 4]", "4"),
+                ("[0..5 step \"x\"]", "\"x\""),
+            ] {
+                let source = format!("package app\ntype A : {primitive} {bound}\n");
+                let checked = check_source("app", &source);
+                assert_eq!(
+                    spanned_codes(&checked, &source),
+                    vec![("TYPL-105", at)],
+                    "{primitive} {bound}: {:?}",
+                    checked.diagnostics
+                );
+            }
+            let source = format!("package app\ntype A : {primitive} [5..3 step 1]\n");
+            let checked = check_source("app", &source);
+            let mut found = spanned_codes(&checked, &source);
+            found.sort_unstable();
+            assert_eq!(
+                found,
+                vec![("TYPL-104", "5..3"), ("TYPL-105", "1")],
+                "{:?}",
+                checked.diagnostics
+            );
+        }
+        let checked = check_source("app", "package app\ntype A : float [0.0..5.0 step 0.5]\n");
+        assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
+    }
+
+    /// An invalid written maximum is not replaced by the default maximum.
+    #[test]
+    fn an_invalid_maximum_is_not_compared_as_the_default_one() {
+        let source = "package app\ntype A : string [300..-1]\n";
+        let checked = check_source("app", source);
+        assert_eq!(
+            spanned_codes(&checked, source),
+            vec![("TYPL-111", "-1")],
+            "{:?}",
+            checked.diagnostics
+        );
+    }
+
+    /// A constraint with no length limit keeps the default and its report.
+    #[test]
+    fn a_match_clause_alone_is_not_a_written_length() {
+        let checked = check_source("app", "package app\ntype A : string [match /a*/]\n");
+        assert_eq!(
+            length_codes(&checked),
+            vec!["TYPL-103"],
+            "{:?}",
+            checked.diagnostics
+        );
+    }
+
+    /// The rule that a length limit is a whole number is for `string` and
+    /// `bytes`; the count of an array or a map is not checked for it.
+    #[test]
+    fn a_collection_count_is_not_checked_as_a_length() {
+        let checked = check_source(
+            "app",
+            "package app\nstruct S { a : [boolean; 2.5], m : [integer : boolean; 2.5] }\n",
+        );
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .all(|d| d.severity != Severity::Error),
+            "{:?}",
+            checked.diagnostics
+        );
+    }
+
     /// A limit that names no numeric constant is refused as a range bound is.
     #[test]
     fn a_length_limit_that_names_no_number_is_refused() {
@@ -8671,6 +8796,10 @@ mod tests {
                 "{bound}: {:?}",
                 checked.diagnostics
             );
+            assert_eq!(
+                checked.diagnostics[0].message,
+                "unknown constant `NOPE` in length bound"
+            );
             let source = format!(
                 "package app\nconst C = \"x\"\ntype A : string {}\n",
                 bound.replace("NOPE", "C")
@@ -8681,6 +8810,10 @@ mod tests {
                 vec![("TYPL-105", "C")],
                 "{bound}: {:?}",
                 checked.diagnostics
+            );
+            assert_eq!(
+                checked.diagnostics[0].message,
+                "length bound constant `C` is not numeric"
             );
         }
         let checked = check_source(
