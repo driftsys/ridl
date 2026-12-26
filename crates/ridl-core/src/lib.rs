@@ -64,7 +64,8 @@ pub use vendor::{VendorWrite, check_vendor, write_vendor};
 #[cfg(feature = "fs")]
 pub use workspace::{
     ImportUnion, LoadError, LoadedWorkspace, MaterializedUnit, Overlay, RootRelease, UnitLimits,
-    VENDOR_DIR, find_root, load_workspace, load_workspace_with, read_root_release,
+    VENDOR_DIR, entry_refusal, find_root, load_workspace, load_workspace_with, read_root_release,
+    source_extension_refusal,
 };
 #[cfg(feature = "fetch")]
 pub use workspace::{RemoteAccess, VendorRead, load_workspace_with_remotes};

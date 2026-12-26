@@ -23,9 +23,12 @@ in a text content block. Wrong requests return `isError: true` with an
 actionable message. A compiler panic returns an MCP internal error.
 
 Pass the workspace root (the directory that holds its `ridl.toml`) as `path`. A
-package directory or source file is also accepted. Relative paths resolve
-against the server's working directory. A path inside a workspace member loads
-the whole workspace that lists the member, so sibling imports resolve, and
+package directory, a source file or a `ridl.toml` is also accepted. A file with
+an extension other than `.typl`, `.ridl` or `.rsdl`, or with none, is a tool
+error, except a `ridl.toml`, and a `.rxdl` or `.rmdl` file in a package
+directory; the same holds for a source side of `ridl_diff`. Relative paths
+resolve against the server's working directory. A path inside a workspace member
+loads the whole workspace that lists the member, so sibling imports resolve, and
 `ridl_check` reports only the diagnostics of files under the member, except that
 a root release refusal is always reported.
 

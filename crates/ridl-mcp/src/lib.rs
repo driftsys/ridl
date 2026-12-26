@@ -910,6 +910,33 @@ mod tests {
         }
     }
 
+    // A `path` that names a file with an unknown extension is a tool error
+    // (ADR-0010 amendment of 2026-12-26), also inside a package.
+    #[tokio::test]
+    async fn path_mode_check_refuses_a_file_that_is_not_a_source_file() {
+        let dir = std::env::temp_dir().join(format!("ridl-mcp-unknown-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("ridl.toml"),
+            "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        )
+        .unwrap();
+        let file = dir.join("demo.rdl");
+        std::fs::write(&file, "package demo\n").unwrap();
+        let params = serde_json::from_value(json!({"path": file.to_str().unwrap()})).unwrap();
+        let result = RidlMcp::new().ridl_check(Parameters(params)).await.unwrap();
+        assert_eq!(result.is_error, Some(true), "{:?}", result.content);
+        let [ContentBlock::Text(text)] = result.content.as_slice() else {
+            panic!("one text block");
+        };
+        assert!(
+            text.text.contains("`.rdl` is not a RIDL extension"),
+            "{}",
+            text.text
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     // Path mode applies the project's `[lints]` levels (ADR-0024 decisions 6
     // and 8): the fixture's root manifest sets `missing-timing = "deny"`, so
     // the member's RIDL-100 is reported as an error and counted as one.

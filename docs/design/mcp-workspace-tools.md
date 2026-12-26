@@ -27,10 +27,12 @@ not repeat. Built by driftsys/ridl#668 and #677.
 ## 2. Common rules
 
 - **`path`.** Every tool except `ridl_explain` and `ridl_diff` takes `path`: a
-  workspace root directory, a package directory or a source file. A relative
-  path resolves against the server's working directory. The tool descriptions
-  and the server's `instructions` string tell the agent to pass the workspace
-  root.
+  workspace root directory, a package directory, a source file or a `ridl.toml`.
+  A file with another extension is a tool error, as the
+  [CLI reference](../book/cli-reference.md#source-file-extensions) states for
+  the command line. A relative path resolves against the server's working
+  directory. The tool descriptions and the server's `instructions` string tell
+  the agent to pass the workspace root.
 - **`overlays`.** Every path tool except `ridl_metrics`, and `ridl_diff`, takes
   optional `overlays: [{path, source}]`, the unsaved text of a file (§4.1).
   `ridl_metrics` takes only `path` and reads saved source.

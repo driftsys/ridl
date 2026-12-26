@@ -1181,6 +1181,12 @@ fn run_baseline(
         errprintln!("error: cannot read `{}`: {err}", path.display());
         return ExitCode::from(2);
     }
+    // The loader refuses this too, but only after the staging directory below
+    // has created the directory that holds the baseline.
+    if let Some(reason) = ridl_core::entry_refusal(path) {
+        errprintln!("error: {reason}");
+        return ExitCode::from(2);
+    }
     if let Err(err) = ridlc::baseline_context::refuse_interrupted_publication(&out_dir) {
         errprintln!("error: {err}");
         return ExitCode::from(2);
@@ -3660,6 +3666,14 @@ fn run_fmt(path: &Path, check: bool) -> ExitCode {
             "error: `{}` is under `vendor/`, which `ridl fmt` never formats: a vendored unit is its owner's",
             path.display()
         );
+        return ExitCode::from(2);
+    }
+    // A walk below picks files by extension; a file the user names is checked
+    // here, before anything reads or writes it.
+    if path.is_file()
+        && let Some(reason) = ridl_core::source_extension_refusal(path)
+    {
+        errprintln!("error: {reason}");
         return ExitCode::from(2);
     }
     let (files, roots) = match collect_source_files_and_roots(path) {

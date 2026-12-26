@@ -205,12 +205,11 @@ impl std::error::Error for DiffSideError {}
 /// those three is considered: a directory — source tree or not — holding an
 /// entry named like a snapshot whose metadata cannot be read, which
 /// [`snapshot_files`] reports rather than skips (driftsys/ridl#339 case 3).
-/// Everything else is source. Recognising *source*
-/// by extension was tried and reverted — it refused inputs the compiler
-/// accepts, such as a `ridl.toml` path designating its workspace, an
-/// extensionless source file, or a symlink — so a renamed artifact whose
-/// name lost the `.ir.` infix still falls through to the compiler (recorded
-/// on issue #218).
+/// Everything else goes to the compiler as source. The loader refuses a file
+/// there whose extension is not a source extension
+/// ([`ridl_core::entry_refusal`]), which includes a renamed artifact whose name
+/// lost the `.ir.` infix (issue #218); it accepts a `ridl.toml` path, which
+/// designates its workspace.
 pub fn load_diff_side(
     db: &mut RidlDatabase,
     entry: &Path,

@@ -75,7 +75,8 @@ other entry below is Accepted.
   (#708): decision 8 and the two passages that repeat it, which gave the version
   as `0.0.0`, now carry an amendment note that states what `--version` prints as
   built. Amended 2026-10-10: decision 1 gained a row for `ridl init` and
-  `ridl new`.
+  `ridl new`. Amended 2026-12-26 (#1577): exit 2 includes a named file whose
+  extension is not `.typl`, `.ridl` or `.rsdl`.
 
 - **ADR-0011 — The provisioned-constant keyword.** ridl's `final` renamed to
   `fixed`, so both ridl and uxdl spell one concept one way; `final` removed from
