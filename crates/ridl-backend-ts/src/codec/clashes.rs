@@ -8,6 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use ridl_ir::codegen::proto3_names::table_name;
 use ridl_ir::codegen::v1;
 
 use super::{
@@ -31,9 +32,12 @@ struct Table<'a> {
 struct Field<'a> {
     /// The id of the field in the schema.
     id: u32,
-    /// The declared name, or the name in the schema for a field that the
-    /// schema generates.
+    /// The name in the source: the declared name of a field or of a tuple
+    /// element, or the name in the schema for a field that the schema
+    /// generates.
     declared: String,
+    /// The name of the field in the schema.
+    schema: String,
     /// The member `flatc` writes: [`super::accessor`].
     member: String,
     wire: Wire<'a>,
@@ -160,21 +164,6 @@ fn file_name(name: &str) -> String {
     out
 }
 
-/// A dotted name as the schema joins it into one name.
-fn joined(dotted: &str) -> String {
-    dotted
-        .split('.')
-        .flat_map(|segment| {
-            let mut chars = segment.chars();
-            chars
-                .next()
-                .map(|first| first.to_uppercase().chain(chars))
-                .into_iter()
-                .flatten()
-        })
-        .collect()
-}
-
 /// The word for the kind of a declaration that `flatc` writes a type for, or
 /// for the box of.
 fn kind_word(declaration: &v1::Declaration) -> &'static str {
@@ -199,11 +188,10 @@ impl<'a> Codec<'a> {
     /// Refuses the sources whose names fail beside another declaration. The
     /// caller runs it when the module imports the barrel of `flatc`.
     pub(super) fn check_flatc_clashes(&self) -> Result<(), GenerateError> {
-        let tables: Vec<Table<'a>> = self
-            .tables()
-            .iter()
-            .map(|table| self.clash_table(table))
-            .collect();
+        let mut tables: Vec<Table<'a>> = Vec::new();
+        for table in self.tables() {
+            tables.push(self.clash_table(table, &tables));
+        }
         for (table, projected) in tables.iter().zip(self.tables()) {
             if matches!(
                 projected.source,
@@ -243,12 +231,12 @@ impl<'a> Codec<'a> {
             }
         }
         for vector in table.fields.iter().filter(|field| field.wire.is_vector()) {
-            let name = ridl_ir::name::snake_case(&vector.declared);
+            let name = &vector.schema;
             let typed = vector
                 .wire
                 .has_typed_array()
-                .then(|| (helper(&name, "array"), "typed array"));
-            for (method, kind) in [Some((helper(&name, "length"), "length")), typed]
+                .then(|| (helper(name, "array"), "typed array"));
+            for (method, kind) in [Some((helper(name, "length"), "length")), typed]
                 .into_iter()
                 .flatten()
             {
@@ -364,7 +352,22 @@ impl<'a> Codec<'a> {
                 continue;
             }
             for field in &table.fields {
-                check(&read, &field.declared, &field.declared, &table.label)?;
+                if field.declared == field.schema {
+                    check(&read, &field.schema, &field.declared, &table.label)?;
+                } else if let Some(named) = read
+                    .contains(field.schema.as_str())
+                    .then(|| composite(&field.schema))
+                    .flatten()
+                {
+                    return self.refusal(
+                        &format!("field `{}` of {}", field.declared, table.label),
+                        &format!(
+                            "`flatc` names the field `{}`, and refuses a field with the name of {}",
+                            field.schema,
+                            label(named)
+                        ),
+                    );
+                }
             }
         }
         Ok(())
@@ -448,12 +451,33 @@ impl<'a> Codec<'a> {
                 _ => {}
             }
         }
+        // The `.fbs` names the enum after the name of the interface shape,
+        // which is the qualified name of the service for an inline body.
         for interface in &self.model.interfaces {
-            let name = declared_name_of_interface(self.model, interface);
+            let (kind, shape) = match &interface.identity {
+                Some(v1::interface::Identity::Service(name)) => ("service", name.dotted.as_str()),
+                _ => (
+                    "interface",
+                    declared_name_of_interface(self.model, interface),
+                ),
+            };
             types.push((
-                format!("{}Ordinal", joined(name)),
-                format!("the identity table of interface `{name}`"),
+                table_name(shape),
+                format!(
+                    "the identity table of {kind} `{}`",
+                    declared_name_of_interface(self.model, interface)
+                ),
             ));
+        }
+        // `flatc` writes the type `Object` as `Object_`.
+        let mut objects = types
+            .iter()
+            .filter(|(name, _)| flatc_type(name) == "Object_");
+        if let (Some((_, first)), Some((_, second))) = (objects.next(), objects.next()) {
+            return self.refusal(
+                &format!("{first} and {second}"),
+                "`flatc --ts` writes both as the type `Object_`",
+            );
         }
         let names: HashMap<&str, &str> = types
             .iter()
@@ -530,7 +554,7 @@ impl<'a> Codec<'a> {
     }
 
     /// `table` with the names and the wire kinds of its fields.
-    fn clash_table(&self, table: &'a v1::FbTable) -> Table<'a> {
+    fn clash_table(&self, table: &'a v1::FbTable, earlier: &[Table<'a>]) -> Table<'a> {
         use v1::fb_table::Source;
         let model = self.model;
         let declaration = |index: u32| model.declarations.get(index as usize);
@@ -568,7 +592,7 @@ impl<'a> Codec<'a> {
                     model.tuples.get(*index as usize).map_or("", tuple_name)
                 ),
             },
-            Some(Source::MapEntry(_)) => self.entry_label(table),
+            Some(Source::MapEntry(_)) => self.entry_label(table, earlier),
             None => format!("the table `{}`", table.name),
         };
         let mut slots: Vec<&v1::FbSlot> = table.slots.iter().collect();
@@ -585,23 +609,19 @@ impl<'a> Codec<'a> {
     }
 
     /// The entry table `table` of a map, named after the field that holds the
-    /// map. A map is written only at a field of an earlier table, so the walk
-    /// to that table ends.
-    fn entry_label(&self, table: &v1::FbTable) -> String {
-        let tables = self.tables();
-        let own = tables
-            .iter()
-            .position(|candidate| std::ptr::eq(candidate, table));
-        for (index, owner) in tables.iter().enumerate().take(own.unwrap_or(0)) {
-            for slot in &owner.slots {
+    /// map. A map is written only at a field of an earlier table, one of
+    /// `earlier`.
+    fn entry_label(&self, table: &v1::FbTable, earlier: &[Table<'a>]) -> String {
+        let own = earlier.len();
+        for (owner, projected) in earlier.iter().zip(self.tables()) {
+            for slot in &projected.slots {
                 let holds = matches!(
                     slot.wire.as_ref().and_then(|wire| wire.kind.as_ref()),
-                    Some(v1::fb_wire::Kind::Map(map)) if Some(map.entry_table as usize) == own
+                    Some(v1::fb_wire::Kind::Map(map)) if map.entry_table as usize == own
                 );
                 if !holds {
                     continue;
                 }
-                let owner = self.clash_table(&tables[index]);
                 let field = owner.fields.iter().find(|field| field.id == slot.id);
                 return format!(
                     "the entry table of the map in field `{}` of {}",
@@ -640,7 +660,16 @@ impl<'a> Codec<'a> {
             Source::RetiredOrdinal(_) => return None,
             Source::TuplePosition(position) => {
                 let name = format!("field_{position}");
-                (name.clone(), name)
+                let element = match table.source {
+                    Some(v1::fb_table::Source::Tuple(tuple)) => model
+                        .tuples
+                        .get(tuple as usize)
+                        .and_then(|tuple| tuple.fields.get((*position as usize).checked_sub(1)?))
+                        .and_then(|field| field.name.as_ref()),
+                    _ => None,
+                };
+                let declared = element.map_or_else(|| name.clone(), |n| n.declared.clone());
+                (declared, name)
             }
             Source::Key(_) => ("key".to_string(), "key".to_string()),
             Source::Value(_) | Source::Wrapped(_) => ("value".to_string(), "value".to_string()),
@@ -650,6 +679,7 @@ impl<'a> Codec<'a> {
         Some(Field {
             id: slot.id,
             declared,
+            schema: name,
             member,
             wire,
         })
@@ -673,7 +703,7 @@ impl<'a> Codec<'a> {
             Some(Kind::Text(_)) => Wire::Text,
             Some(Kind::Bytes(_)) => Wire::Bytes,
             Some(Kind::Table(index) | Kind::UnionWrapper(index)) => {
-                Wire::Table(self.table_name(*index))
+                Wire::Table(self.wire_table(*index))
             }
             Some(Kind::Vector(vector)) => Wire::Vector(
                 match vector
@@ -685,7 +715,7 @@ impl<'a> Codec<'a> {
                     Some(Kind::Enum(shape)) => Element::Enum(self.clash_enum(shape).0),
                     Some(Kind::Text(_)) => Element::Text,
                     Some(Kind::Table(index) | Kind::UnionWrapper(index)) => {
-                        Element::Table(self.table_name(*index))
+                        Element::Table(self.wire_table(*index))
                     }
                     _ => Element::Table(None),
                 },
@@ -698,7 +728,7 @@ impl<'a> Codec<'a> {
         }
     }
 
-    fn table_name(&self, index: u32) -> Option<&'a str> {
+    fn wire_table(&self, index: u32) -> Option<&'a str> {
         self.tables()
             .get(index as usize)
             .map(|table| table.name.as_str())

@@ -786,6 +786,15 @@ fn a_field_that_hides_the_enum_of_a_default_is_refused() {
             "enum e {\n  length = 0\n}\nstruct H { x : e  e : [boolean; 0..3] }",
             message("e", "e", "H", "e"),
         ),
+        // The exception needs an array parameter and the member `length`.
+        (
+            "enum e {\n  length = 0\n}\ntype S : string [0..3]\nstruct H { e : S  x : e }",
+            message("e", "e", "H", "e"),
+        ),
+        (
+            "enum e {\n  A = 0\n}\nstruct H { e : [boolean; 0..3]  x : e }",
+            message("e", "e", "H", "e"),
+        ),
     ]);
     assert_accepted(&[
         "enum e {\n  A = 0\n}\nstruct H { e : boolean }",
@@ -875,6 +884,40 @@ fn a_field_with_the_name_of_a_table_read_before_it_is_refused() {
                 "struct `key`",
             ),
         ),
+        (
+            "struct reserved_1 { a : boolean }\nstruct H { reserved 1  b : boolean }",
+            message("reserved_1", "struct `H`", "struct `reserved_1`"),
+        ),
+        (
+            "struct value { x : boolean }\nstruct Q { a : boolean }\nstruct R { a : boolean }\n\
+             union U { q : Q  r : R }",
+            message("value", "union `U`", "struct `value`"),
+        ),
+        (
+            "struct H { x : [s; 0..3] }\nstruct K { s : boolean }\nstruct s { a : boolean }",
+            message("s", "struct `K`", "struct `s`"),
+        ),
+    ]);
+    // The schema names the fields of a tuple by their position.
+    let tuple = |field: &str, table: &str, name: &str| {
+        refuses(
+            &format!("field `{field}` of {table}"),
+            &format!(
+                "`flatc` names the field `{name}`, and refuses a field with the name of struct \
+                 `{name}`"
+            ),
+        )
+    };
+    assert_codec_refuses(&[
+        (
+            "struct field_1 { x : boolean }\nstruct H { t : (a: boolean, b: boolean) }",
+            tuple("a", "the table of the tuple at `H.t`", "field_1"),
+        ),
+        (
+            "struct field_2 { x : boolean }\ninterface I {\n  \
+             command c(a: field_2, b: field_2) @[..1s]\n}",
+            tuple("b", "the table of the tuple of `I.c`", "field_2"),
+        ),
     ]);
     assert_accepted(&[
         "struct H { s : boolean }\nstruct s { a : boolean }",
@@ -918,6 +961,10 @@ fn a_name_that_is_the_object_class_of_a_table_is_refused() {
                 "SFooT",
                 "struct `SFoo`",
             ),
+        ),
+        (
+            "struct S { u : (a: boolean, b: boolean) }\nstruct SUT { b : boolean }",
+            message("struct `SUT`", "SUT", "the table of the tuple at `S.u`"),
         ),
     ]);
     assert_accepted(&[
@@ -1045,6 +1092,7 @@ fn a_type_that_hides_a_global_of_flatc_is_refused() {
             .collect::<Vec<_>>(),
     );
     assert_accepted(&[
+        "struct Uint8Array { x : boolean }\nstruct H { s : string [0..3] }",
         "struct Int8Array { x : boolean }\nstruct Uint8Array { x : boolean }\n\
          struct BigInt { x : boolean }",
         "struct Uint8Array { x : boolean }\nstruct H { w : Uint8Array  v : [boolean; 0..4] }",
@@ -1056,4 +1104,63 @@ fn a_type_that_hides_a_global_of_flatc_is_refused() {
         "struct BigInt { x : boolean }\n\
          struct H { w : BigInt  v : [integer [0..200]; 0..4] }",
     ]);
+}
+
+/// `flatc` writes the type `Object` as `Object_`.
+#[test]
+fn a_type_named_object_beside_one_named_object_underscore_is_refused() {
+    let message = |a: &str, b: &str| {
+        refuses(
+            &format!("{a} and {b}"),
+            "`flatc --ts` writes both as the type `Object_`",
+        )
+    };
+    let two = "struct Q { a : boolean }\nstruct R { a : boolean }\n";
+    assert_codec_refuses(&[
+        (
+            "struct Object { a : boolean }\nstruct Object_ { a : boolean }",
+            message("struct `Object`", "struct `Object_`"),
+        ),
+        (
+            "struct Object { a : boolean }\nenum Object_ {\n  A = 0\n}",
+            message("struct `Object`", "enum `Object_`"),
+        ),
+        (
+            "enum Object {\n  A = 0\n}\nstruct Object_ { a : boolean }",
+            message("struct `Object_`", "enum `Object`"),
+        ),
+        (
+            "enum Object {\n  A = 0\n}\nenum Object_ {\n  A = 0\n}",
+            message("enum `Object`", "enum `Object_`"),
+        ),
+        (
+            &format!("{two}union Object {{ q : Q  r : R }}\nstruct Object_ {{ a : boolean }}"),
+            message("union `Object`", "struct `Object_`"),
+        ),
+    ]);
+    assert_accepted(&[
+        "struct Object_ { a : boolean }",
+        "struct Object { a : boolean }\ntype Object_ : integer [0..5]",
+    ]);
+}
+
+/// The identity enum of the inline body of a service is named after the
+/// qualified name of the service.
+#[test]
+fn the_identity_table_of_an_inline_service_has_the_qualified_name() {
+    let services = [
+        "struct Q { x : boolean }\nservice Sv {\n  signal s : Q @1s\n}\n",
+        "struct Q { x : boolean }\ninterface In {\n  signal s : Q @1s\n}\n\
+         service Sv {\n  sub : In\n}\n",
+    ];
+    for service in services {
+        assert_accepted(&[&format!("{service}struct SvOrdinal {{ x : boolean }}")]);
+        assert_codec_refuses(&[(
+            &format!("{service}struct TPsvOrdinal {{ x : boolean }}"),
+            refuses(
+                "struct `TPsvOrdinal` and the identity table of service `Sv`",
+                "`flatc --ts` writes both to the file `tpsv-ordinal.ts`",
+            ),
+        )]);
+    }
 }
