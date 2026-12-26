@@ -754,7 +754,12 @@ pub(crate) fn push_doc_sections(
         out.push_str(&format!("\n\n**Labels:** {}", parts.labels.join(", ")));
     }
     if let Some(reason) = parts.deprecated {
-        out.push_str(&format!("\n\n**Deprecated:** {reason}"));
+        // The reason can be the value of a string literal (rsdl), which can
+        // hold a line break.
+        out.push_str(&format!(
+            "\n\n**Deprecated:** {}",
+            ridl_ir::escape_controls(reason)
+        ));
     }
 }
 
@@ -1651,6 +1656,22 @@ mod tests {
             interaction_signature("p.I", &signal),
             r"signal p.I.s : p.T = \r"
         );
+    }
+
+    /// The `deprecated` reason of an rsdl declaration is the value of a
+    /// string literal; it cannot add a line to the hover.
+    #[test]
+    fn a_deprecation_reason_stays_on_one_line() {
+        let parts = DocParts {
+            doc: "",
+            links: &[],
+            since: &[],
+            labels: &[],
+            deprecated: Some("no\n\n# Heading\u{1b} \\ here"),
+        };
+        let mut out = String::new();
+        push_doc_sections(&mut out, &parts, &[], &|_| None);
+        assert_eq!(out, "\n\n**Deprecated:** no\\n\\n# Heading\\u{1b} \\ here");
     }
 
     #[test]

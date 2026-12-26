@@ -3020,6 +3020,20 @@ mod tests {
         }
     }
 
+    /// A contract expression refuses a string (the checker's subject), and
+    /// its escapes are read as in every other string literal.
+    #[test]
+    fn an_invalid_string_escape_in_a_contract_expression_flags_form_102() {
+        let text =
+            "package p\ninterface I {\n  command c(a: N) [ require a == \"\\q\" ] @[..50ms]\n}\n";
+        let codes: Vec<&str> = parse(text, Profile::Ridl)
+            .errors()
+            .iter()
+            .map(|error| error.code)
+            .collect();
+        assert_eq!(codes, vec!["FORM-102"]);
+    }
+
     #[test]
     fn a_valid_string_escape_and_a_regex_escape_draw_nothing() {
         let text = "package p\nconst A = \"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0041\\uD83D\\uDE00\"\nconst B = /\\.\\//\n";

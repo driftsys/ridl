@@ -473,6 +473,7 @@ mod tests {
         report.changes.push(crate::Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: "b/S/x".to_owned(),
             category: crate::Category::DeclRemoved,
             verdict: Verdict::Breaking,
@@ -504,6 +505,7 @@ mod tests {
         let change = |path: &str| crate::Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: path.to_owned(),
             category: crate::Category::DeclRemoved,
             verdict: Verdict::Breaking,

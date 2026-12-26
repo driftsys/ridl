@@ -2728,7 +2728,11 @@ impl Checker<'_> {
                 self.error(
                     violation,
                     range,
-                    format!("init string `{text}` does not match the type's `match` pattern {clause_text}"),
+                    format!(
+                        "init string `{}` does not match the type's `match` pattern {}",
+                        ridl_ir::escape_value(text),
+                        ridl_ir::escape_controls(clause_text),
+                    ),
                 );
             }
         }
@@ -11383,13 +11387,31 @@ mod tests {
             ),
             (
                 r#"type T : string [0..20 match /.{2}/] = "\n""#,
-                vec!["init string `\n` does not match the type's `match` pattern /.{2}/"],
+                vec![r"init string `\n` does not match the type's `match` pattern /.{2}/"],
             ),
         ];
         for (source, expected) in cases {
             let checked = check_source("app", &format!("package app\n{source}\n"));
             assert_eq!(messages(&checked), expected, "{source}");
         }
+    }
+
+    /// The message shows the value on one line: a control character is
+    /// written as an escape, and a backslash as two.
+    #[test]
+    fn a_match_message_holds_no_control_character() {
+        let checked = check_source(
+            "app",
+            concat!(
+                "package app\n",
+                r#"type T : string [0..20 match /x/] = "a\u001b[2J\r\n\\b""#,
+                "\n",
+            ),
+        );
+        assert_eq!(
+            messages(&checked),
+            [r"init string `a\u{1b}[2J\r\n\\b` does not match the type's `match` pattern /x/"]
+        );
     }
 
     /// The parser reports an invalid escape (FORM-102), so the checker adds no

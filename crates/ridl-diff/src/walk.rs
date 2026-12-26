@@ -126,6 +126,9 @@ pub(crate) fn diff_decl(
                     Some(const_str(a)),
                     Some(const_str(b)),
                 );
+                if let Some(change) = changes.last_mut() {
+                    change.pattern_sides = (a.regex.is_some(), b.regex.is_some());
+                }
             }
         }
         (Some(Kind::StructDef(a)), Some(Kind::StructDef(b))) => {

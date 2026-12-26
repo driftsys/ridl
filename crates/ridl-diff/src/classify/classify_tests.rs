@@ -1545,6 +1545,7 @@ fn an_rpc_bound_change_on_a_kind_that_carries_no_rpc_bound_is_breaking() {
     let change = Change {
         old_ordinal: None,
         old_was_tombstone: false,
+        pattern_sides: (false, false),
         path: "veh.cluster/I/s".to_string(),
         category: Category::RpcBoundChanged,
         verdict: Verdict::Compatible,
@@ -1898,6 +1899,7 @@ fn a_timing_change_on_a_kind_that_carries_no_timing_is_breaking() {
     let change = Change {
         old_ordinal: None,
         old_was_tombstone: false,
+        pattern_sides: (false, false),
         path: "veh.cluster/I/c".to_string(),
         category: Category::TimingChanged,
         verdict: Verdict::Compatible,
@@ -2112,6 +2114,7 @@ fn adding_an_interface_to_a_service_is_compatible() {
         vec![Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: "veh.cluster/Cluster/J".to_string(),
             category: Category::ServiceInterfaceAdded,
             verdict: Verdict::Compatible,
@@ -2144,6 +2147,7 @@ fn removing_an_interface_from_a_service_is_compatible_under_the_heading() {
         vec![Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: "veh.cluster/Cluster/J".to_string(),
             category: Category::ServiceInterfaceRemoved,
             verdict: Verdict::Compatible,
@@ -2206,6 +2210,7 @@ fn a_retargeted_reference_with_the_same_final_name_is_a_removal_plus_an_addition
             Change {
                 old_ordinal: None,
                 old_was_tombstone: false,
+                pattern_sides: (false, false),
                 path: "veh.cluster/fleet.app.diag/fleet.c1.DiagBlock".to_string(),
                 category: Category::ServiceInterfaceRemoved,
                 verdict: Verdict::Compatible,
@@ -2215,6 +2220,7 @@ fn a_retargeted_reference_with_the_same_final_name_is_a_removal_plus_an_addition
             Change {
                 old_ordinal: None,
                 old_was_tombstone: false,
+                pattern_sides: (false, false),
                 path: "veh.cluster/fleet.app.diag/fleet.c2.DiagBlock".to_string(),
                 category: Category::ServiceInterfaceAdded,
                 verdict: Verdict::Compatible,

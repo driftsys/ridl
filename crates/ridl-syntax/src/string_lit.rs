@@ -4,7 +4,7 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidEscape {
     /// The escape as the source writes it, from its backslash.
-    pub escape: String,
+    pub(crate) escape: String,
 }
 
 /// The value of the string literal `token`, the text of a
@@ -103,6 +103,7 @@ mod tests {
             (r#""\b\f\n\r\t""#, "\u{8}\u{c}\n\r\t"),
             (r#""\u0041\u00e9\u00E9\u0000""#, "Aéé\0"),
             (r#""\uD83D\uDE00""#, "😀"),
+            (r#""\uD800\uDC00\uDBFF\uDFFF""#, "\u{10000}\u{10FFFF}"),
             (r#""\\u0041""#, "\\u0041"),
         ];
         for (token, value) in cases {
