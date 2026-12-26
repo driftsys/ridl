@@ -240,3 +240,47 @@ fn a_reference_to_an_enum_of_the_package_stays_short() {
         assert_references(&out, &["S.f: Z"]);
     }
 }
+
+/// `flatc` reads the short name `int` as the scalar, and `a.b.int` as the
+/// table.
+#[test]
+fn a_struct_named_like_a_scalar_keyword_is_qualified() {
+    let parent = "struct W { x: T }\nstruct int { p: T }\n";
+    let child = "import a.W\nstruct int { q: T }\nstruct S {\n  w: a.W\n  f: int\n}\n";
+    let out = schema(&[("a", parent), ("a.b", child)], "a.b");
+    assert_references(&out, &["S.f: a.b.int"]);
+}
+
+/// From the namespace `a.b`, `flatc` reads `a.b.Z` in `a.a.b` and in
+/// `a.b.a.b` before it reads it in `a.b`, so the short name stays where one of
+/// those packages declares `Z`.
+#[test]
+fn a_name_that_would_capture_the_qualified_spelling_stays_short() {
+    for capturing in ["a.a.b", "a.b.a.b"] {
+        let child = format!(
+            "import {capturing}.W\nstruct Z {{ q: T }}\nstruct S {{\n  w: {capturing}.W\n  f: Z\n}}\n"
+        );
+        let out = schema(
+            &[
+                ("a", PARENT_STRUCT),
+                (capturing, PARENT_STRUCT),
+                ("a.b", &child),
+            ],
+            "a.b",
+        );
+        assert_references(&out, &["S.f: Z"]);
+    }
+}
+
+/// `flatc` does not read `a.b.Z` in these packages from the namespace `a.b`.
+#[test]
+fn a_name_that_cannot_capture_does_not_stop_the_qualification() {
+    let child = "struct S {\n  f: Z\n}\nstruct Z { q: T }\n";
+    for other in ["b.a.b", "a.c.a.b", "a.a.b.c"] {
+        let out = schema(
+            &[("a", PARENT_STRUCT), (other, PARENT_STRUCT), ("a.b", child)],
+            "a.b",
+        );
+        assert_references(&out, &["S.f: a.b.Z"]);
+    }
+}

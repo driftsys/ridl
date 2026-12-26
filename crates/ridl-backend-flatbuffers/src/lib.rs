@@ -25,7 +25,8 @@
 //!
 //! A reference to a table of the package itself is written by its short name,
 //! or fully qualified where a parent package's schema declares the same name
-//! ([`Packages::local_table`]).
+//! and no other package would capture the qualified spelling
+//! ([`qualified_names`]).
 //!
 //! One source is refused for its value names: a field that would take
 //! `= null` for an enum that declares a value named `null`, which `flatc`
@@ -92,12 +93,12 @@ pub(crate) fn generate_model(
     others: &[&v2::Package],
     model: &v1::Model,
 ) -> Result<Generated, GenerateError> {
-    let parent_names = parent_names(&package.name, others);
+    let qualified = qualified_names(&package.name, others);
     let Emitted {
         body,
         includes,
         names: _,
-    } = emit_declarations(package, others, model, &parent_names)?;
+    } = emit_declarations(package, others, model, &qualified)?;
 
     let mut out = String::new();
     for include in &includes {
@@ -120,7 +121,7 @@ fn emit_declarations(
     package: &v2::Package,
     others: &[&v2::Package],
     model: &v1::Model,
-    parent_names: &HashSet<String>,
+    qualified: &HashSet<String>,
 ) -> Result<Emitted, GenerateError> {
     let original_count = package.decls.len();
     let package = wire::with_interaction_tuples(package, model, wire::Schema::FlatBuffers)
@@ -128,7 +129,7 @@ fn emit_declarations(
     let packages = Packages {
         package: &package,
         others,
-        parent_names,
+        qualified,
     };
     let mut includes: BTreeSet<String> = BTreeSet::new();
     // One namespace scope spans both walks, because the identity tables are
@@ -156,26 +157,49 @@ fn emit_declarations(
     })
 }
 
-/// Every name that the schema of a parent package of `package` declares, the
-/// generated ones included. A parent of `a.b.c` is `a` or `a.b`: these are the
-/// namespaces where `flatc` also looks a short name up.
+/// The names that the schema of `package` writes fully qualified where one of
+/// its tables is referenced: each name that the schema of a parent package
+/// declares ([`declared_names`]), except one that a capturing package declares
+/// too.
 ///
-/// A parent counts also where this schema does not include it, because a third
-/// schema can include the parent's file before this one. A parent that the
-/// backend refuses has no schema and declares nothing. The names of a schema do
-/// not depend on how it spells a reference, so the parent is emitted here
-/// without its own parents' names.
-fn parent_names(package: &str, others: &[&v2::Package]) -> HashSet<String> {
+/// `flatc` also looks a short name up in the parent namespaces. A parent of
+/// `a.b.c` is `a` or `a.b`. A parent counts also where this schema does not
+/// include it, because a third schema can include the parent's file before
+/// this one.
+///
+/// `flatc` looks a dotted name up below those namespaces too, before it reads
+/// it as written. So from `a.b` it reads `a.b.Z` in the packages `a.b.a.b` and
+/// `a.a.b` first. These are the capturing packages: a parent's name, or this
+/// package's, followed by `.` and this package's name. Where one declares the
+/// name, the reference keeps the short spelling.
+fn qualified_names(package: &str, others: &[&v2::Package]) -> HashSet<String> {
+    let is_parent = |name: &str| {
+        package
+            .strip_prefix(name)
+            .is_some_and(|rest| rest.starts_with('.'))
+    };
+    let mut names = declared_names(others, is_parent);
+    let captured = declared_names(others, |name| {
+        name.strip_suffix(package)
+            .and_then(|rest| rest.strip_suffix('.'))
+            .is_some_and(|rest| rest == package || is_parent(rest))
+    });
+    names.retain(|name| !captured.contains(name));
+    names
+}
+
+/// Every name that the schemas of the packages of `others` that `select` takes
+/// declare, the generated names included. A package that the backend refuses
+/// has no schema and declares nothing. The names of a schema do not depend on
+/// how it spells a reference, so each package is emitted here with every
+/// reference short.
+fn declared_names(others: &[&v2::Package], select: impl Fn(&str) -> bool) -> HashSet<String> {
     let none = HashSet::new();
     others
         .iter()
-        .filter(|other| {
-            package
-                .strip_prefix(&other.name)
-                .is_some_and(|rest| rest.starts_with('.'))
-        })
-        .filter_map(|parent| {
-            emit_declarations(parent, others, &codegen::lower(parent, others), &none).ok()
+        .filter(|other| select(&other.name))
+        .filter_map(|other| {
+            emit_declarations(other, others, &codegen::lower(other, others), &none).ok()
         })
         .flat_map(|emitted| emitted.names.claimed.into_keys())
         .collect()
@@ -189,8 +213,8 @@ fn parent_names(package: &str, others: &[&v2::Package]) -> HashSet<String> {
 struct Packages<'a> {
     package: &'a v2::Package,
     others: &'a [&'a v2::Package],
-    /// [`parent_names`] of `package`.
-    parent_names: &'a HashSet<String>,
+    /// [`qualified_names`] of `package`.
+    qualified: &'a HashSet<String>,
 }
 
 impl Packages<'_> {
@@ -203,10 +227,11 @@ impl Packages<'_> {
     /// The short name is enough unless a parent package declares it. `flatc`
     /// then takes the parent's enum or union of that name before any table of
     /// this namespace, and the parent's table where this package's table is not
-    /// yet declared (driftsys/ridl#1611). A name spelled like a scalar keyword
-    /// stays short, because `flatc` reads it as the scalar.
+    /// yet declared (driftsys/ridl#1611). [`qualified_names`] holds the names
+    /// that need the qualified spelling. A name spelled like a scalar keyword
+    /// is one like any other: `flatc` reads `a.b.int` as the table.
     fn local_table(self, name: &str) -> String {
-        if self.parent_names.contains(name) && !is_fbs_scalar_keyword(name) {
+        if self.qualified.contains(name) {
             format!("{}.{name}", self.package.name)
         } else {
             name.to_string()
