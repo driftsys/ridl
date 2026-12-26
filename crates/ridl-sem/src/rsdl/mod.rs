@@ -618,7 +618,8 @@ pub enum Tier {
 pub struct DeclAttrs {
     /// `labels = (…)`: the labels in source order.
     pub labels: Vec<String>,
-    /// `deprecated = "…"`: the text between the quotes, escapes as written.
+    /// `deprecated = "…"`: the value of the string literal, with its escapes
+    /// replaced.
     pub deprecated: Option<String>,
     /// Every `namespace.key` attribute, in source order.
     pub backend_keys: Vec<BackendKey>,

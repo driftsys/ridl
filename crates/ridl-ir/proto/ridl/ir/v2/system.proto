@@ -96,7 +96,8 @@ message System {
   repeated DocLink see = 14;
   // @since versions, in source order (ADR-0026).
   repeated string since = 15;
-  // `deprecated = "reason"`: the text between the quotes (rsdl §5).
+  // `deprecated = "reason"`: the value of the string literal, with its
+  // escapes replaced (rsdl §5).
   optional string deprecated = 16;
 }
 
@@ -150,7 +151,8 @@ message Component {
   repeated DocLink see = 12;
   // @since versions, in source order (ADR-0026).
   repeated string since = 13;
-  // `deprecated = "reason"`: the text between the quotes (rsdl §5).
+  // `deprecated = "reason"`: the value of the string literal, with its
+  // escapes replaced (rsdl §5).
   optional string deprecated = 14;
   // The number of each instance (rsdl §7), one entry per name of
   // `instances`, in the same order.
@@ -299,7 +301,8 @@ message Distribution {
   // `tier = PLATFORM` or `tier = APPLICATION` (rsdl §3.3); unspecified when
   // the declaration has no `tier` or its value drew RSDL-908.
   Tier tier = 11;
-  // `deprecated = "reason"`: the text between the quotes (rsdl §5).
+  // `deprecated = "reason"`: the value of the string literal, with its
+  // escapes replaced (rsdl §5).
   optional string deprecated = 12;
 }
 
@@ -342,9 +345,10 @@ message Deployment {
   // The sizing keys of the `deployment` declaration (rsdl §5); absent when
   // the declaration writes none of them.
   optional Sizing sizing = 15;
-  // `deprecated = "reason"`: the text between the quotes (rsdl §5).
+  // `deprecated = "reason"`: the value of the string literal, with its
+  // escapes replaced (rsdl §5).
   optional string deprecated = 16;
-  // `file = "stem"`: the text between the quotes (rsdl §3.4, §5). The stem of
+  // `file = "stem"`: the value of the string literal (rsdl §3.4, §5). The stem of
   // the deployment descriptor's file name; absent when the declaration does
   // not write the key, and the stem is then `<package>.<name>` in lowercase.
   optional string file = 17;
@@ -380,7 +384,8 @@ message Machine {
   repeated DocLink see = 7;
   // @since versions, in source order (ADR-0026).
   repeated string since = 8;
-  // `deprecated = "reason"`: the text between the quotes (rsdl §5).
+  // `deprecated = "reason"`: the value of the string literal, with its
+  // escapes replaced (rsdl §5).
   optional string deprecated = 9;
 }
 

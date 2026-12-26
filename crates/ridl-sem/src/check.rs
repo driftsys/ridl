@@ -2674,8 +2674,8 @@ impl Checker<'_> {
     /// Checks a declared string/bytes init against the type's length bound and,
     /// where a `match` pattern is present, against that pattern (TYPL-109,
     /// §5.8). String length counts Unicode scalar values; bytes length counts
-    /// UTF-8 bytes. Escape processing is not applied (the raw inner text is
-    /// measured).
+    /// UTF-8 bytes. Both are counted on the value of the literal, after its
+    /// escapes are replaced (§2.6).
     /// Every clause must match the whole value, using the normalised pattern
     /// and the Rust output's engine text. A pattern the Rust compiler refuses
     /// is skipped here; validation reports it at its own site. Reached
