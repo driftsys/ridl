@@ -23,6 +23,10 @@
 //! models FlatBuffers' own scopes ([`Namespace`]), because proto3 scopes
 //! enum values as namespace siblings and this target does not.
 //!
+//! A reference to a table of the package itself is written by its short name,
+//! or fully qualified where a parent package's schema declares the same name
+//! ([`Packages::local_table`]).
+//!
 //! One source is refused for its value names: a field that would take
 //! `= null` for an enum that declares a value named `null`, which `flatc`
 //! rejects ([`push_field`]).
@@ -88,12 +92,43 @@ pub(crate) fn generate_model(
     others: &[&v2::Package],
     model: &v1::Model,
 ) -> Result<Generated, GenerateError> {
+    let parent_names = parent_names(&package.name, others);
+    let Emitted {
+        body,
+        includes,
+        names: _,
+    } = emit_declarations(package, others, model, &parent_names)?;
+
+    let mut out = String::new();
+    for include in &includes {
+        out.push_str(&format!("include \"{include}\";\n"));
+    }
+    out.push_str(&format!("namespace {};\n", package.name));
+    out.push_str(&body);
+    Ok(Generated { fbs_source: out })
+}
+
+/// One schema below its `namespace` line, with the files it includes and the
+/// namespace scope that holds the name of every declaration in it.
+struct Emitted {
+    body: String,
+    includes: BTreeSet<String>,
+    names: Namespace,
+}
+
+fn emit_declarations(
+    package: &v2::Package,
+    others: &[&v2::Package],
+    model: &v1::Model,
+    parent_names: &HashSet<String>,
+) -> Result<Emitted, GenerateError> {
     let original_count = package.decls.len();
     let package = wire::with_interaction_tuples(package, model, wire::Schema::FlatBuffers)
         .map_err(|message| GenerateError { message })?;
     let packages = Packages {
         package: &package,
         others,
+        parent_names,
     };
     let mut includes: BTreeSet<String> = BTreeSet::new();
     // One namespace scope spans both walks, because the identity tables are
@@ -114,14 +149,36 @@ pub(crate) fn generate_model(
         original_count,
     )?;
     emit_identity_tables(&mut body, &package, &mut names)?;
+    Ok(Emitted {
+        body,
+        includes,
+        names,
+    })
+}
 
-    let mut out = String::new();
-    for include in &includes {
-        out.push_str(&format!("include \"{include}\";\n"));
-    }
-    out.push_str(&format!("namespace {};\n", package.name));
-    out.push_str(&body);
-    Ok(Generated { fbs_source: out })
+/// Every name that the schema of a parent package of `package` declares, the
+/// generated ones included. A parent of `a.b.c` is `a` or `a.b`: these are the
+/// namespaces where `flatc` also looks a short name up.
+///
+/// A parent counts also where this schema does not include it, because a third
+/// schema can include the parent's file before this one. A parent that the
+/// backend refuses has no schema and declares nothing. The names of a schema do
+/// not depend on how it spells a reference, so the parent is emitted here
+/// without its own parents' names.
+fn parent_names(package: &str, others: &[&v2::Package]) -> HashSet<String> {
+    let none = HashSet::new();
+    others
+        .iter()
+        .filter(|other| {
+            package
+                .strip_prefix(&other.name)
+                .is_some_and(|rest| rest.starts_with('.'))
+        })
+        .filter_map(|parent| {
+            emit_declarations(parent, others, &codegen::lower(parent, others), &none).ok()
+        })
+        .flat_map(|emitted| emitted.names.claimed.into_keys())
+        .collect()
 }
 
 /// The package being generated, plus every other package it might
@@ -132,6 +189,29 @@ pub(crate) fn generate_model(
 struct Packages<'a> {
     package: &'a v2::Package,
     others: &'a [&'a v2::Package],
+    /// [`parent_names`] of `package`.
+    parent_names: &'a HashSet<String>,
+}
+
+impl Packages<'_> {
+    /// How the schema writes a reference to the table `name` of this package: a
+    /// struct's table, a union's wrapper table or a generated table. A reference
+    /// to an enum does not come here and keeps the short name:
+    /// [`emit_enums_first`] puts the enum before the tables that use it, and
+    /// `flatc` then finds that enum first.
+    ///
+    /// The short name is enough unless a parent package declares it. `flatc`
+    /// then takes the parent's enum or union of that name before any table of
+    /// this namespace, and the parent's table where this package's table is not
+    /// yet declared (driftsys/ridl#1611). A name spelled like a scalar keyword
+    /// stays short, because `flatc` reads it as the scalar.
+    fn local_table(self, name: &str) -> String {
+        if self.parent_names.contains(name) && !is_fbs_scalar_keyword(name) {
+            format!("{}.{name}", self.package.name)
+        } else {
+            name.to_string()
+        }
+    }
 }
 
 /// Registers every declared name that becomes a FlatBuffers declaration: a
@@ -590,17 +670,18 @@ fn union_arm_type(
     let (decl, foreign_package) =
         resolve_reference(packages, union_name, &arm.name, &arm.type_ref)?;
     match &decl.kind {
-        Some(v2::decl::Kind::StructDef(_)) | Some(v2::decl::Kind::UnionDef(_)) => {
-            Ok(qualified_type_name(decl, foreign_package, includes))
-        }
+        Some(v2::decl::Kind::StructDef(_)) | Some(v2::decl::Kind::UnionDef(_)) => Ok(
+            qualified_type_name(packages, decl, foreign_package, includes),
+        ),
         Some(v2::decl::Kind::TypeDef(_))
         | Some(v2::decl::Kind::EnumDef(_))
         | Some(v2::decl::Kind::EnumSetDef(_)) => {
             let (type_text, needs_null_default, comment) =
                 named_field_type(packages, union_name, &arm.name, &arm.type_ref, includes)?;
             let box_name = format!("{union_name}{}Box", type_name(&arm.name));
+            let reference = packages.local_table(&box_name);
             induced.push(Induced {
-                name: box_name.clone(),
+                name: box_name,
                 kind: InducedKind::Box {
                     type_text,
                     needs_null_default,
@@ -609,7 +690,7 @@ fn union_arm_type(
                 claim: "a wrapper table generated for a union arm whose target is not itself a \
                         table",
             });
-            Ok(box_name)
+            Ok(reference)
         }
         _ => Err(GenerateError {
             message: format!(
@@ -932,6 +1013,7 @@ fn resolve_type_position(
                 _ => false,
             };
             let (type_text, needs_null_default, comment) = named_decl_type(
+                packages,
                 decl,
                 foreign_package,
                 owner,
@@ -1013,13 +1095,14 @@ fn resolve_type_position(
         }
         Some(v2::field_type::Kind::Map(map)) => {
             let entry_name = format!("{hint}Entry");
+            let reference = packages.local_table(&entry_name);
             induced.push(Induced {
-                name: entry_name.clone(),
+                name: entry_name,
                 kind: InducedKind::Entry(map.as_ref().clone()),
                 claim: "an entry table generated for a map, named for the field path that \
                         reaches it",
             });
-            Ok(Position::offset(format!("[{entry_name}]"), None))
+            Ok(Position::offset(format!("[{reference}]"), None))
         }
         Some(v2::field_type::Kind::Tuple(tuple)) => {
             induced.push(Induced {
@@ -1027,7 +1110,7 @@ fn resolve_type_position(
                 kind: InducedKind::Tuple(tuple.clone()),
                 claim: "a table generated for a tuple, named for the field path that reaches it",
             });
-            Ok(Position::offset(hint.to_string(), None))
+            Ok(Position::offset(packages.local_table(hint), None))
         }
         _ => Err(GenerateError {
             message: format!(
@@ -1129,6 +1212,7 @@ fn named_field_type(
 ) -> Result<(String, bool, Option<String>), GenerateError> {
     let (decl, foreign_package) = resolve_reference(packages, owner, field_name, reference)?;
     named_decl_type(
+        packages,
         decl,
         foreign_package,
         owner,
@@ -1141,6 +1225,7 @@ fn named_field_type(
 /// [`named_field_type`] once the reference is resolved, for a caller that
 /// has already resolved it.
 fn named_decl_type(
+    packages: Packages,
     decl: &v2::Decl,
     foreign_package: Option<&str>,
     owner: &str,
@@ -1155,12 +1240,12 @@ fn named_decl_type(
             Some(constraint_comment(reference, td)),
         )),
         Some(v2::decl::Kind::StructDef(_)) => Ok((
-            qualified_type_name(decl, foreign_package, includes),
+            qualified_type_name(packages, decl, foreign_package, includes),
             false,
             None,
         )),
         Some(v2::decl::Kind::EnumDef(def)) => Ok((
-            qualified_type_name(decl, foreign_package, includes),
+            qualified_type_name(packages, decl, foreign_package, includes),
             projection::enum_field_needs_null_default(def),
             None,
         )),
@@ -1169,7 +1254,7 @@ fn named_decl_type(
             Ok((scalar, false, comment))
         }
         Some(v2::decl::Kind::UnionDef(_)) => Ok((
-            qualified_type_name(decl, foreign_package, includes),
+            qualified_type_name(packages, decl, foreign_package, includes),
             false,
             None,
         )),
@@ -1183,14 +1268,16 @@ fn named_decl_type(
     }
 }
 
-/// The FlatBuffers name of a resolved struct, enum or union reference: the
-/// bare declaration name for a same-package reference, or `pkg.Name` for a
-/// foreign one, with `includes` gaining that package's
+/// The FlatBuffers name of a resolved struct, enum or union reference: for a
+/// same-package reference the bare name of an enum, or
+/// [`Packages::local_table`] of a struct or a union; `pkg.Name` for a foreign
+/// one, with `includes` gaining that package's
 /// `include "pkg.fbs";` line (mirrors `ridl-backend-proto`'s
 /// `qualified_message_name`). This only ever names the declaration — a
 /// constraint comment and the `= null` default decision are each the calling
 /// arm's own concern in [`named_field_type`].
 fn qualified_type_name(
+    packages: Packages,
     decl: &v2::Decl,
     foreign_package: Option<&str>,
     includes: &mut BTreeSet<String>,
@@ -1200,7 +1287,8 @@ fn qualified_type_name(
             includes.insert(format!("{referenced_package}.fbs"));
             format!("{referenced_package}.{}", decl.name)
         }
-        None => decl.name.clone(),
+        None if matches!(decl.kind, Some(v2::decl::Kind::EnumDef(_))) => decl.name.clone(),
+        None => packages.local_table(&decl.name),
     }
 }
 
