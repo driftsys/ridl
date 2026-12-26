@@ -222,6 +222,23 @@ fn the_manifest_path_is_recognised_in_any_letter_case() {
     assert_eq!(code, 0, "{text}");
 }
 
+/// Only the exact file name is the manifest: a longer name that starts or
+/// ends with `ridl.toml` is refused as any other file.
+#[test]
+fn a_name_that_only_contains_the_manifest_name_is_refused() {
+    let dir = tree(&[
+        MANIFEST,
+        ("a.typl", SPEED),
+        ("xridl.toml", MANIFEST.1),
+        ("ridl.toml.bak", MANIFEST.1),
+    ]);
+    for name in ["xridl.toml", "ridl.toml.bak"] {
+        let (code, text) = ridl(dir.path(), &["check", name]);
+        assert_eq!(code, 2, "{name}: {text}");
+        assert!(text.contains(name), "{name}: {text}");
+    }
+}
+
 /// Inside a package the walk ignores a file with an upper-case extension, so
 /// `check` does not read the named file. `fmt` reads it.
 #[test]

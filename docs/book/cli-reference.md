@@ -162,11 +162,11 @@ implementation; the other commands treat those two as the paragraph above says.
 Except for `ridl fmt`, a `ridl.toml` path is accepted: it names its workspace.
 `ridl diff` also accepts an `.ir.json` snapshot.
 
-An extension in upper case, such as `.RIDL`, is not refused. A file with such an
-extension is read as typl when it is named with no `ridl.toml` at or above it,
-and by `ridl fmt`. Inside a package or a workspace member the loader ignores it,
-as it does in a directory: a command that names it runs on the package or
-workspace and does not read the file.
+One of the three extensions written in upper case, such as `.RIDL`, is not
+refused. A file with such an extension is read as typl when it is named with no
+`ridl.toml` at or above it, and by `ridl fmt`. Inside a package or a workspace
+member the loader ignores it, as it does in a directory: a command that names it
+runs on the package or workspace and does not read the file.
 
 **It writes `~/.ridl/cache` and `ridl.lock`, but only when the manifest declares
 `[imports]`.** `ridl check` loads, resolves, and checks the workspace. When the
