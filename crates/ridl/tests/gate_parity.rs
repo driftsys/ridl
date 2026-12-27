@@ -103,6 +103,25 @@ fn the_unmodified_gate_passes() {
     );
 }
 
+/// A workflow larger than a pipe buffer still passes. The recipe once piped
+/// the workflow text into `grep -q` under `pipefail`: `grep` ended at its
+/// first match while the writer was still writing, the writer was ended by
+/// SIGPIPE, and the recipe reported a member as not invoked.
+#[test]
+fn a_workflow_larger_than_a_pipe_buffer_passes() {
+    let mut workflow = read_repo(WORKFLOW);
+    for _ in 0..8000 {
+        workflow.push_str("      - run: echo filler step\n");
+    }
+    assert!(workflow.len() > 200_000);
+    let output = run_gate_parity(&read_repo("justfile"), &workflow);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[test]
 fn a_member_removed_from_build_fails_and_is_named() {
     let justfile = read_repo("justfile");

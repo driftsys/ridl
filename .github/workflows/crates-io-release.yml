@@ -192,7 +192,7 @@ jobs:
               return 0
             fi
             echo "$output"
-            if echo "$output" | grep -qE "already exists on crates\.io index|is already uploaded"; then
+            if grep -qE "already exists on crates\.io index|is already uploaded" <<<"$output"; then
               echo "==> $crate $pkg_version already published, skipping"
               # A re-run can reach a crate that is uploaded but not yet in the
               # index; on 2026-10-26 the index lagged the upload for hours.
