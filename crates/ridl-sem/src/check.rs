@@ -15685,6 +15685,28 @@ so a contract expression cannot read it (expr-core §5.1)"
     }
 
     #[test]
+    fn a_bare_boolean_tuple_field_is_not_reported_as_a_constant() {
+        let checked = check_ridl(
+            "app",
+            "package app\ntype Count : integer [0..100]\n\
+interface I {\n  query q(x: Count): (ok: boolean, n: Count) [ ensure result.ok ] @[..50ms]\n}\n",
+        );
+        let messages: Vec<&str> = checked
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code.0 == "RIDL-306")
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect();
+        assert_eq!(
+            messages,
+            vec![
+                "`ok` is a tuple field of type `boolean`, which is outside the guaranteed subset \
+— a contract expression types boolean, numeric, duration, enum, and tuple values (expr-core §5.1)"
+            ]
+        );
+    }
+
+    #[test]
     fn a_boolean_constant_with_another_value_is_accepted_where_no_contract_reads_it() {
         let checked = check_ridl(
             "app",
