@@ -8193,7 +8193,7 @@ impl ::ridl_rt::contract::Interaction for StationHeat {
 impl ::ridl_rt::contract::Signal for StationHeat {
     type Payload = Heat;
     fn init() -> Self::Payload {
-        <Heat as ::core::default::Default>::default()
+        Heat::new_unchecked(20.0)
     }
 }
 #[doc(hidden)]

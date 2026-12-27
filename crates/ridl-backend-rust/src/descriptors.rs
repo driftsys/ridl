@@ -38,7 +38,9 @@
 //! the entry points' own documentation).
 
 use crate::clauses::{self, ClauseKind};
-use crate::{Ctx, GenerateError, WireEncoding, camel_of as camel, declared, ident, type_path};
+use crate::{
+    Ctx, GenerateError, WireEncoding, camel_of as camel, declared, defaults, ident, type_path,
+};
 use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 use ridl_ir::codegen::v1;
@@ -677,17 +679,12 @@ fn interaction_item(
             let reference = payload_reference(signal.payload.as_ref());
             let payload = type_path(reference);
             row.push(reference.to_string());
-            // `init()` returns the payload type's default, which is the
-            // channel init (ridl §4.4) for a signal with no `= value`
-            // override — the fixture's case. A declared init override is a
-            // follow-up; the payload type derives `Default` here. The call
-            // is the trait's path rather than `T::default()`, which an enum
-            // set bit named `default` would capture (`docs/technotes/rust-backend-name-collisions.md`, X-16).
+            let init = defaults::signal_init_expr(ctx, signal);
             quote! {
                 impl ::ridl_rt::contract::Signal for #struct_ident {
                     type Payload = #payload;
                     fn init() -> Self::Payload {
-                        <#payload as ::core::default::Default>::default()
+                        #init
                     }
                 }
             }
@@ -1070,7 +1067,7 @@ fn binding(name: &str, used: bool) -> TokenStream {
 }
 
 /// The canonical IR text of the type one payload names.
-fn payload_reference(payload: Option<&v1::Payload>) -> &str {
+pub(crate) fn payload_reference(payload: Option<&v1::Payload>) -> &str {
     payload
         .and_then(|payload| payload.r#type.as_ref())
         .map(|reference| reference.reference.as_str())
