@@ -1064,7 +1064,7 @@ demo: _cabin-generate
         exit 1
     fi
     printf '%s\n' "$oracle_check"
-    if ! printf '%s\n' "$oracle_check" | grep -q '^test result: ok\. 2 passed; 0 failed'; then
+    if ! grep -q '^test result: ok\. 2 passed; 0 failed' <<<"$oracle_check"; then
         echo "demo: the generated crate's planus and prost checks did not run exactly two tests" >&2
         exit 1
     fi
@@ -1118,7 +1118,7 @@ demo: _cabin-generate
         shift
         report="$(cargo clippy --manifest-path examples/cabin/Cargo.toml -p "$crate" --locked --no-deps \
             --message-format=json "$@" -- -D warnings || true)"
-        if ! printf '%s\n' "$report" | grep -q '"reason":"build-finished"'; then
+        if ! grep -q '"reason":"build-finished"' <<<"$report"; then
             echo "demo: cargo clippy on $crate did not finish a build" >&2
             exit 1
         fi
@@ -1200,7 +1200,7 @@ demo: _cabin-generate
     for round_trip in "signal ok 21" "event ok 5" "command ok 42" "query ok 7" \
             "blocking command ok 43" "blocking query ok 9" \
             "podbuf round trip: 21.5" "component bind round trip: 33"; do
-        if ! printf '%s\n' "$output" | grep -qxF "$round_trip"; then
+        if ! grep -qxF "$round_trip" <<<"$output"; then
             echo "demo: the consumer did not report \"$round_trip\"" >&2
             exit 1
         fi
@@ -1215,7 +1215,7 @@ demo: _cabin-generate
         exit 1
     fi
     printf '%s\n' "$timed_output"
-    if ! printf '%s\n' "$timed_output" | grep -qxF "timed bind round trip: 47"; then
+    if ! grep -qxF "timed bind round trip: 47" <<<"$timed_output"; then
         echo "demo: the timed bind program did not report \"timed bind round trip: 47\"" >&2
         exit 1
     fi
@@ -2980,7 +2980,10 @@ gate-parity:
     steps="$(grep -vE '^[[:space:]]*#' "$workflow")"
     missing=""
     for member in $members; do
-        if ! printf '%s\n' "$steps" | grep -qE "run:[[:space:]]+just $member[[:space:]]*(#.*)?\$"; then
+        # A here-string, not a pipe: under `pipefail`, `grep -q` ends at its
+        # first match, and a `printf` still writing into the pipe is then
+        # ended by SIGPIPE, which counts the member as missing.
+        if ! grep -qE "run:[[:space:]]+just $member[[:space:]]*(#.*)?\$" <<<"$steps"; then
             missing="$missing $member"
         fi
     done
