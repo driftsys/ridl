@@ -402,13 +402,18 @@ fn in_domain(
 ) -> Option<ExprType> {
     match found {
         ExprType::Unsupported(declared) => {
-            error(
-                out,
-                range,
+            // `boolean` is a domain of the subset, so a constant arrives here
+            // with it only when its value is not a boolean.
+            let message = if noun == "constant" && declared == "boolean" {
+                format!(
+                    "`{name}` is a constant of type `boolean` whose value does not resolve to a boolean, so a contract expression cannot read it (expr-core §5.1)"
+                )
+            } else {
                 format!(
                     "`{name}` is a {noun} of type `{declared}`, which is outside the guaranteed subset — a contract expression types boolean, numeric, duration, enum, and tuple values (expr-core §5.1)"
-                ),
-            );
+                )
+            };
+            error(out, range, message);
             None
         }
         typed => Some(typed),

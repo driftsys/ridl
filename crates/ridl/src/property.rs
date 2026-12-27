@@ -873,8 +873,9 @@ impl<'a> Names<'a> {
     }
 
     /// One constant's value in the domain its declared type puts it in, or
-    /// `None` for a constant with no numeric value — a string, bytes, or regex
-    /// constant, over which no operator of the guaranteed subset works.
+    /// `None` for a constant with no boolean or numeric value — a string,
+    /// bytes, or regex constant, over which no operator of the guaranteed
+    /// subset works.
     ///
     /// `declaring` is the package that **declares** the constant: its lowered
     /// `type_ref` is canonical in that package's view, not in the view of the
@@ -885,6 +886,13 @@ impl<'a> Names<'a> {
         declaring: &str,
         const_def: &v2::ConstDef,
     ) -> Option<Value> {
+        // The lowered spelling of a boolean constant. The checker refuses a
+        // clause that reads a string constant spelled the same way.
+        match const_def.value.as_str() {
+            "true" => return Some(Value::Bool(true)),
+            "false" => return Some(Value::Bool(false)),
+            _ => {}
+        }
         let value = ExactValue::parse(&const_def.value)?;
         // A constant with no declared type, or one whose type resolves to
         // nothing, is typed by its written spelling — exactly as a bare literal

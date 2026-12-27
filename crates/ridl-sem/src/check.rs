@@ -5656,31 +5656,28 @@ impl Checker<'_> {
         // The declared type wins — it is what makes `MAX_SPEED` a `Speed` and
         // not a bare literal (expr-core §9, typl §5.7).
         if let Some(type_ref) = decl.type_ref() {
-            let backing = match significant_text(type_ref.syntax()).as_str() {
-                "integer" => expr::NumericBacking::Integer,
-                "float" => expr::NumericBacking::Float,
-                _ => return self.expr_type_of_path_in(&resolution, &type_ref),
-            };
+            let written = significant_text(type_ref.syntax());
+            if !matches!(written.as_str(), "integer" | "float" | "boolean") {
+                return self.expr_type_of_path_in(&resolution, &type_ref);
+            }
             // No other check reads the value of a bare-typed constant, so it
-            // is numeric only when its chain ends in a number, and in an
-            // integral one for `integer`. Otherwise it stays outside the
-            // domains, under the written primitive.
+            // is in a domain only when its chain ends in a value of that
+            // primitive. Otherwise it stays outside the domains, under the
+            // written primitive.
             let mut seen = HashSet::new();
-            return match const_value_of_symbol(
-                self.db,
-                self.ws,
-                self.std,
-                symbol.clone(),
-                &mut seen,
-            ) {
-                Some(ConstValue::Number(value))
-                    if backing == expr::NumericBacking::Float || value.0.is_integer() =>
-                {
-                    // A bare primitive names no declaration. Its reference is
-                    // the primitive itself, so it unifies with literals and
-                    // with values of the same primitive, never with a named
-                    // type (expr-core §5.2).
-                    ExprType::Numeric(significant_text(type_ref.syntax()), backing)
+            let value =
+                const_value_of_symbol(self.db, self.ws, self.std, symbol.clone(), &mut seen);
+            // A bare numeric primitive names no declaration. Its reference is
+            // the primitive itself, so it unifies with literals and with
+            // values of the same primitive, never with a named type
+            // (expr-core §5.2).
+            return match (written.as_str(), value) {
+                ("boolean", Some(ConstValue::Bool(_))) => ExprType::Boolean,
+                ("float", Some(ConstValue::Number(_))) => {
+                    ExprType::Numeric(written, expr::NumericBacking::Float)
+                }
+                ("integer", Some(ConstValue::Number(value))) if value.0.is_integer() => {
+                    ExprType::Numeric(written, expr::NumericBacking::Integer)
                 }
                 _ => self.expr_type_of_path_in(&resolution, &type_ref),
             };
@@ -15539,6 +15536,161 @@ const K : integer = T",
     #[test]
     fn a_contract_refuses_a_fraction_in_an_integer_constant() {
         assert_constant_refused("const K : integer = 2.5", "integer");
+    }
+
+    /// `require {clause}` after `consts` draws no diagnostic.
+    fn assert_boolean_constant_accepted(consts: &str, clause: &str) {
+        let checked = check_ridl("app", &bare_constant_source(consts, clause));
+        assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
+    }
+
+    const BOOLEAN_B: &str = "const B : boolean = true";
+
+    #[test]
+    fn a_boolean_constant_is_a_condition() {
+        assert_boolean_constant_accepted(BOOLEAN_B, "B");
+    }
+
+    #[test]
+    fn a_boolean_constant_can_be_negated() {
+        assert_boolean_constant_accepted(BOOLEAN_B, "!B");
+    }
+
+    #[test]
+    fn a_boolean_constant_is_an_operand_of_and() {
+        assert_boolean_constant_accepted(BOOLEAN_B, "B && x > 0");
+    }
+
+    #[test]
+    fn a_boolean_constant_is_an_operand_of_or() {
+        assert_boolean_constant_accepted(BOOLEAN_B, "B || x > 0");
+    }
+
+    #[test]
+    fn a_boolean_constant_can_be_compared_for_equality() {
+        assert_boolean_constant_accepted(BOOLEAN_B, "B == true");
+    }
+
+    #[test]
+    fn a_boolean_constant_can_be_compared_for_inequality() {
+        assert_boolean_constant_accepted(BOOLEAN_B, "B != false");
+    }
+
+    #[test]
+    fn a_boolean_constant_compares_with_an_untyped_one() {
+        assert_boolean_constant_accepted("const B : boolean = true\nconst P = true", "B == P");
+    }
+
+    #[test]
+    fn a_typed_chain_to_a_boolean_constant_is_boolean() {
+        assert_boolean_constant_accepted("const B : boolean = true\nconst C : boolean = B", "C");
+    }
+
+    #[test]
+    fn an_untyped_chain_to_a_boolean_constant_is_boolean() {
+        assert_boolean_constant_accepted("const B : boolean = true\nconst C = B", "C");
+    }
+
+    #[test]
+    fn a_boolean_constant_referencing_an_untyped_one_is_boolean() {
+        assert_boolean_constant_accepted("const P = true\nconst C : boolean = P", "C");
+    }
+
+    #[test]
+    fn a_boolean_constant_referencing_a_named_one_is_boolean() {
+        assert_boolean_constant_accepted(
+            "type Flag : boolean\nconst F : Flag = true\nconst C : boolean = F",
+            "C",
+        );
+    }
+
+    /// `source` draws no diagnostic, for the positions `require` on a command
+    /// does not cover.
+    fn assert_source_accepted(source: &str) {
+        let checked = check_ridl("app", source);
+        assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
+    }
+
+    #[test]
+    fn a_boolean_constant_is_read_in_a_query_require_and_ensure() {
+        assert_source_accepted(
+            "package app\ntype Count : integer [0..100]\nconst B : boolean = true\n\
+interface I {\n  query q(x: Count): Count [\n    require B\n    ensure B && result >= 0\n  ] @[..50ms]\n}\n",
+        );
+    }
+
+    #[test]
+    fn a_boolean_constant_is_read_in_an_inline_service() {
+        assert_source_accepted(
+            "package app\nconst B : boolean = true\n\
+service S {\n  command c() [ require B ] @[..50ms]\n}\n",
+        );
+    }
+
+    /// `require B` after `consts` draws RIDL-306 because the value of the
+    /// `boolean` constant is not a boolean.
+    fn assert_boolean_constant_refused(consts: &str) {
+        let checked = check_ridl("app", &bare_constant_source(consts, "B"));
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-306"],
+            "{:?}",
+            checked.diagnostics
+        );
+        assert_eq!(
+            checked.diagnostics[0].message,
+            "`B` is a constant of type `boolean` whose value does not resolve to a boolean, \
+so a contract expression cannot read it (expr-core §5.1)"
+        );
+    }
+
+    #[test]
+    fn a_contract_refuses_an_integer_in_a_boolean_constant() {
+        assert_boolean_constant_refused("const B : boolean = 1");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_string_in_a_boolean_constant() {
+        assert_boolean_constant_refused("const B : boolean = \"x\"");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_float_in_a_boolean_constant() {
+        assert_boolean_constant_refused("const B : boolean = 2.5");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_regex_in_a_boolean_constant() {
+        assert_boolean_constant_refused("const B : boolean = /a+/");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_boolean_chain_to_an_integer() {
+        assert_boolean_constant_refused("const K = 1\nconst B : boolean = K");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_boolean_chain_to_a_string() {
+        assert_boolean_constant_refused("const K : string = \"a\"\nconst B : boolean = K");
+    }
+
+    #[test]
+    fn a_contract_refuses_an_unresolved_boolean_reference() {
+        assert_boolean_constant_refused("const B : boolean = MISSING");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_boolean_constant_cycle() {
+        assert_boolean_constant_refused("const B : boolean = B");
+    }
+
+    #[test]
+    fn a_boolean_constant_with_another_value_is_accepted_where_no_contract_reads_it() {
+        let checked = check_ridl(
+            "app",
+            &bare_constant_source("const B : boolean = 1", "x > 0"),
+        );
+        assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
     }
 
     #[test]

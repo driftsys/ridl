@@ -1457,3 +1457,40 @@ fn a_chain_to_a_named_float_constant_divides_as_a_float() {
 fn an_untyped_constant_written_with_a_point_divides_as_a_float() {
     assert_constant_clause_holds("untyped_float", "const M = 10.0", "M / 4 == 2.5");
 }
+
+// ==========================================================================
+// Boolean constants
+// ==========================================================================
+
+#[test]
+fn a_boolean_constant_is_evaluated_as_its_value() {
+    assert_constant_clause_holds("typed_boolean", "const K : boolean = true", "K");
+}
+
+#[test]
+fn a_false_boolean_constant_is_evaluated_as_false() {
+    assert_constant_clause_holds("false_boolean", "const K : boolean = false", "!K");
+}
+
+#[test]
+fn an_untyped_boolean_constant_is_evaluated_as_its_value() {
+    assert_constant_clause_holds("untyped_boolean", "const K = true", "K == true");
+}
+
+#[test]
+fn a_named_boolean_constant_is_evaluated_as_its_value() {
+    assert_constant_clause_holds(
+        "named_boolean",
+        "type Flag : boolean\nconst K : Flag = true",
+        "K",
+    );
+}
+
+#[test]
+fn a_chain_to_a_boolean_constant_is_evaluated_as_its_value() {
+    assert_constant_clause_holds(
+        "chained_boolean",
+        "const B : boolean = true\nconst C : boolean = B\nconst D = C",
+        "C && D",
+    );
+}
