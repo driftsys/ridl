@@ -4638,8 +4638,8 @@ fn ident_maps_the_underscore_name_away_from_the_placeholder() {
 /// empty-named field. A derived `Default` usually catches it instead, because
 /// the struct expression it builds has no valid `Member` — but
 /// `defaults::struct_default` returns `None` for a non-constructible field (a
-/// cross-package reference carrying a declared init), and then nothing is left
-/// to catch it and `generate` returns `Ok`.
+/// reference to a package the build does not hold, carrying a declared init),
+/// and then nothing is left to catch it and `generate` returns `Ok`.
 ///
 /// This is unreachable from source today: `Parser::block_body` announces a
 /// member only on `SyntaxKind::Ident`, so a nameless `FieldDef` is never
@@ -4654,8 +4654,8 @@ fn generate_emits_an_empty_field_name_without_a_derivable_default() {
             optional: false,
             kind: Some(v2::field_type::Kind::Named("other.pkg.Thing".to_string())),
         }),
-        // A declared init on a cross-package reference makes the field
-        // non-constructible, so no `Default` is derived.
+        // A declared init on a reference to a package that the build does not
+        // hold makes the field non-constructible, so no `Default` is derived.
         declared_init: Some("1".to_string()),
         init: Some(init_value(false, None)),
         doc: String::new(),

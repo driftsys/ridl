@@ -1199,7 +1199,7 @@ fn split_doc_lines(tokens: TokenStream) -> TokenStream {
 }
 
 // ---------------------------------------------------------------------------
-// Package context — same-package name lookups for the leaf-recursion rules.
+// Package context — reference lookups for the leaf-recursion rules.
 // ---------------------------------------------------------------------------
 
 /// Read-only view of the lowered model of one package, through which the
@@ -1213,11 +1213,11 @@ pub(crate) struct Ctx<'a> {
     /// held during the port — `model.declarations[i]` lowered from
     /// `package.decls[i]` — is no longer something an emitter relies on.
     pub(crate) model: &'a v1::Model,
-    /// The set of declaration names currently being expanded by the
-    /// Default-derivation recursion. It guards against a cyclic IR: a
-    /// composite that reaches itself would otherwise recurse
-    /// forever (C1b). The recursion inserts a name on entry and removes it on
-    /// exit, so between top-level declarations the set is empty.
+    /// The set of declarations, each as `package.Name`, currently being
+    /// expanded by the Default-derivation recursion. It guards against a cyclic
+    /// IR: a composite that reaches itself would otherwise recurse forever
+    /// (C1b). The recursion inserts a key on entry and removes it on exit, so
+    /// between top-level declarations the set is empty.
     visiting: RefCell<HashSet<String>>,
     /// Makes this model's package names what [`type_path`] reads while the
     /// context lives (driftsys/ridl#416).
@@ -1340,17 +1340,17 @@ impl<'a> Ctx<'a> {
             .as_ref()
     }
 
-    /// Marks `name` as being expanded by the Default recursion. Returns `true`
-    /// when it was newly inserted, `false` when it is already on the expansion
-    /// stack — a reference cycle that the caller must not recurse into (C1b).
-    pub(crate) fn enter_default(&self, name: &str) -> bool {
-        self.visiting.borrow_mut().insert(name.to_string())
+    /// Marks the declaration `key`, a `package.Name`, as being expanded by the
+    /// Default recursion. Returns `true` when it was newly inserted, `false`
+    /// when it is already on the expansion stack — a reference cycle that the caller must not recurse into (C1b).
+    pub(crate) fn enter_default(&self, key: &str) -> bool {
+        self.visiting.borrow_mut().insert(key.to_string())
     }
 
-    /// Removes `name` from the Default-recursion expansion stack, balancing a
+    /// Removes `key` from the Default-recursion expansion stack, balancing a
     /// prior [`enter_default`](Ctx::enter_default) that returned `true`.
-    pub(crate) fn leave_default(&self, name: &str) {
-        self.visiting.borrow_mut().remove(name);
+    pub(crate) fn leave_default(&self, key: &str) {
+        self.visiting.borrow_mut().remove(key);
     }
 }
 

@@ -969,9 +969,9 @@ guide for a plugin author, and its "Reading order" section is the reading list.
    amendment and a breaking change to one side's generated names, for symmetry
    only (driftsys/ridl#1381).
 6. **The Rust and TypeScript printers emit less across packages than the model
-   resolves.** Derives (a struct that uses a foreign type derives no `Copy`,
-   `Eq` or `Hash`) are conservative in both, and the TypeScript defaults and
-   inits are too (a foreign field default, or a union with a foreign first arm,
+   resolves.** The Rust derives (a struct that uses a foreign type derives no
+   `Copy`, `Eq` or `Hash`) are conservative, and so are the TypeScript defaults
+   and inits (a foreign field default, or a union with a foreign first arm,
    gives no `init`): correct, and lifting them changes what the generated code
    contains (**Open:** driftsys/ridl#1382). The Rust backend decides a `Default`
    impl from the declaration a reference names, so a type of another package of
