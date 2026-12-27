@@ -128,6 +128,35 @@ pub(crate) fn field_default_expr(ctx: &Ctx, field: &v1::Field) -> Option<TokenSt
     slot_default(ctx, ft, &slot)
 }
 
+/// The body of `Signal::init()`: the channel init value (ridl §4.4).
+///
+/// The `= value` written on the signal wins over the init value of the payload
+/// type, and is built through the constructor of the type, so the type needs no
+/// `Default` impl. A signal without one takes the `Default` of the type, which
+/// RIDL-109 guarantees. A payload of a package that the build does not hold has
+/// an unknown backing, and takes the `Default` of the type too.
+pub(crate) fn signal_init_expr(ctx: &Ctx, signal: &v1::SignalShape) -> TokenStream {
+    let reference = signal.payload.as_ref().and_then(|p| p.r#type.as_ref());
+    let declared = signal.declared_init.as_deref().and_then(|declared| {
+        let slot = Slot {
+            init_value: None,
+            declared_init: Some(declared),
+            flag: None,
+            same_package_only: false,
+        };
+        named_default(ctx, reference?, &slot)
+    });
+    declared.unwrap_or_else(|| {
+        let payload = type_path(crate::descriptors::payload_reference(
+            signal.payload.as_ref(),
+        ));
+        // The trait's path rather than `T::default()`, which an enum set bit
+        // named `default` would capture
+        // (`docs/technotes/rust-backend-name-collisions.md`, X-16).
+        quote! { <#payload as ::core::default::Default>::default() }
+    })
+}
+
 /// The `Default` body for one generated tuple struct (typl §11). Tuple fields
 /// carry no `InitValue`, so the slot has no flag.
 ///
