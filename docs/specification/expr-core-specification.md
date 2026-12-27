@@ -248,21 +248,24 @@ offending form.
 
 A subset expression types into one of five domains:
 
-| Domain       | Inhabited by                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------ |
-| **boolean**  | `bool_lit`, comparison results, boolean connectives, and a boolean-typed value                         |
-| **numeric**  | a value of one named numeric type (`Speed`), a bare `integer`/`float` value, or a bare numeric literal |
-| **duration** | `duration_lit` (`500us`, `10ms`, `1s`) and values of the standard `Duration` type                      |
-| **enum**     | an enum-typed value; `Enum.MEMBER` access                                                              |
-| **tuple**    | a tuple-typed value with named fields (a tuple-returning query's `result`)                             |
+| Domain       | Inhabited by                                                                                                   |
+| ------------ | -------------------------------------------------------------------------------------------------------------- |
+| **boolean**  | `bool_lit`, comparison results, boolean connectives, a value of a named `boolean` type, and a boolean constant |
+| **numeric**  | a value of one named numeric type (`Speed`), a bare `integer`/`float` value, or a bare numeric literal         |
+| **duration** | `duration_lit` (`500us`, `10ms`, `1s`) and values of the standard `Duration` type                              |
+| **enum**     | an enum-typed value; `Enum.MEMBER` access                                                                      |
+| **tuple**    | a tuple-typed value with named fields (a tuple-returning query's `result`)                                     |
 
-A constant with no declared type has the type of the literal that its value is,
-or that its chain of constant references ends in. A constant declared `boolean`
-is boolean when that literal is `true` or `false`. A constant declared `integer`
-or `float` is a bare `integer` or `float` value (§5.2) when that literal is a
-number, and a whole number for `integer`. A contract expression that reads a
-constant declared `boolean`, `integer` or `float` with any other value is
-RIDL-306.
+A constant with no declared type whose value is a literal has the type of that
+literal. A constant with no declared type whose value names another constant has
+the type of that constant. A constant declared `boolean`, `integer` or `float`
+is typed by the literal at the end of its chain of constant references, and the
+declared types of the constants in between are not read. A constant declared
+`boolean` is boolean when that literal is `true` or `false`. A constant declared
+`integer` or `float` is a bare `integer` or `float` value (§5.2) when that
+literal is a number, and a whole number for `integer`. A contract expression
+that reads a constant declared `boolean`, `integer` or `float` whose chain does
+not end in such a literal is RIDL-306.
 
 A reference typed outside these five domains is outside the subset. In
 particular, field access on a **struct-typed** reference (`filter.severity`) is

@@ -886,8 +886,11 @@ impl<'a> Names<'a> {
         declaring: &str,
         const_def: &v2::ConstDef,
     ) -> Option<Value> {
-        // The lowered spelling of a boolean constant. The checker refuses a
-        // clause that reads a string constant spelled the same way.
+        // The lowered spelling of a boolean constant. A string constant of the
+        // same spelling is lowered alike. The checker refuses a clause that
+        // reads one, except when it is declared with a named `boolean` type:
+        // `ridl check` accepts that, and it is read here as the boolean
+        // (driftsys/ridl#1610).
         match const_def.value.as_str() {
             "true" => return Some(Value::Bool(true)),
             "false" => return Some(Value::Bool(false)),
