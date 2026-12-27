@@ -1,7 +1,9 @@
 //! The generated `Default` impl of a type that holds a type of another package
 //! (typl §5.8). One package and two packages decide the same thing: a type has
 //! the impl when every position it contains has an init value, and the value is
-//! the declared init of the position where one is written.
+//! the declared init of the position where one is written. The one exception is
+//! a tuple that an interaction induces, a `...Params` or a `...Reply` struct,
+//! which gets no impl when a field needs a value of a type of another package.
 //!
 //! The workspace goes through `ridlc::run_build`, as `ridl build` does, and the
 //! generated crate is compiled with plain `rustc` and then run.
@@ -30,6 +32,39 @@ struct Pairs { pair : (inner : Inner, level : Level) }
 struct NoInit { short : Short }
 struct Wraps { inner : NoInit }
 union NoInitFirst { inner : NoInit  level : Level }
+struct Hold { p : Positive = 7 }
+union Choice { p : Positive  q : Level }
+struct Old {
+  kept : Positive
+  /// @deprecated \"read `kept`\"
+  old : Positive = 3
+  /// @deprecated \"read `kept`\"
+  plate : Plate = \"EF\"
+  /// @deprecated \"read `kept`\"
+  mode : Mode = 1
+  /// @deprecated \"read `kept`\"
+  maybe : Positive? = 4
+}
+struct OldStruct {
+  kept : Positive
+  /// @deprecated \"read `kept`\"
+  old : Hold
+}
+struct OldUnion {
+  kept : Positive
+  /// @deprecated \"read `kept`\"
+  old : Choice
+}
+struct OldTuple {
+  kept : Positive
+  /// @deprecated \"read `kept`\"
+  old : (p : Positive, q : Level)
+}
+struct OldArray {
+  kept : Positive
+  /// @deprecated \"read `kept`\"
+  old : [Hold; 2]
+}
 ";
 
 /// The package `x.b`. It names types of `x.a` and of its child `x.b.c`, one of
@@ -74,11 +109,41 @@ struct Inner { inner : x.a.Inner }
 struct SameName { inner : Inner  pairs : x.a.Pairs }
 /// Has no `Default` impl: `x.a.NoInit` has no init value.
 struct NoInits { a : x.a.NoInit  b : x.a.Wraps  c : x.a.NoInitFirst }
+struct Hold { p : x.a.Positive = 7 }
+union Choice { p : x.a.Positive  q : x.a.Level }
 struct Old {
   kept : x.a.Positive
   /// @deprecated \"read `kept`\"
   old : x.a.Positive = 3
+  /// @deprecated \"read `kept`\"
+  plate : x.a.Plate = \"EF\"
+  /// @deprecated \"read `kept`\"
+  mode : x.a.Mode = 1
+  /// @deprecated \"read `kept`\"
+  maybe : x.a.Positive? = 4
 }
+struct OldStruct {
+  kept : x.a.Positive
+  /// @deprecated \"read `kept`\"
+  old : Hold
+}
+struct OldUnion {
+  kept : x.a.Positive
+  /// @deprecated \"read `kept`\"
+  old : Choice
+}
+struct OldTuple {
+  kept : x.a.Positive
+  /// @deprecated \"read `kept`\"
+  old : (p : x.a.Positive, q : x.a.Level)
+}
+struct OldArray {
+  kept : x.a.Positive
+  /// @deprecated \"read `kept`\"
+  old : [Hold; 2]
+}
+type Key : string [0..8]
+type Val : integer [0..9]
 interface Station {
   signal fieldInit : FieldInit @[50ms..500ms]
   signal scalars : Scalars @[50ms..500ms]
@@ -96,6 +161,9 @@ interface Station {
   command set(value : FieldInit) @[..50ms]
   query read(level : x.a.Level) : FieldInit @[..50ms]
   query both() : (low : x.a.Level, high : x.a.Level) @[..50ms]
+  query twins() : (twin : [x.a.Level; 2], absent : x.a.Level?) @[..50ms]
+  query byValue() : (entries : [Key : x.a.Level; 1..2], absent : x.a.Level?) @[..50ms]
+  query byKey() : (entries : [x.a.Name : Val; 1..2], absent : x.a.Level?) @[..50ms]
 }
 ";
 
@@ -148,6 +216,11 @@ macro_rules! round_trip {
         let back = Ref::<'_, $ty, $encoding>::verify(bytes).unwrap().decode();
         assert_eq!(&back, value, "{}", stringify!($encoding));
     }};
+}
+
+fn podbuf<T: Payload<Podbuf>>(value: &T) -> Vec<u8> {
+    let mut out = vec![0; T::MAX_SIZE];
+    T::encode(value, &mut out).unwrap().bytes.to_vec()
 }
 
 fn level(value: i64) -> a::Level {
@@ -233,15 +306,66 @@ fn main() {
     round_trip!(c::Top, &top);
 
     // A deprecated field is written as its init value, whatever the value
-    // holds, so the bytes are accepted and read back with the init value.
-    let old = b::Old {
-        kept: a::Positive::new(1).unwrap(),
-        old: a::Positive::new(5).unwrap(),
-    };
-    let mut out = vec![0; <b::Old as Payload<Podbuf>>::MAX_SIZE];
-    let bytes = <b::Old as Payload<Podbuf>>::encode(&old, &mut out).unwrap().bytes;
-    let back = Ref::<'_, b::Old, Podbuf>::verify(bytes).unwrap().decode();
-    assert_eq!(back.old, a::Positive::new(3).unwrap());
+    // holds. The bytes are the bytes of the same declarations in one package,
+    // and they read back with the init value.
+    let positive = |value| a::Positive::new(value).unwrap();
+    let plate = |text: &str| a::Plate::new(text.into()).unwrap();
+
+    macro_rules! old {
+        ($ty:ident, $($field:ident : $value:expr),+) => {{
+            let one = podbuf(&a::$ty { kept: positive(1), $($field: $value),+ });
+            let two = podbuf(&b::$ty { kept: positive(1), $($field: $value),+ });
+            assert_eq!(two, one, "the bytes of `{}`", stringify!($ty));
+            Ref::<'_, b::$ty, Podbuf>::verify(&two).unwrap().decode()
+        }};
+    }
+    // `Hold`, `Choice` and the tuple struct are types of each package, so
+    // each side of a comparison builds its own.
+    macro_rules! old_local {
+        ($ty:ident, $value:ident) => {{
+            let one = podbuf(&a::$ty { kept: positive(1), old: $value!(a) });
+            let two = podbuf(&b::$ty { kept: positive(1), old: $value!(b) });
+            assert_eq!(two, one, "the bytes of `{}`", stringify!($ty));
+            Ref::<'_, b::$ty, Podbuf>::verify(&two).unwrap().decode()
+        }};
+    }
+
+    let old = old!(Old, old: positive(5), plate: plate("GH"), mode: a::Mode::Off,
+        maybe: Some(positive(8)));
+    assert_eq!(old.old, positive(3));
+    assert_eq!(old.plate, plate("EF"));
+    assert_eq!(old.mode, a::Mode::On);
+    assert_eq!(old.maybe, Some(positive(4)));
+
+    macro_rules! hold {
+        ($p:ident) => {
+            $p::Hold { p: positive(5) }
+        };
+    }
+    assert_eq!(old_local!(OldStruct, hold).old.p, positive(7));
+
+    macro_rules! choice {
+        ($p:ident) => {
+            $p::Choice::Q(level(5))
+        };
+    }
+    assert_eq!(old_local!(OldUnion, choice).old, b::Choice::P(positive(2)));
+
+    macro_rules! tuple {
+        ($p:ident) => {
+            $p::OldTupleOld { p: positive(5), q: level(5) }
+        };
+    }
+    let tuple = old_local!(OldTuple, tuple).old;
+    assert_eq!((tuple.p, tuple.q), (positive(2), level(2)));
+
+    macro_rules! holds {
+        ($p:ident) => {
+            [$p::Hold { p: positive(5) }, $p::Hold { p: positive(6) }]
+        };
+    }
+    let holds = old_local!(OldArray, holds).old;
+    assert_eq!(holds.map(|hold| hold.p), [positive(7), positive(7)]);
 }
 "#;
 
@@ -277,10 +401,20 @@ fn a_type_that_holds_a_type_of_another_package_gets_the_same_default() {
     assert!(!run.has_error(), "{:?}", run.diagnostics);
 
     // No generated code calls the `Default` of a tuple that an interaction
-    // induces, so the reply of `both` gets none for types of another package.
+    // induces, so these replies get none: each needs a value of a type of
+    // another package, directly, in an array element, in a map value or in a
+    // map key.
     let using = std::fs::read_to_string(out.join("x.b.rs")).expect("the module is read");
-    assert!(using.contains("struct StationBothReply"));
-    assert!(!using.contains("Default for StationBothReply"));
+    for reply in ["Both", "Twins", "ByValue", "ByKey"] {
+        assert!(
+            using.contains(&format!("struct Station{reply}Reply")),
+            "{reply}"
+        );
+        assert!(
+            !using.contains(&format!("Default for Station{reply}Reply")),
+            "{reply} has a `Default` impl"
+        );
+    }
 
     let ridl_rt = rustc::ridl_rt_rlib(root);
     let library = root.join("libgenerated.rlib");
