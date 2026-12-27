@@ -4,10 +4,15 @@
 //! transitively contains is derivable. The front end records
 //! `InitValue.derivable` on scalar types and fields, recursively checking
 //! composite fields. The model retains that recorded flag as `Init.one_level`.
-//! Same-package scalar and composite references are also checked against the
-//! declarations available in the codegen scope. For a cross-package field
-//! reference, this backend uses the recorded flag because it generates one
-//! package at a time and cannot inspect the referenced declaration.
+//! A named reference is checked against the declaration it names, which the
+//! model holds for a type of this package and for a type of another package
+//! of the build, so both get the same answer (driftsys/ridl#1617). Only for a
+//! package that the build does not hold is the recorded flag used instead.
+//! The one exception is a tuple that an interaction induces, a `...Params` or a
+//! `...Reply` struct, which gets no `Default` when a field has a type of
+//! another package itself, or holds one in an array, a map or a nested tuple.
+//! A field typed by a struct or union of this package that holds such a type
+//! does not stop the impl ([`tuple_default_expr`]).
 
 use crate::{
     Ctx, ScalarBacking, bool_tokens, class_backing, declared, ident, numeric_tokens, pascal_of,
@@ -44,6 +49,9 @@ struct Slot<'a> {
     init_value: Option<&'a str>,
     declared_init: Option<&'a str>,
     flag: Option<bool>,
+    /// Set inside a tuple that an interaction induces, where a type of
+    /// another package gives no value.
+    same_package_only: bool,
 }
 
 /// A named scalar's own default.
@@ -115,15 +123,27 @@ pub(crate) fn field_default_expr(ctx: &Ctx, field: &v1::Field) -> Option<TokenSt
         init_value: init.and_then(|i| i.value.as_deref()),
         declared_init: field.declared_init.as_deref(),
         flag: Some(init.is_some_and(|i| i.one_level)),
+        same_package_only: false,
     };
     slot_default(ctx, ft, &slot)
 }
 
 /// The `Default` body for one generated tuple struct (typl §11). Tuple fields
-/// carry no `InitValue`, so the slot has no flag: cross-package tuple fields
-/// cannot be resolved and make the tuple non-constructible.
+/// carry no `InitValue`, so the slot has no flag.
+///
+/// A tuple that an interaction induces, a `...Params` or a `...Reply` struct,
+/// gets no `Default` when a field has a type of another package itself, or
+/// holds one in an array, a map or a nested tuple. A field typed by a struct
+/// or union of this package that holds such a type does not stop the impl.
+/// No generated code calls the `Default` of such a tuple, and adding the impl
+/// would change the public surface of the generated crate
+/// (driftsys/ridl#1382).
 pub(crate) fn tuple_default_expr(ctx: &Ctx, tuple: &v1::InducedTuple) -> Option<TokenStream> {
     let name_id = ident(tuple_name(tuple));
+    let same_package_only = matches!(
+        tuple.origin,
+        Some(v1::induced_tuple::Origin::Interaction(_))
+    );
     let mut inits = Vec::new();
     for field in &tuple.fields {
         let ft = field.r#type.as_ref()?;
@@ -134,6 +154,7 @@ pub(crate) fn tuple_default_expr(ctx: &Ctx, tuple: &v1::InducedTuple) -> Option<
             init_value: None,
             declared_init: None,
             flag: None,
+            same_package_only,
         };
         let expr = slot_default(ctx, ft, &slot)?;
         inits.push(quote! { #fname: #expr });
@@ -185,68 +206,66 @@ fn slot_default(ctx: &Ctx, ft: &v1::Type, slot: &Slot) -> Option<TokenStream> {
 }
 
 fn named_default(ctx: &Ctx, reference: &v1::TypeRef, slot: &Slot) -> Option<TokenStream> {
-    if reference.foreign {
-        // Cross-package: the remote backing is not resolvable here. A declared
-        // init on such a field cannot be faithfully wrapped without that
-        // backing, and substituting the referenced type's own default would
-        // emit a wrong value — worse than none — so the containing struct gets
-        // no Default at all (I2). Without a declared init, trust the enclosing
-        // field's T15 flag and use the referenced type's own default.
-        if slot.declared_init.is_some() {
-            None
-        } else if slot.flag == Some(true) {
+    if slot.same_package_only && reference.foreign {
+        return None;
+    }
+    let Some(decl) = ctx.target(reference) else {
+        // A type of a package that the build does not hold: its backing is
+        // unknown. A declared init on such a field cannot be wrapped without
+        // that backing, and the referenced type's own default would be a
+        // wrong value, so the containing struct gets no `Default` (I2).
+        // Without a declared init, the enclosing field's T15 flag is trusted.
+        if reference.foreign && slot.declared_init.is_none() && slot.flag == Some(true) {
             let path = type_path(&reference.reference);
-            Some(quote! { <#path as ::core::default::Default>::default() })
-        } else {
-            None
+            return Some(quote! { <#path as ::core::default::Default>::default() });
         }
-    } else if let Some(decl) = ctx.local(reference) {
-        match decl.kind.as_ref() {
-            Some(v1::declaration::Kind::Scalar(sc)) => {
+        return None;
+    };
+    match decl.kind.as_ref() {
+        Some(v1::declaration::Kind::Scalar(sc)) => {
+            let path = type_path(&reference.reference);
+            if let Some(declared) = slot.declared_init {
+                let inner = scalar_default_value(class_backing(sc.class), Some(declared))?;
+                let ctor = scalar_ctor(sc);
+                Some(quote! { #path::#ctor(#inner) })
+            } else {
+                type_def_default(self::declared(decl.name.as_ref()), decl.init.as_ref()?, sc)?;
+                Some(quote! { <#path as ::core::default::Default>::default() })
+            }
+        }
+        Some(v1::declaration::Kind::Enum(ed)) => {
+            if let Some(declared) = slot.declared_init {
+                // The checker resolves constants and exact integral
+                // spellings to canonical integer text. Select by value,
+                // which is an enum member's identity (typl §8).
+                let value = declared.parse::<i64>().ok()?;
+                let chosen = ed.values.iter().find(|member| member.value == value)?;
                 let path = type_path(&reference.reference);
-                if let Some(declared) = slot.declared_init {
-                    let inner = scalar_default_value(class_backing(sc.class), Some(declared))?;
-                    let ctor = scalar_ctor(sc);
-                    Some(quote! { #path::#ctor(#inner) })
-                } else {
-                    type_def_default(&reference.reference, decl.init.as_ref()?, sc)?;
-                    Some(quote! { <#path as ::core::default::Default>::default() })
-                }
+                let variant = ident(&pascal_of(chosen.name.as_ref()));
+                Some(quote! { #path::#variant })
+            } else {
+                named_type_default(ctx, reference)
             }
-            Some(v1::declaration::Kind::Enum(ed)) => {
-                if let Some(declared) = slot.declared_init {
-                    // The checker resolves constants and exact integral
-                    // spellings to canonical integer text. Select by value,
-                    // which is an enum member's identity (typl §8).
-                    let value = declared.parse::<i64>().ok()?;
-                    let chosen = ed.values.iter().find(|member| member.value == value)?;
-                    let path = type_path(&reference.reference);
-                    let variant = ident(&pascal_of(chosen.name.as_ref()));
-                    Some(quote! { #path::#variant })
-                } else {
-                    named_same_package_default(ctx, reference)
-                }
-            }
-            // Same-package composite or enum set: recurse rather than trust
-            // a one-level flag.
-            _ => named_same_package_default(ctx, reference),
         }
-    } else {
-        None
+        // A composite or an enum set: recurse rather than trust a one-level
+        // flag.
+        _ => named_type_default(ctx, reference),
     }
 }
 
-fn named_same_package_default(ctx: &Ctx, reference: &v1::TypeRef) -> Option<TokenStream> {
-    let decl = ctx.local(reference)?;
-    // Guard the one recursion point into a same-package declaration's Default.
-    // A cyclic composite (`struct S { next: S }`) is TYPL-206 upstream, but the
+fn named_type_default(ctx: &Ctx, reference: &v1::TypeRef) -> Option<TokenStream> {
+    let decl = ctx.target(reference)?;
+    // Guard the one recursion point into a named declaration's Default. A
+    // cyclic composite (`struct S { next: S }`) is TYPL-206 upstream, but the
     // backend must not trust that gate: on a cycle it denies a Default rather
     // than recurse forever and overflow the stack (C1b, defense in depth).
-    if !ctx.enter_default(&reference.reference) {
+    // The key holds the package, because two packages may spell one name.
+    let key = format!("{}.{}", reference.package, declared(decl.name.as_ref()));
+    if !ctx.enter_default(&key) {
         return None;
     }
     let derivable = decl_default_expr(ctx, decl).is_some();
-    ctx.leave_default(&reference.reference);
+    ctx.leave_default(&key);
     if derivable {
         let path = type_path(&reference.reference);
         Some(quote! { <#path as ::core::default::Default>::default() })
@@ -276,6 +295,7 @@ fn array_default(ctx: &Ctx, array: &v1::ArrayType, slot: &Slot) -> Option<TokenS
         init_value: None,
         declared_init: None,
         flag: slot.flag,
+        same_package_only: slot.same_package_only,
     };
     if array.min == array.max {
         if array.max == 0 {
@@ -305,11 +325,13 @@ fn map_default(ctx: &Ctx, map: &v1::MapType, slot: &Slot) -> Option<TokenStream>
         init_value: None,
         declared_init: None,
         flag: slot.flag,
+        same_package_only: slot.same_package_only,
     };
     let value_slot = Slot {
         init_value: None,
         declared_init: None,
         flag: slot.flag,
+        same_package_only: slot.same_package_only,
     };
     let key = slot_default(ctx, map.key.as_deref()?, &key_slot)?;
     let value = slot_default(ctx, map.value.as_deref()?, &value_slot)?;
@@ -337,11 +359,7 @@ fn union_default(ctx: &Ctx, name: &str, ud: &v1::Union) -> Option<TokenStream> {
     // The first arm's init (typl §5.8). The arm references a named type.
     let first = ud.arms.first()?;
     let reference = first.r#type.as_ref()?;
-    let arm_default = if reference.foreign {
-        None
-    } else {
-        named_same_package_default(ctx, reference)
-    }?;
+    let arm_default = named_type_default(ctx, reference)?;
     let name_id = ident(name);
     let variant = ident(crate::camel_of(first.name.as_ref()));
     Some(quote! { #name_id::#variant(#arm_default) })
