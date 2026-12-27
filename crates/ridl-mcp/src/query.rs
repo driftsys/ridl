@@ -432,6 +432,22 @@ mod tests {
         );
     }
 
+    /// The description of a type holds the value of its string literal
+    /// (typl reference §2.6), not the source text.
+    #[test]
+    fn describe_type_holds_the_value_of_a_string_literal() {
+        let copy = crate::snapshot::tests::TempWorkspace::copy("ws");
+        std::fs::write(
+            copy.0.join("a/label.ridl"),
+            "package fx.a\ntype Label : string [0..8] = \"a\\tb\\u0041\"\n",
+        )
+        .unwrap();
+        let snap = snapshot(copy.0.to_str().unwrap(), &[]).unwrap();
+        assert_eq!(snap.status().errors, 0);
+        let out = describe_type(&snap, &input("fx.a.Label", None)).unwrap();
+        assert_eq!(out.declaration["typeDef"]["declaredInit"], "a\tbA");
+    }
+
     /// A nested member is listed with its target and count, and one
     /// instance per index.
     #[test]

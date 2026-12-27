@@ -3575,6 +3575,20 @@ mod tests {
         ));
     }
 
+    /// The formatter prints a string literal as the source writes it, so no
+    /// escape is decoded or rewritten.
+    #[test]
+    fn a_string_literal_keeps_its_source_spelling() {
+        let literal = r#""\"\\\/\b\f\n\r\t\u0041\uD83D\uDE00\u0000""#;
+        let input = format!("package p\n\nconst A: string = {literal}\n");
+        let FormatOutcome::Formatted(output) =
+            format(&input, Profile::Typl, &FormatOptions::default())
+        else {
+            panic!("the input parses");
+        };
+        assert!(output.contains(literal), "{output}");
+    }
+
     #[test]
     fn ridl_broken_services_return_parse_errors() {
         for input in [

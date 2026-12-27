@@ -1038,12 +1038,11 @@ fn literal_kind(literal: &ast::Literal) -> LitKind {
         return LitKind::Regex(token.text().to_string());
     }
     if let Some(token) = literal.string_lit_token() {
-        let text = token.text();
-        let inner = text
-            .strip_prefix('"')
-            .and_then(|rest| rest.strip_suffix('"'))
-            .unwrap_or(text);
-        return LitKind::Str(inner.to_string());
+        // The parser reports an invalid escape (FORM-102).
+        return match ridl_syntax::string_value(token.text()) {
+            Ok(value) => LitKind::Str(value),
+            Err(_) => LitKind::Malformed,
+        };
     }
     if literal.int_number_token().is_some() || literal.float_number_token().is_some() {
         return match ExactValue::parse(&significant_text(literal.syntax())) {
@@ -2675,8 +2674,8 @@ impl Checker<'_> {
     /// Checks a declared string/bytes init against the type's length bound and,
     /// where a `match` pattern is present, against that pattern (TYPL-109,
     /// §5.8). String length counts Unicode scalar values; bytes length counts
-    /// UTF-8 bytes. Escape processing is not applied (the raw inner text is
-    /// measured).
+    /// UTF-8 bytes. Both are counted on the value of the literal, after its
+    /// escapes are replaced (§2.6).
     /// Every clause must match the whole value, using the normalised pattern
     /// and the Rust output's engine text. A pattern the Rust compiler refuses
     /// is skipped here; validation reports it at its own site. Reached
@@ -2729,7 +2728,11 @@ impl Checker<'_> {
                 self.error(
                     violation,
                     range,
-                    format!("init string `{text}` does not match the type's `match` pattern {clause_text}"),
+                    format!(
+                        "init string `{}` does not match the type's `match` pattern {}",
+                        ridl_ir::escape_value(text),
+                        ridl_ir::escape_controls(clause_text),
+                    ),
                 );
             }
         }
@@ -11283,6 +11286,140 @@ mod tests {
         // and rustc rejected. A `const = const` that checks clean must also
         // *lower* to something a backend can emit.
         assert_eq!(const_def(&checked, "CRUISE").value, "250");
+    }
+
+    // --- string literal escapes (typl §2.6) --------------------------------
+
+    #[test]
+    fn a_string_constant_holds_the_value_of_its_literal() {
+        let checked = check_source(
+            "app",
+            concat!(
+                "package app\n",
+                r#"const A : string = "say \"hi\"\t\\\uD83D\uDE00\u0000""#,
+                "\n",
+                "const B : string = A\n",
+                r"const R = /a\.\/b/",
+                "\n",
+            ),
+        );
+        assert_eq!(codes(&checked), Vec::<&str>::new());
+        assert_eq!(const_def(&checked, "A").value, "say \"hi\"\t\\😀\0");
+        assert_eq!(const_def(&checked, "B").value, "say \"hi\"\t\\😀\0");
+        assert_eq!(const_def(&checked, "R").regex.as_deref(), Some(r"/a\.\/b/"));
+    }
+
+    #[test]
+    fn a_declared_type_init_and_a_field_init_hold_the_value_of_the_literal() {
+        let checked = check_source(
+            "app",
+            concat!(
+                "package app\n",
+                r#"const Q : string = "\"""#,
+                "\n",
+                r#"type Line : string [0..1] = "\n""#,
+                "\n",
+                "type Mark : string [0..1] = Q\n",
+                r#"struct S { line : Line = "\t" }"#,
+                "\n",
+            ),
+        );
+        assert_eq!(codes(&checked), Vec::<&str>::new());
+        assert_eq!(
+            type_def(&checked, "Line").declared_init.as_deref(),
+            Some("\n")
+        );
+        assert_eq!(
+            type_def(&checked, "Mark").declared_init.as_deref(),
+            Some("\"")
+        );
+        let Some(v2::struct_member::Member::Field(field)) =
+            struct_def(&checked, "S").members[0].member.as_ref()
+        else {
+            panic!("a field");
+        };
+        assert_eq!(field.declared_init.as_deref(), Some("\t"));
+        assert_eq!(
+            field.init.as_ref().and_then(|init| init.value.as_deref()),
+            Some("\t")
+        );
+    }
+
+    #[test]
+    fn a_signal_init_holds_the_value_of_the_literal() {
+        let checked = check_ridl(
+            "app",
+            concat!(
+                "package app\n",
+                "type Line : string [0..3]\n",
+                r#"interface I { signal s : Line = "a\nb" @100ms }"#,
+                "\n",
+            ),
+        );
+        assert_eq!(codes(&checked), Vec::<&str>::new());
+        let shape = checked.ir.shapes().next().expect("one body");
+        let Some(v2::decl::Kind::SignalDef(signal)) = shape.interface.interactions[0].kind.as_ref()
+        else {
+            panic!("a signal");
+        };
+        assert_eq!(signal.declared_init.as_deref(), Some("a\nb"));
+    }
+
+    /// A length is counted over the value: characters for a `string`, UTF-8
+    /// bytes for `bytes`. The `match` clause tests the value as well.
+    #[test]
+    fn the_init_checks_read_the_value_of_the_literal() {
+        let cases = [
+            (r#"type T : string [0..8] = "say \"hi\"""#, Vec::new()),
+            (r#"type T : string [0..1] = "\uD83D\uDE00""#, Vec::new()),
+            (r#"type T : bytes [3] = "\u00e9\n""#, Vec::new()),
+            (
+                r#"type T : bytes [0..2] = "\u00e9\n""#,
+                vec!["init string length 3 exceeds the declared maximum 2"],
+            ),
+            (
+                r#"type T : string [2..4] = "\n""#,
+                vec!["init string length 1 is below the declared minimum 2"],
+            ),
+            (
+                r#"type T : string [0..20 match /[A-Z]+/] = "\u0041""#,
+                Vec::new(),
+            ),
+            (
+                r#"type T : string [0..20 match /.{2}/] = "\n""#,
+                vec![r"init string `\n` does not match the type's `match` pattern /.{2}/"],
+            ),
+        ];
+        for (source, expected) in cases {
+            let checked = check_source("app", &format!("package app\n{source}\n"));
+            assert_eq!(messages(&checked), expected, "{source}");
+        }
+    }
+
+    /// The message shows the value on one line: a control character is
+    /// written as an escape, and a backslash as two.
+    #[test]
+    fn a_match_message_holds_no_control_character() {
+        let checked = check_source(
+            "app",
+            concat!(
+                "package app\n",
+                r#"type T : string [0..20 match /x/] = "a\u001b[2J\r\n\\b""#,
+                "\n",
+            ),
+        );
+        assert_eq!(
+            messages(&checked),
+            [r"init string `a\u{1b}[2J\r\n\\b` does not match the type's `match` pattern /x/"]
+        );
+    }
+
+    /// The parser reports an invalid escape (FORM-102), so the checker adds no
+    /// length or `match` diagnostic for that literal.
+    #[test]
+    fn a_literal_with_an_invalid_escape_has_no_value_to_check() {
+        let checked = check_source("app", "package app\ntype T : string [0..1] = \"\\q\\q\"\n");
+        assert_eq!(codes(&checked), Vec::<&str>::new());
     }
 
     /// The `ConstDef` named `name`, or a panic naming what is there.

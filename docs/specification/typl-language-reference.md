@@ -252,8 +252,22 @@ For numeric literals in contract clauses, see expr-core §5.3.
 ### 2.6 String Literals
 
 UTF-8 in double quotes. Escapes follow
-[RFC 8259 §7](https://www.rfc-editor.org/rfc/rfc8259): `\"`, `\\`, `\n`, `\r`,
-`\t`, `\uXXXX`.
+[RFC 8259 §7](https://www.rfc-editor.org/rfc/rfc8259): `\"`, `\\`, `\/`, `\b`,
+`\f`, `\n`, `\r`, `\t` and `\uXXXX`. `\uXXXX` takes four hexadecimal digits of
+either case, and a character outside the Basic Multilingual Plane written this
+way is a surrogate pair of two escapes. Any other escape, and a surrogate
+without its pair, is FORM-102.
+
+The value of a string literal is its text with each escape replaced by the
+character it names. A length bound counts the characters of the value, or its
+UTF-8 bytes for `bytes`, a `match` clause tests the value, and the IR and the
+generated code hold it, with two exceptions where no escape is replaced:
+
+- The value of an rsdl backend key (rsdl §5, such as `vendor.note = "a\tb"`) is
+  carried as written: the system IR holds the literal with its quotes and its
+  escapes. An invalid escape in it is FORM-102 as in every string literal.
+- The reason of a `@deprecated` doc tag (§14.2) is comment text, not a string
+  literal: it is carried without its quotes and no escape in it is checked.
 
 ### 2.7 Regex Literals
 

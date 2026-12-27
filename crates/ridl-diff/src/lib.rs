@@ -415,6 +415,11 @@ pub struct Change {
     /// Whether the old side's slot was a `reserved` tombstone and not a live
     /// interaction. `false` when [`old_ordinal`](Change::old_ordinal) is `None`.
     pub old_was_tombstone: bool,
+    /// Whether [`before`](Change::before) and [`after`](Change::after), in
+    /// that order, are the pattern of a regex constant, which is source text.
+    /// The text report shows such a side as it is, and writes a backslash of
+    /// any other init or constant value as two. Not part of the JSON report.
+    pub pattern_sides: (bool, bool),
 }
 
 impl Change {
@@ -472,6 +477,7 @@ pub(crate) fn emit(
         after,
         old_ordinal: None,
         old_was_tombstone: false,
+        pattern_sides: (false, false),
     });
 }
 
@@ -1251,28 +1257,44 @@ fn push_change_line(out: &mut String, change: &Change) {
     out.push_str(category_word(change.category));
     out.push(' ');
     out.push_str(&change.path);
-    push_values(out, change.before.as_ref(), change.after.as_ref());
+    // An init value can be the value of a string literal, so its backslashes
+    // are written as two. The pattern of a regex constant is source text,
+    // which is shown as it is.
+    let show = |value: &String, pattern: bool| {
+        if change.category == Category::InitChanged && !pattern {
+            ridl_ir::escape_value(value)
+        } else {
+            value.clone()
+        }
+    };
+    let (old_pattern, new_pattern) = change.pattern_sides;
+    let before = change.before.as_ref().map(|value| show(value, old_pattern));
+    let after = change.after.as_ref().map(|value| show(value, new_pattern));
+    push_values(out, before.as_ref(), after.as_ref());
     out.push('\n');
 }
 
 /// The rendered `before -> after` tail of one change line, shared by contract
-/// changes and system changes.
+/// changes and system changes. A control character of a value is written as an
+/// escape, so that the change stays on one line.
 fn push_values(out: &mut String, before: Option<&String>, after: Option<&String>) {
+    let before = before.map(|value| ridl_ir::escape_controls(value));
+    let after = after.map(|value| ridl_ir::escape_controls(value));
     match (before, after) {
         (Some(before), Some(after)) => {
             out.push_str(": ");
-            out.push_str(before);
+            out.push_str(&before);
             out.push_str(" -> ");
-            out.push_str(after);
+            out.push_str(&after);
         }
         (Some(before), None) => {
             out.push_str(": ");
-            out.push_str(before);
+            out.push_str(&before);
             out.push_str(" -> (removed)");
         }
         (None, Some(after)) => {
             out.push_str(": (absent) -> ");
-            out.push_str(after);
+            out.push_str(&after);
         }
         (None, None) => {}
     }

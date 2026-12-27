@@ -1236,6 +1236,35 @@ pub mod v2 {
     }
 }
 
+/// `text` with each control character written as an escape (`\n`, `\t`,
+/// `\u{0}`), for a report, a diagnostic or a hover that shows a value on one
+/// line. The IR holds the value of a string literal, which can hold such a
+/// character. The control characters are those of the Unicode general category
+/// Cc ([`char::is_control`]): U+0000 to U+001F and U+007F to U+009F. Every
+/// other character is unchanged, a backslash, a quote, U+2028 and U+2029
+/// included.
+pub fn escape_controls(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.chars().any(char::is_control) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        if character.is_control() {
+            out.extend(character.escape_default());
+        } else {
+            out.push(character);
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// The value of a constant or of an init as one line of a report or a hover:
+/// [`escape_controls`], with each backslash written as two, so that a
+/// backslash and a `t` do not read as a tab.
+pub fn escape_value(value: &str) -> String {
+    escape_controls(&value.replace('\\', "\\\\")).into_owned()
+}
+
 pub mod artifact;
 pub mod catalog_hash;
 pub mod class;
@@ -3079,6 +3108,33 @@ mod v2_round_trip {
                 v2::from_text_format(&text).expect("below the recursion limit, parsing succeeds");
             assert_eq!(package, decoded);
         });
+    }
+}
+
+#[cfg(test)]
+mod escape {
+    use crate::{escape_controls, escape_value};
+
+    /// Every character of the general category Cc, U+0000 to U+001F and
+    /// U+007F to U+009F, is written as an escape, and no other character is.
+    #[test]
+    fn escape_controls_writes_exactly_the_control_characters_as_escapes() {
+        for character in ('\0'..='\u{1f}').chain('\u{7f}'..='\u{9f}') {
+            let written = escape_controls(&character.to_string()).into_owned();
+            assert!(written.starts_with('\\'), "{character:?}: {written:?}");
+            assert!(!written.chars().any(char::is_control), "{character:?}");
+        }
+        assert_eq!(
+            escape_controls("\n\u{1b}\u{7f}\u{85}"),
+            r"\n\u{1b}\u{7f}\u{85}"
+        );
+        let unchanged = " \\ \" é \u{a0} \u{2028} \u{2029} 😀";
+        assert_eq!(escape_controls(unchanged), unchanged);
+    }
+
+    #[test]
+    fn escape_value_writes_a_backslash_as_two() {
+        assert_eq!(escape_value("a\\t\t\u{1b}"), r"a\\t\t\u{1b}");
     }
 }
 

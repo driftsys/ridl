@@ -754,7 +754,12 @@ pub(crate) fn push_doc_sections(
         out.push_str(&format!("\n\n**Labels:** {}", parts.labels.join(", ")));
     }
     if let Some(reason) = parts.deprecated {
-        out.push_str(&format!("\n\n**Deprecated:** {reason}"));
+        // The reason can be the value of a string literal (rsdl), which can
+        // hold a line break.
+        out.push_str(&format!(
+            "\n\n**Deprecated:** {}",
+            ridl_ir::escape_controls(reason)
+        ));
     }
 }
 
@@ -804,7 +809,7 @@ fn signature(qualified: &str, decl: &v2::Decl) -> String {
                     .unwrap_or_default();
                 format!(
                     "{modifiers}const {qualified}{type_ref} = {}",
-                    const_def.value
+                    ridl_ir::escape_value(&const_def.value)
                 )
             }
         }
@@ -883,10 +888,10 @@ fn constraint(constraint: Option<&v2::Constraint>) -> String {
 /// otherwise the resolved derived value, otherwise the empty string.
 fn init(init: Option<&v2::InitValue>, declared: Option<&String>) -> String {
     if let Some(declared) = declared {
-        return format!(" = {declared}");
+        return format!(" = {}", ridl_ir::escape_value(declared));
     }
     match init.and_then(|init| init.value.as_ref()) {
-        Some(value) => format!(" = {value}"),
+        Some(value) => format!(" = {}", ridl_ir::escape_value(value)),
         None => String::new(),
     }
 }
@@ -1164,7 +1169,7 @@ fn interaction_signature(owner: &str, decl: &v2::Decl) -> String {
             signal
                 .declared_init
                 .as_ref()
-                .map(|init| format!(" = {init}"))
+                .map(|init| format!(" = {}", ridl_ir::escape_value(init)))
                 .unwrap_or_default(),
             timing_suffix(signal.timing.as_ref()),
         ),
@@ -1615,6 +1620,58 @@ mod tests {
             uri: convert::path_to_uri("/w/lib.typl").expect("an absolute path"),
             range: lt::Range::new(lt::Position::new(line, 5), lt::Position::new(line, 10)),
         }
+    }
+
+    /// The IR holds the value of a string literal, which can hold a line
+    /// break or a backslash. The signature stays one line and shows each as
+    /// an escape.
+    #[test]
+    fn a_signature_escapes_the_control_characters_of_a_string_value() {
+        let constant = v2::Decl {
+            kind: Some(v2::decl::Kind::ConstDef(v2::ConstDef {
+                value: "a\n\"b\"\\t".to_string(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        assert_eq!(signature("p.A", &constant), r#"const p.A = a\n"b"\\t"#);
+        let alias = v2::Decl {
+            kind: Some(v2::decl::Kind::TypeDef(v2::TypeDef {
+                declared_init: Some("\t".to_string()),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        assert_eq!(signature("p.T", &alias), r"type p.T = \t");
+        let signal = v2::Decl {
+            name: "s".to_string(),
+            kind: Some(v2::decl::Kind::SignalDef(v2::SignalDef {
+                payload: "p.T".to_string(),
+                declared_init: Some("\r".to_string()),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        assert_eq!(
+            interaction_signature("p.I", &signal),
+            r"signal p.I.s : p.T = \r"
+        );
+    }
+
+    /// The `deprecated` reason of an rsdl declaration is the value of a
+    /// string literal; it cannot add a line to the hover.
+    #[test]
+    fn a_deprecation_reason_stays_on_one_line() {
+        let parts = DocParts {
+            doc: "",
+            links: &[],
+            since: &[],
+            labels: &[],
+            deprecated: Some("no\n\n# Heading\u{1b} \\ here"),
+        };
+        let mut out = String::new();
+        push_doc_sections(&mut out, &parts, &[], &|_| None);
+        assert_eq!(out, "\n\n**Deprecated:** no\\n\\n# Heading\\u{1b} \\ here");
     }
 
     #[test]

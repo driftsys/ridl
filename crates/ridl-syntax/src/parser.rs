@@ -64,7 +64,8 @@
 //! profiles: a `<T>` in type position builds a `StreamType` node everywhere,
 //! and in a `.typl` parse it additionally emits **TYPL-301** (`stream type in
 //! typl context`) and parsing continues. Leading zeros in an integer literal
-//! emit **FORM-005**. Every [`SyntaxError`] carries its diagnostic code; the
+//! emit **FORM-005**. A string literal with an invalid escape emits
+//! **FORM-102**. Every [`SyntaxError`] carries its diagnostic code; the
 //! coded `Diagnostic` model consumes it.
 //!
 //! # Error recovery
@@ -119,6 +120,7 @@ use rowan::{GreenNode, GreenNodeBuilder, TextRange, TextSize};
 
 use crate::keywords::{self, Profile};
 use crate::lexer::{Token, lex};
+use crate::string_lit::string_value;
 use crate::syntax_kind::{SyntaxKind, SyntaxNode};
 
 /// A parse diagnostic: a message, the stable diagnostic code it will carry in
@@ -2204,6 +2206,7 @@ impl<'a> Parser<'a> {
                 if self.at(SyntaxKind::IntNumber) {
                     self.flag_leading_zeros();
                 }
+                self.flag_invalid_escape();
                 self.bump();
                 self.builder.finish_node();
                 1
@@ -2736,8 +2739,28 @@ impl<'a> Parser<'a> {
         if self.at(SyntaxKind::IntNumber) {
             self.flag_leading_zeros();
         }
+        self.flag_invalid_escape();
         self.bump();
         self.builder.finish_node();
+    }
+
+    /// FORM-102: a string literal with an escape that the language does not
+    /// have (typl reference §2.6).
+    fn flag_invalid_escape(&mut self) {
+        if !self.at(SyntaxKind::String) {
+            return;
+        }
+        if let Err(invalid) = string_value(self.current_text()) {
+            self.error_at_current(
+                "FORM-102",
+                format!(
+                    "invalid escape `{}` in a string literal — the escapes are `\\\"`, `\\\\`, \
+                     `\\/`, `\\b`, `\\f`, `\\n`, `\\r`, `\\t` and `\\uXXXX`, where a surrogate is \
+                     written as a high and low pair",
+                    invalid.escape
+                ),
+            );
+        }
     }
 
     /// FORM-005: an integer literal with leading zeros (typl reference §2.4)
@@ -2982,6 +3005,39 @@ mod tests {
     fn missing_package_flags_form_104() {
         let codes = error_codes("type Speed: km/h\n");
         assert_eq!(codes, vec!["FORM-104"]);
+    }
+
+    #[test]
+    fn an_invalid_string_escape_flags_form_102() {
+        for text in [
+            "package p\nconst A = \"\\q\"\n",
+            "package p\nconst A = \"\\u12\"\n",
+            "package p\nconst A = \"\\uD83D\"\n",
+            "package p\ntype T : string = \"a\\qb\"\n",
+            "package p\nstruct S { a : T = \"\\q\" }\n",
+        ] {
+            assert_eq!(error_codes(text), vec!["FORM-102"], "{text}");
+        }
+    }
+
+    /// A contract expression refuses a string (the checker's subject), and
+    /// its escapes are read as in every other string literal.
+    #[test]
+    fn an_invalid_string_escape_in_a_contract_expression_flags_form_102() {
+        let text =
+            "package p\ninterface I {\n  command c(a: N) [ require a == \"\\q\" ] @[..50ms]\n}\n";
+        let codes: Vec<&str> = parse(text, Profile::Ridl)
+            .errors()
+            .iter()
+            .map(|error| error.code)
+            .collect();
+        assert_eq!(codes, vec!["FORM-102"]);
+    }
+
+    #[test]
+    fn a_valid_string_escape_and_a_regex_escape_draw_nothing() {
+        let text = "package p\nconst A = \"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0041\\uD83D\\uDE00\"\nconst B = /\\.\\//\n";
+        assert_eq!(error_codes(text), Vec::<&str>::new());
     }
 
     #[test]

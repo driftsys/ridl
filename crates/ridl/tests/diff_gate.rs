@@ -268,6 +268,7 @@ fn each_fixed_verdict_row_names_the_verdict_the_classifier_gives() {
         let change = Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: "p/x".to_string(),
             category,
             verdict: Verdict::Identical,

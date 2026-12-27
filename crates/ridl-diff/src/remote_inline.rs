@@ -328,6 +328,7 @@ impl Pass<'_> {
                             Change {
                                 old_ordinal: None,
                                 old_was_tombstone: false,
+                                pattern_sides: (false, false),
                                 path: path.to_string(),
                                 category: Category::PodbufRemoteInlineGrowth,
                                 verdict: self.verdict,
@@ -560,6 +561,7 @@ impl Pass<'_> {
             Change {
                 old_ordinal: None,
                 old_was_tombstone: false,
+                pattern_sides: (false, false),
                 path: path.to_string(),
                 category,
                 verdict,
@@ -689,6 +691,7 @@ fn constraint_changes<'a>(
                                 Change {
                                     old_ordinal: None,
                                     old_was_tombstone: false,
+                                    pattern_sides: (false, false),
                                     path: path.clone(),
                                     category: Category::WidthChanged,
                                     verdict: Verdict::Breaking,
@@ -722,6 +725,7 @@ fn constraint_changes<'a>(
                             Change {
                                 old_ordinal: None,
                                 old_was_tombstone: false,
+                                pattern_sides: (false, false),
                                 path: path.clone(),
                                 category: Category::ConstraintChanged,
                                 verdict,

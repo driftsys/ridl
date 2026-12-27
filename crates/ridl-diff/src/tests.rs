@@ -911,6 +911,7 @@ fn change(
     Change {
         old_ordinal: None,
         old_was_tombstone: false,
+        pattern_sides: (false, false),
         path: path.to_string(),
         category,
         verdict,
@@ -2126,6 +2127,7 @@ fn an_enum_pure_reorder_is_enum_reordered() {
         vec![Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: "veh.cluster/Mode".to_string(),
             category: Category::EnumReordered,
             verdict: Verdict::Compatible,
@@ -2152,6 +2154,7 @@ fn an_enum_set_pure_reorder_is_enum_reordered() {
         vec![Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: "veh.cluster/Flags".to_string(),
             category: Category::EnumReordered,
             verdict: Verdict::Compatible,
@@ -7416,6 +7419,7 @@ mod flatbuffers_width {
         let mut pair = vec![Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: "veh.cluster/Flags/V8".to_string(),
             category: Category::DeclAdded,
             verdict: Verdict::Breaking,
@@ -7607,6 +7611,7 @@ mod proto3_width {
         let mut pair = vec![Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: "veh.cluster/Flags/V32".to_string(),
             category: Category::DeclAdded,
             verdict: Verdict::Breaking,
@@ -7940,6 +7945,7 @@ mod enum_open {
         Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: path.to_string(),
             category: Category::DeclAdded,
             verdict: Verdict::Compatible,
@@ -10031,5 +10037,106 @@ mod derived_fixed_layout {
                 "{case}"
             );
         }
+    }
+}
+
+mod string_values {
+    use ridl_ir::v2;
+
+    use crate::{diff_refs_with, render_json, render_text};
+
+    fn constant(value: &str) -> v2::Package {
+        v2::Package {
+            name: "veh.cluster".to_string(),
+            decls: vec![v2::Decl {
+                name: "A".to_string(),
+                kind: Some(v2::decl::Kind::ConstDef(v2::ConstDef {
+                    value: value.to_string(),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    /// The IR holds the value of a string literal, which can hold a line break.
+    /// The text report keeps one line for each change; the JSON report holds
+    /// the value itself.
+    #[test]
+    fn a_control_character_in_a_value_does_not_break_the_text_line() {
+        let (old, new) = (constant("a"), constant("a\n\t\0\\b"));
+        let report = diff_refs_with(&[&old], &[&new], &[], &[]);
+        let text = render_text(&report);
+        assert!(text.contains(r"a -> a\n\t\u{0}\\b"), "{text:?}");
+        let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap();
+        assert_eq!(json["changes"][0]["after"], "a\n\t\0\\b");
+    }
+
+    /// A backslash is written as two, so that a backslash and a `t` do not
+    /// read as a tab. This is the change a value of an earlier release, which
+    /// held the source text of its literal, shows against the value now.
+    #[test]
+    fn a_backslash_in_a_value_does_not_read_as_an_escape() {
+        let (old, new) = (constant(r"a\tb"), constant("a\tb"));
+        let text = render_text(&diff_refs_with(&[&old], &[&new], &[], &[]));
+        assert!(text.contains(r"a\\tb -> a\tb"), "{text:?}");
+    }
+
+    fn package(kind: v2::decl::Kind) -> v2::Package {
+        v2::Package {
+            name: "veh.cluster".to_string(),
+            decls: vec![v2::Decl {
+                name: "A".to_string(),
+                kind: Some(kind),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    fn text_of(old: &v2::Package, new: &v2::Package) -> String {
+        render_text(&diff_refs_with(&[old], &[new], &[], &[]))
+    }
+
+    /// Whether a constant is a regex constant is read from the IR, not from
+    /// its text: a string value can start with `regex `.
+    #[test]
+    fn a_string_value_that_starts_with_the_word_regex_is_a_value() {
+        let text = text_of(&constant(r"regex a\tb"), &constant("regex a\tb"));
+        assert!(text.contains(r"regex a\\tb -> regex a\tb"), "{text:?}");
+    }
+
+    #[test]
+    fn the_pattern_of_a_regex_constant_is_shown_as_written() {
+        let regex = |pattern: &str| {
+            package(v2::decl::Kind::ConstDef(v2::ConstDef {
+                regex: Some(pattern.to_string()),
+                ..Default::default()
+            }))
+        };
+        let text = text_of(&regex(r"/a\.b/"), &regex(r"/a\.c/"));
+        assert!(text.contains(r"regex /a\.b/ -> regex /a\.c/"), "{text:?}");
+    }
+
+    /// Only an init or constant value doubles a backslash: the pattern of a
+    /// constraint is source text.
+    #[test]
+    // The compatibility field is the shortest way to give a constraint a pattern.
+    #[allow(deprecated)]
+    fn a_backslash_of_a_constraint_line_is_shown_as_written() {
+        let type_def = |pattern: &str| {
+            package(v2::decl::Kind::TypeDef(v2::TypeDef {
+                constraint: Some(v2::Constraint {
+                    pattern: Some(pattern.to_string()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }))
+        };
+        let text = text_of(&type_def(r"/a\.b/"), &type_def(r"/a\.c/"));
+        assert!(text.contains("constraint_changed"), "{text:?}");
+        assert!(text.contains(r"/a\.b/"), "{text:?}");
+        assert!(!text.contains(r"\\"), "{text:?}");
     }
 }

@@ -4004,6 +4004,7 @@ mod tests {
         let change = ridl_diff::Change {
             old_ordinal: None,
             old_was_tombstone: false,
+            pattern_sides: (false, false),
             path: "veh.cluster/doors".into(),
             category: ridl_diff::Category::DeclRemoved,
             before: Some("service".into()),

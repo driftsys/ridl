@@ -242,6 +242,7 @@ impl Judgment {
                             Change {
                                 old_ordinal: None,
                                 old_was_tombstone: false,
+                                pattern_sides: (false, false),
                                 path: issue.path,
                                 category: ridl_diff::Category::PodbufRemoteInlineGrowth,
                                 verdict: Verdict::Breaking,

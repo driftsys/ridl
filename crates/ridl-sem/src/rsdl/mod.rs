@@ -618,7 +618,8 @@ pub enum Tier {
 pub struct DeclAttrs {
     /// `labels = (…)`: the labels in source order.
     pub labels: Vec<String>,
-    /// `deprecated = "…"`: the text between the quotes, escapes as written.
+    /// `deprecated = "…"`: the value of the string literal, with its escapes
+    /// replaced.
     pub deprecated: Option<String>,
     /// Every `namespace.key` attribute, in source order.
     pub backend_keys: Vec<BackendKey>,
@@ -2372,6 +2373,23 @@ deployment Bench for Vehicle {
             format!("{SIZED}deployment Prod for Vehicle {{ machine A {{ {SIZED_LINES} }} }}\n");
         let system = check_topology(&[("veh/topology/x.rsdl", text.as_str())]);
         assert_eq!(system.deployments[0].file, None);
+    }
+
+    /// The `deprecated` reason and the `file` stem are string literals, so
+    /// each holds the value of its literal (typl reference §2.6).
+    #[test]
+    fn an_rsdl_string_attribute_holds_the_value_of_its_literal() {
+        let text = format!(
+            "{SIZED}deployment D for Vehicle [ file = \"v\\u0065h\", \
+             deprecated = \"use \\\"E\\\"\" ] {{ machine A {{ {SIZED_LINES} }} }}\n"
+        );
+        let system = check_topology(&[("veh/topology/x.rsdl", text.as_str())]);
+        assert_eq!(codes(&system), [] as [&str; 0]);
+        assert_eq!(system.deployments[0].file.as_deref(), Some("veh"));
+        assert_eq!(
+            system.deployments[0].attrs.deprecated.as_deref(),
+            Some("use \"E\"")
+        );
     }
 
     /// rsdl §3.4, §13: a `file` value that is not a lowercase stem inside the
