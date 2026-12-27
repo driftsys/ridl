@@ -977,18 +977,18 @@ guide for a plugin author, and its "Reading order" section is the reading list.
    impl from the declaration a reference names, so a type of another package of
    the build counts as a type of the same package does (driftsys/ridl#1617),
    with one exception: a tuple that an interaction induces gets no `Default`
-   when a field needs a value of a type of another package. The Rust backend
-   emits a constant typed by a named scalar of another package when the caller
-   hands it the package that declares the scalar: an integer, float or boolean
-   constant as a value of that scalar's type, through its constructor, a
-   string-backed constant as a `&str` literal, and a bytes-backed constant not
-   at all. The TypeScript backend emits such a constant under the same
-   condition: an integer or float constant as a `number`, a 64-bit integer
-   constant as a `bigint`, a boolean constant as a `boolean`, a string-backed
-   constant as a string literal, and a bytes-backed constant not at all. A
-   contract clause on a parameter or a reply of a foreign scalar type is
-   translated by the Rust backend, and the interface keeps its face, when the
-   caller hands the backend the package that declares the scalar
+   when a field has a type of another package itself, or holds one in an array,
+   a map or a nested tuple. The Rust backend emits a constant typed by a named
+   scalar of another package when the caller hands it the package that declares
+   the scalar: an integer, float or boolean constant as a value of that scalar's
+   type, through its constructor, a string-backed constant as a `&str` literal,
+   and a bytes-backed constant not at all. The TypeScript backend emits such a
+   constant under the same condition: an integer or float constant as a
+   `number`, a 64-bit integer constant as a `bigint`, a boolean constant as a
+   `boolean`, a string-backed constant as a string literal, and a bytes-backed
+   constant not at all. A contract clause on a parameter or a reply of a foreign
+   scalar type is translated by the Rust backend, and the interface keeps its
+   face, when the caller hands the backend the package that declares the scalar
    (`generate_pipeline` with `others`, as `ridl build` does); otherwise the
    clause is refused with a note that names that cause (driftsys/ridl#1414).
 7. **The model's unbounded-member facts are computed over the scope the codec is

@@ -3,7 +3,8 @@
 //! the impl when every position it contains has an init value, and the value is
 //! the declared init of the position where one is written. The one exception is
 //! a tuple that an interaction induces, a `...Params` or a `...Reply` struct,
-//! which gets no impl when a field needs a value of a type of another package.
+//! which gets no impl when a field has a type of another package itself, or
+//! holds one in an array, a map or a nested tuple.
 //!
 //! The workspace goes through `ridlc::run_build`, as `ridl build` does, and the
 //! generated crate is compiled with plain `rustc` and then run.

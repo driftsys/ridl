@@ -9,8 +9,10 @@
 //! of the build, so both get the same answer (driftsys/ridl#1617). Only for a
 //! package that the build does not hold is the recorded flag used instead.
 //! The one exception is a tuple that an interaction induces, a `...Params` or a
-//! `...Reply` struct, which gets no `Default` when a field needs a value of a
-//! type of another package ([`tuple_default_expr`]).
+//! `...Reply` struct, which gets no `Default` when a field has a type of
+//! another package itself, or holds one in an array, a map or a nested tuple.
+//! A field typed by a struct or union of this package that holds such a type
+//! does not stop the impl ([`tuple_default_expr`]).
 
 use crate::{
     Ctx, ScalarBacking, bool_tokens, class_backing, declared, ident, numeric_tokens, pascal_of,
@@ -130,7 +132,9 @@ pub(crate) fn field_default_expr(ctx: &Ctx, field: &v1::Field) -> Option<TokenSt
 /// carry no `InitValue`, so the slot has no flag.
 ///
 /// A tuple that an interaction induces, a `...Params` or a `...Reply` struct,
-/// gets no `Default` when a field needs a value of a type of another package.
+/// gets no `Default` when a field has a type of another package itself, or
+/// holds one in an array, a map or a nested tuple. A field typed by a struct
+/// or union of this package that holds such a type does not stop the impl.
 /// No generated code calls the `Default` of such a tuple, and adding the impl
 /// would change the public surface of the generated crate
 /// (driftsys/ridl#1382).
