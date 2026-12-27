@@ -15,8 +15,8 @@
 //! Default derivation follows the leaf-recursion rule: an `impl Default` is
 //! emitted for a type only when every field it transitively contains is
 //! derivable. The IR `InitValue.derivable` flag on a composite-typed field is a
-//! one-level flag, so same-package composite references are re-checked by
-//! recursion rather than trusted (see the `defaults` module).
+//! one-level flag, so a reference to a composite of any package of the build is
+//! re-checked by recursion rather than trusted (see the `defaults` module).
 //!
 //! Derive eligibility uses the same recursion over the transitive closure, in
 //! the `derives` module: `Debug`, `Clone` and `PartialEq` on every generated
@@ -1202,10 +1202,9 @@ fn split_doc_lines(tokens: TokenStream) -> TokenStream {
 // Package context — same-package name lookups for the leaf-recursion rules.
 // ---------------------------------------------------------------------------
 
-/// Read-only view of a package indexed by declaration name, so the emitter and
-/// the default-derivation pass can resolve a same-package reference to its
-/// declaration (cross-package references stay unresolved by design — this
-/// backend generates one package at a time).
+/// Read-only view of the lowered model of one package, through which the
+/// emitter and the default-derivation pass resolve a reference to its
+/// declaration.
 pub(crate) struct Ctx<'a> {
     /// The lowered codegen model of this package over this scope
     /// (`ridl_ir::codegen::lower`), which the domain-type emitters, the
@@ -1216,7 +1215,7 @@ pub(crate) struct Ctx<'a> {
     pub(crate) model: &'a v1::Model,
     /// The set of declaration names currently being expanded by the
     /// Default-derivation recursion. It guards against a cyclic IR: a
-    /// same-package composite that reaches itself would otherwise recurse
+    /// composite that reaches itself would otherwise recurse
     /// forever (C1b). The recursion inserts a name on entry and removes it on
     /// exit, so between top-level declarations the set is empty.
     visiting: RefCell<HashSet<String>>,
@@ -1323,6 +1322,22 @@ impl<'a> Ctx<'a> {
             return None;
         }
         self.declaration(reference.index)
+    }
+
+    /// The declaration a resolved reference names, whether this package or
+    /// another package of the build declares it.
+    pub(crate) fn target(&self, reference: &v1::TypeRef) -> Option<&'a v1::Declaration> {
+        if !reference.foreign {
+            return self.local(reference);
+        }
+        if !reference.resolved {
+            return None;
+        }
+        self.model
+            .foreign
+            .get(reference.index as usize)?
+            .declaration
+            .as_ref()
     }
 
     /// Marks `name` as being expanded by the Default recursion. Returns `true`
