@@ -468,3 +468,127 @@ fn a_scalar_keyword_name_in_a_package_that_starts_with_a_keyword_is_refused() {
         );
     }
 }
+
+/// The refusal of a reference that no spelling binds.
+#[track_caller]
+fn assert_refused(packages: &[(&str, &str)], target: &str, expected: &str) {
+    let error = generate_target(packages, target).expect_err("must refuse");
+    assert_eq!(
+        error,
+        format!("package `{target}`: {expected}. Rename the declaration.")
+    );
+}
+
+const DECLARES_Z: &str = "struct Z { p: T }\n";
+
+/// From `a.c`, `flatc` reads `b.Z` in `a.b` before `b`, and `b.Z` has no other
+/// spelling there (driftsys/ridl#1618).
+#[test]
+fn a_reference_to_a_package_that_a_third_package_captures_is_refused() {
+    let referencing = "import a.b.W\nimport b.Z\nstruct S {\n  w: a.b.W\n  f: b.Z\n}\n";
+    let third = "struct Z { q: T }\nstruct W { x: T }\n";
+    assert_refused(
+        &[("b", DECLARES_Z), ("a.b", third), ("a.c", referencing)],
+        "a.c",
+        "`b.Z` cannot be referenced in the FlatBuffers schema: package `a.b` takes the \
+         qualified name `b.Z`",
+    );
+    // A third schema can include the file of `a.b` before this one.
+    assert_refused(
+        &[
+            ("b", DECLARES_Z),
+            ("a.b", DECLARES_Z),
+            ("a.c", "import b.Z\nstruct S {\n  f: b.Z\n}\n"),
+        ],
+        "a.c",
+        "`b.Z` cannot be referenced in the FlatBuffers schema: package `a.b` takes the \
+         qualified name `b.Z`",
+    );
+}
+
+/// `flatc` reads `b.Z` as `a.b.Z` from `a.c`, and `a.a.b` does not declare
+/// that name.
+#[test]
+fn a_captured_qualified_name_is_written_relative_to_a_shared_parent() {
+    let referencing = format!(
+        "import a.b.Z\n{}struct V {{}}\nunion U {{ z: a.b.Z  v: V }}\n",
+        "struct S {\n  f: a.b.Z\n  o: a.b.Z?\n  r: [a.b.Z; 0..4]\n  m: [K : a.b.Z; 0..4]\n}\n"
+    );
+    for target in [DECLARES_Z, "enum Z { a = 0 }\n"] {
+        let out = schema(
+            &[("a.b", target), ("a.a.b", target), ("a.c", &referencing)],
+            "a.c",
+        );
+        assert_references(&out, &["S.f: b.Z", "S.r: [b.Z]", "SMEntry.value: b.Z"]);
+    }
+}
+
+/// The target is in a parent package, so its short name reaches it.
+#[test]
+fn a_captured_name_of_a_parent_package_is_written_short() {
+    let out = schema(
+        &[
+            ("a", DECLARES_Z),
+            ("a.b.a", DECLARES_Z),
+            ("a.b.c", "import a.Z\nstruct S {\n  f: a.Z\n}\n"),
+        ],
+        "a.b.c",
+    );
+    assert_references(&out, &["S.f: Z"]);
+}
+
+/// A schema that includes this one is read after it, so its declarations take
+/// no name here.
+#[test]
+fn a_package_that_includes_the_referencing_one_does_not_capture() {
+    let third = "import a.c.S\nstruct Z { q: T }\nstruct W { s: a.c.S }\n";
+    let out = schema(
+        &[
+            ("b", DECLARES_Z),
+            ("a.b", third),
+            ("a.c", "import b.Z\nstruct S {\n  f: b.Z\n}\n"),
+        ],
+        "a.c",
+    );
+    assert_references(&out, &["S.f: b.Z"]);
+}
+
+/// A name of this package, declared before the reference, takes it too.
+#[test]
+fn an_own_declaration_that_captures_is_refused_only_before_the_reference() {
+    let referencing =
+        |first: &str, last: &str| format!("import b.Z\n{first}struct S {{\n  f: b.Z\n}}\n{last}");
+    let own = "struct Z { q: T }\n";
+    assert_refused(
+        &[("b", DECLARES_Z), ("a.b", &referencing(own, ""))],
+        "a.b",
+        "`b.Z` cannot be referenced in the FlatBuffers schema: package `a.b` takes the \
+         qualified name `b.Z`",
+    );
+    let out = schema(&[("b", DECLARES_Z), ("a.b", &referencing("", own))], "a.b");
+    assert_references(&out, &["S.f: b.Z"]);
+}
+
+/// `flatc` takes the parent's enum for `Z`, and reads `a.b.Z` in `a.a.b`, so
+/// the reference to the table of this package is written `b.Z`.
+#[test]
+fn an_own_table_that_both_spellings_miss_is_written_relative() {
+    let child = "struct Z { q: T }\nstruct S {\n  f: Z\n}\n";
+    let out = schema(
+        &[("a", PARENT_ENUM), ("a.a.b", DECLARES_Z), ("a.b", child)],
+        "a.b",
+    );
+    assert_references(&out, &["S.f: b.Z"]);
+}
+
+/// `flatc` resolves no relative name before its declaration.
+#[test]
+fn an_own_table_declared_later_that_both_spellings_miss_is_refused() {
+    let child = "struct S {\n  f: Z\n}\nstruct Z { q: T }\n";
+    assert_refused(
+        &[("a", PARENT_STRUCT), ("a.a.b", DECLARES_Z), ("a.b", child)],
+        "a.b",
+        "`a.b.Z` cannot be referenced in the FlatBuffers schema: flatc reads the short name \
+         as the `Z` of package `a`, and package `a.a.b` takes the qualified name `a.b.Z`",
+    );
+}

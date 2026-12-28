@@ -191,14 +191,26 @@ name in that package counts. For a reference to a struct or a union, an enum, a
 struct or a union counts. A named scalar and an enum set have no declaration in
 the schema and do not count.
 
-`flatc` also reads a dotted name below the parent namespaces first, and the
-schema syntax has no spelling that prevents this. From `a.b` it reads `a.b.Z` in
-the packages `a.a.b` and `a.b.a.b` before `a.b`, so where one of them declares
-`Z` the reference stays short, and a parent's `Z` can then take it as above; a
-`Z` named like a scalar type is qualified or refused, as above. A reference to
-another package is written `pkg.Name` and has the same limit: with a package `b`
-and a package `a.b` that each declare `Z`, a reference to `b.Z` in the schema of
-`a.c` binds `a.b.Z` when `flatc` has read it.
+`flatc` also reads a dotted name below the parent namespaces first: from `a.c`
+it reads `b.Z` as `a.c.b.Z`, then `a.b.Z`, then `b.Z`, and it looks in all three
+for an enum or a union before it looks for a table (driftsys/ridl#1618). The
+emit writes each reference as above, reads the schema as `flatc` does, and
+changes a reference that `flatc` would bind to another declaration. The schema
+syntax has no absolute name, so the changed reference drops leading segments
+that the two package names share. With a package `a.b` and a package `a.a.b`
+that each declare `Z`, `a.c` writes a reference to `a.b.Z` as `b.Z`, and a
+parent's `Z` is written `Z` where the qualified `a.Z` is taken.
+
+The emit refuses a reference that no spelling binds, and names the package that
+takes the qualified name. With a package `b` and a package `a.b` that each
+declare `Z`, a reference to `b.Z` in `a.c` is refused: the two names share no
+segment, so `b.Z` has one spelling. A reference to a table that its schema
+declares later can be written by the short or the qualified name only. Another
+package's declaration counts also where the schema does not include its file,
+because a third schema can include that file first. The declarations of a schema
+that includes this one do not count, because `flatc` always reads them
+afterwards. A declaration of the package itself counts from the line that
+declares it.
 
 ## `encode`, `verify`, `decode`, `MAX_SIZE`
 

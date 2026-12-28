@@ -1311,6 +1311,14 @@ package takes the qualified name. From the package `a.b`, `flatc` reads
 takes any reference, and a `struct int` or a `union int` takes a reference to a
 struct or a union only.
 
+A reference to a declaration of another package is written `pkg.Name`. `flatc`
+also reads that name below the namespaces of the referencing package: from `a.c`
+it reads `b.Z` in the package `a.b` before the package `b`. Where another
+declaration takes the name, the FlatBuffers emit drops the leading segments that
+the two package names share (`b.Z` for `a.b.Z`, from `a.c`). It refuses a
+reference that no spelling can bind, and names the package that takes the name.
+Rename one of the two declarations.
+
 ## Documentation in the generated code
 
 The doc comment of a declaration or a member (see

@@ -30,6 +30,9 @@
 //! A declaration named like a scalar keyword is qualified in every reference,
 //! and where `flatc` cannot bind the qualified spelling the source is refused
 //! ([`Packages::reference`]).
+//! A reference that `flatc` would bind to a declaration of a third package is
+//! written without the leading segments that the two package names share, and
+//! where no spelling binds it the source is refused ([`binding`]).
 //!
 //! One source is refused for its value names: a field that would take
 //! `= null` for an enum that declares a value named `null`, which `flatc`
@@ -41,6 +44,7 @@ use ridl_ir::codegen::{self, v1, wire};
 use ridl_ir::projection::flatbuffers as projection;
 use ridl_ir::v2;
 
+mod binding;
 mod contract;
 
 pub use contract::Backend;
@@ -97,14 +101,11 @@ pub(crate) fn generate_model(
     model: &v1::Model,
 ) -> Result<Generated, GenerateError> {
     let qualified = qualified_names(&package.name, others);
-    let Emitted {
-        body,
-        includes,
-        names: _,
-    } = emit_declarations(package, others, model, &qualified)?;
+    let emitted = emit_declarations(package, others, model, &qualified)?;
+    let body = binding::bind_references(package, others, &emitted)?;
 
     let mut out = String::new();
-    for include in &includes {
+    for include in &emitted.includes {
         out.push_str(&format!("include \"{include}\";\n"));
     }
     out.push_str(&format!("namespace {};\n", package.name));
@@ -174,7 +175,8 @@ fn emit_declarations(
 /// it as written. So from `a.b` it reads `a.b.Z` in the packages `a.b.a.b` and
 /// `a.a.b` first. These are the capturing packages: a parent's name, or this
 /// package's, followed by `.` and this package's name. Where one declares the
-/// name, the reference keeps the short spelling.
+/// name, the reference keeps the short spelling, and
+/// [`binding::bind_references`] changes it where `flatc` binds it wrongly.
 ///
 /// A name spelled like a scalar keyword does not use this set:
 /// [`Packages::reference`] qualifies or refuses it.
