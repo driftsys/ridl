@@ -217,6 +217,7 @@ impl ::core::convert::From<Speed> for ::core::primitive::f64 {
     }
 }
 #[allow(clippy::derivable_impls)]
+#[allow(deprecated)]
 impl ::core::default::Default for Speed {
     fn default() -> Self {
         Speed::new_unchecked(0.0)
@@ -250,6 +251,7 @@ impl ::core::convert::From<OldFlag> for ::core::primitive::bool {
     }
 }
 #[allow(clippy::derivable_impls)]
+#[allow(deprecated)]
 impl ::core::default::Default for OldFlag {
     fn default() -> Self {
         OldFlag::new(false)

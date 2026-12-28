@@ -75,6 +75,214 @@ const METADATA: &[&str] = &["--crate-type", "rlib", "--emit=metadata", "-D", "wa
 
 const EVERY: &str = "\"flatbuffers\", \"proto3\", \"podbuf\"";
 
+/// Every kind of declaration marked `@deprecated`, and every position that
+/// names one.
+const DEPRECATED: &str = r#"package q.a
+
+/// @deprecated "gone"
+type Aged : integer [0..100] = 2
+/// @deprecated "gone"
+type Ratio : float [0.0..1.0 step 0.25] = 0.5
+/// @deprecated "gone"
+type Label : string [0..8] = "xy"
+/// @deprecated "gone"
+type Blob : bytes [0..8] = "xy"
+/// @deprecated "gone"
+type Flag : boolean = true
+/// @deprecated "gone"
+type Free : integer
+/// @deprecated "gone"
+enum Mode { OFF = 0  ON = 1 }
+/// @deprecated "gone"
+open enum Lamp { OFF = 0  ON = 1 }
+/// @deprecated "gone"
+enumset Bits { A = 0  B = 1 }
+/// @deprecated "gone"
+open enumset OBits { A = 0 }
+/// @deprecated "gone"
+struct Old { a : Aged  m : Mode  l : [Label; 0..2]  k : [Label : Ratio; 0..2] }
+/// @deprecated "gone"
+union Choice { left : Aged  right : Old }
+/// @deprecated "gone"
+const LIMIT : Aged = 3
+/// @deprecated "gone"
+const PLAIN : integer = 3
+
+struct Holder {
+  aged : Aged
+  ratio : Ratio
+  label : Label
+  blob : Blob
+  flag : Flag
+  free : Free
+  mode : Mode
+  lamp : Lamp
+  bits : Bits
+  obits : OBits
+  old : Old
+  choice : Choice
+  list : [Aged; 0..2]
+  pairs : [Mode; 2]
+  keyed : [Label : Old; 0..2]
+  pair : (x : Aged, y : Mode)
+  opt : Aged?
+  /// @deprecated "gone"
+  gone : Aged
+}
+union Wrap { one : Holder  two : Choice  three : Mode }
+
+interface I {
+  signal aged : Aged @[50ms..500ms]
+  signal agedInit : Aged = 4 @[50ms..500ms]
+  signal mode : Mode = 1 @[50ms..500ms]
+  signal holder : Holder @[50ms..500ms]
+  signal choice : Choice @[50ms..500ms]
+  /// @deprecated "gone"
+  signal dead : Aged @[50ms..500ms]
+  event old : Old
+  event bits : Bits
+  command set(v : Aged, m : Mode, o : Old)
+  query get(v : Aged) : (out : Aged, m : Mode)
+  query pick(c : Choice) : Old
+  fixed f : Aged
+}
+"#;
+
+#[test]
+fn a_deprecated_type_draws_no_warning_in_the_wasm_module() {
+    let dir = tempfile::tempdir().expect("a temp dir is created");
+    let lib = build(dir.path(), EVERY, &[("a", "q.a", DEPRECATED)]);
+    let mut args = METADATA.to_vec();
+    args.extend(["--cfg", r#"feature="wasm-exports""#, "-o", "lib.rmeta"]);
+    drive("rustc", &args, dir.path(), &lib, "wasm");
+}
+
+/// Names the deprecated types of `q.a` from another package.
+const DEPRECATED_USE: &str = r#"package q.b
+struct Far { aged : q.a.Aged  mode : q.a.Mode  old : q.a.Old  list : [q.a.Label; 0..2] }
+union Pick { a : q.a.Aged  b : q.a.Choice }
+interface J {
+  signal aged : q.a.Aged @[50ms..500ms]
+  signal mode : q.a.Mode = 1 @[50ms..500ms]
+  event old : q.a.Old
+  command set(v : q.a.Aged)
+}
+"#;
+
+fn deprecated_builds_without_warnings(encodings: &str) {
+    let dir = tempfile::tempdir().expect("a temp dir is created");
+    let lib = build(
+        dir.path(),
+        encodings,
+        &[("a", "q.a", DEPRECATED), ("b", "q.b", DEPRECATED_USE)],
+    );
+    let mut args = METADATA.to_vec();
+    args.extend(["-o", "lib.rmeta"]);
+    drive("rustc", &args, dir.path(), &lib, encodings);
+}
+
+#[test]
+fn a_deprecated_type_draws_no_warning_without_an_encoding() {
+    deprecated_builds_without_warnings("");
+}
+
+#[test]
+fn a_deprecated_type_draws_no_warning_with_flatbuffers() {
+    deprecated_builds_without_warnings("\"flatbuffers\"");
+}
+
+#[test]
+fn a_deprecated_type_draws_no_warning_with_proto3() {
+    deprecated_builds_without_warnings("\"proto3\"");
+}
+
+#[test]
+fn a_deprecated_type_draws_no_warning_with_podbuf() {
+    deprecated_builds_without_warnings("\"podbuf\"");
+}
+
+#[test]
+fn a_deprecated_type_draws_no_warning_with_every_encoding() {
+    deprecated_builds_without_warnings(EVERY);
+}
+
+/// A package whose own `Aged` is not deprecated and that also names the
+/// deprecated `q.a.Aged`.
+const SAME_NAME: &str = r#"package q.b
+type Aged : integer [0..100] = 2
+struct Local { aged : Aged }
+struct Far { aged : q.a.Aged }
+"#;
+
+/// The attributes of each struct and impl of `items`, with the name of the
+/// struct or of the implementing type.
+fn attributed(items: &[syn::Item]) -> Vec<(String, bool)> {
+    let allows = |attrs: &[syn::Attribute]| {
+        attrs.iter().any(|attr| {
+            attr.path().is_ident("allow")
+                && attr
+                    .parse_args::<syn::Ident>()
+                    .is_ok_and(|lint| lint == "deprecated")
+        })
+    };
+    items
+        .iter()
+        .filter_map(|item| match item {
+            syn::Item::Struct(item) => Some((item.ident.to_string(), allows(&item.attrs))),
+            syn::Item::Impl(item) => match item.self_ty.as_ref() {
+                syn::Type::Path(path) => Some((
+                    path.path.segments.last()?.ident.to_string(),
+                    allows(&item.attrs),
+                )),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_type_named_like_a_deprecated_one_of_another_package_gets_no_allow() {
+    // The same sources with nothing deprecated: some generated items allow the
+    // lint whatever the source says, so the two builds are compared.
+    let plain = DEPRECATED.replace("/// @deprecated \"gone\"\n", "");
+    for encodings in ["", EVERY] {
+        let allows = |declaring: &str| {
+            let dir = tempfile::tempdir().expect("a temp dir is created");
+            let lib = build(
+                dir.path(),
+                encodings,
+                &[("a", "q.a", declaring), ("b", "q.b", SAME_NAME)],
+            );
+            let mut args = METADATA.to_vec();
+            args.extend(["-o", "lib.rmeta"]);
+            drive("rustc", &args, dir.path(), &lib, encodings);
+            let source = std::fs::read_to_string(lib.with_file_name("q.b.rs")).expect("the module");
+            attributed(&syn::parse_file(&source).expect("the module parses").items)
+        };
+        let with = allows(DEPRECATED);
+        let without = allows(&plain);
+        let of = |found: &[(String, bool)], name: &str| -> Vec<bool> {
+            found
+                .iter()
+                .filter(|(item, _)| item == name)
+                .map(|(_, allow)| *allow)
+                .collect()
+        };
+        for name in ["Aged", "Local"] {
+            assert!(!of(&with, name).is_empty(), "no item of {name}");
+            assert_eq!(
+                of(&with, name),
+                of(&without, name),
+                "{name} names no deprecated type ({encodings})"
+            );
+        }
+        // `Far` names `q.a.Aged`, so the two builds differ on it.
+        assert!(of(&with, "Far").iter().all(|allow| *allow), "{encodings}");
+        assert_ne!(of(&with, "Far"), of(&without, "Far"), "{encodings}");
+    }
+}
+
 /// Maps keyed by an inline string and by a named string type.
 const KEYED: &str = r#"package q.a
 type Name : string [1..8]

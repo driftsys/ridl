@@ -38,6 +38,7 @@ mod codec_podbuf;
 mod codec_proto3;
 mod contract;
 mod defaults;
+mod deprecated;
 mod derives;
 mod descriptors;
 mod docs;
@@ -99,7 +100,7 @@ pub struct GenerateError {
 pub fn generate(package: &v2::Package) -> Result<Generated, GenerateError> {
     let model = ridl_ir::codegen::lower(package, &[]);
     let ctx = Ctx::new(package, &model);
-    render(package_items(&ctx, &[], &[], false)?)
+    render_model(package_items(&ctx, &[], &[], false)?, &model)
 }
 
 /// Generates the Rust source for `package`: the domain types [`generate`]
@@ -141,7 +142,7 @@ pub fn generate_face_with(
     let model = ridl_ir::codegen::lower(package, &[]);
     let mut ctx = Ctx::new(package, &model);
     if !emits_face(encodings) {
-        return render(package_items(&ctx, &[], encodings, false)?);
+        return render_model(package_items(&ctx, &[], encodings, false)?, &model);
     }
     ctx.encodings = encodings.to_vec();
     // This entry point refuses rather than skips, so every interface shape's
@@ -161,7 +162,7 @@ pub fn generate_face_with(
     let mut items = package_items(&ctx, &interfaces, encodings, false)?;
     items.extend(descriptors::interface_items(&ctx)?);
     items.extend(face::interface_items(&ctx, &model, &ctx.links())?);
-    render(items)
+    render_model(items, &model)
 }
 
 /// [`generate`] with the other packages of the same build.
@@ -184,7 +185,7 @@ pub fn generate_with(
 ) -> Result<Generated, GenerateError> {
     let model = ridl_ir::codegen::lower(package, others);
     let ctx = Ctx::with_others(package, others, &model);
-    render(package_items(&ctx, &[], &[], false)?)
+    render_model(package_items(&ctx, &[], &[], false)?, &model)
 }
 
 /// The pipeline's entry point: everything [`generate_face_with`] emits, over
@@ -461,7 +462,7 @@ pub(crate) fn generate_pipeline_over(
         // Types only: the list is empty, so no codec, no descriptor and no
         // face is emitted, the catalog hash is not read and no interface is
         // walked, so nothing below applies and nothing is refused.
-        return render(package_items(&ctx, &[], encodings, transcode)?);
+        return render_model(package_items(&ctx, &[], encodings, transcode)?, model);
     }
     ctx.encodings = encodings.to_vec();
     // Each interface's descriptors are built before the package's own items,
@@ -533,7 +534,7 @@ pub(crate) fn generate_pipeline_over(
     }
     let mut items = package_items(&ctx, &faced, encodings, transcode)?;
     items.extend(interface_items);
-    render(items)
+    render_model(items, model)
 }
 
 /// One interface of a model with the result of building its descriptors, by its
@@ -1114,11 +1115,27 @@ pub fn podbuf_layout(
 
 /// Parses the assembled items as a bare `syn::File` (no inner attribute, so an
 /// `include!` of the output stays legal) and formats them with prettyplease.
+/// For output that names no type a model marks `@deprecated` without an allow
+/// of its own; [`render_model`] is for a package's items.
 fn render(items: Vec<TokenStream>) -> Result<Generated, GenerateError> {
+    render_allowing(items, &deprecated::Deprecated::default())
+}
+
+/// [`render`] for the items of a package of `model`: each item that names a
+/// deprecated type allows the `deprecated` lint ([`deprecated::allow_uses`]).
+fn render_model(items: Vec<TokenStream>, model: &v1::Model) -> Result<Generated, GenerateError> {
+    render_allowing(items, &deprecated::of(model))
+}
+
+fn render_allowing(
+    items: Vec<TokenStream>,
+    deprecated: &deprecated::Deprecated,
+) -> Result<Generated, GenerateError> {
     let tokens = split_doc_lines(quote! { #(#items)* });
-    let file: syn::File = syn::parse2(tokens).map_err(|err| GenerateError {
+    let mut file: syn::File = syn::parse2(tokens).map_err(|err| GenerateError {
         message: format!("generated Rust does not parse: {err}"),
     })?;
+    deprecated::allow_uses(deprecated, &mut file.items);
 
     Ok(Generated {
         rust_source: prettyplease::unparse(&file),
@@ -1599,12 +1616,12 @@ fn has_deprecated_field(decl: &v1::Declaration) -> bool {
 /// struct would shadow the prelude's in the module the constructors share
 /// with it.
 ///
-/// A deprecated declaration's impl blocks carry `#[allow(deprecated)]`, with
-/// one exception: the `Default` impl `defaults::decl_default_expr` emits
-/// carries no allow, because `emit_decl` attaches it outside this function.
-/// Each covered impl block uses the deprecated type, and without the allow
-/// the consumer's build draws the `deprecated` lint on code the consumer did
-/// not write.
+/// A deprecated declaration's impl blocks carry `#[allow(deprecated)]`. Each
+/// one uses the deprecated type, and without the allow the consumer's build
+/// draws the `deprecated` lint on code the consumer did not write. Every other
+/// generated item that names a deprecated type, the `Default` impl that
+/// `emit_decl` attaches included, gets its allow from
+/// [`deprecated::allow_uses`].
 fn emit_type_def(
     ctx: &Ctx,
     decl: &v1::Declaration,
