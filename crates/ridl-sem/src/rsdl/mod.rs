@@ -2492,6 +2492,19 @@ deployment Bench for Vehicle {
         assert_eq!(codes(&system), ["RSDL-708"]);
     }
 
+    /// The parser reports a `file` literal that has no value (FORM-102), so the
+    /// system check adds no RSDL-710 for it.
+    #[test]
+    fn a_file_literal_with_no_value_draws_no_rsdl_710() {
+        for attribute in ["file = \"a\tb\"", "file = \"a\\qb\""] {
+            let text = format!(
+                "{SIZED}deployment Bad for Vehicle [ {attribute} ] {{ machine A {{ {SIZED_LINES} }} }}\n"
+            );
+            let system = check_topology(&[("veh/topology/x.rsdl", text.as_str())]);
+            assert_eq!(codes(&system), Vec::<&str>::new(), "{attribute:?}");
+        }
+    }
+
     /// rsdl §3.4: a deployment whose `file` is RSDL-710 has no known intended stem,
     /// so RSDL-711 does not compare it, whichever of the two comes first.
     #[test]

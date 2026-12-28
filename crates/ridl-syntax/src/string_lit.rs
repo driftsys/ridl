@@ -1,9 +1,12 @@
 //! The value of a string literal (typl reference §2.6).
 
-/// An escape that a string literal cannot hold.
+/// A piece of a string literal that the language does not accept: an escape it
+/// does not have, or a raw control character, which has to be written as an
+/// escape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidEscape {
-    /// The escape as the source writes it, from its backslash.
+    /// The piece as the source writes it: an escape from its backslash, or the
+    /// raw control character alone.
     pub(crate) escape: String,
 }
 
@@ -11,8 +14,8 @@ pub struct InvalidEscape {
 /// [`SyntaxKind::String`](crate::SyntaxKind::String) token with its quotes:
 /// each escape of typl reference §2.6 is replaced by the character it names.
 /// A `\uXXXX` high surrogate and the `\uXXXX` low surrogate after it name one
-/// character. Any other escape, a surrogate without its pair included, is an
-/// [`InvalidEscape`].
+/// character. Any other escape, a surrogate without its pair included, and a
+/// raw character U+0000 to U+001F (RFC 8259 §7) is an [`InvalidEscape`].
 pub fn string_value(token: &str) -> Result<String, InvalidEscape> {
     let inner = token
         .strip_prefix('"')
@@ -20,14 +23,24 @@ pub fn string_value(token: &str) -> Result<String, InvalidEscape> {
         .unwrap_or(token);
     let mut value = String::with_capacity(inner.len());
     let mut rest = inner;
-    while let Some(at) = rest.find('\\') {
+    while let Some(at) = rest.find(|c| c == '\\' || is_raw_control(c)) {
         value.push_str(&rest[..at]);
+        if let Some(control) = rest[at..].chars().next().filter(|c| is_raw_control(*c)) {
+            return Err(InvalidEscape {
+                escape: control.to_string(),
+            });
+        }
         let (character, length) = escape(&rest[at..])?;
         value.push(character);
         rest = &rest[at + length..];
     }
     value.push_str(rest);
     Ok(value)
+}
+
+/// Whether a string literal cannot hold `character` as it is (RFC 8259 §7).
+pub(crate) fn is_raw_control(character: char) -> bool {
+    character < '\u{20}'
 }
 
 /// The character the escape at the start of `text` names, and the number of
@@ -132,6 +145,45 @@ mod tests {
                     escape: escape.to_string()
                 }),
                 "{token}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_raw_control_character_is_refused() {
+        for control in ['\0', '\u{8}', '\t', '\n', '\r', '\u{1f}'] {
+            assert_eq!(
+                string_value(&format!("\"a{control}b\"")),
+                Err(InvalidEscape {
+                    escape: control.to_string()
+                }),
+                "{control:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_character_from_u0020_on_is_accepted_raw() {
+        for character in [' ', '\u{7f}', '\u{85}', '\u{2028}'] {
+            assert_eq!(
+                string_value(&format!("\"a{character}b\"")),
+                Ok(format!("a{character}b")),
+                "{character:?}"
+            );
+        }
+    }
+
+    /// The decoder reads from left to right and reports the first piece it
+    /// refuses.
+    #[test]
+    fn the_first_refused_piece_is_reported() {
+        for (token, piece) in [("\"\\q\t\"", r"\q"), ("\"\t\\q\"", "\t")] {
+            assert_eq!(
+                string_value(token),
+                Err(InvalidEscape {
+                    escape: piece.to_string()
+                }),
+                "{token:?}"
             );
         }
     }
