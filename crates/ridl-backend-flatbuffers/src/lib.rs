@@ -23,16 +23,11 @@
 //! models FlatBuffers' own scopes ([`Namespace`]), because proto3 scopes
 //! enum values as namespace siblings and this target does not.
 //!
-//! A reference to a table of the package itself is written by its short name,
-//! or fully qualified where a parent package's schema declares the same name
-//! and no other package would capture the qualified spelling
-//! ([`qualified_names`]).
-//! A declaration named like a scalar keyword is qualified in every reference,
-//! and where `flatc` cannot bind the qualified spelling the source is refused
-//! ([`Packages::reference`]).
-//! A reference that `flatc` would bind to a declaration of a third package is
-//! written without the leading segments that the two package names share, and
-//! where no spelling binds it the source is refused ([`binding`]).
+//! Local tables initially use a short name unless [`qualified_names`] selects
+//! the full name. A scalar-named declaration starts with its full name in
+//! every reference. The [`binding`] pass tries shorter spellings when `flatc`
+//! cannot read the name or binds it to another declaration. It refuses a
+//! reference only when no spelling binds the intended declaration.
 //!
 //! One source is refused for its value names: a field that would take
 //! `= null` for an enum that declares a value named `null`, which `flatc`
@@ -81,8 +76,8 @@ impl From<projection::ProjectionError> for GenerateError {
 /// references against `others` (ADR-0017 decision 1): a foreign named scalar
 /// or enum set inlines exactly as a local one does — there is no declaration
 /// to reference, so no include is ever emitted for one — while a foreign
-/// struct, enum or union emits `include "<package>.fbs";` and is referenced
-/// by its fully qualified `<package>.<Name>` ([`named_field_type`]). The
+/// struct, enum or union emits `include "<package>.fbs";` and initially uses
+/// the full name `<package>.<Name>` ([`named_field_type`]). The
 /// include block is collected into a `BTreeSet<String>` so it is
 /// deterministic, and is written before the declarations are, into `body`,
 /// so the set is complete before the include block is rendered — and the
@@ -161,7 +156,7 @@ fn emit_declarations(
     })
 }
 
-/// The names that the schema of `package` writes fully qualified where one of
+/// The names that the schema of `package` initially qualifies where one of
 /// its tables is referenced: each name that the schema of a parent package
 /// declares ([`declared_names`]), except one that a capturing package declares
 /// too.
@@ -179,7 +174,7 @@ fn emit_declarations(
 /// [`binding::bind_references`] changes it where `flatc` binds it wrongly.
 ///
 /// A name spelled like a scalar keyword does not use this set:
-/// [`Packages::reference`] qualifies or refuses it.
+/// [`Packages::reference`] always qualifies it.
 fn qualified_names(package: &str, others: &[&v2::Package]) -> HashSet<String> {
     let is_parent = |name: &str| {
         package
@@ -207,11 +202,10 @@ fn captures(other: &str, package: &str) -> bool {
 }
 
 /// Every name that the schemas of the packages of `others` that `select` takes
-/// declare, the generated names included. A package that the backend refuses
-/// has no schema and declares nothing. The names of a schema do not depend on
+/// declare, the generated names included. A package whose declarations cannot be
+/// emitted contributes no names. The names of a schema do not depend on
 /// how it spells a reference, so each package is emitted here with an empty
-/// set of qualified names. The refusal of [`Packages::reference`] applies
-/// here too.
+/// set of qualified names.
 fn declared_names(others: &[&v2::Package], select: impl Fn(&str) -> bool) -> HashSet<String> {
     let none = HashSet::new();
     others
@@ -237,75 +231,28 @@ struct Packages<'a> {
 }
 
 impl Packages<'_> {
-    /// How the schema writes a reference to the struct, enum or union `decl` of
-    /// this package.
-    ///
-    /// A name spelled like a scalar keyword is qualified in every reference,
-    /// because `flatc` reads the short name as the scalar (driftsys/ridl#1601,
-    /// driftsys/ridl#1619). It is refused where `flatc` cannot bind `a.b.int`
-    /// either: it cannot read a dotted name that starts with a scalar keyword or
-    /// `string`, and it reads the name in a capturing package first
-    /// ([`captures`]). It looks an enum up before a table, so only an enum of
-    /// the name takes a reference to an enum, while an enum, a struct or a union
-    /// takes a reference to a struct or a union. A named scalar and an enum set
-    /// have no declaration of their name and take nothing.
-    ///
-    /// Any other enum keeps the short name: [`emit_enums_first`] puts it before
-    /// the tables that use it, and `flatc` then finds that enum first. A struct
-    /// or a union is written as [`Packages::local_table`] says.
-    fn reference(self, decl: &v2::Decl) -> Result<String, GenerateError> {
+    /// Initial spelling of a local reference. Keep scalar names distinct from
+    /// built-in types until [`binding::bind_references`] checks the spelling
+    /// against the declarations visible at this use site.
+    fn reference(self, decl: &v2::Decl) -> String {
         let name = &decl.name;
-        if !is_fbs_scalar_keyword(name) {
-            return Ok(match decl.kind {
-                Some(v2::decl::Kind::EnumDef(_)) => name.clone(),
-                _ => self.local_table(name),
-            });
-        }
-        let package = &self.package.name;
-        let first = package.split('.').next().unwrap_or_default();
-        let enum_reference = matches!(decl.kind, Some(v2::decl::Kind::EnumDef(_)));
-        let takes = |other: &v2::Decl| {
-            other.name == *name
-                && match other.kind {
-                    Some(v2::decl::Kind::EnumDef(_)) => true,
-                    Some(v2::decl::Kind::StructDef(_) | v2::decl::Kind::UnionDef(_)) => {
-                        !enum_reference
-                    }
-                    _ => false,
-                }
-        };
-        let capturing = self
-            .others
-            .iter()
-            .find(|other| captures(&other.name, package) && other.decls.iter().any(takes));
-        // `flatc` reads `string` as a type where it reads a scalar keyword.
-        let reason = if is_fbs_scalar_keyword(first) || first == "string" {
-            format!("flatc cannot read the qualified name `{package}.{name}`")
-        } else if let Some(other) = capturing {
-            format!(
-                "package `{}` takes the qualified name `{package}.{name}`",
-                other.name
-            )
+        if is_fbs_scalar_keyword(name) {
+            format!("{}.{name}", self.package.name)
+        } else if matches!(decl.kind, Some(v2::decl::Kind::EnumDef(_))) {
+            name.clone()
         } else {
-            return Ok(format!("{package}.{name}"));
-        };
-        Err(GenerateError {
-            message: format!(
-                "package `{package}`: `{name}` cannot be referenced in the FlatBuffers schema: \
-                 flatc reads the short name as the scalar `{name}`, and {reason}. Rename the \
-                 declaration."
-            ),
-        })
+            self.local_table(name)
+        }
     }
 
-    /// How the schema writes a reference to the table `name` of this package: a
+    /// Initial spelling of a reference to the table `name` of this package: a
     /// struct's table, a union's wrapper table or a generated table.
     ///
-    /// The short name is enough unless a parent package declares it. `flatc`
+    /// Start with the short name unless a parent package declares it. `flatc`
     /// then takes the parent's enum or union of that name before any table of
     /// this namespace, and the parent's table where this package's table is not
     /// yet declared (driftsys/ridl#1611). [`qualified_names`] holds the names
-    /// that need the qualified spelling.
+    /// that start with the qualified spelling.
     fn local_table(self, name: &str) -> String {
         if self.qualified.contains(name) {
             format!("{}.{name}", self.package.name)
@@ -690,9 +637,8 @@ fn emit_enum(out: &mut String, name: &str, def: &v2::EnumDef) -> Result<(), Gene
 /// ADR-0017 decision 5 places this guard in the backend. Each arm's target
 /// type is resolved through [`union_arm_type`] before any of this, the same
 /// resolver a struct field uses, so a foreign struct or union arm registers
-/// its include and is referenced by its qualified name rather than spliced
-/// in as `arm.type_ref` verbatim; a named-scalar, enum, or enum-set arm gets
-/// a generated wrapper table ([`union_arm_type`]), added to `induced` and
+/// its include and starts with its full name. A named scalar, enum or enum
+/// set gets a wrapper table ([`union_arm_type`]), added to `induced` and
 /// emitted alongside the tuple and map-entry tables ([`emit_induced_tables`]).
 ///
 /// A hand-rolled discriminant-plus-arms table is not an alternative: it
@@ -735,7 +681,7 @@ fn emit_union(
 /// FlatBuffers name the union list references.
 ///
 /// A struct or union arm resolves directly to its own table — a struct's
-/// table, or the target union's wrapper table — qualified `pkg.Name` with
+/// table, or the target union's wrapper table — initially `pkg.Name` with
 /// `includes` gaining `pkg.fbs` when foreign ([`qualified_type_name`]),
 /// exactly as a struct field's reference is.
 ///
@@ -769,9 +715,9 @@ fn union_arm_type(
     let (decl, foreign_package) =
         resolve_reference(packages, union_name, &arm.name, &arm.type_ref)?;
     match &decl.kind {
-        Some(v2::decl::Kind::StructDef(_)) | Some(v2::decl::Kind::UnionDef(_)) => {
-            qualified_type_name(packages, decl, foreign_package, includes)
-        }
+        Some(v2::decl::Kind::StructDef(_)) | Some(v2::decl::Kind::UnionDef(_)) => Ok(
+            qualified_type_name(packages, decl, foreign_package, includes),
+        ),
         Some(v2::decl::Kind::TypeDef(_))
         | Some(v2::decl::Kind::EnumDef(_))
         | Some(v2::decl::Kind::EnumSetDef(_)) => {
@@ -1285,7 +1231,7 @@ fn resolve_reference<'p, 'r>(
 /// A struct, enum or union reference names the table, enum or wrapper table
 /// it becomes — a struct as its table ([`emit_struct`]), an enum as its own
 /// declared name ([`emit_enum`]), a union as its wrapper table's declared
-/// name ([`emit_union`]) — and each of those three is qualified
+/// name ([`emit_union`]) — and each of those three starts as
 /// `pkg.Name` when foreign, with `includes` gaining `pkg.fbs`
 /// ([`qualified_type_name`]): they are the only typl kinds this backend gives
 /// a declaration of their own, so they are the only case an include is
@@ -1345,12 +1291,12 @@ fn named_decl_type(
             Some(constraint_comment(reference, td)),
         )),
         Some(v2::decl::Kind::StructDef(_)) => Ok((
-            qualified_type_name(packages, decl, foreign_package, includes)?,
+            qualified_type_name(packages, decl, foreign_package, includes),
             false,
             None,
         )),
         Some(v2::decl::Kind::EnumDef(def)) => Ok((
-            qualified_type_name(packages, decl, foreign_package, includes)?,
+            qualified_type_name(packages, decl, foreign_package, includes),
             projection::enum_field_needs_null_default(def),
             None,
         )),
@@ -1359,7 +1305,7 @@ fn named_decl_type(
             Ok((scalar, false, comment))
         }
         Some(v2::decl::Kind::UnionDef(_)) => Ok((
-            qualified_type_name(packages, decl, foreign_package, includes)?,
+            qualified_type_name(packages, decl, foreign_package, includes),
             false,
             None,
         )),
@@ -1373,7 +1319,7 @@ fn named_decl_type(
     }
 }
 
-/// The FlatBuffers name of a resolved struct, enum or union reference: for a
+/// Initial spelling of a resolved struct, enum or union reference: for a
 /// same-package reference [`Packages::reference`]; `pkg.Name` for a foreign
 /// one, with `includes` gaining that package's
 /// `include "pkg.fbs";` line (mirrors `ridl-backend-proto`'s
@@ -1385,11 +1331,11 @@ fn qualified_type_name(
     decl: &v2::Decl,
     foreign_package: Option<&str>,
     includes: &mut BTreeSet<String>,
-) -> Result<String, GenerateError> {
+) -> String {
     match foreign_package {
         Some(referenced_package) => {
             includes.insert(format!("{referenced_package}.fbs"));
-            Ok(format!("{referenced_package}.{}", decl.name))
+            format!("{referenced_package}.{}", decl.name)
         }
         None => packages.reference(decl),
     }

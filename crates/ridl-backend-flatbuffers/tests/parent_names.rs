@@ -2,7 +2,7 @@
 //! package also declares (driftsys/ridl#1611). `flatc` looks a short name up in
 //! the parent namespaces too: it takes a parent's enum or union before any
 //! table of the package, and a parent's table where the package's own table is
-//! not yet declared. So the emit writes such a reference fully qualified.
+//! not yet declared. The emit first tries the fully qualified name.
 //!
 //! A declaration named like a scalar keyword is written qualified in every
 //! reference, because `flatc` reads the short name as the scalar
@@ -387,7 +387,7 @@ fn referencing(decl: &str) -> String {
 /// there takes any reference; a struct or a union takes a reference to a struct
 /// or a union.
 #[test]
-fn a_scalar_keyword_name_that_another_package_captures_is_refused() {
+fn a_scalar_keyword_name_is_refused_only_if_both_qualified_spellings_are_taken() {
     let local_tables =
         TABLES.map(|decl| (decl, ENUMS.to_vec().into_iter().chain(TABLES).collect()));
     let local_enums = ENUMS.map(|decl| (decl, ENUMS.to_vec()));
@@ -395,8 +395,11 @@ fn a_scalar_keyword_name_that_another_package_captures_is_refused() {
     for capturing in ["a.a.b", "a.b.a.b"] {
         for (local, captures) in &cells {
             for capture in captures {
+                let body = referencing(local);
+                let out = schema(&[(capturing, capture), ("a.b", &body)], "a.b");
+                assert_references(&out, &["S.f: b.int"]);
                 assert_keyword_refused(
-                    &[(capturing, capture), ("a.b", &referencing(local))],
+                    &[(capturing, capture), ("a.b.b", capture), ("a.b", &body)],
                     "a.b",
                     &format!("package `{capturing}` takes the qualified name `a.b.int`"),
                 );
@@ -455,18 +458,84 @@ fn a_scalar_keyword_name_in_a_package_with_a_later_keyword_segment_is_qualified(
     }
 }
 
-/// `flatc` cannot read a dotted name that starts with a scalar keyword or
-/// `string`.
 #[test]
-fn a_scalar_keyword_name_in_a_package_that_starts_with_a_keyword_is_refused() {
-    for package in ["int.x", "bool", "float.x", "string.x", "string"] {
-        let body = "struct int { q: T }\nstruct S {\n  f: int\n}\n";
-        assert_keyword_refused(
-            &[(package, body)],
-            package,
-            &format!("flatc cannot read the qualified name `{package}.int`"),
+fn a_scalar_keyword_name_stays_qualified_when_the_other_file_includes_this_one() {
+    let other = "import a.b.S\nstruct int { x: T }\nstruct U { s: S }\n";
+    let out = schema(&[("a.a.b", other), ("a.b", &referencing(TABLES[0]))], "a.b");
+    assert_references(&out, &["S.f: a.b.int"]);
+}
+
+#[test]
+fn a_scalar_package_segment_is_omitted_at_each_reference() {
+    for first in ["int", "string", "bool", "float32"] {
+        let target = format!("{first}.x");
+        let caller = format!("{first}.y");
+        let body = format!("import {target}.Z\n{}", keyword_uses("Z", ""));
+        for decl in [
+            DECLARES_Z,
+            "enum Z { a = 0 }",
+            "struct N {}\nunion Z { n: N }",
+        ] {
+            let out = schema(&[(&target, decl), (&caller, &body)], &caller);
+            let mut expected = keyword_lines("x.Z");
+            if decl.starts_with("enum") {
+                expected.extend([
+                    "S.o: x.Z = null".to_string(),
+                    "UZBox.value: x.Z".to_string(),
+                ]);
+            } else {
+                expected.extend([
+                    "S.o: x.Z".to_string(),
+                    "union UUnion { z: x.Z, l: L }".to_string(),
+                ]);
+            }
+            assert_references(
+                &out,
+                &expected.iter().map(String::as_str).collect::<Vec<_>>(),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_scalar_package_segment_can_be_omitted_for_a_local_or_parent_name() {
+    let local = referencing(TABLES[0]);
+    let out = schema(&[("int.x", &local)], "int.x");
+    assert_references(&out, &["S.f: x.int"]);
+    let child = "import int.Z\nstruct S { f: Z }";
+    let out = schema(&[("int", DECLARES_Z), ("int.x", child)], "int.x");
+    assert_references(&out, &["S.f: Z"]);
+    let child = "struct Z { q: T }\nstruct S { f: Z }";
+    let out = schema(&[("int", PARENT_ENUM), ("int.x", child)], "int.x");
+    assert_references(&out, &["S.f: x.Z"]);
+}
+
+#[track_caller]
+fn assert_segment_refused(packages: &[(&str, &str)], caller: &str, full: &str) {
+    let first = full.split('.').next().unwrap();
+    assert_eq!(
+        generate_target(packages, caller),
+        Err(format!(
+            "package `{caller}`: `{full}` cannot be referenced in the FlatBuffers schema: \
+             flatc reads the package segment `{first}` as a type. Rename the package segment."
+        ))
+    );
+}
+
+#[test]
+fn a_scalar_package_segment_is_refused_only_without_a_usable_spelling() {
+    for target in ["int.x", "bool", "float.x", "string.x", "string"] {
+        let body = format!("import {target}.Z\nstruct S {{ f: Z }}");
+        assert_segment_refused(
+            &[(target, DECLARES_Z), ("app", &body)],
+            "app",
+            &format!("{target}.Z"),
         );
     }
+    assert_segment_refused(&[("bool", &referencing(TABLES[0]))], "bool", "bool.int");
+    // A relative name cannot refer to a later table and the parent takes the short name.
+    let later = "struct S { f: Z }\nstruct Z { q: T }";
+    assert_segment_refused(&[("int", DECLARES_Z), ("int.x", later)], "int.x", "int.x.Z");
 }
 
 /// The refusal of a reference that no spelling binds.
