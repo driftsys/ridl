@@ -2649,13 +2649,23 @@ impl<'a> Codec<'a> {
                 WireKind::Array {
                     element, min, max, ..
                 } if min == max && !field.optional => {
-                    // A closure that only calls the `default` of an enum set
-                    // of another package draws `clippy::redundant_closure`.
+                    // Literals, variant paths and tuple structs around a
+                    // literal need no closure. Keep function calls lazy.
                     let next = match &element.kind {
                         WireKind::Scalar(Scalar {
                             repr: Repr::EnumSet { name, .. },
                             ..
-                        }) if name.contains('.') => quote! { __it.next().unwrap_or_default() },
+                        }) => {
+                            let or_empty = or_empty_enum_set(name);
+                            quote! { __it.next() #or_empty }
+                        }
+                        WireKind::Scalar(Scalar {
+                            repr: Repr::Bool | Repr::Int | Repr::Float | Repr::Enum { open: false, .. },
+                            ..
+                        }) => {
+                            let fill = self.decode_default(element);
+                            quote! { __it.next().unwrap_or(#fill) }
+                        }
                         _ => {
                             let fill = self.decode_default(element);
                             quote! { __it.next().unwrap_or_else(|| #fill) }

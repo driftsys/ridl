@@ -459,6 +459,11 @@ that fits the wire scalar but not the declared width (300 in a `u8` field) is
 
 **`decode` is total.** It takes a `Ref`, and every read that could fail is
 discharged with the neutral value of its type, which `verify` makes unreachable.
+For a fixed array, `verify` checks the element count before `decode` moves the
+elements into the array. The decoder uses `unwrap_or` for a literal, a closed
+enum variant or a local enum set with a zero mask. It uses `unwrap_or_default`
+for a foreign enum set and `unwrap_or_else` for function calls.
+
 Each non-optional nested field starts as the message decoded from zero bytes, so
 an absent field needs no second path; a present one replaces that default, which
 costs one default sub-tree per nested field on each decode. **The view is the

@@ -1052,8 +1052,9 @@ generated/** linguist-generated=true
 
 **The crate root switches no lint off.** Each allow the emitter needs is on the
 generated item that needs it: `clippy::derivable_impls` on a `Default` it writes
-out rather than derives, `clippy::module_inception` on the face module of an
-interface named after its package (`veh.cabin` and `Cabin`),
+out rather than derives, `non_upper_case_globals` on an enum set bit constant
+whose name contains a lowercase letter, `clippy::module_inception` on the face
+module of an interface named after its package (`veh.cabin` and `Cabin`),
 `clippy::collapsible_if`, which only edition 2024 reports, on the functions that
 decode or verify a proto3 message, and `clippy::large_enum_variant` on the enum
 of a union, whose arms hold their payloads by value. The repository's
@@ -1068,13 +1069,14 @@ is included inside another module
 ([Documentation in the generated code](generated-code.md#documentation-in-the-generated-code)).
 
 **`rustfmt` skips the generated files.** The generated Rust is formatted with
-the `prettyplease` crate, whose layout is not the layout of `rustfmt`, and every
-doc comment in it is written with `///`. The emitted `lib.rs` puts
-`#[rustfmt::skip]` on each `mod` that is loaded from a generated file, so
-`cargo fmt --check` over a crate that holds the generated crate passes and
-leaves those files as they are. The `lib.rs` itself is formatted as `rustfmt`
-formats it. `rustfmt` does not read a file reached through `include!`, so a
-consumer that includes a generated file that way needs no attribute.
+the `prettyplease` crate, whose layout differs from that of `rustfmt`. The
+backend writes `///` lines or, for a comment that contains a tab, a `#[doc]`
+attribute. The emitted `lib.rs` puts `#[rustfmt::skip]` on each `mod` that is
+loaded from a generated file, so `cargo fmt --check` over a crate that holds the
+generated crate passes and leaves those files as they are. The `lib.rs` itself
+is formatted as `rustfmt` formats it. `rustfmt` does not read a file reached
+through `include!`, so a consumer that includes a generated file that way needs
+no attribute.
 
 **Two things it may leave out, each with a note in the source it writes, and one
 it leaves out without a note.** A type whose size the compiler cannot bound —

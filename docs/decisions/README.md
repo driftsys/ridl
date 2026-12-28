@@ -618,7 +618,8 @@ other entry below is Accepted.
   cites an issue. The general form §4.7 promotion of `labels` and `deprecated`
   is declined: both stay doc tags. Amends ADR-0026 decisions 4, 6 and 9 in
   place. Amended 2026-12-28: the Rust output renders a code block that names no
-  language as a `text` block, so that it is no doctest.
+  language as a `text` block, so that it is no doctest. A comment containing
+  tabs uses one `#[doc]` attribute to preserve them.
 
 - **ADR-0030 — Transfer and bound limits.** _Accepted._ Eleven decisions: one
   transfer is at most 16,384 bytes with a header of up to 128 bytes, so the

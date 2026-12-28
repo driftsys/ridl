@@ -160,7 +160,7 @@ fn an_enum_set_of_another_package_compiles_and_round_trips() {
     );
     // The code of the declaring package keeps the constructor.
     assert!(
-        compact("x.a.rs").contains("unwrap_or_else(||Modes(0i64))"),
+        compact("x.a.rs").contains("__it.next().unwrap_or(Modes(0i64))"),
         "a set of the same package is filled through its constructor"
     );
 
