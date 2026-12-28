@@ -395,9 +395,8 @@ diag_codes! {
 
         /// `step` type mismatch, non-positive, or larger than the range
         /// (typl §16.2), or written on a `string`/`bytes` length (§5.3). Also
-        /// borrowed by the checker for a range or length bound that references a
-        /// non-numeric constant, a malformed bound const for which §16.2 defines
-        /// no dedicated code.
+        /// reports a range, length or count bound that names a non-numeric
+        /// constant (§5.3, §12.3).
         TYPL_105 = "TYPL-105", Error,
             "`step` type mismatch, non-positive, or larger than the range";
 
@@ -407,7 +406,8 @@ diag_codes! {
         TYPL_106 = "TYPL-106", Error,
             "invalid regex syntax in `match` or a regex `const`";
 
-        /// `const` value violates its declared type constraints (typl §16.2).
+        /// A constant violates its declared type constraints, refers to no
+        /// constant value or negates a non-numeric value (typl §6.1, §16.2).
         TYPL_108 = "TYPL-108", Error,
             "`const` value violates its declared type constraints";
 
@@ -422,7 +422,8 @@ diag_codes! {
 
         /// Integer range bound, length or count bound, `reserved` value or
         /// enumset bit position outside its domain, including a length or count
-        /// bound that is negative or not a whole number (typl §4.2, §5.3, §16.2).
+        /// bound that is negative, fractional or a non-numeric literal
+        /// (typl §4.2, §5.3, §12.3, §16.2).
         TYPL_111 = "TYPL-111", Error,
             "integer bound or `reserved` value outside its domain";
 
@@ -1075,7 +1076,7 @@ diag_codes! {
         /// §16.3; expr-core specification §8 — one code for the whole boundary,
         /// with a message naming the offending form). Also covers a numeric literal
         /// outside the finite binary64 range (expr-core §5.3) and a duration
-        /// literal above the largest duration of ridl §2.1. Error. Emitted by
+        /// literal or constant above the largest duration of ridl §2.1. Emitted by
         /// the checker.
         RIDL_306 = "RIDL-306", Error,
             "`require`/`ensure` expression outside the guaranteed subset";

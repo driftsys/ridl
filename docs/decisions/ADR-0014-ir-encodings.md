@@ -567,10 +567,9 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     - the declarations named inside expression strings (a contract clause's
       `source`) and by a constant's `value` when it is a name. `lower_const`
       stores a constant defined as another constant as the resolved value. When
-      the chain gives no value it keeps the written name, with its minus sign:
-      for a cycle (`const A : Flag = B` with `const B : Flag = A` over a boolean
-      `Flag`, which `ridl check` accepts), for a chain that ends on something
-      other than a constant, or for an unknown name. A constant's `value` is
+      the chain gives no value it keeps the written name, including any minus
+      sign. This includes partial IR after a cycle or an unknown name and a
+      reference with no value in an enum set constant. A constant's `value` is
       looked up whole, without a leading minus sign, and whatever declaration it
       names is followed. The text of a string constant therefore pulls nothing
       in, except where the whole text is such a name, which is stored the same

@@ -12,7 +12,7 @@
 //! - [`collect_refs`] — the resolved reads of one clause, the input to the
 //!   task 12 observer stubs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
 use ridl_syntax::SyntaxKind;
@@ -170,6 +170,8 @@ pub struct ContractVocabulary {
     /// Constants by the name the file binds, with the type of the declared
     /// value.
     pub consts: HashMap<String, ExprType>,
+    /// Duration constants above the contract limit in ridl §2.1.
+    pub oversized_durations: HashSet<String>,
     /// Enum types by the name the file binds.
     pub enums: HashMap<String, EnumDecl>,
 }
@@ -366,6 +368,10 @@ fn infer_path(
         return in_domain(found, name, "signal", range, out);
     }
     if let Some(found) = scope.vocabulary.consts.get(name) {
+        if scope.vocabulary.oversized_durations.contains(name) {
+            error(out, range, above_max_duration(name));
+            return None;
+        }
         // A constant carries its declared type, so it unifies nominally like
         // any other named value (expr-core §5.2, typl §5.7).
         return in_domain(found.clone(), name, "constant", range, out);
