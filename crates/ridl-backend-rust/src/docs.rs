@@ -406,8 +406,162 @@ impl DocLines {
             }
             lines.extend(self.since.iter().cloned());
         }
-        shorten_links(lines, &self.module)
+        tag_code_blocks(shorten_links(lines, &self.module))
     }
+}
+
+/// Gives each code block that names no language the language `text`, because
+/// rustdoc compiles such a block as a Rust doctest: a fence with no info
+/// string gets `text`, and an indented block is rewritten as a `text` fence.
+/// A fence that names a language is left as written. It reads the Markdown as
+/// rustdoc does, without the one space that every rendered line starts with.
+fn tag_code_blocks(lines: Vec<String>) -> Vec<String> {
+    use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+
+    let text: Vec<&str> = lines.iter().flat_map(|line| line.split('\n')).collect();
+    let mut doc = text
+        .iter()
+        .map(|line| line.strip_prefix(' ').unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let options = Options::ENABLE_TABLES
+        | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS;
+    let mut events = Parser::new_ext(&doc, options).into_offset_iter();
+    // Byte ranges of `doc` and what each is replaced with, in order.
+    let mut edits = Vec::new();
+    while let Some((event, range)) = events.next() {
+        let Event::Start(Tag::CodeBlock(kind)) = event else {
+            continue;
+        };
+        match kind {
+            CodeBlockKind::Fenced(info) if info.trim().is_empty() => {
+                let Some(fence) = doc[range.start..].find(['`', '~']) else {
+                    continue;
+                };
+                let fence = range.start + fence;
+                let mark = doc.as_bytes()[fence];
+                let length = doc[fence..]
+                    .bytes()
+                    .take_while(|byte| *byte == mark)
+                    .count();
+                edits.push((fence + length..fence + length, "text".to_string()));
+            }
+            CodeBlockKind::Fenced(_) => {}
+            CodeBlockKind::Indented => {
+                let mut code = String::new();
+                for (event, _) in events.by_ref() {
+                    match event {
+                        Event::End(TagEnd::CodeBlock) => break,
+                        Event::Text(text) => code.push_str(&text),
+                        _ => {}
+                    }
+                }
+                edits.push(fenced(&doc, range.start, &code));
+            }
+        }
+    }
+    if edits.is_empty() {
+        return lines;
+    }
+    for (range, replacement) in edits.into_iter().rev() {
+        doc.replace_range(range, &replacement);
+    }
+    doc.split('\n')
+        .map(|line| {
+            if line.is_empty() {
+                String::new()
+            } else {
+                format!(" {line}")
+            }
+        })
+        .collect()
+}
+
+/// The edit that rewrites the indented code block of `doc` that starts at
+/// `start` and holds `code` as a `text` fence, in the same list item or block
+/// quote.
+fn fenced(doc: &str, start: usize, code: &str) -> (std::ops::Range<usize>, String) {
+    let code: Vec<&str> = code
+        .strip_suffix('\n')
+        .unwrap_or(code)
+        .split('\n')
+        .collect();
+    let first = doc[..start].rfind('\n').map_or(0, |newline| newline + 1);
+    let mut end = first;
+    for _ in &code {
+        end += doc[end..]
+            .find('\n')
+            .map_or(doc.len() - end, |newline| newline + 1);
+    }
+    let end = if doc[..end].ends_with('\n') {
+        end - 1
+    } else {
+        end
+    };
+    // What stands before the code on its first line is the markers of the
+    // containers, then the four columns of the block.
+    let line = doc[first..].split('\n').next().unwrap_or_default();
+    let container = container_prefix(line, code[0]);
+    // A list marker is written once; the lines after it are indented to it.
+    let following: String = container
+        .chars()
+        .map(|c| if c == '>' { '>' } else { ' ' })
+        .collect();
+    let longest = code
+        .iter()
+        .flat_map(|line| line.split(|c| c != '`'))
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat((longest + 1).max(3));
+    let mut out = format!("{container}{fence}text");
+    for line in &code {
+        out.push('\n');
+        out.push_str(&following);
+        out.push_str(line);
+    }
+    out.push('\n');
+    out.push_str(&following);
+    out.push_str(&fence);
+    (first..end, out)
+}
+
+/// The markers of the containers of an indented code block, from its first
+/// source line `line` and that line of the `code` it holds: everything before
+/// the column where the block's four columns of indentation begin. A tab is
+/// read as CommonMark reads it, to the next column that is a multiple of
+/// four, and is written back as spaces.
+fn container_prefix(line: &str, code: &str) -> String {
+    /// The column after `text`, which starts at column 0.
+    fn column(text: &str) -> usize {
+        text.chars().fold(0, |column, c| match c {
+            '\t' => column + 4 - column % 4,
+            _ => column + 1,
+        })
+    }
+    let visible = code.trim_start_matches([' ', '\t']);
+    let before = line.strip_suffix(visible).unwrap_or_default();
+    let indented = column(&code[..code.len() - visible.len()]);
+    let width = column(before).saturating_sub(indented + 4);
+    let mut prefix = String::new();
+    for c in before.chars() {
+        let next = if c == '\t' {
+            prefix.len() + 4 - prefix.len() % 4
+        } else {
+            prefix.len() + 1
+        };
+        if prefix.len() >= width {
+            break;
+        }
+        if c == '\t' {
+            prefix.extend(std::iter::repeat_n(' ', next.min(width) - prefix.len()));
+        } else {
+            prefix.push(c);
+        }
+    }
+    prefix
 }
 
 /// Shortens after all sections are assembled: a reference definition in any
@@ -557,6 +711,60 @@ fn rendered_link(link: &v1::DocLink, links: &Links<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [`tag_code_blocks`] over the doc comment lines of `doc`, each written
+    /// with the one space every rendered line starts with.
+    fn tagged(doc: &[&str]) -> Vec<String> {
+        let lines = doc.iter().map(|line| match *line {
+            "" => String::new(),
+            line => format!(" {line}"),
+        });
+        tag_code_blocks(lines.collect())
+    }
+
+    #[test]
+    fn an_indented_block_on_the_line_of_a_list_marker_stays_in_the_item() {
+        assert_eq!(
+            tagged(&["-     code", "      more"]),
+            [" - ```text", "   code", "   more", "   ```"]
+        );
+    }
+
+    #[test]
+    fn an_indented_block_on_the_first_line_of_a_quote_stays_in_the_quote() {
+        assert_eq!(tagged(&[">     code"]), [" > ```text", " > code", " > ```"]);
+    }
+
+    #[test]
+    fn the_fence_is_longer_than_a_run_of_backticks_in_the_block() {
+        assert_eq!(
+            tagged(&["    ```", "    x"]),
+            [" ````text", " ```", " x", " ````"]
+        );
+    }
+
+    #[test]
+    fn a_tab_is_read_as_the_columns_up_to_the_next_tab_stop() {
+        assert_eq!(tagged(&["\tlet x;"]), [" ```text", " let x;", " ```"]);
+        // In a list item: the tab and four spaces are eight columns, of which
+        // two are the item's and four the block's.
+        assert_eq!(
+            tagged(&["- item", "", "\t    let x = @;", "", "# Rules"]),
+            [
+                " - item",
+                "",
+                "   ```text",
+                "     let x = @;",
+                "   ```",
+                "",
+                " # Rules"
+            ]
+        );
+        assert_eq!(
+            tagged(&["- item", "", "\t\tlet x;"]),
+            [" - item", "", "   ```text", "     let x;", "   ```"]
+        );
+    }
 
     #[test]
     fn shortening_preserves_link_text_inside_code() {

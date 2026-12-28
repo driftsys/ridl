@@ -1342,6 +1342,11 @@ is empty:
 | `@since`      | one `Available since <version>.` line each | one `@since` tag each                                                                                                                                                                 |
 | `@deprecated` | the `#[deprecated]` attribute              | one `@deprecated` tag                                                                                                                                                                 |
 
+rustdoc compiles a code block that names no language as a Rust doctest, so the
+Rust output gives each such block of a doc comment the language `text`, and
+writes an indented block as a `text` fence. A fence that names a language keeps
+it: a `rust` fence in a doc comment is compiled and run by `cargo test --doc`.
+
 A link, or an `@see` target, whose target has no item in the same output is
 written as a code span of the target's qualified name, such as
 `veh.common.Speed`, so that no doc in the crate or the module that `ridl build`
