@@ -179,13 +179,21 @@ reference to an enum of the package stays short, because the emit writes the
 enum before the tables that use it. This codec does not read the schema, so the
 spelling does not change what it encodes.
 
+A struct, enum or union named like a FlatBuffers scalar type (`bool`, `int`,
+`float32`) is qualified in every reference, because `flatc` reads the short name
+as the scalar (driftsys/ridl#1601, driftsys/ridl#1619). The emit refuses such a
+reference where `flatc` cannot bind the qualified spelling: in a package whose
+first segment is a scalar type name (`flatc` rejects `int.x.int`), and where a
+capturing package, described below, declares the name.
+
 `flatc` also reads a dotted name below the parent namespaces first, and the
 schema syntax has no spelling that prevents this. From `a.b` it reads `a.b.Z` in
 the packages `a.a.b` and `a.b.a.b` before `a.b`, so where one of them declares
-`Z` the reference stays short, and a parent's `Z` can then take it as above. A
-reference to another package is written `pkg.Name` and has the same limit: with
-a package `b` and a package `a.b` that each declare `Z`, a reference to `b.Z` in
-the schema of `a.c` binds `a.b.Z` when `flatc` has read it.
+`Z` the reference stays short, and a parent's `Z` can then take it as above; a
+`Z` named like a scalar type is refused instead. A reference to another package
+is written `pkg.Name` and has the same limit: with a package `b` and a package
+`a.b` that each declare `Z`, a reference to `b.Z` in the schema of `a.c` binds
+`a.b.Z` when `flatc` has read it.
 
 ## `encode`, `verify`, `decode`, `MAX_SIZE`
 
@@ -397,11 +405,9 @@ directly: the equally long prefix of the same buffer fails `verify`.
   write `= null` on a field of that enum, because `flatc` rejects the clash
   (driftsys/ridl#1593). Those fields are an optional field, tuple field or map
   value of the enum, and every field of an enum with no zero member, the `value`
-  field of its box table included. An enum named like a FlatBuffers scalar type
-  (`bool`, `long`) is not refused, because `flatc` reads such a field type as
-  the scalar. The name is not escaped, because the schema's names are the pinned
-  ones (ADR-0016). The refusal is the schema emit's only: this codec does not
-  read the schema, and the other emits accept the source.
+  field of its box table included. The name is not escaped, because the schema's
+  names are the pinned ones (ADR-0016). The refusal is the schema emit's only:
+  this codec does not read the schema, and the other emits accept the source.
 
 What this gives up is telling a missing non-optional scalar from a present 0
 where 0 is legal. FlatBuffers cannot state that difference in any case — no
