@@ -1727,8 +1727,15 @@ impl<'a> Codec<'a> {
         };
         Ok(match backing {
             Some(ScalarBacking::String) => {
-                let (ta, _) = self.text(key_ty, &a)?;
-                let (tb, _) = self.text(key_ty, &b)?;
+                // `as_bytes` is a method of `String` too, so an inline key
+                // takes no `as_str` before it (`clippy::redundant_as_str`).
+                let bytes_of = |key: &Operand| -> Result<TokenStream, GenerateError> {
+                    Ok(match self.text(key_ty, key)? {
+                        (_, TextCheck::Anonymous(_)) => key.receiver().clone(),
+                        (text, TextCheck::Named(_)) => text,
+                    })
+                };
+                let (ta, tb) = (bytes_of(&a)?, bytes_of(&b)?);
                 let (t0, _) = self.text(key_ty, &p0)?;
                 let (t1, _) = self.text(key_ty, &p1)?;
                 KeyOrder {

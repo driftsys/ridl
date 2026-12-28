@@ -75,6 +75,29 @@ const METADATA: &[&str] = &["--crate-type", "rlib", "--emit=metadata", "-D", "wa
 
 const EVERY: &str = "\"flatbuffers\", \"proto3\", \"podbuf\"";
 
+/// Maps keyed by an inline string and by a named string type.
+const KEYED: &str = r#"package q.a
+type Name : string [1..8]
+struct Inner { m : [string [1..8] : boolean; 0..2] }
+struct S {
+  inline : [string [1..8] : boolean; 0..3]
+  named : [Name : boolean; 0..3]
+  nested : [string [1..8] : Inner; 0..2]
+}
+interface I { event e : S }
+"#;
+
+#[test]
+fn a_string_keyed_map_passes_clippy() {
+    for encodings in ["\"podbuf\"", EVERY] {
+        let dir = tempfile::tempdir().expect("a temp dir is created");
+        let lib = build(dir.path(), encodings, &[("a", "q.a", KEYED)]);
+        let mut args = METADATA.to_vec();
+        args.extend(["-o", "lib.rmeta"]);
+        drive("clippy-driver", &args, dir.path(), &lib, encodings);
+    }
+}
+
 /// Doc comments with code blocks: a fence with no language, a tilde fence, an
 /// indented block, the same inside a list item and a block quote, and fences
 /// that name a language.
