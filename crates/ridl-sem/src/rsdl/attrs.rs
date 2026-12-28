@@ -83,7 +83,9 @@ pub(super) struct ReadAttrs {
     /// `file = "stem"` on a deployment, when the value is a valid stem
     /// (RSDL-710).
     pub(super) file: Option<String>,
-    /// Whether a `file` key was written and RSDL-710 rejected its value.
+    /// Whether a `file` key was written and its value was rejected: by
+    /// RSDL-710, or by the parser for a string literal with no value
+    /// (FORM-102).
     pub(super) file_rejected: bool,
 }
 

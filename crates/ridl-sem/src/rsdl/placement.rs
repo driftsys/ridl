@@ -92,8 +92,8 @@ pub(super) fn place(
                 ),
             );
         } else if !deployment.file_rejected {
-            // A deployment whose `file` RSDL-710 rejected has no known
-            // intended stem, so no comparison with it is meaningful: it
+            // A deployment whose `file` value was rejected (RSDL-710, or
+            // FORM-102 from the parser) has no known intended stem, so no comparison with it is meaningful: it
             // neither clashes nor is clashed with. Other errors do not skip
             // the comparison.
             let stem = file_stem(deployment);

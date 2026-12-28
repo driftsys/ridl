@@ -2756,13 +2756,18 @@ impl<'a> Parser<'a> {
             return;
         };
         let Some(control) = invalid.escape.chars().next().filter(|c| is_raw_control(*c)) else {
+            // A raw control character after the backslash is named by its code
+            // point, so that the message does not hold the character.
+            let escape = match invalid.escape.chars().nth(1).filter(|c| is_raw_control(*c)) {
+                Some(after) => format!("`\\` followed by U+{:04X}", u32::from(after)),
+                None => format!("`{}`", invalid.escape),
+            };
             self.error_at_current(
                 "FORM-102",
                 format!(
-                    "invalid escape `{}` in a string literal — the escapes are `\\\"`, `\\\\`, \
+                    "invalid escape {escape} in a string literal — the escapes are `\\\"`, `\\\\`, \
                      `\\/`, `\\b`, `\\f`, `\\n`, `\\r`, `\\t` and `\\uXXXX`, where a surrogate is \
-                     written as a high and low pair",
-                    invalid.escape
+                     written as a high and low pair"
                 ),
             );
             return;
@@ -2770,9 +2775,7 @@ impl<'a> Parser<'a> {
         let escape = match control {
             '\u{8}' => "\\b".to_string(),
             '\t' => "\\t".to_string(),
-            '\n' => "\\n".to_string(),
             '\u{c}' => "\\f".to_string(),
-            '\r' => "\\r".to_string(),
             other => format!("\\u{:04X}", u32::from(other)),
         };
         // The decoder stops at the first piece it refuses, so this is the
@@ -3129,6 +3132,40 @@ mod tests {
                 raw_control('\t', "U+0009", r"\t"),
                 "{text:?}"
             );
+        }
+    }
+
+    /// The span of a raw control character is its first occurrence in the
+    /// literal, which is where the decoder stops.
+    #[test]
+    fn the_first_of_the_raw_control_characters_is_reported() {
+        let text = "package p\nconst A = \"a\tb\u{1}c\t\"\n";
+        let spans: Vec<usize> = parse(text, Profile::Typl)
+            .errors()
+            .iter()
+            .map(|error| usize::from(error.range.start()))
+            .collect();
+        assert_eq!(spans, [text.find('\t').unwrap()]);
+        assert_eq!(
+            errors_of(text, Profile::Typl),
+            raw_control('\t', "U+0009", r"\t")
+        );
+    }
+
+    /// A backslash before a raw control character is an invalid escape, and the
+    /// message names the character by its code point.
+    #[test]
+    fn a_backslash_before_a_raw_control_character_names_its_code_point() {
+        for (character, code_point) in [('\t', "U+0009"), ('\0', "U+0000")] {
+            let text = format!("package p\nconst A = \"a\\{character}b\"\n");
+            let messages: Vec<String> = errors_of(&text, Profile::Typl)
+                .into_iter()
+                .map(|(_, message, _)| message)
+                .collect();
+            let expected = format!("invalid escape `\\` followed by {code_point} in a string");
+            assert_eq!(messages.len(), 1, "{text:?}");
+            assert!(messages[0].starts_with(&expected), "{:?}", messages[0]);
+            assert!(!messages[0].contains(character), "{:?}", messages[0]);
         }
     }
 

@@ -493,9 +493,10 @@ pub struct DeploymentDecl {
     /// when the declaration writes a valid one. `None` means the default stem
     /// (`ridl_ir::artifact::deployment_file_stem`).
     pub file: Option<String>,
-    /// Whether the declaration wrote a `file` key that RSDL-710 rejected. The
-    /// intended stem of such a deployment is unknown, so RSDL-711 does not
-    /// compare it.
+    /// Whether the declaration wrote a `file` key whose value was rejected: by
+    /// RSDL-710, or by the parser for a string literal with no value
+    /// (FORM-102). The intended stem of such a deployment is unknown, so
+    /// RSDL-711 does not compare it.
     pub file_rejected: bool,
     /// Whether an RSDL-7xx error was raised while reading the declaration's
     /// attribute blocks — RSDL-709 or RSDL-710 on the deployment, or RSDL-709
