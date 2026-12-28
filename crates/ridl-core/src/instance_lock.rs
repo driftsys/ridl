@@ -15,8 +15,8 @@
 //! ```
 //!
 //! The file is UTF-8. It may start with one byte order mark (U+FEFF), which
-//! carries no meaning; a mark anywhere else makes the file malformed. The
-//! writer emits no mark.
+//! carries no meaning; a mark anywhere else, outside a comment line, makes the
+//! file malformed. The writer emits no mark.
 //!
 //! A number is at least 1 and at most [`MAX_NUMBER`]. This module is pure text
 //! in, table out, and compiles without the `fs` feature; only [`read`] and
@@ -225,6 +225,14 @@ veh.adas.Lane/left 4 retired
         }
         let lock = parse("\u{feff}next 2\na.B/x 1\n").map(|lock| lock.next);
         assert_eq!(lock, Ok(2), "the mark may precede the `next` line itself");
+    }
+
+    /// The reader skips a comment line whole, so a mark inside one is not
+    /// read.
+    #[test]
+    fn a_byte_order_mark_inside_a_comment_line_is_accepted() {
+        let lock = parse("# \u{feff}comment\nnext 2\n  #\u{feff}\na.B/x 1\n").map(|lock| lock.next);
+        assert_eq!(lock, Ok(2));
     }
 
     #[test]

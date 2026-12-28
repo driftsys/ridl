@@ -34,8 +34,8 @@
 //!   `service cabin` check clean together in one package.
 //!
 //! The file is UTF-8. It may start with one byte order mark (U+FEFF), which
-//! carries no meaning, as at the start of a source file; a mark anywhere else
-//! makes the file malformed. The writer emits no mark.
+//! carries no meaning, as at the start of a source file; a mark anywhere else,
+//! outside a comment line, makes the file malformed. The writer emits no mark.
 //!
 //! The reader ([`parse`]) skips an empty line and every line whose first
 //! non-blank byte is `#`, and trims trailing whitespace (plan decision PD-7);
@@ -266,6 +266,11 @@ impl<K: TableKey> fmt::Display for LockEditError<K> {
 
 impl<K: TableKey + fmt::Debug> std::error::Error for LockEditError<K> {}
 
+/// `text` without the one byte order mark a lock file may start with.
+pub fn strip_byte_order_mark(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 /// Parses the text of an `interfaces.lock`.
 ///
 /// The malformed shapes, each reported on the first line that shows it (lock
@@ -289,7 +294,7 @@ pub fn parse_table<K: TableKey>(text: &str) -> Result<LockTable<K>, LockError> {
     let mut next: Option<u32> = None;
     let mut entries: Vec<LockEntry<K>> = Vec::new();
     // The ranges are offsets into `text`, so a skipped mark still counts.
-    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let body = strip_byte_order_mark(text);
     let mut offset = text.len() - body.len();
 
     for raw_line in body.split_inclusive('\n') {
@@ -1038,6 +1043,14 @@ service:veh.hvac.Cabin 5
         }
         let lock = parse("\u{feff}next 2\nA 1\n").map(|lock| lock.next);
         assert_eq!(lock, Ok(2), "the mark may precede the `next` line itself");
+    }
+
+    /// The reader skips a comment line whole, so a mark inside one is not
+    /// read.
+    #[test]
+    fn a_byte_order_mark_inside_a_comment_line_is_accepted() {
+        let lock = parse("# \u{feff}comment\nnext 2\n  #\u{feff}\nA 1\n").map(|lock| lock.next);
+        assert_eq!(lock, Ok(2));
     }
 
     #[test]
