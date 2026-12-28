@@ -410,6 +410,8 @@ fn unique_fingerprints<'de, D: serde::Deserializer<'de>>(
 }
 
 /// Reads sibling evidence. Only an absent artifact is a legacy baseline.
+/// The file is UTF-8. It may start with one byte order mark (U+FEFF), which
+/// carries no meaning. The writer emits no mark.
 pub fn read_context(
     dir: &Path,
     own: &[Package],
@@ -427,7 +429,8 @@ pub fn read_context(
         Err(e) => return Err(with_path(invalid(e.to_string()), &path)),
     };
     let parse = || -> Result<BaselineContext, ContextArtifactError> {
-        let envelope: Envelope = serde_json::from_str(&text).map_err(|e| invalid(e.to_string()))?;
+        let envelope: Envelope = serde_json::from_str(ridl_ir::strip_byte_order_mark(&text))
+            .map_err(|e| invalid(e.to_string()))?;
         let mut remote_units = Vec::new();
         for unit in envelope.remote_units {
             let packages = unit

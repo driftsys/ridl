@@ -28,7 +28,8 @@ pub(crate) fn compatible_catalogs(
     if !holds_history_and_snapshot(&published)? {
         return Ok(compatible);
     }
-    let old = ridlc::load_diff_side(db, &published, &[]).map_err(report_diff_side_error)?;
+    let old =
+        ridlc::diff_side::load_build_baseline(db, &published).map_err(report_diff_side_error)?;
     let old_refs: Vec<_> = old.packages.iter().collect();
     let old_context = ridlc::diff_side_context(&old);
     let old_context: Vec<_> = old_context.iter().collect();

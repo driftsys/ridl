@@ -266,10 +266,7 @@ impl<K: TableKey> fmt::Display for LockEditError<K> {
 
 impl<K: TableKey + fmt::Debug> std::error::Error for LockEditError<K> {}
 
-/// `text` without the one byte order mark a lock file may start with.
-pub fn strip_byte_order_mark(text: &str) -> &str {
-    text.strip_prefix('\u{feff}').unwrap_or(text)
-}
+pub use ridl_ir::strip_byte_order_mark;
 
 /// Parses the text of an `interfaces.lock`.
 ///

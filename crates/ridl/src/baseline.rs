@@ -28,7 +28,8 @@ pub(crate) fn stage_context(
 }
 
 /// Validate historical identity before replacing staged snapshots with their
-/// original bytes. Canonical equality permits harmless JSON formatting changes.
+/// original bytes except for a leading byte order mark. Canonical equality
+/// permits harmless JSON formatting changes.
 pub(crate) fn prepare_repair(
     published: &Path,
     staging: &Path,
@@ -65,16 +66,16 @@ pub(crate) fn prepare_repair(
         }
     }
     // Remove only this invocation's newly emitted local snapshots. Original
-    // filenames and bytes are restored after the complete inventory matches.
+    // filenames and JSON formatting are restored after the inventory matches.
     let originals = crate::snapshot_files(published).map_err(std::io::Error::other)?;
     for file in crate::snapshot_files(staging).map_err(std::io::Error::other)? {
         std::fs::remove_file(file)?;
     }
     for file in originals {
-        std::fs::copy(
-            &file,
-            staging.join(file.file_name().expect("snapshot filename")),
-        )?;
+        let text = std::fs::read_to_string(&file)?;
+        let target = staging.join(file.file_name().expect("snapshot filename"));
+        std::fs::write(&target, ridl_ir::strip_byte_order_mark(&text))?;
+        std::fs::set_permissions(target, std::fs::metadata(&file)?.permissions())?;
     }
     Ok(())
 }

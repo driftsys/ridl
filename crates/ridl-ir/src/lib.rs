@@ -329,9 +329,13 @@ pub mod v2 {
     /// Loads an `.ir.json` snapshot written by `ridl build --emit ir-json` —
     /// canonical protobuf JSON, read through [`from_json`], the one reader
     /// every surface shares (ADR-0014 decision 1).
+    ///
+    /// The file is UTF-8. It may start with one byte order mark (U+FEFF),
+    /// which carries no meaning. The writer emits no mark.
     pub fn load_ir_json(path: &std::path::Path) -> Result<Package, LoadError> {
         let text = std::fs::read_to_string(path).map_err(LoadError::Io)?;
-        from_json(&text).map_err(|err| LoadError::Parse(err.to_string()))
+        from_json(crate::strip_byte_order_mark(&text))
+            .map_err(|err| LoadError::Parse(err.to_string()))
     }
 
     /// Reads a lowered system from canonical protobuf JSON — the inverse of
@@ -1263,6 +1267,11 @@ pub fn escape_controls(text: &str) -> std::borrow::Cow<'_, str> {
 /// backslash and a `t` do not read as a tab.
 pub fn escape_value(value: &str) -> String {
     escape_controls(&value.replace('\\', "\\\\")).into_owned()
+}
+
+/// `text` without the one byte order mark a UTF-8 file may start with.
+pub fn strip_byte_order_mark(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
 pub mod artifact;
@@ -3644,6 +3653,32 @@ mod system_round_trip {
 #[cfg(test)]
 mod load_ir_json {
     use crate::v2::{self, LoadError, MAX_JSON_NESTING, load_ir_json};
+
+    #[test]
+    fn a_leading_byte_order_mark_is_accepted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cabin.ir.json");
+        let package = v2::Package {
+            name: "veh.\u{feff}cabin".to_string(),
+            ..Default::default()
+        };
+        let json = v2::to_json_pretty(&package).unwrap();
+        assert!(json.starts_with('{'));
+        for body in [json.clone(), json.replace('\n', "\r\n")] {
+            std::fs::write(&path, format!("\u{feff}{body}")).unwrap();
+            assert_eq!(load_ir_json(&path).ok().as_ref(), Some(&package));
+        }
+    }
+
+    #[test]
+    fn a_second_or_misplaced_byte_order_mark_is_malformed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cabin.ir.json");
+        for prefix in ["\u{feff}\u{feff}", " \u{feff}", "\u{feff}\n\u{feff}"] {
+            std::fs::write(&path, format!("{prefix}{{}}")).unwrap();
+            assert!(matches!(load_ir_json(&path), Err(LoadError::Parse(_))));
+        }
+    }
 
     /// A snapshot written by `to_json_pretty` loads back as the same package.
     #[test]

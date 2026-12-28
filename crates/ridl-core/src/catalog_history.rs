@@ -1,5 +1,9 @@
 //! The `<unit>.catalogs` file: the catalog hashes of a unit's published
 //! baselines, newest first, back to the last breaking change.
+//!
+//! The file is UTF-8. It may start with one byte order mark (U+FEFF), which
+//! carries no meaning. A mark anywhere else, outside a comment line, makes
+//! the file malformed. The writer emits no mark.
 
 use std::fmt;
 
@@ -40,6 +44,7 @@ impl std::error::Error for HistoryError {}
 /// is exactly 64 lowercase hex characters, with no space or other padding,
 /// and no hash repeats.
 pub fn parse(text: &str) -> Result<CatalogHistory, HistoryError> {
+    let text = ridl_ir::strip_byte_order_mark(text);
     let mut hashes: Vec<[u8; 32]> = Vec::new();
     for (index, raw) in text.split_terminator('\n').enumerate() {
         let line = index + 1;
@@ -102,6 +107,35 @@ impl CatalogHistory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_leading_byte_order_mark_is_accepted() {
+        let hash = "ab".repeat(32);
+        let expected = format!("{HEADER}\n{hash}\n");
+        for body in [expected.clone(), expected.replace('\n', "\r\n"), hash] {
+            let history = parse(&format!("\u{feff}{body}"));
+            assert_eq!(
+                history.map(|history| history.render()),
+                Ok(expected.clone())
+            );
+        }
+    }
+
+    #[test]
+    fn a_byte_order_mark_elsewhere_is_malformed_except_in_a_comment() {
+        let hash = "ab".repeat(32);
+        assert_eq!(
+            parse(&format!("#\u{feff}\n{hash}")).unwrap().hashes,
+            [[0xab; 32]]
+        );
+        for (prefix, line) in [
+            ("\u{feff}\u{feff}", 1),
+            ("# header\n\u{feff}", 2),
+            ("\u{feff}# header\n\u{feff}", 2),
+        ] {
+            assert_eq!(parse(&format!("{prefix}{hash}")).unwrap_err().line, line);
+        }
+    }
 
     #[test]
     fn a_rendered_history_parses_back_in_order() {
