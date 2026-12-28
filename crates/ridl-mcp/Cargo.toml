@@ -16,6 +16,7 @@ ridl-core.workspace = true
 ridlc.workspace = true
 ridl-ir.workspace = true
 ridl-sem.workspace = true
+ridl-syntax.workspace = true
 ridl-diff.workspace = true
 rowan.workspace = true
 rmcp.workspace = true

@@ -2,6 +2,11 @@
 use crate::query::{self, Item, NameInput, find};
 use crate::snapshot::{Snapshot, ToolError};
 use crate::types::{Location, OverlayInput, WorkspaceStatus};
+use ridl_core::InputFile;
+use ridl_core::db::parse_file;
+use ridl_ir::v2::decl;
+use ridl_syntax::ast::{AstNode, AttrBlock, Attribute, Literal, PathExpr};
+use ridl_syntax::{SyntaxKind, SyntaxNode};
 use ridlc::deps::{component_requires, package_edges};
 use rmcp::schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -79,16 +84,150 @@ fn items(package: &ridl_ir::v2::Package) -> impl Iterator<Item = Item<'_>> {
         )
         .chain(package.services.iter().map(Item::Service))
 }
+/// The name of a declaration or interaction node, as written.
+fn node_name(node: &SyntaxNode) -> Option<String> {
+    node.children()
+        .find(|child| matches!(child.kind(), SyntaxKind::Name | SyntaxKind::DottedName))
+        .map(|name| {
+            name.descendants_with_tokens()
+                .filter_map(|element| element.into_token())
+                .filter(|token| !token.kind().is_trivia())
+                .map(|token| token.text().to_string())
+                .collect()
+        })
+}
+
+fn is_interaction(node: &SyntaxNode) -> bool {
+    matches!(
+        node.kind(),
+        SyntaxKind::SignalDef
+            | SyntaxKind::EventDef
+            | SyntaxKind::CommandDef
+            | SyntaxKind::QueryDef
+            | SyntaxKind::FixedDef
+    )
+}
+
+/// Whether a parameter, `result` or a signal takes the name of `path`, which a
+/// contract clause reads before a constant (expr-core §6). Only a `require`
+/// reads the signals.
+fn is_shadowed(path: &SyntaxNode, name: &str) -> bool {
+    if name == "result" {
+        return true;
+    }
+    let Some(interaction) = path.ancestors().find(is_interaction) else {
+        return false;
+    };
+    let parameter = interaction
+        .descendants()
+        .filter(|node| node.kind() == SyntaxKind::Param)
+        .any(|node| node_name(&node).as_deref() == Some(name));
+    let in_require = path
+        .ancestors()
+        .find_map(Attribute::cast)
+        .is_some_and(|attribute| attribute.require_token().is_some());
+    parameter
+        || (in_require
+            && path
+                .ancestors()
+                .find_map(AttrBlock::cast)
+                .and_then(|block| block.syntax().parent()?.parent())
+                .is_some_and(|body| {
+                    body.children()
+                        .filter(|node| node.kind() == SyntaxKind::SignalDef)
+                        .any(|node| node_name(&node).as_deref() == Some(name))
+                }))
+}
+
+/// The uses of the value constant `name` of `package` in the package at
+/// `index`, as `(declaration, interaction)`. The IR holds the value of a bound
+/// or an init and not the constant's name, so the uses are read from the
+/// source: a literal that is a name, and a name in a contract clause.
+fn constant_uses(
+    snap: &Snapshot,
+    index: usize,
+    package: &str,
+    name: &str,
+) -> Vec<(String, Option<String>)> {
+    let own = &snap.output.checked[index].ir.name;
+    let resolution = &snap.output.resolutions[index];
+    // Every use is inside a declaration, so the files that declare a symbol of
+    // the package are all the files that can hold a use.
+    let mut files: Vec<InputFile> = Vec::new();
+    for symbol in resolution.symbols.values().filter(|s| &s.package == own) {
+        if !files.contains(&symbol.file) {
+            files.push(symbol.file);
+        }
+    }
+    let mut uses = Vec::new();
+    for file in files {
+        for node in parse_file(&snap.db, file).syntax().descendants() {
+            let token = if let Some(literal) = Literal::cast(node.clone()) {
+                literal.ident_token()
+            } else {
+                PathExpr::cast(node.clone())
+                    .and_then(|path| path.name_token())
+                    .filter(|token| !is_shadowed(&node, token.text()))
+            };
+            let Some(token) = token else { continue };
+            if !resolution
+                .symbols
+                .get(token.text())
+                .is_some_and(|s| s.package == package && s.name == name)
+            {
+                continue;
+            }
+            let declaration = node
+                .ancestors()
+                .find(|a| {
+                    a.parent()
+                        .is_some_and(|p| p.kind() == SyntaxKind::SourceFile)
+                })
+                .and_then(|top| node_name(&top));
+            if let Some(declaration) = declaration {
+                let interaction = node
+                    .ancestors()
+                    .find(is_interaction)
+                    .and_then(|i| node_name(&i));
+                uses.push((declaration, interaction));
+            }
+        }
+    }
+    uses
+}
+
 pub fn references(snap: &Snapshot, input: &NameInput) -> Result<ReferencesOutput, ToolError> {
     let found = find(snap, &input.name, input.from.as_deref())?;
     let target = found.item.canonical_name(&found.package);
     let mut references = Vec::new();
+    // A regex constant is named in the IR, so the walk over the IR finds it.
+    let value_constant = matches!(
+        found.item,
+        Item::Decl(d) if matches!(&d.kind, Some(decl::Kind::ConstDef(c)) if c.regex.is_none())
+    );
     for (i, checked) in snap.output.checked.iter().enumerate() {
+        let constant_uses = if value_constant {
+            constant_uses(snap, i, &found.package, found.item.name())
+        } else {
+            Vec::new()
+        };
         for item in items(&checked.ir) {
-            let pairs: BTreeSet<_> = references_of(&checked.ir.name, item)
+            let mut pairs: BTreeSet<_> = references_of(&checked.ir.name, item)
                 .into_iter()
                 .filter_map(|(interaction, reference)| (reference == target).then_some(interaction))
                 .collect();
+            pairs.extend(
+                constant_uses
+                    .iter()
+                    .filter(|(declaration, _)| match item {
+                        // A service is named in the IR with its package.
+                        Item::Service(service) => {
+                            service.name == format!("{}.{declaration}", checked.ir.name)
+                        }
+                        _ => item.name() == declaration,
+                    })
+                    .map(|(_, interaction)| interaction.clone()),
+            );
             for interaction in pairs {
                 let location = if matches!(item, Item::Service(_)) {
                     None
@@ -707,5 +846,120 @@ mod tests {
             let a = output.packages.iter().find(|p| p.name == "fx.a").unwrap();
             assert_eq!(a.dependents, ["fx.a.sub", "fx.b"]);
         }
+    }
+
+    /// The references of the constant `k.p.{name}` in the `ws-const` fixture.
+    fn constant_references(snap: &Snapshot, name: &str) -> Vec<(String, String, Option<String>)> {
+        let input = NameInput {
+            path: fixture("ws-const"),
+            overlays: None,
+            name: format!("k.p.{name}"),
+            from: None,
+        };
+        references(snap, &input)
+            .unwrap()
+            .references
+            .into_iter()
+            .map(|r| (r.package, r.declaration, r.interaction))
+            .collect()
+    }
+
+    /// One row for each place where a source names a value constant.
+    #[test]
+    fn references_to_a_value_constant() {
+        const P: &str = "k.p";
+        const Q: &str = "k.q";
+        type Row = (
+            &'static str,
+            &'static [(&'static str, &'static str, Option<&'static str>)],
+        );
+        const ROWS: &[Row] = &[
+            ("TYPE_INIT", &[(P, "TypeInit", None)]),
+            ("RANGE_MIN", &[(P, "RangeMin", None)]),
+            ("RANGE_MAX", &[(P, "RangeMax", None)]),
+            ("RANGE_STEP", &[(P, "RangeStep", None)]),
+            ("LENGTH", &[(P, "Length", None)]),
+            ("LENGTH_MIN", &[(P, "LengthRange", None)]),
+            ("LENGTH_MAX", &[(P, "LengthRange", None)]),
+            ("ARRAY_COUNT", &[(P, "ArrayCount", None)]),
+            ("ARRAY_MAX", &[(P, "ArrayMax", None)]),
+            ("MAP_COUNT", &[(P, "MapCount", None)]),
+            ("TUPLE_BOUND", &[(P, "TupleBound", None)]),
+            ("TEXT_INIT", &[(P, "TextInit", None)]),
+            ("FIELD_INIT", &[(P, "FieldInit", None)]),
+            ("COPIED", &[(P, "COPY", None)]),
+            ("SIGNAL_INIT", &[(P, "Control", Some("level"))]),
+            ("COMMAND_REQUIRE", &[(P, "Control", Some("set"))]),
+            ("QUERY_REQUIRE", &[(P, "Control", Some("get"))]),
+            ("QUERY_ENSURE", &[(P, "Control", Some("get"))]),
+            ("SERVICE_INIT", &[(P, "k.p.Inline", Some("level"))]),
+            ("SERVICE_REQUIRE", &[(P, "k.p.Inline", Some("set"))]),
+            // The parameter of the same name hides the constant.
+            ("PARAMETER", &[]),
+            // A `require` reads the signal of the same name; an `ensure` reads
+            // no signal, so it reads the constant.
+            ("HIDDEN", &[(P, "Control", Some("read"))]),
+            // In an `ensure`, `result` is the result of the query.
+            ("result", &[]),
+            // A doc link is not a use.
+            ("DOC_ONLY", &[]),
+            ("UNUSED", &[]),
+            ("IMPORTED_BOUND", &[(Q, "Bound", None)]),
+            ("ALIASED_COUNT", &[(Q, "Counted", None)]),
+            ("IMPORTED_INIT", &[(Q, "Started", None)]),
+            ("ALIASED_REQUIRE", &[(Q, "Remote", Some("set"))]),
+        ];
+        let snap = snapshot(&fixture("ws-const"), &[]).unwrap();
+        assert_eq!(snap.status().errors, 0, "{:?}", snap.output.diagnostics);
+        let wrong: Vec<String> = ROWS
+            .iter()
+            .filter_map(|(name, expected)| {
+                let expected: Vec<_> = expected
+                    .iter()
+                    .map(|(p, d, i)| (p.to_string(), d.to_string(), i.map(str::to_string)))
+                    .collect();
+                let found = constant_references(&snap, name);
+                (found != expected).then(|| format!("{name}: {found:?}"))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "wrong rows:\n{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_used_constant_and_an_unused_one_give_different_answers() {
+        let snap = snapshot(&fixture("ws-const"), &[]).unwrap();
+        assert_ne!(
+            constant_references(&snap, "FIELD_INIT"),
+            constant_references(&snap, "UNUSED")
+        );
+    }
+
+    #[test]
+    fn a_constant_use_carries_its_kind_and_location() {
+        let out = references(
+            &snapshot(&fixture("ws-const"), &[]).unwrap(),
+            &NameInput {
+                path: fixture("ws-const"),
+                overlays: None,
+                name: "k.p.SIGNAL_INIT".into(),
+                from: None,
+            },
+        )
+        .unwrap();
+        let rows = serde_json::to_value(&out.references).unwrap();
+        assert_eq!(rows[0]["kind"], "interface");
+        assert!(
+            rows[0]["location"]["path"]
+                .as_str()
+                .unwrap()
+                .ends_with("ws-const/p/p.ridl")
+        );
+        let source = std::fs::read_to_string(format!("{}/p/p.ridl", fixture("ws-const"))).unwrap();
+        let line = source
+            .lines()
+            .position(|line| line == "interface Control {")
+            .unwrap()
+            + 1;
+        assert_eq!(rows[0]["location"]["start"]["line"], line);
     }
 }

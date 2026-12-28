@@ -543,7 +543,9 @@ other entry below is Accepted.
   dependency edges computed once in `ridlc`. Amended 2026-10-09
   (driftsys/ridl#770): a `.rxdl` or `.rmdl` overlay in a package directory is
   accepted, reported with RIDL-417 and not compiled; a lone `.rxdl` or `.rmdl`
-  file in single-file mode is a load error.
+  file in single-file mode is a load error. Amended 2026-12-28
+  (driftsys/ridl#1607): for a value constant `ridl_references` also reads the
+  syntax trees, because the IR does not name the constant.
 
 - **ADR-0026 — Doc comments.** Ten decisions: six agreed in the brainstorming
   session of spec 2a (design D-1 to D-6), the lint table of the reviewed design,

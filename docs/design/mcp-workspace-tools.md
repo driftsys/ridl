@@ -73,9 +73,15 @@ The behaviour that is not in the README:
   type reference. The IR writes a reference in the same package as a bare `Name`
   and a reference across packages as `pkg.Name`, so a bare reference is
   qualified with its own package before the comparison. A standard type cannot
-  refer to a workspace type, which is why `ridl.std` is not walked. The lookup,
-  result and service-target contracts are specified in the README's
-  [`ridl_references`](../../crates/ridl-mcp/README.md#ridl_references) section.
+  refer to a workspace type, which is why `ridl.std` is not walked. The IR holds
+  the value of a bound or an init, and not the name of the constant that gives
+  it. So for a value constant the tool also reads the syntax trees of the files
+  of each workspace package: each literal that is a name, and each name in a
+  contract clause that no parameter, signal or `result` hides. Each name
+  resolves in the view of its package (`Resolution.symbols`), so an import alias
+  resolves. The lookup, result and service-target contracts are specified in the
+  README's [`ridl_references`](../../crates/ridl-mcp/README.md#ridl_references)
+  section.
 - **rsdl component uses.** `ridl_references` and `ridl_dependencies` also read
   the lowered system, `WorkspaceOutput.system`, because components exist only
   there. For each component whose `package` is not empty, each `Require` whose
@@ -321,11 +327,12 @@ All are Rust tests, so `just test` runs them.
   variant, including overlays refused on a snapshot side.
 - `ridl-mcp` unit tests for each lookup, over the fixtures in
   `crates/ridl-mcp/tests/fixtures/` (`ws`, `ws-diag`, `ws-lints`, `ws-rsdl`,
-  `ws-v2`), with two member packages, a cross-package reference, an import
-  alias, an interface with every interaction kind, and the declaration kinds the
-  lookups report. Outputs that no other test checks are pinned: visibility,
-  every kind word, the interface header, complete locations, references through
-  backing enums and pattern constants, and the root of a file path.
+  `ws-v2`, `ws-const`), with two member packages, a cross-package reference, an
+  import alias, an interface with every interaction kind, and the declaration
+  kinds the lookups report. Outputs that no other test checks are pinned:
+  visibility, every kind word, the interface header, complete locations,
+  references through backing enums, pattern constants and value constants, and
+  the root of a file path.
 - End-to-end tests in `crates/ridl/tests/servers.rs`, through the built binary
   and the rmcp client: path-mode `ridl_check` agrees with
   `ridl check --format json` on a fixture with one error and one warning;

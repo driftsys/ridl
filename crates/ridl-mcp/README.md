@@ -159,12 +159,21 @@ Input: `path`, optional `overlays`, `name`, optional `from`. Result:
 `{package, declaration, kind, interaction, location}`. `kind` is `declaration`,
 `interface`, `service` or `component`. The walk includes nested type references,
 pattern constants, enumset backing enums, interface references and inline
-service interactions. Standard declarations are not walked. References are
-reported once per `(declaration, interaction)` pair. Repeated fields without an
-interaction yield one result; two interactions using the same target yield two
-results. A service target adds no component uses: offers and inline requires are
-not reported. Service references use the service name and a null location.
-Lookup errors are the same as `ridl_resolve`.
+service interactions. Standard declarations are not walked.
+
+For a value constant, which is a constant that is not a regex, the IR holds the
+value and not the name, so the tool also reads the source. A use is a name in a
+type or field init, a signal init, a range bound or step, a length bound, an
+array or map count, the value of another constant, or a `require` or `ensure`
+clause. A name in a clause is not a use when a parameter, or in a `require` a
+signal of the interface, has the same name, or when the name is `result`. An
+import alias counts as a use of the imported constant. An attribute value of an
+`.rsdl` file is carried as text and is not a use. For every target, a doc link
+is not a use. References are reported once per `(declaration, interaction)`
+pair. Repeated fields without an interaction yield one result; two interactions
+using the same target yield two results. A service target adds no component
+uses: offers and inline requires are not reported. Service references use the
+service name and a null location. Lookup errors are the same as `ridl_resolve`.
 
 Declared components in the lowered rsdl system count as references when they
 require a named interface. Inline requirements are covered by their service;
