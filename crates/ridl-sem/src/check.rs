@@ -3686,14 +3686,14 @@ impl Checker<'_> {
     }
 
     /// Checks the written limits of a length or count bound, on `string`,
-    /// `bytes`, an array and a map: TYPL-111 for a limit that is negative or
-    /// past `u64`, the width the IR holds it in, and TYPL-104 for a minimum
-    /// above the maximum. Returns whether every written limit lies in the
-    /// domain.
+    /// `bytes`, an array and a map: TYPL-111 for a limit that is negative, has
+    /// a fractional part or is past `u64`, the width the IR holds it in, and
+    /// TYPL-104 for a minimum above the maximum. Returns whether every written
+    /// limit lies in the domain.
     ///
     /// `default_max` is given for `string` and `bytes`, and is the maximum of
-    /// `[n..]`. A limit of those two that is not an integer is TYPL-111, and
-    /// one that names no numeric constant is reported as a range bound is.
+    /// `[n..]`. A limit of those two that names no numeric constant is
+    /// reported as a range bound is.
     fn check_length_bound(&mut self, bound: &LengthLimits, default_max: Option<u64>) -> bool {
         let scalar = default_max.is_some();
         let mut valid = true;
@@ -3710,12 +3710,7 @@ impl Checker<'_> {
             let written = match &value {
                 Some(value) => {
                     let negative = value.0.numer().sign() == num_bigint::Sign::Minus;
-                    let in_domain = if value.0.is_integer() {
-                        exact_to_u64(value).is_some()
-                    } else {
-                        !scalar
-                    };
-                    if !negative && in_domain {
+                    if !negative && exact_to_u64(value).is_some() {
                         *slot = Some(value.clone());
                         continue;
                     }
@@ -3733,7 +3728,10 @@ impl Checker<'_> {
             self.error(
                 DiagCode::TYPL_111,
                 literal.syntax().text_range(),
-                format!("length bound {written} is outside `[0..2^64-1]`"),
+                format!(
+                    "{what} {written} is not a whole number in `[0..2^64-1]`",
+                    what = if scalar { "length bound" } else { "count" }
+                ),
             );
             valid = false;
         }
@@ -8933,13 +8931,46 @@ mod tests {
         );
     }
 
-    /// The rule that a length limit is a whole number is for `string` and
-    /// `bytes`; the count of an array or a map is not checked for it.
+    /// A count of an array or a map that has a fractional part is TYPL-111, on
+    /// the limit, however the limit is written. No missing-bounds report
+    /// follows it.
     #[test]
-    fn a_collection_count_is_not_checked_as_a_length() {
+    fn a_fractional_collection_count_is_refused() {
+        for (count, at) in [
+            ("2.5", "2.5"),
+            ("2.5..4", "2.5"),
+            ("1..2.5", "2.5"),
+            ("3..2.5", "2.5"),
+            ("H", "H"),
+            ("0..CHAIN", "CHAIN"),
+            ("TYPED", "TYPED"),
+        ] {
+            for field in [
+                format!("[boolean; {count}]"),
+                format!("[integer : boolean; {count}]"),
+            ] {
+                let source = format!(
+                    "package app\nconst H = 2.5\nconst CHAIN = H\n\
+                     type R : float [0.0..10.0 step 0.5]\nconst TYPED : R = 2.5\n\
+                     struct S {{ a : {field} }}\n"
+                );
+                let checked = check_source("app", &source);
+                assert_eq!(
+                    spanned_codes(&checked, &source),
+                    vec![("TYPL-111", at)],
+                    "{field}: {:?}",
+                    checked.diagnostics
+                );
+            }
+        }
+    }
+
+    /// A whole count written with a decimal point keeps its value.
+    #[test]
+    fn a_whole_collection_count_written_with_a_decimal_point_is_accepted() {
         let checked = check_source(
             "app",
-            "package app\nstruct S { a : [boolean; 2.5], m : [integer : boolean; 2.5] }\n",
+            "package app\nconst N = 3.0\nstruct S { a : [boolean; 2.0], b : [boolean; 1.0..N] }\n",
         );
         assert!(
             checked
