@@ -120,7 +120,7 @@ use rowan::{GreenNode, GreenNodeBuilder, TextRange, TextSize};
 
 use crate::keywords::{self, Profile};
 use crate::lexer::{Token, lex};
-use crate::string_lit::string_value;
+use crate::string_lit::{is_raw_control, string_value};
 use crate::syntax_kind::{SyntaxKind, SyntaxNode};
 
 /// A parse diagnostic: a message, the stable diagnostic code it will carry in
@@ -2745,21 +2745,57 @@ impl<'a> Parser<'a> {
     }
 
     /// FORM-102: a string literal with an escape that the language does not
-    /// have (typl reference §2.6).
+    /// have, or with a raw control character (typl reference §2.6). The span
+    /// of a raw control character is that character.
     fn flag_invalid_escape(&mut self) {
         if !self.at(SyntaxKind::String) {
             return;
         }
-        if let Err(invalid) = string_value(self.current_text()) {
+        let text = self.current_text();
+        let Err(invalid) = string_value(text) else {
+            return;
+        };
+        let Some(control) = invalid.escape.chars().next().filter(|c| is_raw_control(*c)) else {
+            // A raw control character after the backslash is named by its code
+            // point, so that the message does not hold the character.
+            let escape = match invalid.escape.chars().nth(1).filter(|c| is_raw_control(*c)) {
+                Some(after) => format!("`\\` followed by U+{:04X}", u32::from(after)),
+                None => format!("`{}`", invalid.escape),
+            };
             self.error_at_current(
                 "FORM-102",
                 format!(
-                    "invalid escape `{}` in a string literal — the escapes are `\\\"`, `\\\\`, \
+                    "invalid escape {escape} in a string literal — the escapes are `\\\"`, `\\\\`, \
                      `\\/`, `\\b`, `\\f`, `\\n`, `\\r`, `\\t` and `\\uXXXX`, where a surrogate is \
-                     written as a high and low pair",
-                    invalid.escape
+                     written as a high and low pair"
                 ),
             );
+            return;
+        };
+        let escape = match control {
+            '\u{8}' => "\\b".to_string(),
+            '\t' => "\\t".to_string(),
+            '\u{c}' => "\\f".to_string(),
+            other => format!("\\u{:04X}", u32::from(other)),
+        };
+        // The decoder stops at the first piece it refuses, so this is the
+        // first occurrence of the character in the token.
+        let at = text.find(control).unwrap_or_default();
+        let recorded = self.errors.len();
+        self.error_at_current(
+            "FORM-102",
+            format!(
+                "raw control character U+{:04X} in a string literal; write {escape}",
+                u32::from(control)
+            ),
+        );
+        // Narrowed after the fact: `error_at_current` keeps one diagnostic per
+        // token by comparing the start of the token.
+        if self.errors.len() > recorded
+            && let Some(error) = self.errors.last_mut()
+        {
+            let start = error.range.start() + TextSize::of(&text[..at]);
+            error.range = TextRange::new(start, start + TextSize::of(control));
         }
     }
 
@@ -3032,6 +3068,122 @@ mod tests {
             .map(|error| error.code)
             .collect();
         assert_eq!(codes, vec!["FORM-102"]);
+    }
+
+    /// The code, the message and the source text of the span of each error.
+    fn errors_of(text: &str, profile: Profile) -> Vec<(&'static str, String, String)> {
+        parse(text, profile)
+            .errors()
+            .iter()
+            .map(|error| {
+                (
+                    error.code,
+                    error.message.clone(),
+                    text[error.range].to_string(),
+                )
+            })
+            .collect()
+    }
+
+    /// The one error of a raw control character, for [`errors_of`].
+    fn raw_control(
+        character: char,
+        code_point: &str,
+        escape: &str,
+    ) -> Vec<(&'static str, String, String)> {
+        vec![(
+            "FORM-102",
+            format!("raw control character {code_point} in a string literal; write {escape}"),
+            character.to_string(),
+        )]
+    }
+
+    #[test]
+    fn a_raw_control_character_in_a_typl_string_flags_form_102() {
+        for (character, code_point, escape) in [
+            ('\0', "U+0000", r"\u0000"),
+            ('\u{8}', "U+0008", r"\b"),
+            ('\t', "U+0009", r"\t"),
+            ('\u{c}', "U+000C", r"\f"),
+            ('\u{1f}', "U+001F", r"\u001F"),
+        ] {
+            for text in [
+                format!("package p\nconst A = \"a{character}b\"\n"),
+                format!("package p\ntype T : string = \"{character}{character}\"\n"),
+                format!("package p\nstruct S {{ a : T = \"a{character}\" }}\n"),
+            ] {
+                assert_eq!(
+                    errors_of(&text, Profile::Typl),
+                    raw_control(character, code_point, escape),
+                    "{text:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_raw_control_character_in_a_ridl_string_flags_form_102() {
+        for text in [
+            "package p\nconst A = \"a\tb\"\n",
+            "package p\ninterface I {\n  command c(a: N) [ require a == \"a\tb\" ] @[..50ms]\n}\n",
+        ] {
+            assert_eq!(
+                errors_of(text, Profile::Ridl),
+                raw_control('\t', "U+0009", r"\t"),
+                "{text:?}"
+            );
+        }
+    }
+
+    /// The span of a raw control character is its first occurrence in the
+    /// literal, which is where the decoder stops.
+    #[test]
+    fn the_first_of_the_raw_control_characters_is_reported() {
+        let text = "package p\nconst A = \"a\tb\u{1}c\t\"\n";
+        let spans: Vec<usize> = parse(text, Profile::Typl)
+            .errors()
+            .iter()
+            .map(|error| usize::from(error.range.start()))
+            .collect();
+        assert_eq!(spans, [text.find('\t').unwrap()]);
+        assert_eq!(
+            errors_of(text, Profile::Typl),
+            raw_control('\t', "U+0009", r"\t")
+        );
+    }
+
+    /// A backslash before a raw control character is an invalid escape, and the
+    /// message names the character by its code point.
+    #[test]
+    fn a_backslash_before_a_raw_control_character_names_its_code_point() {
+        for (character, code_point) in [('\t', "U+0009"), ('\0', "U+0000")] {
+            let text = format!("package p\nconst A = \"a\\{character}b\"\n");
+            let messages: Vec<String> = errors_of(&text, Profile::Typl)
+                .into_iter()
+                .map(|(_, message, _)| message)
+                .collect();
+            let expected = format!("invalid escape `\\` followed by {code_point} in a string");
+            assert_eq!(messages.len(), 1, "{text:?}");
+            assert!(messages[0].starts_with(&expected), "{:?}", messages[0]);
+            assert!(!messages[0].contains(character), "{:?}", messages[0]);
+        }
+    }
+
+    /// An rsdl backend-key value is carried as written, and it is still a
+    /// string literal.
+    #[test]
+    fn a_raw_control_character_in_an_rsdl_string_flags_form_102() {
+        for text in [
+            "package p\ncomponent C [ deprecated = \"a\tb\" ] {}\n",
+            "package p\ndeployment D for S [ file = \"a\tb\" ] {}\n",
+            "package p\ndeployment D for S { machine M { C [ vendor.note = \"a\tb\" ] } }\n",
+        ] {
+            assert_eq!(
+                errors_of(text, Profile::Rsdl),
+                raw_control('\t', "U+0009", r"\t"),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]
@@ -4410,9 +4562,11 @@ interface I {{
         }
     }
 
+    // A string literal refuses a raw control character as a FORM-102, which the
+    // lexer does not produce.
     #[test]
-    fn an_invalid_character_in_a_comment_or_a_string_is_accepted() {
-        let source = "package p\n/// a \u{1}\n/** \u{1} */\nconst A : string = \"\u{1}\"\n";
+    fn an_invalid_character_in_a_comment_is_accepted() {
+        let source = "package p\n/// a \u{1}\n/** \u{1} */\nconst A : string = \"a\"\n";
         assert_eq!(codes_at(Profile::Typl, source), []);
     }
 

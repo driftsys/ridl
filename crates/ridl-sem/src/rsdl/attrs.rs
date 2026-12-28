@@ -83,7 +83,9 @@ pub(super) struct ReadAttrs {
     /// `file = "stem"` on a deployment, when the value is a valid stem
     /// (RSDL-710).
     pub(super) file: Option<String>,
-    /// Whether a `file` key was written and RSDL-710 rejected its value.
+    /// Whether a `file` key was written and its value was rejected: by
+    /// RSDL-710, or by the parser for a string literal with no value
+    /// (FORM-102).
     pub(super) file_rejected: bool,
 }
 
@@ -333,13 +335,19 @@ fn sizing_key(
 /// `file = "stem"` on a deployment (rsdl §3.4): the value of the string
 /// literal, when it is a valid stem (`ridl_ir::artifact::is_valid_file_stem`). Any
 /// other value — none, a name, a number, a list, or a string that is not a
-/// valid stem — is RSDL-710.
+/// valid stem — is RSDL-710. A string literal with no value draws nothing
+/// here: the parser reports it (FORM-102).
 fn file_stem(value: Option<ast::AttrValue>, site: Site, reporter: &mut Reporter) -> Option<String> {
-    let stem = value
+    let written_string = value
         .as_ref()
         .and_then(ast::AttrValue::literal)
         .and_then(|literal| literal.string_lit_token())
-        .and_then(|token| ridl_syntax::string_value(token.text()).ok())
+        .map(|token| ridl_syntax::string_value(token.text()));
+    if matches!(written_string, Some(Err(_))) {
+        return None;
+    }
+    let stem = written_string
+        .and_then(Result::ok)
         .filter(|stem| ridl_ir::artifact::is_valid_file_stem(stem));
     if stem.is_none() {
         let written = match &value {
@@ -387,7 +395,8 @@ fn labels(value: Option<ast::AttrValue>, site: Site, reporter: &mut Reporter) ->
 
 /// `deprecated = "reason"` (rsdl §5, general form §4.7): the value of the
 /// string literal. A value of another shape draws FORM-101 and is dropped, and
-/// so is a literal with an invalid escape, which the parser reports.
+/// so is a literal with an invalid escape or a raw control character, which the
+/// parser reports.
 fn deprecated(
     value: Option<ast::AttrValue>,
     site: Site,

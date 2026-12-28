@@ -256,7 +256,11 @@ UTF-8 in double quotes. Escapes follow
 `\f`, `\n`, `\r`, `\t` and `\uXXXX`. `\uXXXX` takes four hexadecimal digits of
 either case, and a character outside the Basic Multilingual Plane written this
 way is a surrogate pair of two escapes. Any other escape, and a surrogate
-without its pair, is FORM-102.
+without its pair, is FORM-102. A character from U+0000 to U+001F other than LF
+and CR, such as a tab, is written as an escape, as RFC 8259 §7 requires: the raw
+character between the quotes is FORM-102. U+007F and the characters above it may
+be written raw. A raw LF or CR inside the quotes ends the literal, which is
+FORM-002; write it `\n` or `\r`.
 
 The value of a string literal is its text with each escape replaced by the
 character it names. A length bound counts the characters of the value, or its
@@ -265,9 +269,11 @@ generated code hold it, with two exceptions where no escape is replaced:
 
 - The value of an rsdl backend key (rsdl §5, such as `vendor.note = "a\tb"`) is
   carried as written: the system IR holds the literal with its quotes and its
-  escapes. An invalid escape in it is FORM-102 as in every string literal.
+  escapes. An invalid escape or a raw control character in it is FORM-102 as in
+  every string literal.
 - The reason of a `@deprecated` doc tag (§14.2) is comment text, not a string
-  literal: it is carried without its quotes and no escape in it is checked.
+  literal: it is carried without its quotes, no escape in it is checked and a
+  raw control character in it is kept.
 
 ### 2.7 Regex Literals
 
@@ -2398,7 +2404,7 @@ doc_comment   = "/**" { doc_tag | markdown_text } "*/"
 doc_tag       = "@see" qualified_id
               | "@since" version
               | "@labels" label { "," label }
-              | "@deprecated" string_lit ;
+              | "@deprecated" '"' { utf8_char } '"' ;
 
 version       = int_lit "." int_lit [ "." int_lit ] ;
 
@@ -2415,7 +2421,8 @@ SCREAMING_SNAKE_ID = [A-Z][A-Z0-9_]* ;
 
 int_lit       = "-"? [0-9]+ ;
 float_lit     = "-"? [0-9]+ "." [0-9]+ ;
-string_lit    = '"' { utf8_char } '"' ;
+string_lit    = '"' { utf8_char - control_char } '"' ;   (* §2.6 *)
+control_char  = ? U+0000 to U+001F ? ;
 regex_lit     = "/" { regex_char } "/" ;
 bool_lit      = "true" | "false" ;
 literal       = int_lit | float_lit | string_lit | bool_lit ;

@@ -493,9 +493,10 @@ pub struct DeploymentDecl {
     /// when the declaration writes a valid one. `None` means the default stem
     /// (`ridl_ir::artifact::deployment_file_stem`).
     pub file: Option<String>,
-    /// Whether the declaration wrote a `file` key that RSDL-710 rejected. The
-    /// intended stem of such a deployment is unknown, so RSDL-711 does not
-    /// compare it.
+    /// Whether the declaration wrote a `file` key whose value was rejected: by
+    /// RSDL-710, or by the parser for a string literal with no value
+    /// (FORM-102). The intended stem of such a deployment is unknown, so
+    /// RSDL-711 does not compare it.
     pub file_rejected: bool,
     /// Whether an RSDL-7xx error was raised while reading the declaration's
     /// attribute blocks — RSDL-709 or RSDL-710 on the deployment, or RSDL-709
@@ -2490,6 +2491,19 @@ deployment Bench for Vehicle {
         );
         let system = check_topology(&[("veh/topology/x.rsdl", text.as_str())]);
         assert_eq!(codes(&system), ["RSDL-708"]);
+    }
+
+    /// The parser reports a `file` literal that has no value (FORM-102), so the
+    /// system check adds no RSDL-710 for it.
+    #[test]
+    fn a_file_literal_with_no_value_draws_no_rsdl_710() {
+        for attribute in ["file = \"a\tb\"", "file = \"a\\qb\""] {
+            let text = format!(
+                "{SIZED}deployment Bad for Vehicle [ {attribute} ] {{ machine A {{ {SIZED_LINES} }} }}\n"
+            );
+            let system = check_topology(&[("veh/topology/x.rsdl", text.as_str())]);
+            assert_eq!(codes(&system), Vec::<&str>::new(), "{attribute:?}");
+        }
     }
 
     /// rsdl §3.4: a deployment whose `file` is RSDL-710 has no known intended stem,

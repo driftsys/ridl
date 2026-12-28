@@ -1038,7 +1038,8 @@ fn literal_kind(literal: &ast::Literal) -> LitKind {
         return LitKind::Regex(token.text().to_string());
     }
     if let Some(token) = literal.string_lit_token() {
-        // The parser reports an invalid escape (FORM-102).
+        // The parser reports an invalid escape and a raw control character
+        // (FORM-102).
         return match ridl_syntax::string_value(token.text()) {
             Ok(value) => LitKind::Str(value),
             Err(_) => LitKind::Malformed,
@@ -11417,6 +11418,34 @@ mod tests {
     fn a_literal_with_an_invalid_escape_has_no_value_to_check() {
         let checked = check_source("app", "package app\ntype T : string [0..1] = \"\\q\\q\"\n");
         assert_eq!(codes(&checked), Vec::<&str>::new());
+    }
+
+    /// The parser reports a raw control character (FORM-102), so the checker
+    /// adds no length or `match` diagnostic for that literal.
+    #[test]
+    fn a_literal_with_a_raw_control_character_has_no_value_to_check() {
+        for source in [
+            "package app\ntype T : string [0..1] = \"a\tb\"\n",
+            "package app\ntype T : string [0..8, match /x/] = \"a\tb\"\n",
+        ] {
+            let checked = check_source("app", source);
+            assert_eq!(codes(&checked), Vec::<&str>::new(), "{source:?}");
+        }
+    }
+
+    /// The reason of a `@deprecated` doc tag is comment text, not a string
+    /// literal, so a raw control character in it is kept.
+    #[test]
+    fn a_deprecated_reason_keeps_a_raw_control_character() {
+        let source =
+            "package app\n/// @deprecated \"a\tb\"\ntype Speed : km/h [0.0..250.0 step 0.5]\n";
+        assert_eq!(
+            ridl_syntax::parse(source, Profile::Typl).errors(),
+            &[] as &[ridl_syntax::SyntaxError],
+        );
+        let checked = check_source("app", source);
+        assert_eq!(codes(&checked), Vec::<&str>::new());
+        assert_eq!(decl(&checked, "Speed").deprecated.as_deref(), Some("a\tb"));
     }
 
     /// The `ConstDef` named `name`, or a panic naming what is there.
