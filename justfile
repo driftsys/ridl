@@ -3734,7 +3734,9 @@ _cabin-web-generate name:
 # own. The same for crates/ridl-backend-ts/tests/fixtures/codec-open, whose
 # open enums and open enum sets keep a value the declaration does not name, and
 # crates/ridl-backend-ts/tests/fixtures/codec-strict, whose strict enums and
-# strict enum sets refuse one with the `variant` rule. `cabin-ws-demo` runs it
+# strict enum sets refuse one with the `variant` rule. The fixture
+# crates/ridl-backend-ts/tests/fixtures/codec-keyword-names declares an enum, a
+# struct and a union named like FlatBuffers scalar types. `cabin-ws-demo` runs it
 # once, after `_cabin-web-generate` has checked the `flatc` and `deno` versions.
 # The codec-streams fixture checks reply streams, uploads and duplex calls, named element
 # verification, raw bytes, UTF-8 text, typed replies of upload queries, request
@@ -3826,6 +3828,17 @@ _codec-ts-check:
     deno lint --config "$strict/deno.json" "$strict/strict.demo.codec.ts"
     deno check --config "$strict/deno.json" "$strict/strict.demo.codec.ts" "$strict/strict.demo.ts"
     deno test --config "$strict/deno.json" "$strict/strict_test.ts"
+    # Types named like FlatBuffers scalar types, which the schema references by
+    # their qualified names.
+    keys="$tmp/keyword-names"
+    mkdir -p "$keys"
+    "$target/debug/ridl" build crates/ridl-backend-ts/tests/fixtures/codec-keyword-names --emit typescript --emit flatbuffers --out-dir "$keys"
+    flatc --ts --gen-object-api -I "$keys" -o "$keys" "$keys/keys.demo.fbs"
+    sed "s#\.\./\.\./\.\./\.\./\.\./packages/ridl-runtime/mod.ts#$PWD/packages/ridl-runtime/mod.ts#" crates/ridl-backend-ts/tests/fixtures/codec-keyword-names/deno.json > "$keys/deno.json"
+    cp crates/ridl-backend-ts/tests/fixtures/codec-keyword-names/keyword_test.ts "$keys/keyword_test.ts"
+    deno lint --config "$keys/deno.json" "$keys/keys.demo.codec.ts"
+    deno check --config "$keys/deno.json" "$keys/keys.demo.codec.ts" "$keys/keys.demo.ts"
+    deno test --config "$keys/deno.json" "$keys/keyword_test.ts"
     # The fifth fixture: verified named elements, raw bytes and UTF-8 text for
     # replies and uploads, typed upload-query replies, and FakeSocket credit
     # and refusal tests. Check generated-only.deno.json separately.

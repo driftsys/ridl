@@ -249,12 +249,12 @@ fn an_enum_that_no_declared_table_needs_keeps_its_place() {
     );
 }
 
-/// `flatc` reads a field type spelled like a scalar keyword as the scalar, so
-/// the field does not need the enum of that name.
+/// An enum named like a scalar keyword is referenced by its qualified name, so
+/// the field needs it like any other (driftsys/ridl#1601).
 #[test]
-fn an_enum_named_like_a_scalar_keyword_keeps_its_place() {
+fn an_enum_named_like_a_scalar_keyword_is_written_before_the_struct() {
     assert_order(
         "struct S {\n  f: bool\n}\nenum bool {\n  a = 0\n}\n",
-        &["table S", "enum bool", "table boolBox"],
+        &["enum bool", "table S", "table boolBox"],
     );
 }

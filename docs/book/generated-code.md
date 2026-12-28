@@ -1298,10 +1298,18 @@ two situations, because `flatc` would reject the `.fbs`: the enum declares no
 zero member, or a field of it is optional (a struct field, a tuple field or a
 map value). The error names the package, the enum and the field. An enum with a
 zero member and no optional use of it is accepted, as are `Null`, `NULL`, and an
-enum set, a union arm or a struct field named `null`. An enum whose name is a
-FlatBuffers scalar type name, such as `bool` or `long`, is also accepted:
-`flatc` reads a field of that type name as the scalar. A source that this emit
+enum set, a union arm or a struct field named `null`. A source that this emit
 refuses for a value named `null` is accepted by the other emits.
+
+A struct, enum or union whose name is a FlatBuffers scalar type name, such as
+`bool`, `int` or `float32`, is referenced by its qualified name (`a.b.int`),
+because `flatc` reads the short name as the scalar. The FlatBuffers emit refuses
+a reference that no qualified name can bind: in a package whose first segment is
+a scalar type name or `string` (`flatc` rejects `int.x.int`), and where another
+package takes the qualified name. From the package `a.b`, `flatc` reads
+`a.b.int` in the packages `a.a.b` and `a.b.a.b` first. There, an `enum int`
+takes any reference, and a `struct int` or a `union int` takes a reference to a
+struct or a union only.
 
 ## Documentation in the generated code
 

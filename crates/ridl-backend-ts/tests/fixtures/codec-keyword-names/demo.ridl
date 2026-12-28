@@ -1,0 +1,16 @@
+package keys.demo
+
+// An enum, a struct and a union named like a FlatBuffers scalar type. The
+// schema qualifies each reference, so that `flatc` does not read the scalar.
+enum int { a = 0 b = 7 }
+struct bool { n: integer [0..100] }
+struct Leaf { n: integer [0..100] }
+union long { leaf: Leaf }
+
+struct Report {
+  level: int
+  previous: int?
+  levels: [int; 0..4]
+  flag: bool
+  choice: long
+}
