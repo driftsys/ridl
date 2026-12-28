@@ -2,10 +2,11 @@
 //! package also declares (driftsys/ridl#1611). `flatc` looks a short name up in
 //! the parent namespaces too: it takes a parent's enum or union before any
 //! table of the package, and a parent's table where the package's own table is
-//! not yet declared. The emit first tries the fully qualified name.
+//! not yet declared.
 //!
-//! A declaration named like a scalar keyword is written qualified in every
-//! reference, because `flatc` reads the short name as the scalar
+//! A reference to a declaration named like a scalar keyword starts with the
+//! full name and can use a relative name such as `x.int` in `int.x`.
+//! `flatc` reads the short name as the scalar
 //! (driftsys/ridl#1601, driftsys/ridl#1619).
 //!
 //! `planus` does not show these defects. These tests pin the schema text.
@@ -260,6 +261,14 @@ fn a_struct_named_like_a_scalar_keyword_is_qualified() {
     assert_references(&out, &["S.f: a.b.int"]);
 }
 
+#[test]
+fn a_scalar_field_stays_distinct_from_a_local_table_named_like_its_type() {
+    let body = "struct int { q: T }\ntype N : integer [-100000..100000]\n\
+                struct S {\n  v: N\n  w: int\n}\n";
+    let out = schema(&[("p", body)], "p");
+    assert_references(&out, &["S.v: int", "S.w: p.int"]);
+}
+
 /// From the namespace `a.b`, `flatc` reads `a.b.Z` in `a.a.b` and in
 /// `a.b.a.b` before it reads it in `a.b`, so the short name stays where one of
 /// those packages declares `Z`.
@@ -511,13 +520,13 @@ fn a_scalar_package_segment_can_be_omitted_for_a_local_or_parent_name() {
 }
 
 #[track_caller]
-fn assert_segment_refused(packages: &[(&str, &str)], caller: &str, full: &str) {
+fn assert_segment_refused(packages: &[(&str, &str)], caller: &str, full: &str, advice: &str) {
     let first = full.split('.').next().unwrap();
     assert_eq!(
         generate_target(packages, caller),
         Err(format!(
             "package `{caller}`: `{full}` cannot be referenced in the FlatBuffers schema: \
-             flatc reads the package segment `{first}` as a type. Rename the package segment."
+             flatc reads the package segment `{first}` as a type. {advice}"
         ))
     );
 }
@@ -530,12 +539,42 @@ fn a_scalar_package_segment_is_refused_only_without_a_usable_spelling() {
             &[(target, DECLARES_Z), ("app", &body)],
             "app",
             &format!("{target}.Z"),
+            "Rename the package segment.",
         );
     }
-    assert_segment_refused(&[("bool", &referencing(TABLES[0]))], "bool", "bool.int");
-    // A relative name cannot refer to a later table and the parent takes the short name.
+}
+
+#[test]
+fn a_local_scalar_name_can_be_renamed_instead_of_the_package_segment() {
+    assert_segment_refused(
+        &[("bool", &referencing(TABLES[0]))],
+        "bool",
+        "bool.int",
+        "flatc reads the short name as the scalar `int`. \
+         Rename the declaration or the package segment.",
+    );
+}
+
+#[test]
+fn a_scalar_segment_refusal_suggests_an_earlier_declaration_only_when_it_helps() {
     let later = "struct S { f: Z }\nstruct Z { q: T }";
-    assert_segment_refused(&[("int", DECLARES_Z), ("int.x", later)], "int.x", "int.x.Z");
+    assert_segment_refused(
+        &[("int", DECLARES_Z), ("int.x", later)],
+        "int.x",
+        "int.x.Z",
+        "Declare `Z` before this use, rename the declaration, or rename the package segment.",
+    );
+    // Even after the declaration, the parent enum takes Z and int.x.x takes x.Z.
+    assert_segment_refused(
+        &[
+            ("int", PARENT_ENUM),
+            ("int.x.x", DECLARES_Z),
+            ("int.x", later),
+        ],
+        "int.x",
+        "int.x.Z",
+        "Rename the declaration or the package segment.",
+    );
 }
 
 /// The refusal of a reference that no spelling binds.
@@ -549,6 +588,20 @@ fn assert_refused(packages: &[(&str, &str)], target: &str, expected: &str) {
 }
 
 const DECLARES_Z: &str = "struct Z { p: T }\n";
+
+#[test]
+fn a_captured_foreign_scalar_name_is_reported_with_its_package() {
+    assert_refused(
+        &[
+            ("b", TABLES[0]),
+            ("a.b", TABLES[0]),
+            ("a.c", "import b.int\nstruct S { f: int }"),
+        ],
+        "a.c",
+        "`b.int` cannot be referenced in the FlatBuffers schema: package `a.b` takes the \
+         qualified name `b.int`",
+    );
+}
 
 /// From `a.c`, `flatc` reads `b.Z` in `a.b` before `b`, and `b.Z` has no other
 /// spelling there (driftsys/ridl#1618).

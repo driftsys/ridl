@@ -25,9 +25,10 @@
 //!
 //! Local tables initially use a short name unless [`qualified_names`] selects
 //! the full name. A scalar-named declaration starts with its full name in
-//! every reference. The [`binding`] pass tries shorter spellings when `flatc`
-//! cannot read the name or binds it to another declaration. It refuses a
-//! reference only when no spelling binds the intended declaration.
+//! every reference. If `flatc` cannot read the initial spelling or binds it to
+//! another declaration, the [`binding`] pass tries the full name and then omits
+//! shared leading package segments one at a time. It refuses a reference only
+//! when no spelling binds the intended declaration.
 //!
 //! One source is refused for its value names: a field that would take
 //! `= null` for an enum that declares a value named `null`, which `flatc`

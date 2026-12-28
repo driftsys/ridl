@@ -176,8 +176,11 @@ a bare `int` as a scalar even if the schema declares a table named `int`. Other
 local enums start with their short name because the schema declares them before
 the tables that use them. A local table starts with its short name unless a
 parent package declares that name and no other package can take the full name.
-Generated declarations count too. These initial spellings keep references to
-declarations distinct from built-in types during emission.
+Those other packages have the local package name prefixed by the local namespace
+or one of its parents. For example, from `a.b`, `flatc` looks for `a.b.Z` in
+`a.b.a.b` and `a.a.b` before `a.b`. Generated declarations count too. These
+initial spellings keep references to declarations distinct from built-in types
+during emission.
 
 The binding pass in `crates/ridl-backend-flatbuffers/src/binding.rs` checks each
 spelling at the point where it occurs. From `a.c`, `flatc` looks up `b.Z` as
@@ -209,8 +212,11 @@ show how these rules interact.
 
 The emit refuses a reference only if no candidate binds it. When another package
 takes the full name, the error names that package and suggests renaming the
-declaration. The Rust codec does not read the schema, so the spelling has no
-effect on the bytes it encodes.
+declaration. When a type name at the start of the local package name prevents
+use of the full name, the error suggests renaming the declaration or the package
+segment. It also suggests declaring a local table before the reference if that
+would let a spelling select the table. The Rust codec does not read the schema,
+so the spelling has no effect on the bytes it encodes.
 
 ## `encode`, `verify`, `decode`, `MAX_SIZE`
 

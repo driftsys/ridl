@@ -278,7 +278,7 @@ pub(crate) fn bind_references(
                 .into_iter()
                 .find(|other| right(other))
             else {
-                return Err(refusal(&reading, spelling, target, name, symbol));
+                return Err(refusal(reading, spelling, target, name, symbol));
             };
             let start = spelling.as_ptr() as usize - text.as_ptr() as usize;
             written.replace_range(start..start + spelling.len(), &other);
@@ -290,22 +290,48 @@ pub(crate) fn bind_references(
 
 /// The refusal of a reference to `name` of `target`, written `spelling`, that
 /// no spelling binds. Report why the fully qualified name fails.
-fn refusal(
-    reading: &Reading,
+fn refusal<'a>(
+    mut reading: Reading<'a>,
     spelling: &str,
     target: &str,
-    name: &str,
+    name: &'a str,
     symbol: Option<Symbol>,
 ) -> GenerateError {
     let package = reading.package;
     let full = format!("{target}.{name}");
+    let local_scalar = target == package && is_fbs_scalar_keyword(name);
     if let Some(first) = leading_type(target) {
-        return GenerateError {
-            message: format!(
-                "package `{package}`: `{full}` cannot be referenced in the FlatBuffers schema: \
-                 flatc reads the package segment `{first}` as a type. Rename the package segment."
-            ),
-        };
+        let mut message = format!(
+            "package `{package}`: `{full}` cannot be referenced in the FlatBuffers schema: \
+             flatc reads the package segment `{first}` as a type. "
+        );
+        if target != package {
+            message.push_str("Rename the package segment.");
+            return GenerateError { message };
+        }
+        if local_scalar {
+            message.push_str(&format!(
+                "flatc reads the short name as the scalar `{name}`. "
+            ));
+        }
+        // Check the suggested order before reporting it. Another package
+        // can still take a relative name after the local table is declared.
+        if symbol == Some(Symbol::Table)
+            && reading.declared.insert(name, Symbol::Table).is_none()
+            && spellings(package, target, name).iter().any(|candidate| {
+                leading_type(candidate).is_none()
+                    && reading
+                        .binds(candidate, target, name, symbol)
+                        .is_some_and(|(at, last)| at == target && last == name)
+            })
+        {
+            message.push_str(&format!(
+                "Declare `{name}` before this use, rename the declaration, or rename the package segment."
+            ));
+        } else {
+            message.push_str("Rename the declaration or the package segment.");
+        }
+        return GenerateError { message };
     }
     let taker = |spelling: &str| {
         reading
@@ -314,7 +340,6 @@ fn refusal(
             .filter(|at| at != target)
     };
     let mut reasons = Vec::new();
-    let local_scalar = target == package && is_fbs_scalar_keyword(name);
     if local_scalar {
         reasons.push(format!("flatc reads the short name as the scalar `{name}`"));
     } else if spelling != full

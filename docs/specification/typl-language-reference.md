@@ -2293,12 +2293,6 @@ writer wrote and returns the appended field fabricated from padding, where a
 `table` reports it absent. Every struct is therefore emitted as a `table`. The
 `fixed_layout` flag stays in the IR for a target where a fixed layout is safe.
 
-A FlatBuffers type reference must select its declaration in every schema include
-order. If the first segment is a FlatBuffers scalar type name or `string`, or if
-another declaration takes the name, the emitter tries omitting shared leading
-package segments. It refuses the reference only when no spelling works. See
-[Type references in the schema](../design/flatbuffers-codec.md#type-references-in-the-schema).
-
 **AUTOSAR Classic (ARXML).** The best structural fit: range → `DataConstr`,
 quantized float → LINEAR `CompuMethod` (factor = step, offset = min) — the
 scaled-integer wire form (§4.3) is native here. Two gaps become **profile
