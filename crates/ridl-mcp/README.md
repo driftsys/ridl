@@ -159,12 +159,29 @@ Input: `path`, optional `overlays`, `name`, optional `from`. Result:
 `{package, declaration, kind, interaction, location}`. `kind` is `declaration`,
 `interface`, `service` or `component`. The walk includes nested type references,
 pattern constants, enumset backing enums, interface references and inline
-service interactions. Standard declarations are not walked. References are
-reported once per `(declaration, interaction)` pair. Repeated fields without an
-interaction yield one result; two interactions using the same target yield two
-results. A service target adds no component uses: offers and inline requires are
-not reported. Service references use the service name and a null location.
-Lookup errors are the same as `ridl_resolve`.
+service interactions. Standard declarations are not walked.
+
+For a constant, the tool also reads the source, because the IR names a constant
+only where a `match` uses a regex constant. A use is a name in a type or field
+init, a signal init, a range bound or step, a length bound, an array or map
+count, a `match` pattern, the value of another constant, or a `require` or
+`ensure` clause. A name in a clause is not a use when a parameter of the same
+interaction, or in a `require` a signal of the interface, has the same name, or
+when the name is `result`. An import alias counts as a use of the imported
+constant. An attribute value of an `.rsdl` file is carried as text and is not a
+use. For every target, a doc link is not a use.
+
+Two limits apply to a workspace with errors. When a package declares a name
+twice, a use in the dropped declaration is reported on the kept one, or not at
+all where the file of the dropped declaration holds only such duplicates. A
+service declared with an old-form name (RIDL-142) is not reported, for any
+target.
+
+References are reported once per `(declaration, interaction)` pair. Repeated
+fields without an interaction yield one result; two interactions using the same
+target yield two results. A service target adds no component uses: offers and
+inline requires are not reported. Service references use the service name and a
+null location. Lookup errors are the same as `ridl_resolve`.
 
 Declared components in the lowered rsdl system count as references when they
 require a named interface. Inline requirements are covered by their service;

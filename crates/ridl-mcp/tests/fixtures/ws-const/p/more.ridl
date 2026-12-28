@@ -1,0 +1,5 @@
+package k.p
+
+service Second {
+  signal level : Level = SECOND_FILE @[1s..2s]
+}

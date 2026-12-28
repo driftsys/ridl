@@ -2272,6 +2272,7 @@ dependencies = [
  "ridl-diff",
  "ridl-ir",
  "ridl-sem",
+ "ridl-syntax",
  "ridlc",
  "rmcp",
  "rowan",
