@@ -1921,11 +1921,22 @@ impl Checker<'_> {
 
         // TYPL-108: the value is a value of the declared type (§6.1), for a
         // primitive and for a named type.
+        // No reference says which values an enum set constant takes, so its
+        // value is not checked.
         let declared = match (&named_type, type_ref.as_deref()) {
+            (Some(symbol), _) if symbol.kind == SymbolKind::EnumSet => None,
             (Some(symbol), _) => Some(self.symbol_init_target(symbol)),
             (None, Some(keyword)) => primitive_keyword_class(keyword).map(InitTarget::Scalar),
             (None, None) => None,
         };
+        // An open enum also takes a value it does not declare (§8.1). Only
+        // an init is restricted to the declared values.
+        let open_enum = named_type.as_ref().is_some_and(|symbol| {
+            matches!(
+                self.find_definition(symbol),
+                Some(Definition::Enum(decl)) if decl.is_open()
+            )
+        });
         if !nominal_reported && let (Some(declared), Some(kind)) = (&declared, &value_kind) {
             let valid = match (declared, kind) {
                 // The parser reports a malformed literal.
@@ -1941,7 +1952,10 @@ impl Checker<'_> {
                     InitTarget::Scalar(BackingClass::Str | BackingClass::Bytes),
                     LitKind::Str(_) | LitKind::Regex(_),
                 ) => true,
-                (InitTarget::Enum(values), LitKind::Number { value }) => values.contains(value),
+                (InitTarget::Enum(values), LitKind::Number { value }) => {
+                    values.contains(value)
+                        || (open_enum && value.0.is_integer() && !outside_int64(value))
+                }
                 _ => false,
             };
             if !valid {
@@ -2595,7 +2609,7 @@ impl Checker<'_> {
     /// `= value` override (ridl §4.4) — one validation, two codes.
     /// `named` is the named type the init belongs to, when there is one: a
     /// reference to a constant of another named type draws `violation`
-    /// (typl §5.7) and lowers no init.
+    /// (typl §5.7) and lowers no declared init and no value.
     fn lower_declared_init(
         &mut self,
         init: Option<ast::InitValue>,
@@ -2624,7 +2638,15 @@ impl Checker<'_> {
                             "init reference `{name}` of type `{source_display}` cannot initialize a value of type `{target_display}` — nominal types are not interchangeable (§5.7)",
                         ),
                     );
-                    return (None, None);
+                    // No init is lowered. The value stays derivable, so that
+                    // no TYPL-115 follows for a declared init.
+                    return (
+                        None,
+                        Some(v2::InitValue {
+                            derivable: true,
+                            value: None,
+                        }),
+                    );
                 }
                 let value = self.const_value_in(self.pkg, &name);
                 if value.is_none() {
@@ -11518,7 +11540,6 @@ union Either { a : Flag, b : Name }\n";
             "const K : Gear = 2.5",
             "const K : Gear = \"PARK\"",
             "const K : Gear = PARK",
-            "const K : Doors = 1",
             "const K : Pair = 1",
             "const K : Either = true",
         ] {
@@ -11550,6 +11571,125 @@ union Either { a : Flag, b : Name }\n";
             let got = constant_codes(consts);
             assert!(got.is_empty(), "{consts}: {got:?}");
         }
+    }
+
+    #[test]
+    fn an_open_enum_constant_accepts_an_undeclared_value() {
+        for consts in [
+            "const K : Dtc = 5",
+            "const K : Dtc = -1",
+            "const T : Dtc = 5\nconst K : Dtc = T",
+            "const K : Dtc = 5\ninterface I { command c(x: Dtc) [ require x == K ] @[..50ms] }",
+        ] {
+            let got = constant_codes(&format!("open enum Dtc {{ AA = 0, BB = 1 }}\n{consts}"));
+            assert!(got.is_empty(), "{consts}: {got:?}");
+        }
+    }
+
+    /// An open enum widens the values, not the kind: a value that fits no
+    /// integer is refused, and an init keeps the declared values.
+    #[test]
+    fn an_open_enum_refuses_a_value_that_is_no_integer_and_an_undeclared_init() {
+        for (rest, code) in [
+            ("const K : Dtc = 2.5", "TYPL-108"),
+            ("const K : Dtc = \"AA\"", "TYPL-108"),
+            ("const K : Dtc = 9223372036854775808", "TYPL-108"),
+            ("const K : Dtc = 5\nstruct W { d : Dtc = K }", "TYPL-109"),
+        ] {
+            let got = constant_codes(&format!("open enum Dtc {{ AA = 0, BB = 1 }}\n{rest}"));
+            assert_eq!(got, [code], "{rest}");
+        }
+    }
+
+    /// No reference says which values an enum set constant takes.
+    #[test]
+    fn an_enum_set_constant_is_not_checked_for_its_value() {
+        for consts in [
+            "const K : Doors = 0",
+            "const K : Doors = 3",
+            "const K : Doors = \"a\"",
+            "const K : Doors = MISSING",
+        ] {
+            let got = constant_codes(consts);
+            assert!(got.is_empty(), "{consts}: {got:?}");
+        }
+    }
+
+    /// No reference says whether a regex constant may declare a type.
+    #[test]
+    fn a_string_or_bytes_constant_accepts_a_regex_literal() {
+        for consts in [
+            "const K : string = /a+/",
+            "const K : bytes = /a+/",
+            "const K : Name = /a+/",
+            "const K : Blob = /a+/",
+        ] {
+            let got = constant_codes(consts);
+            assert!(got.is_empty(), "{consts}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn a_bytes_constant_length_is_counted_in_bytes() {
+        assert_eq!(constant_codes("const K : Blob = \"ééé\""), ["TYPL-108"]);
+        assert!(constant_codes("const K : Name = \"ééé\"").is_empty());
+    }
+
+    #[test]
+    fn a_constant_of_another_named_type_is_reported_once() {
+        assert_eq!(
+            constant_codes("const T : Flag = true\nconst K : Gear = T"),
+            ["TYPL-108"]
+        );
+    }
+
+    #[test]
+    fn an_init_of_another_named_type_is_reported_once() {
+        for rest in [
+            "type C : string [1..8] = T",
+            "type C : bytes [1..8] = T",
+            "struct W { n : Speed = T }",
+        ] {
+            let checked = check_ridl(
+                "app",
+                &format!(
+                    "package app\ntype Flag : boolean\ntype Speed : integer [0..9]\n\
+const T : Flag = true\n{rest}\n"
+                ),
+            );
+            assert_eq!(codes(&checked), ["TYPL-109"], "{rest}");
+        }
+    }
+
+    /// The named type of a constant is read for a struct, union or enum set
+    /// type too.
+    #[test]
+    fn a_constant_of_a_composite_type_is_a_value_of_another_named_type() {
+        for (declared, value, codes) in [("Pair", "1", 2), ("Either", "1", 2), ("Doors", "1", 1)] {
+            let source = format!(
+                "{CONSTANT_TYPES}type Count : integer [0..9]\n\
+const P : {declared} = {value}\nconst K : Count = P\n"
+            );
+            let checked = check_ridl("app", &source);
+            // Without the TYPL-115 notes of `Name`, `Blob` and `Code`.
+            let messages: Vec<&str> = messages(&checked)
+                .into_iter()
+                .filter(|message| !message.contains("no derivable init"))
+                .collect();
+            assert_eq!(messages.len(), codes, "{declared}: {messages:?}");
+            assert!(
+                messages
+                    .iter()
+                    .any(|message| message.contains("cannot be initialized from `P`")),
+                "{declared}: {messages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_constant_refuses_a_longer_reference_cycle() {
+        let got = constant_codes("const A : integer = B\nconst B : integer = A");
+        assert_eq!(got, ["TYPL-108", "TYPL-108"]);
     }
 
     /// A const of a named type initialized from another const of the *same*
