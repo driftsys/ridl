@@ -3580,8 +3580,8 @@ impl Checker<'_> {
     /// limit lies in the domain.
     ///
     /// `default_max` is given for `string` and `bytes`, and is the maximum of
-    /// `[n..]`. A limit of those two that is not an integer is TYPL-111, and
-    /// one that names no numeric constant is reported as a range bound is.
+    /// `[n..]`. A limit of those two that names no numeric constant is
+    /// reported as a range bound is.
     fn check_length_bound(&mut self, bound: &LengthLimits, default_max: Option<u64>) -> bool {
         let scalar = default_max.is_some();
         let mut valid = true;
@@ -3616,7 +3616,10 @@ impl Checker<'_> {
             self.error(
                 DiagCode::TYPL_111,
                 literal.syntax().text_range(),
-                format!("length bound {written} is outside `[0..2^64-1]`"),
+                format!(
+                    "{what} {written} is not a whole number in `[0..2^64-1]`",
+                    what = if scalar { "length bound" } else { "count" }
+                ),
             );
             valid = false;
         }
