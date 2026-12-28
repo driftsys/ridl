@@ -167,15 +167,31 @@ fn a_longer_name_that_starts_with_null_is_accepted() {
     }
 }
 
-/// `flatc` reads a field type spelled like a scalar keyword as the scalar, not
-/// as the enum of that name, so no field of the schema is of the enum.
+/// The schema writes a bare scalar keyword only for a scalar, so an enum of
+/// that name does not stop `= null` there.
 #[test]
-fn an_enum_named_like_a_scalar_keyword_is_accepted() {
+fn a_scalar_field_beside_an_enum_named_like_its_keyword_is_accepted() {
     assert_accepted("enum bool {\n  null = 0\n  b = 1\n}\nstruct S {\n  f: boolean?\n}\n");
     assert_accepted(
         "enum ubyte {\n  null = 0\n  b = 1\n}\nstruct S {\n  f: integer [0..100]?\n}\n",
     );
-    assert_accepted("enum bool {\n  null = 0\n  b = 1\n}\nstruct S {\n  f: bool?\n}\n");
+}
+
+/// A field of an enum named like a scalar keyword is written qualified, so
+/// `flatc` binds the enum and rejects `= null` on the field
+/// (driftsys/ridl#1601).
+#[test]
+fn an_enum_named_like_a_scalar_keyword_is_refused() {
+    let body = "enum bool {\n  null = 0\n  b = 1\n}\nstruct S {\n  f: bool?\n}\n";
+    match ridl_backend_flatbuffers::generate(&compile(body)) {
+        Ok(generated) => panic!("accepted:\n{}", generated.fbs_source),
+        Err(error) => assert_eq!(error.message, refusal("bool", "S.f")),
+    }
+    let body = "enum int {\n  null = 1\n  b = 2\n}\n";
+    match ridl_backend_flatbuffers::generate(&compile(body)) {
+        Ok(generated) => panic!("accepted:\n{}", generated.fbs_source),
+        Err(error) => assert_eq!(error.message, refusal("int", "intBox.value")),
+    }
 }
 
 #[test]

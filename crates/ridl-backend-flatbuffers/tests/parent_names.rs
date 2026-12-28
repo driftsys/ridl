@@ -4,7 +4,11 @@
 //! table of the package, and a parent's table where the package's own table is
 //! not yet declared. So the emit writes such a reference fully qualified.
 //!
-//! `planus` does not show the defect. These tests pin the schema text.
+//! A declaration named like a scalar keyword is written qualified in every
+//! reference, because `flatc` reads the short name as the scalar
+//! (driftsys/ridl#1601, driftsys/ridl#1619).
+//!
+//! `planus` does not show these defects. These tests pin the schema text.
 
 #[allow(dead_code)]
 mod support;
@@ -12,8 +16,13 @@ mod support;
 use support::compile_with_planus_and_siblings;
 
 /// The schema of `target`, generated beside the other packages of a workspace
-/// that holds `packages`, each a `(name, body)` pair.
+/// that holds `packages`, each a `(name, body)` pair, checked with `planus`.
 fn schema(packages: &[(&str, &str)], target: &str) -> String {
+    generate_target(packages, target).unwrap_or_else(|message| panic!("{message}"))
+}
+
+/// [`schema`], or the message of the refusal.
+fn generate_target(packages: &[(&str, &str)], target: &str) -> Result<String, String> {
     let dir = tempfile::tempdir().expect("temp dir");
     let write = |path: &str, text: &str| {
         let path = dir.path().join(path);
@@ -59,18 +68,18 @@ fn schema(packages: &[(&str, &str)], target: &str) -> String {
     let mut entry = None;
     for checked in &output.checked {
         if checked.ir.name == target {
-            entry = Some(generate(&checked.ir).unwrap_or_else(|error| panic!("{}", error.message)));
+            entry = Some(generate(&checked.ir).map_err(|error| error.message));
         } else if let Ok(source) = generate(&checked.ir) {
             siblings.push((format!("{}.fbs", checked.ir.name), source));
         }
     }
-    let entry = entry.expect("target member");
+    let entry = entry.expect("target member")?;
     let siblings: Vec<(&str, &str)> = siblings
         .iter()
         .map(|(file, source)| (file.as_str(), source.as_str()))
         .collect();
     compile_with_planus_and_siblings(&format!("{target}.fbs"), &entry, &siblings);
-    entry
+    Ok(entry)
 }
 
 /// The field lines and union declarations of the schema, each prefixed with the
@@ -282,5 +291,110 @@ fn a_name_that_cannot_capture_does_not_stop_the_qualification() {
             "a.b",
         );
         assert_references(&out, &["S.f: a.b.Z"]);
+    }
+}
+
+const SCALAR_KEYWORDS: [&str; 20] = [
+    "bool", "byte", "ubyte", "short", "ushort", "int", "uint", "long", "ulong", "double", "int8",
+    "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64",
+];
+
+/// A body that declares `decl` last and references it, as `name`, at every
+/// position.
+fn keyword_uses(name: &str, decl: &str) -> String {
+    format!(
+        "struct L {{}}\nstruct S {{\n  f: {name}\n  o: {name}?\n  r: [{name}; 0..4]\n  \
+         m: [K : {name}; 0..4]\n  t: (x: {name}, y: {name}?)\n}}\n\
+         union U {{ z: {name}  l: L }}\n{decl}\n"
+    )
+}
+
+/// The lines of [`keyword_uses`] outside the union, with `name` as written.
+fn keyword_lines(name: &str) -> Vec<String> {
+    [
+        format!("S.f: {name}"),
+        format!("S.r: [{name}]"),
+        format!("SMEntry.value: {name}"),
+        format!("ST.field_1: {name}"),
+    ]
+    .to_vec()
+}
+
+#[test]
+fn a_struct_or_union_named_like_a_scalar_keyword_is_qualified_at_every_position() {
+    for name in SCALAR_KEYWORDS {
+        for decl in [
+            format!("struct {name} {{ q: T }}"),
+            format!("union {name} {{ l: L }}"),
+        ] {
+            let out = schema(&[("p", &keyword_uses(name, &decl))], "p");
+            let mut expected = keyword_lines(&format!("p.{name}"));
+            expected.push(format!("S.o: p.{name}"));
+            expected.push(format!("union UUnion {{ z: p.{name}, l: L }}"));
+            let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+            assert_references(&out, &expected);
+        }
+    }
+}
+
+/// `flatc` accepts no forward reference to an enum, so the enum is also written
+/// before the first table that uses it.
+#[test]
+fn an_enum_named_like_a_scalar_keyword_is_qualified_and_written_first() {
+    for name in SCALAR_KEYWORDS {
+        for keyword in ["enum", "open enum"] {
+            let decl = format!("{keyword} {name} {{ a = 0 }}");
+            let out = schema(&[("a.b", &keyword_uses(name, &decl))], "a.b");
+            let mut expected = keyword_lines(&format!("a.b.{name}"));
+            expected.push(format!("S.o: a.b.{name} = null"));
+            expected.push(format!("{name}Box.value: a.b.{name}"));
+            expected.push(format!("UZBox.value: a.b.{name}"));
+            let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+            assert_references(&out, &expected);
+            let declared = out.find(&format!("enum {name} : int")).expect("enum");
+            assert!(declared < out.find("table S {").expect("table"), "{out}");
+        }
+    }
+}
+
+/// The refusal for `p.int` in the packages `packages`, generated for `target`.
+#[track_caller]
+fn assert_keyword_refused(packages: &[(&str, &str)], target: &str, reason: &str) {
+    let error = generate_target(packages, target).expect_err("must refuse");
+    assert_eq!(
+        error,
+        format!(
+            "package `{target}`: `int` cannot be referenced in the FlatBuffers schema: flatc \
+             reads the short name as the scalar `int`, and {reason}. Rename the declaration."
+        )
+    );
+}
+
+/// From `a.b`, `flatc` reads `a.b.int` in `a.a.b` first, so no spelling binds
+/// the declaration of `a.b`.
+#[test]
+fn a_scalar_keyword_name_that_another_package_captures_is_refused() {
+    for capturing in ["a.a.b", "a.b.a.b"] {
+        for decl in ["struct int { q: T }", "enum int { a = 0 }"] {
+            let child = format!("{decl}\nstruct S {{\n  f: int\n}}\n");
+            assert_keyword_refused(
+                &[(capturing, "struct int { p: T }\n"), ("a.b", &child)],
+                "a.b",
+                &format!("package `{capturing}` takes the qualified name `a.b.int`"),
+            );
+        }
+    }
+}
+
+/// `flatc` cannot read a dotted name that starts with a scalar keyword.
+#[test]
+fn a_scalar_keyword_name_in_a_package_that_starts_with_a_keyword_is_refused() {
+    for package in ["int.x", "bool"] {
+        let body = "struct int { q: T }\nstruct S {\n  f: int\n}\n";
+        assert_keyword_refused(
+            &[(package, body)],
+            package,
+            &format!("flatc cannot read the qualified name `{package}.int`"),
+        );
     }
 }

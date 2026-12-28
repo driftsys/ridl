@@ -27,6 +27,9 @@
 //! or fully qualified where a parent package's schema declares the same name
 //! and no other package would capture the qualified spelling
 //! ([`qualified_names`]).
+//! A declaration named like a scalar keyword is qualified in every reference,
+//! and where `flatc` cannot bind the qualified spelling the source is refused
+//! ([`Packages::reference`]).
 //!
 //! One source is refused for its value names: a field that would take
 //! `= null` for an enum that declares a value named `null`, which `flatc`
@@ -179,13 +182,23 @@ fn qualified_names(package: &str, others: &[&v2::Package]) -> HashSet<String> {
             .is_some_and(|rest| rest.starts_with('.'))
     };
     let mut names = declared_names(others, is_parent);
-    let captured = declared_names(others, |name| {
-        name.strip_suffix(package)
-            .and_then(|rest| rest.strip_suffix('.'))
-            .is_some_and(|rest| rest == package || is_parent(rest))
-    });
+    let captured = declared_names(others, |name| captures(name, package));
     names.retain(|name| !captured.contains(name));
     names
+}
+
+/// Whether `flatc`, resolving `package.Name` from the namespace `package`,
+/// reads it in `other` first: `other` is `package`, or a parent of it, followed
+/// by `.` and `package` ([`qualified_names`]).
+fn captures(other: &str, package: &str) -> bool {
+    other
+        .strip_suffix(package)
+        .and_then(|rest| rest.strip_suffix('.'))
+        .is_some_and(|rest| {
+            package
+                .strip_prefix(rest)
+                .is_some_and(|tail| tail.is_empty() || tail.starts_with('.'))
+        })
 }
 
 /// Every name that the schemas of the packages of `others` that `select` takes
@@ -218,18 +231,58 @@ struct Packages<'a> {
 }
 
 impl Packages<'_> {
+    /// How the schema writes a reference to the struct, enum or union `decl` of
+    /// this package.
+    ///
+    /// A name spelled like a scalar keyword is qualified in every reference,
+    /// because `flatc` reads the short name as the scalar (driftsys/ridl#1601,
+    /// driftsys/ridl#1619). It is refused where `flatc` cannot bind `a.b.int`
+    /// either: it cannot read a dotted name that starts with a scalar keyword,
+    /// and it reads the name in a capturing package first ([`captures`]).
+    ///
+    /// Any other enum keeps the short name: [`emit_enums_first`] puts it before
+    /// the tables that use it, and `flatc` then finds that enum first. A struct
+    /// or a union is written as [`Packages::local_table`] says.
+    fn reference(self, decl: &v2::Decl) -> Result<String, GenerateError> {
+        let name = &decl.name;
+        if !is_fbs_scalar_keyword(name) {
+            return Ok(match decl.kind {
+                Some(v2::decl::Kind::EnumDef(_)) => name.clone(),
+                _ => self.local_table(name),
+            });
+        }
+        let package = &self.package.name;
+        let first = package.split('.').next().unwrap_or_default();
+        let capturing = self.others.iter().find(|other| {
+            captures(&other.name, package) && other.decls.iter().any(|d| d.name == *name)
+        });
+        let reason = if is_fbs_scalar_keyword(first) {
+            format!("flatc cannot read the qualified name `{package}.{name}`")
+        } else if let Some(other) = capturing {
+            format!(
+                "package `{}` takes the qualified name `{package}.{name}`",
+                other.name
+            )
+        } else {
+            return Ok(format!("{package}.{name}"));
+        };
+        Err(GenerateError {
+            message: format!(
+                "package `{package}`: `{name}` cannot be referenced in the FlatBuffers schema: \
+                 flatc reads the short name as the scalar `{name}`, and {reason}. Rename the \
+                 declaration."
+            ),
+        })
+    }
+
     /// How the schema writes a reference to the table `name` of this package: a
-    /// struct's table, a union's wrapper table or a generated table. A reference
-    /// to an enum does not come here and keeps the short name:
-    /// [`emit_enums_first`] puts the enum before the tables that use it, and
-    /// `flatc` then finds that enum first.
+    /// struct's table, a union's wrapper table or a generated table.
     ///
     /// The short name is enough unless a parent package declares it. `flatc`
     /// then takes the parent's enum or union of that name before any table of
     /// this namespace, and the parent's table where this package's table is not
     /// yet declared (driftsys/ridl#1611). [`qualified_names`] holds the names
-    /// that need the qualified spelling. A name spelled like a scalar keyword
-    /// is one like any other: `flatc` reads `a.b.int` as the table.
+    /// that need the qualified spelling.
     fn local_table(self, name: &str) -> String {
         if self.qualified.contains(name) {
             format!("{}.{name}", self.package.name)
@@ -463,8 +516,7 @@ fn emit_structs(
 ///
 /// No other position needs this: a tuple, a map entry and a union arm box are
 /// tables written after every declaration ([`emit_induced_tables`]), and the
-/// enum of another package comes from an `include`. A reference spelled like a
-/// scalar keyword is skipped, because `flatc` reads it as the scalar.
+/// enum of another package comes from an `include`.
 fn emit_enums_first<'a>(
     out: &mut String,
     def: &v2::StructDef,
@@ -486,7 +538,6 @@ fn emit_enums_first<'a>(
             v2::field_type::Kind::Named(reference) => Some(reference.as_str()),
             _ => None,
         })
-        .filter(|reference| !is_fbs_scalar_keyword(reference))
         .collect();
     for decl in later {
         if let Some(v2::decl::Kind::EnumDef(def)) = &decl.kind
@@ -695,9 +746,9 @@ fn union_arm_type(
     let (decl, foreign_package) =
         resolve_reference(packages, union_name, &arm.name, &arm.type_ref)?;
     match &decl.kind {
-        Some(v2::decl::Kind::StructDef(_)) | Some(v2::decl::Kind::UnionDef(_)) => Ok(
-            qualified_type_name(packages, decl, foreign_package, includes),
-        ),
+        Some(v2::decl::Kind::StructDef(_)) | Some(v2::decl::Kind::UnionDef(_)) => {
+            qualified_type_name(packages, decl, foreign_package, includes)
+        }
         Some(v2::decl::Kind::TypeDef(_))
         | Some(v2::decl::Kind::EnumDef(_))
         | Some(v2::decl::Kind::EnumSetDef(_)) => {
@@ -851,17 +902,23 @@ fn push_field(
     comment: Option<String>,
     id: u32,
 ) -> Result<(), GenerateError> {
-    // An enum may be named like a scalar keyword (`bool`, `long`). `flatc`
-    // reads such a field type as the scalar, so the field is not of the enum.
+    // A bare scalar keyword is always a scalar here, also where an enum has
+    // that name: [`Packages::reference`] qualifies every reference to it. A
+    // qualified name of this package resolves by its short name.
+    let reference = type_text
+        .strip_prefix(&packages.package.name)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .filter(|name| is_fbs_scalar_keyword(name))
+        .unwrap_or(type_text);
     if needs_null_default
         && !is_fbs_scalar_keyword(type_text)
-        && let Ok((decl, _)) = resolve_reference(packages, table, field_name, type_text)
+        && let Ok((decl, _)) = resolve_reference(packages, table, field_name, reference)
         && let Some(v2::decl::Kind::EnumDef(def)) = &decl.kind
         && def.values.iter().any(|value| value.name == "null")
     {
         return Err(GenerateError {
             message: format!(
-                "package `{}`: value `null` of enum `{type_text}` cannot be in the FlatBuffers \
+                "package `{}`: value `null` of enum `{reference}` cannot be in the FlatBuffers \
                  schema: field `{table}.{field_name}` of the schema takes `= null`, and flatc \
                  rejects `= null` on a field of an enum that declares a value named `null`. \
                  Rename the value.",
@@ -885,7 +942,7 @@ fn push_field(
 }
 
 /// Whether `flatc` reads `type_text` as one of its built-in scalar types, even
-/// when the schema also declares an enum of that name.
+/// when the schema also declares a type of that name.
 fn is_fbs_scalar_keyword(type_text: &str) -> bool {
     matches!(
         type_text,
@@ -1265,12 +1322,12 @@ fn named_decl_type(
             Some(constraint_comment(reference, td)),
         )),
         Some(v2::decl::Kind::StructDef(_)) => Ok((
-            qualified_type_name(packages, decl, foreign_package, includes),
+            qualified_type_name(packages, decl, foreign_package, includes)?,
             false,
             None,
         )),
         Some(v2::decl::Kind::EnumDef(def)) => Ok((
-            qualified_type_name(packages, decl, foreign_package, includes),
+            qualified_type_name(packages, decl, foreign_package, includes)?,
             projection::enum_field_needs_null_default(def),
             None,
         )),
@@ -1279,7 +1336,7 @@ fn named_decl_type(
             Ok((scalar, false, comment))
         }
         Some(v2::decl::Kind::UnionDef(_)) => Ok((
-            qualified_type_name(packages, decl, foreign_package, includes),
+            qualified_type_name(packages, decl, foreign_package, includes)?,
             false,
             None,
         )),
@@ -1294,8 +1351,7 @@ fn named_decl_type(
 }
 
 /// The FlatBuffers name of a resolved struct, enum or union reference: for a
-/// same-package reference the bare name of an enum, or
-/// [`Packages::local_table`] of a struct or a union; `pkg.Name` for a foreign
+/// same-package reference [`Packages::reference`]; `pkg.Name` for a foreign
 /// one, with `includes` gaining that package's
 /// `include "pkg.fbs";` line (mirrors `ridl-backend-proto`'s
 /// `qualified_message_name`). This only ever names the declaration — a
@@ -1306,14 +1362,13 @@ fn qualified_type_name(
     decl: &v2::Decl,
     foreign_package: Option<&str>,
     includes: &mut BTreeSet<String>,
-) -> String {
+) -> Result<String, GenerateError> {
     match foreign_package {
         Some(referenced_package) => {
             includes.insert(format!("{referenced_package}.fbs"));
-            format!("{referenced_package}.{}", decl.name)
+            Ok(format!("{referenced_package}.{}", decl.name))
         }
-        None if matches!(decl.kind, Some(v2::decl::Kind::EnumDef(_))) => decl.name.clone(),
-        None => packages.local_table(&decl.name),
+        None => packages.reference(decl),
     }
 }
 
