@@ -1305,9 +1305,11 @@ A struct, enum or union whose name is a FlatBuffers scalar type name, such as
 `bool`, `int` or `float32`, is referenced by its qualified name (`a.b.int`),
 because `flatc` reads the short name as the scalar. The FlatBuffers emit refuses
 a reference that no qualified name can bind: in a package whose first segment is
-a scalar type name (`flatc` rejects `int.x.int`), and where another package
-takes the qualified name. From the package `a.b`, `flatc` reads `a.b.int` in the
-packages `a.a.b` and `a.b.a.b` first.
+a scalar type name or `string` (`flatc` rejects `int.x.int`), and where another
+package takes the qualified name. From the package `a.b`, `flatc` reads
+`a.b.int` in the packages `a.a.b` and `a.b.a.b` first. There, an `enum int`
+takes any reference, and a `struct int` or a `union int` takes a reference to a
+struct or a union only.
 
 ## Documentation in the generated code
 

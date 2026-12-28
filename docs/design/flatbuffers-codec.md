@@ -175,25 +175,30 @@ name up in the parent namespaces: it takes a parent's enum or union before any
 table of the package, and a parent's table where the package's own table is not
 yet declared (driftsys/ridl#1611). The parent counts also where the schema does
 not include it, because a third schema can include the parent's file first. A
-reference to an enum of the package stays short, because the emit writes the
-enum before the tables that use it. This codec does not read the schema, so the
-spelling does not change what it encodes.
+reference to an enum of the package stays short, except for an enum named like a
+scalar type (below), because the emit writes the enum before the tables that use
+it. This codec does not read the schema, so the spelling does not change what it
+encodes.
 
 A struct, enum or union named like a FlatBuffers scalar type (`bool`, `int`,
 `float32`) is qualified in every reference, because `flatc` reads the short name
 as the scalar (driftsys/ridl#1601, driftsys/ridl#1619). The emit refuses such a
 reference where `flatc` cannot bind the qualified spelling: in a package whose
-first segment is a scalar type name (`flatc` rejects `int.x.int`), and where a
-capturing package, described below, declares the name.
+first segment is a scalar type name or `string` (`flatc` rejects `int.x.int`),
+and where a capturing package, described below, declares the name. `flatc` looks
+an enum up before a table, so for a reference to an enum only an enum of the
+name in that package counts. For a reference to a struct or a union, an enum, a
+struct or a union counts. A named scalar and an enum set have no declaration in
+the schema and do not count.
 
 `flatc` also reads a dotted name below the parent namespaces first, and the
 schema syntax has no spelling that prevents this. From `a.b` it reads `a.b.Z` in
 the packages `a.a.b` and `a.b.a.b` before `a.b`, so where one of them declares
 `Z` the reference stays short, and a parent's `Z` can then take it as above; a
-`Z` named like a scalar type is refused instead. A reference to another package
-is written `pkg.Name` and has the same limit: with a package `b` and a package
-`a.b` that each declare `Z`, a reference to `b.Z` in the schema of `a.c` binds
-`a.b.Z` when `flatc` has read it.
+`Z` named like a scalar type is qualified or refused, as above. A reference to
+another package is written `pkg.Name` and has the same limit: with a package `b`
+and a package `a.b` that each declare `Z`, a reference to `b.Z` in the schema of
+`a.c` binds `a.b.Z` when `flatc` has read it.
 
 ## `encode`, `verify`, `decode`, `MAX_SIZE`
 
