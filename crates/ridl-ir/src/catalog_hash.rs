@@ -239,6 +239,7 @@ impl<'a> Index<'a> {
             let found = match origin {
                 Origin::TypeRef => self.resolve(&name, context).into_iter().collect(),
                 Origin::Expr => self.resolve_expr(&name, context),
+                Origin::ConstValue => self.resolve_written(&name, context),
             };
             for (canonical, owner, decl) in found {
                 if !seen.insert(canonical.clone()) {
@@ -249,6 +250,44 @@ impl<'a> Index<'a> {
             }
         }
         reached
+    }
+
+    /// The constants that `value`, the `ConstDef.value` of a constant of
+    /// package `context`, may name. `lower_const` stores a written name only
+    /// where the chain of constants behind it has no value, which in a
+    /// checked package means that the chain ends in a cycle. A `value` that
+    /// spells a declaration which is not such a constant is therefore a value,
+    /// for example the text of a string constant, and reaches nothing.
+    ///
+    /// A string constant that spells a constant of such a cycle cannot be
+    /// told from a written name, because the IR stores both the same way. It
+    /// is followed, which only widens what the hash covers.
+    fn resolve_written(&self, value: &str, context: usize) -> Vec<(String, usize, &'a Decl)> {
+        let mut found = self.resolve_expr(value, context);
+        found.retain(|(_, owner, decl)| self.ends_in_a_cycle(decl, *owner, &mut BTreeSet::new()));
+        found
+    }
+
+    /// Whether following `decl`, a declaration of package `owner`, from one
+    /// constant value to the next comes back to a constant already on `path`.
+    fn ends_in_a_cycle(
+        &self,
+        decl: &'a Decl,
+        owner: usize,
+        path: &mut BTreeSet<(usize, &'a str)>,
+    ) -> bool {
+        let Some(decl::Kind::ConstDef(def)) = &decl.kind else {
+            return false;
+        };
+        if !path.insert((owner, &decl.name)) {
+            return true;
+        }
+        let cycles = self
+            .resolve_expr(&def.value, owner)
+            .into_iter()
+            .any(|(_, owner, decl)| self.ends_in_a_cycle(decl, owner, path));
+        path.remove(&(owner, decl.name.as_str()));
+        cycles
     }
 
     /// The declarations a name read inside an expression string of package
@@ -299,11 +338,14 @@ enum Origin {
     /// A name inside an expression string: resolved by
     /// [`Index::resolve_expr`].
     Expr,
+    /// The whole `ConstDef.value` of a constant: resolved by
+    /// [`Index::resolve_written`].
+    ConstValue,
 }
 
-/// Pushes every type name `decl` references, and every name chain inside
-/// its expression strings, each tagged with `context`, the package `decl`
-/// belongs to.
+/// Pushes every type name `decl` references, every name chain inside its
+/// contract clauses, and the value of a constant, each tagged with `context`,
+/// the package `decl` belongs to.
 fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
     // The visitor is written once, over `&mut`, so that the rewrite in
     // `reduced_unit` and this read share one exhaustive walk; the clone
@@ -312,6 +354,11 @@ fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
     visit_refs(&mut copy, &mut |name| {
         out.push((name.clone(), context, Origin::TypeRef));
     });
+    // The value is looked up whole and never scanned for names: it is not
+    // expression text, and a string constant holds any text.
+    if let Some(decl::Kind::ConstDef(def)) = &decl.kind {
+        out.push((def.value.clone(), context, Origin::ConstValue));
+    }
     visit_exprs(decl, &mut |source| {
         expr_names(source, &mut |name| {
             out.push((name.to_owned(), context, Origin::Expr));
@@ -319,18 +366,19 @@ fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
     });
 }
 
-/// Calls `f` on every expression string inside `decl` that can name a
-/// constant or an enum: the `source` of every `Contract` of a command or a
-/// query, and `ConstDef.value`. These strings are hashed as written and
+/// Calls `f` on every expression string inside `decl`: the `source` of every
+/// `Contract` of a command or a query. These strings are hashed as written and
 /// never rewritten; the names inside them are only followed, so the
 /// declarations they name enter the closure.
 ///
-/// `ConstDef.value` normally holds a value: `lower_const` follows a chain
-/// of constants (`const B : Level = A`) and stores the resolved value. It
-/// stores the written name only when the chain does not resolve to a
-/// value: a cycle (`const A : integer = B` with `const B : integer = A`,
-/// which `ridl check` accepts) or an unknown name. The arm follows that
-/// name, so the other constants of the cycle are hashed too.
+/// `ConstDef.value` is not an expression string. It normally holds a value:
+/// `lower_const` follows a chain of constants (`const B : Level = A`) and
+/// stores the resolved value. It stores the written name only when the chain
+/// does not resolve to a value: a cycle (`const A : Flag = B` with
+/// `const B : Flag = A` over a boolean `Flag`, which `ridl check` accepts) or
+/// an unknown name. [`collect_refs`] hands the whole value to
+/// [`Index::resolve_written`], so the other constants of a cycle are hashed
+/// too.
 ///
 /// The IR's other value strings hold resolved values, not names: a
 /// constant named in a declared init is lowered as its value (`declared_init`
@@ -343,7 +391,6 @@ fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
 /// The `match` is exhaustive for the same reason as in [`visit_refs`].
 fn visit_exprs(decl: &Decl, f: &mut dyn FnMut(&str)) {
     match &decl.kind {
-        Some(decl::Kind::ConstDef(def)) => f(&def.value),
         Some(decl::Kind::CommandDef(def)) => {
             for contract in &def.contracts {
                 f(&contract.source);
@@ -354,7 +401,8 @@ fn visit_exprs(decl: &Decl, f: &mut dyn FnMut(&str)) {
                 f(&contract.source);
             }
         }
-        Some(decl::Kind::TypeDef(_))
+        Some(decl::Kind::ConstDef(_))
+        | Some(decl::Kind::TypeDef(_))
         | Some(decl::Kind::StructDef(_))
         | Some(decl::Kind::EnumDef(_))
         | Some(decl::Kind::EnumSetDef(_))
@@ -430,8 +478,8 @@ fn expr_names(source: &str, f: &mut dyn FnMut(&str)) {
 /// `StreamType::Named` and `FallibleType.ok`/`err`. `Contract.signal_refs`
 /// and `Contract.param_refs` name interactions and parameters of the same
 /// interface, not types, so they are not visited. Names inside expression
-/// strings (`Contract.source`, `ConstDef.value`) are followed by
-/// [`visit_exprs`] and never rewritten.
+/// strings (`Contract.source`) are followed by [`visit_exprs`], and a name
+/// held by `ConstDef.value` by [`collect_refs`]; neither is rewritten.
 ///
 /// The `match` is exhaustive on purpose: an IR variant added later is a
 /// compile error here, which is the reminder to decide whether the new
@@ -1406,20 +1454,39 @@ mod tests {
         assert_ne!(catalog_hash("p", &[&p]), before);
     }
 
-    /// A constant whose `value` is the name of another constant reaches it.
-    /// The IR built here is what `lower_const` writes when it cannot follow
-    /// a constant chain to a value: a cycle (`const A : integer = B` with
-    /// `const B : integer = A`, which `ridl check` accepts) or an unknown
-    /// name. A resolvable chain is lowered as the resolved value instead.
+    /// A constant whose `value` is the name of another constant of a cycle
+    /// reaches it. The IR built here is what `lower_const` writes when it
+    /// cannot follow a constant chain to a value: a cycle (`const A : Flag = B`
+    /// with `const B : Flag = A`, which `ridl check` accepts). A resolvable
+    /// chain is lowered as the resolved value instead.
     #[test]
     fn a_constant_named_in_a_constant_value_is_reached() {
         let mut p = guarded_fixture("level < LIMIT");
         p.decls.push(const_decl("LIMIT", "Level", "MAX"));
+        set_const_value(&mut p, "MAX", "LIMIT");
         let reached: Vec<String> = reachable_decls("p", &[&p]).into_keys().collect();
         assert_eq!(reached, vec!["p.LIMIT", "p.Level", "p.MAX"]);
         let before = catalog_hash("p", &[&p]);
-        set_const_value(&mut p, "MAX", "200");
+        p.decls
+            .iter_mut()
+            .find(|d| d.name == "MAX")
+            .unwrap()
+            .visibility = 1;
         assert_ne!(catalog_hash("p", &[&p]), before);
+    }
+
+    /// A constant value that `lower_const` resolved is a value, so a string
+    /// constant pulls in no declaration: not one named by a word of it, not
+    /// one it spells whole, and not a constant that has a value of its own.
+    #[test]
+    fn a_name_in_a_string_constant_is_not_followed() {
+        for text in ["xx Hidden", "xx\nHidden", "Hidden", "MAX", "p.MAX"] {
+            let mut p = guarded_fixture("level < v");
+            p.decls.push(const_decl("v", "string", text));
+            p.decls.push(scalar_decl("Hidden"));
+            let reached: Vec<String> = reachable_decls("p", &[&p]).into_keys().collect();
+            assert_eq!(reached, vec!["p.Level", "p.v"], "{text:?}");
+        }
     }
 
     fn enum_decl(name: &str) -> Decl {
@@ -1477,7 +1544,7 @@ mod tests {
             name: "fw".to_owned(),
             decls: vec![
                 const_decl("LIMIT", "Level", "MAX"),
-                const_decl("MAX", "Level", "7"),
+                const_decl("MAX", "Level", "LIMIT"),
             ],
             ..Default::default()
         };
@@ -1534,7 +1601,7 @@ mod tests {
     fn an_expression_string_is_hashed_as_written() {
         let mut p = guarded_fixture("LIMIT");
         p.decls.push(const_decl("LIMIT", "Level", "FLAG"));
-        p.decls.push(const_decl("FLAG", "Level", "1"));
+        p.decls.push(const_decl("FLAG", "Level", "LIMIT"));
         let reduced = reduced_unit("p", &[&p]);
         assert!(reduced.decls.iter().any(|d| d.name == "p.FLAG"));
         let Some(decl::Kind::CommandDef(def)) = &reduced.interfaces[0].interactions[0].kind else {

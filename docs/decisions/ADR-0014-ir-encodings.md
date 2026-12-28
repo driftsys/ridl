@@ -100,6 +100,15 @@ owner on 2026-11-11 and recorded in decision 16 of this record. Declared live
 enum values must fit `int32`; TYPL-225 refuses live values outside that range.
 Enumset widths are unchanged. Decisions 1 to 15 are unchanged.
 
+**Amended 2026-12-28 — decision 15, a constant's value.** A constant's `value`
+is no longer scanned for names. It is looked up whole, and followed only to a
+constant whose own chain of values ends in a cycle, which is the case in which
+`lower_const` stores a written name. A word of a string constant therefore no
+longer pulls a declaration into the closure (driftsys/ridl#1621). The hash
+changes for a unit whose reduced unit held a declaration only because the text
+of a string constant in the closure held its name. Decisions 1 to 14 are
+unchanged.
+
 The reasoning trail is
 [`docs/archive/2026-08-03-ir-protobuf-encodings-design.md`](../archive/2026-08-03-ir-protobuf-encodings-design.md),
 which carries the measurements and the API confirmations this record summarises.
@@ -524,10 +533,10 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     stays behind prototext, dropping its `serde` feature. Decision 13 is
     unchanged on both sides.
 
-15. **Amendment (2026-10-04, 2026-10-09, 2026-10-10, 2026-10-25) — the catalog
-    hash is SHA-256 over the protobuf binary of a reduced unit.** The catalog
-    hash is the identity of a unit's interfaces, their numbers and the types
-    they reach
+15. **Amendment (2026-10-04, 2026-10-09, 2026-10-10, 2026-10-25, 2026-12-28) —
+    the catalog hash is SHA-256 over the protobuf binary of a reduced unit.**
+    The catalog hash is the identity of a unit's interfaces, their numbers and
+    the types they reach
     ([the rsdl rewrite decisions note](../archive/2026-09-12-rsdl-rewrite-decisions.md),
     D-7 and D-8). It is derived on every build and never recorded. There is one
     such identity: the schema hash over the IR that driftsys/ridl#275 asked for
@@ -556,31 +565,35 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       declaration of another package names that package's declaration, and every
       type reference inside a reduced declaration is rewritten to its canonical
       name, so the bytes show which declaration each reference means;
-    - the declarations named inside expression strings: a contract clause's
-      `source`, and a constant's `value` when it holds a name. `lower_const`
+    - the declarations named inside expression strings (a contract clause's
+      `source`) and by a constant's `value` when it holds a name. `lower_const`
       stores a constant defined as another constant as the resolved value, and
       keeps the written name only when the chain does not resolve to one: a
-      cycle (`const A : integer = B` with `const B : integer = A`, which
-      `ridl check` accepts) or an unknown name. Each chain of identifiers joined
-      by `.` in such a string, and each dotted prefix of the chain, is followed;
-      a string literal and a number inside the expression are skipped. A name
-      resolves first in the source package that declares the string, then as a
-      qualified `pkg.Name`. A bare name that source package does not hold is the
-      name an import binds — the contract checker accepts only that form for a
-      declaration of another package — and the IR records no imports, so it is
-      looked up in every other source package of the build and every match is
-      reached. A name that matches a declaration it does not mean, such as a
-      parameter named like a type or a bare name two packages declare, also
-      reaches that declaration, which widens what the hash covers. A declaration
-      named through an import alias (typl §3.2) is not reached, because the
-      alias is no declaration's name. The strings themselves are hashed as
-      written, while type references are rewritten to canonical names: a type
-      reference is a field that holds one name, so it can be replaced whole, but
-      an expression string is source text, and rewriting the names inside it
-      would need the expression parser, which `ridl-ir` does not depend on. The
-      IR's other value strings — declared and resolved inits, range bounds and
-      steps, timing bounds — hold resolved values, so a change to a constant
-      they were written with already changes them;
+      cycle (`const A : Flag = B` with `const B : Flag = A` over a boolean
+      `Flag`, which `ridl check` accepts) or an unknown name. A constant's
+      `value` is looked up whole, and followed only to a constant whose own
+      chain of values ends in a cycle, so the text of a string constant pulls
+      nothing in. A string constant that spells a constant of a cycle is stored
+      like a written name and is followed, which widens what the hash covers. In
+      a clause, each chain of identifiers joined by `.`, and each dotted prefix
+      of the chain, is followed; a string literal and a number inside the clause
+      are skipped. A name resolves first in the source package that declares the
+      string, then as a qualified `pkg.Name`. A bare name that source package
+      does not hold is the name an import binds — the contract checker accepts
+      only that form for a declaration of another package — and the IR records
+      no imports, so it is looked up in every other source package of the build
+      and every match is reached. A name that matches a declaration it does not
+      mean, such as a parameter named like a type or a bare name two packages
+      declare, also reaches that declaration, which widens what the hash covers.
+      A declaration named through an import alias (typl §3.2) is not reached,
+      because the alias is no declaration's name. The strings themselves are
+      hashed as written, while type references are rewritten to canonical names:
+      a type reference is a field that holds one name, so it can be replaced
+      whole, but an expression string is source text, and rewriting the names
+      inside it would need the expression parser, which `ridl-ir` does not
+      depend on. The IR's other value strings — declared and resolved inits,
+      range bounds and steps, timing bounds — hold resolved values, so a change
+      to a constant they were written with already changes them;
     - the interaction's payload limit (`Decl.limit`, an optional `uint32` in
       bytes), set only when an entry of the manifest's `[limits]` table applies
       to the interaction (ADR-0030 decisions 12 and 13). A unit with no
