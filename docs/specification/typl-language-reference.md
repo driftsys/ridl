@@ -932,7 +932,13 @@ const IDLE_RPM       : RPM     = 800.0
 ```
 
 `SCREAMING_SNAKE` naming. The declared value must satisfy the constant's type
-constraints (TYPL-108). Reuse:
+constraints (TYPL-108). This covers the kind of the value, read at the end of a
+chain of constant references: `boolean` takes `true` or `false`, `integer` a
+whole number, `float` a number, and `string` and `bytes` a string literal, or a
+regex literal (§6.2). A named type takes a value of its backing, within its
+range, step, length and pattern constraints; an enum takes one of its declared
+integer values; a struct, union or enum set has no literal and takes no value. A
+reference that resolves to no value is refused too. Reuse:
 
 ```ridl
 type Speed : km/h [0.0..MAX_SPEED step 0.5]
