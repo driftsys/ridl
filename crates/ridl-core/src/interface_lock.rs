@@ -112,16 +112,12 @@ pub trait TableKey: Clone + Eq + Ord + Hash + fmt::Display + FromStr<Err = Inval
     const HEADER: &'static str;
     /// The highest number the file may hold.
     const MAX_NUMBER: u32;
-    /// Whether the reader accepts one byte order mark at the start of the
-    /// file.
-    const ACCEPTS_BYTE_ORDER_MARK: bool = false;
 }
 
 impl TableKey for LockKey {
     const FILE_NAME: &'static str = FILE_NAME;
     const HEADER: &'static str = HEADER;
     const MAX_NUMBER: u32 = u32::MAX - 1;
-    const ACCEPTS_BYTE_ORDER_MARK: bool = true;
 }
 
 impl FromStr for LockKey {
@@ -293,10 +289,7 @@ pub fn parse_table<K: TableKey>(text: &str) -> Result<LockTable<K>, LockError> {
     let mut next: Option<u32> = None;
     let mut entries: Vec<LockEntry<K>> = Vec::new();
     // The ranges are offsets into `text`, so a skipped mark still counts.
-    let body = match text.strip_prefix('\u{feff}') {
-        Some(body) if K::ACCEPTS_BYTE_ORDER_MARK => body,
-        _ => text,
-    };
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut offset = text.len() - body.len();
 
     for raw_line in body.split_inclusive('\n') {

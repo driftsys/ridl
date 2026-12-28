@@ -1031,10 +1031,11 @@ pub fn run_lock_merge(base: &Path, ours: &Path, theirs: &Path, marker_size: usiz
         (Ok(base), Ok(ours), Ok(theirs)) => (base, ours, theirs),
         (Err(code), _, _) | (_, Err(code), _) | (_, _, Err(code)) => return code,
     };
-    // The mark is ignored here so that a marked instance lock is not merged as
-    // an interface lock: its own reader refuses it.
+    // A byte order mark before the header must not turn an instance lock into
+    // an interface lock.
     let has_header = |text: &str| {
-        text.trim_start_matches('\u{feff}')
+        text.strip_prefix('\u{feff}')
+            .unwrap_or(text)
             .lines()
             .any(|line| line == instance_lock::HEADER)
     };

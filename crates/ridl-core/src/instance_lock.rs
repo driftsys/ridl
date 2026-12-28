@@ -14,6 +14,10 @@
 //! veh.adas.Lane/left 4 retired
 //! ```
 //!
+//! The file is UTF-8. It may start with one byte order mark (U+FEFF), which
+//! carries no meaning; a mark anywhere else makes the file malformed. The
+//! writer emits no mark.
+//!
 //! A number is at least 1 and at most [`MAX_NUMBER`]. This module is pure text
 //! in, table out, and compiles without the `fs` feature; only [`read`] and
 //! [`write`] touch the filesystem.
@@ -205,6 +209,34 @@ veh.adas.Lane/left 4 retired
         assert_eq!(lock.next, 5);
         assert_eq!(lock.entries.len(), 4);
         assert_eq!(lock.render(), EXAMPLE);
+    }
+
+    /// One byte order mark at the start of the file carries no meaning. The
+    /// ranges stay offsets into the text with the mark, and the writer does
+    /// not emit it.
+    #[test]
+    fn a_leading_byte_order_mark_is_accepted() {
+        for rest in [EXAMPLE.to_string(), EXAMPLE.replace('\n', "\r\n")] {
+            let text = format!("\u{feff}{rest}");
+            let lock = parse(&text).unwrap_or_else(|error| panic!("{}", error.message));
+            assert_eq!(lock.render(), EXAMPLE);
+            let range = lock.entries[0].range;
+            assert_eq!(&text[range], "veh.adas.Cruise/primary 1");
+        }
+        let lock = parse("\u{feff}next 2\na.B/x 1\n").map(|lock| lock.next);
+        assert_eq!(lock, Ok(2), "the mark may precede the `next` line itself");
+    }
+
+    #[test]
+    fn a_byte_order_mark_elsewhere_is_malformed() {
+        for text in [
+            "\u{feff}\u{feff}next 2\na.B/x 1\n",
+            "next 2\n\u{feff}a.B/x 1\n",
+            "# header\n\u{feff}next 2\na.B/x 1\n",
+            "\u{feff}next 2\n\u{feff}a.B/x 1\n",
+        ] {
+            assert!(parse(text).is_err(), "{text:?} must be malformed");
+        }
     }
 
     #[test]

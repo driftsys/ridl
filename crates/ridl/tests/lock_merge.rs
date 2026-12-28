@@ -132,14 +132,15 @@ fn a_side_that_starts_with_a_byte_order_mark_is_merged() {
     assert_eq!(written, lock(5, "A 1\nB 2\nC 3\nD 4\n"));
 }
 
-/// An instance lock does not accept the mark, and the driver does not take a
-/// marked instance lock for an interface lock: OURS is left as it was.
+/// A marked instance lock is merged as an instance lock, also when no side has
+/// an entry to tell the two kinds apart, and is written without the mark.
 #[test]
-fn a_marked_instance_lock_is_refused() {
-    let side = "\u{feff}# instances.lock — written by ridl lock; do not edit by hand.\nnext 1\n";
-    let (code, written, stderr) = merge(side, side, side);
-    assert_eq!(code, 2, "stderr:\n{stderr}");
-    assert_eq!(written, side);
+fn a_marked_instance_lock_is_merged_as_an_instance_lock() {
+    let text = "# instances.lock — written by ridl lock; do not edit by hand.\nnext 1\n";
+    let side = format!("\u{feff}{text}");
+    let (code, written, stderr) = merge(&side, &side, &side);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(written, text);
 }
 
 #[test]

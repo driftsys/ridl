@@ -122,6 +122,33 @@ fn check_inside_a_member_still_reports_the_root_instance_lock() {
 
 // ---- `ridl lock` and `ridl lock merge` over `instances.lock` ----
 
+/// A lock that starts with one byte order mark is read as the same lock
+/// without it, by `ridl check` and by `ridl lock`. `ridl lock` leaves the file
+/// as it is when there is nothing to write, and writes it without the mark
+/// when it rewrites it.
+#[test]
+fn a_lock_with_a_byte_order_mark_is_read_and_rewritten_without_it() {
+    let marked = format!("\u{feff}{HEADER}next 3\nveh.Cruise/backup 1\nveh.Cruise/primary 2\n");
+    let dir = workspace("byte-order-mark", Some(&marked));
+
+    let (code, _, stderr) = check(&dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    let (code, stdout, stderr) = run_lock(&dir, &[]);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(!stdout.contains("allocated veh."), "{stdout}");
+    assert_eq!(lock_text(&dir), marked);
+
+    dir.write("system.rsdl", LOCK_SYSTEM);
+    dir.write("status.ridl", STATUS_SERVICE);
+    let (code, stdout, stderr) = run_lock(&dir, &[]);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("allocated veh.Status/Unit 3"), "{stdout}");
+    assert_eq!(
+        lock_text(&dir),
+        format!("{HEADER}next 4\nveh.Cruise/backup 1\nveh.Cruise/primary 2\nveh.Status/Unit 3\n")
+    );
+}
+
 /// `SYSTEM` with a lone service, which numbers as `veh.Status/Unit`.
 const LOCK_SYSTEM: &str = "package veh\n\
                            component Cruise [ instances = (primary, backup) ] {}\n\
