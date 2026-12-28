@@ -336,8 +336,9 @@ fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
 /// stores the resolved value. When the chain gives no value it stores the
 /// written name, with its minus sign (`-A`): for a cycle, for a chain that
 /// ends on something other than a constant, or for an unknown name. The IR
-/// does not mark which of the two a value is, so [`collect_refs`] looks the
-/// whole value up, without a leading minus sign, and follows whatever
+/// does not mark whether a value is a resolved value or a written name, so
+/// [`collect_refs`] looks the whole value up, without a leading minus sign,
+/// and follows whatever
 /// declaration it names. A string constant that spells exactly such a name is
 /// followed too, which only widens what the hash covers. A name inside a
 /// longer text is not followed.
