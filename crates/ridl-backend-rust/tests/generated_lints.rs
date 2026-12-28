@@ -416,8 +416,8 @@ interface I {
     require v < 3.14159265
     require v > 0.333333333333333333
   ] @[..50ms]
-  query get(v : Plain) : (out : Plain) [
-    ensure result.out <= 6.283185307
+  query get(v : Plain) : Plain [
+    ensure result <= 6.283185307
   ] @[..50ms]
 }
 "#;
@@ -429,6 +429,9 @@ fn a_float_literal_near_a_constant_passes_clippy() {
         let lib = build(dir.path(), encodings, &[("a", "q.a", FLOATS)]);
         let mut args = METADATA.to_vec();
         args.extend(["-o", "lib.rmeta"]);
+        if !encodings.is_empty() {
+            assert_interface(&lib, "q.a", "i");
+        }
         drive("clippy-driver", &args, dir.path(), &lib, encodings);
     }
 }
