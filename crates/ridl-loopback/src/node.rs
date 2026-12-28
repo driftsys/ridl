@@ -96,8 +96,9 @@ impl std::error::Error for AttachError {}
 /// (including `-0`, `-0.0` and a value that underflows to it), is not a number,
 /// is not finite, or does not fit the clock type is left untimed here, and
 /// reads `Unbounded`. A generated descriptor differs: `ridl-backend-rust`
-/// refuses a bound that is not a whole number of microseconds in `i64`, and the
-/// checker refuses a source that would carry one (ridl §2.1).
+/// refuses a bound that does not read as an `i64` count of microseconds, a
+/// fractional one included, and keeps a negative one as a negative `Duration`.
+/// The checker refuses a source that would carry either (ridl §2.1, §9.2).
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
     use ridl_rt::contract::{Timing, TimingMode};

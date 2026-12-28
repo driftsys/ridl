@@ -208,8 +208,8 @@ const ALLOWED: &[Allowed] = &[
               `Package::shapes()`, and the test finds the named `Cabin` \
               interface in it to check a streamed reply's reservation; the second \
               read is a test fixture edit of `Package::interfaces`, which \
-              sets a bound on one named interface's signal to show that the \
-              generator refuses it",
+              sets a bound on the first timed signal of all interfaces to \
+              show that the generator refuses it",
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_generation.rs",

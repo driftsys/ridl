@@ -16257,6 +16257,29 @@ interface I {\n\
         assert_eq!(codes(&refused), vec!["RIDL-306"]);
     }
 
+    /// A refused duration literal has no type, so the comparison around it
+    /// draws no second diagnostic, here a mismatch of `Speed` and a duration.
+    #[test]
+    fn ridl_306_oversized_duration_literal_is_reported_once() {
+        let checked = check_ridl(
+            "app",
+            &format!(
+                "{CONTRACT_PRELUDE}interface I {{\n  command c(speed: Speed) [ require speed < 9223372036854775808us ] @[..50ms]\n}}\n"
+            ),
+        );
+        assert_eq!(
+            codes(&checked),
+            vec!["RIDL-306"],
+            "{:?}",
+            messages(&checked)
+        );
+        assert!(
+            messages(&checked)[0].contains("largest duration"),
+            "{:?}",
+            messages(&checked)
+        );
+    }
+
     #[test]
     fn guaranteed_subset_forms_check_clean() {
         // The ridl §13 guaranteed forms, including the tuple-field access and

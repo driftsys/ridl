@@ -704,10 +704,10 @@ diag_codes! {
         RIDL_101 = "RIDL-101", Error,
             "timing range `@[X..Y]` with `X > Y`, also an `@[X..]` on a `command` or a `query` whose default maximum is shorter than X";
 
-        /// A zero or negative timing duration (ridl §9.2, §16.1), or one above
-        /// the largest duration of ridl §2.1. Emitted by the checker.
+        /// A timing duration that is zero or negative (ridl §9.2, §16.1), or
+        /// above the largest duration of ridl §2.1. Emitted by the checker.
         RIDL_102 = "RIDL-102", Error,
-            "zero or negative timing duration";
+            "timing duration that is zero, negative or above the largest duration";
 
         /// A strict-periodic `@Xms` annotation on a kind other than `signal` —
         /// the isochronous mode belongs to state alone (ridl §9.2, §16.1).

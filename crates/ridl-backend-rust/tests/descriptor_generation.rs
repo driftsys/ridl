@@ -1850,7 +1850,10 @@ service Info {
 /// did not pass it can carry one, and the emitter does not replace the value.
 #[test]
 fn a_bound_outside_the_duration_type_is_refused() {
-    for bound in ["9223372036854775808", "0.5", "soon"] {
+    for (lower, bound) in [true, false]
+        .into_iter()
+        .flat_map(|lower| ["9223372036854775808", "0.5", "soon"].map(|bound| (lower, bound)))
+    {
         let mut package = ir::compile_fixture("interaction_face.ridl");
         let timing = package
             .interfaces
@@ -1861,7 +1864,12 @@ fn a_bound_outside_the_duration_type_is_refused() {
                 _ => None,
             })
             .expect("the fixture has a timed signal");
-        timing.max_us = Some(bound.to_string());
+        let side = if lower {
+            &mut timing.min_us
+        } else {
+            &mut timing.max_us
+        };
+        *side = Some(bound.to_string());
         let error = generate_face_with(&package, &[WireEncoding::FlatBuffers])
             .err()
             .unwrap_or_else(|| panic!("`{bound}` must not generate"));
