@@ -1304,12 +1304,22 @@ refuses for a value named `null` is accepted by the other emits.
 A struct, enum or union whose name is a FlatBuffers scalar type name, such as
 `bool`, `int` or `float32`, is referenced by its qualified name (`a.b.int`),
 because `flatc` reads the short name as the scalar. The FlatBuffers emit refuses
-a reference that no qualified name can bind: in a package whose first segment is
-a scalar type name or `string` (`flatc` rejects `int.x.int`), and where another
-package takes the qualified name. From the package `a.b`, `flatc` reads
-`a.b.int` in the packages `a.a.b` and `a.b.a.b` first. There, an `enum int`
-takes any reference, and a `struct int` or a `union int` takes a reference to a
-struct or a union only.
+a reference to such a declaration of the same package that no qualified name can
+bind: in a package whose first segment is a scalar type name or `string`
+(`flatc` rejects `int.x.int`), and where another package takes the qualified
+name. From the package `a.b`, `flatc` reads `a.b.int` in the packages `a.a.b`
+and `a.b.a.b` first. There, an `enum int` takes any reference, and a
+`struct int` or a `union int` takes a reference to a struct or a union only.
+
+A reference to a declaration of another package is written `pkg.Name`. `flatc`
+also reads that name below the namespaces of the referencing package: from `a.c`
+it reads `b.Z` in the package `a.b` before the package `b`. Where another
+declaration takes the name, the FlatBuffers emit drops the leading segments that
+the two package names share (`b.Z` for `a.b.Z`, from `a.c`). It refuses a
+reference that no spelling can bind, and names the package that takes the name.
+Rename one of the two declarations. A reference into a package whose first
+segment is a scalar type name or `string` is not changed or refused, and `flatc`
+rejects that schema.
 
 ## Documentation in the generated code
 
