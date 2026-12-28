@@ -21,6 +21,7 @@ use rowan::TextRange;
 
 use crate::resolve::{Resolution, Symbol, SymbolKind};
 use crate::scalar::ExactValue;
+use crate::timing::{above_max_duration, duration_literal_us, exceeds_max_duration};
 
 // ==========================================================================
 // Types
@@ -315,7 +316,15 @@ fn infer_literal(literal: &ast::LiteralExpr, out: &mut Vec<Diagnostic>) -> Optio
             };
             Some(ExprType::Numeric(String::new(), backing))
         }
-        SyntaxKind::Duration => Some(ExprType::Duration),
+        SyntaxKind::Duration => {
+            // A literal that is not a readable duration is the evaluator's to
+            // report; only the upper bound of ridl §2.1 is checked here.
+            if duration_literal_us(token.text()).is_some_and(|us| exceeds_max_duration(&us)) {
+                error(out, token.text_range(), above_max_duration(token.text()));
+                return None;
+            }
+            Some(ExprType::Duration)
+        }
         SyntaxKind::TrueKw | SyntaxKind::FalseKw => Some(ExprType::Boolean),
         SyntaxKind::String | SyntaxKind::Regex => {
             error(

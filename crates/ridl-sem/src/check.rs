@@ -16242,6 +16242,21 @@ interface I {\n\
         assert_eq!(checked.diagnostics[0].severity, Severity::Warning);
     }
 
+    /// A duration literal in a contract has the same largest value as a timing
+    /// bound, `i64::MAX` microseconds (ridl §2.1).
+    #[test]
+    fn ridl_306_duration_literal_above_the_largest_duration() {
+        let source = |literal: &str| {
+            format!(
+                "{CONTRACT_PRELUDE}interface I {{\n  query q(window: Duration): Speed [ require window < {literal} ] @[..50ms]\n}}\n"
+            )
+        };
+        let accepted = check_ridl("app", &source("9223372036854775807us"));
+        assert!(codes(&accepted).is_empty(), "{:?}", accepted.diagnostics);
+        let refused = check_ridl("app", &source("9223372036854775808us"));
+        assert_eq!(codes(&refused), vec!["RIDL-306"]);
+    }
+
     #[test]
     fn guaranteed_subset_forms_check_clean() {
         // The ridl §13 guaranteed forms, including the tuple-field access and

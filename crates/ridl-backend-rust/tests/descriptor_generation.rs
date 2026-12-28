@@ -1844,3 +1844,27 @@ service Info {
     assert!(source.contains("pub struct Info;"), "{source}");
     assert!(!source.contains("pub mod info"), "{source}");
 }
+
+/// A timing bound that `ridl_rt::sample::Duration` cannot hold fails the
+/// generation. The checker refuses such a source (RIDL-102), so only IR that
+/// did not pass it can carry one, and the emitter does not replace the value.
+#[test]
+fn a_bound_outside_the_duration_type_is_refused() {
+    for bound in ["9223372036854775808", "0.5", "soon"] {
+        let mut package = ir::compile_fixture("interaction_face.ridl");
+        let timing = package
+            .interfaces
+            .iter_mut()
+            .flat_map(|interface| interface.interactions.iter_mut())
+            .find_map(|decl| match decl.kind.as_mut() {
+                Some(ridl_ir::v2::decl::Kind::SignalDef(signal)) => signal.timing.as_mut(),
+                _ => None,
+            })
+            .expect("the fixture has a timed signal");
+        timing.max_us = Some(bound.to_string());
+        let error = generate_face_with(&package, &[WireEncoding::FlatBuffers])
+            .err()
+            .unwrap_or_else(|| panic!("`{bound}` must not generate"));
+        assert!(error.message.contains(bound), "{}", error.message);
+    }
+}

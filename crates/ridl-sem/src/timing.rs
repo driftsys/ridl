@@ -196,7 +196,7 @@ fn parse_default_range(text: &str, require_min: bool) -> Result<TimingSpec, Stri
 /// Validity diagnostics carry `file` as their span source: RIDL-100 (default
 /// applied, warning, anchored on `anchor` — the interaction that received the
 /// default), RIDL-101 (lower bound exceeds upper), RIDL-102 (zero or negative
-/// duration), RIDL-103 (strict `@Xms` on a kind other than `signal`), RIDL-108
+/// duration, or one above the largest duration of ridl §2.1), RIDL-103 (strict `@Xms` on a kind other than `signal`), RIDL-108
 /// (`@[X..X]` equal bounds, warning), RIDL-112 (`command` or `query` with no
 /// declared response bound, warning, anchored on `anchor`), and FORM-102 for a
 /// duration literal that is not a whole number of time units (ridl §2.1). An
@@ -561,8 +561,25 @@ fn missing_response_bound(
     )
 }
 
+/// The largest duration ridl accepts, in microseconds (ridl §2.1): the largest
+/// value `ridl_rt::sample::Duration` holds.
+const MAX_DURATION_US: i64 = i64::MAX;
+
+/// Whether an exact microsecond value is above [`MAX_DURATION_US`].
+pub(crate) fn exceeds_max_duration(value: &ExactValue) -> bool {
+    value.0 > BigRational::from_integer(BigInt::from(MAX_DURATION_US))
+}
+
+/// What a diagnostic says about a duration literal above [`MAX_DURATION_US`].
+pub(crate) fn above_max_duration(text: &str) -> String {
+    format!(
+        "duration `{text}` is above the largest duration, {MAX_DURATION_US} microseconds (ridl §2.1)"
+    )
+}
+
 /// One bound of a configured `[defaults].timing`, required to be a whole
-/// number of time units (ridl §2.1). The error string becomes the MANI-009
+/// number of time units no larger than [`MAX_DURATION_US`] (ridl §2.1). The
+/// error string becomes the MANI-009
 /// reason.
 fn whole_bound(text: &str) -> Result<ExactValue, String> {
     let duration = duration_us(text).ok_or_else(|| format!("invalid duration `{text}`"))?;
@@ -570,6 +587,9 @@ fn whole_bound(text: &str) -> Result<ExactValue, String> {
         return Err(format!(
             "duration `{text}` must be a whole number of us/ms/s/min/h"
         ));
+    }
+    if exceeds_max_duration(&duration.us) {
+        return Err(above_max_duration(text));
     }
     Ok(duration.us)
 }
@@ -653,7 +673,8 @@ pub(crate) fn duration_literal_us(text: &str) -> Option<ExactValue> {
 /// A duration that is present but not a whole number of time units is FORM-102
 /// (ridl §2.1 admits only a positive integer plus a suffix — the T5 precedent
 /// for a construct the reference grammar does not admit, so no new RIDL code is
-/// burned); a token that cannot be read at all is FORM-102 too. Either way the
+/// burned); a token that cannot be read at all is FORM-102 too. A duration
+/// above [`MAX_DURATION_US`] is RIDL-102. In every case the
 /// value is carried when it can be computed, so a bound that was written is
 /// never silently unset — `None` here means the bound is genuinely absent.
 fn bound_us(
@@ -674,6 +695,14 @@ fn bound_us(
                         "duration `{}` must be a whole number of us/ms/s/min/h (ridl §2.1)",
                         token.text(),
                     ),
+                ));
+            }
+            if exceeds_max_duration(&duration.us) {
+                diags.push(error(
+                    DiagCode::RIDL_102,
+                    file,
+                    span,
+                    above_max_duration(token.text()),
                 ));
             }
             Some(duration.us)
@@ -912,6 +941,44 @@ mod tests {
     /// was written as a whole number.
     fn value_of(text: &str) -> Option<ExactValue> {
         duration_us(text).map(|duration| duration.us)
+    }
+
+    /// The largest duration is `i64::MAX` microseconds (ridl §2.1). Each unit
+    /// is accepted at its largest whole count and refused one above it, in
+    /// either bound of a range and in a strict period.
+    #[test]
+    fn a_bound_above_the_largest_duration_is_refused() {
+        for (largest, above) in [
+            ("9223372036854775807us", "9223372036854775808us"),
+            ("9223372036854775ms", "9223372036854776ms"),
+            ("9223372036854s", "9223372036855s"),
+            ("153722867280min", "153722867281min"),
+            ("2562047788h", "2562047789h"),
+        ] {
+            for (kind, form) in [
+                (InteractionKind::Signal, "signal s : T @{}"),
+                (InteractionKind::Signal, "signal s : T @[..{}]"),
+                (InteractionKind::Signal, "signal s : T @[{}..]"),
+                (InteractionKind::Event, "event e : T @[..{}]"),
+                (InteractionKind::Query, "query q(): T @[..{}]"),
+            ] {
+                let accepted = annot(&form.replace("{}", largest));
+                let (_, diags) = resolve(Some(&accepted), kind, &builtin_default_timing());
+                assert!(!codes(&diags).contains(&"RIDL-102"), "{form} {largest}");
+                let refused = annot(&form.replace("{}", above));
+                let (_, diags) = resolve(Some(&refused), kind, &builtin_default_timing());
+                assert!(codes(&diags).contains(&"RIDL-102"), "{form} {above}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_configured_default_above_the_largest_duration_is_refused() {
+        assert!(parse_default_timing("[1ms..9223372036854775807us]").is_ok());
+        assert!(parse_default_timing("[1ms..9223372036854775808us]").is_err());
+        assert!(parse_rpc_default_timing("[..2562047788h]").is_ok());
+        assert!(parse_rpc_default_timing("[..2562047789h]").is_err());
+        assert!(parse_rpc_default_timing("[2562047789h..2562047790h]").is_err());
     }
 
     #[test]

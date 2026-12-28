@@ -141,6 +141,13 @@ not a duration suffix here, so `@[1min..1d]` is a parse error.
 Zero duration is not permitted (RIDL-102). Fractions are not supported — use a
 smaller unit (`500us`, not `0.5ms`); a fractional literal is FORM-102.
 
+The largest duration is **9223372036854775807 microseconds** (2^63 − 1, about
+292,000 years), the largest value of the `int64` microseconds of platform time.
+The largest whole count in each of the other units is `9223372036854775ms`,
+`9223372036854s`, `153722867280min` and `2562047788h`. A larger duration is
+RIDL-102 in a timing annotation, RIDL-306 in a contract expression, and MANI-009
+in a `[defaults]` key of `ridl.toml`.
+
 ### 2.2 The `@` Sigil
 
 `@` introduces a timing annotation and is used for nothing else in the family.
@@ -949,16 +956,16 @@ in `[lints]`: an untimed call is then an error.
 
 ### 9.2 Validity Rules
 
-Rules: `@0ms` is an error (RIDL-102); `@[X..Y]` with `X > Y` is an error
-(RIDL-101); `@[X..X]` draws a warning (RIDL-108) on every kind that admits the
-range — it is a degenerate range, a rate floor equal to its staleness bound,
-which is almost always a mistake. Neither RIDL-101 nor RIDL-108 runs on a range
-that has a bound drawing FORM-102 (a duration that is not a whole number of time
-units): the rejected literal is the only ordering report until the author
-rewrites it. It is **not** a spelling of the strict period `@Xms`: a strict
-period is a separate mode, admitted on signals only, never defaulted (§9.1),
-recorded in the IR beside the bounds, and a change between the two modes is
-breaking whatever the bounds do.
+Rules: `@0ms` is an error (RIDL-102), and so is a duration above the largest one
+of §2.1; `@[X..Y]` with `X > Y` is an error (RIDL-101); `@[X..X]` draws a
+warning (RIDL-108) on every kind that admits the range — it is a degenerate
+range, a rate floor equal to its staleness bound, which is almost always a
+mistake. Neither RIDL-101 nor RIDL-108 runs on a range that has a bound drawing
+FORM-102 (a duration that is not a whole number of time units): the rejected
+literal is the only ordering report until the author rewrites it. It is **not**
+a spelling of the strict period `@Xms`: a strict period is a separate mode,
+admitted on signals only, never defaulted (§9.1), recorded in the IR beside the
+bounds, and a change between the two modes is breaking whatever the bounds do.
 
 Timing belongs to every kind but `fixed`. A `signal` takes either form; an
 `event`, a `command`, and a `query` take the range form only, so a strict period
@@ -2113,7 +2120,7 @@ restated here.
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | RIDL-100 | `signal` or `event` without a timing annotation — default `[100ms..1000ms]` (or configured `[defaults].timing`) applied                                                                                                                                                                                                                                                             | warning; error if active profile requires explicit timing  |
 | RIDL-101 | timing range `@[X..Y]` with `X > Y`, also an `@[X..]` on a `command` or a `query` whose default maximum is shorter than X (§9.3), unless the range did not parse whole: such a range draws FORM-101 and no RIDL-101 from the default maximum; a range with a bound that drew FORM-102 draws no RIDL-101                                                                             | error                                                      |
-| RIDL-102 | zero or negative timing duration                                                                                                                                                                                                                                                                                                                                                    | error                                                      |
+| RIDL-102 | zero or negative timing duration (§9.2); also a duration above the largest one, 9223372036854775807 microseconds (§2.1)                                                                                                                                                                                                                                                             | error                                                      |
 | RIDL-103 | strict-periodic `@Xms` on a kind other than `signal` (§9.2, §9.3) — widened from `event` only by ADR-0015                                                                                                                                                                                                                                                                           | error                                                      |
 | RIDL-104 | explicit return type on a `command`                                                                                                                                                                                                                                                                                                                                                 | error                                                      |
 | RIDL-105 | `query` returning `()`                                                                                                                                                                                                                                                                                                                                                              | error                                                      |
@@ -2145,16 +2152,16 @@ issue retain their own dispositions.
 
 ### 16.3 Contracts and Errors (RIDL-3xx)
 
-| Code     | Rule                                                                                                                                                                                                                    | Severity |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| RIDL-301 | `require` or `ensure` on `signal`, `event`, or `fixed`                                                                                                                                                                  | error    |
-| RIDL-302 | `ensure` on `command`                                                                                                                                                                                                   | error    |
-| RIDL-303 | fallible query return with no success path — a bare `error` type in return position, or an `error`-typed left arm of an inline `T \| E`                                                                                 | error    |
-| RIDL-304 | `error`-typed or result-union parameter on a `command` or `query` — failure flowing toward a provider                                                                                                                   | warning  |
-| RIDL-305 | `ensure` clause that never references `result`                                                                                                                                                                          | warning  |
-| RIDL-306 | `require`/`ensure` expression outside the guaranteed subset (expr-core specification §8), including a numeric literal outside the finite binary64 range and, beside an integer-backed value, outside the `int64` domain | error    |
-| RIDL-307 | contract-error category name declared in an `error` enum (`INVALID_VALUE`, …)                                                                                                                                           | warning  |
-| RIDL-308 | named result union in query return position — the inline `T \| E` spelling is canonical there (§10.1)                                                                                                                   | warning  |
+| Code     | Rule                                                                                                                                                                                                                                                                              | Severity |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| RIDL-301 | `require` or `ensure` on `signal`, `event`, or `fixed`                                                                                                                                                                                                                            | error    |
+| RIDL-302 | `ensure` on `command`                                                                                                                                                                                                                                                             | error    |
+| RIDL-303 | fallible query return with no success path — a bare `error` type in return position, or an `error`-typed left arm of an inline `T \| E`                                                                                                                                           | error    |
+| RIDL-304 | `error`-typed or result-union parameter on a `command` or `query` — failure flowing toward a provider                                                                                                                                                                             | warning  |
+| RIDL-305 | `ensure` clause that never references `result`                                                                                                                                                                                                                                    | warning  |
+| RIDL-306 | `require`/`ensure` expression outside the guaranteed subset (expr-core specification §8), including a numeric literal outside the finite binary64 range and, beside an integer-backed value, outside the `int64` domain, and a duration literal above the largest duration (§2.1) | error    |
+| RIDL-307 | contract-error category name declared in an `error` enum (`INVALID_VALUE`, …)                                                                                                                                                                                                     | warning  |
+| RIDL-308 | named result union in query return position — the inline `T \| E` spelling is canonical there (§10.1)                                                                                                                                                                             | warning  |
 
 ### 16.4 Evolution and Profile (RIDL-4xx)
 
