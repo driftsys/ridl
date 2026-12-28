@@ -1285,22 +1285,24 @@ one line table in the manifest directory, beside the root source package, that
 only `ridl lock` writes: a `next N` line, then one entry per interface,
 `Name N`, keyed by the interface's **catalog name** or, for an inline shape, by
 `service:` and the service's global name (§14.5), such as
-`service:veh.hvac.Cabin`. The catalog name of a declared interface is its source
-package relative to the unit, then its name, joined by `.`:
-`cluster.SpeedDisplay` for an interface of the source package
-`com.example.hmi.cluster` in the unit `com.example.hmi`, and `Session` for an
-interface of the root source package. The key is therefore one identifier or a
-dotted path of identifiers ending in the interface name. The number is 1-based,
-per unit, and is the interface's routing identity; a rename keeps it, and an
-entry is never removed or renumbered — a retired interface keeps its line with
-the word `retired`, and its number is never allocated again. A declaration with
-no entry compiles with a **provisional** number, taken from `next` upward in
-byte order of the name — the lock key without the `service:` prefix of an inline
-shape, with an interface before an inline shape of the same name — over the
-whole unit. A provisional number carries no identity until plain `ridl lock`
-allocates and records it. The compiler reads the file as a unit input and
-refuses the departures it cannot resolve: a live entry with no declaration is
-**RIDL-409**, fixed on the branch that made the change with
+`service:veh.hvac.Cabin`. The file is UTF-8 and may start with one byte order
+mark, which carries no meaning, as in a source file (typl §2.1); a mark anywhere
+else makes the file malformed, and `ridl lock` writes the file without one. The
+catalog name of a declared interface is its source package relative to the unit,
+then its name, joined by `.`: `cluster.SpeedDisplay` for an interface of the
+source package `com.example.hmi.cluster` in the unit `com.example.hmi`, and
+`Session` for an interface of the root source package. The key is therefore one
+identifier or a dotted path of identifiers ending in the interface name. The
+number is 1-based, per unit, and is the interface's routing identity; a rename
+keeps it, and an entry is never removed or renumbered — a retired interface
+keeps its line with the word `retired`, and its number is never allocated again.
+A declaration with no entry compiles with a **provisional** number, taken from
+`next` upward in byte order of the name — the lock key without the `service:`
+prefix of an inline shape, with an interface before an inline shape of the same
+name — over the whole unit. A provisional number carries no identity until plain
+`ridl lock` allocates and records it. The compiler reads the file as a unit
+input and refuses the departures it cannot resolve: a live entry with no
+declaration is **RIDL-409**, fixed on the branch that made the change with
 `ridl lock <path> --rename Old=New` or `ridl lock <path> --retire Old`, where
 `<path>` is any path inside the unit and `Old` and `New` are catalog names —
 with a published baseline, `ridl check` names the one `--rename` when exactly

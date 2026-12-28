@@ -119,6 +119,29 @@ fn both_add_one_number_renumbers_theirs() {
     assert_eq!(written, lock(5, "A 1\nB 2\nD 3\nC 4\n"));
 }
 
+/// A side of an interface lock may start with one byte order mark; the
+/// merged file is written without it.
+#[test]
+fn a_side_that_starts_with_a_byte_order_mark_is_merged() {
+    let marked = |text: String| format!("\u{feff}{text}");
+    let ours = lock(4, "A 1\nB 2\nC 3\n");
+    let theirs = lock(4, "A 1\nB 2\nD 3\n");
+
+    let (code, written, stderr) = merge(&marked(base_ab()), &marked(ours), &marked(theirs));
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(written, lock(5, "A 1\nB 2\nC 3\nD 4\n"));
+}
+
+/// An instance lock does not accept the mark, and the driver does not take a
+/// marked instance lock for an interface lock: OURS is left as it was.
+#[test]
+fn a_marked_instance_lock_is_refused() {
+    let side = "\u{feff}# instances.lock — written by ridl lock; do not edit by hand.\nnext 1\n";
+    let (code, written, stderr) = merge(side, side, side);
+    assert_eq!(code, 2, "stderr:\n{stderr}");
+    assert_eq!(written, side);
+}
+
 #[test]
 fn exhausted_renumbering_exits_two_and_leaves_ours_unchanged() {
     for (header, file, ours_entry, theirs_entry, next) in [

@@ -1031,7 +1031,13 @@ pub fn run_lock_merge(base: &Path, ours: &Path, theirs: &Path, marker_size: usiz
         (Ok(base), Ok(ours), Ok(theirs)) => (base, ours, theirs),
         (Err(code), _, _) | (_, Err(code), _) | (_, _, Err(code)) => return code,
     };
-    let has_header = |text: &str| text.lines().any(|line| line == instance_lock::HEADER);
+    // The mark is ignored here so that a marked instance lock is not merged as
+    // an interface lock: its own reader refuses it.
+    let has_header = |text: &str| {
+        text.trim_start_matches('\u{feff}')
+            .lines()
+            .any(|line| line == instance_lock::HEADER)
+    };
     if has_header(&ours_text) || has_header(&theirs_text) {
         merge_texts::<InstanceKey>(
             (base, &base_text),
