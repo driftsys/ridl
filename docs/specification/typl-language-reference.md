@@ -828,6 +828,13 @@ expected when it satisfies the type's constraints (this is how
 is. There is no implicit conversion anywhere in the family — explicit conversion
 is expr/rmdl territory, where unit dimensions decide convertibility (§17.5).
 
+The rule holds for a value that is read through a constant. A constant has the
+named type it declares. A constant with no declared type whose value names
+another constant has that constant's named type. An init (`= value`) of a named
+type, or of a field or signal typed by one, that names a constant of another
+named type is refused (TYPL-109, and RIDL-110 for a signal), and so is a
+constant declaration of a named type (TYPL-108).
+
 Precedent: Ada derived types, Rust newtypes, Haskell `newtype`. Rationale:
 nominal identity is what makes unit safety real — structural typing would let a
 `Torque` flow into a `Speed` port because both are "float in a range", which is

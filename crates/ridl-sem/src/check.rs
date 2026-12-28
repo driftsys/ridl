@@ -1716,10 +1716,12 @@ impl Checker<'_> {
             .map(|backing| backing.syntax().text_range())
             .unwrap_or_else(|| name_range(decl));
         let parts = self.lower_scalar(class, decl.constraint(), span);
+        let named = self.resolution.symbols.get(name).cloned();
         let (declared_init, declared) = self.lower_declared_init(
             decl.init_value(),
             &parts,
             &InitTarget::Scalar(class),
+            named.as_ref(),
             DiagCode::TYPL_109,
         );
         let mut type_def = v2::TypeDef {
@@ -1801,6 +1803,7 @@ impl Checker<'_> {
         // named-type symbol is kept for the §5.7 nominal identity check.
         let mut bounds: Option<(Option<ExactValue>, Option<ExactValue>, String)> = None;
         let mut target_type: Option<Symbol> = None;
+        let mut named_type: Option<Symbol> = None;
         let type_ref = decl.type_ref().map(|path| {
             if let Some(keyword) = primitive_path_keyword(&path) {
                 return keyword;
@@ -1814,6 +1817,7 @@ impl Checker<'_> {
                         }
                         target_type = Some(symbol.clone());
                     }
+                    named_type = Some(symbol);
                     canonical
                 }
                 PathTarget::Unresolved(written) => written,
@@ -1839,9 +1843,10 @@ impl Checker<'_> {
 
         // TYPL-108, §5.7 nominal identity: a const of a named type is never
         // initialized from a value of another named type. A value that
-        // references a const of a different named type is the reachable case.
+        // references a const of a different named type, directly or through
+        // constants with no declared type, is the reachable case.
         let nominal_reported = if let (Some(LitKind::ConstRef(source_name)), Some(target)) =
-            (&value_kind, &target_type)
+            (&value_kind, &named_type)
             && let Some((target_display, source_display)) =
                 self.nominal_init_violation(target, source_name)
         {
@@ -2073,23 +2078,45 @@ impl Checker<'_> {
         Some((self.canonical_ref(target), self.canonical_ref(&source_type)))
     }
 
-    /// The named type a constant declares (`const X : T`, T a named type), as
-    /// the resolved type [`Symbol`], resolved in the constant's own defining
-    /// package. `None` when the constant is primitive-typed, untyped, or its
-    /// type does not resolve to a named type.
+    /// The named type of a constant's value, resolved in the constant's own
+    /// defining package: the type it declares (`const X : T`), or, for a
+    /// constant with no declared type whose value names another constant, that
+    /// constant's (expr-core §5.1). `None` for a primitive-typed constant, a
+    /// constant that holds a literal and declares no type, a type that does not
+    /// resolve, and a reference cycle.
     fn const_named_type(&self, symbol: &Symbol) -> Option<Symbol> {
-        let Definition::Const(decl) = self.find_definition(symbol)? else {
-            return None;
-        };
-        let path = decl.type_ref()?;
-        if primitive_path_keyword(&path).is_some() {
-            return None;
-        }
-        let package = self.package_handle(&symbol.package)?;
-        let resolution = resolve_package(self.db, self.ws, package, self.std);
-        match self.lookup_path_in(&resolution, &path) {
-            Some(type_symbol) if type_symbol.kind == SymbolKind::Type => Some(type_symbol),
-            _ => None,
+        let mut symbol = symbol.clone();
+        let mut visited = HashSet::new();
+        loop {
+            if symbol.kind != SymbolKind::Const
+                || !visited.insert((symbol.package.clone(), symbol.name.clone()))
+            {
+                return None;
+            }
+            let Definition::Const(decl) = self.find_definition(&symbol)? else {
+                return None;
+            };
+            let package = self.package_handle(&symbol.package)?;
+            let resolution = resolve_package(self.db, self.ws, package, self.std);
+            if let Some(path) = decl.type_ref() {
+                if primitive_path_keyword(&path).is_some() {
+                    return None;
+                }
+                return self.lookup_path_in(&resolution, &path).filter(|named| {
+                    matches!(
+                        named.kind,
+                        SymbolKind::Type
+                            | SymbolKind::Enum
+                            | SymbolKind::EnumSet
+                            | SymbolKind::Struct
+                            | SymbolKind::Union
+                    )
+                });
+            }
+            let LitKind::ConstRef(name) = literal_kind(&decl.value()?) else {
+                return None;
+            };
+            symbol = resolution.symbols.get(&name)?.clone();
         }
     }
 
@@ -2529,11 +2556,15 @@ impl Checker<'_> {
     /// `violation` is the code an out-of-constraint init draws: TYPL-109 at
     /// the vocabulary layer (types and fields), RIDL-110 for a signal's
     /// `= value` override (ridl §4.4) — one validation, two codes.
+    /// `named` is the named type the init belongs to, when there is one: a
+    /// reference to a constant of another named type draws `violation`
+    /// (typl §5.7) and lowers no init.
     fn lower_declared_init(
         &mut self,
         init: Option<ast::InitValue>,
         parts: &ScalarParts,
         target: &InitTarget,
+        named: Option<&Symbol>,
         violation: DiagCode,
     ) -> (Option<String>, Option<v2::InitValue>) {
         let Some(literal) = init.as_ref().and_then(ast::InitValue::literal) else {
@@ -2545,6 +2576,19 @@ impl Checker<'_> {
             LitKind::Str(text) => Some(ConstValue::Text(text)),
             LitKind::Regex(text) => Some(ConstValue::Regex(text)),
             LitKind::ConstRef(name) => {
+                if let Some(named) = named
+                    && let Some((target_display, source_display)) =
+                        self.nominal_init_violation(named, &name)
+                {
+                    self.error(
+                        violation,
+                        literal.syntax().text_range(),
+                        format!(
+                            "init reference `{name}` of type `{source_display}` cannot initialize a value of type `{target_display}` — nominal types are not interchangeable (§5.7)",
+                        ),
+                    );
+                    return (None, None);
+                }
                 let value = self.const_value_in(self.pkg, &name);
                 if value.is_none() {
                     self.error(
@@ -2867,10 +2911,15 @@ impl Checker<'_> {
             .as_ref()
             .map(|l| self.field_init_target(&l.ty))
             .unwrap_or(InitTarget::Unknown);
+        let named = lowered.as_ref().and_then(|l| match l.ty.kind.as_ref() {
+            Some(v2::field_type::Kind::Named(name)) => self.resolve_canonical(name),
+            _ => None,
+        });
         let (declared_init, declared) = self.lower_declared_init(
             field.init_value(),
             &bounds_parts,
             &target,
+            named.as_ref(),
             DiagCode::TYPL_109,
         );
         // A field without a declared init derives one from the §5.8 table
@@ -5360,6 +5409,7 @@ impl Checker<'_> {
                                 Some(init_value),
                                 &parts,
                                 &self.symbol_init_target(&symbol),
+                                Some(&symbol),
                                 DiagCode::RIDL_110,
                             );
                         }
@@ -11264,6 +11314,99 @@ mod tests {
         assert_eq!(codes(&checked), vec!["TYPL-108"]);
         assert!(checked.diagnostics[0].message.contains("Speed"));
         assert!(checked.diagnostics[0].message.contains("Torque"));
+    }
+
+    const NOMINAL_TYPES: &str = "package app\n\
+type Ms    : m/s  [0.0..100.0]\n\
+type Speed : km/h [0.0..300.0]\n\
+enum Gear { PARK = 0, DRIVE = 1 }\n\
+const OTHER : Ms = 10.0\n";
+
+    fn nominal_codes(rest: &str) -> Vec<String> {
+        let checked = check_ridl("app", &format!("{NOMINAL_TYPES}{rest}"));
+        codes(&checked)
+            .iter()
+            .map(|code| code.to_string())
+            .collect()
+    }
+
+    fn assert_nominal_refused(rest: &str, code: &str) {
+        let got = nominal_codes(rest);
+        let got: Vec<&str> = got
+            .iter()
+            .map(String::as_str)
+            .filter(|code| *code != "TYPL-102")
+            .collect();
+        assert_eq!(got, vec![code], "{rest}");
+    }
+
+    #[test]
+    fn a_signal_init_refuses_a_constant_of_another_named_type() {
+        assert_nominal_refused(
+            "interface I { signal s : Speed = OTHER @[..50ms] }\n",
+            "RIDL-110",
+        );
+    }
+
+    #[test]
+    fn a_type_init_refuses_a_constant_of_another_named_type() {
+        assert_nominal_refused("type Cruise : km/h [0.0..300.0] = OTHER\n", "TYPL-109");
+    }
+
+    #[test]
+    fn a_field_init_refuses_a_constant_of_another_named_type() {
+        assert_nominal_refused("struct W { s : Speed = OTHER }\n", "TYPL-109");
+    }
+
+    #[test]
+    fn an_init_refuses_an_untyped_alias_of_another_named_type() {
+        assert_nominal_refused(
+            "const ALIAS = OTHER\nstruct W { s : Speed = ALIAS }\n",
+            "TYPL-109",
+        );
+    }
+
+    #[test]
+    fn an_init_refuses_an_enum_constant_for_a_numeric_type() {
+        assert_nominal_refused(
+            "const G : Gear = 1\nstruct W { s : Speed = G }\n",
+            "TYPL-109",
+        );
+    }
+
+    #[test]
+    fn a_constant_refuses_an_untyped_alias_of_another_named_type() {
+        assert_nominal_refused("const ALIAS = OTHER\nconst K : Speed = ALIAS\n", "TYPL-108");
+    }
+
+    #[test]
+    fn a_constant_refuses_an_enum_constant_for_a_numeric_type() {
+        assert_nominal_refused("const G : Gear = 1\nconst K : Speed = G\n", "TYPL-108");
+    }
+
+    #[test]
+    fn an_enum_constant_refuses_a_constant_of_another_named_type() {
+        assert_nominal_refused("const ONE : Ms = 1\nconst K : Gear = ONE\n", "TYPL-108");
+    }
+
+    #[test]
+    fn an_init_accepts_a_constant_of_the_same_type_or_of_no_named_type() {
+        let got = nominal_codes(
+            "const SAME : Speed = 1.0\n\
+const ALIAS = SAME\n\
+const LITERAL = 2.0\n\
+const BARE : float = 3.0\n\
+const LAUNDERED : float = OTHER\n\
+struct W {\n\
+  a : Speed = SAME\n\
+  b : Speed = ALIAS\n\
+  c : Speed = LITERAL\n\
+  d : Speed = BARE\n\
+  e : Speed = LAUNDERED\n\
+}\n\
+interface I { signal s : Speed = ALIAS @[..50ms] }\n",
+        );
+        assert!(got.iter().all(|code| code == "TYPL-102"), "{got:?}");
     }
 
     /// A const of a named type initialized from another const of the *same*

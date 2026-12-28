@@ -2126,14 +2126,15 @@ restated here.
 
 **Init validation — RIDL-110.** Signal overrides use the same declared-init
 validation as typl types and struct fields (typl §5.8). Literal kinds and
-resolved constant kinds must match the backing, and unresolved references are
-invalid; numeric values must satisfy range and step constraints, integers must
-lie in the `int64` domain (typl §4.2), and floats must fit the finite binary64
-backing domain; strings must satisfy length and pattern constraints. An enum
-override must be an exactly integral declared discriminant. Struct, union,
-tuple, collection and enum-set overrides are rejected because the init syntax
-defines no value spelling for them. This closes the M2 portion of
-driftsys/ridl#172; the other items in that issue retain their own dispositions.
+resolved constant kinds must match the backing, a constant of another named type
+is invalid (typl §5.7), and unresolved references are invalid; numeric values
+must satisfy range and step constraints, integers must lie in the `int64` domain
+(typl §4.2), and floats must fit the finite binary64 backing domain; strings
+must satisfy length and pattern constraints. An enum override must be an exactly
+integral declared discriminant. Struct, union, tuple, collection and enum-set
+overrides are rejected because the init syntax defines no value spelling for
+them. This closes the M2 portion of driftsys/ridl#172; the other items in that
+issue retain their own dispositions.
 
 ### 16.2 Streams (RIDL-2xx)
 
