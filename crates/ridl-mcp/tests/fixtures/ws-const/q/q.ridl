@@ -2,6 +2,7 @@ package k.q
 
 import k.p.Level
 import k.p.IMPORTED_BOUND
+import k.p.TWIN
 import k.p.ALIASED_COUNT as COUNT
 import k.p.IMPORTED_INIT
 import k.p.ALIASED_REQUIRE as FLOOR
@@ -15,3 +16,12 @@ struct Started { level : Level = IMPORTED_INIT }
 interface Remote {
   command set(value : Level) [ require value >= FLOOR ] @[..1s]
 }
+
+const SHARED : integer = 2
+
+type SharedBound : integer [0..SHARED]
+
+// The name of a type of `k.p` that uses `k.p.TWIN`; this one does not.
+type Twin : integer [0..5]
+
+type TwinUser : integer [0..TWIN]

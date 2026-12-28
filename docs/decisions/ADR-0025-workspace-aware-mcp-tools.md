@@ -66,9 +66,9 @@ manifest overlays. The [MCP contract](../../crates/ridl-mcp/README.md#tools)
 records the schema structure and overlay description changes.
 
 Amended 2026-12-28 (driftsys/ridl#1607): decision 3 gets one exception. The
-checked IR holds the value of a bound or an init and not the name of the
-constant that gives it, so for a value constant `ridl_references` also reads the
-syntax trees of the workspace. The tool surface does not change.
+checked IR names a constant only where a `match` uses a regex constant, so for a
+constant `ridl_references` also reads the syntax trees of the workspace. The
+tool surface does not change.
 
 ## Context
 

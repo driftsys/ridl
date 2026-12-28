@@ -73,15 +73,16 @@ The behaviour that is not in the README:
   type reference. The IR writes a reference in the same package as a bare `Name`
   and a reference across packages as `pkg.Name`, so a bare reference is
   qualified with its own package before the comparison. A standard type cannot
-  refer to a workspace type, which is why `ridl.std` is not walked. The IR holds
-  the value of a bound or an init, and not the name of the constant that gives
-  it. So for a value constant the tool also reads the syntax trees of the files
-  of each workspace package: each literal that is a name, and each name in a
-  contract clause that no parameter, signal or `result` hides. Each name
-  resolves in the view of its package (`Resolution.symbols`), so an import alias
-  resolves. The lookup, result and service-target contracts are specified in the
-  README's [`ridl_references`](../../crates/ridl-mcp/README.md#ridl_references)
-  section.
+  refer to a workspace type, which is why `ridl.std` is not walked. The IR names
+  a constant only where a `match` uses a regex constant; for a bound, an init or
+  the value of another constant it holds the value. So for a constant the tool
+  also reads the syntax trees of the files of each workspace package: each
+  literal that is a name, and each name in a contract clause. In a clause a
+  parameter of the interaction and `result` hide a constant of the same name,
+  and in a `require` so does a signal of the interface. Each name resolves in
+  the view of its package (`Resolution.symbols`), so an import alias resolves.
+  The lookup, result and service-target contracts are specified in the README's
+  [`ridl_references`](../../crates/ridl-mcp/README.md#ridl_references) section.
 - **rsdl component uses.** `ridl_references` and `ridl_dependencies` also read
   the lowered system, `WorkspaceOutput.system`, because components exist only
   there. For each component whose `package` is not empty, each `Require` whose

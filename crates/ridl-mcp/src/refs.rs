@@ -139,10 +139,11 @@ fn is_shadowed(path: &SyntaxNode, name: &str) -> bool {
                 }))
 }
 
-/// The uses of the value constant `name` of `package` in the package at
-/// `index`, as `(declaration, interaction)`. The IR holds the value of a bound
-/// or an init and not the constant's name, so the uses are read from the
-/// source: a literal that is a name, and a name in a contract clause.
+/// The uses of the constant `name` of `package` in the package at `index`, as
+/// `(declaration, interaction)`, read from the source: a literal that is a
+/// name, and a name in a contract clause. The IR names a regex constant where
+/// a `match` uses it. It holds the value, and not the name, of a constant that
+/// gives a bound, an init or the value of another constant.
 fn constant_uses(
     snap: &Snapshot,
     index: usize,
@@ -200,13 +201,12 @@ pub fn references(snap: &Snapshot, input: &NameInput) -> Result<ReferencesOutput
     let found = find(snap, &input.name, input.from.as_deref())?;
     let target = found.item.canonical_name(&found.package);
     let mut references = Vec::new();
-    // A regex constant is named in the IR, so the walk over the IR finds it.
-    let value_constant = matches!(
+    let is_constant = matches!(
         found.item,
-        Item::Decl(d) if matches!(&d.kind, Some(decl::Kind::ConstDef(c)) if c.regex.is_none())
+        Item::Decl(d) if matches!(d.kind, Some(decl::Kind::ConstDef(_)))
     );
     for (i, checked) in snap.output.checked.iter().enumerate() {
-        let constant_uses = if value_constant {
+        let constant_uses = if is_constant {
             constant_uses(snap, i, &found.package, found.item.name())
         } else {
             Vec::new()
@@ -904,6 +904,21 @@ mod tests {
             // A doc link is not a use.
             ("DOC_ONLY", &[]),
             ("UNUSED", &[]),
+            // A regex constant that is the value of another constant.
+            ("PATTERN_COPIED", &[(P, "PATTERN_COPY", None)]),
+            (
+                "PATTERN_BOTH",
+                &[(P, "Matched", None), (P, "PATTERN_TEXT", None)],
+            ),
+            // `k.q` declares a constant of the same name.
+            ("SHARED", &[(P, "SharedBound", None)]),
+            // A parameter hides the name in its own interaction only.
+            ("PARAMETER_ELSEWHERE", &[(P, "Names", Some("second"))]),
+            // A `require` reads no event, so it reads the constant.
+            ("EVENT_NAME", &[(P, "Names", Some("third"))]),
+            // `k.q` declares a type of the same name as the user.
+            ("TWIN", &[(P, "Twin", None), (Q, "TwinUser", None)]),
+            ("SECOND_FILE", &[(P, "k.p.Second", Some("level"))]),
             ("IMPORTED_BOUND", &[(Q, "Bound", None)]),
             ("ALIASED_COUNT", &[(Q, "Counted", None)]),
             ("IMPORTED_INIT", &[(Q, "Started", None)]),
@@ -923,6 +938,14 @@ mod tests {
             })
             .collect();
         assert!(wrong.is_empty(), "wrong rows:\n{}", wrong.join("\n"));
+    }
+
+    /// The source is read for constants only: an enum that a clause names
+    /// gets no reference from the source.
+    #[test]
+    fn a_clause_is_not_read_for_a_target_that_is_not_a_constant() {
+        let snap = snapshot(&fixture("ws-const"), &[]).unwrap();
+        assert_eq!(constant_references(&snap, "Gear"), []);
     }
 
     #[test]

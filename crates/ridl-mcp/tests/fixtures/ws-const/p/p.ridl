@@ -29,6 +29,15 @@ const HIDDEN : Level = 1
 const result : Level = 1
 const DOC_ONLY : integer = 1
 const UNUSED : integer = 1
+const PATTERN_COPIED = /x+/
+const PATTERN_COPY = PATTERN_COPIED
+const PATTERN_BOTH = /y+/
+const PATTERN_TEXT : string = PATTERN_BOTH
+const SHARED : integer = 1
+const PARAMETER_ELSEWHERE : Level = 1
+const EVENT_NAME : Level = 1
+const TWIN : integer = 3
+const SECOND_FILE : Level = 1
 const IMPORTED_BOUND : integer = 9
 const ALIASED_COUNT : integer = 2
 const IMPORTED_INIT : Level = 1
@@ -42,6 +51,11 @@ type Length : string [LENGTH]
 type LengthRange : string [LENGTH_MIN..LENGTH_MAX]
 type TextInit : string [0..4] = TEXT_INIT
 const COPY : integer = COPIED
+
+type Copied : string [1..8 match PATTERN_COPY]
+type Matched : string [1..8 match PATTERN_BOTH]
+type SharedBound : integer [0..SHARED]
+type Twin : integer [0..TWIN]
 
 struct FieldInit {
   level : Level = FIELD_INIT
@@ -67,6 +81,19 @@ interface Control {
   signal HIDDEN : Level @[1s..2s]
   command watch() [ require HIDDEN > 0 ] @[..1s]
   query read() : Level [ ensure result >= HIDDEN ] @[..1s]
+}
+
+interface Names {
+  command first(PARAMETER_ELSEWHERE : Level) [ require PARAMETER_ELSEWHERE > 0 ] @[..1s]
+  command second() [ require PARAMETER_ELSEWHERE > 0 ] @[..1s]
+  event EVENT_NAME : Level @[1s..]
+  command third() [ require EVENT_NAME > 0 ] @[..1s]
+}
+
+enum Gear { PARK = 0 }
+
+interface Shifts {
+  command shift() [ require Gear.PARK == Gear.PARK ] @[..1s]
 }
 
 service Inline {
