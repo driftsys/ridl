@@ -704,10 +704,10 @@ diag_codes! {
         RIDL_101 = "RIDL-101", Error,
             "timing range `@[X..Y]` with `X > Y`, also an `@[X..]` on a `command` or a `query` whose default maximum is shorter than X";
 
-        /// A zero or negative timing duration (ridl §9.2, §16.1). Emitted by the
-        /// checker.
+        /// A timing duration that is zero or negative (ridl §9.2, §16.1), or
+        /// above the largest duration of ridl §2.1. Emitted by the checker.
         RIDL_102 = "RIDL-102", Error,
-            "zero or negative timing duration";
+            "timing duration that is zero, negative or above the largest duration";
 
         /// A strict-periodic `@Xms` annotation on a kind other than `signal` —
         /// the isochronous mode belongs to state alone (ridl §9.2, §16.1).
@@ -1074,7 +1074,8 @@ diag_codes! {
         /// A `require`/`ensure` expression outside the guaranteed subset (ridl §13,
         /// §16.3; expr-core specification §8 — one code for the whole boundary,
         /// with a message naming the offending form). Also covers a numeric literal
-        /// outside the finite binary64 range (expr-core §5.3). Error. Emitted by
+        /// outside the finite binary64 range (expr-core §5.3) and a duration
+        /// literal above the largest duration of ridl §2.1. Error. Emitted by
         /// the checker.
         RIDL_306 = "RIDL-306", Error,
             "`require`/`ensure` expression outside the guaranteed subset";

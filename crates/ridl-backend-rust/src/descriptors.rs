@@ -607,7 +607,7 @@ fn member_row(
     let ordinal = Literal::u32_unsuffixed(slot);
     let member = declared(interaction.name.as_ref());
     let name = member;
-    let timing = timing_tokens(interaction.timing.as_ref());
+    let timing = timing_tokens(interaction.timing.as_ref())?;
 
     let (kind, timing, payloads) = match interaction.shape.as_ref() {
         Some(v1::interaction::Shape::Signal(signal)) => (
@@ -1011,9 +1011,9 @@ fn max_size_const(sizes: &[TokenStream]) -> TokenStream {
     }
 }
 
-fn timing_tokens(timing: Option<&v1::Timing>) -> TokenStream {
+fn timing_tokens(timing: Option<&v1::Timing>) -> Result<TokenStream, GenerateError> {
     let Some(timing) = timing else {
-        return quote! { ::core::option::Option::None };
+        return Ok(quote! { ::core::option::Option::None });
     };
     let mode = match v1::TimingMode::try_from(timing.mode).unwrap_or(v1::TimingMode::Unspecified) {
         v1::TimingMode::StrictPeriodic => {
@@ -1021,37 +1021,30 @@ fn timing_tokens(timing: Option<&v1::Timing>) -> TokenStream {
         }
         _ => quote! { ::ridl_rt::contract::TimingMode::Range },
     };
-    let min = duration_tokens(timing.min_us.as_deref());
-    let max = duration_tokens(timing.max_us.as_deref());
-    quote! {
+    let min = duration_tokens(timing.min_us.as_deref())?;
+    let max = duration_tokens(timing.max_us.as_deref())?;
+    Ok(quote! {
         ::core::option::Option::Some(
             ::ridl_rt::contract::Timing { mode: #mode, min: #min, max: #max },
         )
-    }
+    })
 }
 
-fn duration_tokens(micros: Option<&str>) -> TokenStream {
-    match micros {
-        None => quote! { ::core::option::Option::None },
-        Some(text) => {
-            let value = parse_micros(text);
-            let literal = Literal::i64_unsuffixed(value);
-            quote! { ::core::option::Option::Some(::ridl_rt::sample::Duration(#literal)) }
-        }
-    }
-}
-
-/// Parses an exact-decimal microsecond string to the `i64` microseconds a
-/// `Duration` holds. A whole-microsecond value parses directly; a fractional
-/// one is rounded, which the fixture never exercises.
-fn parse_micros(text: &str) -> i64 {
-    if let Ok(value) = text.parse::<i64>() {
-        value
-    } else if let Ok(value) = text.parse::<f64>() {
-        value.round() as i64
-    } else {
-        0
-    }
+/// The `Duration` of an exact-decimal microsecond string. The checker accepts
+/// no bound that `Duration` cannot hold (ridl §2.1), so the error is reached
+/// only by IR that did not pass it; no other value is emitted in its place.
+fn duration_tokens(micros: Option<&str>) -> Result<TokenStream, GenerateError> {
+    let Some(text) = micros else {
+        return Ok(quote! { ::core::option::Option::None });
+    };
+    let value = text.parse::<i64>().map_err(|_| GenerateError {
+        message: format!(
+            "timing bound `{text}` is not a whole number of microseconds that \
+             `ridl_rt::sample::Duration` holds"
+        ),
+    })?;
+    let literal = Literal::i64_unsuffixed(value);
+    Ok(quote! { ::core::option::Option::Some(::ridl_rt::sample::Duration(#literal)) })
 }
 
 /// The method parameter binding: the given name when the body reads it, or the

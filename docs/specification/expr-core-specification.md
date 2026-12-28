@@ -311,6 +311,9 @@ type or an expression over one, not a bare literal or a constant declared
 without a type. A float-backed operand takes any literal of the finite binary64
 range.
 
+A duration literal is refused with RIDL-306 if it is above 9223372036854775807
+microseconds, the largest duration of ridl §2.1.
+
 Rules the table implies, stated explicitly:
 
 - **The root of a `require`/`ensure` expression must be boolean.** A non-boolean

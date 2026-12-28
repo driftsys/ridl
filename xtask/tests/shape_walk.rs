@@ -202,11 +202,14 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/descriptor_generation.rs",
-        lines: 1,
+        lines: 2,
         why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not of \
               `Package::interfaces`: the model's list is lowered from \
               `Package::shapes()`, and the test finds the named `Cabin` \
-              interface in it to check a streamed reply's reservation",
+              interface in it to check a streamed reply's reservation; the second \
+              read is a test fixture edit of `Package::interfaces`, which \
+              sets a bound on the first timed signal of all interfaces to \
+              show that the generator refuses it",
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_generation.rs",

@@ -92,13 +92,13 @@ impl std::error::Error for AttachError {}
 /// [`Loopback::register`] does for a generated interface.
 ///
 /// A fractional bound is rounded to the nearest microsecond with halves away
-/// from zero, as `parse_micros` of `ridl-backend-rust` rounds it for a generated
-/// descriptor. The other cases differ from `parse_micros`, which falls back to 0
-/// for text that is not a number and saturates a value that does not fit: a
-/// member whose `min_us` or `max_us` is written with a minus sign (including
-/// `-0`, `-0.0` and a value that underflows to it), is not a number, is not
-/// finite, or does not fit the clock type is left untimed here, and reads
-/// `Unbounded`.
+/// from zero. A member whose `min_us` or `max_us` is written with a minus sign
+/// (including `-0`, `-0.0` and a value that underflows to it), is not a number,
+/// is not finite, or does not fit the clock type is left untimed here, and
+/// reads `Unbounded`. A generated descriptor differs: `ridl-backend-rust`
+/// refuses a bound that does not read as an `i64` count of microseconds, a
+/// fractional one included, and keeps a negative one as a negative `Duration`.
+/// The checker refuses a source that would carry either (ridl §2.1, §9.2).
 fn record_timings(store: &Loopback, bytes: &[u8]) {
     use ridl_descriptor::TimingMode as Wire;
     use ridl_rt::contract::{Timing, TimingMode};

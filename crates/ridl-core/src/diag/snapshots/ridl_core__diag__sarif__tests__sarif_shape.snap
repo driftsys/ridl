@@ -730,7 +730,7 @@ expression: log
             {
               "id": "RIDL-102",
               "shortDescription": {
-                "text": "zero or negative timing duration"
+                "text": "timing duration that is zero, negative or above the largest duration"
               },
               "defaultConfiguration": {
                 "level": "error"
