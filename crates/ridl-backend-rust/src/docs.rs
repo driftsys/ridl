@@ -503,14 +503,7 @@ fn fenced(doc: &str, start: usize, code: &str) -> (std::ops::Range<usize>, Strin
     // What stands before the code on its first line is the markers of the
     // containers, then the four columns of the block.
     let line = doc[first..].split('\n').next().unwrap_or_default();
-    let mut container = line.strip_suffix(code[0]).unwrap_or_default();
-    if let Some(rest) = container.strip_suffix('\t') {
-        container = rest;
-    } else {
-        for _ in 0..4 {
-            container = container.strip_suffix(' ').unwrap_or(container);
-        }
-    }
+    let container = container_prefix(line, code[0]);
     // A list marker is written once; the lines after it are indented to it.
     let following: String = container
         .chars()
@@ -533,6 +526,42 @@ fn fenced(doc: &str, start: usize, code: &str) -> (std::ops::Range<usize>, Strin
     out.push_str(&following);
     out.push_str(&fence);
     (first..end, out)
+}
+
+/// The markers of the containers of an indented code block, from its first
+/// source line `line` and that line of the `code` it holds: everything before
+/// the column where the block's four columns of indentation begin. A tab is
+/// read as CommonMark reads it, to the next column that is a multiple of
+/// four, and is written back as spaces.
+fn container_prefix(line: &str, code: &str) -> String {
+    /// The column after `text`, which starts at column 0.
+    fn column(text: &str) -> usize {
+        text.chars().fold(0, |column, c| match c {
+            '\t' => column + 4 - column % 4,
+            _ => column + 1,
+        })
+    }
+    let visible = code.trim_start_matches([' ', '\t']);
+    let before = line.strip_suffix(visible).unwrap_or_default();
+    let indented = column(&code[..code.len() - visible.len()]);
+    let width = column(before).saturating_sub(indented + 4);
+    let mut prefix = String::new();
+    for c in before.chars() {
+        let next = if c == '\t' {
+            prefix.len() + 4 - prefix.len() % 4
+        } else {
+            prefix.len() + 1
+        };
+        if prefix.len() >= width {
+            break;
+        }
+        if c == '\t' {
+            prefix.extend(std::iter::repeat_n(' ', next.min(width) - prefix.len()));
+        } else {
+            prefix.push(c);
+        }
+    }
+    prefix
 }
 
 /// Shortens after all sections are assembled: a reference definition in any
@@ -682,6 +711,60 @@ fn rendered_link(link: &v1::DocLink, links: &Links<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [`tag_code_blocks`] over the doc comment lines of `doc`, each written
+    /// with the one space every rendered line starts with.
+    fn tagged(doc: &[&str]) -> Vec<String> {
+        let lines = doc.iter().map(|line| match *line {
+            "" => String::new(),
+            line => format!(" {line}"),
+        });
+        tag_code_blocks(lines.collect())
+    }
+
+    #[test]
+    fn an_indented_block_on_the_line_of_a_list_marker_stays_in_the_item() {
+        assert_eq!(
+            tagged(&["-     code", "      more"]),
+            [" - ```text", "   code", "   more", "   ```"]
+        );
+    }
+
+    #[test]
+    fn an_indented_block_on_the_first_line_of_a_quote_stays_in_the_quote() {
+        assert_eq!(tagged(&[">     code"]), [" > ```text", " > code", " > ```"]);
+    }
+
+    #[test]
+    fn the_fence_is_longer_than_a_run_of_backticks_in_the_block() {
+        assert_eq!(
+            tagged(&["    ```", "    x"]),
+            [" ````text", " ```", " x", " ````"]
+        );
+    }
+
+    #[test]
+    fn a_tab_is_read_as_the_columns_up_to_the_next_tab_stop() {
+        assert_eq!(tagged(&["\tlet x;"]), [" ```text", " let x;", " ```"]);
+        // In a list item: the tab and four spaces are eight columns, of which
+        // two are the item's and four the block's.
+        assert_eq!(
+            tagged(&["- item", "", "\t    let x = @;", "", "# Rules"]),
+            [
+                " - item",
+                "",
+                "   ```text",
+                "     let x = @;",
+                "   ```",
+                "",
+                " # Rules"
+            ]
+        );
+        assert_eq!(
+            tagged(&["- item", "", "\t\tlet x;"]),
+            [" - item", "", "   ```text", "     let x;", "   ```"]
+        );
+    }
 
     #[test]
     fn shortening_preserves_link_text_inside_code() {
