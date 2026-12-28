@@ -265,7 +265,8 @@ declared types of the constants in between are not read. A constant declared
 `integer` or `float` is a bare `integer` or `float` value (§5.2) when that
 literal is a number, and a whole number for `integer`. A contract expression
 that reads a constant declared `boolean`, `integer` or `float` whose chain does
-not end in such a literal is RIDL-306.
+not end in such a literal is RIDL-306, and the declaration of that constant is
+TYPL-108 (typl §6.1).
 
 A reference typed outside these five domains is outside the subset. In
 particular, field access on a **struct-typed** reference (`filter.severity`) is

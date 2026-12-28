@@ -1494,3 +1494,16 @@ fn a_chain_to_a_boolean_constant_is_evaluated_as_its_value() {
         "C && D",
     );
 }
+
+#[test]
+fn an_undeclared_value_of_an_open_enum_constant_is_evaluated() {
+    let dir = TempDir::new("open_enum_constant");
+    dir.write("ridl.toml", MANIFEST);
+    dir.write(
+        "app.ridl",
+        "package app\n\nopen enum Dtc {\n  AA = 0\n  BB = 1\n}\n\nconst UNKNOWN : Dtc = 5\n\n\
+         interface I {\n  command c(x: Dtc) [\n    require x == UNKNOWN\n  ] @[..50ms]\n}\n",
+    );
+    let (code, stdout, stderr) = ridl(&["test", dir.path().to_str().expect("a UTF-8 path")]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+}

@@ -828,6 +828,14 @@ expected when it satisfies the type's constraints (this is how
 is. There is no implicit conversion anywhere in the family — explicit conversion
 is expr/rmdl territory, where unit dimensions decide convertibility (§17.5).
 
+The checker applies the rule where an init (`= value`) or a constant declaration
+of a named type names a constant. It compares that type with the named type of
+the named constant: the type the constant declares, or, when it declares none,
+the named type of the constant it names in turn. A different type is refused
+(TYPL-109 for a type or field init, RIDL-110 for a signal, TYPL-108 for a
+constant). A constant declared with a primitive has no named type for this
+check, and a range or length bound that names a constant is not compared.
+
 Precedent: Ada derived types, Rust newtypes, Haskell `newtype`. Rationale:
 nominal identity is what makes unit safety real — structural typing would let a
 `Torque` flow into a `Speed` port because both are "float in a range", which is
@@ -925,7 +933,18 @@ const IDLE_RPM       : RPM     = 800.0
 ```
 
 `SCREAMING_SNAKE` naming. The declared value must satisfy the constant's type
-constraints (TYPL-108). Reuse:
+constraints (TYPL-108). The value is read at the end of a chain of constant
+references. A `boolean` constant takes `true` or `false`, an `integer` constant
+a whole number and a `float` constant a number. A `string` or `bytes` constant
+refuses a number and a boolean. A constant of a named type with one of these
+backings follows the rule of its backing and also satisfies the type's range,
+step, length and pattern constraints; a regex literal in a constant of a named
+`string` or `bytes` type is not checked against them. A constant of a strict
+enum takes one of its declared integer values, and a constant of an open enum a
+whole number (§8.1), which the checker reads in the `int64` domain. A struct or
+union type has no literal form (§5.8), so its constant takes no value. A
+reference that resolves to no value is refused in a constant that declares a
+primitive, a named scalar, an enum, a struct or a union type. Reuse:
 
 ```ridl
 type Speed : km/h [0.0..MAX_SPEED step 0.5]
