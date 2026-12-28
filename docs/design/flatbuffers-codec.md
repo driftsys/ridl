@@ -170,16 +170,16 @@ there can be none.
 
 The schema first writes a reference to a table of the package itself by its
 short name, or fully qualified (`a.b.Z`) where the schema of a parent package
-(`a`) declares the same name, a generated name included. The pass described
-below changes a spelling that `flatc` would bind to another declaration. `flatc`
-also looks a short name up in the parent namespaces: it takes a parent's enum or
-union before any table of the package, and a parent's table where the package's
-own table is not yet declared (driftsys/ridl#1611). The parent counts also where
-the schema does not include it, because a third schema can include the parent's
-file first. A reference to an enum of the package stays short, except for an
-enum named like a scalar type (below), because the emit writes the enum before
-the tables that use it. This codec does not read the schema, so the spelling
-does not change what it encodes.
+(`a`) declares the same name, a generated name included, and no capturing
+package declares it. The pass described below changes a spelling that `flatc`
+would bind to another declaration. `flatc` also looks a short name up in the
+parent namespaces: it takes a parent's enum or union before any table of the
+package, and a parent's table where the package's own table is not yet declared
+(driftsys/ridl#1611). The parent counts also where the schema does not include
+it, because a third schema can include the parent's file first. A reference to
+an enum of the package stays short, except for an enum named like a scalar type
+(below), because the emit writes the enum before the tables that use it. This
+codec does not read the schema, so the spelling does not change what it encodes.
 
 A struct, enum or union named like a FlatBuffers scalar type (`bool`, `int`,
 `float32`) is qualified in every reference, because `flatc` reads the short name
