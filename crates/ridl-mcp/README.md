@@ -172,8 +172,10 @@ constant. An attribute value of an `.rsdl` file is carried as text and is not a
 use. For every target, a doc link is not a use.
 
 Two limits apply to a workspace with errors. When a package declares a name
-twice, a use in the dropped declaration is reported on the kept one. A service
-declared with an old-form name (RIDL-142) is not reported, for any target.
+twice, a use in the dropped declaration is reported on the kept one, or not at
+all where the file of the dropped declaration holds only such duplicates. A
+service declared with an old-form name (RIDL-142) is not reported, for any
+target.
 
 References are reported once per `(declaration, interaction)` pair. Repeated
 fields without an interaction yield one result; two interactions using the same
