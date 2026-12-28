@@ -524,7 +524,7 @@ fn an_internal_scalar_with_an_init_function_is_refused() {
 /// A constant of a bytes type is not emitted, so its name is not written.
 #[test]
 fn a_constant_that_is_not_emitted_takes_a_refused_name() {
-    let body = "type By : bytes [8]\nconst new : By = 1";
+    let body = "type By : bytes [8]\nconst new : By = \"12345678\"";
     assert_eq!(domain_refusal(&package(body)), None, "{body}");
 }
 
