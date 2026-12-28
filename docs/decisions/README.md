@@ -147,9 +147,9 @@ other entry below is Accepted.
   further corrected 2026-09-22, in place, on two facts it stated wrongly. The
   descriptor pool now serves prototext alone. Decision 15 (amended 2026-10-04)
   takes the catalog hash over the protobuf binary of a reduced unit, not over
-  the canonical JSON, follows a constant's value only to a constant of a cycle
-  (amended 2026-12-28), states the determinism rule for that binary, and pins
-  the corpus package's hash with a golden test in the gate; the 2026-10-09
+  the canonical JSON, follows a constant's value only when the whole value is a
+  name (amended 2026-12-28), states the determinism rule for that binary, and
+  pins the corpus package's hash with a golden test in the gate; the 2026-10-09
   amendment makes the hashed input one unit, with interfaces under catalog names
   and reached declarations under full canonical names. A second 2026-10-09
   amendment of decision 15 adds the compatible catalogs: the descriptor and the

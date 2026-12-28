@@ -101,13 +101,12 @@ enum values must fit `int32`; TYPL-225 refuses live values outside that range.
 Enumset widths are unchanged. Decisions 1 to 15 are unchanged.
 
 **Amended 2026-12-28 — decision 15, a constant's value.** A constant's `value`
-is no longer scanned for names. It is looked up whole, and followed only to a
-constant whose own chain of values ends in a cycle, which is the case in which
-`lower_const` stores a written name. A word of a string constant therefore no
-longer pulls a declaration into the closure (driftsys/ridl#1621). The hash
-changes for a unit whose reduced unit held a declaration only because the text
-of a string constant in the closure held its name. Decisions 1 to 14 are
-unchanged.
+is no longer scanned for names. It is looked up whole, without a leading minus
+sign, and whatever declaration it names is followed. A name inside a longer
+string therefore no longer pulls a declaration into the closure
+(driftsys/ridl#1621). The hash changes for a unit whose reduced unit held a
+declaration only because the text of a constant's value held its name among
+other text. Decisions 1 to 14 are unchanged.
 
 The reasoning trail is
 [`docs/archive/2026-08-03-ir-protobuf-encodings-design.md`](../archive/2026-08-03-ir-protobuf-encodings-design.md),
@@ -566,34 +565,35 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       type reference inside a reduced declaration is rewritten to its canonical
       name, so the bytes show which declaration each reference means;
     - the declarations named inside expression strings (a contract clause's
-      `source`) and by a constant's `value` when it holds a name. `lower_const`
-      stores a constant defined as another constant as the resolved value, and
-      keeps the written name only when the chain does not resolve to one: a
-      cycle (`const A : Flag = B` with `const B : Flag = A` over a boolean
-      `Flag`, which `ridl check` accepts) or an unknown name. A constant's
-      `value` is looked up whole, and followed only to a constant whose own
-      chain of values ends in a cycle, so the text of a string constant pulls
-      nothing in. A string constant that spells a constant of a cycle is stored
-      like a written name and is followed, which widens what the hash covers. In
-      a clause, each chain of identifiers joined by `.`, and each dotted prefix
-      of the chain, is followed; a string literal and a number inside the clause
-      are skipped. A name resolves first in the source package that declares the
-      string, then as a qualified `pkg.Name`. A bare name that source package
-      does not hold is the name an import binds — the contract checker accepts
-      only that form for a declaration of another package — and the IR records
-      no imports, so it is looked up in every other source package of the build
-      and every match is reached. A name that matches a declaration it does not
-      mean, such as a parameter named like a type or a bare name two packages
-      declare, also reaches that declaration, which widens what the hash covers.
-      A declaration named through an import alias (typl §3.2) is not reached,
-      because the alias is no declaration's name. The strings themselves are
-      hashed as written, while type references are rewritten to canonical names:
-      a type reference is a field that holds one name, so it can be replaced
-      whole, but an expression string is source text, and rewriting the names
-      inside it would need the expression parser, which `ridl-ir` does not
-      depend on. The IR's other value strings — declared and resolved inits,
-      range bounds and steps, timing bounds — hold resolved values, so a change
-      to a constant they were written with already changes them;
+      `source`) and by a constant's `value` when it is a name. `lower_const`
+      stores a constant defined as another constant as the resolved value. When
+      the chain gives no value it keeps the written name, with its minus sign:
+      for a cycle (`const A : Flag = B` with `const B : Flag = A` over a boolean
+      `Flag`, which `ridl check` accepts), for a chain that ends on something
+      other than a constant, or for an unknown name. A constant's `value` is
+      looked up whole, without a leading minus sign, and whatever declaration it
+      names is followed. The text of a string constant therefore pulls nothing
+      in, except where the whole text is such a name, which is stored the same
+      way and widens what the hash covers. In a clause, each chain of
+      identifiers joined by `.`, and each dotted prefix of the chain, is
+      followed; a string literal and a number inside the clause are skipped. A
+      name resolves first in the source package that declares the string, then
+      as a qualified `pkg.Name`. A bare name that source package does not hold
+      is the name an import binds — the contract checker accepts only that form
+      for a declaration of another package — and the IR records no imports, so
+      it is looked up in every other source package of the build and every match
+      is reached. A name that matches a declaration it does not mean, such as a
+      parameter named like a type or a bare name two packages declare, also
+      reaches that declaration, which widens what the hash covers. A declaration
+      named through an import alias (typl §3.2) is not reached, because the
+      alias is no declaration's name. The strings themselves are hashed as
+      written, while type references are rewritten to canonical names: a type
+      reference is a field that holds one name, so it can be replaced whole, but
+      an expression string is source text, and rewriting the names inside it
+      would need the expression parser, which `ridl-ir` does not depend on. The
+      IR's other value strings — declared and resolved inits, range bounds and
+      steps, timing bounds — hold resolved values, so a change to a constant
+      they were written with already changes them;
     - the interaction's payload limit (`Decl.limit`, an optional `uint32` in
       bytes), set only when an entry of the manifest's `[limits]` table applies
       to the interaction (ADR-0030 decisions 12 and 13). A unit with no
