@@ -828,12 +828,13 @@ expected when it satisfies the type's constraints (this is how
 is. There is no implicit conversion anywhere in the family — explicit conversion
 is expr/rmdl territory, where unit dimensions decide convertibility (§17.5).
 
-The rule holds for a value that is read through a constant. A constant has the
-named type it declares. A constant with no declared type whose value names
-another constant has that constant's named type. An init (`= value`) of a named
-type, or of a field or signal typed by one, that names a constant of another
-named type is refused (TYPL-109, and RIDL-110 for a signal), and so is a
-constant declaration of a named type (TYPL-108).
+The checker applies the rule where an init (`= value`) or a constant declaration
+of a named type names a constant. It compares that type with the named type of
+the named constant: the type the constant declares, or, when it declares none,
+the named type of the constant it names in turn. A different type is refused
+(TYPL-109 for a type or field init, RIDL-110 for a signal, TYPL-108 for a
+constant). A constant declared with a primitive has no named type for this
+check, and a range or length bound that names a constant is not compared.
 
 Precedent: Ada derived types, Rust newtypes, Haskell `newtype`. Rationale:
 nominal identity is what makes unit safety real — structural typing would let a
@@ -932,13 +933,17 @@ const IDLE_RPM       : RPM     = 800.0
 ```
 
 `SCREAMING_SNAKE` naming. The declared value must satisfy the constant's type
-constraints (TYPL-108). This covers the kind of the value, read at the end of a
-chain of constant references: `boolean` takes `true` or `false`, `integer` a
-whole number, `float` a number, and `string` and `bytes` a string literal, or a
-regex literal (§6.2). A named type takes a value of its backing, within its
-range, step, length and pattern constraints; an enum takes one of its declared
-integer values; a struct, union or enum set has no literal and takes no value. A
-reference that resolves to no value is refused too. Reuse:
+constraints (TYPL-108). The value is read at the end of a chain of constant
+references. A `boolean` constant takes `true` or `false`, an `integer` constant
+a whole number and a `float` constant a number. A `string` or `bytes` constant
+refuses a number and a boolean. A constant of a named type with one of these
+backings follows the rule of its backing and also satisfies the type's range,
+step, length and pattern constraints. A constant of a strict enum takes one of
+its declared integer values, and a constant of an open enum any whole number in
+the `int64` domain (§8.1). A struct or union type has no literal (§5.7), so its
+constant takes no value. A reference that resolves to no value is refused in a
+constant that declares a primitive, a named scalar, an enum, a struct or a union
+type. Reuse:
 
 ```ridl
 type Speed : km/h [0.0..MAX_SPEED step 0.5]
