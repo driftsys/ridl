@@ -161,6 +161,36 @@ fn check(root: &Path) -> (i32, String) {
 
 // --- §5 exit 0: the file is written, or there is nothing to change ---------
 
+/// A lock that starts with one byte order mark is read as the same lock
+/// without it. `ridl lock` leaves the file as it is when there is nothing to
+/// write, and writes it without the mark when it rewrites it.
+#[test]
+fn a_lock_with_a_byte_order_mark_is_read_and_rewritten_without_it() {
+    let dir = TempDir::new("byte-order-mark");
+    dir.write("ridl.toml", MANIFEST);
+    dir.write("a.ridl", "package veh.hvac\ninterface Zone {}\n");
+    let marked = format!("\u{feff}{HEADER}next 2\nZone 1\n");
+    let lock_path = dir.write("interfaces.lock", &marked);
+    let args = ["lock".as_ref(), dir.path().as_os_str()];
+
+    let (code, stdout, stderr) = ridl(&args);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "");
+    assert_eq!(std::fs::read_to_string(&lock_path).expect("read"), marked);
+
+    dir.write(
+        "a.ridl",
+        "package veh.hvac\ninterface Zone {}\ninterface Cabin {}\n",
+    );
+    let (code, stdout, stderr) = ridl(&args);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "allocated Cabin 2\n");
+    assert_eq!(
+        std::fs::read_to_string(&lock_path).expect("read"),
+        format!("{HEADER}next 3\nZone 1\nCabin 2\n")
+    );
+}
+
 /// §4 row 1, `ridl lock` column: plain `ridl lock` allocates every
 /// declaration with no entry, in byte order of the name from `next` — the
 /// numbers the checker showed as provisional — and writes the file. A second

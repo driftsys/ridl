@@ -33,6 +33,10 @@
 //!   `service:` prefix is needed because `interface cabin` and
 //!   `service cabin` check clean together in one package.
 //!
+//! The file is UTF-8. It may start with one byte order mark (U+FEFF), which
+//! carries no meaning, as at the start of a source file; a mark anywhere else,
+//! outside a comment line, makes the file malformed. The writer emits no mark.
+//!
 //! The reader ([`parse`]) skips an empty line and every line whose first
 //! non-blank byte is `#`, and trims trailing whitespace (plan decision PD-7);
 //! everything else must parse. A git conflict marker line does not parse. The
@@ -262,6 +266,11 @@ impl<K: TableKey> fmt::Display for LockEditError<K> {
 
 impl<K: TableKey + fmt::Debug> std::error::Error for LockEditError<K> {}
 
+/// `text` without the one byte order mark a lock file may start with.
+pub fn strip_byte_order_mark(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 /// Parses the text of an `interfaces.lock`.
 ///
 /// The malformed shapes, each reported on the first line that shows it (lock
@@ -284,9 +293,11 @@ pub fn parse(text: &str) -> Result<InterfaceLock, LockError> {
 pub fn parse_table<K: TableKey>(text: &str) -> Result<LockTable<K>, LockError> {
     let mut next: Option<u32> = None;
     let mut entries: Vec<LockEntry<K>> = Vec::new();
-    let mut offset = 0usize;
+    // The ranges are offsets into `text`, so a skipped mark still counts.
+    let body = strip_byte_order_mark(text);
+    let mut offset = text.len() - body.len();
 
-    for raw_line in text.split_inclusive('\n') {
+    for raw_line in body.split_inclusive('\n') {
         let start = offset;
         offset += raw_line.len();
         let line = raw_line.trim_end();
@@ -1016,6 +1027,41 @@ service:veh.hvac.Cabin 5
                 line_range(&text, line),
                 "{line:?} is reported on its line"
             );
+        }
+    }
+
+    /// One byte order mark at the start of the file carries no meaning. The
+    /// ranges stay offsets into the text with the mark, and the writer does
+    /// not emit it.
+    #[test]
+    fn a_leading_byte_order_mark_is_accepted() {
+        for rest in [EXAMPLE.to_string(), EXAMPLE.replace('\n', "\r\n")] {
+            let text = format!("\u{feff}{rest}");
+            let lock = parse(&text).unwrap_or_else(|error| panic!("{}", error.message));
+            assert_eq!(lock.render(), EXAMPLE);
+            assert_eq!(lock.entries[0].range, line_range(&text, "CruiseControl 1"));
+        }
+        let lock = parse("\u{feff}next 2\nA 1\n").map(|lock| lock.next);
+        assert_eq!(lock, Ok(2), "the mark may precede the `next` line itself");
+    }
+
+    /// The reader skips a comment line whole, so a mark inside one is not
+    /// read.
+    #[test]
+    fn a_byte_order_mark_inside_a_comment_line_is_accepted() {
+        let lock = parse("# \u{feff}comment\nnext 2\n  #\u{feff}\nA 1\n").map(|lock| lock.next);
+        assert_eq!(lock, Ok(2));
+    }
+
+    #[test]
+    fn a_byte_order_mark_elsewhere_is_malformed() {
+        for text in [
+            "\u{feff}\u{feff}next 2\nA 1\n",
+            "next 2\n\u{feff}A 1\n",
+            "# header\n\u{feff}next 2\nA 1\n",
+            "\u{feff}next 2\n\u{feff}A 1\n",
+        ] {
+            assert!(parse(text).is_err(), "{text:?} must be malformed");
         }
     }
 

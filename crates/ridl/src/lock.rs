@@ -1024,14 +1024,21 @@ fn relative_dir(entry: &Path, dir: &Path) -> String {
 /// `%O` when both sides created the file — reads as `next 1` with no entries;
 /// an empty OURS or THEIRS is a file that does not parse. The file is an
 /// instance lock when the OURS text, else the THEIRS text, holds a line equal
-/// to the instance lock header, and an interface lock otherwise.
+/// to the instance lock header, after the one leading byte order mark is
+/// skipped, and an interface lock otherwise.
 pub fn run_lock_merge(base: &Path, ours: &Path, theirs: &Path, marker_size: usize) -> ExitCode {
     let texts = (read_text(base), read_text(ours), read_text(theirs));
     let (base_text, ours_text, theirs_text) = match texts {
         (Ok(base), Ok(ours), Ok(theirs)) => (base, ours, theirs),
         (Err(code), _, _) | (_, Err(code), _) | (_, _, Err(code)) => return code,
     };
-    let has_header = |text: &str| text.lines().any(|line| line == instance_lock::HEADER);
+    // A byte order mark before the header must not turn an instance lock into
+    // an interface lock.
+    let has_header = |text: &str| {
+        interface_lock::strip_byte_order_mark(text)
+            .lines()
+            .any(|line| line == instance_lock::HEADER)
+    };
     if has_header(&ours_text) || has_header(&theirs_text) {
         merge_texts::<InstanceKey>(
             (base, &base_text),

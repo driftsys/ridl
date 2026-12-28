@@ -583,6 +583,10 @@ component Cruise [ instances = (primary, backup) ] { offers veh.adas.AdaptiveCru
   qualified name, a `/`, then the instance name, which is `Unit` for the unit
   instance. A number is from 1 to 2147483647; 0 is invalid, and negative numbers
   are reserved for a runtime's own use. The number is never written in source.
+  The file is UTF-8 and may start with one byte order mark, which carries no
+  meaning; a mark anywhere else, outside a comment line, makes the file
+  malformed. `ridl lock` leaves a marked file with nothing to write as it is,
+  mark included, and writes no mark when it rewrites the file.
 - **Provisional numbers.** An instance with no live entry takes a provisional
   number: counting from the file's `next`, in the byte order of its key text, so
   that moving a source file does not change it. A missing file makes every

@@ -1313,6 +1313,12 @@ ordinal space stays local to its interface — a binding keys the spaces on the
 unit and the interface **number**, never on a name or on a position in a
 service's list (§14.5) — so the two levels never renumber each other.
 
+The lock file is UTF-8 and may start with one byte order mark, which carries no
+meaning, as in a source file (typl §2.1); a mark anywhere else, outside a
+comment line, makes the file malformed. `ridl lock` leaves a marked file with
+nothing to write as it is, mark included, and writes no mark when it rewrites
+the file.
+
 **The lock is the unit's, and only the file beside the manifest is read.** An
 `interfaces.lock` in a subdirectory of a unit is not read and draws the warning
 **RIDL-416**. An interface that moves to another source package of its unit
