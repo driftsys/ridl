@@ -98,6 +98,64 @@ fn a_string_keyed_map_passes_clippy() {
     }
 }
 
+/// A float literal near a standard library constant, or with more digits than
+/// `f64` holds, in every position that writes one.
+const FLOATS: &str = r#"package q.a
+
+type Pi : float [0.0..10.0] = 3.14159265
+type Third : float [0.0..10.0] = 0.333333333333333333
+type Neg : float [-10.0..10.0] = -2.718281828
+type Bounds : float [3.14159265..6.283185307]
+type Stepped : float [0.0..100.0 step 3.14159265]
+type Offset : float [2.718281828..100.0 step 1.414213562]
+type Fine : float [0.333333333333333333..10.0 step 0.333333333333333333]
+type Wide : float [0.0..10.000000000000000001]
+type Speed : km/h [0.0..3.14159265] = 1.414213562
+type Plain : float [0.0..10.0]
+
+const PI_ISH : float = 3.14159
+const THIRD : float = 0.333333333333333333
+const LN_ISH : Plain = 0.693147180
+const E_ISH : Plain = 2.71828
+
+struct S {
+  pi : Plain = 3.14159265
+  third : Third = 0.333333333333333333
+  log : Plain = 2.302585092
+  list : [Pi; 2]
+  keyed : [string [1..4] : Third; 0..2]
+  pair : (a : Pi, b : Third)
+  /// @deprecated "gone"
+  old : Plain = 1.570796326
+}
+
+interface I {
+  signal pi : Plain = 3.14159265 @[50ms..500ms]
+  signal e : Plain = 2.718281828 @[50ms..500ms]
+  signal third : Plain = 0.333333333333333333 @[50ms..500ms]
+  signal s : S @[50ms..500ms]
+  signal stepped : Stepped @[50ms..500ms]
+  command set(v : Plain) [
+    require v < 3.14159265
+    require v > 0.333333333333333333
+  ] @[..50ms]
+  query get(v : Plain) : (out : Plain) [
+    ensure result.out <= 6.283185307
+  ] @[..50ms]
+}
+"#;
+
+#[test]
+fn a_float_literal_near_a_constant_passes_clippy() {
+    for encodings in ["", "\"flatbuffers\"", "\"proto3\"", "\"podbuf\"", EVERY] {
+        let dir = tempfile::tempdir().expect("a temp dir is created");
+        let lib = build(dir.path(), encodings, &[("a", "q.a", FLOATS)]);
+        let mut args = METADATA.to_vec();
+        args.extend(["-o", "lib.rmeta"]);
+        drive("clippy-driver", &args, dir.path(), &lib, encodings);
+    }
+}
+
 /// Doc comments with code blocks: a fence with no language, a tilde fence, an
 /// indented block, the same inside a list item and a block quote, and fences
 /// that name a language.

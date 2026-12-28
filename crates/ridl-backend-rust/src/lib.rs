@@ -42,6 +42,7 @@ mod derives;
 mod descriptors;
 mod docs;
 mod face;
+mod float_literal;
 mod instances;
 mod scalar_step;
 mod transcode;
@@ -3043,14 +3044,20 @@ pub(crate) fn ident(name: &str) -> Ident {
 /// Numeric literal tokens from a canonical decimal string. The int/float kind
 /// comes from the caller (derived from the backing width), never from the
 /// string form: the IR drops the float form, so a float value can read `"0"`.
-/// A float literal is given a decimal point so it stays a float in Rust.
+/// A float literal is given a decimal point so it stays a float in Rust, and
+/// one that clippy would report is wrapped with an allow ([`float_literal`]).
 pub(crate) fn numeric_tokens(value: &str, is_float: bool) -> TokenStream {
     let text = if is_float && !value.contains('.') && !value.contains('e') && !value.contains('E') {
         format!("{value}.0")
     } else {
         value.to_string()
     };
-    text.parse().unwrap_or_else(|_| quote! { 0 })
+    let tokens = text.parse().unwrap_or_else(|_| quote! { 0 });
+    if is_float {
+        float_literal::allowed(&text, tokens)
+    } else {
+        tokens
+    }
 }
 
 fn int_tokens(value: i64) -> TokenStream {

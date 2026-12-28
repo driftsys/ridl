@@ -1,6 +1,7 @@
 //! Compiler-side decimal lattice preparation and dependency-free validation.
 
-use proc_macro2::{Literal, TokenStream};
+use crate::float_literal::f64_suffixed as f64_literal;
+use proc_macro2::TokenStream;
 use quote::quote;
 use ridl_ir::step::{FloatLattice, FloatStepPlan, prepare_float_step};
 
@@ -45,7 +46,7 @@ fn float_invalid_at_precision(
         FloatStepPlan::Never => return quote! { true },
         FloatStepPlan::Finite => return quote! { !#value.is_finite() },
         FloatStepPlan::Points(points) => {
-            let candidates: Vec<_> = points.into_iter().map(Literal::f64_suffixed).collect();
+            let candidates: Vec<_> = points.into_iter().map(f64_literal).collect();
             let epsilon = if wire_f32 {
                 quote! { (::core::primitive::f32::EPSILON as ::core::primitive::f64) }
             } else {
@@ -70,12 +71,12 @@ fn float_invalid_at_precision(
         phase_high,
         phase_low,
     } = lattice;
-    let factor = Literal::f64_suffixed(factor);
-    let original_step = Literal::f64_suffixed(original_step);
-    let step_high = Literal::f64_suffixed(step_high);
-    let step_low = Literal::f64_suffixed(step_low);
-    let phase_high = Literal::f64_suffixed(phase_high);
-    let phase_low = Literal::f64_suffixed(phase_low);
+    let factor = f64_literal(factor);
+    let original_step = f64_literal(original_step);
+    let step_high = f64_literal(step_high);
+    let step_low = f64_literal(step_low);
+    let phase_high = f64_literal(phase_high);
+    let phase_low = f64_literal(phase_low);
     let epsilon = if wire_f32 {
         quote! { (::core::primitive::f32::EPSILON as ::core::primitive::f64) }
     } else {
