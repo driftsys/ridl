@@ -168,28 +168,31 @@ bound has no box bound, so no IR that the codec accepts can reach it. It is dead
 code rather than an undertested path, and there is no fixture for it because
 there can be none.
 
-The schema writes a reference to a table of the package itself by its short
-name, or fully qualified (`a.b.Z`) where the schema of a parent package (`a`)
-declares the same name, a generated name included. `flatc` also looks a short
-name up in the parent namespaces: it takes a parent's enum or union before any
-table of the package, and a parent's table where the package's own table is not
-yet declared (driftsys/ridl#1611). The parent counts also where the schema does
-not include it, because a third schema can include the parent's file first. A
-reference to an enum of the package stays short, except for an enum named like a
-scalar type (below), because the emit writes the enum before the tables that use
-it. This codec does not read the schema, so the spelling does not change what it
-encodes.
+The schema first writes a reference to a table of the package itself by its
+short name, or fully qualified (`a.b.Z`) where the schema of a parent package
+(`a`) declares the same name, a generated name included. The pass described
+below changes a spelling that `flatc` would bind to another declaration. `flatc`
+also looks a short name up in the parent namespaces: it takes a parent's enum or
+union before any table of the package, and a parent's table where the package's
+own table is not yet declared (driftsys/ridl#1611). The parent counts also where
+the schema does not include it, because a third schema can include the parent's
+file first. A reference to an enum of the package stays short, except for an
+enum named like a scalar type (below), because the emit writes the enum before
+the tables that use it. This codec does not read the schema, so the spelling
+does not change what it encodes.
 
 A struct, enum or union named like a FlatBuffers scalar type (`bool`, `int`,
 `float32`) is qualified in every reference, because `flatc` reads the short name
 as the scalar (driftsys/ridl#1601, driftsys/ridl#1619). The emit refuses such a
-reference where `flatc` cannot bind the qualified spelling: in a package whose
-first segment is a scalar type name or `string` (`flatc` rejects `int.x.int`),
-and where a capturing package, described below, declares the name. `flatc` looks
-an enum up before a table, so for a reference to an enum only an enum of the
-name in that package counts. For a reference to a struct or a union, an enum, a
-struct or a union counts. A named scalar and an enum set have no declaration in
-the schema and do not count.
+reference to a declaration of the package itself where `flatc` cannot bind the
+qualified spelling: in a package whose first segment is a scalar type name or
+`string` (`flatc` rejects `int.x.int`), and where a capturing package declares
+the name. A capturing package is one in which `flatc` reads the qualified name
+before the referencing package: for `a.b`, the packages `a.a.b` and `a.b.a.b`.
+`flatc` looks an enum up before a table, so for a reference to an enum only an
+enum of the name in that package counts. For a reference to a struct or a union,
+an enum, a struct or a union counts. A named scalar and an enum set have no
+declaration in the schema and do not count.
 
 `flatc` also reads a dotted name below the parent namespaces first: from `a.c`
 it reads `b.Z` as `a.c.b.Z`, then `a.b.Z`, then `b.Z`, and it looks in all three
@@ -202,15 +205,22 @@ that each declare `Z`, `a.c` writes a reference to `a.b.Z` as `b.Z`, and a
 parent's `Z` is written `Z` where the qualified `a.Z` is taken.
 
 The emit refuses a reference that no spelling binds, and names the package that
-takes the qualified name. With a package `b` and a package `a.b` that each
-declare `Z`, a reference to `b.Z` in `a.c` is refused: the two names share no
-segment, so `b.Z` has one spelling. A reference to a table that its schema
-declares later can be written by the short or the qualified name only. Another
-package's declaration counts also where the schema does not include its file,
-because a third schema can include that file first. The declarations of a schema
-that includes this one do not count, because `flatc` always reads them
-afterwards. A declaration of the package itself counts from the line that
-declares it.
+takes the qualified name. One limit remains: a qualified reference into a
+package whose first segment is a scalar type name or `string` is left as
+written, and `flatc` rejects that schema. With a package `b` and a package
+`a.b`, `b` shares no leading segment with `a.c`, so a reference to `b.Z` has one
+spelling. A name that the schema of `a.b` generates counts too. A reference to a
+struct or a union `b.Z` is refused when `a.b` declares a struct, an enum or a
+union `Z`. A reference to an enum `b.Z` is refused only when `a.b` declares an
+enum `Z`, so a struct `Z` in `a.b` does not refuse it. `flatc` keeps a
+FlatBuffers union with the enums, so the union `X` of a package, which declares
+`XUnion`, also takes a reference to an enum `XUnion`. A reference to a table
+that its schema declares later can be written by the short or the qualified name
+only. Another package's declaration counts also where the schema does not
+include its file, because a third schema can include that file first. The
+declarations of a schema that includes this one do not count, because `flatc`
+always reads them afterwards. A declaration of the package itself counts from
+the line that declares it.
 
 ## `encode`, `verify`, `decode`, `MAX_SIZE`
 

@@ -222,6 +222,9 @@ fn spellings(package: &str, target: &str, name: &str) -> Vec<String> {
 /// The body of the schema, each reference that `flatc` binds to the wrong
 /// declaration written so that it binds the right one. A reference that no
 /// spelling binds is refused. Every other line is unchanged.
+///
+/// A qualified name whose first segment is a scalar keyword or `string` is left
+/// as written: `flatc` cannot read it, and rejects the schema.
 pub(crate) fn bind_references(
     package: &v2::Package,
     others: &[&v2::Package],
