@@ -92,25 +92,44 @@ fn an_enum_with_no_zero_member_is_refused_by_its_box_table() {
     assert_refused(NO_ZERO, "EBox.value");
 }
 
-/// The schema of `app`, which imports the enum `q.E` declared by `decl`.
+/// The packages `p` and `q`, where `p` imports the enum `q.E` declared by
+/// `decl` and types a field by `field`.
 fn generate_foreign(decl: &str, field: &str) -> (v2::Package, v2::Package) {
+    import("p", "q", "E", decl, field)
+}
+
+/// The packages `user` and `home`, where `user` imports `home.name`, declared
+/// by `decl`, and types the field `S.f` by `field`.
+fn import(
+    user: &str,
+    home: &str,
+    name: &str,
+    decl: &str,
+    field: &str,
+) -> (v2::Package, v2::Package) {
     let dir = tempfile::tempdir().expect("temp dir");
     let write = |path: &str, text: &str| {
         let path = dir.path().join(path);
         std::fs::create_dir_all(path.parent().expect("parent")).expect("directory");
         std::fs::write(path, text).expect("write");
     };
-    write("ridl.toml", "[workspace]\nmembers = [\"q\", \"p\"]\n");
-    for name in ["p", "q"] {
+    write(
+        "ridl.toml",
+        &format!("[workspace]\nmembers = [\"{home}\", \"{user}\"]\n"),
+    );
+    for package in [user, home] {
         write(
-            &format!("{name}/ridl.toml"),
-            &format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\n"),
+            &format!("{package}/ridl.toml"),
+            &format!("[package]\nname = \"{package}\"\nversion = \"1.0.0\"\n"),
         );
     }
-    write("q/q.typl", &format!("package q\n{decl}"));
     write(
-        "p/p.typl",
-        &format!("package p\nimport q.E\nstruct S {{\n  f: {field}\n}}\n"),
+        &format!("{home}/p.typl"),
+        &format!("package {home}\n{decl}"),
+    );
+    write(
+        &format!("{user}/p.typl"),
+        &format!("package {user}\nimport {home}.{name}\nstruct S {{\n  f: {field}\n}}\n"),
     );
     let mut db = ridl_core::RidlDatabase::default();
     let output = ridlc::compile_workspace(&mut db, dir.path()).expect("load");
@@ -131,7 +150,20 @@ fn generate_foreign(decl: &str, field: &str) -> (v2::Package, v2::Package) {
             .ir
             .clone()
     };
-    (package("p"), package("q"))
+    (package(user), package(home))
+}
+
+/// The child package `a.b` of `a` is not `a` itself: the reference stays
+/// foreign (driftsys/ridl#1601).
+#[test]
+fn an_optional_field_of_a_scalar_keyword_enum_of_a_child_package_is_refused() {
+    let decl = "enum int {\n  null = 0\n  b = 1\n}\n";
+    let (a, child) = import("a", "a.b", "int", decl, "int?");
+    let error = ridl_backend_flatbuffers::generate_with(&a, &[&child]).expect_err("must refuse");
+    assert_eq!(
+        error.message,
+        refusal("a.b.int", "S.f").replace("package `p`", "package `a`")
+    );
 }
 
 #[test]

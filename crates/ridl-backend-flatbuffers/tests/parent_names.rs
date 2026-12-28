@@ -370,26 +370,96 @@ fn assert_keyword_refused(packages: &[(&str, &str)], target: &str, reason: &str)
     );
 }
 
-/// From `a.b`, `flatc` reads `a.b.int` in `a.a.b` first, so no spelling binds
-/// the declaration of `a.b`.
+const TABLES: [&str; 2] = [
+    "struct int { p: T }",
+    "struct L { p: T }\nunion int { l: L }",
+];
+const ENUMS: [&str; 2] = ["enum int { a = 0 }", "open enum int { a = 0 }"];
+/// Declarations that have no FlatBuffers declaration of their own name.
+const INLINED: [&str; 2] = ["type int : integer [0..1]", "enumset int { a = 0 }"];
+
+/// A body that declares `decl` and references `int` from a field.
+fn referencing(decl: &str) -> String {
+    format!("{decl}\nstruct S {{\n  f: int\n}}\n")
+}
+
+/// From `a.b`, `flatc` reads `a.b.int` in `a.a.b` first. An enum of that name
+/// there takes any reference; a struct or a union takes a reference to a struct
+/// or a union.
 #[test]
 fn a_scalar_keyword_name_that_another_package_captures_is_refused() {
+    let local_tables =
+        TABLES.map(|decl| (decl, ENUMS.to_vec().into_iter().chain(TABLES).collect()));
+    let local_enums = ENUMS.map(|decl| (decl, ENUMS.to_vec()));
+    let cells: Vec<(&str, Vec<&str>)> = local_tables.into_iter().chain(local_enums).collect();
     for capturing in ["a.a.b", "a.b.a.b"] {
-        for decl in ["struct int { q: T }", "enum int { a = 0 }"] {
-            let child = format!("{decl}\nstruct S {{\n  f: int\n}}\n");
-            assert_keyword_refused(
-                &[(capturing, "struct int { p: T }\n"), ("a.b", &child)],
-                "a.b",
-                &format!("package `{capturing}` takes the qualified name `a.b.int`"),
-            );
+        for (local, captures) in &cells {
+            for capture in captures {
+                assert_keyword_refused(
+                    &[(capturing, capture), ("a.b", &referencing(local))],
+                    "a.b",
+                    &format!("package `{capturing}` takes the qualified name `a.b.int`"),
+                );
+            }
         }
     }
 }
 
-/// `flatc` cannot read a dotted name that starts with a scalar keyword.
+/// `flatc` looks an enum up before a table, so a struct or a union of another
+/// package does not take a reference to an enum. A named scalar and an enum set
+/// have no declaration in the schema and take nothing.
+#[test]
+fn a_scalar_keyword_name_that_nothing_captures_is_qualified() {
+    for capturing in ["a.a.b", "a.b.a.b"] {
+        let enum_local = ENUMS.iter().flat_map(|local| {
+            TABLES
+                .iter()
+                .chain(&INLINED)
+                .map(move |other| (local, other))
+        });
+        let table_local = TABLES
+            .iter()
+            .flat_map(|local| INLINED.iter().map(move |other| (local, other)));
+        // A capturing package that does not declare the name.
+        let absent = TABLES
+            .iter()
+            .chain(&ENUMS)
+            .map(|local| (local, &"struct Other { p: T }"));
+        for (local, other) in enum_local.chain(table_local).chain(absent) {
+            let out = schema(&[(capturing, other), ("a.b", &referencing(local))], "a.b");
+            assert_references(&out, &["S.f: a.b.int"]);
+        }
+    }
+}
+
+/// `a.ab.c` is not `ab.c` or a parent of it followed by `ab.c`, so it takes
+/// nothing from `ab.c`.
+#[test]
+fn a_package_name_that_only_ends_like_a_capturing_one_does_not_capture() {
+    let out = schema(
+        &[
+            ("a.ab.c", TABLES[0]),
+            ("ab.c", &referencing("struct int { q: T }")),
+        ],
+        "ab.c",
+    );
+    assert_references(&out, &["S.f: ab.c.int"]);
+}
+
+/// Only the first segment of a dotted name is read as a type.
+#[test]
+fn a_scalar_keyword_name_in_a_package_with_a_later_keyword_segment_is_qualified() {
+    for package in ["a.int", "a.string"] {
+        let out = schema(&[(package, &referencing("struct int { q: T }"))], package);
+        assert_references(&out, &[&format!("S.f: {package}.int")]);
+    }
+}
+
+/// `flatc` cannot read a dotted name that starts with a scalar keyword or
+/// `string`.
 #[test]
 fn a_scalar_keyword_name_in_a_package_that_starts_with_a_keyword_is_refused() {
-    for package in ["int.x", "bool"] {
+    for package in ["int.x", "bool", "float.x", "string.x", "string"] {
         let body = "struct int { q: T }\nstruct S {\n  f: int\n}\n";
         assert_keyword_refused(
             &[(package, body)],

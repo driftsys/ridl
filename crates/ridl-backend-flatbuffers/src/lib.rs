@@ -175,6 +175,9 @@ fn emit_declarations(
 /// `a.a.b` first. These are the capturing packages: a parent's name, or this
 /// package's, followed by `.` and this package's name. Where one declares the
 /// name, the reference keeps the short spelling.
+///
+/// A name spelled like a scalar keyword does not use this set:
+/// [`Packages::reference`] qualifies or refuses it.
 fn qualified_names(package: &str, others: &[&v2::Package]) -> HashSet<String> {
     let is_parent = |name: &str| {
         package
@@ -204,8 +207,9 @@ fn captures(other: &str, package: &str) -> bool {
 /// Every name that the schemas of the packages of `others` that `select` takes
 /// declare, the generated names included. A package that the backend refuses
 /// has no schema and declares nothing. The names of a schema do not depend on
-/// how it spells a reference, so each package is emitted here with every
-/// reference short.
+/// how it spells a reference, so each package is emitted here with an empty
+/// set of qualified names. The refusal of [`Packages::reference`] applies
+/// here too.
 fn declared_names(others: &[&v2::Package], select: impl Fn(&str) -> bool) -> HashSet<String> {
     let none = HashSet::new();
     others
@@ -237,8 +241,12 @@ impl Packages<'_> {
     /// A name spelled like a scalar keyword is qualified in every reference,
     /// because `flatc` reads the short name as the scalar (driftsys/ridl#1601,
     /// driftsys/ridl#1619). It is refused where `flatc` cannot bind `a.b.int`
-    /// either: it cannot read a dotted name that starts with a scalar keyword,
-    /// and it reads the name in a capturing package first ([`captures`]).
+    /// either: it cannot read a dotted name that starts with a scalar keyword or
+    /// `string`, and it reads the name in a capturing package first
+    /// ([`captures`]). It looks an enum up before a table, so only an enum of
+    /// the name takes a reference to an enum, while an enum, a struct or a union
+    /// takes a reference to a struct or a union. A named scalar and an enum set
+    /// have no declaration of their name and take nothing.
     ///
     /// Any other enum keeps the short name: [`emit_enums_first`] puts it before
     /// the tables that use it, and `flatc` then finds that enum first. A struct
@@ -253,10 +261,23 @@ impl Packages<'_> {
         }
         let package = &self.package.name;
         let first = package.split('.').next().unwrap_or_default();
-        let capturing = self.others.iter().find(|other| {
-            captures(&other.name, package) && other.decls.iter().any(|d| d.name == *name)
-        });
-        let reason = if is_fbs_scalar_keyword(first) {
+        let enum_reference = matches!(decl.kind, Some(v2::decl::Kind::EnumDef(_)));
+        let takes = |other: &v2::Decl| {
+            other.name == *name
+                && match other.kind {
+                    Some(v2::decl::Kind::EnumDef(_)) => true,
+                    Some(v2::decl::Kind::StructDef(_) | v2::decl::Kind::UnionDef(_)) => {
+                        !enum_reference
+                    }
+                    _ => false,
+                }
+        };
+        let capturing = self
+            .others
+            .iter()
+            .find(|other| captures(&other.name, package) && other.decls.iter().any(takes));
+        // `flatc` reads `string` as a type where it reads a scalar keyword.
+        let reason = if is_fbs_scalar_keyword(first) || first == "string" {
             format!("flatc cannot read the qualified name `{package}.{name}`")
         } else if let Some(other) = capturing {
             format!(
