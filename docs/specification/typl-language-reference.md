@@ -938,12 +938,13 @@ references. A `boolean` constant takes `true` or `false`, an `integer` constant
 a whole number and a `float` constant a number. A `string` or `bytes` constant
 refuses a number and a boolean. A constant of a named type with one of these
 backings follows the rule of its backing and also satisfies the type's range,
-step, length and pattern constraints. A constant of a strict enum takes one of
-its declared integer values, and a constant of an open enum any whole number in
-the `int64` domain (§8.1). A struct or union type has no literal (§5.7), so its
-constant takes no value. A reference that resolves to no value is refused in a
-constant that declares a primitive, a named scalar, an enum, a struct or a union
-type. Reuse:
+step, length and pattern constraints; a regex literal in a constant of a named
+`string` or `bytes` type is not checked against them. A constant of a strict
+enum takes one of its declared integer values, and a constant of an open enum a
+whole number (§8.1), which the checker reads in the `int64` domain. A struct or
+union type has no literal form (§5.8), so its constant takes no value. A
+reference that resolves to no value is refused in a constant that declares a
+primitive, a named scalar, an enum, a struct or a union type. Reuse:
 
 ```ridl
 type Speed : km/h [0.0..MAX_SPEED step 0.5]
