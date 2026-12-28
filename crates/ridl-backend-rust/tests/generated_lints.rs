@@ -157,6 +157,54 @@ fn a_deprecated_type_draws_no_warning_in_the_wasm_module() {
     drive("rustc", &args, dir.path(), &lib, "wasm");
 }
 
+/// Stream replies of a deprecated struct and scalar, and of a deprecated
+/// struct of another package. The face names each only in the `where` clause
+/// of its `Serve` type.
+const STREAMS: &str = r#"package q.a
+/// @deprecated "gone"
+struct Old { a : integer [0..9] }
+/// @deprecated "gone"
+type Aged : integer [0..100] = 2
+type Arg : integer [0..9]
+interface Whole {
+  query stream(c : Arg) : <Old>
+}
+interface Scalar {
+  query stream(c : Arg) : <Aged>
+}
+interface Upload {
+  command put(s : <Old>)
+  query sum(s : <Aged>) : Old
+  query pipe(s : <Old>) : <Aged>
+}
+"#;
+
+const FOREIGN_STREAM: &str = r#"package q.b
+type Arg : integer [0..9]
+interface Far {
+  query stream(c : Arg) : <q.a.Old>
+}
+"#;
+
+#[test]
+fn a_stream_reply_of_a_deprecated_type_draws_no_warning() {
+    for encodings in ["\"flatbuffers\"", "\"proto3\"", "\"podbuf\"", EVERY] {
+        let dir = tempfile::tempdir().expect("a temp dir is created");
+        let lib = build(
+            dir.path(),
+            encodings,
+            &[("a", "q.a", STREAMS), ("b", "q.b", FOREIGN_STREAM)],
+        );
+        assert_interface(&lib, "q.a", "whole");
+        assert_interface(&lib, "q.a", "scalar");
+        assert_interface(&lib, "q.a", "upload");
+        assert_interface(&lib, "q.b", "far");
+        let mut args = METADATA.to_vec();
+        args.extend(["-o", "lib.rmeta"]);
+        drive("rustc", &args, dir.path(), &lib, encodings);
+    }
+}
+
 /// Names the deprecated types of `q.a` from another package.
 const DEPRECATED_USE: &str = r#"package q.b
 struct Far { aged : q.a.Aged  mode : q.a.Mode  old : q.a.Old  list : [q.a.Label; 0..2] }
@@ -178,6 +226,10 @@ fn deprecated_builds_without_warnings(encodings: &str) {
     );
     let mut args = METADATA.to_vec();
     args.extend(["-o", "lib.rmeta"]);
+    if !encodings.is_empty() {
+        assert_interface(&lib, "q.a", "i");
+        assert_interface(&lib, "q.b", "j");
+    }
     drive("rustc", &args, dir.path(), &lib, encodings);
 }
 
@@ -304,6 +356,23 @@ fn a_string_keyed_map_passes_clippy() {
         args.extend(["-o", "lib.rmeta"]);
         drive("clippy-driver", &args, dir.path(), &lib, encodings);
     }
+}
+
+/// Asserts that the module `lib` belongs to has the face of the interface
+/// `name`: a skipped interface leaves only a note, and then nothing of it is
+/// compiled.
+fn assert_interface(lib: &Path, package: &str, name: &str) {
+    let source =
+        std::fs::read_to_string(lib.with_file_name(format!("{package}.rs"))).expect("the module");
+    assert!(
+        source.contains(&format!("pub mod {name} {{")),
+        "the interface `{name}` of `{package}` must be generated:\n{}",
+        source
+            .lines()
+            .filter(|line| line.contains("carries no generated"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
 }
 
 /// A float literal near a standard library constant, or with more digits than
