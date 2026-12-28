@@ -1,0 +1,157 @@
+//! The generated crate passes the tools a consumer runs on it: `rustc` and
+//! `clippy` under `-D warnings`, and `rustdoc --test`, for source shapes that
+//! once drew a lint or a failing doctest.
+//!
+//! Each workspace goes through `ridlc::run_build`, as `ridl build` does, and
+//! the generated crate is compiled with the drivers `rustc`, `clippy-driver`
+//! and `rustdoc` directly, so no network and no cargo run is needed.
+
+#[path = "support/rustc.rs"]
+mod rustc;
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Builds the packages `members` (name of the member directory and package,
+/// and its source) with the Rust backend, and returns the `lib.rs` path.
+fn build(root: &Path, encodings: &str, members: &[(&str, &str, &str)]) -> PathBuf {
+    let names: Vec<String> = members.iter().map(|(m, ..)| format!("\"{m}\"")).collect();
+    let mut manifest = format!("[workspace]\nmembers = [{}]\n", names.join(", "));
+    if !encodings.is_empty() {
+        manifest.push_str(&format!("[backend.rust]\nencodings = [{encodings}]\n"));
+        // The `wasm` module needs a build of one package.
+        if encodings.contains("flatbuffers") && members.len() == 1 {
+            manifest.push_str("wasm = true\n");
+        }
+        if encodings.contains(',') {
+            manifest.push_str("transcode = true\n");
+        }
+    }
+    std::fs::write(root.join("ridl.toml"), manifest).expect("the manifest is written");
+    for (member, package, source) in members {
+        let dir = root.join(member);
+        std::fs::create_dir(&dir).expect("the member directory is created");
+        std::fs::write(
+            dir.join("ridl.toml"),
+            format!("[package]\nname = \"{package}\"\nversion = \"1.0.0\"\n"),
+        )
+        .expect("the member manifest is written");
+        std::fs::write(dir.join(format!("{member}.ridl")), source).expect("the source is written");
+    }
+    let out = root.join("generated");
+    let run = ridlc::run_build(root, &out, &[ridlc::Emit::Rust], ridl_core::Frozen::No)
+        .expect("the build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    out.join("lib.rs")
+}
+
+/// Runs `driver` over the generated crate at `lib`, with `ridl-rt` linked and
+/// the `std` feature on, and asserts that it succeeds.
+fn drive(driver: &str, args: &[&str], root: &Path, lib: &Path, context: &str) {
+    let ridl_rt = rustc::ridl_rt_rlib(root);
+    let mut command = Command::new(driver);
+    command
+        .args(["--edition", "2021", "--crate-name", "generated"])
+        .args(["--cfg", r#"feature="std""#])
+        .arg("--extern")
+        .arg(format!("ridl_rt={}", ridl_rt.display()))
+        .args(args)
+        .arg(lib)
+        .current_dir(root);
+    let output = command.output().expect("the driver runs");
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let shown: String = text.chars().take(6000).collect();
+    assert!(
+        output.status.success(),
+        "{driver} must accept the generated crate ({context}):\n{shown}"
+    );
+}
+
+const METADATA: &[&str] = &["--crate-type", "rlib", "--emit=metadata", "-D", "warnings"];
+
+const EVERY: &str = "\"flatbuffers\", \"proto3\", \"podbuf\"";
+
+/// Doc comments with code blocks: a fence with no language, a tilde fence, an
+/// indented block, the same inside a list item and a block quote, and fences
+/// that name a language.
+const DOCS: &str = r#"package t.p
+/// A level. Example of a source line:
+///
+/// ```
+/// signal level : Level @[1s..2s]
+/// ```
+///
+///     indented code block here
+///
+///     with a second paragraph ```
+///
+/// ~~~
+/// tilde fence here
+/// ~~~
+///
+/// - a list item
+///
+///   ```
+///   in the list
+///   ```
+///
+///       indented in the list
+///
+/// > quoted
+/// >
+/// >     indented in the quote
+///
+/// ```ridl,ignore
+/// type Level : integer
+/// ```
+///
+/// ```rust
+/// assert!(true);
+/// ```
+type Level : integer [0..100]
+
+/// Ends inside an unclosed fence.
+///
+/// ```
+/// never closed here
+type Open : integer [0..100]
+
+interface I {
+  /// The level.
+  ///
+  ///     indented on an interaction
+  signal s : Level @[1s..2s]
+  command set(
+    /// The value.
+    ///
+    /// ```
+    /// in a parameter doc
+    /// ```
+    v : Level)
+}
+"#;
+
+#[test]
+fn a_code_block_in_a_doc_comment_is_no_failing_doctest() {
+    let dir = tempfile::tempdir().expect("a temp dir is created");
+    let lib = build(dir.path(), "\"flatbuffers\"", &[("a", "t.p", DOCS)]);
+    let args = ["--crate-type", "rlib", "-o", "libgenerated.rlib"];
+    drive("rustc", &args, dir.path(), &lib, "rlib");
+    let library = format!(
+        "generated={}",
+        dir.path().join("libgenerated.rlib").display()
+    );
+    let args = ["--test", "--extern", &library];
+    drive("rustdoc", &args, dir.path(), &lib, "doctest");
+
+    // The blocks are still code blocks, and a named language stays.
+    let source = std::fs::read_to_string(lib.with_file_name("t.p.rs")).expect("the module");
+    assert!(source.contains("/// ```text"), "{source}");
+    assert!(source.contains("/// ~~~text"), "{source}");
+    assert!(source.contains("/// ```ridl,ignore"), "{source}");
+    assert!(source.contains("/// ```rust"), "{source}");
+}

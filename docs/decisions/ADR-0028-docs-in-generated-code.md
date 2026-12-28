@@ -51,6 +51,17 @@ domain `.ts` module still emits no interaction face.
 [The codec table record](../design/ts-codec-table.md#stream-functions) owns the
 method surface.
 
+### Amended 2026-12-28
+
+Decision 6, the Rust column of the doc text: a code block of a doc comment that
+names no language is rendered as a `text` block. rustdoc compiles a fence with
+no info string, and an indented block, as a Rust doctest, so a doc that held an
+example in another language gave a crate whose `cargo test --doc` failed
+(driftsys/ridl#1605). A fence with no language gets the language `text`, and an
+indented block is written as a `text` fence in the same list item or block
+quote. A fence that names a language is left as written, so a `rust` fence is
+still compiled. The text of the block is unchanged.
+
 ## Context
 
 ADR-0026 made every named declaration and member a doc comment carrier, and IR

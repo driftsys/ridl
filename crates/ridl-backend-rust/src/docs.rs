@@ -406,8 +406,133 @@ impl DocLines {
             }
             lines.extend(self.since.iter().cloned());
         }
-        shorten_links(lines, &self.module)
+        tag_code_blocks(shorten_links(lines, &self.module))
     }
+}
+
+/// Gives each code block that names no language the language `text`, because
+/// rustdoc compiles such a block as a Rust doctest: a fence with no info
+/// string gets `text`, and an indented block is rewritten as a `text` fence.
+/// A fence that names a language is left as written. It reads the Markdown as
+/// rustdoc does, without the one space that every rendered line starts with.
+fn tag_code_blocks(lines: Vec<String>) -> Vec<String> {
+    use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+
+    let text: Vec<&str> = lines.iter().flat_map(|line| line.split('\n')).collect();
+    let mut doc = text
+        .iter()
+        .map(|line| line.strip_prefix(' ').unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let options = Options::ENABLE_TABLES
+        | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS;
+    let mut events = Parser::new_ext(&doc, options).into_offset_iter();
+    // Byte ranges of `doc` and what each is replaced with, in order.
+    let mut edits = Vec::new();
+    while let Some((event, range)) = events.next() {
+        let Event::Start(Tag::CodeBlock(kind)) = event else {
+            continue;
+        };
+        match kind {
+            CodeBlockKind::Fenced(info) if info.trim().is_empty() => {
+                let Some(fence) = doc[range.start..].find(['`', '~']) else {
+                    continue;
+                };
+                let fence = range.start + fence;
+                let mark = doc.as_bytes()[fence];
+                let length = doc[fence..]
+                    .bytes()
+                    .take_while(|byte| *byte == mark)
+                    .count();
+                edits.push((fence + length..fence + length, "text".to_string()));
+            }
+            CodeBlockKind::Fenced(_) => {}
+            CodeBlockKind::Indented => {
+                let mut code = String::new();
+                for (event, _) in events.by_ref() {
+                    match event {
+                        Event::End(TagEnd::CodeBlock) => break,
+                        Event::Text(text) => code.push_str(&text),
+                        _ => {}
+                    }
+                }
+                edits.push(fenced(&doc, range.start, &code));
+            }
+        }
+    }
+    if edits.is_empty() {
+        return lines;
+    }
+    for (range, replacement) in edits.into_iter().rev() {
+        doc.replace_range(range, &replacement);
+    }
+    doc.split('\n')
+        .map(|line| {
+            if line.is_empty() {
+                String::new()
+            } else {
+                format!(" {line}")
+            }
+        })
+        .collect()
+}
+
+/// The edit that rewrites the indented code block of `doc` that starts at
+/// `start` and holds `code` as a `text` fence, in the same list item or block
+/// quote.
+fn fenced(doc: &str, start: usize, code: &str) -> (std::ops::Range<usize>, String) {
+    let code: Vec<&str> = code
+        .strip_suffix('\n')
+        .unwrap_or(code)
+        .split('\n')
+        .collect();
+    let first = doc[..start].rfind('\n').map_or(0, |newline| newline + 1);
+    let mut end = first;
+    for _ in &code {
+        end += doc[end..]
+            .find('\n')
+            .map_or(doc.len() - end, |newline| newline + 1);
+    }
+    let end = if doc[..end].ends_with('\n') {
+        end - 1
+    } else {
+        end
+    };
+    // What stands before the code on its first line is the markers of the
+    // containers, then the four columns of the block.
+    let line = doc[first..].split('\n').next().unwrap_or_default();
+    let mut container = line.strip_suffix(code[0]).unwrap_or_default();
+    if let Some(rest) = container.strip_suffix('\t') {
+        container = rest;
+    } else {
+        for _ in 0..4 {
+            container = container.strip_suffix(' ').unwrap_or(container);
+        }
+    }
+    // A list marker is written once; the lines after it are indented to it.
+    let following: String = container
+        .chars()
+        .map(|c| if c == '>' { '>' } else { ' ' })
+        .collect();
+    let longest = code
+        .iter()
+        .flat_map(|line| line.split(|c| c != '`'))
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat((longest + 1).max(3));
+    let mut out = format!("{container}{fence}text");
+    for line in &code {
+        out.push('\n');
+        out.push_str(&following);
+        out.push_str(line);
+    }
+    out.push('\n');
+    out.push_str(&following);
+    out.push_str(&fence);
+    (first..end, out)
 }
 
 /// Shortens after all sections are assembled: a reference definition in any
