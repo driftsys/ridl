@@ -62,11 +62,12 @@ indented block is written as a `text` fence in the same list item or block
 quote. A fence that names a language is left as written, so a `rust` fence is
 still compiled. The text of the block is unchanged.
 
-If a tab remains after rendering, the Rust backend writes the whole comment as
-one `#[doc]` attribute. A `concat!` expression keeps the tabs escaped until
-macro expansion. This avoids raw tabs in line comments and preserves the
-contents of code blocks. Mixing line comments and attributes within a block can
-change the indentation rustdoc removes.
+Decision 6 also covers tabs in Rust doc text (driftsys/ridl#1647). If a tab
+remains after rendering, the Rust backend writes the whole comment as one
+`#[doc]` attribute. A `concat!` expression keeps the tabs escaped until macro
+expansion. This avoids raw tabs in line comments and preserves the contents of
+code blocks. Mixing line comments and attributes within a block can change the
+indentation rustdoc removes.
 
 ## Context
 
@@ -188,7 +189,7 @@ because the first consumer that would need it is generated deprecation metadata.
 
    | Source        | Rust (rustdoc)                                  | TypeScript (TSDoc)                                                                    | Kotlin plugin (KDoc) |
    | ------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------- |
-   | doc text      | `///` lines or `#[doc]` for comments with tabs  | `/** */`                                                                              | `/** */`             |
+   | doc text      | `///` lines                                     | `/** */`                                                                              | `/** */`             |
    | `[Name]` link | an intra-doc link to the target's Rust path     | `{@link Name}`                                                                        | `[Name]`             |
    | rules         | a `# Rules` section, one bullet per rule `text` | a `Rules:` list under `@remarks`; the existing `@unit`, `@range`, `@bounds` tags stay | a `Rules:` paragraph |
    | `@see`        | a `# See also` list of links                    | `@see {@link X}`                                                                      | `@see X`             |

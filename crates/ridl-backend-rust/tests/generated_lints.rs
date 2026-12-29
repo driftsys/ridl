@@ -544,6 +544,8 @@ struct Holder {
     flags : [boolean; 2]
     numbers : [integer; 2]
     ratios : [float; 2]
+    names : [string [0..8]; 2]
+    blobs : [bytes [0..8]; 2]
     counts : [Count; 2]
     items : [Item; 2]
 }
@@ -563,6 +565,8 @@ struct Holder {
         if encodings.contains("proto3") {
             let code = std::fs::read_to_string(lib.with_file_name("demo.rs")).unwrap();
             assert!(code.contains("unwrap_or(Mode::Off)"));
+            assert!(code.contains("unwrap_or_else(|| <Lamp as ::core::convert::From<"));
+            assert_eq!(code.matches("__it.next().unwrap_or_default()").count(), 2);
             assert!(code.contains("unwrap_or_else(|| Count::new_unchecked(0i64))"));
             assert!(code.contains("unwrap_or_else(|| __ridl_pb_decode_Item(&[]))"));
         }
@@ -619,6 +623,13 @@ fn tabs_in_documentation_pass_clippy_and_survive_rustdoc() {
 ///
 /// \tindented\tblock
 struct Holder { value : boolean }
+
+/// Two columns.
+///
+/// ```text
+/// left\tright
+/// ```
+struct Columns { value : boolean }
 ";
     let lib = build(root, "", &[("a", "demo", source)]);
     lint_generated(root, &lib, "tabs");
@@ -628,4 +639,7 @@ struct Holder { value : boolean }
     assert!(html.contains("A value\twith a tab."));
     assert!(html.contains("<code>\tfirst\tsecond</code>"));
     assert!(html.contains("<code>indented\tblock</code>"));
+    let columns =
+        std::fs::read_to_string(root.join("html/generated/demo/struct.Columns.html")).unwrap();
+    assert!(columns.contains("<code>left\tright</code>"));
 }

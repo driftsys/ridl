@@ -397,7 +397,7 @@ impl DocLines {
         quote! { #(#[doc = #lines])* }
     }
 
-    /// The lines [`DocLines::render`] emits, one per `#[doc]` attribute.
+    /// The lines [`DocLines::render`] formats as a complete comment.
     fn lines(&self, sentence: Option<&str>, params: &[String]) -> Vec<String> {
         let mut lines: Vec<String> = self.body.clone();
         if let Some(sentence) = sentence {

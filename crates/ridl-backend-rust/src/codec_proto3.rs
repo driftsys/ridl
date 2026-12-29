@@ -2652,6 +2652,9 @@ impl<'a> Codec<'a> {
                     // Literals, variant paths and tuple structs around a
                     // literal need no closure. Keep function calls lazy.
                     let next = match &element.kind {
+                        WireKind::Text(None, _) | WireKind::Bytes(None, _) => {
+                            quote! { __it.next().unwrap_or_default() }
+                        }
                         WireKind::Scalar(Scalar {
                             repr: Repr::EnumSet { name, .. },
                             ..

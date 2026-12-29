@@ -462,7 +462,9 @@ discharged with the neutral value of its type, which `verify` makes unreachable.
 For a fixed array, `verify` checks the element count before `decode` moves the
 elements into the array. The decoder uses `unwrap_or` for a literal, a closed
 enum variant or a local enum set with a zero mask. It uses `unwrap_or_default`
-for a foreign enum set and `unwrap_or_else` for function calls.
+for a foreign enum set or an unnamed `string` or `bytes` element. It uses
+`unwrap_or_else` for named scalar constructors, open enum conversions and nested
+message decoders.
 
 Each non-optional nested field starts as the message decoded from zero bytes, so
 an absent field needs no second path; a present one replaces that default, which
