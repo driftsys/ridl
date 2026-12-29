@@ -1077,11 +1077,12 @@ is included inside another module
 
 **`rustfmt` skips the generated files.** The generated Rust is formatted with
 the `prettyplease` crate, whose layout differs from that of `rustfmt`. The
-backend writes `///` lines or, for a comment that contains a tab, a `#[doc]`
-attribute. The emitted `lib.rs` puts `#[rustfmt::skip]` on each `mod` that is
-loaded from a generated file, so `cargo fmt --check` over a crate that holds the
-generated crate passes and leaves those files as they are. The `lib.rs` itself
-is formatted as `rustfmt` formats it. `rustfmt` does not read a file reached
+backend writes `///` lines. For a comment containing a tab or a bidirectional
+control that Rust rejects in comments, it writes a `#[doc]` attribute. The
+emitted `lib.rs` puts `#[rustfmt::skip]` on each `mod` that is loaded from a
+generated file, so `cargo fmt --check` over a crate that holds the generated
+crate passes and leaves those files as they are. The `lib.rs` itself is
+formatted as `rustfmt` formats it. `rustfmt` does not read a file reached
 through `include!`, so a consumer that includes a generated file that way needs
 no attribute.
 

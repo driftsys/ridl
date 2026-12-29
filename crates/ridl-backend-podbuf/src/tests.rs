@@ -1179,3 +1179,29 @@ fn a_declaration_with_no_constant_has_no_strictness_comment() {
         .collect();
     assert!(constants.is_empty(), "{constants:?}");
 }
+
+#[test]
+fn an_optional_map_value_has_a_presence_bit() {
+    let header =
+        generate_fixture("package demo\nstruct Holder { items : [integer : boolean?; 0..2] }");
+    assert!(
+        header
+            .header_source
+            .contains("demo_holder_items_entry_has_value_at")
+    );
+}
+
+#[test]
+fn an_inline_foreign_head_cannot_lose_an_optional_array_element() {
+    let parts = compile("package parts\nstruct Part { pair : (x : [integer?; 2], y : boolean) }");
+    let mut holder = compile("package demo\nstruct Holder { part : boolean }");
+    let Some(v2::decl::Kind::StructDef(def)) = holder.decls[0].kind.as_mut() else {
+        panic!("a struct");
+    };
+    let Some(v2::struct_member::Member::Field(field)) = def.members[0].member.as_mut() else {
+        panic!("a field");
+    };
+    field.r#type.as_mut().unwrap().kind = Some(v2::field_type::Kind::Named("parts.Part".into()));
+    let error = crate::generate_with(&holder, &[&parts]).expect_err("the header repeats Part");
+    assert!(error.message.contains("parts.Part.pair"), "{error:?}");
+}

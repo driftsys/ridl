@@ -33,6 +33,87 @@ use crate::projection::flatbuffers::Packages;
 use crate::projection::podbuf::{self, DescriptorKind, Form, Head, Inlined, Source};
 use crate::v2;
 
+/// The generation error for an optional array element in a head the Rust
+/// codec or the C header emits. Only a field placement can have a flag bit.
+/// Inspect the model types because an element's layout has already lost
+/// the distinction between `T` and `T?`.
+pub fn optional_element_error(model: &v1::Model, head: &v1::PodbufHead) -> Option<String> {
+    use v1::podbuf_head::Source;
+
+    let local = &model.scope.as_ref()?.package;
+    let message = |package: &str, owner: &str, field: &v1::Field| {
+        let name = &field.name.as_ref()?.declared;
+        has_optional_element(model, field.r#type.as_ref()?).then(|| format!(
+            "an array element of `{package}.{owner}.{name}` is optional, but podbuf has no presence bit for an array element"
+        ))
+    };
+    let (package, decl) = match *head.source.as_ref()? {
+        Source::Declaration(index) => (local, model.declarations.get(index as usize)?),
+        Source::Foreign(index) => {
+            let foreign = model.foreign.get(index as usize)?;
+            (&foreign.package, foreign.declaration.as_ref()?)
+        }
+        Source::Tuple(index) => {
+            let tuple = model.tuples.get(index as usize)?;
+            let owner = &tuple.name.as_ref()?.wire;
+            return tuple
+                .fields
+                .iter()
+                .find_map(|field| message(local, owner, field));
+        }
+        _ => return None,
+    };
+    let v1::declaration::Kind::Struct(def) = decl.kind.as_ref()? else {
+        return None;
+    };
+    let owner = &decl.name.as_ref()?.declared;
+    def.slots
+        .iter()
+        .find_map(|slot| match slot.occupant.as_ref()? {
+            v1::slot::Occupant::Field(field) => message(package, owner, field),
+            _ => None,
+        })
+}
+
+fn has_optional_element(model: &v1::Model, ty: &v1::Type) -> bool {
+    use v1::r#type::Kind;
+
+    let mut pending = vec![ty];
+    let mut seen = HashSet::new();
+    while let Some(ty) = pending.pop() {
+        match ty.kind.as_ref() {
+            Some(Kind::Array(array)) => {
+                if let Some(element) = array.element.as_deref() {
+                    if element.optional {
+                        return true;
+                    }
+                    pending.push(element);
+                }
+            }
+            Some(Kind::Map(map)) => {
+                pending.extend(map.key.as_deref());
+                pending.extend(map.value.as_deref());
+            }
+            // Named tuples have their own heads. A foreign tuple in an
+            // imported struct has no local name, so follow its fields here.
+            Some(Kind::Tuple(reference)) if seen.insert(reference.index) => {
+                if let Some(tuple) = model.tuples.get(reference.index as usize)
+                    && tuple.name.as_ref().is_none_or(|name| name.wire.is_empty())
+                {
+                    pending.extend(
+                        tuple
+                            .fields
+                            .iter()
+                            .filter_map(|field| field.r#type.as_ref()),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 /// The tuple at each position the walk can reach, by the walk's path to it
 /// (`super::path`).
 #[derive(Default)]

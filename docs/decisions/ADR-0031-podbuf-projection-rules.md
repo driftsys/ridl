@@ -422,6 +422,12 @@ a field is appended.
    | units, constraints, init values | no bytes of their own; constraints are checked by `verify`      |
    | recursive shapes                | impossible: typl rejects them (typl §7.3)                       |
 
+   **Clarified 2026-12-29 (driftsys/ridl#1653).** The optional rule applies to
+   fields with a presence bit. Neither an inline array nor an array in the tail
+   has a bit per element. The Rust podbuf codec and the C header therefore
+   refuse an optional array element at generation time. An optional field
+   holding an array still has its own bit.
+
    A named scalar, an enum or an enum set used as a payload root is carried in a
    one-field head, the head a union arm of that type gets (the model calls it a
    box). The three build-time errors name the type, are raised only when a

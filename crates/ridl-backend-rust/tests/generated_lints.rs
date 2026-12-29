@@ -647,3 +647,189 @@ struct Columns { value : boolean }
         std::fs::read_to_string(root.join("html/generated/demo/struct.Columns.html")).unwrap();
     assert!(columns.contains("<code>left\tright</code>"));
 }
+
+#[test]
+fn podbuf_refuses_optional_array_elements() {
+    for (body, field) in [
+        ("struct Holder { items : [integer?; 2] }", "Holder.items"),
+        (
+            "enum Mode { OFF = 0 } struct Holder { items : [Mode?; 0..2] }",
+            "Holder.items",
+        ),
+        (
+            "struct Holder { items : [[integer?; 2]; 0..2] }",
+            "Holder.items",
+        ),
+        (
+            "struct Holder { items : [[integer; 2]?; 2] }",
+            "Holder.items",
+        ),
+        (
+            "struct Holder { items : [integer : [boolean?; 2]; 0..2] }",
+            "Holder.items",
+        ),
+        (
+            "struct Holder { pair : (x : [integer?; 2], y : boolean) }",
+            "HolderPair.x",
+        ),
+        (
+            "interface I { query read() : (items : [integer?; 2], n : integer) }",
+            "IReadReply.items",
+        ),
+        (
+            "struct Arg { items : [integer?; 2] } interface I { command send(arg : Arg) }",
+            "Arg.items",
+        ),
+        (
+            "struct Arm { items : [integer?; 2] } union Choice { item : Arm }",
+            "Arm.items",
+        ),
+    ] {
+        let source = format!("package demo\n{body}\n");
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        build(root, "", &[("a", "demo", &source)]);
+        for (emit, encodings) in [(ridlc::Emit::Podbuf, ""), (ridlc::Emit::Rust, "\"podbuf\"")] {
+            std::fs::write(
+                root.join("ridl.toml"),
+                format!(
+                    "[workspace]\nmembers = [\"a\"]\n[backend.rust]\nencodings = [{encodings}]\n"
+                ),
+            )
+            .unwrap();
+            let run =
+                ridlc::run_build(root, &root.join("out"), &[emit], ridl_core::Frozen::No).unwrap();
+            let expected = format!(
+                "an array element of `demo.{field}` is optional, but podbuf has no presence bit for an array element"
+            );
+            assert!(
+                run.has_error() && run.diagnostics.iter().any(|d| d.message == expected),
+                "{emit:?} should refuse {field}: {:?}",
+                run.diagnostics
+            );
+        }
+    }
+}
+
+#[test]
+fn podbuf_preserves_optional_fields() {
+    let source = "package demo
+struct Item { value : integer? }
+struct Holder {
+    items : [Item; 2]?
+    pairs : [(x : integer?, y : boolean); 2]
+    byId : [integer : boolean; 0..2]?
+}
+interface I { query read() : (item : Item?, n : integer) }
+";
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let lib = build(root, "\"podbuf\"", &[("a", "demo", source)]);
+    let run = ridlc::run_build(
+        root,
+        &root.join("headers"),
+        &[ridlc::Emit::Podbuf],
+        ridl_core::Frozen::No,
+    )
+    .unwrap();
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    let header = std::fs::read_to_string(root.join("headers/demo.h")).unwrap();
+    assert!(header.contains("demo_item_has_value_at"));
+    assert!(header.contains("demo_holder_has_items_at"));
+    lint_generated(root, &lib, "optional fields");
+}
+
+#[test]
+fn direction_controls_in_documentation_are_escaped() {
+    let template = r#"package demo
+/// Scalar MARK.
+type Level : integer [0..10]
+/// Constant MARK.
+const MAX : Level = 10
+/// Enumeration MARK.
+enum Mode {
+    /// Variant MARK.
+    OFF = 0
+}
+/// Set MARK.
+enumset Flags {
+    /// Bit MARK.
+    LOW = 0
+}
+/// Structure MARK.
+struct Holder {
+    /// Field MARK.
+    level : Level
+}
+/// Union MARK.
+union Choice {
+    /// Arm MARK.
+    one : Holder
+}
+/// Interface MARK.
+interface Panel {
+    /// Signal MARK.
+    signal level : Level @10ms
+    /// Event MARK.
+    event change : Level
+    /// Command MARK.
+    command set(
+        /// Parameter MARK.
+        value : Level, mode : Mode
+    )
+    /// Query MARK.
+    query read(
+        /// Argument MARK.
+        index : Level
+    ) : Level
+}
+/// Service MARK.
+service Screen {
+    /// Nested MARK.
+    panel : Panel
+}
+/// Ordinary text.
+struct Plain { value : boolean }
+type Tag : string [0..32 match /aCONTROLb/]
+"#;
+    let controls = ('\u{202a}'..='\u{202e}').chain('\u{2066}'..='\u{2069}');
+    for control in controls {
+        for tab in ["", "\t"] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let source = template
+                .replace("MARK", &format!("left{tab}{control}right"))
+                .replace("CONTROL", &control.to_string());
+            let lib = build(root, "\"podbuf\"", &[("a", "demo", &source)]);
+            let code = std::fs::read_to_string(root.join("generated/demo.rs")).unwrap();
+            assert!(
+                !code.contains(control),
+                "raw {control:?} in generated source"
+            );
+            let escaped = format!(
+                "left{}{}right",
+                tab.escape_debug(),
+                control.escape_unicode()
+            );
+            for line in template.lines().filter(|line| line.contains("MARK")) {
+                let text = line
+                    .trim()
+                    .strip_prefix("/// ")
+                    .unwrap()
+                    .replace("MARK", &escaped);
+                assert!(code.contains(&text), "missing {text}");
+            }
+            assert!(code.contains("#[doc = ::core::concat!("));
+            assert!(code.contains("/// Ordinary text.\n#[derive("));
+            assert!(code.contains(&format!("pattern `/a{}b/`", control.escape_unicode())));
+            lint_generated(root, &lib, "direction controls");
+            if control == '\u{202e}' {
+                drive("rustdoc", &["-o", "html"], root, &lib, "direction controls");
+                let html =
+                    std::fs::read_to_string(root.join("html/generated/demo/struct.Holder.html"))
+                        .unwrap();
+                assert!(html.contains(&format!("Structure left{tab}{control}right.")));
+            }
+        }
+    }
+}

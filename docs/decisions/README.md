@@ -621,7 +621,8 @@ other entry below is Accepted.
   is declined: both stay doc tags. Amends ADR-0026 decisions 4, 6 and 9 in
   place. Amended 2026-12-28: the Rust output renders a code block that names no
   language as a `text` block, so that it is no doctest. A comment containing
-  tabs uses one `#[doc]` attribute to preserve them.
+  tabs uses one `#[doc]` attribute to preserve them. The 2026-12-29 amendment
+  extends this form to bidirectional controls that Rust rejects in comments.
 
 - **ADR-0030 — Transfer and bound limits.** _Accepted._ Eleven decisions: one
   transfer is at most 16,384 bytes with a header of up to 128 bytes, so the
@@ -741,7 +742,9 @@ other entry below is Accepted.
   visibility, and for the width and the constraint of a remote scalar that no
   interaction reaches. Amended 2026-12-24, decision 13: a struct whose only
   difference is the derived `fixed_layout` flag can draw no line; the decision
-  states the condition.
+  states the condition. The 2026-12-29 clarification of decision 6 limits
+  optionality to fields with a presence bit. Both podbuf generators refuse
+  optional array elements.
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;
