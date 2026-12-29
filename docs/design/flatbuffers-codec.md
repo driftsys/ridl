@@ -210,13 +210,18 @@ show how these rules interact.
   declaration if another table in `a.a.b` takes `a.b.int`. If `a.a.b` includes
   `a.b`, its table cannot take that name and `a.b.int` stays.
 
-The emit refuses a reference only if no candidate binds it. When another package
-takes the full name, the error names that package and suggests renaming the
-declaration. When a type name at the start of the local package name prevents
-use of the full name, the error suggests renaming the declaration or the package
-segment. It also suggests declaring a local table before the reference if that
-would let a spelling select the table. The Rust codec does not read the schema,
-so the spelling has no effect on the bytes it encodes.
+The emit refuses a reference only if no candidate binds it. For a generated
+tuple table, map entry table or union arm box, the error suggests only renaming
+the first package segment. The author cannot move or rename these tables
+directly.
+
+When a type name prevents use of the full name, the error suggests renaming the
+package segment. For a struct or union declared in the local package, it also
+suggests renaming the declaration or, if that would let a spelling select the
+table, moving the declaration before the reference. When another package takes
+the full name of a source declaration, the error names that package and suggests
+renaming the declaration. The Rust codec does not read the schema, so the
+spelling has no effect on the bytes it encodes.
 
 ## `encode`, `verify`, `decode`, `MAX_SIZE`
 

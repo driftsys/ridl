@@ -545,25 +545,35 @@ fn a_scalar_package_segment_is_refused_only_without_a_usable_spelling() {
 }
 
 #[test]
-fn a_local_scalar_name_can_be_renamed_instead_of_the_package_segment() {
+fn a_scalar_segment_refusal_offers_to_rename_only_a_source_struct_or_union() {
+    for decl in TABLES {
+        assert_segment_refused(
+            &[("bool", &referencing(decl))],
+            "bool",
+            "bool.int",
+            "flatc reads the short name as the scalar `int`. \
+             Rename the declaration or the package segment.",
+        );
+    }
     assert_segment_refused(
-        &[("bool", &referencing(TABLES[0]))],
+        &[("bool", &referencing(ENUMS[0]))],
         "bool",
         "bool.int",
-        "flatc reads the short name as the scalar `int`. \
-         Rename the declaration or the package segment.",
+        "flatc reads the short name as the scalar `int`. Rename the package segment.",
     );
 }
 
 #[test]
 fn a_scalar_segment_refusal_suggests_an_earlier_declaration_only_when_it_helps() {
     let later = "struct S { f: Z }\nstruct Z { q: T }";
-    assert_segment_refused(
-        &[("int", DECLARES_Z), ("int.x", later)],
-        "int.x",
-        "int.x.Z",
-        "Declare `Z` before this use, rename the declaration, or rename the package segment.",
-    );
+    for body in [later, "struct S { f: Z }\nunion Z { q: T }"] {
+        assert_segment_refused(
+            &[("int", DECLARES_Z), ("int.x", body)],
+            "int.x",
+            "int.x.Z",
+            "Declare `Z` before this use, rename the declaration, or rename the package segment.",
+        );
+    }
     // Even after the declaration, the parent enum takes Z and int.x.x takes x.Z.
     assert_segment_refused(
         &[
@@ -574,6 +584,67 @@ fn a_scalar_segment_refusal_suggests_an_earlier_declaration_only_when_it_helps()
         "int.x",
         "int.x.Z",
         "Rename the declaration or the package segment.",
+    );
+}
+
+#[test]
+fn a_generated_tuple_table_has_no_declaration_to_move_or_rename() {
+    let field = "struct S { t: (x: T, y: T) }";
+    // A scalar of the same name does not declare the table either.
+    for body in [field, &format!("type ST : integer [0..2]\n{field}")] {
+        assert_segment_refused(
+            &[("int", "struct ST { p: T }"), ("int.x", body)],
+            "int.x",
+            "int.x.ST",
+            "Rename the package segment.",
+        );
+    }
+}
+
+#[test]
+fn a_generated_map_entry_has_no_declaration_to_move_or_rename() {
+    assert_segment_refused(
+        &[
+            ("int", "struct SMEntry { p: T }"),
+            ("int.x", "struct S { m: [K : T; 0..4] }"),
+        ],
+        "int.x",
+        "int.x.SMEntry",
+        "Rename the package segment.",
+    );
+}
+
+#[test]
+fn a_generated_union_arm_box_has_no_declaration_to_move_or_rename() {
+    assert_segment_refused(
+        &[
+            ("int", "struct UZBox { p: T }"),
+            ("int.x", "union U { z: T }"),
+        ],
+        "int.x",
+        "int.x.UZBox",
+        "Rename the package segment.",
+    );
+}
+
+#[test]
+fn a_captured_generated_table_has_no_declaration_to_rename() {
+    let parent = "struct ST { p: T }";
+    assert_eq!(
+        generate_target(
+            &[
+                ("a", parent),
+                ("a.a.b", parent),
+                ("a.b", "struct S { t: (x: T, y: T) }"),
+            ],
+            "a.b",
+        ),
+        Err(
+            "package `a.b`: `a.b.ST` cannot be referenced in the FlatBuffers schema: \
+             flatc reads the short name as the `ST` of package `a`, and package `a.a.b` takes the \
+             qualified name `a.b.ST`. Rename the first package segment."
+                .to_string()
+        )
     );
 }
 

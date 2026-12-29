@@ -278,7 +278,14 @@ pub(crate) fn bind_references(
                 .into_iter()
                 .find(|other| right(other))
             else {
-                return Err(refusal(reading, spelling, target, name, symbol));
+                return Err(refusal(
+                    reading,
+                    &package.decls,
+                    spelling,
+                    target,
+                    name,
+                    symbol,
+                ));
             };
             let start = spelling.as_ptr() as usize - text.as_ptr() as usize;
             written.replace_range(start..start + spelling.len(), &other);
@@ -292,6 +299,7 @@ pub(crate) fn bind_references(
 /// no spelling binds. Report why the fully qualified name fails.
 fn refusal<'a>(
     mut reading: Reading<'a>,
+    decls: &[v2::Decl],
     spelling: &str,
     target: &str,
     name: &'a str,
@@ -300,24 +308,34 @@ fn refusal<'a>(
     let package = reading.package;
     let full = format!("{target}.{name}");
     let local_scalar = target == package && is_fbs_scalar_keyword(name);
+    // Only a struct or union gives its own name to a table. A scalar can
+    // share a generated table's name without declaring that table.
+    let local_table = target == package && symbol == Some(Symbol::Table);
+    let declared_table = local_table
+        && decls.iter().any(|decl| {
+            decl.name == name
+                && matches!(
+                    decl.kind,
+                    Some(v2::decl::Kind::StructDef(_) | v2::decl::Kind::UnionDef(_))
+                )
+        });
     if let Some(first) = leading_type(target) {
         let mut message = format!(
             "package `{package}`: `{full}` cannot be referenced in the FlatBuffers schema: \
              flatc reads the package segment `{first}` as a type. "
         );
-        if target != package {
-            message.push_str("Rename the package segment.");
-            return GenerateError { message };
-        }
         if local_scalar {
             message.push_str(&format!(
                 "flatc reads the short name as the scalar `{name}`. "
             ));
         }
+        if !declared_table {
+            message.push_str("Rename the package segment.");
+            return GenerateError { message };
+        }
         // Check the suggested order before reporting it. Another package
         // can still take a relative name after the local table is declared.
-        if symbol == Some(Symbol::Table)
-            && reading.declared.insert(name, Symbol::Table).is_none()
+        if reading.declared.insert(name, Symbol::Table).is_none()
             && spellings(package, target, name).iter().any(|candidate| {
                 leading_type(candidate).is_none()
                     && reading
@@ -355,10 +373,14 @@ fn refusal<'a>(
         ));
     }
     let reference = if local_scalar { name } else { &full };
+    let advice = if local_table && !declared_table {
+        "Rename the first package segment."
+    } else {
+        "Rename the declaration."
+    };
     GenerateError {
         message: format!(
-            "package `{package}`: `{reference}` cannot be referenced in the FlatBuffers schema: {}. \
-             Rename the declaration.",
+            "package `{package}`: `{reference}` cannot be referenced in the FlatBuffers schema: {}. {advice}",
             reasons.join(", and ")
         ),
     }
