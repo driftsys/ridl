@@ -1447,15 +1447,7 @@ impl Checker<'_> {
         match literal_kind(literal) {
             LitKind::Number { value } => Some(value),
             LitKind::Reference(reference) => match self.const_value_in(self.pkg, &reference) {
-                Ok(ConstValue::Number(value))
-                    if what != "count"
-                        || !matches!(
-                            self.const_type_kind(&self.resolution, &reference.name),
-                            Some(SymbolKind::Enum | SymbolKind::EnumSet)
-                        ) =>
-                {
-                    Some(value)
-                }
+                Ok(ConstValue::Number(value)) => Some(value),
                 Ok(_) | Err(ConstError::NonNumeric) => {
                     let name = reference.name;
                     self.error(
@@ -8986,16 +8978,19 @@ mod tests {
     #[test]
     fn a_collection_count_must_name_a_number() {
         for (limit, code) in [
-            ("NOPE", ""),
-            ("Level", ""),
-            ("B", "TYPL-105"),
-            ("TEXT", "TYPL-105"),
-            ("R", "TYPL-105"),
-            ("GEAR", "TYPL-105"),
-            ("true", "TYPL-111"),
-            ("false", "TYPL-111"),
-            ("\"x\"", "TYPL-111"),
-            ("-M", "TYPL-111"),
+            ("NOPE", Some("")),
+            ("Level", Some("")),
+            ("B", Some("TYPL-105")),
+            ("TEXT", Some("TYPL-105")),
+            ("R", Some("TYPL-105")),
+            ("GEAR", None),
+            ("OPEN_GEAR", None),
+            ("DOORS", None),
+            ("-GEAR", Some("TYPL-105")),
+            ("true", Some("TYPL-111")),
+            ("false", Some("TYPL-111")),
+            ("\"x\"", Some("TYPL-111")),
+            ("-M", Some("TYPL-111")),
         ] {
             for count in [
                 limit.to_owned(),
@@ -9006,12 +9001,15 @@ mod tests {
                     let source = format!(
                         "package app\ntype Level : integer [0..3]\nconst M = 5\nconst B = true\n\
                          const TEXT = \"s\"\nconst R = /a/\n\
-                         enum Gear {{ LOW = 1 }}\nconst GEAR : Gear = 1\nstruct S {{ a : [{element}; {count}] }}\n"
+                         enum Gear {{ HIGH = 5 }}\nconst GEAR : Gear = 5\n\
+                         open enum Mode {{ LOW = 1 }}\nconst OPEN_GEAR : Mode = 5\n\
+                         enumset Doors {{ LEFT = 0, RIGHT = 1 }}\nconst DOORS : Doors = 3\n\
+                         struct S {{ a : [{element}; {count}] }}\n"
                     );
                     let checked = check_source("app", &source);
                     assert_eq!(
                         spanned_codes(&checked, &source),
-                        [(code, limit)],
+                        code.map(|code| (code, limit)).as_slice(),
                         "{source}"
                     );
                 }
@@ -11746,6 +11744,25 @@ union Either { a : Flag, b : Name }\n";
             let got = constant_codes(consts);
             assert!(got.is_empty(), "{consts}: {got:?}");
         }
+    }
+
+    #[test]
+    fn an_enum_set_constant_cannot_negate_a_boolean_reference() {
+        let source = format!("{CONSTANT_TYPES}const B = true\nconst K : Doors = -B\n");
+        let checked = check_ridl("app", &source);
+        assert_eq!(spanned_codes(&checked, &source), [("TYPL-108", "-B")]);
+    }
+
+    #[test]
+    fn an_unresolved_value_of_another_named_type_is_reported_once() {
+        let source = format!("{CONSTANT_TYPES}const P : Doors = MISSING\nconst K : Flag = P\n");
+        let checked = check_ridl("app", &source);
+        assert_eq!(spanned_codes(&checked, &source), [("TYPL-108", "P")]);
+        assert!(
+            messages(&checked)
+                .iter()
+                .any(|message| message.contains("cannot be initialized from `P`"))
+        );
     }
 
     /// No reference says whether a regex constant may declare a type.
@@ -16429,6 +16446,16 @@ interface I {\n\
         );
         assert_eq!(codes(&checked), vec!["RIDL-305"]);
         assert_eq!(checked.diagnostics[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn the_duration_limit_does_not_apply_to_a_numeric_constant_in_a_clause() {
+        let source = format!(
+            "{CONTRACT_PRELUDE}const BIG = 9223372036854775807\n\
+             interface I {{ query q(v : Count) : Count [ require v < BIG ] @[..1s] }}\n"
+        );
+        let checked = check_ridl("app", &source);
+        assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
     }
 
     #[test]

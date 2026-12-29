@@ -245,10 +245,14 @@ Follow [ISO/IEC 9899:2018 (C17)](https://www.iso.org/standard/74528.html)
 Where a numeric constant can stand for a literal, `-NAME` negates its exact
 value. This applies to integers and floats. Negating a negative value gives a
 positive value. The checker applies each sign in a chain of references and
-checks the result against the same constraints as a written number. A minus
-requires a numeric constant. In particular, a boolean, string, regex, enum or
-enum set value cannot be negated. The diagnostic is the one for an invalid value
-in that position.
+checks the result against the same value constraints as a written number. The
+form check for a float `step` applies only to a literal. For example, with
+`const N = -5`, `step -N` gives 5, while `step 5` draws TYPL-105 because the
+literal has no decimal point.
+
+A minus requires a numeric constant. In particular, a boolean, string, regex,
+enum or enum set value cannot be negated. The diagnostic is the one for an
+invalid value in that position.
 
 ### 2.5 Floating-Point Literals
 
@@ -1444,10 +1448,11 @@ serialises in, belongs to the frame specification and to each projection record
 A single count on a map also gives its exact number of entries. A single count,
 minimum or maximum on either collection must be a whole number in the domain of
 §4.2. A numeric constant may have a leading minus (§2.4). A name that denotes no
-constant is an error without a code. A non-numeric constant, including an enum
-value, draws TYPL-105. A boolean or string literal draws TYPL-111, as for a
-length (§5.3). An invalid written limit does not also draw the missing-bound
-error TYPL-201 or TYPL-202.
+constant is an error without a code. An enum, open enum or enum set constant
+with a numeric value supplies that value as the count. A non-numeric constant
+draws TYPL-105. A boolean or string literal draws TYPL-111, as for a length
+(§5.3). An invalid written limit does not also draw the missing-bound error
+TYPL-201 or TYPL-202.
 
 The stream container `<T>` is the deliberate exception to boundedness and lives
 in the ridl profile (§1.3).
@@ -1687,7 +1692,7 @@ scope is checked under, is in ridl §16.4.
 | TYPL-222 | one field name used with different units                                                                                                                                       | info     |
 | TYPL-224 | duplicate declaration shape                                                                                                                                                    | info     |
 | TYPL-225 | enum value outside the `int32` range (declared live values only)                                                                                                               | error    |
-| TYPL-226 | `match` clause that cannot apply — a `match` on `bytes` (§5.4), a minus before a pattern name, or a `match` that names no constant or a non-regex constant                     | error    |
+| TYPL-226 | `match` clause that cannot apply — on `bytes` (§5.4), with a negated name or with a name that denotes no regex constant — numbered in this range, but not a composite          | error    |
 | TYPL-227 | strict enum or union declares no value or arm — a strict `enum` with no value, or a `union` with no arm                                                                        | error    |
 
 ### 16.4 Profile Boundary (TYPL-3xx)
@@ -1819,13 +1824,14 @@ typl v0.1 constraints are deliberately closed-form: literal/const ranges,
 `step`, length bounds, and `match` patterns. Everything requiring a general
 expression language is deferred to the family `expr` core and will arrive with
 `require`/`ensure`: **(a)** arithmetic in constraint bounds
-(`[0.0..MAX_SPEED * 0.5]` — v0.1 bounds accept only literals and plain constant
-references); **(b)** predicate constraints on a single value (`value % 2 == 0`);
-**(c)** regex matching as a predicate operator — declarative `match` on string
-types exists today; when expr lands, the **same `match` keyword** serves infix
-in predicates (`require vin match VIN_PATTERN`): one keyword, one concept
-(pattern conformance), two positions. (A `~` sigil was considered and rejected —
-the family is deliberately sigil-poor, and `match` reads as English to
+(`[0.0..MAX_SPEED * 0.5]` — v0.1 bounds accept only literals and constant
+references, which may have a leading minus as in §2.4); **(b)** predicate
+constraints on a single value (`value % 2 == 0`); **(c)** regex matching as a
+predicate operator — declarative `match` on string types exists today; when expr
+lands, the **same `match` keyword** serves infix in predicates
+(`require vin match VIN_PATTERN`): one keyword, one concept (pattern
+conformance), two positions. (A `~` sigil was considered and rejected — the
+family is deliberately sigil-poor, and `match` reads as English to
 non-programmer audiences); **(d)** cross-field invariants on structs
 (`min <= max`) — the likely surface is a struct-level `invariant` block
 completing the Eiffel triad beside ridl's `require`/`ensure`.
