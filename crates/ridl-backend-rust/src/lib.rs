@@ -2294,7 +2294,11 @@ fn emit_enum(
         return emit_open_enum(ctx, decl, ed, derived);
     }
     let name = ident(declared(decl.name.as_ref()));
-    let allow_name = allow_declared_type_name(&name, decl.visibility);
+    let allow_name = allow_enum_name(
+        &name,
+        decl.visibility,
+        ed.values.iter().map(|value| pascal_of(value.name.as_ref())),
+    );
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
@@ -2383,7 +2387,11 @@ fn emit_open_enum(
 ) -> TokenStream {
     let type_name = declared(decl.name.as_ref());
     let name = ident(type_name);
-    let allow_name = allow_declared_type_name(&name, decl.visibility);
+    let allow_name = allow_enum_name(
+        &name,
+        decl.visibility,
+        ed.values.iter().map(|value| pascal_of(value.name.as_ref())),
+    );
     let unknown = ident(&format!("Unknown{type_name}"));
     let allow_unknown = allow_type_name(&unknown);
     let attrs = decl_attrs_with_sentence(ctx, decl, derived, Some(OPEN_ENUM_SENTENCE));
@@ -2607,7 +2615,11 @@ fn emit_union(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
-    let allow_name = allow_declared_type_name(&name, decl.visibility);
+    let allow_name = allow_enum_name(
+        &name,
+        decl.visibility,
+        ud.arms.iter().map(|arm| camel_of(arm.name.as_ref())),
+    );
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
@@ -3116,6 +3128,21 @@ fn allow_acronym_name(name: &Ident, visibility: i32) -> Option<TokenStream> {
 
 fn allow_declared_type_name(name: &Ident, visibility: i32) -> Option<TokenStream> {
     allow_type_name(name).or_else(|| allow_acronym_name(name, visibility))
+}
+
+fn allow_enum_name(
+    name: &Ident,
+    visibility: i32,
+    variants: impl IntoIterator<Item = impl AsRef<str>>,
+) -> TokenStream {
+    let allow_type = allow_type_name(name);
+    let allow_acronym = visibility == v1::Visibility::Internal as i32
+        && (upper_case_acronyms(&name.to_string())
+            || variants
+                .into_iter()
+                .any(|variant| upper_case_acronyms(variant.as_ref())));
+    let allow_acronym = allow_acronym.then(|| quote! { #[allow(clippy::upper_case_acronyms)] });
+    quote! { #allow_type #allow_acronym }
 }
 
 fn allow_const_name(name: &Ident) -> Option<TokenStream> {

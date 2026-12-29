@@ -894,7 +894,7 @@ fn declared_names_pass_naming_lints() {
     // CamelCase, so Self exercises the keyword escape in derived descriptors.
     let source = r#"package demo
 enum kind { A = 0 }
-struct my_struct { v : boolean }
+struct my_struct { v : boolean d : (x : boolean, y : boolean) }
 type my_level : integer [0..3]
 type UPPER_T : integer [0..3]
 type free_value : integer
@@ -917,18 +917,43 @@ open enum open_kind { A = 0 }
 open enum lamp { A = 0 }
 enumset my_flags { FrontLeft = 0 REAR = 1 }
 open enumset open_flags { left = 0 RIGHT = 1 }
-internal struct ABC { v : boolean }
+internal struct AAC { v : boolean }
 internal type DEF : integer [0..3]
 internal type GHI : integer
-internal enum JKL { A = 0 }
+internal enum JKL { A_B_C = 0 }
 internal open enum MNO { A = 0 }
 internal union PQR { a : Flag }
 internal enumset STU { A = 0 }
 internal open enumset VWX { A = 0 }
 internal struct AB { d : (x : boolean, y : boolean) }
 struct XYZ { v : boolean }
+type QRS : integer [0..3]
+type TUV : integer
+enum WXY { A_B_C = 0 X = 1 }
+open enum YZA { A_B_C = 0 X = 1 }
+union BCD { a_b_c : Flag }
+enumset EFG { A = 0 }
+open enumset HIJ { A = 0 }
+struct KL { m : (x : boolean, y : boolean) }
+internal enum Kind { A_B_C = 0 X = 1 }
+internal open enum OpenKind { A_B_C = 0 X = 1 }
+internal union Choice { a_b_c : Flag }
+internal interface ABC {
+    signal c : Flag @[100ms..1s]
+}
+internal interface AD {
+    signal c : Flag @[100ms..1s]
+    b : ABC
+}
+interface PUB {
+    signal c : Flag @[100ms..1s]
+    b : my_Panel
+}
+service SVC {
+    signal c : Flag @[100ms..1s]
+}
 struct Tail_ { v : boolean }
-struct A1_2 { v : boolean }
+struct A1_2 { v : boolean d : (x : boolean, y : boolean) }
 interface my_Panel {
     signal level : my_level @10ms
     event updated : my_struct
@@ -962,7 +987,7 @@ service Self {
             );
         }
         for (kind, name) in [
-            ("struct", "ABC"),
+            ("struct", "AAC"),
             ("struct", "DEF"),
             ("struct", "GHI"),
             ("enum", "JKL"),
@@ -971,6 +996,9 @@ service Self {
             ("struct", "STU"),
             ("struct", "VWX"),
             ("struct", "ABD"),
+            ("enum", "Kind"),
+            ("enum", "OpenKind"),
+            ("enum", "Choice"),
         ] {
             assert!(
                 code.contains(&format!(
@@ -979,7 +1007,28 @@ service Self {
                 "{name}"
             );
         }
-        assert!(!code.contains("#[allow(clippy::upper_case_acronyms)]\npub struct XYZ"));
+        assert!(code.contains("pub struct MyStructD {"));
+        assert!(code.contains("pub struct A12D {"));
+        let mut expected = 12;
+        if !encodings.is_empty() {
+            for name in ["ABC", "ABCC", "ADC", "ADB"] {
+                assert!(
+                    code.contains(&format!(
+                        "#[allow(clippy::upper_case_acronyms)]\n#[allow(dead_code)]\npub(crate) struct {name};"
+                    )),
+                    "{name}"
+                );
+            }
+            assert!(code.contains(
+                "#[allow(clippy::upper_case_acronyms)]\n#[allow(dead_code)]\npub(crate) enum ChoicePodbufArm"
+            ));
+            expected += 5;
+        }
+        assert_eq!(
+            code.matches("#[allow(clippy::upper_case_acronyms)]")
+                .count(),
+            expected
+        );
         assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct A1_2 {"));
         assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct Tail_ {"));
         assert!(code.contains("pub struct Unknownlamp("));

@@ -154,8 +154,10 @@ The package module holds:
 Rust types and constants that retain a declared name carry an item-level
 `#[allow(non_camel_case_types)]` or `#[allow(non_upper_case_globals)]` when
 their emitted name would draw that lint. Internal types also carry
-`#[allow(clippy::upper_case_acronyms)]` when their name draws that lint.
-Generated type names derived from declared names follow the same rules.
+`#[allow(clippy::upper_case_acronyms)]` when their name or an enum variant name
+draws that lint. The allow is on the type item. Generated types derived from
+declared names, including interface and member descriptors, follow the same
+rules.
 
 ### Binding the faces of a component
 

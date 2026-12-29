@@ -275,6 +275,10 @@ fn package_private_structs(items: TokenStream) -> TokenStream {
             // A crate-visible descriptor is an internal, so it carries no
             // doc and needs no `#[doc(hidden)]`.
             item.attrs.retain(|attr| !attr.path().is_ident("doc"));
+            if crate::upper_case_acronyms(&item.ident.to_string()) {
+                item.attrs
+                    .push(syn::parse_quote! { #[allow(clippy::upper_case_acronyms)] });
+            }
         }
     }
     quote! { #file }

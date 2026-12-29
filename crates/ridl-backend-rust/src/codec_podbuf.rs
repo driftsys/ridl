@@ -2836,7 +2836,11 @@ impl<'a> Codec<'a> {
         let owner = declared(decl.name.as_ref());
         let vis = vis_tokens(decl.visibility);
         let arm_enum = arm_ident(owner);
-        let allow_name = crate::allow_type_name(&arm_enum);
+        let allow_name = crate::allow_enum_name(
+            &arm_enum,
+            decl.visibility,
+            ud.arms.iter().map(|arm| camel_of(arm.name.as_ref())),
+        );
         let (tag, tag_prim, arm_field, arms) = self.union_fields(at, owner)?;
         let place = Place::new(quote! { __b }, quote! { __a }, quote! { __z });
         let arm_place = Place::of_desc(&quote! { __b });
