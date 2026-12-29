@@ -76,7 +76,7 @@
 //! until it reaches a resynchronization point: a top-level keyword (`type`,
 //! `const`, `struct`, and the other definition starters) or a closing `}` (a
 //! tuple loop also stops at its `)`). A block body that runs into a top-level
-//! keyword treats its `{` as unclosed (FORM-103) and hands the keyword back to
+//! keyword reports FORM-103 at its opening `{` and hands the keyword back to
 //! the top level rather than swallowing the next declaration. A family reserved
 //! word where a declared name is expected is held in an `ErrorNode` and flagged
 //! FORM-105, so the rest of the declaration still parses. A word the profile
@@ -85,8 +85,9 @@
 //! enumset or union body reads a reserved word before `:` or `=` as a member.
 //! An interface body, a parameter list and a tuple type do so before `:`, and
 //! in an interface body an interaction keyword starts an interaction. Every [`SyntaxError`]
-//! carries the narrowest honest range — the offending token — while the
-//! `ErrorNode` carries the wider skipped span.
+//! carries the narrowest honest range — the offending token, or for FORM-103
+//! the opening delimiter — while the `ErrorNode` carries the wider skipped
+//! span.
 //!
 //! # Lexical errors
 //!
@@ -97,20 +98,21 @@
 //! `package` stays FORM-104 when the file starts with such a token. An `Error`
 //! token inside a run that recovery skips draws nothing.
 //!
-//! # One diagnostic per source position
+//! # One diagnostic for each cursor position
 //!
 //! [`Parser::expect`] never consumes on a mismatch, so a stuck cursor could
 //! otherwise re-report at the same offset on every unwind step — a closed
 //! 200-level type nesting once produced over a thousand diagnostics piled on a
-//! single token. The parser records at most one [`SyntaxError`] per token start
-//! offset. Because the cursor only ever moves forward,
-//! [`Parser::error_at_current`] suppressing an error at the offset the previous
-//! error already used is exactly "one diagnostic per source position". A run of
-//! garbage therefore collapses to one diagnostic plus one `ErrorNode`, and the
-//! pathological nesting inputs report a small, constant number of diagnostics
-//! instead of one per unwound level.
+//! single token. The parser records at most one [`SyntaxError`] for each token
+//! that the cursor stands at. The cursor only ever moves forward, so it is
+//! enough to compare with the cursor offset of the previous error. FORM-103
+//! follows the same rule for the token where the delimiter is found unclosed,
+//! although its range is the opening delimiter, so its range can start where
+//! the range of an earlier error starts. A run of garbage therefore collapses to one diagnostic
+//! plus one `ErrorNode`, and the pathological nesting inputs report a small,
+//! constant number of diagnostics instead of one per unwound level.
 //!
-//! The profile-boundary **TYPL-302** is the one exception: a positional
+//! The profile-boundary **TYPL-302** is the one exception to this limit: a positional
 //! FORM-101 can land on a duration or `@` token first (`[0..10ms]` fails the
 //! `]` check at `10ms`), and the profile-boundary fact is the higher-value
 //! diagnostic, so both are recorded. A TYPL-302 token is always consumed where
@@ -125,7 +127,8 @@ use crate::syntax_kind::{SyntaxKind, SyntaxNode};
 
 /// A parse diagnostic: a message, the stable diagnostic code it will carry in
 /// the coded model (`FORM-…` per ADR-0007 decision 2, `TYPL-302` per typl
-/// reference §16.4), and the source range of the offending token.
+/// reference §16.4), and the source range of the offending token, or for
+/// FORM-103 of the opening delimiter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyntaxError {
     pub message: String,
@@ -397,6 +400,8 @@ struct Parser<'a> {
     profile: Profile,
     builder: GreenNodeBuilder<'static>,
     errors: Vec<SyntaxError>,
+    /// The offset of the current token at the last reported error.
+    last_error_at: Option<TextSize>,
 }
 
 impl<'a> Parser<'a> {
@@ -418,6 +423,7 @@ impl<'a> Parser<'a> {
             profile,
             builder: GreenNodeBuilder::new(),
             errors: Vec::new(),
+            last_error_at: None,
         }
     }
 
@@ -522,12 +528,12 @@ impl<'a> Parser<'a> {
     }
 
     /// Records an error spanning the current significant token (or the end of
-    /// input), unless a diagnostic already sits at that start offset.
+    /// input), unless the previous error was reported at the same token.
     ///
     /// The cursor only ever moves forward, so the start offset here is
-    /// non-decreasing across calls; comparing against the last recorded error
-    /// therefore enforces one diagnostic per source position (see the module
-    /// doc). This is the flood control: on a stuck cursor the repeated,
+    /// non-decreasing across calls; comparing against the position of the last
+    /// report therefore enforces one diagnostic for each cursor position (see
+    /// the module doc). This is the flood control: on a stuck cursor the repeated,
     /// no-progress `expect`/`bound` errors during an unwind collapse to the
     /// first one.
     ///
@@ -545,14 +551,10 @@ impl<'a> Parser<'a> {
         }
         let i = self.significant_pos();
         let start = TextSize::new(self.offsets[i] as u32);
-        if code != "TYPL-302"
-            && self
-                .errors
-                .last()
-                .is_some_and(|last| last.range.start() == start)
-        {
+        if code != "TYPL-302" && self.last_error_at == Some(start) {
             return;
         }
+        self.last_error_at = Some(start);
         let end = self
             .tokens
             .get(i)
@@ -562,6 +564,31 @@ impl<'a> Parser<'a> {
             code,
             range: TextRange::new(start, end),
         });
+    }
+
+    /// Reports FORM-103 at the opening token of a delimiter that the parser
+    /// finds unclosed at the current token. The current token counts as
+    /// reported, so one missing delimiter gives one diagnostic, also when
+    /// the enclosing productions stop at the same token. The error is inserted
+    /// in source order.
+    fn error_unclosed(&mut self, opening: usize, message: &'static str) {
+        let here = TextSize::new(self.offsets[self.significant_pos()] as u32);
+        if self.last_error_at == Some(here) {
+            return;
+        }
+        self.last_error_at = Some(here);
+        let start = TextSize::new(self.offsets[opening] as u32);
+        let index = self
+            .errors
+            .partition_point(|error| error.range.start() <= start);
+        self.errors.insert(
+            index,
+            SyntaxError {
+                message: message.to_string(),
+                code: "FORM-103",
+                range: TextRange::at(start, TextSize::of(self.tokens[opening].text)),
+            },
+        );
     }
 
     /// The diagnostic for the current unexpected token: in a `.typl` parse,
@@ -882,14 +909,14 @@ impl<'a> Parser<'a> {
     /// A reference where a component line is expected is the one-reference-
     /// per-line rule (rsdl reference §3.2), and its message says so.
     fn rsdl_body(&mut self, body: RsdlBody) {
-        if !self.block_open() {
+        let Some(opening) = self.block_open() else {
             return;
-        }
+        };
         loop {
             self.eat_trivia();
             match self.current() {
                 None => {
-                    self.error_at_current("FORM-103", "unclosed `{`".to_string());
+                    self.error_unclosed(opening, "unclosed `{`");
                     break;
                 }
                 Some(SyntaxKind::RBrace) => {
@@ -905,7 +932,7 @@ impl<'a> Parser<'a> {
                     }
                 },
                 Some(kind) if is_top_level_start(kind) => {
-                    self.error_at_current("FORM-103", "unclosed `{`".to_string());
+                    self.error_unclosed(opening, "unclosed `{`");
                     break;
                 }
                 Some(_) => {
@@ -1218,11 +1245,11 @@ impl<'a> Parser<'a> {
         self.modifiers();
         self.bump(); // 'interface'
         self.name();
-        if !self.block_open() {
+        let Some(opening) = self.block_open() else {
             self.builder.finish_node();
             return;
-        }
-        self.interface_body("an interface", "interface");
+        };
+        self.interface_body(opening, "an interface", "interface");
         self.builder.finish_node();
     }
 
@@ -1240,12 +1267,12 @@ impl<'a> Parser<'a> {
     /// message — `"an interface"`/`"interface"` or `"a service"`/`"service"`.
     /// The two callers share this loop, and a reader is told where the stray
     /// declaration has to move to.
-    fn interface_body(&mut self, noun: &str, shape: &str) {
+    fn interface_body(&mut self, opening: usize, noun: &str, shape: &str) {
         loop {
             self.eat_trivia();
             match self.current() {
                 None => {
-                    self.error_at_current("FORM-103", "unclosed `{`".to_string());
+                    self.error_unclosed(opening, "unclosed `{`");
                     break;
                 }
                 Some(SyntaxKind::RBrace) => {
@@ -1307,7 +1334,7 @@ impl<'a> Parser<'a> {
                 // declaration. Report the missing brace and hand the
                 // declaration back, exactly as `block_body` does.
                 Some(kind) if is_top_level_start(kind) => {
-                    self.error_at_current("FORM-103", "unclosed `{`".to_string());
+                    self.error_unclosed(opening, "unclosed `{`");
                     break;
                 }
                 // An identifier is a sync point only at the start of a line,
@@ -1349,8 +1376,9 @@ impl<'a> Parser<'a> {
                 self.service_shape_list();
             }
             Some(SyntaxKind::LBrace) => {
+                let opening = self.significant_pos();
                 self.bump(); // '{'
-                self.interface_body("a service", "service");
+                self.interface_body(opening, "a service", "service");
             }
             _ => self.error_at_current(
                 "FORM-101",
@@ -1553,13 +1581,14 @@ impl<'a> Parser<'a> {
             self.error_at_current("FORM-101", "expected `(`".to_string());
             return;
         }
+        let opening = self.significant_pos();
         self.start(SyntaxKind::ParamList);
         self.bump(); // '('
         loop {
             self.eat_trivia();
             match self.current() {
                 None => {
-                    self.error_at_current("FORM-103", "unclosed `(`".to_string());
+                    self.error_unclosed(opening, "unclosed `(`");
                     break;
                 }
                 Some(SyntaxKind::RParen) => {
@@ -1576,7 +1605,7 @@ impl<'a> Parser<'a> {
                         || is_interaction_start(kind)
                         || is_top_level_start(kind) =>
                 {
-                    self.error_at_current("FORM-103", "unclosed `(`".to_string());
+                    self.error_unclosed(opening, "unclosed `(`");
                     break;
                 }
                 Some(_) => self.err_and_recover("in a parameter list", |kind| {
@@ -1750,13 +1779,14 @@ impl<'a> Parser<'a> {
     /// bracket. An unclosed block stops at an interaction or body boundary
     /// (FORM-103) instead of swallowing the rest of the interface.
     fn attr_block(&mut self) {
+        let opening = self.significant_pos();
         self.start(SyntaxKind::AttrBlock);
         self.bump(); // '['
         let mut saw_attribute = false;
         loop {
             match self.current() {
                 None => {
-                    self.error_at_current("FORM-103", "unclosed `[`".to_string());
+                    self.error_unclosed(opening, "unclosed `[`");
                     break;
                 }
                 Some(SyntaxKind::RBracket) => {
@@ -1786,7 +1816,7 @@ impl<'a> Parser<'a> {
                         || is_interaction_start(kind)
                         || is_top_level_start(kind) =>
                 {
-                    self.error_at_current("FORM-103", "unclosed `[`".to_string());
+                    self.error_unclosed(opening, "unclosed `[`");
                     break;
                 }
                 Some(_) => self.err_and_recover("in an attribute block", |kind| {
@@ -1875,13 +1905,14 @@ impl<'a> Parser<'a> {
     fn attr_value_inner(&mut self) {
         self.eat_trivia();
         if self.at(SyntaxKind::LParen) {
+            let opening = self.significant_pos();
             self.start(SyntaxKind::AttrValue);
             self.bump(); // '('
             loop {
                 self.eat_trivia();
                 match self.current() {
                     None => {
-                        self.error_at_current("FORM-103", "unclosed `(`".to_string());
+                        self.error_unclosed(opening, "unclosed `(`");
                         break;
                     }
                     Some(SyntaxKind::RParen) => {
@@ -1896,7 +1927,7 @@ impl<'a> Parser<'a> {
                             || is_interaction_start(kind)
                             || is_top_level_start(kind) =>
                     {
-                        self.error_at_current("FORM-103", "unclosed `(`".to_string());
+                        self.error_unclosed(opening, "unclosed `(`");
                         break;
                     }
                     _ if self.literal_len_at(0) > 0 => self.attr_value(),
@@ -2269,14 +2300,14 @@ impl<'a> Parser<'a> {
     /// member a leading `Ident` announces; `allow_reserved` admits
     /// `ReservedEntry` members (structs, enums, unions — not enumsets).
     fn block_body(&mut self, context: &str, allow_reserved: bool, member: fn(&mut Self)) {
-        if !self.block_open() {
+        let Some(opening) = self.block_open() else {
             return;
-        }
+        };
         loop {
             self.eat_trivia();
             match self.current() {
                 None => {
-                    self.error_at_current("FORM-103", "unclosed `{`".to_string());
+                    self.error_unclosed(opening, "unclosed `{`");
                     break;
                 }
                 Some(SyntaxKind::RBrace) => {
@@ -2293,7 +2324,7 @@ impl<'a> Parser<'a> {
                 // declaration. Report the missing brace and let `source_file`
                 // resynchronize instead of swallowing the declaration.
                 Some(kind) if is_top_level_start(kind) => {
-                    self.error_at_current("FORM-103", "unclosed `{`".to_string());
+                    self.error_unclosed(opening, "unclosed `{`");
                     break;
                 }
                 Some(_) => self.err_and_recover(context, |kind| {
@@ -2307,16 +2338,16 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Consumes the `{` opening a block body; reports FORM-101 and returns
-    /// `false` when it is missing, so the caller skips the body loop instead
-    /// of swallowing the rest of the file.
-    fn block_open(&mut self) -> bool {
+    /// Consumes the opening `{` and returns its token index. Reports FORM-101
+    /// and returns `None` if it is missing, so the caller skips the body loop.
+    fn block_open(&mut self) -> Option<usize> {
         if self.at(SyntaxKind::LBrace) {
+            let opening = self.significant_pos();
             self.bump();
-            true
+            Some(opening)
         } else {
             self.error_at_current("FORM-101", "expected `{`".to_string());
-            false
+            None
         }
     }
 
@@ -2486,13 +2517,14 @@ impl<'a> Parser<'a> {
     /// `TupleType = '(' fields:TupleField (',' fields:TupleField)* ')'` —
     /// separator commas are direct children of the tuple node.
     fn tuple_type(&mut self) {
+        let opening = self.significant_pos();
         self.start(SyntaxKind::TupleType);
         self.bump(); // '('
         loop {
             self.eat_trivia();
             match self.current() {
                 None => {
-                    self.error_at_current("FORM-103", "unclosed `(`".to_string());
+                    self.error_unclosed(opening, "unclosed `(`");
                     break;
                 }
                 Some(SyntaxKind::RParen) => {
@@ -2505,7 +2537,7 @@ impl<'a> Parser<'a> {
                 // An unclosed `(`: the tuple ran into a block or top-level
                 // boundary. Report it and let the enclosing loop recover.
                 Some(kind) if kind == SyntaxKind::RBrace || is_top_level_start(kind) => {
-                    self.error_at_current("FORM-103", "unclosed `(`".to_string());
+                    self.error_unclosed(opening, "unclosed `(`");
                     break;
                 }
                 Some(_) => self.err_and_recover("in a tuple type", |kind| {
@@ -3542,6 +3574,130 @@ interface I {{
         );
         assert_eq!(def_names(input), vec!["Broken", "After"]);
         assert_eq!(error_codes(input), vec!["FORM-103"]);
+    }
+
+    #[test]
+    fn unclosed_delimiters_report_their_opening_tokens() {
+        for (profile, source, opening) in [
+            (
+                Profile::Ridl,
+                "package p\ninterface I {\n signal s : Speed @10ms\ninterface J {}",
+                '{',
+            ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I {\n signal s : Speed @10ms",
+                '{',
+            ),
+            (
+                Profile::Ridl,
+                "package p\nservice S {\n signal s : Speed @10ms",
+                '{',
+            ),
+            (Profile::Typl, "package p\nstruct S {\n f: Speed", '{'),
+            (Profile::Rsdl, "package p\ncomponent C {", '{'),
+            (
+                Profile::Ridl,
+                "package p\ninterface I { command c (x: Speed }",
+                '(',
+            ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I { command c() [key }",
+                '[',
+            ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I { command c (x: Speed",
+                '(',
+            ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I { signal s: Speed [key=(1 }",
+                '(',
+            ),
+            (
+                Profile::Rsdl,
+                "package p\ncomponent C {\ncomponent D {}\n",
+                '{',
+            ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I { command c() [key",
+                '[',
+            ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I { signal s: Speed [key=(1",
+                '(',
+            ),
+            (Profile::Typl, "package p\nstruct S { f: (x: Speed }", '('),
+        ] {
+            let parsed = parse(source, profile);
+            assert_eq!(parsed.syntax().text().to_string(), source);
+            let start = TextSize::new(source.find(opening).unwrap() as u32);
+            let expected = [SyntaxError {
+                code: "FORM-103",
+                message: format!("unclosed `{opening}`"),
+                range: TextRange::at(start, TextSize::new(1)),
+            }];
+            assert_eq!(parsed.errors(), expected, "{source}");
+        }
+    }
+
+    #[test]
+    fn unclosed_delimiter_errors_are_in_source_order() {
+        for (source, expected) in [
+            // An error before the unclosed block and one inside it.
+            (
+                "package p\ntype A: 042\ninterface I {\n ] garbage\n signal s : Speed @10ms\ninterface J {}",
+                vec![
+                    ("FORM-101", 18, 21),
+                    ("FORM-103", 34, 35),
+                    ("FORM-102", 37, 38),
+                ],
+            ),
+            // Two separate unclosed blocks.
+            (
+                "package p\ninterface I {\ninterface J {",
+                vec![("FORM-103", 22, 23), ("FORM-103", 36, 37)],
+            ),
+            // The missing name is reported at the same `{`, and first.
+            (
+                "package p\ninterface {\ninterface J {}",
+                vec![("FORM-101", 20, 21), ("FORM-103", 20, 21)],
+            ),
+            // The `{` is found unclosed where another error was reported.
+            (
+                "package p\ninterface I { signal s: ",
+                vec![("FORM-101", 34, 34)],
+            ),
+        ] {
+            let found: Vec<_> = parse(source, Profile::Ridl)
+                .errors()
+                .iter()
+                .map(|e| (e.code, u32::from(e.range.start()), u32::from(e.range.end())))
+                .collect();
+            assert_eq!(found, expected, "{source}");
+        }
+    }
+
+    #[test]
+    fn an_unclosed_delimiter_gives_one_error_when_the_outer_ones_stop_there_too() {
+        for source in [
+            "package p\nstruct S { f: [(x: Speed".to_string(),
+            "package p\nstruct S { f: [(x: Speed\nstruct T { g: Speed }".to_string(),
+            format!("package p\nstruct S {{ f: {}Speed", "(a: ".repeat(20)),
+        ] {
+            let parsed = parse(&source, Profile::Typl);
+            let start = TextSize::new(source.rfind('(').unwrap() as u32);
+            let found: Vec<_> = parsed.errors().iter().map(|e| (e.code, e.range)).collect();
+            assert_eq!(
+                found,
+                [("FORM-103", TextRange::at(start, TextSize::new(1)))],
+                "{source}"
+            );
+        }
     }
 
     #[test]
