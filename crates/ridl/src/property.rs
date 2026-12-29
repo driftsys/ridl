@@ -246,6 +246,7 @@ pub fn run(path: &Path, samples: usize, format: TestFormat) -> ExitCode {
                 &Home {
                     ir: &checked.ir,
                     float_constants: &checked.float_constants,
+                    duration_constants: &checked.duration_constants,
                     resolution,
                 },
                 &names,
@@ -735,6 +736,8 @@ struct Home<'a> {
     ir: &'a v2::Package,
     /// [`ridl_sem::CheckedPackage::float_constants`] of the same package.
     float_constants: &'a BTreeSet<String>,
+    /// [`ridl_sem::CheckedPackage::duration_constants`] of the same package.
+    duration_constants: &'a BTreeSet<String>,
     resolution: &'a Resolution,
 }
 
@@ -838,15 +841,19 @@ impl<'a> Names<'a> {
                     else {
                         continue;
                     };
-                    let Some(mut value) = self.const_value(home, &symbol.package, const_def) else {
+                    let Some(value) = self.const_value(home, &symbol.package, const_def) else {
                         continue;
                     };
                     // The checker's domain wins over the lowered spelling.
-                    if let Value::Num(_, backing) = &mut value
-                        && home.float_constants.contains(local)
-                    {
-                        *backing = NumericBacking::Float;
-                    }
+                    let value = match value {
+                        Value::Num(exact, _) if home.duration_constants.contains(local) => {
+                            Value::Dur(milliseconds_to_micros(exact))
+                        }
+                        Value::Num(exact, _) if home.float_constants.contains(local) => {
+                            Value::Num(exact, NumericBacking::Float)
+                        }
+                        other => other,
+                    };
                     bound.insert(local.clone(), value);
                 }
                 SymbolKind::Enum => {
@@ -872,14 +879,16 @@ impl<'a> Names<'a> {
         bound
     }
 
-    /// One constant's value in the domain its declared type puts it in, or
+    /// One lowered constant's boolean or numeric value, or
     /// `None` for a constant with no boolean or numeric value — a string,
     /// bytes, or regex constant, over which no operator of the guaranteed
-    /// subset works.
+    /// subset works. A string constant spelled `true` or `false` gives a
+    /// boolean; the checker refuses a clause that reads one.
     ///
     /// `declaring` is the package that **declares** the constant: its lowered
     /// `type_ref` is canonical in that package's view, not in the view of the
-    /// package whose clause names it.
+    /// package whose clause names it. The contract vocabulary supplies the
+    /// resolved duration domain and float backing, including constant chains.
     fn const_value(
         &self,
         home: &Home<'a>,
@@ -912,13 +921,6 @@ impl<'a> Names<'a> {
             _ => {}
         }
         let (package, name) = Names::split(declaring, type_ref);
-        // A `ridl.std.Duration` constant belongs to the duration domain exactly
-        // as a parameter of that type does — see `DURATION`. Without this a
-        // clause comparing one against a duration literal is an evaluation
-        // error and exit 1, on a workspace the checker accepts.
-        if (package, name) == DURATION {
-            return Some(Value::Dur(milliseconds_to_micros(value)));
-        }
         let backing = match self.decl(home, package, name) {
             Some(v2::decl::Kind::TypeDef(type_def)) => match type_def.width.as_ref() {
                 Some(v2::type_def::Width::IntWidth(_)) => NumericBacking::Integer,

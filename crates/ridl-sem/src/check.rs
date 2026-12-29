@@ -79,6 +79,10 @@ pub struct CheckedPackage {
     /// the package binds. The IR does not say this for a `const = const` chain
     /// or for a value written `10.0`. Empty when the package has no clause.
     pub float_constants: BTreeSet<String>,
+    /// The constants typed as durations in the package's contract vocabulary,
+    /// under the names the package binds, including untyped constant chains.
+    /// Empty when the package has no clause.
+    pub duration_constants: BTreeSet<String>,
 }
 
 /// Checks `pkg` and lowers it to IR v2 (typl reference §4–§12, §16.2–§16.3)
@@ -284,6 +288,13 @@ pub(crate) fn lower_package(
         .filter(|(_, found)| matches!(found, ExprType::Numeric(_, expr::NumericBacking::Float)))
         .map(|(name, _)| name.clone())
         .collect();
+    let duration_constants = checker
+        .contract_vocabulary
+        .iter()
+        .flat_map(|vocabulary| &vocabulary.consts)
+        .filter(|(_, found)| matches!(found, ExprType::Duration))
+        .map(|(name, _)| name.clone())
+        .collect();
 
     CheckedPackage {
         ir: v2::Package {
@@ -297,6 +308,7 @@ pub(crate) fn lower_package(
         diagnostics: checker.diagnostics,
         nested_sites: checker.nested_sites,
         float_constants,
+        duration_constants,
     }
 }
 
@@ -16205,6 +16217,37 @@ const T : string = \"a\"";
     #[test]
     fn a_contract_refuses_a_regex_in_an_integer_constant() {
         assert_constant_refused("const K : integer = /a+/", "integer");
+    }
+
+    #[test]
+    fn a_contract_refuses_a_string_constant_spelled_like_a_boolean() {
+        for value in ["true", "false"] {
+            let checked = check_ridl(
+                "app",
+                &format!(
+                    "package app\nconst S = \"{value}\"\n\
+                     interface I {{ command c() [ require S ] @[..50ms] }}\n"
+                ),
+            );
+            assert_eq!(codes(&checked), vec!["RIDL-306"], "{value}");
+        }
+    }
+
+    #[test]
+    fn duration_constants_are_empty_without_a_clause() {
+        let package = |clause: &str| {
+            let checked = check_ridl(
+                "app",
+                &format!(
+                    "package app\nconst D : Duration = 1000\nconst J = D\n\
+                     interface I {{ command c() {clause} @[..50ms] }}\n"
+                ),
+            );
+            assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
+            Vec::from_iter(checked.duration_constants)
+        };
+        assert_eq!(package("[ require J > 1ms ]"), ["D", "J"]);
+        assert!(package("").is_empty());
     }
 
     #[test]

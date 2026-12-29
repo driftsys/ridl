@@ -1453,6 +1453,132 @@ fn a_chain_to_a_named_float_constant_divides_as_a_float() {
     );
 }
 
+/// Checks that every clause is accepted and evaluated to its expected truth value.
+fn assert_constant_statuses(dir: &TempDir, expected: &[&str]) {
+    let path = dir.path().to_str().expect("a UTF-8 path");
+    let (check, _, stderr) = ridl(&["check", path]);
+    assert_eq!(check, 0, "{stderr}");
+    let (code, stdout, stderr) = ridl(&["test", path, "--format", "json"]);
+    let report: serde_json::Value = serde_json::from_str(&stdout).expect("the report is JSON");
+    let statuses: Vec<&str> = report
+        .as_array()
+        .expect("packages")
+        .iter()
+        .flat_map(|package| package["contracts"].as_array().expect("contracts"))
+        .map(|clause| clause["status"].as_str().expect("status"))
+        .collect();
+    assert_eq!(statuses, expected, "{stdout}{stderr}");
+    assert_eq!(code, 0, "{stdout}{stderr}");
+}
+
+#[test]
+fn a_duration_chain_preserves_its_domain_and_exact_value() {
+    let dir = TempDir::new("duration-chain");
+    dir.write("ridl.toml", MANIFEST);
+    dir.write(
+        "app.ridl",
+        "package app
+const D : Duration = 1000
+const J = D
+const K = J
+const F : Duration = 0.1001
+const G = F
+const N = -D
+type Count : integer [0..100]
+const COUNT : Count = 10
+const COUNT_ALIAS = COUNT
+type Flag : boolean
+const FLAG : Flag = false
+const FLAG_ALIAS = FLAG
+const STAMP : Timestamp = 9007199254740993
+const STAMP_ALIAS = STAMP
+interface I {
+  command c() [
+    require COUNT_ALIAS / 4 == 2
+    require !FLAG_ALIAS
+    require STAMP_ALIAS == 9007199254740993
+    require J > 1ms
+    require J > 2s
+    require K == 1s && K == D
+    require G > 100us && G < 101us && G == F
+    require N < 0ms
+  ] @[..50ms]
+}
+",
+    );
+    assert_constant_statuses(
+        &dir,
+        &[
+            "constant-true",
+            "constant-true",
+            "constant-true",
+            "constant-true",
+            "constant-false",
+            "constant-true",
+            "constant-true",
+            "constant-true",
+        ],
+    );
+}
+
+#[test]
+fn duration_chains_follow_imports_and_local_bindings() {
+    let dir = TempDir::new("duration-import-chain");
+    dir.write(
+        "ridl.toml",
+        "[workspace]\nmembers = [\"root\", \"middle\", \"app\"]\n",
+    );
+    dir.write(
+        "root/ridl.toml",
+        "[package]\nname = \"root\"\nversion = \"1.0.0\"\n",
+    );
+    dir.write(
+        "root/root.typl",
+        "package root\nconst D : Duration = 1000\nconst J = D\nconst M = 10.0\nconst F = M\nconst RATIO = 10\n",
+    );
+    dir.write(
+        "middle/ridl.toml",
+        "[package]\nname = \"middle\"\nversion = \"1.0.0\"\n",
+    );
+    dir.write(
+        "middle/middle.typl",
+        "package middle\nimport root.D as ROOT_D\nconst K = ROOT_D\n",
+    );
+    dir.write("app/ridl.toml", MANIFEST);
+    dir.write(
+        "app/app.ridl",
+        "package app
+import root.J
+import root.J as ALIAS
+import root.D
+import root.D as ROOT_D
+import root.F as RATIO
+import root.M as WHOLE
+import root.RATIO as COUNT
+import middle.K
+const D = 7
+const LOCAL = D
+const L = K
+const M = ALIAS
+interface I {
+  command c() [
+    require D / 2 == 3 && LOCAL / 2 == 3
+    require J == 1s
+    require ALIAS == 1s
+    require K == 1s
+    require L == 1s
+    require M == 1s
+    require ROOT_D == 1s
+    require RATIO / 4 == 2.5
+    require WHOLE / 4 == 2.5
+    require COUNT / 4 == 2
+  ] @[..50ms]
+}
+",
+    );
+    assert_constant_statuses(&dir, &["constant-true"; 10]);
+}
+
 #[test]
 fn an_untyped_constant_written_with_a_point_divides_as_a_float() {
     assert_constant_clause_holds("untyped_float", "const M = 10.0", "M / 4 == 2.5");
