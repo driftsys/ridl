@@ -146,10 +146,10 @@ error[FORM-105]: reserved word `signal` used as identifier
   │      ^^^^^^
 
 error[FORM-103]: unclosed `{`
-  ┌─ tests/corpus/diag-showcase/form_unclosed_brace.typl:8:1
+  ┌─ tests/corpus/diag-showcase/form_unclosed_brace.typl:6:22
   │
-8 │ 
-  │ ^
+6 │ struct UnclosedBrace {
+  │                      ^
 
 error[FORM-102]: unexpected token at top level
   ┌─ tests/corpus/diag-showcase/form_unexpected_token.typl:7:1

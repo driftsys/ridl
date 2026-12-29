@@ -48,4 +48,4 @@ SourceFile@0..77
       RBracket@75..76 "]"
   Whitespace@76..77 "\n"
 errors:
-  FORM-103 47..51 unclosed `{`
+  FORM-103 28..29 unclosed `{`

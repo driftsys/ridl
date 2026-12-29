@@ -14,7 +14,7 @@ SourceFile@0..259
   Whitespace@17..19 "\n\n"
   LineComment@19..95 "// The attr block nev ..."
   Whitespace@95..96 "\n"
-  LineComment@96..151 "// boundary instead o ..."
+  LineComment@96..151 "// then resumes parsi ..."
   Whitespace@151..152 "\n"
   InterfaceDef@152..258
     InterfaceKw@152..161 "interface"
@@ -62,4 +62,4 @@ SourceFile@0..259
     RBrace@257..258 "}"
   Whitespace@258..259 "\n"
 errors:
-  FORM-103 257..258 unclosed `[`
+  FORM-103 213..214 unclosed `[`
