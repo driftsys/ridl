@@ -1616,6 +1616,7 @@ impl<'a> Codec<'a> {
         let vis = vis_tokens(visibility);
         let ty = ident(owner);
         let view = view_ident(owner);
+        let allow_name = crate::allow_type_name(&view);
         let doc =
             format!(" A `{owner}` value in FlatBuffers bytes, read in place without copying it.");
 
@@ -1633,6 +1634,7 @@ impl<'a> Codec<'a> {
             /// collection's elements have no one view type to hand back.
             #[derive(Debug, Clone, Copy, PartialEq, Eq)]
             #[allow(deprecated)]
+            #allow_name
             #vis struct #view<'a> {
                 // `pub(crate)`, not private: since driftsys/ridl#467 the codec of
                 // another package of this build names this view by a path and
@@ -2475,6 +2477,7 @@ impl<'a> Codec<'a> {
         let vis = vis_tokens(decl.visibility);
         let ty = ident(owner);
         let view = view_ident(owner);
+        let allow_name = crate::allow_type_name(&view);
         let (disc_offset, value_offset, size, align) = self.union_layout();
         let disc_offset = Literal::u16_suffixed(disc_offset);
         let value_offset = Literal::u16_suffixed(value_offset);
@@ -2531,6 +2534,7 @@ impl<'a> Codec<'a> {
                 #[doc = #doc]
                 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
                 #[allow(deprecated)]
+                #allow_name
                 #vis struct #view<'a> {
                     // `pub(crate)`, not private: since driftsys/ridl#467 the codec of
                     // another package of this build names this view by a path and
@@ -2828,6 +2832,7 @@ impl<'a> Codec<'a> {
         let vis = vis_tokens(decl.visibility);
         let ty = ident(owner);
         let view = view_ident(owner);
+        let allow_name = crate::allow_type_name(&view);
         let encode_name = encode_ident(owner);
         let verify_name = verify_ident(owner);
         let decode_name = decode_ident(owner);
@@ -2877,6 +2882,7 @@ impl<'a> Codec<'a> {
                 #[doc = #doc]
                 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
                 #[allow(deprecated)]
+                #allow_name
                 #vis struct #view<'a> {
                     // `pub(crate)`, not private: since driftsys/ridl#467 the codec of
                     // another package of this build names this view by a path and

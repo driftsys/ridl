@@ -93,6 +93,11 @@ the face was generated from, and `Provenance` is read from a signal sample. A
 `Loopback` carries FlatBuffers, which is its default encoding; the face takes
 the encoding from the port it is bound to and names none itself.
 
+Rust types and constants that retain a declared name carry an item-level
+`#[allow(non_camel_case_types)]` or `#[allow(non_upper_case_globals)]` when
+their emitted name would draw that lint. Generated type names that include a
+declared name follow the same rule.
+
 The package module holds:
 
 - **The domain types.** A struct, an enum, an enum set, a union and a named

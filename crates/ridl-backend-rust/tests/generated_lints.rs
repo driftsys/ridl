@@ -886,3 +886,61 @@ type Tag : string [0..32 match /aCONTROLb/]
         }
     }
 }
+
+#[test]
+fn declared_names_pass_naming_lints() {
+    // A union arm requires a named type. Numeric constants need a declared type.
+    // The interface name must differ from its face module. Services require
+    // CamelCase, so Self exercises the keyword escape in derived descriptors.
+    let source = r#"package demo
+enum kind { A = 0 }
+struct my_struct { v : boolean }
+type my_level : integer [0..3]
+type UPPER_T : integer [0..3]
+type free_value : integer
+type Flag : boolean
+union my_union { a : Flag }
+const maxSpeed : integer = 5
+const Max_Speed : integer = 6
+const MAX : integer = 7
+open enum open_kind { A = 0 }
+open enum lamp { A = 0 }
+enumset my_flags { FrontLeft = 0 REAR = 1 }
+open enumset open_flags { left = 0 RIGHT = 1 }
+struct Tail_ { v : boolean }
+struct A1_2 { v : boolean }
+interface my_Panel {
+    signal level : my_level @10ms
+    event updated : my_struct
+}
+service Self {
+    event ready : Flag
+    panel : my_Panel
+}
+"#;
+    for encodings in ["", EVERY] {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = build(dir.path(), encodings, &[("a", "demo", source)]);
+        let code = std::fs::read_to_string(lib.with_file_name("demo.rs")).unwrap();
+        assert!(code.contains("#[allow(non_camel_case_types)]\npub struct my_struct"));
+        assert!(code.contains("#[allow(non_upper_case_globals)]\npub const maxSpeed"));
+        assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct A1_2 {"));
+        assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct Tail_ {"));
+        assert!(code.contains("pub struct Unknownlamp("));
+        assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct Unknownlamp"));
+        assert!(!code.contains("#[allow(non_upper_case_globals)]\npub const MAX:"));
+        assert!(code.contains("#[allow(non_camel_case_types)]\npub struct Unknownopen_kind"));
+        if !encodings.is_empty() {
+            assert_interface(&lib, "demo", "my_panel");
+            assert_interface(&lib, "demo", "self_");
+            assert!(code.contains("#[allow(non_camel_case_types)]\npub struct Tail_FbView"));
+        }
+        let mut args = METADATA.to_vec();
+        args.extend(["-o", "libgenerated.rmeta"]);
+        for edition in ["2021", "2024"] {
+            for driver in ["rustc", "clippy-driver"] {
+                drive_in(edition, driver, &args, dir.path(), &lib, encodings);
+            }
+        }
+    }
+}

@@ -290,6 +290,7 @@ fn one_interface_public(
     let shape = shape_name(ctx.model, interface)?;
     let iface_name = shape.declared();
     let iface_ident = ident(iface_name);
+    let allow_name = crate::allow_type_name(&iface_ident);
 
     // Reserved tombstones get no row, so a row's index is not its ordinal
     // minus one — the index is its position among the live interactions,
@@ -389,6 +390,7 @@ fn one_interface_public(
 
     items.push(quote! {
         #[doc = #interface_doc]
+        #allow_name
         pub struct #iface_ident;
     });
 
@@ -575,6 +577,7 @@ fn nested_member_item(
     slot: &v1::NestedSlot,
 ) -> TokenStream {
     let struct_ident = nested_descriptor_ident(iface_ident, slot);
+    let allow_name = crate::allow_type_name(&struct_ident);
     let target = slot
         .target
         .as_ref()
@@ -586,6 +589,7 @@ fn nested_member_item(
     });
     quote! {
         #[doc(hidden)]
+        #allow_name
         pub struct #struct_ident;
 
         impl ::ridl_rt::contract::NestedMember for #struct_ident {
@@ -672,6 +676,7 @@ fn interaction_item(
     let member = declared(interaction.name.as_ref());
     let mut row: Vec<String> = Vec::new();
     let struct_ident = descriptor_ident(iface_ident, interaction);
+    let allow_name = crate::allow_type_name(&struct_ident);
     let index = Literal::usize_unsuffixed(row_index);
 
     let kind_impl = match interaction.shape.as_ref() {
@@ -861,6 +866,7 @@ fn interaction_item(
     // interface are `pub(crate)` instead (`package_private_structs`).
     Ok(quote! {
         #[doc(hidden)]
+        #allow_name
         pub struct #struct_ident;
 
         impl ::ridl_rt::contract::Interaction for #struct_ident {

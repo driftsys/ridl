@@ -225,12 +225,12 @@ Everything else is an addition or an absolute path to the same item. See
 [the FlatBuffers codec design record](../design/flatbuffers-codec.md) for the
 emitted shape.
 
+Declared Rust type and constant names, including type names derived from
+declared names, receive an item-level naming-lint allow when the emitted name
+requires it. The existing spelling and collision checks still apply.
+
 ## Not covered
 
-- A lowercase type name or a lowercase enum set bit draws `non_camel_case_types`
-  or `non_upper_case_globals` in the consumer's build, and the escape of `Self`
-  gives the view `Self_FbView`. These are naming lints on off-convention names,
-  not collisions.
 - Another backend's namespaces. The Kotlin backend (driftsys/ridlc-gen-kotlin)
   models its own, under the same rule: a name it chose never refuses a package,
   and a collision of two ridl-derived names is refused with both sources named.

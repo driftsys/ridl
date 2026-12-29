@@ -8447,3 +8447,69 @@ fn a_service_without_declared_spellings_refuses_the_pipeline() {
         err.message
     );
 }
+
+#[test]
+fn naming_predicates_match_rustc() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("names.rs");
+    for name in [
+        "kind",
+        "my_struct",
+        "UPPER_T",
+        "UPPER",
+        "Abc",
+        "A_b",
+        "A1_2",
+        "A_1",
+        "_Abc",
+        "Abc_",
+        "A__B",
+        "aB",
+        "maxSpeed",
+        "Max_Speed",
+        "MAX",
+        "MAX_1",
+        "A1__2",
+        "r#type",
+        "r#Selfish",
+    ] {
+        for (lint, declaration, predicted) in [
+            (
+                "non_camel_case_types",
+                format!("pub struct {name};"),
+                super::non_camel_case_types(name),
+            ),
+            (
+                "non_upper_case_globals",
+                format!("pub const {name}: i32 = 0;"),
+                super::non_upper_case_globals(name),
+            ),
+        ] {
+            std::fs::write(&source, declaration).unwrap();
+            let output = std::process::Command::new("rustc")
+                .current_dir(dir.path())
+                .args([
+                    "--crate-type=lib",
+                    "--emit=metadata",
+                    "--error-format=json",
+                    "-D",
+                    lint,
+                ])
+                .arg(&source)
+                .output()
+                .unwrap();
+            let diagnostics = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(
+                predicted,
+                !output.status.success(),
+                "{name}: {lint}: {diagnostics}"
+            );
+            if predicted {
+                assert!(
+                    diagnostics.contains(&format!(r#""code":"{lint}""#)),
+                    "{name}: {diagnostics}"
+                );
+            }
+        }
+    }
+}

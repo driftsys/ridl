@@ -1630,6 +1630,7 @@ fn emit_type_def(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
+    let allow_name = allow_type_name(&name);
     let inner = newtype_inner(sc);
     let doc = docs::doc_block(&docs::DocParts::declaration(decl), &ctx.links());
     // The type's doc states the contract only (the generated-code
@@ -1660,6 +1661,7 @@ fn emit_type_def(
         #derived
         #deprecated
         #[repr(transparent)]
+        #allow_name
         #vis struct #name(#inner);
 
         #allow_deprecated
@@ -1746,6 +1748,7 @@ fn emit_vacuous_type_def(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
+    let allow_name = allow_type_name(&name);
     let inner = newtype_inner(sc);
     let doc = docs::doc_block(&docs::DocParts::declaration(decl), &ctx.links());
     let deprecated = deprecated_attr(decl.deprecated.as_deref());
@@ -1762,6 +1765,7 @@ fn emit_vacuous_type_def(
         #derived
         #deprecated
         #[repr(transparent)]
+        #allow_name
         #vis struct #name(#inner);
 
         #allow_deprecated
@@ -2123,6 +2127,7 @@ fn emit_const(ctx: &Ctx, decl: &v1::Declaration, cd: &v1::Constant) -> TokenStre
     let attrs = decl_attrs(ctx, decl, &quote! {});
     let vis = vis_tokens(decl.visibility);
     let name = ident(declared(decl.name.as_ref()));
+    let allow_name = allow_const_name(&name);
 
     match cd.typed.as_ref() {
         // A regex constant declares no type; it holds the pattern source
@@ -2131,7 +2136,7 @@ fn emit_const(ctx: &Ctx, decl: &v1::Declaration, cd: &v1::Constant) -> TokenStre
         // the const holds the pattern a consumer can feed to a regex engine
         // (M1).
         Some(v1::constant::Typed::RegexBody(pattern)) => {
-            quote! { #attrs #vis const #name: &::core::primitive::str = #pattern; }
+            quote! { #attrs #allow_name #vis const #name: &::core::primitive::str = #pattern; }
         }
         // A named-type constant resolves through the type's backing. A named
         // scalar of this package is read from the model's declarations, and
@@ -2165,21 +2170,21 @@ fn emit_const(ctx: &Ctx, decl: &v1::Declaration, cd: &v1::Constant) -> TokenStre
                 ScalarBacking::Float => {
                     let value = numeric_tokens(&cd.value, true);
                     let type_name = type_path(&reference.reference);
-                    quote! { #attrs #vis const #name: #type_name = #type_name::#ctor(#value); }
+                    quote! { #attrs #allow_name #vis const #name: #type_name = #type_name::#ctor(#value); }
                 }
                 ScalarBacking::Integer => {
                     let value = numeric_tokens(&cd.value, false);
                     let type_name = type_path(&reference.reference);
-                    quote! { #attrs #vis const #name: #type_name = #type_name::#ctor(#value); }
+                    quote! { #attrs #allow_name #vis const #name: #type_name = #type_name::#ctor(#value); }
                 }
                 ScalarBacking::Boolean => {
                     let value = bool_tokens(&cd.value);
                     let type_name = type_path(&reference.reference);
-                    quote! { #attrs #vis const #name: #type_name = #type_name::#ctor(#value); }
+                    quote! { #attrs #allow_name #vis const #name: #type_name = #type_name::#ctor(#value); }
                 }
                 ScalarBacking::String => {
                     let value = cd.value.as_str();
-                    quote! { #attrs #vis const #name: &::core::primitive::str = #value; }
+                    quote! { #attrs #allow_name #vis const #name: &::core::primitive::str = #value; }
                 }
                 ScalarBacking::Bytes => quote! {},
             }
@@ -2188,19 +2193,19 @@ fn emit_const(ctx: &Ctx, decl: &v1::Declaration, cd: &v1::Constant) -> TokenStre
             match v1::PrimitiveType::try_from(*prim).unwrap_or(v1::PrimitiveType::Unspecified) {
                 v1::PrimitiveType::Integer => {
                     let value = numeric_tokens(&cd.value, false);
-                    quote! { #attrs #vis const #name: ::core::primitive::i64 = #value; }
+                    quote! { #attrs #allow_name #vis const #name: ::core::primitive::i64 = #value; }
                 }
                 v1::PrimitiveType::Float => {
                     let value = numeric_tokens(&cd.value, true);
-                    quote! { #attrs #vis const #name: ::core::primitive::f64 = #value; }
+                    quote! { #attrs #allow_name #vis const #name: ::core::primitive::f64 = #value; }
                 }
                 v1::PrimitiveType::Boolean => {
                     let value = bool_tokens(&cd.value);
-                    quote! { #attrs #vis const #name: ::core::primitive::bool = #value; }
+                    quote! { #attrs #allow_name #vis const #name: ::core::primitive::bool = #value; }
                 }
                 v1::PrimitiveType::String => {
                     let value = cd.value.as_str();
-                    quote! { #attrs #vis const #name: &::core::primitive::str = #value; }
+                    quote! { #attrs #allow_name #vis const #name: &::core::primitive::str = #value; }
                 }
                 v1::PrimitiveType::Bytes | v1::PrimitiveType::Unspecified => quote! {},
             }
@@ -2219,6 +2224,7 @@ fn emit_struct(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
+    let allow_name = allow_type_name(&name);
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
@@ -2234,6 +2240,7 @@ fn emit_struct(
 
     quote! {
         #attrs
+        #allow_name
         #vis struct #name {
             #(#fields),*
         }
@@ -2287,6 +2294,7 @@ fn emit_enum(
         return emit_open_enum(ctx, decl, ed, derived);
     }
     let name = ident(declared(decl.name.as_ref()));
+    let allow_name = allow_type_name(&name);
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
@@ -2315,6 +2323,7 @@ fn emit_enum(
     quote! {
         #attrs
         #[repr(i64)]
+        #allow_name
         #vis enum #name {
             #(#variants),*
         }
@@ -2374,7 +2383,9 @@ fn emit_open_enum(
 ) -> TokenStream {
     let type_name = declared(decl.name.as_ref());
     let name = ident(type_name);
+    let allow_name = allow_type_name(&name);
     let unknown = ident(&format!("Unknown{type_name}"));
+    let allow_unknown = allow_type_name(&unknown);
     let attrs = decl_attrs_with_sentence(ctx, decl, derived, Some(OPEN_ENUM_SENTENCE));
     let vis = vis_tokens(decl.visibility);
 
@@ -2407,6 +2418,7 @@ fn emit_open_enum(
     quote! {
         #attrs
         #[non_exhaustive]
+        #allow_name
         #vis enum #name {
             #(#variants,)*
             /// An undeclared value, kept as the integer the wire carried.
@@ -2415,6 +2427,7 @@ fn emit_open_enum(
 
         #[doc = #unknown_doc]
         #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+        #allow_unknown
         #vis struct #unknown(::core::primitive::i64);
 
         impl #unknown {
@@ -2475,15 +2488,14 @@ fn emit_enum_set(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
+    let allow_name = allow_type_name(&name);
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
     let bits = esd.bits.iter().map(|bit| {
         let spelling = declared(bit.name.as_ref());
         let bname = ident(spelling);
-        let allow = spelling
-            .contains(char::is_lowercase)
-            .then(|| quote! { #[allow(non_upper_case_globals)] });
+        let allow = allow_const_name(&bname);
         let shift = int_tokens(bit.value);
         let bdoc = docs::doc_block(&docs::DocParts::enum_value(bit), &ctx.links());
         quote! { #bdoc #allow #vis const #bname: #name = #name(1 << #shift); }
@@ -2526,6 +2538,7 @@ fn emit_enum_set(
         return quote! {
             #attrs
             #[repr(transparent)]
+            #allow_name
             #vis struct #name(::core::primitive::i64);
             #allow_deprecated
             impl #name {
@@ -2553,6 +2566,7 @@ fn emit_enum_set(
     quote! {
         #attrs
         #[repr(transparent)]
+        #allow_name
         #vis struct #name(::core::primitive::i64);
         #allow_deprecated
         impl #name {
@@ -2593,6 +2607,7 @@ fn emit_union(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
+    let allow_name = allow_type_name(&name);
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
@@ -2610,6 +2625,7 @@ fn emit_union(
     quote! {
         #attrs
         #[allow(clippy::large_enum_variant)]
+        #allow_name
         #vis enum #name {
             #(#variants),*
         }
@@ -2639,6 +2655,7 @@ fn emit_union(
 fn emit_tuple_struct(ctx: &Ctx, induced: &v1::InducedTuple) -> TokenStream {
     let name = tuple_name(induced);
     let name_id = ident(name);
+    let allow_name = allow_type_name(&name_id);
     let vis = vis_tokens(induced.visibility);
     let derived = derives::tuple_derive_attr(ctx, induced);
     let fields = induced.fields.iter().map(|field| {
@@ -2653,6 +2670,7 @@ fn emit_tuple_struct(ctx: &Ctx, induced: &v1::InducedTuple) -> TokenStream {
 
     let struct_item = quote! {
         #derived
+        #allow_name
         #vis struct #name_id {
             #(#fields),*
         }
@@ -3061,6 +3079,31 @@ pub(crate) fn ident(name: &str) -> Ident {
         return Ident::new("_", Span::call_site());
     }
     Ident::new_raw(name, Span::call_site())
+}
+
+/// Rust permits leading and trailing underscores and an underscore between
+/// two uncased characters, such as the digits in `A1_2`.
+fn non_camel_case_types(name: &str) -> bool {
+    let name = name.trim_start_matches("r#").trim_matches('_');
+    let cased = |c: char| c.is_lowercase() || c.is_uppercase();
+    name.starts_with(char::is_lowercase)
+        || name.contains("__")
+        || name
+            .split('_')
+            .zip(name.split('_').skip(1))
+            .any(|(left, right)| left.ends_with(cased) || right.starts_with(cased))
+}
+
+fn non_upper_case_globals(name: &str) -> bool {
+    name.trim_start_matches("r#").contains(char::is_lowercase)
+}
+
+fn allow_type_name(name: &Ident) -> Option<TokenStream> {
+    non_camel_case_types(&name.to_string()).then(|| quote! { #[allow(non_camel_case_types)] })
+}
+
+fn allow_const_name(name: &Ident) -> Option<TokenStream> {
+    non_upper_case_globals(&name.to_string()).then(|| quote! { #[allow(non_upper_case_globals)] })
 }
 
 /// Numeric literal tokens from a canonical decimal string. The int/float kind
