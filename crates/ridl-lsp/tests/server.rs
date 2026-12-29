@@ -9017,6 +9017,11 @@ interface Ctl {
   command c(PARAM: Lvl, Setting: Mode) [ require PARAM <= TOP && Setting == Mode.ON ] @[..1s]
   command s() [ require SIGNAL <= TOP ] @[..1s]
   command unrelated(UNRELATED: Lvl) [ require UNRELATED > 0 ] @[..1s]
+  query e(POST: Lvl): Lvl [ ensure result <= TOP && POST > 0 ] @[..1s]
+}
+service Inline {
+  signal INLINE : Lvl @[1s..2s]
+  command s() [ require INLINE <= TOP ] @[..1s]
 }
 interface Other {
   signal SAFE : Lvl @[1s..2s]
@@ -9025,7 +9030,13 @@ interface Other {
 ";
     let uri = write_demo_file(&dir, "demo.ridl", text);
     let (client, server) = start(uri_of(dir.path()));
-    for (old, new) in [("TOP", "PARAM"), ("TOP", "SIGNAL"), ("Mode", "Setting")] {
+    for (old, new) in [
+        ("TOP", "PARAM"),
+        ("TOP", "SIGNAL"),
+        ("TOP", "POST"),
+        ("TOP", "INLINE"),
+        ("Mode", "Setting"),
+    ] {
         let response = rename_raw(&client, 10, uri.clone(), find_pos(text, old, 0), new);
         assert!(
             response
@@ -9037,9 +9048,93 @@ interface Other {
     }
     for new in ["SAFE", "UNRELATED"] {
         let edit = rename_at(&client, 11, uri.clone(), find_pos(text, "TOP", 0), new);
-        assert_eq!(edits_for(&edit, &uri).len(), 4);
+        assert_eq!(edits_for(&edit, &uri).len(), 6);
     }
     shut_down(&client, 12);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_rename_checks_capture_in_importing_packages() {
+    let dir = TempDir::new("contract-capture-imports");
+    dir.write(
+        "ridl.toml",
+        "[workspace]\nmembers = [\"vocab\", \"app\", \"alias\"]\n",
+    );
+    for member in ["vocab", "app", "alias"] {
+        std::fs::create_dir(dir.path().join(member)).unwrap();
+        dir.write(
+            &format!("{member}/ridl.toml"),
+            &format!("[package]\nname = \"demo.{member}\"\nversion = \"1.0.0\"\n"),
+        );
+    }
+    let vocab = "package demo.vocab
+type Lvl : integer [0..10]
+const TOP : Lvl = 9
+";
+    let app = "package demo.app
+import demo.vocab.Lvl
+import demo.vocab.TOP
+interface Ctl {
+  command c(OTHER: Lvl) [ require OTHER <= TOP ] @[..1s]
+}
+";
+    // The clause spells the constant with the alias, so a parameter with the
+    // new name does not capture it.
+    let alias = "package demo.alias
+import demo.vocab.Lvl
+import demo.vocab.TOP as LIMIT
+interface Aliased {
+  command c(PARAM: Lvl) [ require PARAM <= LIMIT ] @[..1s]
+}
+";
+    let vocab_uri = uri_of(&dir.write("vocab/lib.ridl", vocab));
+    let app_uri = uri_of(&dir.write("app/lib.ridl", app));
+    let alias_uri = uri_of(&dir.write("alias/lib.ridl", alias));
+    let (client, server) = start(uri_of(dir.path()));
+    let cursor = find_pos(vocab, "TOP", 0);
+    let response = rename_raw(&client, 10, vocab_uri.clone(), cursor, "OTHER");
+    assert!(
+        response
+            .response_result
+            .as_ref()
+            .is_err_and(|error| error.message.contains("already names")),
+        "{response:?}"
+    );
+    let edit = rename_at(&client, 11, vocab_uri, cursor, "PARAM");
+    assert_eq!(edits_for(&edit, &app_uri).len(), 2);
+    let edits = edits_for(&edit, &alias_uri);
+    assert_eq!(edits.len(), 1, "{edits:?}");
+    assert_eq!(edits[0].range, range_of(alias, "TOP", 0));
+    shut_down(&client, 12);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_shadowed_enum_head() {
+    let dir = TempDir::new("contract-shadowed-enum");
+    let text = "package demo
+type Lvl : integer [0..10]
+enum Mode { ON = 1 }
+interface Ctl {
+  signal Mode : Lvl @[1s..2s]
+  command s() [ require Mode.ON > 0 ] @[..1s]
+}
+interface Other {
+  command c(Mode: Lvl) [ require Mode.ON > 0 ] @[..1s]
+  command d(mode: Mode) [ require mode == Mode.ON ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    let refs = references_at(&client, 10, uri.clone(), find_pos(text, "Mode", 0), false).unwrap();
+    // Only `d` names the enum: its parameter type and its clause head.
+    let ranges: Vec<_> = refs.iter().map(|loc| loc.range).collect();
+    assert_eq!(ranges.len(), 2, "{ranges:?}");
+    for occurrence in [5, 6] {
+        assert!(ranges.contains(&range_of(text, "Mode", occurrence)));
+    }
+    shut_down(&client, 11);
     server.join().unwrap().unwrap();
 }
 
@@ -9128,8 +9223,10 @@ fn contract_result_value_definition() {
 type Lvl : integer [0..10]
 const result : Lvl = 9
 interface Ctl {
+  signal result : Lvl @[1s..2s]
   query q(): Lvl [ ensure result > 0 ] @[..1s]
   command c(result: Lvl) [ require result > 0 ] @[..1s]
+  command s() [ require result > 0 ] @[..1s]
 }
 ";
     let uri = write_demo_file(&dir, "demo.ridl", text);
@@ -9151,7 +9248,17 @@ interface Ctl {
             pos_in(text, "require result", 0, 9)
         ))
         .range,
-        range_of(text, "result", 2)
+        range_of(text, "result", 3)
+    );
+    // In a `require`, the reserved name takes precedence over the signal.
+    assert!(
+        definition_at(
+            &client,
+            13,
+            uri.clone(),
+            pos_in(text, "require result", 1, 9)
+        )
+        .is_none()
     );
     shut_down(&client, 12);
     server.join().unwrap().unwrap();
@@ -9166,6 +9273,7 @@ struct Data { value : Lvl }
 enum Mode { ON = 1 }
 interface Ctl {
   command c() [ require Mode == Mode.member && Lvl == Data ] @[..1s]
+  command d() [ require Mode.On > 0 ] @[..1s]
 }
 ";
     let uri = write_demo_file(&dir, "demo.ridl", text);
@@ -9173,6 +9281,7 @@ interface Ctl {
     for (pattern, offset) in [
         ("Mode == ", 1),
         ("Mode.member", 1),
+        ("Mode.On", 1),
         ("Lvl == ", 1),
         ("== Data", 4),
     ] {
