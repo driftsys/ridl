@@ -6025,8 +6025,8 @@ impl Checker<'_> {
     /// set (an `ensure` sees no signals, ridl §13). `refs` is therefore taken
     /// from [`expr::collect_refs`] against the very scope
     /// [`expr::check_contract_expr`] was just run with, rather than
-    /// re-derived: the binding order has exactly one implementation, and this
-    /// reads its answer.
+    /// re-derived here. `clause_binding` in `ridl-lsp/src/nav.rs` has to follow
+    /// the same binding order.
     fn check_clause_exposure(&mut self, clause: &ast::Expr, refs: &expr::ExprRefs) {
         // An `internal` interface's clauses expose nothing; an inline service
         // shape is always public (ridl §14.5), which is what

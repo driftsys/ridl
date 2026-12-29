@@ -5,7 +5,8 @@
 //! and resolves that token to its declared [`Symbol`] — through imports,
 //! qualified references, and the implicit `ridl.std` — reusing the resolver's
 //! own package-local view ([`resolve_package`]). Goto-definition returns the
-//! symbol's declaration site; [`find_references`] walks every file of every
+//! symbol's declaration site or the parameter, signal or enum member named in
+//! a contract clause; [`find_references`] walks every file of every
 //! loaded package and keeps the references that resolve to the same symbol,
 //! so the result is name-resolution based, never a textual match. The task 24
 //! rename feature reuses [`symbol_at`] for the same reason.
@@ -19,7 +20,10 @@ use ridl_core::db::{InputFile, parse_file};
 use ridl_core::package::{Package, Workspace, package_of};
 use ridl_sem::docs::{self, LinkCandidate};
 use ridl_sem::{LinkTarget, Resolution, Symbol, resolve_doc_link, resolve_package};
-use ridl_syntax::ast::{AstNode, Import, QualifiedName, ServiceDef, SourceFile};
+use ridl_syntax::ast::{
+    AstNode, Attribute, Expr, Import, MemberExpr, ParamList, PathExpr, PredicateKind,
+    QualifiedName, ServiceDef, SignalDef, SourceFile,
+};
 use ridl_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 use rowan::{TextRange, TextSize, TokenAtOffset};
 
@@ -43,7 +47,8 @@ pub struct Located {
 ///
 /// `std` is the embedded `ridl.std` package, threaded in exactly as
 /// [`resolve_package`] takes it. A cursor on a type reference, a named-constant
-/// reference, or a declaration's own name resolves; a cursor on a field name,
+/// reference, a constant or enum used in a contract clause, or a declaration's
+/// own name resolves; a cursor on a field name,
 /// enum value, or union arm does not (those are not top-level symbols — hover
 /// reads their ordinal directly from the IR instead).
 pub fn symbol_at(
@@ -56,8 +61,8 @@ pub fn symbol_at(
 ) -> Option<Located> {
     let source = source_file(db, file);
     let token = identifier_at(source.syntax(), offset)?;
-    let reference = reference_at(&token)?;
     let resolution = resolve_package(db, ws, pkg, std);
+    let reference = reference_at(&token, &resolution)?;
     let symbol = resolve_reference(db, ws, std, pkg, &resolution, &reference)?;
     Some(Located {
         symbol,
@@ -168,7 +173,11 @@ pub fn find_references(
                     }
                 }
             }
-            for reference in references_in(&source, target.kind == ridl_sem::SymbolKind::Service) {
+            for reference in references_in(
+                &source,
+                target.kind == ridl_sem::SymbolKind::Service,
+                &resolution,
+            ) {
                 if let Some(symbol) = resolve_reference(db, ws, std, pkg, &resolution, &reference)
                     && symbol.package == target.package
                     && symbol.name == target.name
@@ -444,14 +453,158 @@ fn is_member_kind(kind: SyntaxKind) -> bool {
     )
 }
 
+/// A contract path binds either a local value or a package declaration.
+enum ClauseBinding<'a> {
+    Local(Option<TextRange>),
+    Symbol(&'a Symbol),
+}
+
+/// The local binding of a name in a clause. The checker uses
+/// `ridl_sem::expr::infer_path` for values and `enum_type_head` for enum heads.
+/// Even a value outside the expression subset shadows a package symbol.
+fn clause_local(path: &PathExpr, name: &str, enum_head: bool) -> Option<ClauseBinding<'static>> {
+    let attribute = path.syntax().ancestors().find_map(Attribute::cast)?;
+    let predicate = attribute.predicate_kind()?;
+    let interaction = attribute.syntax().parent()?.parent()?;
+    if let Some(params) = interaction.children().find_map(ParamList::cast) {
+        for param in params.params() {
+            if let Some(declared) = param.name().and_then(|name| name.ident_token())
+                && declared.text() == name
+                && param.param_type().is_some()
+            {
+                return Some(ClauseBinding::Local(Some(declared.text_range())));
+            }
+        }
+    }
+    // The checker reserves this name for value reads, even without a result.
+    if name == "result" && !enum_head {
+        return Some(ClauseBinding::Local(None));
+    }
+    if predicate == PredicateKind::Require {
+        for signal in interaction.parent()?.children().filter_map(SignalDef::cast) {
+            if let Some(declared) = signal.name().and_then(|name| name.ident_token())
+                && declared.text() == name
+                && signal.payload().is_some()
+            {
+                return Some(ClauseBinding::Local(Some(declared.text_range())));
+            }
+        }
+    }
+    None
+}
+
+fn is_enum_head(path: &PathExpr) -> bool {
+    path.syntax()
+        .parent()
+        .and_then(MemberExpr::cast)
+        .and_then(|member| member.member_token())
+        .is_some_and(|token| {
+            let name = token.text();
+            name.starts_with(|c: char| c.is_ascii_uppercase())
+                && !name.chars().any(|c| c.is_ascii_lowercase())
+        })
+}
+
+/// Follow the binding order of `ridl_sem::expr::infer_path` and
+/// `ridl_sem::expr::enum_type_head` (expr-core §6).
+fn clause_binding<'a>(path: &PathExpr, resolution: &'a Resolution) -> Option<ClauseBinding<'a>> {
+    path.syntax()
+        .ancestors()
+        .find_map(Attribute::cast)?
+        .predicate_kind()?;
+    let token = path.name_token()?;
+    let name = token.text();
+    let symbol = resolution.symbols.get(name);
+    if symbol.is_some_and(|symbol| symbol.kind == ridl_sem::SymbolKind::Enum)
+        && is_enum_head(path)
+        && clause_local(path, name, true).is_none()
+    {
+        return symbol.map(ClauseBinding::Symbol);
+    }
+    if let Some(local) = clause_local(path, name, false) {
+        return Some(local);
+    }
+    symbol
+        .filter(|symbol| symbol.kind == ridl_sem::SymbolKind::Const)
+        .map(ClauseBinding::Symbol)
+}
+
+/// Whether replacing a clause reference with a new name would bind a local value.
+pub(crate) fn clause_name_collision(
+    db: &dyn salsa::Database,
+    file: InputFile,
+    range: TextRange,
+    new_name: &str,
+    kind: ridl_sem::SymbolKind,
+) -> bool {
+    let source = source_file(db, file);
+    let Some(path) = identifier_at(source.syntax(), range.start())
+        .filter(|token| token.text_range() == range)
+        .and_then(|token| token.parent())
+        .and_then(PathExpr::cast)
+    else {
+        return false;
+    };
+    clause_local(&path, new_name, kind == ridl_sem::SymbolKind::Enum).is_some()
+}
+
+fn clause_reference(path: &PathExpr, resolution: &Resolution) -> Option<Reference> {
+    let ClauseBinding::Symbol(_) = clause_binding(path, resolution)? else {
+        return None;
+    };
+    let token = path.name_token()?;
+    Some(Reference {
+        segments: vec![token.text().to_string()],
+        range: token.text_range(),
+    })
+}
+
+/// The definition site of a local value or enum member used in a clause.
+pub(crate) fn clause_definition(
+    db: &dyn salsa::Database,
+    ws: Workspace,
+    std: Package,
+    pkg: Package,
+    file: InputFile,
+    offset: TextSize,
+) -> Option<(InputFile, TextRange)> {
+    let source = source_file(db, file);
+    let token = identifier_at(source.syntax(), offset)?;
+    let node = token.parent()?;
+    let resolution = resolve_package(db, ws, pkg, std);
+    if let Some(path) = PathExpr::cast(node.clone()) {
+        return match clause_binding(&path, &resolution)? {
+            ClauseBinding::Local(range) => Some((file, range?)),
+            ClauseBinding::Symbol(_) => None,
+        };
+    }
+    let member = MemberExpr::cast(node)?;
+    if member.member_token()? != token {
+        return None;
+    }
+    let Expr::Path(path) = member.base()? else {
+        return None;
+    };
+    let ClauseBinding::Symbol(symbol) = clause_binding(&path, &resolution)? else {
+        return None;
+    };
+    if symbol.kind != ridl_sem::SymbolKind::Enum {
+        return None;
+    }
+    Some((symbol.file, member_name_range(db, symbol, token.text())?))
+}
+
 /// The reference the identifier `token` participates in: a type reference
 /// (`QualifiedName`), a named-constant reference (an `Ident` inside a
-/// `Literal`), or a declaration's own name (a `Name` under a definition). A
+/// `Literal`), a contract declaration reference (`PathExpr`), or a declaration's
+/// own name (a `Name` under a definition). A
 /// token inside a `package` or `import` path, or a member name (field, enum
 /// value, union arm), is not a resolvable reference and yields `None`.
-fn reference_at(token: &SyntaxToken) -> Option<Reference> {
+fn reference_at(token: &SyntaxToken, resolution: &Resolution) -> Option<Reference> {
     for node in token.parent_ancestors() {
         match node.kind() {
+            SyntaxKind::PathExpr => return clause_reference(&PathExpr::cast(node)?, resolution),
+            SyntaxKind::MemberExpr => return None,
             SyntaxKind::DottedName => {
                 let service = ServiceDef::cast(node.parent()?)?;
                 let name = service.declared_name()?;
@@ -499,13 +652,19 @@ fn reference_at(token: &SyntaxToken) -> Option<Reference> {
     None
 }
 
-/// Every type reference and named-constant reference in the file, in source
-/// order — the references [`find_references`] resolves. Declaration names and
-/// `package`/`import` paths are excluded.
-fn references_in(source: &SourceFile, skip_rsdl: bool) -> Vec<Reference> {
+/// Every type, named-constant and contract declaration reference in the file,
+/// in source order. Declaration names and `package`/`import` paths are excluded.
+fn references_in(source: &SourceFile, skip_rsdl: bool, resolution: &Resolution) -> Vec<Reference> {
     let mut out = Vec::new();
     for node in source.syntax().descendants() {
         match node.kind() {
+            SyntaxKind::PathExpr => {
+                if let Some(reference) =
+                    PathExpr::cast(node).and_then(|path| clause_reference(&path, resolution))
+                {
+                    out.push(reference);
+                }
+            }
             SyntaxKind::QualifiedName => {
                 if node.ancestors().any(|a| {
                     matches!(a.kind(), SyntaxKind::PackageDecl | SyntaxKind::Import)

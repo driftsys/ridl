@@ -8761,3 +8761,540 @@ fn goto_definition_on_a_nested_member_target() {
     shut_down(&client, 11);
     server.join().expect("thread joins").expect("clean exit");
 }
+
+#[test]
+fn contract_package_names_support_navigation_and_rename() {
+    let dir = TempDir::new("contract-names");
+    dir.write(
+        "ridl.toml",
+        "[workspace]\nmembers = [\"vocab\", \"app\", \"alias\"]\n[lints]\nmissing-docs = \"allow\"\nunneeded-import-alias = \"allow\"\n",
+    );
+    for member in ["vocab", "app", "alias"] {
+        std::fs::create_dir(dir.path().join(member)).unwrap();
+        dir.write(
+            &format!("{member}/ridl.toml"),
+            &format!("[package]\nname = \"demo.{member}\"\nversion = \"1.0.0\"\n"),
+        );
+    }
+    let vocab = "package demo.vocab
+type Lvl : integer [0..10]
+const TOP : Lvl = 9
+enum Mode { OFF = 0 ON = 1 }
+interface Local {
+  query read(lvl: Lvl, mode: Mode): Lvl [
+    require lvl <= TOP && mode == Mode.ON
+    ensure result <= TOP && mode == Mode.ON
+  ] @[..1s]
+}
+";
+    let app = "package demo.app
+import demo.vocab.Lvl
+import demo.vocab.TOP
+import demo.vocab.Mode
+interface Ctl {
+  signal level : Lvl @[1s..2s]
+  query read(lvl: Lvl, mode: Mode): Lvl [
+    require level <= TOP && mode == Mode.ON
+    ensure result <= TOP && mode == Mode.ON
+  ] @[..1s]
+}
+service Inline {
+  signal level : Lvl @[1s..2s]
+  query read(lvl: Lvl, mode: Mode): Lvl [
+    require lvl <= TOP && level <= TOP && mode == Mode.ON
+    ensure result <= TOP && mode == Mode.ON
+  ] @[..1s]
+}
+";
+    let alias = "package demo.alias
+import demo.vocab.Lvl
+import demo.vocab.TOP as LIMIT
+import demo.vocab.Mode as State
+interface Aliased {
+  query read(lvl: Lvl, mode: State): Lvl [
+    require lvl <= LIMIT && mode == State.ON
+    ensure result <= LIMIT && mode == State.ON
+  ] @[..1s]
+}
+";
+    let files = [
+        (uri_of(&dir.write("vocab/lib.ridl", vocab)), vocab),
+        (uri_of(&dir.write("app/lib.ridl", app)), app),
+        (uri_of(&dir.write("alias/lib.ridl", alias)), alias),
+    ];
+    let (client, server) = start(uri_of(dir.path()));
+    let mut all_edits: [Vec<lt::TextEdit>; 3] = Default::default();
+    let mut id = 10;
+    for (name, alias_name, new_name, offsets) in [
+        ("TOP", "LIMIT", "MAXIMUM", [1..3, 1..6, 1..3]),
+        ("Mode", "State", "Setting", [1..4, 1..7, 1..4]),
+    ] {
+        let declaration = find_pos(vocab, name, 0);
+        let references = references_at(&client, id, files[0].0.clone(), declaration, false)
+            .expect("declaration references");
+        id += 1;
+        let mut expected = Vec::new();
+        for (index, ((uri, text), occurrences)) in files.iter().zip(offsets).enumerate() {
+            let spelling = if index == 2 { alias_name } else { name };
+            // The alias occurs first in the import, as does each unaliased
+            // name in the importing package.
+            for occurrence in occurrences {
+                expected.push(lt::Location {
+                    uri: uri.clone(),
+                    range: range_of(text, spelling, occurrence),
+                });
+            }
+        }
+        assert_eq!(references.len(), expected.len(), "{name}: {references:?}");
+        for location in &expected {
+            assert!(references.contains(location), "{name}: {location:?}");
+        }
+        let edit = rename_at(&client, id, files[0].0.clone(), declaration, new_name);
+        id += 1;
+        for (index, (uri, text)) in files.iter().enumerate() {
+            let spelling = if index == 2 { alias_name } else { name };
+            let cursor = find_pos(text, spelling, if name == "Mode" { 2 } else { 1 });
+            assert_eq!(
+                references_at(&client, id, uri.clone(), cursor, false),
+                Some(references.clone())
+            );
+            id += 1;
+            assert_eq!(rename_at(&client, id, uri.clone(), cursor, new_name), edit);
+            id += 1;
+            let location = scalar_location(definition_at(&client, id, uri.clone(), cursor));
+            assert_eq!(location.uri, files[0].0);
+            assert_eq!(location.range, range_of(vocab, name, 0));
+            id += 1;
+            assert_eq!(
+                hover_markdown(&client, id, uri.clone(), cursor),
+                hover_markdown(&client, id + 1, files[0].0.clone(), declaration)
+            );
+            id += 2;
+            let edits = edits_for(&edit, uri);
+            assert_eq!(
+                edits.len(),
+                if index == 2 {
+                    1
+                } else {
+                    expected.iter().filter(|loc| loc.uri == *uri).count() + 1
+                }
+            );
+            for change in &edits {
+                assert_eq!(
+                    change.range,
+                    range(
+                        (change.range.start.line, change.range.start.character),
+                        (
+                            change.range.start.line,
+                            change.range.start.character + name.len() as u32
+                        )
+                    )
+                );
+                assert_eq!(change.new_text, new_name);
+            }
+            all_edits[index].extend(edits);
+        }
+    }
+    for (index, head) in [(0, "Mode.ON"), (1, "Mode.ON"), (2, "State.ON")] {
+        let (uri, text) = &files[index];
+        let cursor = pos_in(text, head, 0, 6);
+        let location = scalar_location(definition_at(&client, id, uri.clone(), cursor));
+        assert_eq!(location.uri, files[0].0);
+        assert_eq!(location.range, range_of(vocab, "ON", 0));
+        assert!(references_at(&client, id + 1, uri.clone(), cursor, false).is_none());
+        assert!(prepare_rename_at(&client, id + 2, uri.clone(), cursor).is_none());
+        id += 3;
+    }
+    for (((_, text), mut edits), member) in
+        files.iter().zip(all_edits).zip(["vocab", "app", "alias"])
+    {
+        edits.sort_by_key(|edit| (edit.range.start.line, edit.range.start.character));
+        let mut updated = text.to_string();
+        for edit in edits.iter().rev() {
+            let start = edit.range.start;
+            let end = edit.range.end;
+            let line_start: usize = text
+                .split_inclusive('\n')
+                .take(start.line as usize)
+                .map(str::len)
+                .sum();
+            assert_eq!(start.line, end.line);
+            let span = line_start + start.character as usize..line_start + end.character as usize;
+            assert!(matches!(&text[span.clone()], "TOP" | "Mode"));
+            updated.replace_range(span, &edit.new_text);
+        }
+        dir.write(&format!("{member}/lib.ridl"), &updated);
+    }
+    let mut output =
+        ridlc::compile_workspace(&mut ridl_core::RidlDatabase::default(), dir.path()).unwrap();
+    ridl_core::lint::apply_lint_levels(&mut output.diagnostics, &output.sources, &output.lints);
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    shut_down(&client, id + 1);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_local_names_shadow_package_names() {
+    let dir = TempDir::new("contract-shadowing");
+    // Uppercase local names and a lowercase constant exercise recovery from
+    // case-convention diagnostics without changing the checker's scope order.
+    let text = "package demo
+type Lvl : integer [0..10]
+const TOP : Lvl = 9
+const result : Lvl = 9
+enum Mode { TOP = 0 ON = 1 }
+interface Ctl {
+  signal TOP : Lvl @[1s..2s]
+  query read(TOP: Lvl): Lvl [ require TOP > 0 ensure result <= TOP ] @[..1s]
+  query sample(): Lvl [ require TOP > 0 ensure result <= TOP ] @[..1s]
+  command choose(mode: Mode) [ require mode == Mode.TOP ] @[..1s]
+}
+service Inline {
+  signal TOP : Lvl @[1s..2s]
+  query sample(): Lvl [ require TOP > 0 ensure result <= TOP ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    let refs = references_at(&client, 10, uri.clone(), find_pos(text, "TOP", 0), false).unwrap();
+    // The first ensure reads the parameter, the next two read the constant.
+    assert_eq!(refs.len(), 2, "{refs:?}");
+    for occurrence in 1..=2 {
+        let cursor = pos_in(text, "ensure result <= TOP", occurrence, 17);
+        assert!(refs.iter().any(|loc| loc.range.start == cursor));
+    }
+    let edit = rename_at(
+        &client,
+        17,
+        uri.clone(),
+        find_pos(text, "TOP", 0),
+        "MAXIMUM",
+    );
+    let edits = edits_for(&edit, &uri);
+    assert_eq!(edits.len(), 3);
+    assert_eq!(edits[0].range, range_of(text, "TOP", 0));
+    for reference in refs {
+        assert!(edits.iter().any(|edit| edit.range == reference.range));
+    }
+    for (cursor, definition) in [
+        (pos_in(text, "require TOP", 0, 8), range_of(text, "TOP", 3)),
+        (pos_in(text, "require TOP", 1, 8), range_of(text, "TOP", 2)),
+        (pos_in(text, "require TOP", 2, 8), range_of(text, "TOP", 9)),
+        (pos_in(text, "Mode.TOP", 0, 5), range_of(text, "TOP", 1)),
+    ] {
+        assert!(prepare_rename_at(&client, 11, uri.clone(), cursor).is_none());
+        assert!(
+            rename_raw(&client, 18, uri.clone(), cursor, "MAXIMUM")
+                .response_result
+                .is_err()
+        );
+        assert!(references_at(&client, 12, uri.clone(), cursor, false).is_none());
+        assert_eq!(
+            scalar_location(definition_at(&client, 13, uri.clone(), cursor)).range,
+            definition
+        );
+    }
+    assert_eq!(
+        references_at(&client, 19, uri.clone(), find_pos(text, "result", 0), false),
+        Some(Vec::new())
+    );
+    let result = pos_in(text, "ensure result", 0, 8);
+    assert!(prepare_rename_at(&client, 14, uri.clone(), result).is_none());
+    assert!(references_at(&client, 15, uri.clone(), result, false).is_none());
+    shut_down(&client, 16);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_rename_rejects_local_capture() {
+    let dir = TempDir::new("contract-capture");
+    let text = "package demo
+type Lvl : integer [0..10]
+const TOP : Lvl = 9
+enum Mode { ON = 1 }
+interface Ctl {
+  signal SIGNAL : Lvl @[1s..2s]
+  command c(PARAM: Lvl, Setting: Mode) [ require PARAM <= TOP && Setting == Mode.ON ] @[..1s]
+  command s() [ require SIGNAL <= TOP ] @[..1s]
+  command unrelated(UNRELATED: Lvl) [ require UNRELATED > 0 ] @[..1s]
+  query e(POST: Lvl): Lvl [ ensure result <= TOP && POST > 0 ] @[..1s]
+}
+service Inline {
+  signal INLINE : Lvl @[1s..2s]
+  command s() [ require INLINE <= TOP ] @[..1s]
+}
+interface Other {
+  signal SAFE : Lvl @[1s..2s]
+  query q(): Lvl [ ensure result <= TOP ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    for (old, new) in [
+        ("TOP", "PARAM"),
+        ("TOP", "SIGNAL"),
+        ("TOP", "POST"),
+        ("TOP", "INLINE"),
+        ("Mode", "Setting"),
+    ] {
+        let response = rename_raw(&client, 10, uri.clone(), find_pos(text, old, 0), new);
+        assert!(
+            response
+                .response_result
+                .as_ref()
+                .is_err_and(|error| error.message.contains("already names")),
+            "{old} -> {new}: {response:?}"
+        );
+    }
+    for new in ["SAFE", "UNRELATED"] {
+        let edit = rename_at(&client, 11, uri.clone(), find_pos(text, "TOP", 0), new);
+        assert_eq!(edits_for(&edit, &uri).len(), 6);
+    }
+    shut_down(&client, 12);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_rename_checks_capture_in_importing_packages() {
+    let dir = TempDir::new("contract-capture-imports");
+    dir.write(
+        "ridl.toml",
+        "[workspace]\nmembers = [\"vocab\", \"app\", \"alias\"]\n",
+    );
+    for member in ["vocab", "app", "alias"] {
+        std::fs::create_dir(dir.path().join(member)).unwrap();
+        dir.write(
+            &format!("{member}/ridl.toml"),
+            &format!("[package]\nname = \"demo.{member}\"\nversion = \"1.0.0\"\n"),
+        );
+    }
+    let vocab = "package demo.vocab
+type Lvl : integer [0..10]
+const TOP : Lvl = 9
+";
+    let app = "package demo.app
+import demo.vocab.Lvl
+import demo.vocab.TOP
+interface Ctl {
+  command c(OTHER: Lvl) [ require OTHER <= TOP ] @[..1s]
+}
+";
+    // The clause spells the constant with the alias, so a parameter with the
+    // new name does not capture it.
+    let alias = "package demo.alias
+import demo.vocab.Lvl
+import demo.vocab.TOP as LIMIT
+interface Aliased {
+  command c(PARAM: Lvl) [ require PARAM <= LIMIT ] @[..1s]
+}
+";
+    let vocab_uri = uri_of(&dir.write("vocab/lib.ridl", vocab));
+    let app_uri = uri_of(&dir.write("app/lib.ridl", app));
+    let alias_uri = uri_of(&dir.write("alias/lib.ridl", alias));
+    let (client, server) = start(uri_of(dir.path()));
+    let cursor = find_pos(vocab, "TOP", 0);
+    let response = rename_raw(&client, 10, vocab_uri.clone(), cursor, "OTHER");
+    assert!(
+        response
+            .response_result
+            .as_ref()
+            .is_err_and(|error| error.message.contains("already names")),
+        "{response:?}"
+    );
+    let edit = rename_at(&client, 11, vocab_uri, cursor, "PARAM");
+    assert_eq!(edits_for(&edit, &app_uri).len(), 2);
+    let edits = edits_for(&edit, &alias_uri);
+    assert_eq!(edits.len(), 1, "{edits:?}");
+    assert_eq!(edits[0].range, range_of(alias, "TOP", 0));
+    shut_down(&client, 12);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_shadowed_enum_head() {
+    let dir = TempDir::new("contract-shadowed-enum");
+    let text = "package demo
+type Lvl : integer [0..10]
+enum Mode { ON = 1 }
+interface Ctl {
+  signal Mode : Lvl @[1s..2s]
+  command s() [ require Mode.ON > 0 ] @[..1s]
+}
+interface Other {
+  command c(Mode: Lvl) [ require Mode.ON > 0 ] @[..1s]
+  command d(mode: Mode) [ require mode == Mode.ON ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    let refs = references_at(&client, 10, uri.clone(), find_pos(text, "Mode", 0), false).unwrap();
+    // Only `d` names the enum: its parameter type and its clause head.
+    let ranges: Vec<_> = refs.iter().map(|loc| loc.range).collect();
+    assert_eq!(ranges.len(), 2, "{ranges:?}");
+    for occurrence in [5, 6] {
+        assert!(ranges.contains(&range_of(text, "Mode", occurrence)));
+    }
+    shut_down(&client, 11);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_result_enum_head() {
+    let dir = TempDir::new("contract-result-enum");
+    let text = "package demo
+enum result { ON = 1 }
+interface Ctl {
+  command c(mode: result) [ require mode == result.ON ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    let cursor = pos_in(text, "result.ON", 0, 1);
+    assert_eq!(
+        definition_at(&client, 10, uri.clone(), cursor),
+        Some(lt::GotoDefinitionResponse::Scalar(lt::Location {
+            uri: uri.clone(),
+            range: range_of(text, "result", 0),
+        }))
+    );
+    let refs = references_at(&client, 11, uri.clone(), find_pos(text, "result", 0), false).unwrap();
+    assert!(
+        refs.iter()
+            .any(|loc| loc.range == range_of(text, "result", 2))
+    );
+    let edit = rename_at(&client, 12, uri.clone(), cursor, "Mode");
+    assert_eq!(edits_for(&edit, &uri).len(), 3);
+    shut_down(&client, 13);
+    server.join().unwrap().unwrap();
+}
+
+const SECOND_LOCAL_CONTRACT: &str = "package demo
+type Lvl : integer [0..10]
+const TOP : Lvl = 9
+interface Ctl {
+  signal first : Lvl @[1s..2s]
+  signal TOP : Lvl @[1s..2s]
+  command c(first: Lvl, TOP: Lvl) [ require TOP > 0 ] @[..1s]
+  command s() [ require TOP > 0 ] @[..1s]
+}
+";
+
+#[test]
+fn contract_second_local_definitions() {
+    let dir = TempDir::new("contract-second-local");
+    let text = SECOND_LOCAL_CONTRACT;
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    for (use_index, decl_index) in [(0, 2), (1, 1)] {
+        let cursor = pos_in(text, "require TOP", use_index, 9);
+        assert_eq!(
+            scalar_location(definition_at(&client, 10, uri.clone(), cursor)).range,
+            range_of(text, "TOP", decl_index)
+        );
+        assert!(references_at(&client, 11, uri.clone(), cursor, false).is_none());
+    }
+    shut_down(&client, 13);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_shadowed_hover() {
+    let dir = TempDir::new("contract-shadowed-hover");
+    let text = SECOND_LOCAL_CONTRACT;
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    for (use_index, expected) in [(0, "param Ctl.c.TOP"), (1, "signal Ctl.TOP")] {
+        let value = hover_markdown(
+            &client,
+            12,
+            uri.clone(),
+            pos_in(text, "require TOP", use_index, 9),
+        );
+        assert!(value.contains(expected), "{value}");
+    }
+    shut_down(&client, 13);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_result_value_definition() {
+    let dir = TempDir::new("contract-result-value");
+    let text = "package demo
+type Lvl : integer [0..10]
+const result : Lvl = 9
+interface Ctl {
+  signal result : Lvl @[1s..2s]
+  query q(): Lvl [ ensure result > 0 ] @[..1s]
+  command c(result: Lvl) [ require result > 0 ] @[..1s]
+  command s() [ require result > 0 ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    assert!(
+        definition_at(
+            &client,
+            10,
+            uri.clone(),
+            pos_in(text, "ensure result", 0, 8)
+        )
+        .is_none()
+    );
+    assert_eq!(
+        scalar_location(definition_at(
+            &client,
+            11,
+            uri.clone(),
+            pos_in(text, "require result", 0, 9)
+        ))
+        .range,
+        range_of(text, "result", 3)
+    );
+    // In a `require`, the reserved name takes precedence over the signal.
+    assert!(
+        definition_at(
+            &client,
+            13,
+            uri.clone(),
+            pos_in(text, "require result", 1, 9)
+        )
+        .is_none()
+    );
+    shut_down(&client, 12);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_non_value_names_are_not_references() {
+    let dir = TempDir::new("contract-non-values");
+    let text = "package demo
+type Lvl : integer [0..10]
+struct Data { value : Lvl }
+enum Mode { ON = 1 }
+interface Ctl {
+  command c() [ require Mode == Mode.member && Lvl == Data ] @[..1s]
+  command d() [ require Mode.On > 0 ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    for (pattern, offset) in [
+        ("Mode == ", 1),
+        ("Mode.member", 1),
+        ("Mode.On", 1),
+        ("Lvl == ", 1),
+        ("== Data", 4),
+    ] {
+        let cursor = pos_in(text, pattern, 0, offset);
+        assert!(
+            references_at(&client, 10, uri.clone(), cursor, false).is_none(),
+            "{pattern}"
+        );
+        assert!(
+            definition_at(&client, 11, uri.clone(), cursor).is_none(),
+            "{pattern}"
+        );
+    }
+    shut_down(&client, 12);
+    server.join().unwrap().unwrap();
+}
