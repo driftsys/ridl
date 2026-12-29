@@ -1419,10 +1419,8 @@ mod tests {
     }
 
     /// A constant whose `value` is the name of another constant reaches it.
-    /// The IR built here is what `lower_const` writes when it cannot follow
-    /// a constant chain to a value: a cycle (`const A : integer = B` with
-    /// `const B : integer = A`, which `ridl check` accepts) or an unknown
-    /// name. A resolvable chain is lowered as the resolved value instead.
+    /// The IR built here retains a written name, as partial IR does after
+    /// a cycle or an unknown name. A resolvable chain stores its value.
     #[test]
     fn a_constant_named_in_a_constant_value_is_reached() {
         let mut p = guarded_fixture("level < LIMIT");

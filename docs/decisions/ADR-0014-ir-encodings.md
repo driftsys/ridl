@@ -108,6 +108,14 @@ string therefore no longer pulls a declaration into the closure
 declaration only because the text of a constant's value held its name among
 other text. Decisions 1 to 14 are unchanged.
 
+**Amended 2026-12-29 — decision 15, which references keep a written name.** The
+checker refuses a cycle such as `const A : Flag = B` and `const B : Flag = A`
+for a boolean type `Flag`. It also refuses an untyped constant that names no
+constant (driftsys/ridl#1643). In a package that passes the checks, an
+unresolved reference can still keep its written name in an enum set constant,
+whose value is unchecked, or in an untyped alias of one. The catalog hash rule
+is unchanged. Decisions 1 to 14 and 16 are unchanged.
+
 The reasoning trail is
 [`docs/archive/2026-08-03-ir-protobuf-encodings-design.md`](../archive/2026-08-03-ir-protobuf-encodings-design.md),
 which carries the measurements and the API confirmations this record summarises.
@@ -532,10 +540,10 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     stays behind prototext, dropping its `serde` feature. Decision 13 is
     unchanged on both sides.
 
-15. **Amendment (2026-10-04, 2026-10-09, 2026-10-10, 2026-10-25, 2026-12-28) —
-    the catalog hash is SHA-256 over the protobuf binary of a reduced unit.**
-    The catalog hash is the identity of a unit's interfaces, their numbers and
-    the types they reach
+15. **Amendment (2026-10-04, 2026-10-09, 2026-10-10, 2026-10-25, 2026-12-28,
+    2026-12-29) — the catalog hash is SHA-256 over the protobuf binary of a
+    reduced unit.** The catalog hash is the identity of a unit's interfaces,
+    their numbers and the types they reach
     ([the rsdl rewrite decisions note](../archive/2026-09-12-rsdl-rewrite-decisions.md),
     D-7 and D-8). It is derived on every build and never recorded. There is one
     such identity: the schema hash over the IR that driftsys/ridl#275 asked for
@@ -567,10 +575,9 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     - the declarations named inside expression strings (a contract clause's
       `source`) and by a constant's `value` when it is a name. `lower_const`
       stores a constant defined as another constant as the resolved value. When
-      the chain gives no value it keeps the written name, with its minus sign:
-      for a cycle (`const A : Flag = B` with `const B : Flag = A` over a boolean
-      `Flag`, which `ridl check` accepts), for a chain that ends on something
-      other than a constant, or for an unknown name. A constant's `value` is
+      the chain gives no value it keeps the written name, including any minus
+      sign. This includes partial IR after a cycle or an unknown name and a
+      reference with no value in an enum set constant. A constant's `value` is
       looked up whole, without a leading minus sign, and whatever declaration it
       names is followed. The text of a string constant therefore pulls nothing
       in, except where the whole text is such a name, which is stored the same

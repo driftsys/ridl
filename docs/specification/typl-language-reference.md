@@ -242,6 +242,18 @@ Follow [ISO/IEC 9899:2018 (C17)](https://www.iso.org/standard/74528.html)
 §6.4.4.1: decimal, no leading zeros, unary minus for negatives (`0`, `42`,
 `-40`).
 
+Where a numeric constant can stand for a literal, `-NAME` negates its exact
+value. This applies to integers and floats. Negating a negative value gives a
+positive value. The checker applies each sign in a chain of references and
+checks the result against the same value constraints as a written number. The
+form check for a float `step` applies only to a literal. For example, with
+`const N = -5`, `step -N` gives 5, while `step 5` draws TYPL-105 because the
+literal has no decimal point.
+
+A minus requires a numeric constant. In particular, a boolean, string, regex,
+enum or enum set value cannot be negated. The diagnostic is the one for an
+invalid value in that position.
+
 ### 2.5 Floating-Point Literals
 
 [IEEE 754-2019](https://ieeexplore.ieee.org/document/8766229) double precision.
@@ -724,17 +736,17 @@ type Frame   : bytes   [8]
 | `string [..max]`                  | 0 to max characters   |
 
 Each limit of a length is a whole number from 0 to 2⁶⁴−1, written as a literal
-or as the name of a numeric constant. A limit written with a decimal point is
-accepted when its value is whole: `3.0` is 3. A negative limit, a limit with a
-fractional part and a `true`, `false` or string literal are TYPL-111. A name
-that no constant declares is an error without a code, and the name of a constant
-that is not numeric is TYPL-105. The minimum is not above the maximum
-(TYPL-104). `[min..]` keeps the default maximum of 256, so a minimum above 256
-written this way is also TYPL-104. An open-ended length is a written bound, so
-TYPL-103 is not reported for it. An open-ended length takes no `match` clause. A
-length takes no `step` clause: `step` quantizes floats (§4.3). On a length range
-(`min..max`, `min..` or `..max`) it is TYPL-105; after a single length `[N]` or
-after a `match` clause it is a parse error.
+or as the name of a numeric constant with an optional minus (§2.4). A limit
+written with a decimal point is accepted when its value is whole: `3.0` is 3. A
+negative limit, a limit with a fractional part and a `true`, `false` or string
+literal are TYPL-111. A name that no constant declares is an error without a
+code, and the name of a constant that is not numeric is TYPL-105. The minimum is
+not above the maximum (TYPL-104). `[min..]` keeps the default maximum of 256, so
+a minimum above 256 written this way is also TYPL-104. An open-ended length is a
+written bound, so TYPL-103 is not reported for it. An open-ended length takes no
+`match` clause. A length takes no `step` clause: `step` quantizes floats (§4.3).
+On a length range (`min..max`, `min..` or `..max`) it is TYPL-105; after a
+single length `[N]` or after a `match` clause it is a parse error.
 
 A constraint takes `match` zero or more times after a length bound, and one or
 more times without a length bound. A value must match every clause. Clause order
@@ -742,8 +754,8 @@ does not change which values match, and `ridl diff` ignores it. The IR keeps
 source order, and changing the order changes the catalog hash when the unit
 reaches the type. Each clause references a named regex constant or an inline
 regex literal; a clause that names no constant, or a constant that is not a
-regex, is TYPL-226. The example below requires a value that holds no line break
-(see [§2.7](#27-regex-literals)).
+regex, or that puts a minus before a regex name, is TYPL-226. The example below
+requires a value that holds no line break (see [§2.7](#27-regex-literals)).
 
 ```ridl
 type Token : string [8..64 match /.*[0-9].*/ match /.*[A-Z].*/]
@@ -768,6 +780,9 @@ No `match` — bytes are opaque. A `match` clause on `bytes` is TYPL-226.
 
 This section covers numeric ranges; §5.3 covers the length of a `string` or
 `bytes`.
+
+A range limit or `step` may name a numeric constant with an optional minus
+(§2.4). The signed value determines the range and the step grid.
 
 Ranges are **closed** (inclusive) on both ends. Either bound may be omitted
 (`[0..]`, `[..255]`), in which case the missing bound defaults to the widest
@@ -836,7 +851,8 @@ the named constant: the type the constant declares, or, when it declares none,
 the named type of the constant it names in turn. A different type is refused
 (TYPL-109 for a type or field init, RIDL-110 for a signal, TYPL-108 for a
 constant). A constant declared with a primitive has no named type for this
-check, and a range or length bound that names a constant is not compared.
+check, and a range or length bound that names a constant is not compared. A
+minus before a constant name preserves its nominal type.
 
 Precedent: Ada derived types, Rust newtypes, Haskell `newtype`. Rationale:
 nominal identity is what makes unit safety real — structural typing would let a
@@ -904,15 +920,16 @@ constraints, including `step` (TYPL-109). Floating-point init values and typed
 floating-point constants must lie within the finite binary64 backing domain.
 Integer and enum init values may use an exactly integral numeric spelling such
 as `1.0`; an enum value must name a declared discriminant. Constant references
-are checked after resolution; an unresolved reference is an invalid init. A
-string literal initializes `string` or its UTF-8 bytes initialize `bytes`, with
-the corresponding character or byte length check. A boolean literal initializes
-only `boolean`. The init syntax has no composite or enum-set literal, so a
-literal or constant override on a struct, union, tuple, array, map or enum set
-is rejected rather than stored as an untyped scalar. Derived composite inits
-remain recursive as listed above. A type whose init is not derivable is simply
-marked so in the IR (TYPL-115, info) — it becomes an error only where a consumer
-_requires_ an init (e.g. a ridl signal payload, ridl §4.4) and none is declared.
+are checked after resolution and application of any minus (§2.4). An unresolved
+reference is an invalid init. A string literal initializes `string` or its UTF-8
+bytes initialize `bytes`, with the corresponding character or byte length check.
+A boolean literal initializes only `boolean`. The init syntax has no composite
+or enum-set literal, so a literal or constant override on a struct, union,
+tuple, array, map or enum set is rejected rather than stored as an untyped
+scalar. Derived composite inits remain recursive as listed above. A type whose
+init is not derivable is simply marked so in the IR (TYPL-115, info) — it
+becomes an error only where a consumer _requires_ an init (e.g. a ridl signal
+payload, ridl §4.4) and none is declared.
 
 ---
 
@@ -934,19 +951,25 @@ const MAX_GEAR       : integer = 6
 const IDLE_RPM       : RPM     = 800.0
 ```
 
-`SCREAMING_SNAKE` naming. The declared value must satisfy the constant's type
-constraints (TYPL-108). The value is read at the end of a chain of constant
-references. A `boolean` constant takes `true` or `false`, an `integer` constant
-a whole number and a `float` constant a number. A `string` or `bytes` constant
-refuses a number and a boolean. A constant of a named type with one of these
-backings follows the rule of its backing and also satisfies the type's range,
-step, length and pattern constraints; a regex literal in a constant of a named
-`string` or `bytes` type is not checked against them. A constant of a strict
-enum takes one of its declared integer values, and a constant of an open enum a
-whole number (§8.1), which the checker reads in the `int64` domain. A struct or
-union type has no literal form (§5.8), so its constant takes no value. A
-reference that resolves to no value is refused in a constant that declares a
-primitive, a named scalar, an enum, a struct or a union type. Reuse:
+`SCREAMING_SNAKE` naming. A constant without a declared type may name another
+constant. A name that is undeclared or denotes another kind of declaration is
+TYPL-108 at the reference. A cycle of untyped constants also draws TYPL-108.
+Each minus negates the referenced number (§2.4). For example, if `A = 5`,
+`B = -A`, `C = B` and `D = -C`, then `B` and `C` are −5 and `D` is 5.
+
+The declared value must satisfy the constant's type constraints (TYPL-108). The
+checker follows the chain of constant references and applies each sign. A
+`boolean` constant takes `true` or `false`, an `integer` constant a whole number
+and a `float` constant a number. A `string` or `bytes` constant refuses a number
+and a boolean. A constant of a named type with one of these backings follows the
+rule of its backing and also satisfies the type's range, step, length and
+pattern constraints; a regex literal in a constant of a named `string` or
+`bytes` type is not checked against them. A constant of a strict enum takes one
+of its declared integer values, and a constant of an open enum a whole number
+(§8.1), which the checker reads in the `int64` domain. A struct or union type
+has no literal form (§5.8), so its constant takes no value. A reference that
+resolves to no value is refused in a constant that declares a primitive, a named
+scalar, an enum, a struct or a union type. Reuse:
 
 ```ridl
 type Speed : km/h [0.0..MAX_SPEED step 0.5]
@@ -1422,6 +1445,15 @@ serialises in, belongs to the frame specification and to each projection record
 | Bounded array      | `[T; min..max]`   | min to max — mandatory         |
 | Bounded map        | `[K:V; min..max]` | min to max entries — mandatory |
 
+A single count on a map also gives its exact number of entries. A single count,
+minimum or maximum on either collection must be a whole number in the domain of
+§4.2. A numeric constant may have a leading minus (§2.4). A name that denotes no
+constant is an error without a code. An enum, open enum or enum set constant
+with a numeric value supplies that value as the count. A non-numeric constant
+draws TYPL-105. A boolean or string literal draws TYPL-111, as for a length
+(§5.3). An invalid written limit does not also draw the missing-bound error
+TYPL-201 or TYPL-202.
+
 The stream container `<T>` is the deliberate exception to boundedness and lives
 in the ridl profile (§1.3).
 
@@ -1616,52 +1648,52 @@ scope is checked under, is in ridl §16.4.
 
 ### 16.2 Scalars and Constants (TYPL-1xx)
 
-| Code     | Rule                                                                                                                                                                                                                                                                                                       | Severity                                           |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| TYPL-101 | `integer` without a range constraint                                                                                                                                                                                                                                                                       | warning; error if active profile requires          |
-| TYPL-102 | `float` without both a range and a `step`                                                                                                                                                                                                                                                                  | warning; error if active profile requires          |
-| TYPL-103 | `string`/`bytes` without explicit bounds — default `[0..256]` applied                                                                                                                                                                                                                                      | warning; error if active profile requires          |
-| TYPL-104 | range or length bound `min > max` — a `string` or `bytes` length, also where `[min..]` takes the default maximum of 256 (§5.3), or a count bound written as `min..max` with integers                                                                                                                       | error                                              |
-| TYPL-105 | `step` type mismatch, non-positive, or larger than the range — also a `step` on a `string` or `bytes` length                                                                                                                                                                                               | error                                              |
-| TYPL-106 | invalid regex syntax in `match` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                                                                                        | error                                              |
-| TYPL-107 | regex contradicts declared character bound — not implemented: the compiler does not emit it                                                                                                                                                                                                                | warning                                            |
-| TYPL-108 | `const` value violates its declared type constraints                                                                                                                                                                                                                                                       | error                                              |
-| TYPL-109 | init `= value` incompatible with the type or field constraints                                                                                                                                                                                                                                             | error                                              |
-| TYPL-110 | unknown or malformed UCUM unit expression                                                                                                                                                                                                                                                                  | error                                              |
-| TYPL-111 | integer bound or `reserved` value outside its domain — a range bound or `reserved` value outside the `int64` domain (`[-2⁶³..2⁶³−1]`), an enumset bit position outside 0..63, a length or count bound that is negative, has a fractional part (§4.2) or is above 2⁶⁴−1, or a fixed array count above 2⁶³−1 | error                                              |
-| TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6) — not implemented: the compiler does not emit it (§5.6 states what a width name draws)                                                                                                          | error                                              |
-| TYPL-115 | type has no derivable init value and no declared `= value` (§5.8)                                                                                                                                                                                                                                          | info — escalated by consumers that require an init |
-| TYPL-116 | `string`/`bytes` bound above what the largest payload of any kind can carry — a `string` bound above 16,256 characters or a `bytes` bound above 65,280 bytes (§4.4, §4.5), reported on the bound; the largest payload of any kind is 65,280 bytes                                                          | warning                                            |
+| Code     | Rule                                                                                                                                                                                                                                                                                                   | Severity                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| TYPL-101 | `integer` without a range constraint                                                                                                                                                                                                                                                                   | warning; error if active profile requires          |
+| TYPL-102 | `float` without both a range and a `step`                                                                                                                                                                                                                                                              | warning; error if active profile requires          |
+| TYPL-103 | `string`/`bytes` without explicit bounds — default `[0..256]` applied                                                                                                                                                                                                                                  | warning; error if active profile requires          |
+| TYPL-104 | range or length bound `min > max` — a `string` or `bytes` length, also where `[min..]` takes the default maximum of 256 (§5.3), or a count bound written as `min..max` with integers                                                                                                                   | error                                              |
+| TYPL-105 | `step` type mismatch, non-positive, or larger than the range — also a `step` on a `string` or `bytes` length, or a range, length or count bound that names a non-numeric constant                                                                                                                      | error                                              |
+| TYPL-106 | invalid regex syntax in `match` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                                                                                    | error                                              |
+| TYPL-107 | regex contradicts declared character bound — not implemented: the compiler does not emit it                                                                                                                                                                                                            | warning                                            |
+| TYPL-108 | `const` value violates its declared type constraints — also a reference without a constant value (§6.1) or a minus on a non-numeric constant                                                                                                                                                           | error                                              |
+| TYPL-109 | init `= value` incompatible with the type or field constraints                                                                                                                                                                                                                                         | error                                              |
+| TYPL-110 | unknown or malformed UCUM unit expression                                                                                                                                                                                                                                                              | error                                              |
+| TYPL-111 | integer bound or `reserved` value outside its domain — a range bound or `reserved` value outside the `int64` domain (`[-2⁶³..2⁶³−1]`), an enumset bit position outside 0..63, a length or count that is a non-numeric literal, negative, fractional or above 2⁶⁴−1, or a fixed array count above 2⁶³−1 | error                                              |
+| TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6) — not implemented: the compiler does not emit it (§5.6 states what a width name draws)                                                                                                      | error                                              |
+| TYPL-115 | type has no derivable init value and no declared `= value` (§5.8)                                                                                                                                                                                                                                      | info — escalated by consumers that require an init |
+| TYPL-116 | `string`/`bytes` bound above what the largest payload of any kind can carry — a `string` bound above 16,256 characters or a `bytes` bound above 65,280 bytes (§4.4, §4.5), reported on the bound; the largest payload of any kind is 65,280 bytes                                                      | warning                                            |
 
 ### 16.3 Composites (TYPL-2xx)
 
-| Code     | Rule                                                                                                                                                                               | Severity |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| TYPL-201 | array without explicit bounds                                                                                                                                                      | error    |
-| TYPL-202 | map without explicit bounds                                                                                                                                                        | error    |
-| TYPL-203 | enum values not unique or not explicitly assigned                                                                                                                                  | error    |
-| TYPL-204 | union arm with a primitive type                                                                                                                                                    | error    |
-| TYPL-205 | same tuple shape used in multiple places — not implemented: the compiler does not emit it                                                                                          | warning  |
-| TYPL-206 | recursive composite reference, direct or transitive                                                                                                                                | error    |
-| TYPL-207 | enumset bit positions not unique                                                                                                                                                   | error    |
-| TYPL-208 | `string`/`bytes` used directly as a field type (a bare one, with no constraint; a tuple field type, an array element and a map value count too, §15.3)                             | error    |
-| TYPL-209 | map key is not a named string type or a primitive                                                                                                                                  | error    |
-| TYPL-210 | field, arm, or enum value re-declared under a `reserved` entry (a name or a value)                                                                                                 | error    |
-| TYPL-211 | duplicate `reserved` entry — a dangling entry (a name or value never previously used) falls under this rule too, but its check needs the previous IR snapshot and is not built     | warning  |
-| TYPL-212 | `error` modifier on a declaration other than `enum`, `struct`, `union`                                                                                                             | error    |
-| TYPL-213 | union mixes error and non-error arms without the result-union shape (exactly one success + one error arm)                                                                          | error    |
-| TYPL-214 | `error union` contains a non-error-typed arm                                                                                                                                       | error    |
-| TYPL-215 | field name declared twice in one struct or one tuple                                                                                                                               | error    |
-| TYPL-216 | enum value name declared twice in one enum                                                                                                                                         | error    |
-| TYPL-217 | union arm name declared twice in one union                                                                                                                                         | error    |
-| TYPL-218 | enumset bit name declared twice in one enumset                                                                                                                                     | error    |
-| TYPL-219 | enumset bit position is not a number with an integer value                                                                                                                         | error    |
-| TYPL-220 | regex pattern the Rust `regex` crate cannot compile — an accepted I-Regexp, including one over its compiled-size limit (§2.7); numbered in this range, but not a composite         | error    |
-| TYPL-222 | one field name used with different units                                                                                                                                           | info     |
-| TYPL-224 | duplicate declaration shape                                                                                                                                                        | info     |
-| TYPL-225 | enum value outside the `int32` range (declared live values only)                                                                                                                   | error    |
-| TYPL-226 | `match` clause that cannot apply — a `match` on `bytes` (§5.4), or a `match` that names no constant or a constant that is not a regex; numbered in this range, but not a composite | error    |
-| TYPL-227 | strict enum or union declares no value or arm — a strict `enum` with no value, or a `union` with no arm                                                                            | error    |
+| Code     | Rule                                                                                                                                                                           | Severity |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| TYPL-201 | array without explicit bounds                                                                                                                                                  | error    |
+| TYPL-202 | map without explicit bounds                                                                                                                                                    | error    |
+| TYPL-203 | enum values not unique or not explicitly assigned                                                                                                                              | error    |
+| TYPL-204 | union arm with a primitive type                                                                                                                                                | error    |
+| TYPL-205 | same tuple shape used in multiple places — not implemented: the compiler does not emit it                                                                                      | warning  |
+| TYPL-206 | recursive composite reference, direct or transitive                                                                                                                            | error    |
+| TYPL-207 | enumset bit positions not unique                                                                                                                                               | error    |
+| TYPL-208 | `string`/`bytes` used directly as a field type (a bare one, with no constraint; a tuple field type, an array element and a map value count too, §15.3)                         | error    |
+| TYPL-209 | map key is not a named string type or a primitive                                                                                                                              | error    |
+| TYPL-210 | field, arm, or enum value re-declared under a `reserved` entry (a name or a value)                                                                                             | error    |
+| TYPL-211 | duplicate `reserved` entry — a dangling entry (a name or value never previously used) falls under this rule too, but its check needs the previous IR snapshot and is not built | warning  |
+| TYPL-212 | `error` modifier on a declaration other than `enum`, `struct`, `union`                                                                                                         | error    |
+| TYPL-213 | union mixes error and non-error arms without the result-union shape (exactly one success + one error arm)                                                                      | error    |
+| TYPL-214 | `error union` contains a non-error-typed arm                                                                                                                                   | error    |
+| TYPL-215 | field name declared twice in one struct or one tuple                                                                                                                           | error    |
+| TYPL-216 | enum value name declared twice in one enum                                                                                                                                     | error    |
+| TYPL-217 | union arm name declared twice in one union                                                                                                                                     | error    |
+| TYPL-218 | enumset bit name declared twice in one enumset                                                                                                                                 | error    |
+| TYPL-219 | enumset bit position is not a number with an integer value                                                                                                                     | error    |
+| TYPL-220 | regex pattern the Rust `regex` crate cannot compile — an accepted I-Regexp, including one over its compiled-size limit (§2.7); numbered in this range, but not a composite     | error    |
+| TYPL-222 | one field name used with different units                                                                                                                                       | info     |
+| TYPL-224 | duplicate declaration shape                                                                                                                                                    | info     |
+| TYPL-225 | enum value outside the `int32` range (declared live values only)                                                                                                               | error    |
+| TYPL-226 | `match` clause that cannot apply — on `bytes` (§5.4), with a negated name or with a name that denotes no regex constant — numbered in this range, but not a composite          | error    |
+| TYPL-227 | strict enum or union declares no value or arm — a strict `enum` with no value, or a `union` with no arm                                                                        | error    |
 
 ### 16.4 Profile Boundary (TYPL-3xx)
 
@@ -1792,13 +1824,14 @@ typl v0.1 constraints are deliberately closed-form: literal/const ranges,
 `step`, length bounds, and `match` patterns. Everything requiring a general
 expression language is deferred to the family `expr` core and will arrive with
 `require`/`ensure`: **(a)** arithmetic in constraint bounds
-(`[0.0..MAX_SPEED * 0.5]` — v0.1 bounds accept only literals and plain constant
-references); **(b)** predicate constraints on a single value (`value % 2 == 0`);
-**(c)** regex matching as a predicate operator — declarative `match` on string
-types exists today; when expr lands, the **same `match` keyword** serves infix
-in predicates (`require vin match VIN_PATTERN`): one keyword, one concept
-(pattern conformance), two positions. (A `~` sigil was considered and rejected —
-the family is deliberately sigil-poor, and `match` reads as English to
+(`[0.0..MAX_SPEED * 0.5]` — v0.1 bounds accept only literals and constant
+references, which may have a leading minus as in §2.4); **(b)** predicate
+constraints on a single value (`value % 2 == 0`); **(c)** regex matching as a
+predicate operator — declarative `match` on string types exists today; when expr
+lands, the **same `match` keyword** serves infix in predicates
+(`require vin match VIN_PATTERN`): one keyword, one concept (pattern
+conformance), two positions. (A `~` sigil was considered and rejected — the
+family is deliberately sigil-poor, and `match` reads as English to
 non-programmer audiences); **(d)** cross-field invariants on structs
 (`min <= max`) — the likely surface is a struct-level `invariant` block
 completing the Eiffel triad beside ridl's `require`/`ensure`.
@@ -2350,7 +2383,7 @@ definition    = [ "internal" ] [ "error" ] ( type_def | const_def | struct_def
 
 type_def      = doc_comment? "type" CamelCase_id ":" type_backing constraint? init_value? ;
 
-init_value    = "=" literal ;                       (* declared init value, bare — §5.8 *)
+init_value    = "=" ( literal | const_ref ) ;       (* declared init value, bare — §5.8 *)
 
 type_backing  = "integer" | "float" | "string" | "bytes" | "boolean" | ucum_unit ;
 
@@ -2362,17 +2395,18 @@ constraint_spec
               = scalar ".." scalar ( "step" scalar )?
               | scalar ".."
               | ".." scalar
-              | int_lit ( ".." int_lit )? ( "match" pattern )*
+              | bound ( "match" pattern )*
               | ( "match" pattern )+
               ;
 
 pattern       = regex_lit | SCREAMING_SNAKE_ID ;
-scalar        = int_lit | float_lit | SCREAMING_SNAKE_ID ;   (* constants usable as bounds *)
+const_ref     = "-"? SCREAMING_SNAKE_ID ;
+scalar        = int_lit | float_lit | const_ref ;   (* constants usable as bounds *)
 
 (* ---------- Constants ---------- *)
 
 const_def     = doc_comment? "const" SCREAMING_SNAKE_ID
-                ( ":" ( primitive | type_ref ) )? "=" ( literal | regex_lit ) ;
+                ( ":" ( primitive | type_ref ) )? "=" ( literal | regex_lit | const_ref ) ;
 
 primitive     = "boolean" | "integer" | "float" | "string" | "bytes" ;
 
@@ -2392,7 +2426,7 @@ field_type    = "boolean"
               | "[" key_type ":" field_type ";" bound "]"          (* map *)
               ;
 
-bound         = int_lit | int_lit ".." int_lit ;
+bound         = scalar ( ".." scalar )? ;          (* whole numbers — §12.3 *)
 key_type      = type_ref                            (* a named string type *)
               | "boolean"
               | ( "integer" | "float" | "string" | "bytes" ) constraint? ;

@@ -834,7 +834,7 @@ pub enum ConstValue {
 /// The value of the constant named `name`, looked up in `res` and evaluated by
 /// following `const = const` chains to a literal (typl §6.1). Returns `None`
 /// when the name is not a constant, its value is malformed, or the chain hits a
-/// cycle.
+/// cycle. Each minus in the chain negates the exact number it references.
 ///
 /// Following a chain re-resolves each referenced constant in the package that
 /// defines the constant holding the reference, so an imported constant is
@@ -887,13 +887,14 @@ fn const_value_of_symbol(
         LitKind::Bool(flag) => Some(ConstValue::Bool(flag)),
         LitKind::Str(text) => Some(ConstValue::Text(text)),
         LitKind::Regex(text) => Some(ConstValue::Regex(text)),
-        LitKind::ConstRef(next) => {
+        LitKind::Reference(next) => {
             // The referenced constant resolves in the package that declares the
             // constant holding the reference (typl §3.2 name resolution).
             let package = const_package_handle(db, ws, std, &symbol.package)?;
             let resolution = resolve_package(db, ws, package, std);
-            let next_symbol = resolution.symbols.get(&next)?.clone();
-            const_value_of_symbol(db, ws, std, next_symbol, visited)
+            let next_symbol = resolution.symbols.get(&next.name)?.clone();
+            let value = const_value_of_symbol(db, ws, std, next_symbol, visited)?;
+            next.apply_sign(value).ok()
         }
         LitKind::Malformed => None,
     }
@@ -1013,10 +1014,34 @@ impl ScalarParts {
     }
 }
 
+/// A constant reference in a literal position. The sign belongs to the use,
+/// so it is applied after looking up the name in its defining package.
+struct ConstRef {
+    name: String,
+    negated: bool,
+}
+
+enum ConstError {
+    Unresolved,
+    NonNumeric,
+}
+
+impl ConstRef {
+    fn apply_sign(&self, value: ConstValue) -> Result<ConstValue, ConstError> {
+        if !self.negated {
+            return Ok(value);
+        }
+        match value {
+            ConstValue::Number(value) => Ok(ConstValue::Number(ExactValue(-value.0))),
+            _ => Err(ConstError::NonNumeric),
+        }
+    }
+}
+
 /// What a source literal holds.
 enum LitKind {
     Number { value: ExactValue },
-    ConstRef(String),
+    Reference(ConstRef),
     Bool(bool),
     Str(String),
     Regex(String),
@@ -1052,7 +1077,10 @@ fn literal_kind(literal: &ast::Literal) -> LitKind {
         };
     }
     if let Some(token) = literal.ident_token() {
-        return LitKind::ConstRef(token.text().to_string());
+        return LitKind::Reference(ConstRef {
+            name: token.text().to_string(),
+            negated: literal.minus_token().is_some(),
+        });
     }
     LitKind::Malformed
 }
@@ -1336,39 +1364,52 @@ impl Checker<'_> {
             .find(|definition| name_range(definition) == symbol.range)
     }
 
-    /// The value of a constant, resolved in `package`'s context, following
-    /// `const = const` chains through the free [`const_value`] (cycle-guarded).
-    fn const_value_in(&self, package: Package, name: &str) -> Option<ConstValue> {
-        let resolution = resolve_package(self.db, self.ws, package, self.std);
-        const_value(self.db, self.ws, self.std, &resolution, name)
+    fn const_type_kind(&self, resolution: &Resolution, name: &str) -> Option<SymbolKind> {
+        let symbol = resolution.symbols.get(name)?;
+        Some(self.const_named_type(symbol)?.kind)
     }
 
-    /// The exact numeric value of a constant in `package`'s context, or `None`
-    /// when the name is missing, non-numeric, or cyclic. A chained constant
-    /// (`const MAX = BASE`) resolves through [`Checker::const_value_in`].
-    fn const_numeric_value_in(&self, package: Package, name: &str) -> Option<ExactValue> {
-        match self.const_value_in(package, name)? {
-            ConstValue::Number(value) => Some(value),
-            _ => None,
+    /// Resolve a reference in the package where it is written. An enum has
+    /// an integer representation but its values cannot be negated (§2.4).
+    fn const_value_in(
+        &self,
+        package: Package,
+        reference: &ConstRef,
+    ) -> Result<ConstValue, ConstError> {
+        let resolution = resolve_package(self.db, self.ws, package, self.std);
+        if reference.negated
+            && matches!(
+                self.const_type_kind(&resolution, &reference.name),
+                Some(SymbolKind::Enum | SymbolKind::EnumSet)
+            )
+        {
+            return Err(ConstError::NonNumeric);
         }
+        let value = const_value(self.db, self.ws, self.std, &resolution, &reference.name)
+            .ok_or(ConstError::Unresolved)?;
+        reference.apply_sign(value)
     }
 
     /// The regex source of a named regex constant, resolved in the checked
     /// package's view, plus its canonical reference.
-    fn const_regex_value(&self, name: &str) -> Option<(String, String)> {
-        self.const_regex_value_in(self.pkg, name)
+    fn const_regex_value(&self, reference: &ConstRef) -> Option<(String, String)> {
+        self.const_regex_value_in(self.pkg, reference)
     }
 
-    fn const_regex_value_in(&self, package: Package, name: &str) -> Option<(String, String)> {
+    fn const_regex_value_in(
+        &self,
+        package: Package,
+        reference: &ConstRef,
+    ) -> Option<(String, String)> {
         let resolution = resolve_package(self.db, self.ws, package, self.std);
-        let symbol = resolution.symbols.get(name)?.clone();
+        let symbol = resolution.symbols.get(&reference.name)?.clone();
         if symbol.kind != SymbolKind::Const {
             return None;
         }
         let canonical = self.canonical_ref(&symbol);
         // Follow `const Q = R` chains, so that a chained regex constant
         // resolves like its target.
-        match self.const_value_in(package, name)? {
+        match self.const_value_in(package, reference).ok()? {
             ConstValue::Regex(text) => Some((text, canonical)),
             _ => None,
         }
@@ -1385,19 +1426,17 @@ impl Checker<'_> {
     fn numeric_literal_in(&self, package: Package, literal: &ast::Literal) -> Option<ExactValue> {
         match literal_kind(literal) {
             LitKind::Number { value } => Some(value),
-            LitKind::ConstRef(name) => self.const_numeric_value_in(package, &name),
+            LitKind::Reference(reference) => match self.const_value_in(package, &reference).ok()? {
+                ConstValue::Number(value) => Some(value),
+                _ => None,
+            },
             _ => None,
         }
     }
 
-    /// Resolves a range-bound literal (`min`, `max`, or `step`) to its exact
-    /// value, emitting a diagnostic when a constant reference does not resolve
-    /// to a number. §16.2 defines no code for a malformed bound constant: a
-    /// referenced constant that exists but is non-numeric borrows TYPL-105 (the
-    /// documented borrow — the type-mismatch arm), while an unknown or cyclic
-    /// constant reference is the T6 description-first codeless message. Either
-    /// way the width defers (the bound is written but unresolved) — the caller's
-    /// `unresolved_bound` check still sees a `None`.
+    /// A written bound that fails to resolve defers width inference. Report
+    /// TYPL-105 for a non-numeric constant and a codeless error for a name
+    /// without a constant value (§5.3).
     fn resolve_range_bound(&mut self, literal: &ast::Literal) -> Option<ExactValue> {
         self.resolve_bound(literal, "range bound")
     }
@@ -1407,9 +1446,10 @@ impl Checker<'_> {
     fn resolve_bound(&mut self, literal: &ast::Literal, what: &str) -> Option<ExactValue> {
         match literal_kind(literal) {
             LitKind::Number { value } => Some(value),
-            LitKind::ConstRef(name) => match self.const_value_in(self.pkg, &name) {
-                Some(ConstValue::Number(value)) => Some(value),
-                Some(_) => {
+            LitKind::Reference(reference) => match self.const_value_in(self.pkg, &reference) {
+                Ok(ConstValue::Number(value)) => Some(value),
+                Ok(_) | Err(ConstError::NonNumeric) => {
+                    let name = reference.name;
                     self.error(
                         DiagCode::TYPL_105,
                         literal.syntax().text_range(),
@@ -1417,7 +1457,8 @@ impl Checker<'_> {
                     );
                     None
                 }
-                None => {
+                Err(ConstError::Unresolved) => {
+                    let name = reference.name;
                     self.error(
                         DiagCode::NONE,
                         literal.syntax().text_range(),
@@ -1668,8 +1709,8 @@ impl Checker<'_> {
                 && literal.syntax().ancestors().any(|ancestor| {
                     matches!(ancestor.kind(), SyntaxKind::Constraint | SyntaxKind::Bound)
                 })
-                && let LitKind::ConstRef(const_name) = literal_kind(&literal)
-                && let Some(symbol) = self.resolution.symbols.get(&const_name)
+                && let LitKind::Reference(reference) = literal_kind(&literal)
+                && let Some(symbol) = self.resolution.symbols.get(&reference.name)
                 && symbol.internal
                 && symbol.package == self.package_name
             {
@@ -1824,9 +1865,87 @@ impl Checker<'_> {
             }
         });
 
-        // TYPL-108: a numeric const value must satisfy its type's range.
-        if let (Some(LitKind::Number { value }), Some((min, max, type_name))) =
-            (&value_kind, &bounds)
+        // TYPL-108, §5.7 nominal identity: a const of a named type is never
+        // initialized from a value of another named type. A value that
+        // references a const of a different named type, directly or through
+        // constants with no declared type, is the reachable case.
+        let nominal_reported = if let (Some(LitKind::Reference(reference)), Some(target)) =
+            (&value_kind, &named_type)
+            && let Some((target_display, source_display)) =
+                self.nominal_init_violation(target, &reference.name)
+        {
+            let source_name = &reference.name;
+            self.error(
+                DiagCode::TYPL_108,
+                value_range,
+                format!(
+                    "const `{name}` of type `{target_display}` cannot be initialized from `{source_name}` of type `{source_display}` — nominal types are not interchangeable (§5.7)",
+                ),
+            );
+            true
+        } else {
+            false
+        };
+
+        // TYPL-106: constants use I-Regexp too, with at most 250 nested groups
+        // and quantifier bounds compared as exact integers.
+        if let Some(LitKind::Regex(text)) = &value_kind {
+            self.validate_regex(text, value_range);
+        }
+
+        // TYPL-108: the value is a value of the declared type (§6.1), for a
+        // primitive and for a named type.
+        // No reference says which values an enum set constant takes, so its
+        // value is not checked.
+        let declared = match (&named_type, type_ref.as_deref()) {
+            (Some(symbol), _) if symbol.kind == SymbolKind::EnumSet => None,
+            (Some(symbol), _) => Some(self.symbol_init_target(symbol)),
+            (None, Some(keyword)) => primitive_keyword_class(keyword).map(InitTarget::Scalar),
+            (None, None) => None,
+        };
+
+        // Resolve once before checking the value and storing it in the IR.
+        // On failure retain the written reference, including its sign, for
+        // partial IR and the catalog hash (ADR-0014).
+        let value_kind = match value_kind {
+            Some(LitKind::Reference(reference)) => {
+                match self.const_value_in(self.pkg, &reference) {
+                    Ok(ConstValue::Number(value)) => Some(LitKind::Number { value }),
+                    Ok(ConstValue::Bool(flag)) => Some(LitKind::Bool(flag)),
+                    Ok(ConstValue::Text(text)) => Some(LitKind::Str(text)),
+                    Ok(ConstValue::Regex(text)) => Some(LitKind::Regex(text)),
+                    Err(error) => {
+                        // An untyped alias of an enum set constant retains the
+                        // same unchecked value as the declaration it names.
+                        let unchecked_alias = type_ref.is_none()
+                            && self.const_type_kind(&self.resolution, &reference.name)
+                                == Some(SymbolKind::EnumSet);
+                        if !nominal_reported
+                            && (reference.negated
+                                || declared.is_some()
+                                || (type_ref.is_none() && !unchecked_alias))
+                        {
+                            let source = &reference.name;
+                            let message = match error {
+                                ConstError::NonNumeric => format!(
+                                    "const `{name}` cannot negate `{source}`, which is not numeric"
+                                ),
+                                ConstError::Unresolved => format!(
+                                    "const `{name}` reference `{source}` does not resolve to a constant value"
+                                ),
+                            };
+                            self.error(DiagCode::TYPL_108, value_range, message);
+                        }
+                        None
+                    }
+                }
+            }
+            other => other,
+        };
+
+        if !nominal_reported
+            && let (Some(LitKind::Number { value }), Some((min, max, type_name))) =
+                (&value_kind, &bounds)
             && out_of_bounds(value, min.as_ref(), max.as_ref())
         {
             self.error(
@@ -1841,94 +1960,6 @@ impl Checker<'_> {
             );
         }
 
-        // TYPL-108, §5.7 nominal identity: a const of a named type is never
-        // initialized from a value of another named type. A value that
-        // references a const of a different named type, directly or through
-        // constants with no declared type, is the reachable case.
-        let nominal_reported = if let (Some(LitKind::ConstRef(source_name)), Some(target)) =
-            (&value_kind, &named_type)
-            && let Some((target_display, source_display)) =
-                self.nominal_init_violation(target, source_name)
-        {
-            self.error(
-                DiagCode::TYPL_108,
-                value_range,
-                format!(
-                    "const `{name}` of type `{target_display}` cannot be initialized from `{source_name}` of type `{source_display}` — nominal types are not interchangeable (§5.7)",
-                ),
-            );
-            true
-        } else {
-            false
-        };
-
-        // TYPL-108: a value that references another constant must still satisfy
-        // this constant's declared range. Only direct numeric literals reach
-        // the range check above; a `const = const` init resolves through the
-        // const chain here. Skipped when a nominal-identity violation already
-        // fired, so one init reports one TYPL-108.
-        if !nominal_reported
-            && let (Some(LitKind::ConstRef(source_name)), Some((min, max, type_name))) =
-                (&value_kind, &bounds)
-            && let Some(value) = self.const_numeric_value_in(self.pkg, source_name)
-            && out_of_bounds(&value, min.as_ref(), max.as_ref())
-        {
-            self.error(
-                DiagCode::TYPL_108,
-                value_range,
-                format!(
-                    "const `{name}` value {} outside `{type_name}` range [{}, {}]",
-                    value.to_decimal_string(),
-                    render_bound(min.as_ref()),
-                    render_bound(max.as_ref()),
-                ),
-            );
-        }
-
-        // TYPL-106: constants use I-Regexp too, with at most 250 nested groups
-        // and quantifier bounds compared as exact integers.
-        if let Some(LitKind::Regex(text)) = &value_kind {
-            self.validate_regex(text, value_range);
-        }
-
-        // `ConstDef.value` is a VALUE, never a reference: the IR carries no
-        // discriminator between the two, so a reference left in it is
-        // indistinguishable from a string constant that happens to spell the
-        // same name (`const A : string = "B"` and `const A : string = B` lower
-        // identically). A consumer therefore cannot resolve one, and every one
-        // of them got it wrong differently — the Rust backend emitted
-        // `Tick(SECRET)`, which does not compile, and `"SECRET"`, which
-        // compiles and is the wrong value; the TypeScript backend refused the
-        // package outright with a message about `Number.MAX_SAFE_INTEGER`
-        // (issue #170).
-        //
-        // So the chain is followed here, through the same [`const_value`] the
-        // range bounds, the `match` patterns and [`Self::declared_type_init`]
-        // already use — one resolution, cycle-guarded, and correct across
-        // packages, which a backend holding one package's IR could not be.
-        // A reference that does not resolve keeps the written text, exactly as
-        // before: the diagnostic for it belongs to the resolver.
-        let value_kind = match value_kind {
-            Some(LitKind::ConstRef(name)) => match self.const_value_in(self.pkg, &name) {
-                Some(ConstValue::Number(value)) => Some(LitKind::Number { value }),
-                Some(ConstValue::Bool(flag)) => Some(LitKind::Bool(flag)),
-                Some(ConstValue::Text(text)) => Some(LitKind::Str(text)),
-                Some(ConstValue::Regex(text)) => Some(LitKind::Regex(text)),
-                None => Some(LitKind::ConstRef(name)),
-            },
-            other => other,
-        };
-
-        // TYPL-108: the value is a value of the declared type (§6.1), for a
-        // primitive and for a named type.
-        // No reference says which values an enum set constant takes, so its
-        // value is not checked.
-        let declared = match (&named_type, type_ref.as_deref()) {
-            (Some(symbol), _) if symbol.kind == SymbolKind::EnumSet => None,
-            (Some(symbol), _) => Some(self.symbol_init_target(symbol)),
-            (None, Some(keyword)) => primitive_keyword_class(keyword).map(InitTarget::Scalar),
-            (None, None) => None,
-        };
         // An open enum also takes a value it does not declare (§8.1). Only
         // an init is restricted to the declared values.
         let open_enum = named_type.as_ref().is_some_and(|symbol| {
@@ -1961,9 +1992,6 @@ impl Checker<'_> {
             if !valid {
                 let type_name = type_ref.as_deref().unwrap_or_default();
                 let message = match (kind, declared) {
-                    (LitKind::ConstRef(source_name), _) => format!(
-                        "const `{name}` reference `{source_name}` does not resolve to a constant value"
-                    ),
                     (_, InitTarget::Enum(_)) => format!(
                         "const `{name}` value is not one of `{type_name}`'s declared integer values"
                     ),
@@ -2071,7 +2099,7 @@ impl Checker<'_> {
             Some(LitKind::Bool(flag)) => (flag.to_string(), None),
             Some(LitKind::Str(text)) => (text, None),
             Some(LitKind::Regex(text)) => (String::new(), Some(text)),
-            Some(LitKind::ConstRef(_)) | Some(LitKind::Malformed) | None => (
+            Some(LitKind::Reference(_)) | Some(LitKind::Malformed) | None => (
                 value_literal
                     .as_ref()
                     .map(|literal| significant_text(literal.syntax()))
@@ -2164,10 +2192,10 @@ impl Checker<'_> {
                     )
                 });
             }
-            let LitKind::ConstRef(name) = literal_kind(&decl.value()?) else {
+            let LitKind::Reference(reference) = literal_kind(&decl.value()?) else {
                 return None;
             };
-            symbol = resolution.symbols.get(&name)?.clone();
+            symbol = resolution.symbols.get(&reference.name)?.clone();
         }
     }
 
@@ -2539,7 +2567,7 @@ impl Checker<'_> {
                         self.validate_regex(&text, match_literal.syntax().text_range());
                         (Some(text), None)
                     }
-                    LitKind::ConstRef(name) => match self.const_regex_value(&name) {
+                    LitKind::Reference(reference) => match self.const_regex_value(&reference) {
                         Some((text, canonical)) => (Some(text), Some(canonical)),
                         // Keep the name of an unresolved or non-regex constant,
                         // and report it: no pattern would be checked. A name
@@ -2547,6 +2575,7 @@ impl Checker<'_> {
                         // `match lib.R`, where the parser stops at `.`) already
                         // drew a parse error, so it is not reported again.
                         None => {
+                            let name = significant_text(match_literal.syntax());
                             let unclosed = match_literal.syntax().next_sibling_or_token().is_none();
                             if !unclosed {
                                 self.error(
@@ -2626,10 +2655,11 @@ impl Checker<'_> {
             LitKind::Bool(flag) => Some(ConstValue::Bool(flag)),
             LitKind::Str(text) => Some(ConstValue::Text(text)),
             LitKind::Regex(text) => Some(ConstValue::Regex(text)),
-            LitKind::ConstRef(name) => {
+            LitKind::Reference(reference) => {
+                let name = &reference.name;
                 if let Some(named) = named
                     && let Some((target_display, source_display)) =
-                        self.nominal_init_violation(named, &name)
+                        self.nominal_init_violation(named, name)
                 {
                     self.error(
                         violation,
@@ -2648,7 +2678,7 @@ impl Checker<'_> {
                         }),
                     );
                 }
-                let value = self.const_value_in(self.pkg, &name);
+                let value = self.const_value_in(self.pkg, &reference).ok();
                 if value.is_none() {
                     self.error(
                         violation,
@@ -3112,9 +3142,9 @@ impl Checker<'_> {
             LitKind::Number { value } => value.to_decimal_string(),
             LitKind::Bool(flag) => flag.to_string(),
             LitKind::Str(text) => text,
-            LitKind::ConstRef(reference) => {
+            LitKind::Reference(reference) => {
                 let package = self.package_handle(&symbol.package)?;
-                match self.const_value_in(package, &reference)? {
+                match self.const_value_in(package, &reference).ok()? {
                     ConstValue::Number(value) => value.to_decimal_string(),
                     ConstValue::Bool(flag) => flag.to_string(),
                     ConstValue::Text(text) => text,
@@ -3390,10 +3420,12 @@ impl Checker<'_> {
             .flat_map(ast::Constraint::match_patterns)
             .filter_map(|match_literal| match literal_kind(&match_literal) {
                 LitKind::Regex(text) => Some((Some(text), None)),
-                LitKind::ConstRef(name) => Some(match self.const_regex_value_in(package, &name) {
-                    Some((text, canonical)) => (Some(text), Some(canonical)),
-                    None => (None, Some(name)),
-                }),
+                LitKind::Reference(reference) => {
+                    Some(match self.const_regex_value_in(package, &reference) {
+                        Some((text, canonical)) => (Some(text), Some(canonical)),
+                        None => (None, Some(reference.name)),
+                    })
+                }
                 _ => None,
             })
             .collect()
@@ -3685,28 +3717,27 @@ impl Checker<'_> {
         )
     }
 
-    /// Checks the written limits of a length or count bound, on `string`,
-    /// `bytes`, an array and a map: TYPL-111 for a limit that is negative, has
-    /// a fractional part or is past `u64`, the width the IR holds it in, and
+    /// Checks the limits of a length or count on `string`, `bytes`, an array
+    /// or a map. TYPL-111 reports a non-numeric literal or a number that is
+    /// negative, fractional or above `u64::MAX`. The checker also reports
     /// TYPL-104 for a minimum above the maximum. Returns whether every written
     /// limit lies in the domain.
     ///
     /// `default_max` is given for `string` and `bytes`, and is the maximum of
-    /// `[n..]`. A limit of those two that names no numeric constant is
-    /// reported as a range bound is.
+    /// `[n..]`. All four forms report a non-numeric name as a range bound does.
     fn check_length_bound(&mut self, bound: &LengthLimits, default_max: Option<u64>) -> bool {
-        let scalar = default_max.is_some();
+        let what = if default_max.is_some() {
+            "length bound"
+        } else {
+            "count"
+        };
         let mut valid = true;
         let mut limits = [None, None];
         for (slot, literal) in limits.iter_mut().zip([&bound.min, &bound.max]) {
             let Some(literal) = literal else {
                 continue;
             };
-            let value = if scalar {
-                self.resolve_bound(literal, "length bound")
-            } else {
-                self.numeric_literal(literal)
-            };
+            let value = self.resolve_bound(literal, what);
             let written = match &value {
                 Some(value) => {
                     let negative = value.0.numer().sign() == num_bigint::Sign::Minus;
@@ -3717,21 +3748,18 @@ impl Checker<'_> {
                     value.to_decimal_string()
                 }
                 // A constant reference is reported where it is resolved.
-                None if scalar && !matches!(literal_kind(literal), LitKind::ConstRef(_)) => {
+                None if !matches!(literal_kind(literal), LitKind::Reference(_)) => {
                     literal.syntax().text().to_string()
                 }
                 None => {
-                    valid &= !scalar;
+                    valid = false;
                     continue;
                 }
             };
             self.error(
                 DiagCode::TYPL_111,
                 literal.syntax().text_range(),
-                format!(
-                    "{what} {written} is not a whole number in `[0..2^64-1]`",
-                    what = if scalar { "length bound" } else { "count" }
-                ),
+                format!("{what} {written} is not a whole number in `[0..2^64-1]`"),
             );
             valid = false;
         }
@@ -3772,7 +3800,11 @@ impl Checker<'_> {
             self.error(code, span, format!("{what} without explicit bounds"));
             return (0, 0);
         };
-        if !self.check_length_bound(&LengthLimits::of_bound(&bound), None) {
+        // Without a closing bracket the parser can take the name of the
+        // next field for the count. It already reported the missing bracket.
+        if bound.syntax().next_sibling_or_token().is_some()
+            && !self.check_length_bound(&LengthLimits::of_bound(&bound), None)
+        {
             // Reported; a missing-bounds report would misstate the cause.
             return (0, 0);
         }
@@ -5721,9 +5753,20 @@ impl Checker<'_> {
             match symbol.kind {
                 SymbolKind::Const => {
                     let mut visiting = HashSet::new();
-                    vocabulary
-                        .consts
-                        .insert(bound.clone(), self.const_expr_type(symbol, &mut visiting));
+                    let ty = self.const_expr_type(symbol, &mut visiting);
+                    // Only ridl.std.Duration is in the duration domain. Its
+                    // declared unit is ms. Check the exact value at a read,
+                    // after parameter and signal shadowing (ridl §2.1).
+                    if ty == ExprType::Duration
+                        && let Some(ConstValue::Number(ms)) =
+                            const_value(self.db, self.ws, self.std, &self.resolution, bound)
+                        && timing::exceeds_max_duration(&ExactValue(
+                            ms.0 * num_bigint::BigInt::from(1_000),
+                        ))
+                    {
+                        vocabulary.oversized_durations.insert(bound.clone());
+                    }
+                    vocabulary.consts.insert(bound.clone(), ty);
                 }
                 SymbolKind::Enum => {
                     let Some(Definition::Enum(decl)) = self.find_definition(symbol) else {
@@ -5813,7 +5856,7 @@ impl Checker<'_> {
             LitKind::Bool(_) => ExprType::Boolean,
             LitKind::Str(_) => ExprType::Unsupported("a string constant".to_string()),
             LitKind::Regex(_) => ExprType::Unsupported("a regex constant".to_string()),
-            LitKind::ConstRef(name) => match resolution.symbols.get(&name) {
+            LitKind::Reference(reference) => match resolution.symbols.get(&reference.name) {
                 Some(target) if target.kind == SymbolKind::Const => {
                     self.const_expr_type(&target.clone(), visiting)
                 }
@@ -8171,10 +8214,8 @@ mod tests {
         assert!(float.diagnostics[0].message.contains("TYPO"));
     }
 
-    /// A chained constant bound (`const MAX = BASE`) resolves through the const
-    /// chain: the width derives and no diagnostic fires. The cycle guard keeps a
-    /// self-referential constant used in a bound from looping — it reports the
-    /// unknown-constant message once instead.
+    /// A chained bound supplies the value for width inference. A cycle
+    /// draws TYPL-108 at the declaration and one error at the bound.
     #[test]
     fn chained_constant_bound_resolves_and_cycle_is_guarded() {
         let chained = check_source(
@@ -8197,14 +8238,17 @@ mod tests {
             "app",
             "package app\nconst LOOP = LOOP\ntype Y : integer [0..LOOP]\n",
         );
-        assert_eq!(codes(&cyclic), vec![""], "got: {:?}", cyclic.diagnostics);
+        assert_eq!(
+            codes(&cyclic),
+            vec!["TYPL-108", ""],
+            "got: {:?}",
+            cyclic.diagnostics
+        );
         assert!(cyclic.diagnostics[0].message.contains("LOOP"));
         assert_eq!(type_def(&cyclic, "Y").width, None);
     }
 
-    /// A range bound that references a non-numeric constant borrows TYPL-105 —
-    /// the documented borrow, since §16.2 scopes 105 to `step` and defines no
-    /// code for a malformed bound constant.
+    /// A range bound that references a non-numeric constant is TYPL-105.
     #[test]
     fn non_numeric_constant_bound_borrows_typl_105() {
         let checked = check_source(
@@ -8929,6 +8973,61 @@ mod tests {
             "{:?}",
             checked.diagnostics
         );
+    }
+
+    #[test]
+    fn a_collection_count_must_name_a_number() {
+        for (limit, code) in [
+            ("NOPE", Some("")),
+            ("Level", Some("")),
+            ("B", Some("TYPL-105")),
+            ("TEXT", Some("TYPL-105")),
+            ("R", Some("TYPL-105")),
+            ("GEAR", None),
+            ("OPEN_GEAR", None),
+            ("DOORS", None),
+            ("-GEAR", Some("TYPL-105")),
+            ("true", Some("TYPL-111")),
+            ("false", Some("TYPL-111")),
+            ("\"x\"", Some("TYPL-111")),
+            ("-M", Some("TYPL-111")),
+        ] {
+            for count in [
+                limit.to_owned(),
+                format!("{limit}..6"),
+                format!("1..{limit}"),
+            ] {
+                for element in ["boolean", "integer : boolean"] {
+                    let source = format!(
+                        "package app\ntype Level : integer [0..3]\nconst M = 5\nconst B = true\n\
+                         const TEXT = \"s\"\nconst R = /a/\n\
+                         enum Gear {{ HIGH = 5 }}\nconst GEAR : Gear = 5\n\
+                         open enum Mode {{ LOW = 1 }}\nconst OPEN_GEAR : Mode = 5\n\
+                         enumset Doors {{ LEFT = 0, RIGHT = 1 }}\nconst DOORS : Doors = 3\n\
+                         struct S {{ a : [{element}; {count}] }}\n"
+                    );
+                    let checked = check_source("app", &source);
+                    assert_eq!(
+                        spanned_codes(&checked, &source),
+                        code.map(|code| (code, limit)).as_slice(),
+                        "{source}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_unclosed_collection_does_not_read_the_next_field_as_a_count() {
+        for element in ["boolean", "integer : boolean"] {
+            let source = format!("package app\nstruct S {{ a : [{element};\n b : {{\n");
+            let checked = check_source("app", &source);
+            assert!(
+                spanned_codes(&checked, &source).is_empty(),
+                "{:?}",
+                checked.diagnostics
+            );
+        }
     }
 
     /// A count of an array or a map that has a fractional part is TYPL-111, on
@@ -11640,10 +11739,30 @@ union Either { a : Flag, b : Name }\n";
             "const K : Doors = 3",
             "const K : Doors = \"a\"",
             "const K : Doors = MISSING",
+            "const K : Doors = MISSING\nconst ALIAS = K",
         ] {
             let got = constant_codes(consts);
             assert!(got.is_empty(), "{consts}: {got:?}");
         }
+    }
+
+    #[test]
+    fn an_enum_set_constant_cannot_negate_a_boolean_reference() {
+        let source = format!("{CONSTANT_TYPES}const B = true\nconst K : Doors = -B\n");
+        let checked = check_ridl("app", &source);
+        assert_eq!(spanned_codes(&checked, &source), [("TYPL-108", "-B")]);
+    }
+
+    #[test]
+    fn an_unresolved_value_of_another_named_type_is_reported_once() {
+        let source = format!("{CONSTANT_TYPES}const P : Doors = MISSING\nconst K : Flag = P\n");
+        let checked = check_ridl("app", &source);
+        assert_eq!(spanned_codes(&checked, &source), [("TYPL-108", "P")]);
+        assert!(
+            messages(&checked)
+                .iter()
+                .any(|message| message.contains("cannot be initialized from `P`"))
+        );
     }
 
     /// No reference says whether a regex constant may declare a type.
@@ -11714,6 +11833,97 @@ const P : {declared} = {value}\nconst K : Count = P\n"
                     .any(|message| message.contains("cannot be initialized from `P`")),
                 "{declared}: {messages:?}"
             );
+        }
+    }
+
+    #[test]
+    fn an_untyped_constant_requires_a_value() {
+        for value in ["Flag", "Pair", "I", "NOPE", "K"] {
+            let source = format!(
+                "{CONSTANT_TYPES}interface I {{ signal s : Flag @10ms }}\nconst K = {value}\n"
+            );
+            let checked = check_ridl("app", &source);
+            assert_eq!(
+                spanned_codes(&checked, &source),
+                [("TYPL-108", value)],
+                "{source}"
+            );
+            assert_eq!(const_def(&checked, "K").value, value);
+        }
+        assert_eq!(
+            constant_codes("const K = J\nconst J = K"),
+            ["TYPL-108", "TYPL-108"]
+        );
+    }
+
+    #[test]
+    fn a_minus_on_a_constant_applies_at_each_reference() {
+        let source = "package app\nconst M = 5\nconst N = -5\nconst F = 2.5\n\
+                      type Delta : integer [-M..10] = -M\nconst A : Delta = -M\n\
+                      const C1 = M\nconst C2 = -C1\nconst C3 = C2\nconst C4 = -C3\n\
+                      const D : float = -F\nconst B : integer = -N\nconst E = -A\n\
+                      struct S { a : Delta = -M, b : Delta }\n\
+                      interface I { signal s : Delta = -M @100ms }\n";
+        let checked = check_ridl("app", source);
+        assert!(
+            spanned_codes(&checked, source).is_empty(),
+            "{:?}",
+            checked.diagnostics
+        );
+        for (name, value) in [
+            ("A", "-5"),
+            ("B", "5"),
+            ("C2", "-5"),
+            ("C3", "-5"),
+            ("C4", "5"),
+            ("D", "-2.5"),
+            ("E", "5"),
+        ] {
+            assert_eq!(const_def(&checked, name).value, value, "{name}");
+        }
+        let delta = type_def(&checked, "Delta");
+        assert_eq!(
+            delta.constraint.as_ref().unwrap().min.as_deref(),
+            Some("-5")
+        );
+        assert_eq!(delta.declared_init.as_deref(), Some("-5"));
+        for field in ["a", "b"] {
+            assert_eq!(
+                field_init(&checked, "S", field).unwrap().value.as_deref(),
+                Some("-5")
+            );
+        }
+        let shape = checked.ir.shapes().next().unwrap();
+        let Some(v2::decl::Kind::SignalDef(signal)) = &shape.interface.interactions[0].kind else {
+            panic!("expected signal");
+        };
+        assert_eq!(signal.declared_init.as_deref(), Some("-5"));
+    }
+
+    #[test]
+    fn a_minus_requires_a_numeric_constant_and_a_valid_result() {
+        for (usage, code, at) in [
+            ("const K = -B", "TYPL-108", "-B"),
+            ("const K : string = -TEXT", "TYPL-108", "-TEXT"),
+            ("const K = -R", "TYPL-108", "-R"),
+            ("const K = -ALIAS", "TYPL-108", "-ALIAS"),
+            ("const K = -Flag", "TYPL-108", "-Flag"),
+            ("const K = -NOPE", "TYPL-108", "-NOPE"),
+            ("const K : P = -M", "TYPL-108", "-M"),
+            ("type T : integer [0..10] = -M", "TYPL-109", "-M"),
+            ("struct S { a : P = -M }", "TYPL-109", "-M"),
+            ("interface I { signal s : P = -M @10ms }", "RIDL-110", "-M"),
+            ("type T : string [-M]", "TYPL-111", "-M"),
+            ("type T : integer [-G..10]", "TYPL-105", "-G"),
+            ("type T : string [2 match -R]", "TYPL-226", "-R"),
+        ] {
+            let source = format!(
+                "{CONSTANT_TYPES}type P : integer [0..10]\nconst M = 5\n\
+                const B = true\nconst TEXT = \"s\"\nconst R = /a/\nconst G : Gear = DRIVE_NUM\n\
+                const DRIVE_NUM = 5\nconst ALIAS = G\n{usage}\n"
+            );
+            let checked = check_ridl("app", &source);
+            assert_eq!(spanned_codes(&checked, &source), [(code, at)], "{usage}");
         }
     }
 
@@ -12001,11 +12211,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         assert_eq!(const_def(&checked, "CRUISE").value, "250");
     }
 
-    /// A constant reference that does not resolve keeps the written text, which
-    /// is what it did before issue #170 and must keep doing: the resolver owns
-    /// the diagnostic for an unknown name, and lowering must not invent a value
-    /// for a name it cannot follow. A self-referential constant is the same
-    /// case — the cycle guard in [`const_value`] returns `None`.
+    /// A rejected reference keeps the written text in the partial IR.
     #[test]
     fn an_unresolvable_constant_reference_keeps_the_written_text() {
         let cyclic = check_source("app", "package app\nconst LOOP : integer = LOOP\n");
@@ -16240,6 +16446,52 @@ interface I {\n\
         );
         assert_eq!(codes(&checked), vec!["RIDL-305"]);
         assert_eq!(checked.diagnostics[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn the_duration_limit_does_not_apply_to_a_numeric_constant_in_a_clause() {
+        let source = format!(
+            "{CONTRACT_PRELUDE}const BIG = 9223372036854775807\n\
+             interface I {{ query q(v : Count) : Count [ require v < BIG ] @[..1s] }}\n"
+        );
+        let checked = check_ridl("app", &source);
+        assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
+    }
+
+    #[test]
+    fn a_duration_constant_is_bounded_at_each_contract_read() {
+        for (value, above) in [
+            ("9223372036854775.807", false),
+            ("9223372036854775.8071", true),
+            ("9223372036854775807", true),
+        ] {
+            let source = format!(
+                "package app\nconst BIG : Duration = {value}\nconst OTHER = BIG\n\
+                 interface I {{ query q(w : Duration) : Duration [ require w < BIG\n ensure result < OTHER ] @[..1s] }}\n"
+            );
+            let checked = check_ridl("app", &source);
+            let errors = spanned_codes(&checked, &source);
+            if above {
+                assert_eq!(
+                    errors,
+                    [("RIDL-306", "BIG"), ("RIDL-306", "OTHER")],
+                    "{value}"
+                );
+                for diagnostic in checked
+                    .diagnostics
+                    .iter()
+                    .filter(|d| d.severity == Severity::Error)
+                {
+                    assert!(diagnostic.message.contains("largest duration"));
+                    assert!(
+                        usize::from(diagnostic.primary.range.start())
+                            > source.find("interface").unwrap()
+                    );
+                }
+            } else {
+                assert!(errors.is_empty(), "{errors:?}");
+            }
+        }
     }
 
     /// A duration literal in a contract has the same largest value as a timing

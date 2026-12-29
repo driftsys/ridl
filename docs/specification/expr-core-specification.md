@@ -311,8 +311,8 @@ type or an expression over one, not a bare literal or a constant declared
 without a type. A float-backed operand takes any literal of the finite binary64
 range.
 
-A duration literal is refused with RIDL-306 if it is above 9223372036854775807
-microseconds, the largest duration of ridl §2.1.
+A duration literal or a read of a duration constant above 9223372036854775807
+microseconds draws RIDL-306 at the literal or name (ridl §2.1).
 
 Rules the table implies, stated explicitly:
 

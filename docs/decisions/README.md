@@ -161,7 +161,9 @@ other entry below is Accepted.
   restarts the affected chain even at an unchanged hash.
   [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the remote
   evidence rule; the [CLI reference](../book/cli-reference.md#ridl-baseline)
-  owns the recovery procedure for affected units.
+  owns the recovery procedure for affected units. The 2026-12-29 amendment to
+  decision 15 clarifies when the IR keeps a constant's written reference. The
+  catalog hash rule is unchanged.
 
 - **ADR-0015 — QoS absorption, RPC bounds, and the interface as the unit.** ridl
   expresses QoS as semantic obligation, never as a transport knob, so it

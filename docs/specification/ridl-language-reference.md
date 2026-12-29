@@ -145,8 +145,14 @@ The largest duration is **9223372036854775807 microseconds** (2^63 − 1, about
 292,000 years), the largest value of the `int64` microseconds of platform time.
 The largest whole count in each of the other units is `9223372036854775ms`,
 `9223372036854s`, `153722867280min` and `2562047788h`. A larger duration is
-RIDL-102 in a timing annotation, RIDL-306 for a duration literal in a contract
-expression, and MANI-009 in a `[defaults]` key of `ridl.toml`.
+RIDL-102 in a timing annotation, RIDL-306 in a contract expression, and MANI-009
+in a `[defaults]` key of `ridl.toml`.
+
+A `require` or `ensure` clause checks both duration literals and references to
+constants of type `ridl.std.Duration`, including untyped aliases. The checker
+converts the constant's milliseconds to microseconds exactly. A value above the
+limit draws RIDL-306 at the name in the clause. The declaration itself remains
+subject to the type's millisecond range.
 
 ### 2.2 The `@` Sigil
 
@@ -2152,16 +2158,16 @@ issue retain their own dispositions.
 
 ### 16.3 Contracts and Errors (RIDL-3xx)
 
-| Code     | Rule                                                                                                                                                                                                                                                                              | Severity |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| RIDL-301 | `require` or `ensure` on `signal`, `event`, or `fixed`                                                                                                                                                                                                                            | error    |
-| RIDL-302 | `ensure` on `command`                                                                                                                                                                                                                                                             | error    |
-| RIDL-303 | fallible query return with no success path — a bare `error` type in return position, or an `error`-typed left arm of an inline `T \| E`                                                                                                                                           | error    |
-| RIDL-304 | `error`-typed or result-union parameter on a `command` or `query` — failure flowing toward a provider                                                                                                                                                                             | warning  |
-| RIDL-305 | `ensure` clause that never references `result`                                                                                                                                                                                                                                    | warning  |
-| RIDL-306 | `require`/`ensure` expression outside the guaranteed subset (expr-core specification §8), including a numeric literal outside the finite binary64 range and, beside an integer-backed value, outside the `int64` domain, and a duration literal above the largest duration (§2.1) | error    |
-| RIDL-307 | contract-error category name declared in an `error` enum (`INVALID_VALUE`, …)                                                                                                                                                                                                     | warning  |
-| RIDL-308 | named result union in query return position — the inline `T \| E` spelling is canonical there (§10.1)                                                                                                                                                                             | warning  |
+| Code     | Rule                                                                                                                                                                                                                                                                                          | Severity |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| RIDL-301 | `require` or `ensure` on `signal`, `event`, or `fixed`                                                                                                                                                                                                                                        | error    |
+| RIDL-302 | `ensure` on `command`                                                                                                                                                                                                                                                                         | error    |
+| RIDL-303 | fallible query return with no success path — a bare `error` type in return position, or an `error`-typed left arm of an inline `T \| E`                                                                                                                                                       | error    |
+| RIDL-304 | `error`-typed or result-union parameter on a `command` or `query` — failure flowing toward a provider                                                                                                                                                                                         | warning  |
+| RIDL-305 | `ensure` clause that never references `result`                                                                                                                                                                                                                                                | warning  |
+| RIDL-306 | `require`/`ensure` expression outside the guaranteed subset (expr-core specification §8), including a numeric literal outside the finite binary64 range and, beside an integer-backed value, outside the `int64` domain, and a duration literal or constant above the largest duration (§2.1) | error    |
+| RIDL-307 | contract-error category name declared in an `error` enum (`INVALID_VALUE`, …)                                                                                                                                                                                                                 | warning  |
+| RIDL-308 | named result union in query return position — the inline `T \| E` spelling is canonical there (§10.1)                                                                                                                                                                                         | warning  |
 
 ### 16.4 Evolution and Profile (RIDL-4xx)
 
@@ -2663,7 +2669,7 @@ event_def     = doc_comment? "event"   camelCase_id ":" type_ref init_value? tim
                  The rules they can violate are still this document's, reported
                  as RIDL-501 through RIDL-508 (§16.5). *)
 
-init_value    = "=" ( literal | SCREAMING_SNAKE_ID ) ;   (* bare init override — §4.4 *)
+init_value    = "=" ( literal | const_ref ) ;   (* bare init override — §4.4 *)
 command_def   = doc_comment? "command" camelCase_id "(" param_list ")" ( ":" return_type )?
                 timing? attr_block? ;
               (* the parser admits a return type; writing one is RIDL-104, §6.1 *)

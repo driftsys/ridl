@@ -226,6 +226,10 @@ whole-value matching; §5.3 requires every `match` clause to match. ADR-0007
 decision 10 and ADR-0013 decision 8 record the checker and output amendments
 (driftsys/ridl#597).
 
+**2026-12-28 constant references.** Typl §2.4 and §6.1 define negation and
+untyped references. Typl §12.3 specifies the diagnostics for collection counts.
+Ridl §2.1 applies the duration limit at each constant read in a contract.
+
 ## 6. Open Questions — Consolidated Index
 
 Pattern dialect and output agreement are resolved by typl §2.7
