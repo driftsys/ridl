@@ -125,11 +125,12 @@ The package module holds:
   type also has a `<T as Payload<FlatBuffers>>::Buffer` type and a zeroed
   `BUFFER` value, sized by that type's own `MAX_SIZE`, and the same in `Proto3`
   and `Podbuf`. The podbuf codec and the C header (`--emit podbuf`) refuse
-  optional array elements, even in nested arrays. For example, a field of type
-  `[integer; 2]?` has a presence bit, but the elements of `[integer?; 2]` have
-  none. Every `MAX_SIZE` is finite: a declared type whose encoding has no finite
-  bound, such as a `string` with no length bound, is refused for that encoding,
-  and `ridl build` fails with an error that names the type and the cause; the
+  optional array elements in the heads they emit, even in nested arrays. The C
+  header skips zero-size heads. For example, a field of type `[integer; 2]?` has
+  a presence bit, but the elements of `[integer?; 2]` have none. Every
+  `MAX_SIZE` is finite: a declared type whose encoding has no finite bound, such
+  as a `string` with no length bound, is refused for that encoding, and
+  `ridl build` fails with an error that names the type and the cause; the
   [proto3 codec record's known gaps][proto3-gaps] give the limit this sets and
   its tracking issue. Under `proto3`, a package whose `.proto` names collide,
   such as a union arm named `value`, an `enum E` beside a `struct EBox`, two

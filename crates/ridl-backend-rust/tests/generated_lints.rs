@@ -712,6 +712,46 @@ fn podbuf_refuses_optional_array_elements() {
 }
 
 #[test]
+fn only_the_rust_codec_checks_optional_elements_in_a_zero_size_head() {
+    for length in ["0", "0..0"] {
+        let source = format!("package demo\nstruct Holder {{ items : [integer?; {length}] }}\n");
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        build(root, "", &[("a", "demo", &source)]);
+        let headers = root.join("headers");
+        let run = ridlc::run_build(
+            root,
+            &headers,
+            &[ridlc::Emit::Podbuf],
+            ridl_core::Frozen::No,
+        )
+        .unwrap();
+        assert!(!run.has_error(), "{:?}", run.diagnostics);
+        let header = std::fs::read_to_string(headers.join("demo.h")).unwrap();
+        assert!(!header.contains("demo_holder"));
+
+        std::fs::write(
+            root.join("ridl.toml"),
+            "[workspace]\nmembers = [\"a\"]\n[backend.rust]\nencodings = [\"podbuf\"]\n",
+        )
+        .unwrap();
+        let run = ridlc::run_build(
+            root,
+            &root.join("out"),
+            &[ridlc::Emit::Rust],
+            ridl_core::Frozen::No,
+        )
+        .unwrap();
+        let expected = "an array element of `demo.Holder.items` is optional";
+        assert!(
+            run.has_error() && run.diagnostics.iter().any(|d| d.message.contains(expected)),
+            "{:?}",
+            run.diagnostics
+        );
+    }
+}
+
+#[test]
 fn podbuf_preserves_optional_fields() {
     let source = "package demo
 struct Item { value : integer? }
@@ -737,6 +777,19 @@ interface I { query read() : (item : Item?, n : integer) }
     assert!(header.contains("demo_item_has_value_at"));
     assert!(header.contains("demo_holder_has_items_at"));
     lint_generated(root, &lib, "optional fields");
+}
+
+#[test]
+fn direction_marks_in_documentation_keep_line_comments() {
+    for mark in ['\u{200e}', '\u{200f}', '\u{061c}'] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let comment = format!("/// left{mark}right");
+        let source = format!("package demo\n{comment}\nstruct Holder {{ value : boolean }}\n");
+        build(root, "", &[("a", "demo", &source)]);
+        let code = std::fs::read_to_string(root.join("generated/demo.rs")).unwrap();
+        assert!(code.lines().any(|line| line == comment), "{mark:?}");
+    }
 }
 
 #[test]

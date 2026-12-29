@@ -1192,6 +1192,19 @@ fn an_optional_map_value_has_a_presence_bit() {
 }
 
 #[test]
+fn an_arm_head_checks_optional_array_elements_in_a_foreign_struct() {
+    let parts = compile("package parts\nstruct Part { xs : [integer?; 2] }");
+    let mut demo =
+        compile("package demo\nunion Choice { item : Local }\nstruct Local { x : boolean }");
+    let Some(v2::decl::Kind::UnionDef(def)) = demo.decls[0].kind.as_mut() else {
+        panic!("a union");
+    };
+    def.arms[0].type_ref = "parts.Part".into();
+    let result = crate::generate_with(&demo, &[&parts]);
+    assert!(matches!(result, Err(error) if error.message.contains("parts.Part.xs")));
+}
+
+#[test]
 fn an_inline_foreign_head_cannot_lose_an_optional_array_element() {
     let parts = compile("package parts\nstruct Part { pair : (x : [integer?; 2], y : boolean) }");
     let mut holder = compile("package demo\nstruct Holder { part : boolean }");

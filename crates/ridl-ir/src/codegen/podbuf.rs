@@ -47,11 +47,28 @@ pub fn optional_element_error(model: &v1::Model, head: &v1::PodbufHead) -> Optio
             "an array element of `{package}.{owner}.{name}` is optional, but podbuf has no presence bit for an array element"
         ))
     };
-    let (package, decl) = match *head.source.as_ref()? {
-        Source::Declaration(index) => (local, model.declarations.get(index as usize)?),
-        Source::Foreign(index) => {
+    let declaration = |index: u32, foreign: bool| {
+        if foreign {
             let foreign = model.foreign.get(index as usize)?;
-            (&foreign.package, foreign.declaration.as_ref()?)
+            Some((&foreign.package, foreign.declaration.as_ref()?))
+        } else {
+            Some((local, model.declarations.get(index as usize)?))
+        }
+    };
+    let (package, decl) = match *head.source.as_ref()? {
+        Source::Declaration(index) => declaration(index, false)?,
+        Source::Foreign(index) => declaration(index, true)?,
+        // An arm copies its payload's head even when the declaring package
+        // does not generate a separate header in this call.
+        Source::Arm(ref arm) => {
+            let index = arm.foreign.unwrap_or(arm.declaration);
+            let (_, owner) = declaration(index, arm.foreign.is_some())?;
+            let v1::declaration::Kind::Union(union) = owner.kind.as_ref()? else {
+                return None;
+            };
+            let member = union.arms.iter().find(|a| a.ordinal == arm.arm)?;
+            let ty = member.r#type.as_ref()?;
+            declaration(ty.index, ty.foreign)?
         }
         Source::Tuple(index) => {
             let tuple = model.tuples.get(index as usize)?;

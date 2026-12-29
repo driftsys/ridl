@@ -742,9 +742,10 @@ other entry below is Accepted.
   visibility, and for the width and the constraint of a remote scalar that no
   interaction reaches. Amended 2026-12-24, decision 13: a struct whose only
   difference is the derived `fixed_layout` flag can draw no line; the decision
-  states the condition. The 2026-12-29 clarification of decision 6 limits
-  optionality to fields with a presence bit. Both podbuf generators refuse
-  optional array elements.
+  states the condition. Amended 2026-12-29, decision 6: both podbuf generators
+  refuse optional array elements in the heads they emit. The C header uses a
+  flag bit in each map entry for an optional value. The Rust podbuf codec
+  refuses optional map values.
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or
   document of unknown size, downloaded or uploaded and read or written as I/O;

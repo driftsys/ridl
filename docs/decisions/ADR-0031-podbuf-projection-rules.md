@@ -88,6 +88,10 @@ struct.** `ridl diff` leaves out a difference in the flag alone when it finds
 every declaration that the struct holds and would report a break in any of them
 on its own line. Decision 13 carries the dated note with the full condition.
 
+**Amended 2026-12-29 — decision 6, an optional array element, from
+driftsys/ridl#1653.** Decision 6 clarifies which heads the Rust podbuf codec and
+the C header refuse because an array has no presence bit per element.
+
 This record is the projection record that
 [ADR-0020](ADR-0020-third-encoding-runtime-layering-and-plugin-system.md)
 decision 4 asks for, in the shape of
@@ -423,10 +427,11 @@ a field is appended.
    | recursive shapes                | impossible: typl rejects them (typl §7.3)                       |
 
    **Clarified 2026-12-29 (driftsys/ridl#1653).** The optional rule applies to
-   fields with a presence bit. Neither an inline array nor an array in the tail
-   has a bit per element. The Rust podbuf codec and the C header therefore
-   refuse an optional array element at generation time. An optional field
-   holding an array still has its own bit.
+   fields with a presence bit, including the value field of a map entry. Neither
+   an inline array nor an array in the tail has a bit per element. The Rust
+   podbuf codec and the C header refuse optional array elements in the heads
+   they generate. The C header omits zero-size heads. An optional field holding
+   an array still has its own bit.
 
    A named scalar, an enum or an enum set used as a payload root is carried in a
    one-field head, the head a union arm of that type gets (the model calls it a
@@ -1468,6 +1473,10 @@ rationale are preserved in the
 | [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-24: the summary of ADR-0031: used remote declarations                                                                 |
 | [ADR-0029](ADR-0029-stability-policy.md) and [Stability](../book/stability.md)                 | amended 2026-12-24: when the derived `fixed_layout` flag draws no line, and the release requirement                                   |
 | [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-24: the summary of ADR-0031: the derived `fixed_layout` flag                                                          |
+| [`docs/design/podbuf-codec.md`](../design/podbuf-codec.md)                                     | amended 2026-12-29: presence bits in fields and map entries, and the refusal of optional array elements (driftsys/ridl#1653)          |
+| [`docs/design/codegen-plugins.md`](../design/codegen-plugins.md)                               | amended 2026-12-29: a plugin that emits podbuf must refuse optional array elements (driftsys/ridl#1653)                               |
+| [`docs/book/generated-code.md`](../book/generated-code.md)                                     | amended 2026-12-29: which heads the Rust podbuf codec and the C header refuse (driftsys/ridl#1653)                                    |
+| [`docs/decisions/README.md`](README.md)                                                        | amended 2026-12-29: the summary of ADR-0031, decision 6 (driftsys/ridl#1653)                                                          |
 
 ## Trace
 
