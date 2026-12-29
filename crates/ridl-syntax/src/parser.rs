@@ -127,7 +127,8 @@ use crate::syntax_kind::{SyntaxKind, SyntaxNode};
 
 /// A parse diagnostic: a message, the stable diagnostic code it will carry in
 /// the coded model (`FORM-…` per ADR-0007 decision 2, `TYPL-302` per typl
-/// reference §16.4), and the source range of the offending token.
+/// reference §16.4), and the source range of the offending token, or for
+/// FORM-103 of the opening delimiter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyntaxError {
     pub message: String,
