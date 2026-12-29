@@ -1229,8 +1229,11 @@ impl<'a> Header<'a> {
     ) -> Result<(), GenerateError> {
         let head = &self.heads[at];
         if head.size == 0 {
-            // A head with no field takes no byte, and C has no empty struct.
+            // C has no empty struct. A zero-length array can also give a head size zero.
             return Ok(());
+        }
+        if let Some(message) = codegen::podbuf_optional_element_error(self.model, head) {
+            return fail(message);
         }
         let name = &self.type_names[at];
         let guard = self.guard(at);

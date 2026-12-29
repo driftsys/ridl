@@ -373,6 +373,11 @@ impl<'a> Codec<'a> {
         let mut owners = Vec::new();
         let roots = crate::codec_proto3::tuple_roots(self.ctx, |sizes| sizes.podbuf.as_ref());
         for (at, shape) in self.shapes() {
+            if let Some(message) =
+                ridl_ir::codegen::podbuf_optional_element_error(self.ctx.model, &self.heads[at])
+            {
+                return fail(message);
+            }
             let head_struct = self.head_struct(at, &shape)?;
             let encoder = self.encoder(at, &shape)?;
             let view = self.view(at, &shape)?;

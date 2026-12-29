@@ -67,6 +67,19 @@ layout. Remote reporting follows
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md)'s
 remote strict enum amendment.
 
+**Presence belongs to a field.** A struct or tuple field can be optional,
+including a field that holds an array. For an optional map value, the C header
+uses a flag bit in each entry to indicate whether the value is present. The Rust
+podbuf codec refuses an optional map value.
+
+Neither an inline array nor an array in the tail has a presence bit per element.
+The Rust podbuf codec and the C header refuse optional array elements in the
+heads they generate, including in a nested collection or an induced tuple. The C
+header skips zero-size heads. The Rust codec checks them even when the array
+length is zero. Both generators check the field types in the codegen model
+because the element form used to compute the size and stride carries no presence
+information. This is a generation error and does not change `ridl check`.
+
 A declared enum uses the narrowest integer that holds its live values, signed
 when any value is negative. TYPL-225 limits those values to int32, so source
 enums need at most 32 bits. Enum sets retain widths up to 64 bits

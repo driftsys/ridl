@@ -69,6 +69,14 @@ expansion. This avoids raw tabs in line comments and preserves the contents of
 code blocks. Mixing line comments and attributes within a block can change the
 indentation rustdoc removes.
 
+### Amended 2026-12-29
+
+Decision 6 extends the Rust attribute form to comments that contain a
+bidirectional control character in U+202A through U+202E or U+2066 through
+U+2069 (driftsys/ridl#1655). Rust rejects these characters in a line comment.
+The backend escapes them in the same `concat!` expression it uses for tabs, so
+rustdoc receives the original text of the whole comment.
+
 ## Context
 
 ADR-0026 made every named declaration and member a doc comment carrier, and IR

@@ -119,14 +119,18 @@ The package module holds:
   codec the manifest names reads and writes an open declaration this way,
   `podbuf` included.
 - **The codecs** of each payload type, one per encoding the manifest names under
-  `[backend.rust] encodings`: `flatbuffers`, `proto3`, or both. Each codec is
-  `encode`, `verify`, `decode` and a `MAX_SIZE` bound; with no list the module
-  holds the types only. Each payload type also has a
-  `<T as Payload<FlatBuffers>>::Buffer` type and a zeroed `BUFFER` value, sized
-  by that type's own `MAX_SIZE`, and the same in `Proto3`. Every `MAX_SIZE` is
-  finite: a declared type whose encoding has no finite bound, such as a `string`
-  with no length bound, is refused in either encoding, and `ridl build` fails
-  with an error that names the type and the cause; the
+  `[backend.rust] encodings`. You can select any combination of `flatbuffers`,
+  `proto3` and `podbuf`. Each codec is `encode`, `verify`, `decode` and a
+  `MAX_SIZE` bound; with no list the module holds the types only. Each payload
+  type also has a `<T as Payload<FlatBuffers>>::Buffer` type and a zeroed
+  `BUFFER` value, sized by that type's own `MAX_SIZE`, and the same in `Proto3`
+  and `Podbuf`. The podbuf codec and the C header (`--emit podbuf`) refuse
+  optional array elements in the heads they emit, even in nested arrays. The C
+  header skips zero-size heads. For example, a field of type `[integer; 2]?` has
+  a presence bit, but the elements of `[integer?; 2]` have none. Every
+  `MAX_SIZE` is finite: a declared type whose encoding has no finite bound, such
+  as a `string` with no length bound, is refused for that encoding, and
+  `ridl build` fails with an error that names the type and the cause; the
   [proto3 codec record's known gaps][proto3-gaps] give the limit this sets and
   its tracking issue. Under `proto3`, a package whose `.proto` names collide,
   such as a union arm named `value`, an `enum E` beside a `struct EBox`, two
@@ -1348,10 +1352,11 @@ Rust output gives each such block of a doc comment the language `text`, and
 writes an indented block as a `text` fence. A fence that names a language keeps
 it: a `rust` fence in a doc comment is compiled and run by `cargo test --doc`.
 
-The Rust backend writes `///` lines unless the rendered comment contains a tab.
-In that case it writes the whole comment as one `#[doc]` attribute with escaped
-tabs. Rustdoc receives the original characters, so a tab in a code block still
-works as a tab, for example in a Makefile recipe.
+The Rust backend writes `///` lines unless the rendered comment contains a tab
+or a bidirectional control character in U+202A through U+202E or U+2066 through
+U+2069. It escapes those characters in one `#[doc]` attribute for the whole
+comment. Rustdoc receives the original characters, so a tab in a code block
+still works as a tab, for example in a Makefile recipe.
 
 A link, or an `@see` target, whose target has no item in the same output is
 written as a code span of the target's qualified name, such as

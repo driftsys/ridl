@@ -768,6 +768,11 @@ payload root by itself, with its value at offset 0 of its box. A box is in no
 index of `heads`. `Declaration.podbuf` is the size state of a declaration as a
 payload root, and the bound a generated `Payload<Podbuf>` carries.
 
+The codegen model preserves the optional marker on an array element, but podbuf
+has no presence bit for that element. A plugin that emits podbuf must refuse
+optional array elements in the heads it emits and can use
+`ridl_ir::codegen::podbuf_optional_element_error` to check each head.
+
 - **Order.** The heads of the declarations come first, in `Model.declarations`
   order: a struct and a union each have one head, any other declaration has
   none. The heads of the named induced tuples follow, in `Model.tuples` order.

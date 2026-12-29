@@ -1179,3 +1179,80 @@ fn a_declaration_with_no_constant_has_no_strictness_comment() {
         .collect();
     assert!(constants.is_empty(), "{constants:?}");
 }
+
+#[test]
+fn an_optional_map_value_has_a_presence_bit() {
+    let header =
+        generate_fixture("package demo\nstruct Holder { items : [integer : boolean?; 0..2] }");
+    assert!(
+        header
+            .header_source
+            .contains("demo_holder_items_entry_has_value_at")
+    );
+}
+
+#[test]
+fn an_arm_head_checks_optional_array_elements_in_a_foreign_struct() {
+    let parts = compile("package parts\nstruct Part { xs : [integer?; 2] }");
+    let mut demo =
+        compile("package demo\nunion Choice { item : Local }\nstruct Local { x : boolean }");
+    let Some(v2::decl::Kind::UnionDef(def)) = demo.decls[0].kind.as_mut() else {
+        panic!("a union");
+    };
+    def.arms[0].type_ref = "parts.Part".into();
+    let result = crate::generate_with(&demo, &[&parts]);
+    assert!(matches!(result, Err(error) if error.message.contains("parts.Part.xs")));
+}
+
+/// The arm is found by its ordinal, not by its place in the list.
+#[test]
+fn a_later_arm_head_checks_optional_array_elements() {
+    let parts = compile("package parts\nstruct Part { xs : [integer?; 2] }");
+    let mut demo = compile(
+        "package demo\nstruct Local { x : boolean }\nunion Choice { good : Local bad : Local }",
+    );
+    let Some(v2::decl::Kind::UnionDef(def)) = demo.decls[1].kind.as_mut() else {
+        panic!("a union");
+    };
+    def.arms[1].type_ref = "parts.Part".into();
+    let error = crate::generate_with(&demo, &[&parts]).expect_err("the second arm copies Part");
+    assert!(error.message.contains("parts.Part.xs"), "{error:?}");
+}
+
+/// A local payload is looked up among the local declarations. The header
+/// writes no head for `parts.Part`, which only a tail array names.
+#[test]
+fn an_arm_head_with_a_local_payload_ignores_the_foreign_list() {
+    let parts = compile("package parts\nstruct Part { xs : [integer?; 2] }");
+    let mut demo = compile(
+        "package demo\nstruct Local { x : boolean }\nunion Choice { item : Local }\n\
+         struct Holder { items : [Local; 0..2] }",
+    );
+    let Some(v2::decl::Kind::StructDef(def)) = demo.decls[2].kind.as_mut() else {
+        panic!("a struct");
+    };
+    let Some(v2::struct_member::Member::Field(field)) = def.members[0].member.as_mut() else {
+        panic!("a field");
+    };
+    let Some(v2::field_type::Kind::Array(array)) = field.r#type.as_mut().unwrap().kind.as_mut()
+    else {
+        panic!("an array");
+    };
+    array.element.as_mut().unwrap().kind = Some(v2::field_type::Kind::Named("parts.Part".into()));
+    crate::generate_with(&demo, &[&parts]).expect("no head that the header writes is refused");
+}
+
+#[test]
+fn an_inline_foreign_head_cannot_lose_an_optional_array_element() {
+    let parts = compile("package parts\nstruct Part { pair : (x : [integer?; 2], y : boolean) }");
+    let mut holder = compile("package demo\nstruct Holder { part : boolean }");
+    let Some(v2::decl::Kind::StructDef(def)) = holder.decls[0].kind.as_mut() else {
+        panic!("a struct");
+    };
+    let Some(v2::struct_member::Member::Field(field)) = def.members[0].member.as_mut() else {
+        panic!("a field");
+    };
+    field.r#type.as_mut().unwrap().kind = Some(v2::field_type::Kind::Named("parts.Part".into()));
+    let error = crate::generate_with(&holder, &[&parts]).expect_err("the header repeats Part");
+    assert!(error.message.contains("parts.Part.pair"), "{error:?}");
+}
