@@ -85,8 +85,9 @@
 //! enumset or union body reads a reserved word before `:` or `=` as a member.
 //! An interface body, a parameter list and a tuple type do so before `:`, and
 //! in an interface body an interaction keyword starts an interaction. Every [`SyntaxError`]
-//! carries the narrowest honest range — the offending token — while the
-//! `ErrorNode` carries the wider skipped span.
+//! carries the narrowest honest range — the offending token, or for FORM-103
+//! the opening delimiter — while the `ErrorNode` carries the wider skipped
+//! span.
 //!
 //! # Lexical errors
 //!
@@ -97,7 +98,7 @@
 //! `package` stays FORM-104 when the file starts with such a token. An `Error`
 //! token inside a run that recovery skips draws nothing.
 //!
-//! # One diagnostic per source position
+//! # One diagnostic for each cursor position
 //!
 //! [`Parser::expect`] never consumes on a mismatch, so a stuck cursor could
 //! otherwise re-report at the same offset on every unwind step — a closed
@@ -530,8 +531,8 @@ impl<'a> Parser<'a> {
     ///
     /// The cursor only ever moves forward, so the start offset here is
     /// non-decreasing across calls; comparing against the position of the last
-    /// report therefore enforces one diagnostic per source position (see the
-    /// module doc). This is the flood control: on a stuck cursor the repeated,
+    /// report therefore enforces one diagnostic for each cursor position (see
+    /// the module doc). This is the flood control: on a stuck cursor the repeated,
     /// no-progress `expect`/`bound` errors during an unwind collapse to the
     /// first one.
     ///
