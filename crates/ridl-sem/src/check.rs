@@ -16220,6 +16220,37 @@ const T : string = \"a\"";
     }
 
     #[test]
+    fn a_contract_refuses_a_string_constant_spelled_like_a_boolean() {
+        for value in ["true", "false"] {
+            let checked = check_ridl(
+                "app",
+                &format!(
+                    "package app\nconst S = \"{value}\"\n\
+                     interface I {{ command c() [ require S ] @[..50ms] }}\n"
+                ),
+            );
+            assert_eq!(codes(&checked), vec!["RIDL-306"], "{value}");
+        }
+    }
+
+    #[test]
+    fn duration_constants_are_empty_without_a_clause() {
+        let package = |clause: &str| {
+            let checked = check_ridl(
+                "app",
+                &format!(
+                    "package app\nconst D : Duration = 1000\nconst J = D\n\
+                     interface I {{ command c() {clause} @[..50ms] }}\n"
+                ),
+            );
+            assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
+            Vec::from_iter(checked.duration_constants)
+        };
+        assert_eq!(package("[ require J > 1ms ]"), ["D", "J"]);
+        assert!(package("").is_empty());
+    }
+
+    #[test]
     fn a_contract_refuses_a_string_constant_reference() {
         assert_constant_refused(
             "const T : string = \"a\"\n\

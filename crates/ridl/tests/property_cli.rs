@@ -1534,7 +1534,7 @@ fn duration_chains_follow_imports_and_local_bindings() {
     );
     dir.write(
         "root/root.typl",
-        "package root\nconst D : Duration = 1000\nconst J = D\nconst M = 10.0\nconst F = M\n",
+        "package root\nconst D : Duration = 1000\nconst J = D\nconst M = 10.0\nconst F = M\nconst RATIO = 10\n",
     );
     dir.write(
         "middle/ridl.toml",
@@ -1553,6 +1553,8 @@ import root.J as ALIAS
 import root.D
 import root.D as ROOT_D
 import root.F as RATIO
+import root.M as WHOLE
+import root.RATIO as COUNT
 import middle.K
 const D = 7
 const LOCAL = D
@@ -1568,11 +1570,13 @@ interface I {
     require M == 1s
     require ROOT_D == 1s
     require RATIO / 4 == 2.5
+    require WHOLE / 4 == 2.5
+    require COUNT / 4 == 2
   ] @[..50ms]
 }
 ",
     );
-    assert_constant_statuses(&dir, &["constant-true"; 8]);
+    assert_constant_statuses(&dir, &["constant-true"; 10]);
 }
 
 #[test]
