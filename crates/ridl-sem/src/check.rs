@@ -81,6 +81,7 @@ pub struct CheckedPackage {
     pub float_constants: BTreeSet<String>,
     /// The constants typed as durations in the package's contract vocabulary,
     /// under the names the package binds, including untyped constant chains.
+    /// Empty when the package has no clause.
     pub duration_constants: BTreeSet<String>,
 }
 

@@ -882,7 +882,8 @@ impl<'a> Names<'a> {
     /// One lowered constant's boolean or numeric value, or
     /// `None` for a constant with no boolean or numeric value — a string,
     /// bytes, or regex constant, over which no operator of the guaranteed
-    /// subset works.
+    /// subset works. A string constant spelled `true` or `false` gives a
+    /// boolean; the checker refuses a clause that reads one.
     ///
     /// `declaring` is the package that **declares** the constant: its lowered
     /// `type_ref` is canonical in that package's view, not in the view of the
