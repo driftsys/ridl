@@ -194,6 +194,122 @@ type Speed: km/h [0.0..250.0 step 0.5]
 ";
 
 #[test]
+fn a_baseline_with_byte_order_marks_is_read_and_rewritten_without_them() {
+    let dir = TempDir::new("byte-order-mark");
+    let out = TempDir::new("byte-order-mark-out");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    let hashes = history_lines(&root);
+    let published = baseline_dir(&root);
+    let snapshot = published.join("veh.cluster.ir.json");
+    for path in [
+        &snapshot,
+        &published.join("context.json"),
+        &published.join("veh.cluster.catalogs"),
+    ] {
+        let body = std::fs::read_to_string(path).unwrap();
+        std::fs::write(path, format!("\u{feff}{body}")).unwrap();
+    }
+    let (code, _, stderr) = ridl(&["check".as_ref(), root.as_os_str()]);
+    assert_eq!(code, 0, "{stderr}");
+    for side in [&snapshot, &published] {
+        let (code, stdout, stderr) = ridl(&["diff".as_ref(), side.as_os_str(), root.as_os_str()]);
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(stdout.trim(), "identical");
+    }
+    set_source(&dir, APPENDED);
+    build_catalog(&root, out.path());
+    assert_eq!(compatible_of(out.path(), UNIT), hashes);
+    publish(&root);
+    assert_eq!(&history_lines(&root)[1..], hashes);
+    for file in std::fs::read_dir(published).unwrap() {
+        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+        assert!(!text.starts_with('\u{feff}'));
+    }
+}
+
+#[test]
+fn directory_diff_ignores_a_malformed_catalog_history() {
+    let dir = TempDir::new("diff-history");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    let published = baseline_dir(&root);
+    std::fs::write(
+        published.join("veh.cluster.catalogs"),
+        "# header\nbad hash\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = ridl(&["diff".as_ref(), published.as_os_str(), root.as_os_str()]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout.trim(), "identical");
+}
+
+#[test]
+fn a_history_with_only_a_byte_order_mark_is_empty_for_build_and_baseline() {
+    let dir = TempDir::new("empty-history");
+    let out = TempDir::new("empty-history-out");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    let history = baseline_dir(&root).join("veh.cluster.catalogs");
+    std::fs::write(&history, "\u{feff}").unwrap();
+    set_source(&dir, APPENDED);
+    build_catalog(&root, out.path());
+    assert!(compatible_of(out.path(), UNIT).is_empty());
+    assert_eq!(std::fs::read_to_string(history).unwrap(), "\u{feff}");
+    publish(&root);
+    assert_eq!(
+        history_lines(&root),
+        [hex_of_bytes(&describe(out.path(), UNIT)["hash"])]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_preserves_the_mode_of_a_snapshot_with_a_byte_order_mark() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new("repair-mode");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    let path = baseline_dir(&root).join("veh.cluster.ir.json");
+    let body = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("\u{feff}{body}")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let (code, _, stderr) = ridl(&[
+        "baseline".as_ref(),
+        "--repair-context".as_ref(),
+        root.as_os_str(),
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+}
+
+#[test]
+fn repair_removes_only_the_leading_byte_order_mark_from_the_snapshot() {
+    let dir = TempDir::new("repair-mark");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    let path = baseline_dir(&root).join("veh.cluster.ir.json");
+    let body = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace('\n', "\r\n");
+    let marked = format!("\u{feff}{body}");
+    std::fs::write(&path, &marked).unwrap();
+    let (code, _, stderr) = ridl(&[
+        "baseline".as_ref(),
+        "--repair-context".as_ref(),
+        root.as_os_str(),
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), body);
+    let backup = root.join(".ridl/baseline.previous.1/veh.cluster.ir.json");
+    assert_eq!(std::fs::read_to_string(backup).unwrap(), marked);
+}
+
+#[test]
 fn the_first_publication_records_the_catalog_hash() {
     let dir = TempDir::new("first");
     let out = TempDir::new("first-out");

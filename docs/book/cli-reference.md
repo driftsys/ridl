@@ -468,6 +468,13 @@ ridl baseline && find .ridl/baseline -type f | sort
 .ridl/baseline/veh.common.ir.json
 ```
 
+**File encoding.** IR snapshots (`.ir.json`), `context.json` and
+`<unit>.catalogs` files are UTF-8. Each may start with one byte order mark
+(U+FEFF), which carries no meaning, as in a source file (typl §2.1). This also
+applies to a standalone snapshot. A mark inside a JSON string remains part of
+the string. The catalog reader skips comment lines, including any marks in them.
+A mark anywhere else makes the file malformed. The writers emit no mark.
+
 **The catalog files.** Beside the snapshots, `ridl baseline` writes one
 `<unit>.catalogs` file per unit that has at least one interface shape, named
 after the unit's manifest `name`, in the same directory. A file is a text file:
@@ -618,9 +625,9 @@ ridl baseline HISTORICAL_SOURCE --repair-context --out BASELINE
 Replace `HISTORICAL_SOURCE` and `BASELINE` with paths. Repair reads the source
 frozen: it never fetches, repins, or changes source, lockfiles, cache or vendor
 contents. The complete canonical local package set must equal the published
-snapshots; missing, added or changed local packages are refused. Original local
-snapshot filenames and bytes are preserved, even if their JSON formatting is
-different. For legacy absence, the operator supplies historical provenance:
+snapshots. Repair refuses missing, added or changed local packages. It preserves
+snapshot filenames and every byte of the original JSON except a leading byte
+order mark. For legacy absence, the operator supplies historical provenance:
 verified frozen pins establish the supplied tree's identity, but the old local
 snapshots cannot prove which remote pin was used originally. Do not substitute
 current pins. If valid context already exists, its pins and canonical remote

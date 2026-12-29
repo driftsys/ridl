@@ -87,6 +87,27 @@ fn load(path: &Path) -> Result<ridlc::diff_side::DiffSide, ridlc::diff_side::Dif
     ridlc::diff_side::load_diff_side(&mut RidlDatabase::default(), path, &[])
 }
 
+#[test]
+fn a_context_accepts_only_one_leading_byte_order_mark() {
+    let fixture = Fixture::new();
+    let context = fixture.capture();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("context.json");
+    write_context(dir.path(), &context).unwrap();
+    let json = fs::read_to_string(&path).unwrap();
+    assert!(json.starts_with('{'));
+    for body in [json.clone(), json.replace('\n', "\r\n")] {
+        fs::write(&path, format!("\u{feff}{body}")).unwrap();
+        let read = read_context(dir.path(), &fixture.own);
+        assert!(read.is_ok(), "{read:?}");
+        assert_eq!(read.unwrap().as_ref(), Some(&context));
+    }
+    for prefix in ["\u{feff}\u{feff}", " \u{feff}", "\u{feff}\n\u{feff}"] {
+        fs::write(&path, format!("{prefix}{json}")).unwrap();
+        assert!(read_context(dir.path(), &fixture.own).is_err());
+    }
+}
+
 // Dropping remote evidence on directory load loses both offline resolution
 // and ownership. Keeping every loaded remote instead leaks unrelated packages.
 #[test]
