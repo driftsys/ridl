@@ -1421,6 +1421,16 @@ impl ServerState {
         } else {
             nav::symbol_at(&self.db, self.workspace, self.std, package, file, offset)
                 .map(|located| (located.symbol.file, located.symbol.range))
+                .or_else(|| {
+                    nav::clause_definition(
+                        &self.db,
+                        self.workspace,
+                        self.std,
+                        package,
+                        file,
+                        offset,
+                    )
+                })
         };
         // In either profile, a doc link under the cursor leads to its target
         // (ADR-0026).

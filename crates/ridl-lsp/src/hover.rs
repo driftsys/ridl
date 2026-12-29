@@ -228,11 +228,9 @@ fn doc_link_hover(scope: Scope<'_>, file: InputFile, offset: TextSize) -> Option
     })
 }
 
-/// The hover for a member used inside a `require` or `ensure` clause
-/// (ridl §13), the only expressions of the built grammar: a bare name that
-/// is a parameter of the enclosing interaction or another interaction of the
-/// same shape, or the member of a `Gear.PARK` access whose head names an enum
-/// or an enumset. Each shows the hover of the member at its declaration.
+/// The hover for a name used inside a `require` or `ensure` clause
+/// (ridl §13). A constant or enum head uses the declaration hover. Other
+/// names retain the parameter, interaction and enum member hovers.
 fn contract_use_hover(scope: Scope<'_>, file: InputFile, offset: TextSize) -> Option<HoverInfo> {
     let source = nav::source_file(scope.db, file);
     let token = nav::identifier_at(source.syntax(), offset)?;
@@ -244,7 +242,14 @@ fn contract_use_hover(scope: Scope<'_>, file: InputFile, offset: TextSize) -> Op
         return None;
     }
     let markdown = match node.kind() {
-        SyntaxKind::PathExpr => path_use_markdown(scope, &node, token.text())?,
+        SyntaxKind::PathExpr => {
+            if let Some(located) = symbol_at(scope.db, scope.ws, scope.std, scope.pkg, file, offset)
+            {
+                symbol_markdown(scope.db, scope.ws, scope.std, scope.pkg, &located.symbol)
+            } else {
+                path_use_markdown(scope, &node, token.text())?
+            }
+        }
         SyntaxKind::MemberExpr => {
             let member = MemberExpr::cast(node)?;
             if member.member_token()? != token {
