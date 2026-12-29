@@ -1630,7 +1630,7 @@ fn emit_type_def(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
-    let allow_name = allow_type_name(&name);
+    let allow_name = allow_declared_type_name(&name, decl.visibility);
     let inner = newtype_inner(sc);
     let doc = docs::doc_block(&docs::DocParts::declaration(decl), &ctx.links());
     // The type's doc states the contract only (the generated-code
@@ -1748,7 +1748,7 @@ fn emit_vacuous_type_def(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
-    let allow_name = allow_type_name(&name);
+    let allow_name = allow_declared_type_name(&name, decl.visibility);
     let inner = newtype_inner(sc);
     let doc = docs::doc_block(&docs::DocParts::declaration(decl), &ctx.links());
     let deprecated = deprecated_attr(decl.deprecated.as_deref());
@@ -2224,7 +2224,7 @@ fn emit_struct(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
-    let allow_name = allow_type_name(&name);
+    let allow_name = allow_declared_type_name(&name, decl.visibility);
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
@@ -2294,7 +2294,7 @@ fn emit_enum(
         return emit_open_enum(ctx, decl, ed, derived);
     }
     let name = ident(declared(decl.name.as_ref()));
-    let allow_name = allow_type_name(&name);
+    let allow_name = allow_declared_type_name(&name, decl.visibility);
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
@@ -2383,7 +2383,7 @@ fn emit_open_enum(
 ) -> TokenStream {
     let type_name = declared(decl.name.as_ref());
     let name = ident(type_name);
-    let allow_name = allow_type_name(&name);
+    let allow_name = allow_declared_type_name(&name, decl.visibility);
     let unknown = ident(&format!("Unknown{type_name}"));
     let allow_unknown = allow_type_name(&unknown);
     let attrs = decl_attrs_with_sentence(ctx, decl, derived, Some(OPEN_ENUM_SENTENCE));
@@ -2488,7 +2488,7 @@ fn emit_enum_set(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
-    let allow_name = allow_type_name(&name);
+    let allow_name = allow_declared_type_name(&name, decl.visibility);
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
@@ -2607,7 +2607,7 @@ fn emit_union(
     derived: &TokenStream,
 ) -> TokenStream {
     let name = ident(declared(decl.name.as_ref()));
-    let allow_name = allow_type_name(&name);
+    let allow_name = allow_declared_type_name(&name, decl.visibility);
     let attrs = decl_attrs(ctx, decl, derived);
     let vis = vis_tokens(decl.visibility);
 
@@ -2655,7 +2655,8 @@ fn emit_union(
 fn emit_tuple_struct(ctx: &Ctx, induced: &v1::InducedTuple) -> TokenStream {
     let name = tuple_name(induced);
     let name_id = ident(name);
-    let allow_name = allow_type_name(&name_id);
+    // The induced name uses CamelCase, but can consist entirely of capitals.
+    let allow_name = allow_acronym_name(&name_id, induced.visibility);
     let vis = vis_tokens(induced.visibility);
     let derived = derives::tuple_derive_attr(ctx, induced);
     let fields = induced.fields.iter().map(|field| {
@@ -3100,6 +3101,21 @@ fn non_upper_case_globals(name: &str) -> bool {
 
 fn allow_type_name(name: &Ident) -> Option<TokenStream> {
     non_camel_case_types(&name.to_string()).then(|| quote! { #[allow(non_camel_case_types)] })
+}
+
+/// Clippy checks unexported type names of more than two ASCII capitals.
+fn upper_case_acronyms(name: &str) -> bool {
+    let name = name.trim_start_matches("r#");
+    name.len() > 2 && name.bytes().all(|c| c.is_ascii_uppercase())
+}
+
+fn allow_acronym_name(name: &Ident, visibility: i32) -> Option<TokenStream> {
+    (visibility == v1::Visibility::Internal as i32 && upper_case_acronyms(&name.to_string()))
+        .then(|| quote! { #[allow(clippy::upper_case_acronyms)] })
+}
+
+fn allow_declared_type_name(name: &Ident, visibility: i32) -> Option<TokenStream> {
+    allow_type_name(name).or_else(|| allow_acronym_name(name, visibility))
 }
 
 fn allow_const_name(name: &Ident) -> Option<TokenStream> {

@@ -1059,8 +1059,8 @@ generated/** linguist-generated=true
 
 **The crate root switches no lint off.** Each allow the emitter needs is on the
 generated item that needs it: `clippy::derivable_impls` on a `Default` it writes
-out rather than derives, `non_upper_case_globals` on an enum set bit constant
-whose name contains a lowercase letter, `clippy::module_inception` on the face
+out rather than derives, naming lints on types and constants as described in
+[Generated code](generated-code.md), `clippy::module_inception` on the face
 module of an interface named after its package (`veh.cabin` and `Cabin`),
 `clippy::collapsible_if`, which only edition 2024 reports, on the functions that
 decode or verify a proto3 message, and `clippy::large_enum_variant` on the enum

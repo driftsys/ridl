@@ -900,6 +900,16 @@ type UPPER_T : integer [0..3]
 type free_value : integer
 type Flag : boolean
 union my_union { a : Flag }
+type Ratio : float [0.0..10.0]
+type Label : string [0..8]
+const pattern = /[a-z]+/
+const namedFloat : Ratio = 1.5
+const namedInteger : my_level = 2
+const namedBoolean : Flag = true
+const namedString : Label = "hi"
+const primitiveFloat : float = 1.5
+const primitiveBoolean : boolean = true
+const primitiveString : string = "hi"
 const maxSpeed : integer = 5
 const Max_Speed : integer = 6
 const MAX : integer = 7
@@ -907,6 +917,16 @@ open enum open_kind { A = 0 }
 open enum lamp { A = 0 }
 enumset my_flags { FrontLeft = 0 REAR = 1 }
 open enumset open_flags { left = 0 RIGHT = 1 }
+internal struct ABC { v : boolean }
+internal type DEF : integer [0..3]
+internal type GHI : integer
+internal enum JKL { A = 0 }
+internal open enum MNO { A = 0 }
+internal union PQR { a : Flag }
+internal enumset STU { A = 0 }
+internal open enumset VWX { A = 0 }
+internal struct AB { d : (x : boolean, y : boolean) }
+struct XYZ { v : boolean }
 struct Tail_ { v : boolean }
 struct A1_2 { v : boolean }
 interface my_Panel {
@@ -923,7 +943,43 @@ service Self {
         let lib = build(dir.path(), encodings, &[("a", "demo", source)]);
         let code = std::fs::read_to_string(lib.with_file_name("demo.rs")).unwrap();
         assert!(code.contains("#[allow(non_camel_case_types)]\npub struct my_struct"));
-        assert!(code.contains("#[allow(non_upper_case_globals)]\npub const maxSpeed"));
+        for name in [
+            "pattern",
+            "namedFloat",
+            "namedInteger",
+            "namedBoolean",
+            "namedString",
+            "primitiveFloat",
+            "maxSpeed",
+            "primitiveBoolean",
+            "primitiveString",
+        ] {
+            assert!(
+                code.contains(&format!(
+                    "#[allow(non_upper_case_globals)]\npub const {name}:"
+                )),
+                "{name}"
+            );
+        }
+        for (kind, name) in [
+            ("struct", "ABC"),
+            ("struct", "DEF"),
+            ("struct", "GHI"),
+            ("enum", "JKL"),
+            ("enum", "MNO"),
+            ("enum", "PQR"),
+            ("struct", "STU"),
+            ("struct", "VWX"),
+            ("struct", "ABD"),
+        ] {
+            assert!(
+                code.contains(&format!(
+                    "#[allow(clippy::upper_case_acronyms)]\n#[allow(dead_code)]\npub(crate) {kind} {name}"
+                )),
+                "{name}"
+            );
+        }
+        assert!(!code.contains("#[allow(clippy::upper_case_acronyms)]\npub struct XYZ"));
         assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct A1_2 {"));
         assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct Tail_ {"));
         assert!(code.contains("pub struct Unknownlamp("));
@@ -934,6 +990,7 @@ service Self {
             assert_interface(&lib, "demo", "my_panel");
             assert_interface(&lib, "demo", "self_");
             assert!(code.contains("#[allow(non_camel_case_types)]\npub struct Tail_FbView"));
+            assert!(code.contains("#[repr(C, align(8))]\npub struct my_structPodbufHead"));
         }
         let mut args = METADATA.to_vec();
         args.extend(["-o", "libgenerated.rmeta"]);

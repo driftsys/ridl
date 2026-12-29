@@ -8449,9 +8449,11 @@ fn a_service_without_declared_spellings_refuses_the_pipeline() {
 }
 
 #[test]
-fn naming_predicates_match_rustc() {
+fn naming_predicates_match_compiler() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("names.rs");
+    let mut declarations = String::new();
+    let mut expected = Vec::new();
     for name in [
         "kind",
         "my_struct",
@@ -8472,6 +8474,10 @@ fn naming_predicates_match_rustc() {
         "A1__2",
         "r#type",
         "r#Selfish",
+        "AB",
+        "ABC",
+        "AB1",
+        "A_BC",
     ] {
         for (lint, declaration, predicted) in [
             (
@@ -8484,32 +8490,44 @@ fn naming_predicates_match_rustc() {
                 format!("pub const {name}: i32 = 0;"),
                 super::non_upper_case_globals(name),
             ),
+            (
+                "clippy::upper_case_acronyms",
+                format!("pub(crate) struct {name};"),
+                super::upper_case_acronyms(name),
+            ),
         ] {
-            std::fs::write(&source, declaration).unwrap();
-            let output = std::process::Command::new("rustc")
-                .current_dir(dir.path())
-                .args([
-                    "--crate-type=lib",
-                    "--emit=metadata",
-                    "--error-format=json",
-                    "-D",
-                    lint,
-                ])
-                .arg(&source)
-                .output()
-                .unwrap();
-            let diagnostics = String::from_utf8_lossy(&output.stderr);
-            assert_eq!(
-                predicted,
-                !output.status.success(),
-                "{name}: {lint}: {diagnostics}"
-            );
-            if predicted {
-                assert!(
-                    diagnostics.contains(&format!(r#""code":"{lint}""#)),
-                    "{name}: {diagnostics}"
-                );
-            }
+            let line = expected.len() + 1;
+            // Each declaration has its own module and source line.
+            declarations.push_str(&format!("pub mod m{line} {{ {declaration} }}\n"));
+            expected.push((name, lint, predicted, line));
         }
+    }
+    std::fs::write(&source, declarations).unwrap();
+    let output = std::process::Command::new("clippy-driver")
+        .current_dir(dir.path())
+        .args([
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--error-format=json",
+            "-A",
+            "dead_code",
+            "-W",
+            "non_camel_case_types",
+            "-W",
+            "non_upper_case_globals",
+            "-W",
+            "clippy::upper_case_acronyms",
+        ])
+        .arg(&source)
+        .output()
+        .unwrap();
+    let diagnostics = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{diagnostics}");
+    for (name, lint, predicted, line) in expected {
+        let reported = diagnostics.lines().any(|diagnostic| {
+            diagnostic.contains(&format!(r#""code":"{lint}""#))
+                && diagnostic.contains(&format!(r#""line_start":{line},"#))
+        });
+        assert_eq!(predicted, reported, "{name}: {lint}: {diagnostics}");
     }
 }

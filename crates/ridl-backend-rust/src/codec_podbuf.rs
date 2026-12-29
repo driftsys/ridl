@@ -1074,7 +1074,6 @@ impl<'a> Codec<'a> {
     fn head_struct(&self, at: usize, shape: &Shape<'a>) -> Result<TokenStream, GenerateError> {
         let head = &self.heads[at];
         let name = head_ident(shape.name());
-        let allow_name = crate::allow_type_name(&name);
         let vis = vis_tokens(shape.visibility());
         let members = self.members(at, shape)?;
         let fields = members.iter().filter_map(|member| {
@@ -1105,7 +1104,6 @@ impl<'a> Codec<'a> {
             #[allow(deprecated)]
             #[derive(Clone, Copy, Debug)]
             #[repr(C, align(8))]
-            #allow_name
             #vis struct #name {
                 #(#fields,)*
             }
