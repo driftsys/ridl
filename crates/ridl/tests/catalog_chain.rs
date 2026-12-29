@@ -229,24 +229,61 @@ fn a_baseline_with_byte_order_marks_is_read_and_rewritten_without_them() {
 }
 
 #[test]
-fn directory_diff_checks_the_history_after_the_byte_order_mark() {
+fn directory_diff_ignores_a_malformed_catalog_history() {
     let dir = TempDir::new("diff-history");
     let root = set_source(&dir, BASE);
     publish(&root);
     let published = baseline_dir(&root);
-    let history = published.join("veh.cluster.catalogs");
-    let snapshot = published.join("veh.cluster.ir.json");
-    std::fs::write(published.join("unrelated.catalogs"), "bad hash\n").unwrap();
-    let (code, _, stderr) = ridl(&["diff".as_ref(), published.as_os_str(), root.as_os_str()]);
+    std::fs::write(
+        published.join("veh.cluster.catalogs"),
+        "# header\nbad hash\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = ridl(&["diff".as_ref(), published.as_os_str(), root.as_os_str()]);
     assert_eq!(code, 0, "{stderr}");
-    std::fs::write(&history, "\u{feff}# header\nbad hash\n").unwrap();
-    let (code, _, stderr) = ridl(&["diff".as_ref(), snapshot.as_os_str(), root.as_os_str()]);
+    assert_eq!(stdout.trim(), "identical");
+}
+
+#[test]
+fn a_history_with_only_a_byte_order_mark_is_empty_for_build_and_baseline() {
+    let dir = TempDir::new("empty-history");
+    let out = TempDir::new("empty-history-out");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    let history = baseline_dir(&root).join("veh.cluster.catalogs");
+    std::fs::write(&history, "\u{feff}").unwrap();
+    set_source(&dir, APPENDED);
+    build_catalog(&root, out.path());
+    assert!(compatible_of(out.path(), UNIT).is_empty());
+    assert_eq!(std::fs::read_to_string(history).unwrap(), "\u{feff}");
+    publish(&root);
+    assert_eq!(
+        history_lines(&root),
+        [hex_of_bytes(&describe(out.path(), UNIT)["hash"])]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_preserves_the_mode_of_a_snapshot_with_a_byte_order_mark() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new("repair-mode");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    let path = baseline_dir(&root).join("veh.cluster.ir.json");
+    let body = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("\u{feff}{body}")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let (code, _, stderr) = ridl(&[
+        "baseline".as_ref(),
+        "--repair-context".as_ref(),
+        root.as_os_str(),
+    ]);
     assert_eq!(code, 0, "{stderr}");
-    let (code, _, stderr) = ridl(&["diff".as_ref(), root.as_os_str(), published.as_os_str()]);
-    assert_eq!(code, 2, "{stderr}");
-    assert!(
-        stderr.contains("veh.cluster.catalogs") && stderr.contains("line 2"),
-        "{stderr}"
+    assert_eq!(
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
+        0o700
     );
 }
 

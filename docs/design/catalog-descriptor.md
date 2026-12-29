@@ -282,13 +282,16 @@ differing only in the list have the same hash. The rule is
 - **The chain file.** `ridl baseline` writes `<unit>.catalogs` beside the
   snapshots, one per unit with an interface shape: a header line that starts
   with `#`, then one lowercase hexadecimal hash per line, newest first, no hash
-  twice. A line may end with CRLF, as a checkout with `core.autocrlf` writes it;
-  no other padding is accepted. The first line is the hash of the catalog being
-  published, computed over the build's scope (`catalog_scope`), so it equals the
-  hash `ridl build --emit catalog` writes. The following lines are copied from
-  the file of the replaced baseline, as they are, when the unit's verdict from
-  the replaced snapshots to the fresh ones is `Compatible` or `Identical`, or
-  when the new hash is the first line of that file. Both cases require remote
+  twice. The writer emits UTF-8 without a byte order mark. The reader ignores
+  one leading mark (U+FEFF). A file containing only that mark has an empty
+  history. Any other mark outside a comment line makes the file malformed. A
+  line may end with CRLF, as a checkout with `core.autocrlf` writes it. No other
+  padding is accepted. `ridl baseline` computes the first hash over the build's
+  scope (`catalog_scope`), so it equals the hash that
+  `ridl build --emit catalog` writes. The following lines are copied from the
+  file of the replaced baseline, as they are, when the unit's verdict from the
+  replaced snapshots to the fresh ones is `Compatible` or `Identical`, or when
+  the new hash is the first line of that file. Both cases require remote
   evidence meeting [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md)
   decision 13 and no proved podbuf break for the unit. A proved podbuf break
   restarts the affected chain even at the same hash. The

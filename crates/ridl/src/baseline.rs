@@ -74,8 +74,14 @@ pub(crate) fn prepare_repair(
     for file in originals {
         let text = std::fs::read_to_string(&file)?;
         let target = staging.join(file.file_name().expect("snapshot filename"));
-        std::fs::write(&target, ridl_ir::strip_byte_order_mark(&text))?;
-        std::fs::set_permissions(target, std::fs::metadata(&file)?.permissions())?;
+        let body = ridl_ir::strip_byte_order_mark(&text);
+        if body.len() == text.len() {
+            // Keep the metadata that the platform copies with an unchanged file.
+            std::fs::copy(&file, target)?;
+        } else {
+            std::fs::write(&target, body)?;
+            std::fs::set_permissions(target, std::fs::metadata(&file)?.permissions())?;
+        }
     }
     Ok(())
 }

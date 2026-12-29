@@ -188,8 +188,6 @@ fn source_release_preflight(entry: &Path, overlays: &[Overlay]) -> Result<(), Di
 impl std::error::Error for DiffSideError {}
 
 /// Loads a source path or a flat JSON snapshot set. Overlays apply only to source.
-/// A directory comparison validates the catalog histories of the units in
-/// the snapshots. Their hashes do not enter the comparison.
 ///
 /// A source release refusal precedes publication/context validation. For snapshot
 /// inputs, an active or interrupted publication marker precedes other directory refusals.
@@ -216,21 +214,6 @@ pub fn load_diff_side(
     db: &mut RidlDatabase,
     entry: &Path,
     overlays: &[Overlay],
-) -> Result<DiffSide, DiffSideError> {
-    load_side(db, entry, overlays, true)
-}
-
-/// Loads snapshots and context for a catalog build. The build reads the
-/// histories itself, only for units that still need a catalog.
-pub fn load_build_baseline(db: &mut RidlDatabase, entry: &Path) -> Result<DiffSide, DiffSideError> {
-    load_side(db, entry, &[], false)
-}
-
-fn load_side(
-    db: &mut RidlDatabase,
-    entry: &Path,
-    overlays: &[Overlay],
-    check_histories: bool,
 ) -> Result<DiffSide, DiffSideError> {
     if is_ir_json(entry) {
         refuse_snapshot_overlay(entry, overlays)?;
@@ -273,9 +256,6 @@ fn load_side(
             let packages = load_snapshots(&snapshots)
                 .map_err(|error| refusal_before_io(entry, overlays, error))?;
             let context = read_context(entry, &packages).map_err(DiffSideError::Context)?;
-            if check_histories {
-                validate_histories(entry, &packages)?;
-            }
             let remote_context = context.map(|context| context.remote_context());
             return Ok(DiffSide {
                 packages,
@@ -613,32 +593,6 @@ pub fn snapshot_files(dir: &Path) -> Result<Vec<PathBuf>, DiffSideError> {
     }
     Ok(files)
 }
-/// Match directory entries against the local units. A unit in a foreign
-/// snapshot is an arbitrary string and must never be used as a path.
-fn validate_histories(dir: &Path, packages: &[ridl_ir::v2::Package]) -> Result<(), DiffSideError> {
-    use ridl_core::catalog_history::{FILE_SUFFIX, parse};
-    let units: std::collections::BTreeSet<_> = packages.iter().map(ridl_ir::v2::unit_of).collect();
-    let paths =
-        files_matching_strict(dir, |_| true).map_err(|error| DiffSideError::SnapshotDirectory {
-            path: dir.to_owned(),
-            error,
-        })?;
-    for path in paths {
-        let unit = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_suffix(FILE_SUFFIX));
-        if unit.is_some_and(|unit| units.contains(unit)) {
-            std::fs::read_to_string(&path)
-                .and_then(|text| {
-                    parse(&text).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-                })
-                .map_err(|error| DiffSideError::SourceIo { path, error })?;
-        }
-    }
-    Ok(())
-}
-
 fn load_snapshots(files: &[PathBuf]) -> Result<Vec<ridl_ir::v2::Package>, DiffSideError> {
     files
         .iter()
