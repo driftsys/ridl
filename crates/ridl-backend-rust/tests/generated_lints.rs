@@ -536,6 +536,7 @@ enum Mode { OFF = 0 ON = 1 }
 open enum Lamp { OFF = 0 ON = 1 }
 enumset Bits { LEFT = 0 }
 type Count : integer [0..10]
+type Tag : string [1..8] = "unit"
 struct Item { value : boolean }
 struct Holder {
     modes : [Mode; 2]
@@ -547,6 +548,7 @@ struct Holder {
     names : [string [0..8]; 2]
     blobs : [bytes [0..8]; 2]
     counts : [Count; 2]
+    tags : [Tag; 2]
     items : [Item; 2]
 }
 "#;
@@ -568,6 +570,8 @@ struct Holder {
             assert!(code.contains("unwrap_or_else(|| <Lamp as ::core::convert::From<"));
             assert_eq!(code.matches("__it.next().unwrap_or_default()").count(), 2);
             assert!(code.contains("unwrap_or_else(|| Count::new_unchecked(0i64))"));
+            // A named string keeps its empty fill: its `Default` is its init.
+            assert!(code.contains("unwrap_or_else(|| Tag::new_unchecked("));
             assert!(code.contains("unwrap_or_else(|| __ridl_pb_decode_Item(&[]))"));
         }
     }
