@@ -372,7 +372,8 @@ impl DocLines {
     }
 
     /// The doc comment, as `#[doc]` attributes, which prettyplease renders
-    /// as `///` lines. Each part is omitted when it is empty, and the blank
+    /// as `///` lines unless the comment contains a tab.
+    /// Each part is omitted when it is empty, and the blank
     /// line before a part is omitted when nothing precedes it:
     ///
     /// 1. the doc text;
@@ -385,10 +386,18 @@ impl DocLines {
     /// 6. the `Available since` lines.
     pub(crate) fn render(&self, sentence: Option<&str>, params: &[String]) -> TokenStream {
         let lines = self.lines(sentence, params);
+        if lines.iter().any(|line| line.contains('\t')) {
+            // A literal doc attribute becomes a line comment with raw tabs
+            // in prettyplease. Keep the escapes until macro expansion so
+            // rustdoc sees the original tabs, including in code blocks.
+            // Mixing attributes and line comments changes common indentation.
+            let text = lines.join("\n");
+            return quote! { #[doc = ::core::concat!(#text)] };
+        }
         quote! { #(#[doc = #lines])* }
     }
 
-    /// The lines [`DocLines::render`] emits, one per `#[doc]` attribute.
+    /// The lines [`DocLines::render`] formats as a complete comment.
     fn lines(&self, sentence: Option<&str>, params: &[String]) -> Vec<String> {
         let mut lines: Vec<String> = self.body.clone();
         if let Some(sentence) = sentence {

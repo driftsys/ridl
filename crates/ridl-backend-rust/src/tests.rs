@@ -2311,7 +2311,9 @@ fn an_enumset_bit_named_like_a_generated_item_compiles() {
         items,
         [
             "pub const DECLARED_MASK: Features = Features(1 << 0);",
+            "#[allow(non_upper_case_globals)]",
             "pub const get: Features = Features(1 << 1);",
+            "#[allow(non_upper_case_globals)]",
             "pub const Error: Features = Features(1 << 2);",
         ],
         "the inherent impl block holds the bit constants and nothing else, got:\n{rust_source}"

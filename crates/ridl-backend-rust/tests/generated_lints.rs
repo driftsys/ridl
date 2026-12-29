@@ -48,10 +48,14 @@ fn build(root: &Path, encodings: &str, members: &[(&str, &str, &str)]) -> PathBu
 /// Runs `driver` over the generated crate at `lib`, with `ridl-rt` linked and
 /// the `std` feature on, and asserts that it succeeds.
 fn drive(driver: &str, args: &[&str], root: &Path, lib: &Path, context: &str) {
+    drive_in("2021", driver, args, root, lib, context);
+}
+
+fn drive_in(edition: &str, driver: &str, args: &[&str], root: &Path, lib: &Path, context: &str) {
     let ridl_rt = rustc::ridl_rt_rlib(root);
     let mut command = Command::new(driver);
     command
-        .args(["--edition", "2021", "--crate-name", "generated"])
+        .args(["--edition", edition, "--crate-name", "generated"])
         .args(["--cfg", r#"feature="std""#])
         .arg("--extern")
         .arg(format!("ridl_rt={}", ridl_rt.display()))
@@ -67,7 +71,7 @@ fn drive(driver: &str, args: &[&str], root: &Path, lib: &Path, context: &str) {
     let shown: String = text.chars().take(6000).collect();
     assert!(
         output.status.success(),
-        "{driver} must accept the generated crate ({context}):\n{shown}"
+        "{driver} must accept the generated crate ({context}, edition {edition}):\n{shown}"
     );
 }
 
@@ -515,4 +519,131 @@ fn a_code_block_in_a_doc_comment_is_no_failing_doctest() {
     assert!(source.contains("/// ~~~text"), "{source}");
     assert!(source.contains("/// ```ridl,ignore"), "{source}");
     assert!(source.contains("/// ```rust"), "{source}");
+}
+
+fn lint_generated(root: &Path, lib: &Path, context: &str) {
+    let mut args = METADATA.to_vec();
+    args.extend(["-o", "libgenerated.rmeta"]);
+    for edition in ["2021", "2024"] {
+        drive_in(edition, "clippy-driver", &args, root, lib, context);
+    }
+}
+
+#[test]
+fn fixed_array_fills_pass_clippy() {
+    let arrays = r#"package demo
+enum Mode { OFF = 0 ON = 1 }
+open enum Lamp { OFF = 0 ON = 1 }
+enumset Bits { LEFT = 0 }
+type Count : integer [0..10]
+type Tag : string [1..8] = "unit"
+struct Item { value : boolean }
+struct Holder {
+    modes : [Mode; 2]
+    lights : [Lamp; 2]
+    masks : [Bits; 2]
+    flags : [boolean; 2]
+    numbers : [integer; 2]
+    ratios : [float; 2]
+    names : [string [0..8]; 2]
+    blobs : [bytes [0..8]; 2]
+    counts : [Count; 2]
+    tags : [Tag; 2]
+    items : [Item; 2]
+}
+"#;
+    for encodings in ["", "\"proto3\"", "\"flatbuffers\"", "\"podbuf\"", EVERY] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut source = arrays.to_owned();
+        // Only include shapes that every selected encoding can represent.
+        if !encodings.contains("proto3") {
+            source.push_str("struct Nested { pairs : [[integer; 2]; 2] }\n");
+            if encodings.is_empty() {
+                source.push_str("struct Optional { pairs : [integer?; 2] }\n");
+            }
+        }
+        let lib = build(dir.path(), encodings, &[("a", "demo", &source)]);
+        lint_generated(dir.path(), &lib, encodings);
+        if encodings.contains("proto3") {
+            let code = std::fs::read_to_string(lib.with_file_name("demo.rs")).unwrap();
+            assert!(code.contains("unwrap_or(Mode::Off)"));
+            assert!(code.contains("unwrap_or_else(|| <Lamp as ::core::convert::From<"));
+            assert_eq!(code.matches("__it.next().unwrap_or_default()").count(), 2);
+            assert!(code.contains("unwrap_or_else(|| Count::new_unchecked(0i64))"));
+            // A named string keeps its empty fill: its `Default` is its init.
+            assert!(code.contains("unwrap_or_else(|| Tag::new_unchecked("));
+            assert!(code.contains("unwrap_or_else(|| __ridl_pb_decode_Item(&[]))"));
+        }
+    }
+}
+
+#[test]
+fn enumset_spelling_passes_clippy_in_the_crate_and_a_consumer() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = "package demo\nenumset Doors { FrontLeft = 0 REAR = 1 }\n";
+    let lib = build(root, "", &[("a", "demo", source)]);
+    std::fs::write(
+        root.join("consumer.rs"),
+        "use generated::demo::Doors;\npub const FRONT: Doors = Doors::FrontLeft;\n",
+    )
+    .unwrap();
+    for edition in ["2021", "2024"] {
+        let mut args = METADATA.to_vec();
+        args.extend(["-o", "libgenerated.rmeta"]);
+        drive_in(edition, "clippy-driver", &args, root, &lib, "enum set");
+        let output = Command::new("clippy-driver")
+            .current_dir(root)
+            .args(METADATA)
+            .args([
+                "--edition",
+                edition,
+                "-L",
+                ".",
+                "--extern",
+                "generated=libgenerated.rmeta",
+                "consumer.rs",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "consumer ({edition}): {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn tabs_in_documentation_pass_clippy_and_survive_rustdoc() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = "package demo
+/// A value\twith a tab.
+///
+/// ```text
+/// \tfirst\tsecond
+/// ```
+///
+/// \tindented\tblock
+struct Holder { value : boolean }
+
+/// Two columns.
+///
+/// ```text
+/// left\tright
+/// ```
+struct Columns { value : boolean }
+";
+    let lib = build(root, "", &[("a", "demo", source)]);
+    lint_generated(root, &lib, "tabs");
+    drive("rustdoc", &["-o", "html"], root, &lib, "tabs");
+    let html =
+        std::fs::read_to_string(root.join("html/generated/demo/struct.Holder.html")).unwrap();
+    assert!(html.contains("A value\twith a tab."));
+    assert!(html.contains("<code>\tfirst\tsecond</code>"));
+    assert!(html.contains("<code>indented\tblock</code>"));
+    let columns =
+        std::fs::read_to_string(root.join("html/generated/demo/struct.Columns.html")).unwrap();
+    assert!(columns.contains("<code>left\tright</code>"));
 }

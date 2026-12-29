@@ -62,6 +62,13 @@ indented block is written as a `text` fence in the same list item or block
 quote. A fence that names a language is left as written, so a `rust` fence is
 still compiled. The text of the block is unchanged.
 
+Decision 6 also covers tabs in Rust doc text (driftsys/ridl#1647). If a tab
+remains after rendering, the Rust backend writes the whole comment as one
+`#[doc]` attribute. A `concat!` expression keeps the tabs escaped until macro
+expansion. This avoids raw tabs in line comments and preserves the contents of
+code blocks. Mixing line comments and attributes within a block can change the
+indentation rustdoc removes.
+
 ## Context
 
 ADR-0026 made every named declaration and member a doc comment carrier, and IR

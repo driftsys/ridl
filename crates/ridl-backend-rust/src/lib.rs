@@ -1146,9 +1146,9 @@ fn render_allowing(
 /// break with one attribute per line, at every depth of `tokens`.
 ///
 /// prettyplease prints a doc string that holds a line break as one `/** */`
-/// block and every other doc string as one `///` line, so after this pass every
-/// outer doc comment is written with `///`. An inner `#![doc]` is left as it
-/// is; the generated output has none (see [`render`]). Each line that is not empty
+/// block and every other doc string as one `///` line. The macro expressions
+/// that [`docs::DocLines::render`] uses for tabs pass through unchanged.
+/// An inner `#![doc]` is left as it is. Each line that is not empty
 /// gets one leading space, which puts a space after `///` and keeps the
 /// indentation of the lines relative to each other; rustdoc removes the
 /// indentation that all lines share, so the rendered documentation does not
@@ -2478,10 +2478,14 @@ fn emit_enum_set(
     let vis = vis_tokens(decl.visibility);
 
     let bits = esd.bits.iter().map(|bit| {
-        let bname = ident(declared(bit.name.as_ref()));
+        let spelling = declared(bit.name.as_ref());
+        let bname = ident(spelling);
+        let allow = spelling
+            .contains(char::is_lowercase)
+            .then(|| quote! { #[allow(non_upper_case_globals)] });
         let shift = int_tokens(bit.value);
         let bdoc = docs::doc_block(&docs::DocParts::enum_value(bit), &ctx.links());
-        quote! { #bdoc #vis const #bname: #name = #name(1 << #shift); }
+        quote! { #bdoc #allow #vis const #bname: #name = #name(1 << #shift); }
     });
 
     // Whether an undeclared bit is refused or kept is the declaration's
@@ -2728,7 +2732,7 @@ pub(crate) fn empty_enum_set(reference: &str) -> TokenStream {
     }
 }
 
-/// The call that ends a `Result` of the enum set `reference` with its empty
+/// The call that ends a `Result` or `Option` of the enum set `reference` with its empty
 /// value, for the two cases [`empty_enum_set`] describes.
 pub(crate) fn or_empty_enum_set(reference: &str) -> TokenStream {
     if reference.contains('.') {

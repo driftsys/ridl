@@ -104,18 +104,20 @@ The package module holds:
   `TryFrom<i64>`, which returns an error for a value the declaration does not
   name; an enum set is a newtype over `i64` with one constant per declared bit,
   built with `TryFrom<i64>`, which returns an error for a value that carries an
-  undeclared bit. An `open` enum has, after its declared variants, a last
-  variant `Unknown(Unknown<Name>)`, where `Unknown<Name>` is a generated type
-  that holds an undeclared value as the integer the wire carried and returns it
-  from `raw`; the enum is `#[non_exhaustive]`, so a `match` outside the
-  generated crate keeps a wildcard arm, and it is built with `From<i64>`, which
-  returns the declared variant for every declared value and `Unknown` for every
-  other integer. An `open` enum set is built with `From<i64>`, which keeps every
-  bit, and `unknown_bits` returns the bits that no declared bit names. In both
-  forms `From<Name> for i64` returns the integer, an `Unknown` value's included,
-  so a value read from the wire is written back unchanged. The doc of an open
-  declaration says so. Every codec the manifest names reads and writes an open
-  declaration this way, `podbuf` included.
+  undeclared bit. Each bit constant keeps its declared spelling, so a bit named
+  `FrontLeft` in `Doors` is available as `Doors::FrontLeft`. An `open` enum has,
+  after its declared variants, a last variant `Unknown(Unknown<Name>)`, where
+  `Unknown<Name>` is a generated type that holds an undeclared value as the
+  integer the wire carried and returns it from `raw`; the enum is
+  `#[non_exhaustive]`, so a `match` outside the generated crate keeps a wildcard
+  arm, and it is built with `From<i64>`, which returns the declared variant for
+  every declared value and `Unknown` for every other integer. An `open` enum set
+  is built with `From<i64>`, which keeps every bit, and `unknown_bits` returns
+  the bits that no declared bit names. In both forms `From<Name> for i64`
+  returns the integer, an `Unknown` value's included, so a value read from the
+  wire is written back unchanged. The doc of an open declaration says so. Every
+  codec the manifest names reads and writes an open declaration this way,
+  `podbuf` included.
 - **The codecs** of each payload type, one per encoding the manifest names under
   `[backend.rust] encodings`: `flatbuffers`, `proto3`, or both. Each codec is
   `encode`, `verify`, `decode` and a `MAX_SIZE` bound; with no list the module
@@ -1334,7 +1336,7 @@ is empty:
 
 | Part          | Rust                                       | TypeScript                                                                                                                                                                            |
 | ------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| doc text      | `///` lines; each link an intra-doc link   | the comment's text, then ``Build a value with `make<Name>`.`` for a named scalar that has a constructor; each local link `{@link Name}`, or `{@link t.Name}` in a codec stream method |
+| doc text      | rustdoc with intra-doc links               | the comment's text, then ``Build a value with `make<Name>`.`` for a named scalar that has a constructor; each local link `{@link Name}`, or `{@link t.Name}` in a codec stream method |
 | rules         | a `# Rules` section, one bullet per rule   | `@remarks`, then a `Rules:` list                                                                                                                                                      |
 | typl tags     | none                                       | `@unit`, `@range`, `@bounds`                                                                                                                                                          |
 | `@see`        | a `# See also` section, one bullet each    | one `@see` tag each                                                                                                                                                                   |
@@ -1345,6 +1347,11 @@ rustdoc compiles a code block that names no language as a Rust doctest, so the
 Rust output gives each such block of a doc comment the language `text`, and
 writes an indented block as a `text` fence. A fence that names a language keeps
 it: a `rust` fence in a doc comment is compiled and run by `cargo test --doc`.
+
+The Rust backend writes `///` lines unless the rendered comment contains a tab.
+In that case it writes the whole comment as one `#[doc]` attribute with escaped
+tabs. Rustdoc receives the original characters, so a tab in a code block still
+works as a tab, for example in a Makefile recipe.
 
 A link, or an `@see` target, whose target has no item in the same output is
 written as a code span of the target's qualified name, such as
