@@ -886,3 +886,167 @@ type Tag : string [0..32 match /aCONTROLb/]
         }
     }
 }
+
+#[test]
+fn declared_names_pass_naming_lints() {
+    // A union arm requires a named type. Numeric constants need a declared type.
+    // The interface name must differ from its face module. Services require
+    // CamelCase, so Self exercises the keyword escape in derived descriptors.
+    let source = r#"package demo
+enum kind { A = 0 }
+struct my_struct { v : boolean d : (x : boolean, y : boolean) }
+type my_level : integer [0..3]
+type UPPER_T : integer [0..3]
+type free_value : integer
+type Flag : boolean
+union my_union { a : Flag }
+type Ratio : float [0.0..10.0]
+type Label : string [0..8]
+const pattern = /[a-z]+/
+const namedFloat : Ratio = 1.5
+const namedInteger : my_level = 2
+const namedBoolean : Flag = true
+const namedString : Label = "hi"
+const primitiveFloat : float = 1.5
+const primitiveBoolean : boolean = true
+const primitiveString : string = "hi"
+const maxSpeed : integer = 5
+const Max_Speed : integer = 6
+const MAX : integer = 7
+open enum open_kind { A = 0 }
+open enum lamp { A = 0 }
+enumset my_flags { FrontLeft = 0 REAR = 1 }
+open enumset open_flags { left = 0 RIGHT = 1 }
+internal struct AAC { v : boolean }
+internal type DEF : integer [0..3]
+internal type GHI : integer
+internal enum JKL { A_B_C = 0 }
+internal open enum MNO { A = 0 }
+internal union PQR { a : Flag }
+internal enumset STU { A = 0 }
+internal open enumset VWX { A = 0 }
+internal struct AB { d : (x : boolean, y : boolean) }
+struct XYZ { v : boolean }
+type QRS : integer [0..3]
+type TUV : integer
+enum WXY { A_B_C = 0 X = 1 }
+open enum YZA { A_B_C = 0 X = 1 }
+union BCD { a_b_c : Flag }
+enumset EFG { A = 0 }
+open enumset HIJ { A = 0 }
+struct KL { m : (x : boolean, y : boolean) }
+internal enum Kind { A_B_C = 0 X = 1 }
+internal open enum OpenKind { A_B_C = 0 X = 1 }
+internal union Choice { a_b_c : Flag }
+internal interface ABC {
+    signal c : Flag @[100ms..1s]
+}
+internal interface AD {
+    signal c : Flag @[100ms..1s]
+    b : ABC
+}
+interface PUB {
+    signal c : Flag @[100ms..1s]
+    b : my_Panel
+}
+service SVC {
+    signal c : Flag @[100ms..1s]
+}
+struct Tail_ { v : boolean }
+struct A1_2 { v : boolean d : (x : boolean, y : boolean) }
+interface my_Panel {
+    signal level : my_level @10ms
+    event updated : my_struct
+}
+service Self {
+    event ready : Flag
+    panel : my_Panel
+}
+"#;
+    for encodings in ["", EVERY] {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = build(dir.path(), encodings, &[("a", "demo", source)]);
+        let code = std::fs::read_to_string(lib.with_file_name("demo.rs")).unwrap();
+        assert!(code.contains("#[allow(non_camel_case_types)]\npub struct my_struct"));
+        for name in [
+            "pattern",
+            "namedFloat",
+            "namedInteger",
+            "namedBoolean",
+            "namedString",
+            "primitiveFloat",
+            "maxSpeed",
+            "primitiveBoolean",
+            "primitiveString",
+        ] {
+            assert!(
+                code.contains(&format!(
+                    "#[allow(non_upper_case_globals)]\npub const {name}:"
+                )),
+                "{name}"
+            );
+        }
+        for (kind, name) in [
+            ("struct", "AAC"),
+            ("struct", "DEF"),
+            ("struct", "GHI"),
+            ("enum", "JKL"),
+            ("enum", "MNO"),
+            ("enum", "PQR"),
+            ("struct", "STU"),
+            ("struct", "VWX"),
+            ("struct", "ABD"),
+            ("enum", "Kind"),
+            ("enum", "OpenKind"),
+            ("enum", "Choice"),
+        ] {
+            assert!(
+                code.contains(&format!(
+                    "#[allow(clippy::upper_case_acronyms)]\n#[allow(dead_code)]\npub(crate) {kind} {name}"
+                )),
+                "{name}"
+            );
+        }
+        assert!(code.contains("pub struct MyStructD {"));
+        assert!(code.contains("pub struct A12D {"));
+        let mut expected = 12;
+        if !encodings.is_empty() {
+            for name in ["ABC", "ABCC", "ADC", "ADB"] {
+                assert!(
+                    code.contains(&format!(
+                        "#[allow(clippy::upper_case_acronyms)]\n#[allow(dead_code)]\npub(crate) struct {name};"
+                    )),
+                    "{name}"
+                );
+            }
+            assert!(code.contains(
+                "#[allow(clippy::upper_case_acronyms)]\n#[allow(dead_code)]\npub(crate) enum ChoicePodbufArm"
+            ));
+            expected += 5;
+        }
+        assert_eq!(
+            code.matches("#[allow(clippy::upper_case_acronyms)]")
+                .count(),
+            expected
+        );
+        assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct A1_2 {"));
+        assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct Tail_ {"));
+        assert!(code.contains("pub struct Unknownlamp("));
+        assert!(!code.contains("#[allow(non_camel_case_types)]\npub struct Unknownlamp"));
+        assert!(!code.contains("#[allow(non_upper_case_globals)]\npub const MAX:"));
+        assert!(code.contains("#[allow(non_camel_case_types)]\npub struct Unknownopen_kind"));
+        if !encodings.is_empty() {
+            assert_interface(&lib, "demo", "my_panel");
+            assert_interface(&lib, "demo", "self_");
+            assert!(code.contains("#[allow(non_camel_case_types)]\npub struct Tail_FbView"));
+            assert!(code.contains("#[repr(C, align(8))]\npub struct my_structPodbufHead"));
+        }
+        let mut args = METADATA.to_vec();
+        args.extend(["-o", "libgenerated.rmeta"]);
+        for edition in ["2021", "2024"] {
+            for driver in ["rustc", "clippy-driver"] {
+                drive_in(edition, driver, &args, dir.path(), &lib, encodings);
+            }
+        }
+    }
+}

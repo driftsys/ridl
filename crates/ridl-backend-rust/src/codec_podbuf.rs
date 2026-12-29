@@ -586,6 +586,7 @@ impl<'a> Codec<'a> {
         };
         let ty = ident(owner);
         let view = view_ident(owner);
+        let allow_name = crate::allow_type_name(&view);
         let vis = vis_tokens(decl.visibility);
         let size = Literal::u32_suffixed(head.size);
         let base = format_ident!("__at");
@@ -611,6 +612,7 @@ impl<'a> Codec<'a> {
             #[doc = #doc]
             #[derive(Debug, Clone, Copy)]
             #[allow(deprecated)]
+            #allow_name
             #vis struct #view<'a> {
                 // `pub(crate)`, as the view of every other root.
                 pub(crate) buf: &'a [::core::primitive::u8],
@@ -2288,6 +2290,7 @@ impl<'a> Codec<'a> {
     fn view(&self, at: usize, shape: &Shape<'a>) -> Result<TokenStream, GenerateError> {
         let owner = shape.name();
         let view = view_ident(owner);
+        let allow_name = crate::allow_type_name(&view);
         let vis = vis_tokens(shape.visibility());
         let (accessors, arm_enum) = match shape {
             Shape::Union(decl, ud) => self.union_view(at, decl, ud)?,
@@ -2315,6 +2318,7 @@ impl<'a> Codec<'a> {
             #[doc = #doc]
             #[derive(Debug, Clone, Copy)]
             #[allow(deprecated)]
+            #allow_name
             #vis struct #view<'a> {
                 // `pub(crate)`, not private: the codec of another package of
                 // this build names this view by a path and builds it with a
@@ -2832,6 +2836,11 @@ impl<'a> Codec<'a> {
         let owner = declared(decl.name.as_ref());
         let vis = vis_tokens(decl.visibility);
         let arm_enum = arm_ident(owner);
+        let allow_name = crate::allow_enum_name(
+            &arm_enum,
+            decl.visibility,
+            ud.arms.iter().map(|arm| camel_of(arm.name.as_ref())),
+        );
         let (tag, tag_prim, arm_field, arms) = self.union_fields(at, owner)?;
         let place = Place::new(quote! { __b }, quote! { __a }, quote! { __z });
         let arm_place = Place::of_desc(&quote! { __b });
@@ -2895,6 +2904,7 @@ impl<'a> Codec<'a> {
             #[doc = #doc]
             #[derive(Debug, Clone, Copy)]
             #[allow(deprecated)]
+            #allow_name
             #vis enum #arm_enum #lifetime {
                 #(#variants,)*
             }

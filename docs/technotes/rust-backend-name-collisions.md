@@ -227,10 +227,6 @@ emitted shape.
 
 ## Not covered
 
-- A lowercase type name or a lowercase enum set bit draws `non_camel_case_types`
-  or `non_upper_case_globals` in the consumer's build, and the escape of `Self`
-  gives the view `Self_FbView`. These are naming lints on off-convention names,
-  not collisions.
 - Another backend's namespaces. The Kotlin backend (driftsys/ridlc-gen-kotlin)
   models its own, under the same rule: a name it chose never refuses a package,
   and a collision of two ridl-derived names is refused with both sources named.

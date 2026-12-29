@@ -8,34 +8,26 @@
 //! are in what is checked — and checked with a bare `rustc` that links
 //! `ridl-rt`, the way `face_compile.rs` checks the face. What is proven is that
 //! the source compiles, not what it does.
-//!
-//! A source whose names are off-convention on purpose — a lowercase type, a
-//! lowercase enum set bit, a type named `Self` — draws rustc's naming lints in
-//! the consumer's build today, and a naming lint is not a collision, so such a
-//! test allows the two lints and nothing else.
 
 #[path = "support/rustc.rs"]
 mod rustc;
 
 use ridl_backend_rust::{WireEncoding, generate_pipeline};
 
-/// The flags that silence the two naming lints an off-convention source draws.
-const NAMING_LINTS: &[&str] = &["-A", "non_camel_case_types", "-A", "non_upper_case_globals"];
-
 /// Emits `source` through the pipeline entry point and checks it as a library
 /// crate (`--emit=metadata -D warnings`), with the `std` cfg on and off,
 /// panicking with rustc's diagnostics when it does not compile. Returns the
 /// emitted source, so a test can assert on its text as well.
 fn pipeline_compiles(name: &str, source: &str) -> String {
-    pipeline_compiles_with(name, source, "", &[])
+    pipeline_compiles_with(name, source, "")
 }
 
 /// [`pipeline_compiles`], with `consumer` — Rust source that uses the emitted
-/// items — appended before the check, and `extra_args` handed to rustc.
-fn pipeline_compiles_with(name: &str, source: &str, consumer: &str, extra_args: &[&str]) -> String {
+/// items — appended before the check.
+fn pipeline_compiles_with(name: &str, source: &str, consumer: &str) -> String {
     let mut emitted = String::new();
     for std in [true, false] {
-        let (checked, compiled) = compile_pipeline(name, source, consumer, std, extra_args);
+        let (checked, compiled) = compile_pipeline(name, source, consumer, std);
         assert!(
             compiled.status.success(),
             "the emitted crate must compile with the std cfg {}, rustc said:\n{}\nsource:\n{checked}",
@@ -54,7 +46,6 @@ fn compile_pipeline(
     source: &str,
     consumer: &str,
     std: bool,
-    extra_args: &[&str],
 ) -> (String, std::process::Output) {
     let output = ridlc::compile(&format!("{name}.ridl"), source);
     let errors: Vec<_> = output
@@ -89,7 +80,6 @@ fn compile_pipeline(
         "-D",
         "warnings",
     ]);
-    command.args(extra_args);
     if std {
         command.arg("--cfg").arg(r#"feature="std""#);
     }
@@ -243,7 +233,6 @@ const RAW_STR : string = \"hi\"",
             base_package("probe.primitives")
         ),
         "",
-        NAMING_LINTS,
     );
     // `base_package` gives `Cabin` a `require` and an `ensure` clause so the
     // face is emitted; see `declarations_named_like_prelude_names_compile`
@@ -305,7 +294,6 @@ interface Panel {
 }
 "#,
         "",
-        NAMING_LINTS,
     );
 }
 
@@ -346,7 +334,6 @@ pub fn tuple_consumer(view: FrameTFbView<'_>) -> (Level, usize) {
     (field, raw.len())
 }
 "#,
-        &[],
     );
 }
 
@@ -425,7 +412,6 @@ struct S {
 }
 "#,
         "",
-        NAMING_LINTS,
     );
 }
 
@@ -565,7 +551,7 @@ fn members_named_like_trait_methods_compile() {
             let _: Written = (&mut publisher).into(level);
         ",
     );
-    let emitted = pipeline_compiles_with("trait_method_names", &source, &consumer, &[]);
+    let emitted = pipeline_compiles_with("trait_method_names", &source, &consumer);
     assert!(
         !emitted.contains("__RIDL_NO_FACE_"),
         "the face must not be skipped, got:\n{emitted}"
@@ -587,13 +573,8 @@ fn members_named_like_trait_methods_compile() {
         ("let _: Read = (&mut signal).into();", "E0277"),
         ("let _: View<'_, P> = (&mut nested).into();", "E0277"),
     ] {
-        let (_, compiled) = compile_pipeline(
-            "trait_method_names",
-            &source,
-            &consumer_of(dot_call),
-            true,
-            &[],
-        );
+        let (_, compiled) =
+            compile_pipeline("trait_method_names", &source, &consumer_of(dot_call), true);
         let stderr = String::from_utf8_lossy(&compiled.stderr);
         assert!(
             !compiled.status.success() && stderr.contains(code),
