@@ -1,5 +1,5 @@
 //! What `flatc` binds each reference of a schema to, and the spelling of a
-//! reference that it binds to the wrong declaration (driftsys/ridl#1618).
+//! reference it cannot read or binds to the wrong declaration.
 //!
 //! From the namespace `a.b`, `flatc` looks a name `n` up as `a.b.n`, `a.n` and
 //! `n`, whether or not `n` has dots, and it looks in all three for an enum or a
@@ -61,12 +61,11 @@ fn referenced(line: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Whether `flatc` reads `spelling` as a type where it is written.
-fn readable(spelling: &str) -> bool {
-    match spelling.split_once('.') {
-        Some((first, _)) => !is_fbs_scalar_keyword(first) && first != "string",
-        None => !is_fbs_scalar_keyword(spelling) && spelling != "string",
-    }
+/// A built-in type at the start of a spelling prevents `flatc` from
+/// looking up the name, even when more segments follow.
+fn leading_type(spelling: &str) -> Option<&str> {
+    let first = spelling.split('.').next()?;
+    (is_fbs_scalar_keyword(first) || first == "string").then_some(first)
 }
 
 /// What the schema of another package declares and includes.
@@ -76,8 +75,8 @@ struct Schema {
     includes: BTreeSet<String>,
 }
 
-/// The other packages of a workspace, each emitted on first use. A package that
-/// the backend refuses has no schema: it declares and includes nothing.
+/// The other packages of a workspace, each emitted on first use. A package
+/// whose declarations cannot be emitted contributes no names or includes.
 struct Schemas<'a> {
     others: &'a [&'a v2::Package],
     emitted: HashMap<&'a str, OnceCell<Schema>>,
@@ -219,12 +218,8 @@ fn spellings(package: &str, target: &str, name: &str) -> Vec<String> {
         .collect()
 }
 
-/// The body of the schema, each reference that `flatc` binds to the wrong
-/// declaration written so that it binds the right one. A reference that no
-/// spelling binds is refused. Every other line is unchanged.
-///
-/// A qualified name whose first segment is a scalar keyword or `string` is left
-/// as written: `flatc` cannot read it, and rejects the schema.
+/// Keep the initial spelling where it binds the intended declaration.
+/// Otherwise try each readable spelling before refusing the reference.
 pub(crate) fn bind_references(
     package: &v2::Package,
     others: &[&v2::Package],
@@ -248,16 +243,11 @@ pub(crate) fn bind_references(
         for spelling in referenced(text).into_iter().rev() {
             let (target, name) = match spelling.rsplit_once('.') {
                 Some(parts) => parts,
-                None if own.contains_key(spelling) && readable(spelling) => {
+                None if own.contains_key(spelling) && leading_type(spelling).is_none() => {
                     (reading.package, spelling)
                 }
                 None => continue,
             };
-            // A package whose first segment is a type name has no readable
-            // qualified name, whatever it declares.
-            if !readable(spelling) {
-                continue;
-            }
             let symbol = if target == reading.package {
                 own.get(name).copied()
             } else {
@@ -272,20 +262,30 @@ pub(crate) fn bind_references(
                     })
             };
             let full = format!("{target}.{name}");
-            let right = |spelling: &str| match reading.binds(spelling, target, name, symbol) {
-                Some((at, last)) => at == target && last == name,
-                // `flatc` resolves a later declaration of this schema from its
-                // short or its full name only.
-                None => target == reading.package && (spelling == name || spelling == full),
+            let right = |spelling: &str| {
+                leading_type(spelling).is_none()
+                    && match reading.binds(spelling, target, name, symbol) {
+                        Some((at, last)) => at == target && last == name,
+                        // `flatc` resolves a later declaration of this schema from its
+                        // short or its full name only.
+                        None => target == reading.package && (spelling == name || spelling == full),
+                    }
             };
             if right(spelling) {
                 continue;
             }
             let Some(other) = spellings(reading.package, target, name)
                 .into_iter()
-                .find(|other| readable(other) && right(other))
+                .find(|other| right(other))
             else {
-                return Err(refusal(&reading, spelling, target, name, symbol));
+                return Err(refusal(
+                    reading,
+                    &package.decls,
+                    spelling,
+                    target,
+                    name,
+                    symbol,
+                ));
             };
             let start = spelling.as_ptr() as usize - text.as_ptr() as usize;
             written.replace_range(start..start + spelling.len(), &other);
@@ -296,16 +296,61 @@ pub(crate) fn bind_references(
 }
 
 /// The refusal of a reference to `name` of `target`, written `spelling`, that
-/// no spelling binds. It names the package that takes the qualified name.
-fn refusal(
-    reading: &Reading,
+/// no spelling binds. Report why the fully qualified name fails.
+fn refusal<'a>(
+    mut reading: Reading<'a>,
+    decls: &[v2::Decl],
     spelling: &str,
     target: &str,
-    name: &str,
+    name: &'a str,
     symbol: Option<Symbol>,
 ) -> GenerateError {
     let package = reading.package;
     let full = format!("{target}.{name}");
+    let local_scalar = target == package && is_fbs_scalar_keyword(name);
+    // Only a struct or union gives its own name to a table. A scalar can
+    // share a generated table's name without declaring that table.
+    let local_table = target == package && symbol == Some(Symbol::Table);
+    let declared_table = local_table
+        && decls.iter().any(|decl| {
+            decl.name == name
+                && matches!(
+                    decl.kind,
+                    Some(v2::decl::Kind::StructDef(_) | v2::decl::Kind::UnionDef(_))
+                )
+        });
+    if let Some(first) = leading_type(target) {
+        let mut message = format!(
+            "package `{package}`: `{full}` cannot be referenced in the FlatBuffers schema: \
+             flatc reads the package segment `{first}` as a type. "
+        );
+        if local_scalar {
+            message.push_str(&format!(
+                "flatc reads the short name as the scalar `{name}`. "
+            ));
+        }
+        if !declared_table {
+            message.push_str("Rename the package segment.");
+            return GenerateError { message };
+        }
+        // Check the suggested order before reporting it. Another package
+        // can still take a relative name after the local table is declared.
+        if reading.declared.insert(name, Symbol::Table).is_none()
+            && spellings(package, target, name).iter().any(|candidate| {
+                leading_type(candidate).is_none()
+                    && reading
+                        .binds(candidate, target, name, symbol)
+                        .is_some_and(|(at, last)| at == target && last == name)
+            })
+        {
+            message.push_str(&format!(
+                "Declare `{name}` before this use, rename the declaration, or rename the package segment."
+            ));
+        } else {
+            message.push_str("Rename the declaration or the package segment.");
+        }
+        return GenerateError { message };
+    }
     let taker = |spelling: &str| {
         reading
             .binds(spelling, target, name, symbol)
@@ -313,7 +358,9 @@ fn refusal(
             .filter(|at| at != target)
     };
     let mut reasons = Vec::new();
-    if spelling != full
+    if local_scalar {
+        reasons.push(format!("flatc reads the short name as the scalar `{name}`"));
+    } else if spelling != full
         && let Some(other) = taker(spelling)
     {
         reasons.push(format!(
@@ -325,10 +372,15 @@ fn refusal(
             "package `{other}` takes the qualified name `{full}`"
         ));
     }
+    let reference = if local_scalar { name } else { &full };
+    let advice = if local_table && !declared_table {
+        "Rename the first package segment."
+    } else {
+        "Rename the declaration."
+    };
     GenerateError {
         message: format!(
-            "package `{package}`: `{full}` cannot be referenced in the FlatBuffers schema: {}. \
-             Rename the declaration.",
+            "package `{package}`: `{reference}` cannot be referenced in the FlatBuffers schema: {}. {advice}",
             reasons.join(", and ")
         ),
     }

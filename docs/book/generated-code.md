@@ -1301,25 +1301,24 @@ zero member and no optional use of it is accepted, as are `Null`, `NULL`, and an
 enum set, a union arm or a struct field named `null`. A source that this emit
 refuses for a value named `null` is accepted by the other emits.
 
-A struct, enum or union whose name is a FlatBuffers scalar type name, such as
-`bool`, `int` or `float32`, is referenced by its qualified name (`a.b.int`),
-because `flatc` reads the short name as the scalar. The FlatBuffers emit refuses
-a reference to such a declaration of the same package that no qualified name can
-bind: in a package whose first segment is a scalar type name or `string`
-(`flatc` rejects `int.x.int`), and where another package takes the qualified
-name. From the package `a.b`, `flatc` reads `a.b.int` in the packages `a.a.b`
-and `a.b.a.b` first. There, an `enum int` takes any reference, and a
-`struct int` or a `union int` takes a reference to a struct or a union only.
+The FlatBuffers emit uses the full name for a declaration of another package and
+for a struct, enum or union named like a scalar type, such as `bool`, `int` or
+`float32`. If `flatc` cannot read that name or would select another declaration,
+the emit tries omitting one or more leading package segments that the two
+packages share.
 
-A reference to a declaration of another package is written `pkg.Name`. `flatc`
-also reads that name below the namespaces of the referencing package: from `a.c`
-it reads `b.Z` in the package `a.b` before the package `b`. Where another
-declaration takes the name, the FlatBuffers emit drops the leading segments that
-the two package names share (`b.Z` for `a.b.Z`, from `a.c`). It refuses a
-reference that no spelling can bind, and names the package that takes the name.
-Rename one of the two declarations. A reference into a package whose first
-segment is a scalar type name or `string` is not changed or refused, and `flatc`
-rejects that schema.
+For example, `flatc` reads `int` at the start of `int.x.Zed` as a type. From
+`int.y`, the emit can write `x.Zed`. From `app`, it refuses the reference and
+asks you to rename the package segment `int`. The same rule applies to `string`
+and every FlatBuffers scalar type name.
+
+Within `a.b`, a reference to a local `struct int` normally uses `a.b.int`. If
+`flatc` can read a different `a.a.b.int` first, the emit can use `b.int` once
+the local table is declared. If the schema of `a.a.b` includes the schema of
+`a.b`, `flatc` always reads the local table first in this example and the full
+name stays. When no spelling selects the intended declaration in every include
+order, the emit refuses the reference and identifies the package segment or
+declaration to rename.
 
 ## Documentation in the generated code
 
