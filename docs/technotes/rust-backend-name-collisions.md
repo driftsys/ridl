@@ -225,10 +225,6 @@ Everything else is an addition or an absolute path to the same item. See
 [the FlatBuffers codec design record](../design/flatbuffers-codec.md) for the
 emitted shape.
 
-Declared Rust type and constant names, including type names derived from
-declared names, receive an item-level naming-lint allow when the emitted name
-requires it. The existing spelling and collision checks still apply.
-
 ## Not covered
 
 - Another backend's namespaces. The Kotlin backend (driftsys/ridlc-gen-kotlin)
