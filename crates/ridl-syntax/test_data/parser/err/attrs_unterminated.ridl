@@ -1,7 +1,7 @@
 package veh.attrs
 
-// The attr block never closes: the parser reports FORM-103 at its opening [
-// then resumes parsing at the interface body boundary.
+// The attr block never closes: the parser reports FORM-103 at its
+// opening `[`, then resumes parsing at the interface body boundary.
 interface Broken {
   command setGear(position: GearPosition) [
     require position != GearPosition.PARK

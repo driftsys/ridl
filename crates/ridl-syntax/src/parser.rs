@@ -102,16 +102,16 @@
 //! [`Parser::expect`] never consumes on a mismatch, so a stuck cursor could
 //! otherwise re-report at the same offset on every unwind step — a closed
 //! 200-level type nesting once produced over a thousand diagnostics piled on a
-//! single token. The parser records at most one [`SyntaxError`] per token start
-//! offset. Because the cursor only ever moves forward, suppressing an error at
-//! the offset where the parser stood for the previous error is exactly "one
-//! diagnostic per source position". FORM-103 follows the same rule for the
-//! token where the delimiter is found unclosed, although its range is the
-//! opening delimiter. A run of garbage therefore collapses to one diagnostic
+//! single token. The parser records at most one [`SyntaxError`] for each token
+//! that the cursor stands at. The cursor only ever moves forward, so it is
+//! enough to compare with the cursor offset of the previous error. FORM-103
+//! follows the same rule for the token where the delimiter is found unclosed,
+//! although its range is the opening delimiter, so its range can start where
+//! the range of an earlier error starts. A run of garbage therefore collapses to one diagnostic
 //! plus one `ErrorNode`, and the pathological nesting inputs report a small,
 //! constant number of diagnostics instead of one per unwound level.
 //!
-//! The profile-boundary **TYPL-302** is the one exception: a positional
+//! The profile-boundary **TYPL-302** is the one exception to this limit: a positional
 //! FORM-101 can land on a duration or `@` token first (`[0..10ms]` fails the
 //! `]` check at `10ms`), and the profile-boundary fact is the higher-value
 //! diagnostic, so both are recorded. A TYPL-302 token is always consumed where
@@ -526,7 +526,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Records an error spanning the current significant token (or the end of
-    /// input), unless a diagnostic already sits at that start offset.
+    /// input), unless the previous error was reported at the same token.
     ///
     /// The cursor only ever moves forward, so the start offset here is
     /// non-decreasing across calls; comparing against the position of the last
@@ -3576,60 +3576,107 @@ interface I {{
 
     #[test]
     fn unclosed_delimiters_report_their_opening_tokens() {
-        for (profile, source, openings) in [
+        for (profile, source, opening) in [
             (
                 Profile::Ridl,
                 "package p\ninterface I {\n signal s : Speed @10ms\ninterface J {}",
-                "{",
+                '{',
             ),
             (
                 Profile::Ridl,
                 "package p\ninterface I {\n signal s : Speed @10ms",
-                "{",
+                '{',
             ),
             (
                 Profile::Ridl,
                 "package p\nservice S {\n signal s : Speed @10ms",
-                "{",
+                '{',
             ),
-            (Profile::Typl, "package p\nstruct S {\n f: Speed", "{"),
-            (Profile::Rsdl, "package p\ncomponent C {", "{"),
+            (Profile::Typl, "package p\nstruct S {\n f: Speed", '{'),
+            (Profile::Rsdl, "package p\ncomponent C {", '{'),
             (
                 Profile::Ridl,
                 "package p\ninterface I { command c (x: Speed }",
-                "(",
+                '(',
             ),
             (
                 Profile::Ridl,
                 "package p\ninterface I { command c() [key }",
-                "[",
+                '[',
             ),
             (
                 Profile::Ridl,
                 "package p\ninterface I { command c (x: Speed",
-                "(",
+                '(',
             ),
             (
                 Profile::Ridl,
                 "package p\ninterface I { signal s: Speed [key=(1 }",
-                "(",
+                '(',
             ),
-            (Profile::Typl, "package p\nstruct S { f: (x: Speed }", "("),
+            (
+                Profile::Rsdl,
+                "package p\ncomponent C {\ncomponent D {}\n",
+                '{',
+            ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I { command c() [key",
+                '[',
+            ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I { signal s: Speed [key=(1",
+                '(',
+            ),
+            (Profile::Typl, "package p\nstruct S { f: (x: Speed }", '('),
         ] {
             let parsed = parse(source, profile);
             assert_eq!(parsed.syntax().text().to_string(), source);
-            let expected: Vec<_> = openings
-                .chars()
-                .map(|opening| {
-                    let start = TextSize::new(source.find(opening).unwrap() as u32);
-                    SyntaxError {
-                        code: "FORM-103",
-                        message: format!("unclosed `{opening}`"),
-                        range: TextRange::at(start, TextSize::new(1)),
-                    }
-                })
-                .collect();
+            let start = TextSize::new(source.find(opening).unwrap() as u32);
+            let expected = [SyntaxError {
+                code: "FORM-103",
+                message: format!("unclosed `{opening}`"),
+                range: TextRange::at(start, TextSize::new(1)),
+            }];
             assert_eq!(parsed.errors(), expected, "{source}");
+        }
+    }
+
+    #[test]
+    fn unclosed_delimiter_errors_are_in_source_order() {
+        for (source, expected) in [
+            // An error before the unclosed block and one inside it.
+            (
+                "package p\ntype A: 042\ninterface I {\n ] garbage\n signal s : Speed @10ms\ninterface J {}",
+                vec![
+                    ("FORM-101", 18, 21),
+                    ("FORM-103", 34, 35),
+                    ("FORM-102", 37, 38),
+                ],
+            ),
+            // Two separate unclosed blocks.
+            (
+                "package p\ninterface I {\ninterface J {",
+                vec![("FORM-103", 22, 23), ("FORM-103", 36, 37)],
+            ),
+            // The missing name is reported at the same `{`, and first.
+            (
+                "package p\ninterface {\ninterface J {}",
+                vec![("FORM-101", 20, 21), ("FORM-103", 20, 21)],
+            ),
+            // The `{` is found unclosed where another error was reported.
+            (
+                "package p\ninterface I { signal s: ",
+                vec![("FORM-101", 34, 34)],
+            ),
+        ] {
+            let found: Vec<_> = parse(source, Profile::Ridl)
+                .errors()
+                .iter()
+                .map(|e| (e.code, u32::from(e.range.start()), u32::from(e.range.end())))
+                .collect();
+            assert_eq!(found, expected, "{source}");
         }
     }
 
