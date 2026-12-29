@@ -1402,6 +1402,8 @@ impl ServerState {
     /// `textDocument/definition`: the declaration site of the symbol the cursor
     /// names, resolved through imports and qualified references, or
     /// the target of the doc link under the cursor (ADR-0026).
+    /// A contract clause also leads to the parameter, signal or enum member
+    /// under the cursor.
     ///
     /// In an `.rsdl` file, the declaration an rsdl reference names.
     fn goto_definition(

@@ -9004,3 +9004,188 @@ service Inline {
     shut_down(&client, 16);
     server.join().unwrap().unwrap();
 }
+
+#[test]
+fn contract_rename_rejects_local_capture() {
+    let dir = TempDir::new("contract-capture");
+    let text = "package demo
+type Lvl : integer [0..10]
+const TOP : Lvl = 9
+enum Mode { ON = 1 }
+interface Ctl {
+  signal SIGNAL : Lvl @[1s..2s]
+  command c(PARAM: Lvl, Setting: Mode) [ require PARAM <= TOP && Setting == Mode.ON ] @[..1s]
+  command s() [ require SIGNAL <= TOP ] @[..1s]
+  command unrelated(UNRELATED: Lvl) [ require UNRELATED > 0 ] @[..1s]
+}
+interface Other {
+  signal SAFE : Lvl @[1s..2s]
+  query q(): Lvl [ ensure result <= TOP ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    for (old, new) in [("TOP", "PARAM"), ("TOP", "SIGNAL"), ("Mode", "Setting")] {
+        let response = rename_raw(&client, 10, uri.clone(), find_pos(text, old, 0), new);
+        assert!(
+            response
+                .response_result
+                .as_ref()
+                .is_err_and(|error| error.message.contains("already names")),
+            "{old} -> {new}: {response:?}"
+        );
+    }
+    for new in ["SAFE", "UNRELATED"] {
+        let edit = rename_at(&client, 11, uri.clone(), find_pos(text, "TOP", 0), new);
+        assert_eq!(edits_for(&edit, &uri).len(), 4);
+    }
+    shut_down(&client, 12);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_result_enum_head() {
+    let dir = TempDir::new("contract-result-enum");
+    let text = "package demo
+enum result { ON = 1 }
+interface Ctl {
+  command c(mode: result) [ require mode == result.ON ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    let cursor = pos_in(text, "result.ON", 0, 1);
+    assert_eq!(
+        definition_at(&client, 10, uri.clone(), cursor),
+        Some(lt::GotoDefinitionResponse::Scalar(lt::Location {
+            uri: uri.clone(),
+            range: range_of(text, "result", 0),
+        }))
+    );
+    let refs = references_at(&client, 11, uri.clone(), find_pos(text, "result", 0), false).unwrap();
+    assert!(
+        refs.iter()
+            .any(|loc| loc.range == range_of(text, "result", 2))
+    );
+    let edit = rename_at(&client, 12, uri.clone(), cursor, "Mode");
+    assert_eq!(edits_for(&edit, &uri).len(), 3);
+    shut_down(&client, 13);
+    server.join().unwrap().unwrap();
+}
+
+const SECOND_LOCAL_CONTRACT: &str = "package demo
+type Lvl : integer [0..10]
+const TOP : Lvl = 9
+interface Ctl {
+  signal first : Lvl @[1s..2s]
+  signal TOP : Lvl @[1s..2s]
+  command c(first: Lvl, TOP: Lvl) [ require TOP > 0 ] @[..1s]
+  command s() [ require TOP > 0 ] @[..1s]
+}
+";
+
+#[test]
+fn contract_second_local_definitions() {
+    let dir = TempDir::new("contract-second-local");
+    let text = SECOND_LOCAL_CONTRACT;
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    for (use_index, decl_index) in [(0, 2), (1, 1)] {
+        let cursor = pos_in(text, "require TOP", use_index, 9);
+        assert_eq!(
+            scalar_location(definition_at(&client, 10, uri.clone(), cursor)).range,
+            range_of(text, "TOP", decl_index)
+        );
+        assert!(references_at(&client, 11, uri.clone(), cursor, false).is_none());
+    }
+    shut_down(&client, 13);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_shadowed_hover() {
+    let dir = TempDir::new("contract-shadowed-hover");
+    let text = SECOND_LOCAL_CONTRACT;
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    for (use_index, expected) in [(0, "param Ctl.c.TOP"), (1, "signal Ctl.TOP")] {
+        let value = hover_markdown(
+            &client,
+            12,
+            uri.clone(),
+            pos_in(text, "require TOP", use_index, 9),
+        );
+        assert!(value.contains(expected), "{value}");
+    }
+    shut_down(&client, 13);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_result_value_definition() {
+    let dir = TempDir::new("contract-result-value");
+    let text = "package demo
+type Lvl : integer [0..10]
+const result : Lvl = 9
+interface Ctl {
+  query q(): Lvl [ ensure result > 0 ] @[..1s]
+  command c(result: Lvl) [ require result > 0 ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    assert!(
+        definition_at(
+            &client,
+            10,
+            uri.clone(),
+            pos_in(text, "ensure result", 0, 8)
+        )
+        .is_none()
+    );
+    assert_eq!(
+        scalar_location(definition_at(
+            &client,
+            11,
+            uri.clone(),
+            pos_in(text, "require result", 0, 9)
+        ))
+        .range,
+        range_of(text, "result", 2)
+    );
+    shut_down(&client, 12);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn contract_non_value_names_are_not_references() {
+    let dir = TempDir::new("contract-non-values");
+    let text = "package demo
+type Lvl : integer [0..10]
+struct Data { value : Lvl }
+enum Mode { ON = 1 }
+interface Ctl {
+  command c() [ require Mode == Mode.member && Lvl == Data ] @[..1s]
+}
+";
+    let uri = write_demo_file(&dir, "demo.ridl", text);
+    let (client, server) = start(uri_of(dir.path()));
+    for (pattern, offset) in [
+        ("Mode == ", 1),
+        ("Mode.member", 1),
+        ("Lvl == ", 1),
+        ("== Data", 4),
+    ] {
+        let cursor = pos_in(text, pattern, 0, offset);
+        assert!(
+            references_at(&client, 10, uri.clone(), cursor, false).is_none(),
+            "{pattern}"
+        );
+        assert!(
+            definition_at(&client, 11, uri.clone(), cursor).is_none(),
+            "{pattern}"
+        );
+    }
+    shut_down(&client, 12);
+    server.join().unwrap().unwrap();
+}

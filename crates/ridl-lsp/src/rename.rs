@@ -34,8 +34,9 @@
 //! `prepareRename`): the new name is a reserved word, it violates the case
 //! convention (general form §3 R7 — a type stays CamelCase, a constant stays
 //! SCREAMING_SNAKE), or it collides with an existing binding in a package the
-//! rename would touch. A binding is a declaration or an import, under its
-//! alias or its last segment; the import the rename rewrites is not counted.
+//! rename would touch or a local name at an edited contract reference. A package
+//! binding is a declaration or an import, under its alias or its last segment.
+//! The import the rename rewrites is excluded from this check.
 
 use ridl_core::db::InputFile;
 use ridl_core::package::{Package, Workspace};
@@ -62,8 +63,8 @@ pub enum RenameError {
     Reserved(String),
     /// The new name breaks the case convention for the symbol's kind.
     CaseConvention(String),
-    /// The new name already names a declaration or an import in an affected
-    /// package.
+    /// The new name already names a declaration, import or local value in an
+    /// affected package.
     Collision(String),
 }
 
@@ -77,7 +78,9 @@ impl RenameError {
             }
             RenameError::CaseConvention(message) => message.clone(),
             RenameError::Collision(name) => {
-                format!("`{name}` already names a declaration or an import in an affected package")
+                format!(
+                    "`{name}` already names a declaration, import or local value in an affected package"
+                )
             }
         }
     }
@@ -189,6 +192,9 @@ pub fn rename_symbol(
             || (range == segment && explicit_alias(db, packages, reference_file, &target))
         {
             continue;
+        }
+        if nav::clause_name_collision(db, reference_file, segment, new_name, target.kind) {
+            return Err(RenameError::Collision(new_name.to_string()));
         }
         edits.push(Edit {
             file: reference_file,
