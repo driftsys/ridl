@@ -52,11 +52,29 @@ fn drive(driver: &str, args: &[&str], root: &Path, lib: &Path, context: &str) {
 }
 
 fn drive_in(edition: &str, driver: &str, args: &[&str], root: &Path, lib: &Path, context: &str) {
-    let ridl_rt = rustc::ridl_rt_rlib(root);
+    drive_with_std(edition, driver, args, root, lib, context, true);
+}
+
+fn drive_with_std(
+    edition: &str,
+    driver: &str,
+    args: &[&str],
+    root: &Path,
+    lib: &Path,
+    context: &str,
+    std: bool,
+) {
+    let ridl_rt = if std {
+        rustc::ridl_rt_rlib(root)
+    } else {
+        rustc::ridl_rt_rlib_without_std(root)
+    };
     let mut command = Command::new(driver);
+    command.args(["--edition", edition, "--crate-name", "generated"]);
+    if std {
+        command.args(["--cfg", r#"feature="std""#]);
+    }
     command
-        .args(["--edition", edition, "--crate-name", "generated"])
-        .args(["--cfg", r#"feature="std""#])
         .arg("--extern")
         .arg(format!("ridl_rt={}", ridl_rt.display()))
         .args(args)
@@ -1046,6 +1064,90 @@ service Self {
         for edition in ["2021", "2024"] {
             for driver in ["rustc", "clippy-driver"] {
                 drive_in(edition, driver, &args, dir.path(), &lib, encodings);
+            }
+        }
+    }
+}
+
+#[test]
+fn member_names_pass_naming_lints() {
+    let source = r#"package demo
+struct Holder {
+    d__e : boolean
+    s__t : string [0..8]
+    o__p : integer?
+    a__r : [boolean; 2]
+    m__p : [integer : boolean; 0..2]
+    t__p : (x__y : boolean, z : boolean)
+    i__n : boolean = true
+}
+struct Plain { d_e : boolean h__ : boolean }
+type Level : integer [0..100]
+enum Mode { A__B = 0 }
+enumset Bits { A__B = 0 }
+union Choice { a__b : Holder }
+interface Child {
+    signal level : Level @10ms
+    command set(value : Level)
+}
+interface Panel {
+    signal s__g : Level @10ms
+    signal signal_ : Level @10ms
+    event e__v : Holder
+    event event_ : Holder
+    command c__m(p__a : Level)
+    command plain(p__a : Level)
+    command pair(p__a : Level, other : Level)
+    command command_(value : Level)
+    query q__r(p__a : Level) : Level [require p__a > 0]
+    query checked(p__a : Level) : Level [require p__a > 0]
+    query query_(value : Level) : Level
+    fixed f__x : Level
+    fixed fixed_ : Level
+    query st__ream(value : Level) : <Holder>
+    query stream_(value : Level) : <Holder>
+    command up__load(data : <Holder>)
+    command upload_(data : <Holder>)
+    query up__query(data : <Holder>) : Level
+    query uploadQuery_(data : <Holder>) : Level
+    n__s : Child
+    n__a : [Child; 2]
+    nested_ : Child
+}
+interface Bad__Name { signal s__g : Level @10ms }
+service InlineService { event e__v : Holder }
+
+"#;
+    for (encodings, expected) in [
+        ("", 3),
+        ("\"flatbuffers\"", 68),
+        ("\"proto3\"", 59),
+        ("\"podbuf\"", 71),
+        (EVERY, 80),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = build(dir.path(), encodings, &[("a", "demo", source)]);
+        let code = std::fs::read_to_string(lib.with_file_name("demo.rs")).unwrap();
+        assert!(code.contains("#[allow(non_snake_case)]\npub struct Holder {"));
+        assert!(!code.contains("#[allow(non_snake_case)]\npub struct Plain {"));
+        assert_eq!(
+            code.matches("#[allow(non_snake_case)]").count(),
+            expected,
+            "{encodings}"
+        );
+        if !encodings.is_empty() {
+            assert_interface(&lib, "demo", "panel");
+            assert_interface(&lib, "demo", "bad__name");
+            assert_interface(&lib, "demo", "inline_service");
+        }
+        let mut args = METADATA.to_vec();
+        args.extend(["-o", "libgenerated.rmeta"]);
+        for edition in ["2021", "2024"] {
+            for driver in ["rustc", "clippy-driver"] {
+                drive_in(edition, driver, &args, dir.path(), &lib, encodings);
+                if encodings == EVERY {
+                    drive_with_std(edition, driver, &args, dir.path(), &lib, encodings, false);
+                }
             }
         }
     }

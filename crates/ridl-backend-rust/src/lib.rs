@@ -1135,6 +1135,7 @@ fn render_allowing(
     let mut file: syn::File = syn::parse2(tokens).map_err(|err| GenerateError {
         message: format!("generated Rust does not parse: {err}"),
     })?;
+    allow_snake_names(&mut file.items);
     deprecated::allow_uses(deprecated, &mut file.items);
 
     Ok(Generated {
@@ -3113,6 +3114,99 @@ fn non_upper_case_globals(name: &str) -> bool {
 
 fn allow_type_name(name: &Ident) -> Option<TokenStream> {
     non_camel_case_types(&name.to_string()).then(|| quote! { #[allow(non_camel_case_types)] })
+}
+
+/// Rust ignores leading and trailing underscores when checking a snake name.
+fn non_snake_case(name: &str) -> bool {
+    let name = name.trim_start_matches("r#").trim_matches('_');
+    name.contains("__") || name.contains(char::is_uppercase)
+}
+
+fn allow_snake_name(name: &Ident) -> Option<syn::Attribute> {
+    non_snake_case(&name.to_string()).then(|| syn::parse_quote! { #[allow(non_snake_case)] })
+}
+
+/// A function signature can carry both a derived name and declared parameter
+/// names. Rust does not check the method name in a trait implementation.
+fn allow_snake_signature(
+    sig: &syn::Signature,
+    attrs: &mut Vec<syn::Attribute>,
+    check_method: bool,
+) {
+    let allow = if check_method {
+        allow_snake_name(&sig.ident)
+    } else {
+        None
+    };
+    let allow = allow.or_else(|| {
+        sig.inputs.iter().find_map(|arg| {
+            let syn::FnArg::Typed(arg) = arg else {
+                return None;
+            };
+            let syn::Pat::Ident(param) = arg.pat.as_ref() else {
+                return None;
+            };
+            allow_snake_name(&param.ident)
+        })
+    });
+    if let Some(allow) = allow
+        && !attrs.iter().any(|attr| {
+            attr.path().is_ident("allow")
+                && attr.meta.require_list().is_ok_and(|list| {
+                    list.tokens.clone().into_iter().any(|token| {
+                        matches!(token, proc_macro2::TokenTree::Ident(lint) if lint == "non_snake_case")
+                    })
+                })
+        })
+    {
+        attrs.push(allow);
+    }
+}
+
+/// Apply the naming rule to the assembled items, where both the declared and
+/// derived names have their final spelling.
+fn allow_snake_names(items: &mut [syn::Item]) {
+    for item in items {
+        match item {
+            syn::Item::Mod(module) => {
+                if let Some(allow) = allow_snake_name(&module.ident) {
+                    // The module name requires the allow on the mod item,
+                    // which also covers every item inside it.
+                    module.attrs.push(allow);
+                } else if let Some((_, items)) = &mut module.content {
+                    allow_snake_names(items);
+                }
+            }
+            syn::Item::Struct(item) => {
+                // Rust checks field names at the struct's lint level.
+                item.attrs.extend(
+                    item.fields
+                        .iter()
+                        .find_map(|field| field.ident.as_ref().and_then(allow_snake_name)),
+                );
+            }
+            syn::Item::Fn(item) => allow_snake_signature(&item.sig, &mut item.attrs, true),
+            syn::Item::Impl(item) => {
+                for member in &mut item.items {
+                    if let syn::ImplItem::Fn(method) = member {
+                        allow_snake_signature(
+                            &method.sig,
+                            &mut method.attrs,
+                            item.trait_.is_none(),
+                        );
+                    }
+                }
+            }
+            syn::Item::Trait(item) => {
+                for member in &mut item.items {
+                    if let syn::TraitItem::Fn(method) = member {
+                        allow_snake_signature(&method.sig, &mut method.attrs, true);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Clippy checks unexported type names of more than two ASCII capitals.
