@@ -52,11 +52,29 @@ fn drive(driver: &str, args: &[&str], root: &Path, lib: &Path, context: &str) {
 }
 
 fn drive_in(edition: &str, driver: &str, args: &[&str], root: &Path, lib: &Path, context: &str) {
-    let ridl_rt = rustc::ridl_rt_rlib(root);
+    drive_with_std(edition, driver, args, root, lib, context, true);
+}
+
+fn drive_with_std(
+    edition: &str,
+    driver: &str,
+    args: &[&str],
+    root: &Path,
+    lib: &Path,
+    context: &str,
+    std: bool,
+) {
+    let ridl_rt = if std {
+        rustc::ridl_rt_rlib(root)
+    } else {
+        rustc::ridl_rt_rlib_without_std(root)
+    };
     let mut command = Command::new(driver);
+    command.args(["--edition", edition, "--crate-name", "generated"]);
+    if std {
+        command.args(["--cfg", r#"feature="std""#]);
+    }
     command
-        .args(["--edition", edition, "--crate-name", "generated"])
-        .args(["--cfg", r#"feature="std""#])
         .arg("--extern")
         .arg(format!("ridl_rt={}", ridl_rt.display()))
         .args(args)
@@ -1048,5 +1066,191 @@ service Self {
                 drive_in(edition, driver, &args, dir.path(), &lib, encodings);
             }
         }
+    }
+}
+
+#[test]
+fn member_names_pass_naming_lints() {
+    let source = r#"package demo
+struct Holder {
+    d__e : boolean
+    s__t : string [0..8]
+    o__p : integer?
+    a__r : [boolean; 2]
+    m__p : [integer : boolean; 0..2]
+    t__p : (x__y : boolean, z : boolean)
+    i__n : boolean = true
+}
+struct Plain { d_e : boolean h__ : boolean }
+type Level : integer [0..100]
+enum Mode { A__B = 0 }
+enumset Bits { A__B = 0 }
+union Choice { a__b : Holder }
+interface Child {
+    signal level : Level @10ms
+    command set(value : Level)
+}
+interface Panel {
+    signal s__g : Level @10ms
+    signal signal_ : Level @10ms
+    event e__v : Holder
+    event event_ : Holder
+    command c__m(p__a : Level)
+    command plain(p__a : Level)
+    command pair(p__a : Level, other : Level)
+    command command_(value : Level)
+    query q__r(p__a : Level) : Level [require p__a > 0]
+    query checked(p__a : Level) : Level [require p__a > 0]
+    query query_(value : Level) : Level
+    fixed f__x : Level
+    fixed fixed_ : Level
+    query st__ream(value : Level) : <Holder>
+    query stream_(value : Level) : <Holder>
+    command up__load(data : <Holder>)
+    command upload_(data : <Holder>)
+    query up__query(data : <Holder>) : Level
+    query uploadQuery_(data : <Holder>) : Level
+    n__s : Child
+    n__a : [Child; 2]
+    nested_ : Child
+}
+interface Bad__Name { signal s__g : Level @10ms }
+service InlineService { event e__v : Holder }
+
+"#;
+    for (encodings, expected) in [
+        ("", 3),
+        ("\"flatbuffers\"", 68),
+        ("\"proto3\"", 59),
+        ("\"podbuf\"", 71),
+        (EVERY, 80),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = build(dir.path(), encodings, &[("a", "demo", source)]);
+        let code = std::fs::read_to_string(lib.with_file_name("demo.rs")).unwrap();
+        assert!(code.contains("#[allow(non_snake_case)]\npub struct Holder {"));
+        assert!(!code.contains("#[allow(non_snake_case)]\npub struct Plain {"));
+        // `Child` has no name that draws the lint.
+        for method in ["fn set(", "fn level("] {
+            let mut lines = code.lines().map(str::trim);
+            let mut previous = "";
+            assert_eq!(code.contains(method), !encodings.is_empty(), "{method}");
+            assert!(lines.all(|line| {
+                let allowed = previous == "#[allow(non_snake_case)]";
+                previous = line;
+                !(allowed && line.contains(method))
+            }));
+        }
+        assert_eq!(
+            code.matches("#[allow(non_snake_case)]").count(),
+            expected,
+            "{encodings}"
+        );
+        if !encodings.is_empty() {
+            assert_interface(&lib, "demo", "panel");
+            assert_interface(&lib, "demo", "bad__name");
+            assert_interface(&lib, "demo", "inline_service");
+        }
+        let mut args = METADATA.to_vec();
+        args.extend(["-o", "libgenerated.rmeta"]);
+        for edition in ["2021", "2024"] {
+            // `clippy-driver` also reports every lint of rustc.
+            drive_in(edition, "clippy-driver", &args, dir.path(), &lib, encodings);
+            if encodings == EVERY {
+                drive_with_std(
+                    edition,
+                    "clippy-driver",
+                    &args,
+                    dir.path(),
+                    &lib,
+                    encodings,
+                    false,
+                );
+            }
+        }
+    }
+}
+
+/// MANI-006 checks the package name of a manifest only, so a package in a
+/// subdirectory can have a name that draws the lint. Its name is a module of
+/// the crate root, and a module of `instances` when the system has a component
+/// of the package.
+#[test]
+fn package_names_pass_naming_lints() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("ridl.toml"),
+        "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n[backend.rust]\nencodings = [\"podbuf\"]\n",
+    )
+    .unwrap();
+    for (folder, file, source) in [
+        (
+            "sub__dir",
+            "api.ridl",
+            "package demo.sub__dir\ntype Level : integer [0..100]\nservice Panel { signal level : Level @[100ms..1s] }\n",
+        ),
+        (
+            "sub__dir",
+            "parts.rsdl",
+            "package demo.sub__dir\ncomponent Lamp { offers Panel }\ncomponent Eye { requires Panel }\n",
+        ),
+        (
+            "sub__dir/in_ner",
+            "inner.ridl",
+            "package demo.sub__dir.in_ner\ntype Inner : integer [0..100]\n",
+        ),
+        (
+            "leaf__dir",
+            "leaf.ridl",
+            "package demo.leaf__dir\ntype Leaf : integer [0..100]\n",
+        ),
+        (
+            "inNer",
+            "camel.ridl",
+            "package demo.inNer\ntype Camel : integer [0..100]\n",
+        ),
+        (
+            "top",
+            "system.rsdl",
+            "package demo.top\nimport demo.sub__dir.Lamp\nimport demo.sub__dir.Eye\nsystem Top { Lamp Eye }\n",
+        ),
+    ] {
+        let folder = dir.path().join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(file), source).unwrap();
+    }
+    let out = dir.path().join("generated");
+    let run = ridlc::run_build(
+        dir.path(),
+        &out,
+        &[ridlc::Emit::Rust],
+        ridl_core::Frozen::No,
+    )
+    .expect("the build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    let lib = out.join("lib.rs");
+    let root = std::fs::read_to_string(&lib).unwrap();
+    assert_eq!(
+        root.matches("#[allow(non_snake_case)]").count(),
+        3,
+        "{root}"
+    );
+    let instances = std::fs::read_to_string(out.join("__ridl_instances.rs")).unwrap();
+    assert!(
+        instances.contains("#[allow(non_snake_case)]\npub mod sub__dir")
+            || instances.contains("#[allow(non_snake_case)]\n    pub mod sub__dir"),
+        "{instances}"
+    );
+    let mut args = METADATA.to_vec();
+    args.extend(["-o", "libgenerated.rmeta"]);
+    for edition in ["2021", "2024"] {
+        drive_in(
+            edition,
+            "clippy-driver",
+            &args,
+            dir.path(),
+            &lib,
+            "package names",
+        );
     }
 }

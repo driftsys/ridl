@@ -2539,6 +2539,13 @@ fn render_lib_rs(package_names: &[String], preamble: &str, wasm: bool, instances
     fn render(node: &Node, depth: usize, out: &mut String) {
         let pad = "    ".repeat(depth);
         for (segment, child) in &node.children {
+            // A lint on the name of a module reads the level at the `mod`
+            // item, so the allow also covers the contents of the module.
+            let allow_name = if ridl_backend_rust::non_snake_case(segment) {
+                format!("{pad}#[allow(non_snake_case)]\n")
+            } else {
+                String::new()
+            };
             match &child.file {
                 Some(file) if child.children.is_empty() => {
                     // Every module loaded from a generated file is skipped by
@@ -2546,6 +2553,7 @@ fn render_lib_rs(package_names: &[String], preamble: &str, wasm: bool, instances
                     // layout `cargo fmt --check` would otherwise reject.
                     out.push_str(&format!("{pad}#[rustfmt::skip]\n"));
                     out.push_str(&format!("{pad}#[path = \"{file}\"]\n"));
+                    out.push_str(&allow_name);
                     out.push_str(&format!("{pad}pub mod {segment};\n"));
                 }
                 _ => {
@@ -2556,6 +2564,7 @@ fn render_lib_rs(package_names: &[String], preamble: &str, wasm: bool, instances
                     // this module at `.` keeps its children's own `#[path]`
                     // attributes resolving against the flat output directory.
                     out.push_str(&format!("{pad}#[path = \".\"]\n"));
+                    out.push_str(&allow_name);
                     out.push_str(&format!("{pad}pub mod {segment} {{\n"));
                     if let Some(file) = &child.file {
                         // `segment` is itself a package as well as a
