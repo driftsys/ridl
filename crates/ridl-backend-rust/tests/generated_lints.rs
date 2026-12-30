@@ -1130,6 +1130,17 @@ service InlineService { event e__v : Holder }
         let code = std::fs::read_to_string(lib.with_file_name("demo.rs")).unwrap();
         assert!(code.contains("#[allow(non_snake_case)]\npub struct Holder {"));
         assert!(!code.contains("#[allow(non_snake_case)]\npub struct Plain {"));
+        // `Child` has no name that draws the lint.
+        for method in ["fn set(", "fn level("] {
+            let mut lines = code.lines().map(str::trim);
+            let mut previous = "";
+            assert_eq!(code.contains(method), !encodings.is_empty(), "{method}");
+            assert!(lines.all(|line| {
+                let allowed = previous == "#[allow(non_snake_case)]";
+                previous = line;
+                !(allowed && line.contains(method))
+            }));
+        }
         assert_eq!(
             code.matches("#[allow(non_snake_case)]").count(),
             expected,
@@ -1143,12 +1154,92 @@ service InlineService { event e__v : Holder }
         let mut args = METADATA.to_vec();
         args.extend(["-o", "libgenerated.rmeta"]);
         for edition in ["2021", "2024"] {
-            for driver in ["rustc", "clippy-driver"] {
-                drive_in(edition, driver, &args, dir.path(), &lib, encodings);
-                if encodings == EVERY {
-                    drive_with_std(edition, driver, &args, dir.path(), &lib, encodings, false);
-                }
+            // `clippy-driver` also reports every lint of rustc.
+            drive_in(edition, "clippy-driver", &args, dir.path(), &lib, encodings);
+            if encodings == EVERY {
+                drive_with_std(
+                    edition,
+                    "clippy-driver",
+                    &args,
+                    dir.path(),
+                    &lib,
+                    encodings,
+                    false,
+                );
             }
         }
+    }
+}
+
+/// MANI-006 checks the package name of a manifest only, so a package in a
+/// subdirectory can have a double underscore. Its name is a module of the crate
+/// root, and a module of `instances` when it declares a component.
+#[test]
+fn package_names_pass_naming_lints() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("ridl.toml"),
+        "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n[backend.rust]\nencodings = [\"podbuf\"]\n",
+    )
+    .unwrap();
+    for (folder, file, source) in [
+        (
+            "sub__dir",
+            "api.ridl",
+            "package demo.sub__dir\ntype Level : integer [0..100]\nservice Panel { signal level : Level @[100ms..1s] }\n",
+        ),
+        (
+            "sub__dir",
+            "parts.rsdl",
+            "package demo.sub__dir\ncomponent Lamp { offers Panel }\ncomponent Eye { requires Panel }\n",
+        ),
+        (
+            "sub__dir/in_ner",
+            "inner.ridl",
+            "package demo.sub__dir.in_ner\ntype Inner : integer [0..100]\n",
+        ),
+        (
+            "top",
+            "system.rsdl",
+            "package demo.top\nimport demo.sub__dir.Lamp\nimport demo.sub__dir.Eye\nsystem Top { Lamp Eye }\n",
+        ),
+    ] {
+        let folder = dir.path().join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(file), source).unwrap();
+    }
+    let out = dir.path().join("generated");
+    let run = ridlc::run_build(
+        dir.path(),
+        &out,
+        &[ridlc::Emit::Rust],
+        ridl_core::Frozen::No,
+    )
+    .expect("the build runs");
+    assert!(!run.has_error(), "{:?}", run.diagnostics);
+    let lib = out.join("lib.rs");
+    let root = std::fs::read_to_string(&lib).unwrap();
+    assert_eq!(
+        root.matches("#[allow(non_snake_case)]").count(),
+        1,
+        "{root}"
+    );
+    let instances = std::fs::read_to_string(out.join("__ridl_instances.rs")).unwrap();
+    assert!(
+        instances.contains("#[allow(non_snake_case)]\npub mod sub__dir")
+            || instances.contains("#[allow(non_snake_case)]\n    pub mod sub__dir"),
+        "{instances}"
+    );
+    let mut args = METADATA.to_vec();
+    args.extend(["-o", "libgenerated.rmeta"]);
+    for edition in ["2021", "2024"] {
+        drive_in(
+            edition,
+            "clippy-driver",
+            &args,
+            dir.path(),
+            &lib,
+            "package names",
+        );
     }
 }

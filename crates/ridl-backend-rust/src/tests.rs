@@ -8478,6 +8478,11 @@ fn naming_predicates_match_compiler() {
         "ABC",
         "AB1",
         "A_BC",
+        "d_e",
+        "d__e",
+        "h__",
+        "__h",
+        "r#move",
     ] {
         for (lint, declaration, predicted) in [
             (
@@ -8494,6 +8499,11 @@ fn naming_predicates_match_compiler() {
                 "clippy::upper_case_acronyms",
                 format!("pub(crate) struct {name};"),
                 super::upper_case_acronyms(name),
+            ),
+            (
+                "non_snake_case",
+                format!("pub fn {name}() {{}}"),
+                super::non_snake_case(name),
             ),
         ] {
             let line = expected.len() + 1;
@@ -8517,6 +8527,8 @@ fn naming_predicates_match_compiler() {
             "non_upper_case_globals",
             "-W",
             "clippy::upper_case_acronyms",
+            "-W",
+            "non_snake_case",
         ])
         .arg(&source)
         .output()

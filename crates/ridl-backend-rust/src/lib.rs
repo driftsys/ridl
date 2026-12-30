@@ -3116,8 +3116,10 @@ fn allow_type_name(name: &Ident) -> Option<TokenStream> {
     non_camel_case_types(&name.to_string()).then(|| quote! { #[allow(non_camel_case_types)] })
 }
 
-/// Rust ignores leading and trailing underscores when checking a snake name.
-fn non_snake_case(name: &str) -> bool {
+/// Whether rustc's `non_snake_case` lint reports `name`, a name as emitted. The
+/// lint ignores leading and trailing underscores. `ridlc` reads it for the
+/// package modules of the crate root.
+pub fn non_snake_case(name: &str) -> bool {
     let name = name.trim_start_matches("r#").trim_matches('_');
     name.contains("__") || name.contains(char::is_uppercase)
 }

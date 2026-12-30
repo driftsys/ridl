@@ -160,8 +160,9 @@ declared names, including interface and member descriptors, follow the same
 rules. A struct carries `#[allow(non_snake_case)]` when a field name draws that
 lint, since Rust checks the field at the struct level. Methods and functions
 carry the allow when their name or a parameter name draws it. Derived names are
-checked too. A module whose name draws the lint carries the allow on the module
-item, covering its contents as well.
+checked too. A module whose name draws the lint, a package module of the crate
+root included, carries the allow on the module item, covering its contents as
+well.
 
 ### Binding the faces of a component
 
