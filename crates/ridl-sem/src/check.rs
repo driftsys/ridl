@@ -77,12 +77,17 @@ pub struct CheckedPackage {
     pub nested_sites: Vec<(String, Span)>,
     /// The constants a contract clause reads as float-backed, under the name
     /// the package binds. The IR does not say this for a `const = const` chain
-    /// or for a value written `10.0`. Empty when the package has no clause.
+    /// or for a value written `10.0`. Empty when no command or query has an
+    /// attribute block.
     pub float_constants: BTreeSet<String>,
     /// The constants typed as durations in the package's contract vocabulary,
     /// under the names the package binds, including untyped constant chains.
-    /// Empty when the package has no clause.
+    /// Empty when no command or query has an attribute block.
     pub duration_constants: BTreeSet<String>,
+    /// The enum constants in the package's contract vocabulary, from the names
+    /// the package binds to canonical enum references. Empty when no command
+    /// or query has an attribute block.
+    pub enum_constants: BTreeMap<String, String>,
 }
 
 /// Checks `pkg` and lowers it to IR v2 (typl reference §4–§12, §16.2–§16.3)
@@ -296,6 +301,16 @@ pub(crate) fn lower_package(
         .map(|(name, _)| name.clone())
         .collect();
 
+    let enum_constants = checker
+        .contract_vocabulary
+        .iter()
+        .flat_map(|vocabulary| &vocabulary.consts)
+        .filter_map(|(name, found)| match found {
+            ExprType::EnumType(reference) => Some((name.clone(), reference.clone())),
+            _ => None,
+        })
+        .collect();
+
     CheckedPackage {
         ir: v2::Package {
             name: package_name,
@@ -309,6 +324,7 @@ pub(crate) fn lower_package(
         nested_sites: checker.nested_sites,
         float_constants,
         duration_constants,
+        enum_constants,
     }
 }
 
@@ -16231,6 +16247,52 @@ const T : string = \"a\"";
             );
             assert_eq!(codes(&checked), vec!["RIDL-306"], "{value}");
         }
+    }
+
+    #[test]
+    fn enum_constants_use_bound_names_and_are_empty_without_a_clause() {
+        let constants_of = |header: &str, clause: &str| {
+            let mut db = RidlDatabase::default();
+            let std = std_package(&mut db);
+            let root = package(
+                &db,
+                "root",
+                "package root\nenum Mode { OFF = 0, ON = 1 }\nconst M : Mode = 1\nconst N = M\n",
+            );
+            let app = ridl_package(
+                &db,
+                "app",
+                &format!("package app\n{header}interface I {{ command c() {clause} @[..50ms] }}\n"),
+            );
+            let ws = Workspace::new(&db, vec![root, app], BTreeMap::new());
+            let checked = check_package(&db, ws, app, std);
+            assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
+            checked.enum_constants
+        };
+        let constants = |clause: &str| {
+            constants_of(
+                "import root.Mode as State\nimport root.M\nimport root.N as ALIAS\nimport root.N\nconst N = 7\nconst CHAIN = ALIAS\nconst LOCAL : State = 0\n",
+                clause,
+            )
+        };
+        assert_eq!(
+            constants("[ require CHAIN == State.ON ]"),
+            BTreeMap::from([
+                ("ALIAS".into(), "root.Mode".into()),
+                ("CHAIN".into(), "root.Mode".into()),
+                ("LOCAL".into(), "root.Mode".into()),
+                ("M".into(), "root.Mode".into()),
+            ])
+        );
+        assert!(constants("").is_empty());
+        // The constants keep their enum in a package that does not bind it.
+        assert_eq!(
+            constants_of("import root.M\nconst CHAIN = M\n", "[ require CHAIN == M ]"),
+            BTreeMap::from([
+                ("CHAIN".into(), "root.Mode".into()),
+                ("M".into(), "root.Mode".into()),
+            ])
+        );
     }
 
     #[test]
