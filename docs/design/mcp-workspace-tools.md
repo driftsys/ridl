@@ -81,7 +81,8 @@ The behaviour that is not in the README:
   parameter of the interaction and `result` hide a constant of the same name,
   and in a `require` so does a signal of the interface. Each name resolves in
   the view of its package (`Resolution.symbols`), so an import alias resolves.
-  The lookup, result and service-target contracts are specified in the README's
+  For an enum the same scan reads the contract clauses. The uses that count, and
+  the lookup, result and service-target contracts, are specified in the README's
   [`ridl_references`](../../crates/ridl-mcp/README.md#ridl_references) section.
 - **rsdl component uses.** `ridl_references` and `ridl_dependencies` also read
   the lowered system, `WorkspaceOutput.system`, because components exist only
@@ -220,8 +221,9 @@ message depends on the caller (`refuse_nested_snapshot_directory`,
   `ToolError` into an MCP tool error. A compiler panic stays an MCP internal
   error.
 - `ridl-lsp` is not a dependency. The crate depends on `ridl-core`, `ridlc`,
-  `ridl-diff`, `ridl-ir`, `ridl-sem` (for `Symbol`), `rowan` (for `TextRange`),
-  `rmcp`, `serde`, `serde_json` and `tokio`.
+  `ridl-diff`, `ridl-ir`, `ridl-sem` (for `Symbol`, `CheckedPackage` and the
+  enum member form), `ridl-syntax`, `rowan` (for `TextRange`), `rmcp`, `serde`,
+  `serde_json` and `tokio`.
 - `.mcp.json` at the repository root registers the server for Claude Code:
   `command: "ridl"`, `args: ["mcp"]`. It assumes `ridl` is on `PATH`.
 

@@ -168,8 +168,15 @@ count, a `match` pattern, the value of another constant, or a `require` or
 `ensure` clause. A name in a clause is not a use when a parameter of the same
 interaction, or in a `require` a signal of the interface, has the same name, or
 when the name is `result`. An import alias counts as a use of the imported
-constant. An attribute value of an `.rsdl` file is carried as text and is not a
-use. For every target, a doc link is not a use.
+constant.
+
+For an enum, the tool also reads the source of contract clauses, where the base
+of an enum member access counts as a use, including through an import alias. A
+parameter or, in a `require`, a signal of the same name hides the enum. The name
+`result` can resolve to an enum in an enum member access.
+
+An attribute value of an `.rsdl` file is carried as text and is not a use. For
+every target, a doc link is not a use.
 
 Two limits apply to a workspace with errors. When a package declares a name
 twice, a use in the dropped declaration is reported on the kept one, or not at

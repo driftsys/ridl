@@ -548,6 +548,8 @@ other entry below is Accepted.
   file in single-file mode is a load error. Amended 2026-12-28
   (driftsys/ridl#1607): for a constant `ridl_references` also reads the syntax
   trees, because the IR names it only where a `match` uses a regex constant.
+  Amended 2026-12-30 (driftsys/ridl#1662): the same scan counts enum member
+  accesses in contract clauses for an enum target.
 
 - **ADR-0026 — Doc comments.** Ten decisions: six agreed in the brainstorming
   session of spec 2a (design D-1 to D-6), the lint table of the reviewed design,

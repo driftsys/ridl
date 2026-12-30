@@ -1,11 +1,13 @@
-//! Pure type-reference and dependency queries over checked IR.
+//! Pure type-reference and dependency queries over checked IR, and over the
+//! syntax trees for the uses that the IR does not name.
 use crate::query::{self, Item, NameInput, find};
 use crate::snapshot::{Snapshot, ToolError};
 use crate::types::{Location, OverlayInput, WorkspaceStatus};
 use ridl_core::InputFile;
 use ridl_core::db::parse_file;
 use ridl_ir::v2::decl;
-use ridl_syntax::ast::{AstNode, AttrBlock, Attribute, Literal, PathExpr};
+use ridl_sem::expr::is_screaming_snake;
+use ridl_syntax::ast::{AstNode, AttrBlock, Attribute, Literal, MemberExpr, PathExpr};
 use ridl_syntax::{SyntaxKind, SyntaxNode};
 use ridlc::deps::{component_requires, package_edges};
 use rmcp::schemars::JsonSchema;
@@ -108,11 +110,12 @@ fn is_interaction(node: &SyntaxNode) -> bool {
     )
 }
 
-/// Whether a parameter, `result` or a signal takes the name of `path`, which a
-/// contract clause reads before a constant (expr-core §6). Only a `require`
-/// reads the signals.
-fn is_shadowed(path: &SyntaxNode, name: &str) -> bool {
-    if name == "result" {
+/// Whether a contract clause reads the name of `path` as a parameter, a signal
+/// or `result`, and not as a package declaration (expr-core §6). Only a
+/// `require` reads the signals. `result` takes the name from a constant only:
+/// the checker resolves the base of `result.MEMBER` to an enum named `result`.
+fn is_shadowed(path: &SyntaxNode, name: &str, is_constant: bool) -> bool {
+    if is_constant && name == "result" {
         return true;
     }
     let Some(interaction) = path.ancestors().find(is_interaction) else {
@@ -139,16 +142,15 @@ fn is_shadowed(path: &SyntaxNode, name: &str) -> bool {
                 }))
 }
 
-/// The uses of the constant `name` of `package` in the package at `index`, as
-/// `(declaration, interaction)`, read from the source: a literal that is a
-/// name, and a name in a contract clause. The IR names a regex constant where
-/// a `match` uses it. It holds the value, and not the name, of a constant that
-/// gives a bound, an init or the value of another constant.
-fn constant_uses(
+/// The uses of a constant or enum of `package` in the package at `index`,
+/// as `(declaration, interaction)`, read from the source. Constants occur in
+/// named literals and contract paths; enums occur in enum member accesses.
+fn source_uses(
     snap: &Snapshot,
     index: usize,
     package: &str,
     name: &str,
+    is_constant: bool,
 ) -> Vec<(String, Option<String>)> {
     let own = &snap.output.checked[index].ir.name;
     let resolution = &snap.output.resolutions[index];
@@ -163,12 +165,21 @@ fn constant_uses(
     let mut uses = Vec::new();
     for file in files {
         for node in parse_file(&snap.db, file).syntax().descendants() {
-            let token = if let Some(literal) = Literal::cast(node.clone()) {
+            let token = if is_constant && let Some(literal) = Literal::cast(node.clone()) {
                 literal.ident_token()
             } else {
                 PathExpr::cast(node.clone())
+                    .filter(|path| {
+                        is_constant
+                            || path
+                                .syntax()
+                                .parent()
+                                .and_then(MemberExpr::cast)
+                                .and_then(|member| member.member_token())
+                                .is_some_and(|token| is_screaming_snake(token.text()))
+                    })
                     .and_then(|path| path.name_token())
-                    .filter(|token| !is_shadowed(&node, token.text()))
+                    .filter(|token| !is_shadowed(&node, token.text(), is_constant))
             };
             let Some(token) = token else { continue };
             if !resolution
@@ -205,9 +216,13 @@ pub fn references(snap: &Snapshot, input: &NameInput) -> Result<ReferencesOutput
         found.item,
         Item::Decl(d) if matches!(d.kind, Some(decl::Kind::ConstDef(_)))
     );
+    let is_enum = matches!(
+        found.item,
+        Item::Decl(d) if matches!(d.kind, Some(decl::Kind::EnumDef(_)))
+    );
     for (i, checked) in snap.output.checked.iter().enumerate() {
-        let constant_uses = if is_constant {
-            constant_uses(snap, i, &found.package, found.item.name())
+        let source_uses = if is_constant || is_enum {
+            source_uses(snap, i, &found.package, found.item.name(), is_constant)
         } else {
             Vec::new()
         };
@@ -217,7 +232,7 @@ pub fn references(snap: &Snapshot, input: &NameInput) -> Result<ReferencesOutput
                 .filter_map(|(interaction, reference)| (reference == target).then_some(interaction))
                 .collect();
             pairs.extend(
-                constant_uses
+                source_uses
                     .iter()
                     .filter(|(declaration, _)| match item {
                         // A service is named in the IR with its package.
@@ -940,12 +955,100 @@ mod tests {
         assert!(wrong.is_empty(), "wrong rows:\n{}", wrong.join("\n"));
     }
 
-    /// The source is read for constants only: an enum that a clause names
-    /// gets no reference from the source.
     #[test]
-    fn a_clause_is_not_read_for_a_target_that_is_not_a_constant() {
+    fn enum_clause_references() {
         let snap = snapshot(&fixture("ws-const"), &[]).unwrap();
-        assert_eq!(constant_references(&snap, "Gear"), []);
+        assert_eq!(snap.status().errors, 0, "{:?}", snap.output.diagnostics);
+        let gear = references(&snap, &input("k.p.Gear")).unwrap();
+        assert_eq!(
+            pairs(&gear),
+            [
+                ("k.p", "Shifts", Some("apply")),
+                ("k.p", "Shifts", Some("check")),
+                ("k.p", "Shifts", Some("gear")),
+                ("k.p", "Shifts", Some("set")),
+                ("k.p", "Shifts", Some("shift")),
+                ("k.p", "k.p.Inline", Some("check")),
+                ("k.p", "k.p.Inline", Some("shift")),
+                ("k.q", "Remote", Some("aliasCheck")),
+                ("k.q", "Remote", Some("shift")),
+            ]
+        );
+        let mode = references(&snap, &input("k.p.Mode")).unwrap();
+        assert_eq!(
+            pairs(&mode),
+            [
+                ("k.q", "Remote", Some("check")),
+                ("k.q", "Remote", Some("direct"))
+            ]
+        );
+    }
+
+    #[test]
+    fn enum_clause_shadowing() {
+        let path = format!("{}/p/p.ridl", fixture("ws-const"));
+        let source = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("const result : Level = 1", "enum result { ON = 1 }")
+            + "
+interface Shadow {
+  signal Mode : Level @[1s..2s]
+  command signalShadow() [ require Mode.ON == Mode.ON ] @[..1s]
+  query visible() : Level [ ensure result >= 0 && Mode.ON == Mode.ON ] @[..1s]
+  query parameterShadow(Mode : Level) : Level [ ensure result >= 0 && Mode.ON == Mode.ON ] @[..1s]
+  command resultHead() [ require result.ON == result.ON ] @[..1s]
+  query resultEnsure() : Level [ ensure result >= 0 && result.ON == result.ON ] @[..1s]
+  query tupleField() : (min : Level, max : Level) [ ensure result.min >= 0 ] @[..1s]
+  command otherType() [ require Code.ON == Code.ON ] @[..1s]
+}
+interface Bare {
+  command bareEnum() [ require Mode == Mode ] @[..1s]
+  command requireParameter(Mode : Level) [ require Mode.ON == Mode.ON ] @[..1s]
+  signal enumInit : Level = Mode @[1s..2s]
+}
+service ShadowService {
+  signal Mode : Level @[1s..2s]
+  command signalShadow() [ require Mode.ON == Mode.ON ] @[..1s]
+}
+";
+        let q_path = format!("{}/q/q.ridl", fixture("ws-const"));
+        let q_source = std::fs::read_to_string(&q_path).unwrap()
+            + "
+interface AliasShadow {
+  command byAlias(RemoteGear : Level) [ require RemoteGear.PARK == RemoteGear.PARK ] @[..1s]
+  command byDeclaredName(Gear : Level) [ require RemoteGear.PARK == RemoteGear.PARK ] @[..1s]
+}
+";
+        let overlays = [(path, source), (q_path, q_source)]
+            .map(|(path, source)| OverlayInput { path, source });
+        let snap = snapshot(&fixture("ws-const"), &overlays).unwrap();
+        let gear = references(&snap, &input("k.p.Gear")).unwrap();
+        assert_eq!(
+            pairs(&gear)
+                .into_iter()
+                .filter(|(_, declaration, _)| *declaration == "AliasShadow")
+                .collect::<Vec<_>>(),
+            [("k.q", "AliasShadow", Some("byDeclaredName"))]
+        );
+        let mode = references(&snap, &input("k.p.Mode")).unwrap();
+        assert_eq!(
+            pairs(&mode),
+            [
+                ("k.p", "Shadow", Some("visible")),
+                ("k.q", "Remote", Some("check")),
+                ("k.q", "Remote", Some("direct")),
+            ]
+        );
+        let result = references(&snap, &input("k.p.result")).unwrap();
+        assert_eq!(
+            pairs(&result),
+            [
+                ("k.p", "Shadow", Some("resultEnsure")),
+                ("k.p", "Shadow", Some("resultHead")),
+            ]
+        );
+        let code = references(&snap, &input("k.p.Code")).unwrap();
+        assert_eq!(pairs(&code), [("k.p", "MapCount", None)]);
     }
 
     #[test]
