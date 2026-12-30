@@ -856,6 +856,8 @@ impl<'a> Names<'a> {
                             Value::Num(exact, NumericBacking::Float)
                         }
                         Value::Num(exact, _) if home.enum_constants.contains_key(local) => {
+                            // The checker refuses an enum constant that is
+                            // not an integer of 64 bits (TYPL-108).
                             if !exact.0.is_integer() {
                                 continue;
                             }

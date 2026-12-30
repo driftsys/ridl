@@ -1579,7 +1579,7 @@ fn enum_constants_follow_imports_and_local_bindings() {
         );
         dir.write(
             "root/root.typl",
-            "package root\nenum Mode { OFF = 0, ON = 1 }\nconst M : Mode = 1\nconst N = M\nconst OFF : Mode = 0\n",
+            "package root\nenum Mode { OFF = 0, ON = 1 }\nconst M : Mode = 1\nconst N = M\nconst OFF : Mode = 0\nopen enum Dtc { AA = 0, BB = 1 }\nconst UNKNOWN : Dtc = 7\n",
         );
         dir.write(
             "middle/ridl.toml",
@@ -1604,6 +1604,8 @@ import root.M
 import root.N as ALIAS
 import root.OFF
 import root.OFF as ROOT_OFF
+import root.Dtc
+import root.UNKNOWN
 import middle.K
 const OFF = 7
 const L = K
@@ -1615,6 +1617,8 @@ interface I {{
     require L == {member}
     require ROOT_OFF == {member}
     require OFF / 2 == 3
+    require UNKNOWN != Dtc.BB
+    require UNKNOWN == Dtc.BB
   ] @[..50ms]
 }}
 "
@@ -1629,6 +1633,8 @@ interface I {{
                 "constant-true",
                 "constant-false",
                 "constant-true",
+                "constant-true",
+                "constant-false",
             ],
         );
     }
