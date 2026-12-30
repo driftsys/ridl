@@ -1006,8 +1006,30 @@ interface Bare {
   command requireParameter(Mode : Level) [ require Mode.ON == Mode.ON ] @[..1s]
   signal enumInit : Level = Mode @[1s..2s]
 }
+service ShadowService {
+  signal Mode : Level @[1s..2s]
+  command signalShadow() [ require Mode.ON == Mode.ON ] @[..1s]
+}
 ";
-        let snap = snapshot(&fixture("ws-const"), &[OverlayInput { path, source }]).unwrap();
+        let q_path = format!("{}/q/q.ridl", fixture("ws-const"));
+        let q_source = std::fs::read_to_string(&q_path).unwrap()
+            + "
+interface AliasShadow {
+  command byAlias(RemoteGear : Level) [ require RemoteGear.PARK == RemoteGear.PARK ] @[..1s]
+  command byDeclaredName(Gear : Level) [ require RemoteGear.PARK == RemoteGear.PARK ] @[..1s]
+}
+";
+        let overlays = [(path, source), (q_path, q_source)]
+            .map(|(path, source)| OverlayInput { path, source });
+        let snap = snapshot(&fixture("ws-const"), &overlays).unwrap();
+        let gear = references(&snap, &input("k.p.Gear")).unwrap();
+        assert_eq!(
+            pairs(&gear)
+                .into_iter()
+                .filter(|(_, declaration, _)| *declaration == "AliasShadow")
+                .collect::<Vec<_>>(),
+            [("k.q", "AliasShadow", Some("byDeclaredName"))]
+        );
         let mode = references(&snap, &input("k.p.Mode")).unwrap();
         assert_eq!(
             pairs(&mode),

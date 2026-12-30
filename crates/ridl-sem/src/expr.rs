@@ -806,8 +806,8 @@ fn lookup(bindings: &[(String, ExprType)], name: &str) -> Option<ExprType> {
         .map(|(_, found)| found.clone())
 }
 
-/// Whether `name` has the form of an enum member. In `base.NAME` this form
-/// selects an enum member access; any other form is a field access.
+/// Whether `name` has the form of an enum member, SCREAMING_SNAKE. In
+/// `base.NAME` only this form selects an enum member access.
 pub fn is_screaming_snake(name: &str) -> bool {
     !name.is_empty()
         && name.starts_with(|c: char| c.is_ascii_uppercase())
@@ -1189,6 +1189,16 @@ mod tests {
     }
 
     // --- the ridl §13 examples --------------------------------------------
+
+    #[test]
+    fn an_enum_member_form_is_screaming_snake() {
+        for name in ["A", "ON", "HALF_OPEN", "ON_2"] {
+            assert!(is_screaming_snake(name), "{name}");
+        }
+        for name in ["", "min", "On", "_ON", "2ON"] {
+            assert!(!is_screaming_snake(name), "{name}");
+        }
+    }
 
     #[test]
     fn ridl_13_examples_type_check_clean() {

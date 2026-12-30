@@ -221,8 +221,9 @@ message depends on the caller (`refuse_nested_snapshot_directory`,
   `ToolError` into an MCP tool error. A compiler panic stays an MCP internal
   error.
 - `ridl-lsp` is not a dependency. The crate depends on `ridl-core`, `ridlc`,
-  `ridl-diff`, `ridl-ir`, `ridl-sem` (for `Symbol`), `rowan` (for `TextRange`),
-  `rmcp`, `serde`, `serde_json` and `tokio`.
+  `ridl-diff`, `ridl-ir`, `ridl-sem` (for `Symbol`, `CheckedPackage` and the
+  enum member form), `rowan` (for `TextRange`), `rmcp`, `serde`, `serde_json`
+  and `tokio`.
 - `.mcp.json` at the repository root registers the server for Claude Code:
   `command: "ridl"`, `args: ["mcp"]`. It assumes `ridl` is on `PATH`.
 
