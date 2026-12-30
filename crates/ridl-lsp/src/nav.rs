@@ -476,8 +476,9 @@ fn clause_local(path: &PathExpr, name: &str, enum_head: bool) -> Option<ClauseBi
             }
         }
     }
-    // The checker reserves this name for value reads, even without a result.
-    if name == "result" && !enum_head {
+    // The checker reserves this name for value reads, even without a result. In
+    // an `ensure` it is the return value, which also hides an enum.
+    if name == "result" && (!enum_head || predicate == PredicateKind::Ensure) {
         return Some(ClauseBinding::Local(None));
     }
     if predicate == PredicateKind::Require {

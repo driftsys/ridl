@@ -112,10 +112,15 @@ fn is_interaction(node: &SyntaxNode) -> bool {
 
 /// Whether a contract clause reads the name of `path` as a parameter, a signal
 /// or `result`, and not as a package declaration (expr-core §6). Only a
-/// `require` reads the signals. `result` takes the name from a constant only:
-/// the checker resolves the base of `result.MEMBER` to an enum named `result`.
+/// `require` reads the signals. `result` always hides a constant. It hides an
+/// enum in an `ensure` only: a `require` has no `result` value, so there the
+/// checker resolves the base of `result.MEMBER` to an enum named `result`.
 fn is_shadowed(path: &SyntaxNode, name: &str, is_constant: bool) -> bool {
-    if is_constant && name == "result" {
+    let in_require = path
+        .ancestors()
+        .find_map(Attribute::cast)
+        .is_some_and(|attribute| attribute.require_token().is_some());
+    if name == "result" && (is_constant || !in_require) {
         return true;
     }
     let Some(interaction) = path.ancestors().find(is_interaction) else {
@@ -125,10 +130,6 @@ fn is_shadowed(path: &SyntaxNode, name: &str, is_constant: bool) -> bool {
         .descendants()
         .filter(|node| node.kind() == SyntaxKind::Param)
         .any(|node| node_name(&node).as_deref() == Some(name));
-    let in_require = path
-        .ancestors()
-        .find_map(Attribute::cast)
-        .is_some_and(|attribute| attribute.require_token().is_some());
     parameter
         || (in_require
             && path
@@ -1040,13 +1041,7 @@ interface AliasShadow {
             ]
         );
         let result = references(&snap, &input("k.p.result")).unwrap();
-        assert_eq!(
-            pairs(&result),
-            [
-                ("k.p", "Shadow", Some("resultEnsure")),
-                ("k.p", "Shadow", Some("resultHead")),
-            ]
-        );
+        assert_eq!(pairs(&result), [("k.p", "Shadow", Some("resultHead"))]);
         let code = references(&snap, &input("k.p.Code")).unwrap();
         assert_eq!(pairs(&code), [("k.p", "MapCount", None)]);
     }

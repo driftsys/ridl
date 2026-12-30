@@ -9145,6 +9145,7 @@ fn contract_result_enum_head() {
 enum result { ON = 1 }
 interface Ctl {
   command c(mode: result) [ require mode == result.ON ] @[..1s]
+  query q(): integer [ ensure result.ON == result.ON ] @[..1s]
 }
 ";
     let uri = write_demo_file(&dir, "demo.ridl", text);
@@ -9162,9 +9163,12 @@ interface Ctl {
         refs.iter()
             .any(|loc| loc.range == range_of(text, "result", 2))
     );
-    let edit = rename_at(&client, 12, uri.clone(), cursor, "Mode");
+    // In the `ensure`, `result` is the return value and not the enum.
+    let in_ensure = pos_in(text, "ensure result", 0, 8);
+    assert_eq!(definition_at(&client, 12, uri.clone(), in_ensure), None);
+    let edit = rename_at(&client, 13, uri.clone(), cursor, "Mode");
     assert_eq!(edits_for(&edit, &uri).len(), 3);
-    shut_down(&client, 13);
+    shut_down(&client, 14);
     server.join().unwrap().unwrap();
 }
 

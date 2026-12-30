@@ -580,7 +580,9 @@ fn infer_member(
 }
 
 /// The enum declaration when `base` is a bare name that resolves to an enum
-/// type and is not shadowed by a value in scope.
+/// type and is not shadowed by a value in scope. In an `ensure`, `result` is
+/// the return value of the query. A `require` has no `result` value, so there
+/// the name can be an enum (expr-core §6).
 fn enum_type_head<'a>(base: &ast::Expr, scope: &'a ContractScope) -> Option<&'a EnumDecl> {
     let ast::Expr::Path(path) = base else {
         return None;
@@ -588,6 +590,7 @@ fn enum_type_head<'a>(base: &ast::Expr, scope: &'a ContractScope) -> Option<&'a 
     let token = path.name_token()?;
     let name = token.text();
     if lookup(scope.params, name).is_some()
+        || (name == "result" && scope.result.is_some())
         || lookup(scope.signals, name).is_some()
         || scope.vocabulary.consts.contains_key(name)
     {
@@ -1277,6 +1280,47 @@ mod tests {
         };
         let (ty, diagnostics) =
             check_contract_expr(&parse_expr("result.min >= 0.0"), &range_ensure);
+        assert_eq!(ty, Some(ExprType::Boolean));
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_enum_named_result_is_visible_in_a_require_only() {
+        let db = RidlDatabase::default();
+        let resolution = resolution(&db);
+        let mut vocabulary = vocabulary();
+        let declared = vocabulary.enums["GearPosition"].clone();
+        vocabulary.enums.insert("result".to_string(), declared);
+        let scope = |result| ContractScope {
+            params: &[],
+            result,
+            signals: &[],
+            vocabulary: &vocabulary,
+            resolution: &resolution,
+        };
+        let member = parse_expr("result.PARK == result.PARK");
+
+        let require = scope(None);
+        let (ty, diagnostics) = check_contract_expr(&member, &require);
+        assert_eq!(ty, Some(ExprType::Boolean));
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(collect_refs(&member, &require).enum_types, ["result"]);
+
+        let tuple = ExprType::tuple(&[("min".to_string(), Some(speed()))]);
+        let ensure = scope(Some(tuple));
+        let (ty, diagnostics) = check_contract_expr(&member, &ensure);
+        assert_eq!(ty, None);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.message.contains("needs an enum type name on the left")),
+            "{diagnostics:?}"
+        );
+        let refs = collect_refs(&member, &ensure);
+        assert!(refs.uses_result);
+        assert!(refs.enum_types.is_empty(), "{:?}", refs.enum_types);
+
+        let (ty, diagnostics) = check_contract_expr(&parse_expr("result.min >= 0.0"), &ensure);
         assert_eq!(ty, Some(ExprType::Boolean));
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }

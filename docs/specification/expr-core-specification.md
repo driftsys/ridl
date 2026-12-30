@@ -346,7 +346,8 @@ carrier), the environment is, in resolution order:
 
 1. **Parameters** of the enclosing `command`/`query` (`camelCase_id`).
 2. **`result`** — the query's return value; **ensure only**. In a `require`,
-   `result` does not exist.
+   `result` does not exist, so `result.MEMBER` there reads a member of an enum
+   named `result`. In an `ensure`, the return value hides such an enum.
 3. **The enclosing interface's own signals** (`camelCase_id`); **require only**.
    A `require` reads the provider's latest published value (ridl §4.4's
    last-value guarantee makes this well-defined). The ridl §13 table scopes
