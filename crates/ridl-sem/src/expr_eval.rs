@@ -783,6 +783,17 @@ mod tests {
             eval_in("result.min == 1", &env(Some(tuple))),
             Ok(Value::Bool(true))
         );
+        // A parameter named `result` hides the enum.
+        let params = [("result".to_string(), num("1"))];
+        let with_parameter = EvalEnv {
+            params: &params,
+            result: None,
+            consts: &consts,
+        };
+        assert!(matches!(
+            eval_in("result.ON == result.ON", &with_parameter),
+            Err(EvalError::TypeMismatch(_))
+        ));
     }
 
     #[test]

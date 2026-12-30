@@ -1324,12 +1324,21 @@ mod tests {
             let ensure = scope(Some(result));
             let (ty, diagnostics) = check_contract_expr(&member, &ensure);
             assert_eq!(ty, None);
-            assert!(
-                diagnostics
-                    .iter()
-                    .any(|d| d.message.contains("hides the enum `result`")),
-                "{diagnostics:?}"
-            );
+            assert_eq!(codes(&diagnostics), ["RIDL-306", "RIDL-306"]);
+            let start = member.syntax().text_range().start();
+            for (diagnostic, before) in diagnostics.iter().zip(["", "result.PARK == "]) {
+                assert!(
+                    diagnostic.message.contains("hides the enum `result`"),
+                    "{diagnostic:?}"
+                );
+                assert_eq!(
+                    diagnostic.primary.range,
+                    TextRange::at(
+                        start + rowan::TextSize::of(before),
+                        rowan::TextSize::of("result.PARK")
+                    )
+                );
+            }
             let refs = collect_refs(&member, &ensure);
             assert!(refs.uses_result);
             assert!(refs.enum_types.is_empty(), "{:?}", refs.enum_types);
@@ -1339,6 +1348,83 @@ mod tests {
         let (ty, diagnostics) = check_contract_expr(&parse_expr("result.min >= 0.0"), &ensure);
         assert_eq!(ty, Some(ExprType::Boolean));
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_parameter_or_a_signal_hides_an_enum_named_result() {
+        let db = RidlDatabase::default();
+        let resolution = resolution(&db);
+        let without_enum = vocabulary();
+        let mut with_enum = vocabulary();
+        let declared = with_enum.enums["GearPosition"].clone();
+        with_enum.enums.insert("result".to_string(), declared);
+        let position = [("position".to_string(), gear())];
+        let named_result = [("result".to_string(), gear())];
+        let needs_enum = "needs an enum type name on the left";
+
+        for (text, params, result, signals, vocabulary, message) in [
+            // No enum has the name `result`, so the return value hides none.
+            (
+                "result.PARK",
+                &[][..],
+                Some(speed()),
+                &[][..],
+                &without_enum,
+                needs_enum,
+            ),
+            // The left side is a parameter, not `result`.
+            (
+                "position.PARK",
+                &position[..],
+                Some(speed()),
+                &[][..],
+                &with_enum,
+                needs_enum,
+            ),
+            // The parameter hides the enum, in an `ensure` and in a `require`.
+            (
+                "result.PARK",
+                &named_result[..],
+                Some(speed()),
+                &[][..],
+                &with_enum,
+                needs_enum,
+            ),
+            (
+                "result.PARK",
+                &named_result[..],
+                None,
+                &[][..],
+                &with_enum,
+                needs_enum,
+            ),
+            // The signal hides the enum in a `require`.
+            (
+                "result.PARK",
+                &[][..],
+                None,
+                &named_result[..],
+                &with_enum,
+                "`result` is not in scope here",
+            ),
+        ] {
+            let scope = ContractScope {
+                params,
+                result,
+                signals,
+                vocabulary,
+                resolution: &resolution,
+            };
+            let expr = parse_expr(text);
+            let (ty, diagnostics) = check_contract_expr(&expr, &scope);
+            assert_eq!(ty, None, "`{text}`");
+            assert_eq!(codes(&diagnostics), ["RIDL-306"], "`{text}`");
+            assert!(
+                diagnostics[0].message.contains(message),
+                "`{text}`: {diagnostics:?}"
+            );
+            assert!(collect_refs(&expr, &scope).enum_types.is_empty());
+        }
     }
 
     // --- the RIDL-306 boundary --------------------------------------------

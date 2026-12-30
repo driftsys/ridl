@@ -1008,6 +1008,13 @@ interface Bare {
   command requireParameter(Mode : Level) [ require Mode.ON == Mode.ON ] @[..1s]
   signal enumInit : Level = Mode @[1s..2s]
 }
+interface ResultParameter {
+  command parameterResult(result : Level) [ require result.ON == result.ON ] @[..1s]
+}
+interface ResultSignal {
+  signal result : Level @[1s..2s]
+  command signalResult() [ require result.ON == result.ON ] @[..1s]
+}
 service ShadowService {
   signal Mode : Level @[1s..2s]
   command signalShadow() [ require Mode.ON == Mode.ON ] @[..1s]
