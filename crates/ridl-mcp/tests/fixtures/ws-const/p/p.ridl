@@ -94,9 +94,17 @@ enum Gear { PARK = 0 }
 
 interface Shifts {
   command shift() [ require Gear.PARK == Gear.PARK ] @[..1s]
+  query check() : Level [ ensure result >= 0 && Gear.PARK == Gear.PARK ] @[..1s]
+  signal gear : Gear @[1s..2s]
+  command apply(value : Level) [ require gear == Gear.PARK ] @[..1s]
+  command set(value : Gear) [ require gear == Gear.PARK && value == Gear.PARK ] @[..1s]
 }
 
 service Inline {
   signal level : Level = SERVICE_INIT @[1s..2s]
   command set(value : Level) [ require value < SERVICE_REQUIRE ] @[..1s]
+  command shift() [ require Gear.PARK == Gear.PARK ] @[..1s]
+  query check() : Level [ ensure result >= 0 && Gear.PARK == Gear.PARK ] @[..1s]
 }
+
+enum Mode { ON = 1 }

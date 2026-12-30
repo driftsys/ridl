@@ -70,6 +70,10 @@ checked IR names a constant only where a `match` uses a regex constant, so for a
 constant `ridl_references` also reads the syntax trees of the workspace. The
 tool surface does not change.
 
+Amended 2026-12-30 (driftsys/ridl#1662): decision 3 also reads the syntax trees
+for an enum target, to count enum member accesses in contract clauses. The tool
+surface does not change.
+
 ## Context
 
 Before this work `ridl mcp` exposed one tool, `ridl_check(source, profile)`. It
@@ -106,7 +110,9 @@ pasted-source form.
 3. **The lookup tools read the checked IR, not the language server** (design
    D-3). The lookup logic is a `query` module in `ridl-mcp` over `ridlc`'s
    `WorkspaceOutput`, and it returns structured JSON. `ridl-lsp` is not changed
-   and is not a dependency of `ridl-mcp`.
+   and is not a dependency of `ridl-mcp`. For constant and enum targets,
+   `ridl_references` also reads the workspace syntax trees for uses that the
+   checked IR does not name.
 4. **`ridl_explain` answers from the existing catalogues and carries no document
    URL** (design D-4). A diagnostic code is looked up in
    `ridl_core::diag::ALL_CATALOGS` and returns its code, severity and one-line
