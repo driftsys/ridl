@@ -1522,6 +1522,125 @@ interface I {
 }
 
 #[test]
+fn enum_constants_and_chains_preserve_their_domain() {
+    let dir = TempDir::new("enum-chain");
+    dir.write("ridl.toml", MANIFEST);
+    dir.write(
+        "app.ridl",
+        "package app
+enum Mode { OFF = 0, ON = 1 }
+const M : Mode = 1
+const N = M
+open enum Dtc { AA = 0, BB = 1 }
+const KNOWN : Dtc = 1.0
+const UNKNOWN : Dtc = -9223372036854775808
+const OTHER : Dtc = -9223372036854775807
+const COUNT = 10
+interface I {
+  command c(v: Mode) [
+    require M == Mode.ON
+    require M == Mode.OFF
+    require N == Mode.ON
+    require N == Mode.OFF
+    require KNOWN == Dtc.BB
+    require UNKNOWN != Dtc.AA
+    require UNKNOWN == OTHER
+    require COUNT / 4 == 2
+  ] @[..1s]
+}
+",
+    );
+    assert_constant_statuses(
+        &dir,
+        &[
+            "constant-true",
+            "constant-false",
+            "constant-true",
+            "constant-false",
+            "constant-true",
+            "constant-true",
+            "constant-false",
+            "constant-true",
+        ],
+    );
+}
+
+#[test]
+fn enum_constants_follow_imports_and_local_bindings() {
+    for enum_import in ["import root.Mode", "import root.Mode as State", ""] {
+        let dir = TempDir::new("enum-import-chain");
+        dir.write(
+            "ridl.toml",
+            "[workspace]\nmembers = [\"root\", \"middle\", \"app\"]\n",
+        );
+        dir.write(
+            "root/ridl.toml",
+            "[package]\nname = \"root\"\nversion = \"1.0.0\"\n",
+        );
+        dir.write(
+            "root/root.typl",
+            "package root\nenum Mode { OFF = 0, ON = 1 }\nconst M : Mode = 1\nconst N = M\nconst OFF : Mode = 0\nopen enum Dtc { AA = 0, BB = 1 }\nconst UNKNOWN : Dtc = 7\n",
+        );
+        dir.write(
+            "middle/ridl.toml",
+            "[package]\nname = \"middle\"\nversion = \"1.0.0\"\n",
+        );
+        dir.write(
+            "middle/middle.typl",
+            "package middle\nimport root.M as ROOT_M\nconst K = ROOT_M\n",
+        );
+        dir.write("app/ridl.toml", MANIFEST);
+        let member = match enum_import {
+            "import root.Mode" => "Mode.ON",
+            "import root.Mode as State" => "State.ON",
+            _ => "K",
+        };
+        dir.write(
+            "app/app.ridl",
+            &format!(
+                "package app
+{enum_import}
+import root.M
+import root.N as ALIAS
+import root.OFF
+import root.OFF as ROOT_OFF
+import root.Dtc
+import root.UNKNOWN
+import middle.K
+const OFF = 7
+const L = K
+interface I {{
+  command c() [
+    require M == {member}
+    require ALIAS == {member}
+    require K == {member}
+    require L == {member}
+    require ROOT_OFF == {member}
+    require OFF / 2 == 3
+    require UNKNOWN != Dtc.BB
+    require UNKNOWN == Dtc.BB
+  ] @[..50ms]
+}}
+"
+            ),
+        );
+        assert_constant_statuses(
+            &dir,
+            &[
+                "constant-true",
+                "constant-true",
+                "constant-true",
+                "constant-true",
+                "constant-false",
+                "constant-true",
+                "constant-true",
+                "constant-false",
+            ],
+        );
+    }
+}
+
+#[test]
 fn duration_chains_follow_imports_and_local_bindings() {
     let dir = TempDir::new("duration-import-chain");
     dir.write(

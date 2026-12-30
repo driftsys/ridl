@@ -1,6 +1,8 @@
 package k.q
 
 import k.p.Level
+import k.p.Gear as RemoteGear
+import k.p.Mode
 import k.p.IMPORTED_BOUND
 import k.p.TWIN
 import k.p.ALIASED_COUNT as COUNT
@@ -13,7 +15,14 @@ struct Counted { items : [Level; COUNT] }
 
 struct Started { level : Level = IMPORTED_INIT }
 
+enum Gear { PARK = 0 }
+
 interface Remote {
+  command shift() [ require RemoteGear.PARK == RemoteGear.PARK ] @[..1s]
+  query check() : Level [ ensure result >= 0 && Mode.ON == Mode.ON ] @[..1s]
+  command direct() [ require Mode.ON == Mode.ON ] @[..1s]
+  query aliasCheck() : Level [ ensure result >= 0 && RemoteGear.PARK == RemoteGear.PARK ] @[..1s]
+  command local() [ require Gear.PARK == Gear.PARK ] @[..1s]
   command set(value : Level) [ require value >= FLOOR ] @[..1s]
 }
 

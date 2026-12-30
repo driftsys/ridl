@@ -50,8 +50,8 @@ pub enum Value {
     /// An exact microsecond count (§7): `1s`, `1000ms`, and `1000000us` are one
     /// value.
     Dur(ExactValue),
-    /// An enum member: the canonical `package.Enum` reference and the member's
-    /// declared value. Equality is member equality within one enum type.
+    /// An enum value: the canonical `package.Enum` reference and its integer
+    /// value, which need not name a declared member of an open enum.
     EnumVal(String, i64),
     /// A tuple-returning query's `result`, in declaration order.
     Tuple(Vec<(String, Value)>),
@@ -396,8 +396,8 @@ fn eval_binary(binary: &ast::BinaryExpr, env: &EvalEnv, depth: u32) -> Result<Va
     }
 }
 
-/// Member equality within one domain (expr-core §7). Two enum values compare
-/// equal when they name one member of one enum type.
+/// Equality within one domain (expr-core §7). Two enum values compare equal
+/// when they have the same integer value and enum type.
 fn equality(left: &Value, right: &Value, op: &str) -> Result<bool, EvalError> {
     match (left, right) {
         (Value::Bool(left), Value::Bool(right)) => Ok(left == right),
