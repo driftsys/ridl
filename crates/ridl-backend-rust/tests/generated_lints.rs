@@ -1172,8 +1172,9 @@ service InlineService { event e__v : Holder }
 }
 
 /// MANI-006 checks the package name of a manifest only, so a package in a
-/// subdirectory can have a double underscore. Its name is a module of the crate
-/// root, and a module of `instances` when it declares a component.
+/// subdirectory can have a name that draws the lint. Its name is a module of
+/// the crate root, and a module of `instances` when the system has a component
+/// of the package.
 #[test]
 fn package_names_pass_naming_lints() {
     let dir = tempfile::tempdir().unwrap();
@@ -1199,6 +1200,16 @@ fn package_names_pass_naming_lints() {
             "package demo.sub__dir.in_ner\ntype Inner : integer [0..100]\n",
         ),
         (
+            "leaf__dir",
+            "leaf.ridl",
+            "package demo.leaf__dir\ntype Leaf : integer [0..100]\n",
+        ),
+        (
+            "inNer",
+            "camel.ridl",
+            "package demo.inNer\ntype Camel : integer [0..100]\n",
+        ),
+        (
             "top",
             "system.rsdl",
             "package demo.top\nimport demo.sub__dir.Lamp\nimport demo.sub__dir.Eye\nsystem Top { Lamp Eye }\n",
@@ -1221,7 +1232,7 @@ fn package_names_pass_naming_lints() {
     let root = std::fs::read_to_string(&lib).unwrap();
     assert_eq!(
         root.matches("#[allow(non_snake_case)]").count(),
-        1,
+        3,
         "{root}"
     );
     let instances = std::fs::read_to_string(out.join("__ridl_instances.rs")).unwrap();
