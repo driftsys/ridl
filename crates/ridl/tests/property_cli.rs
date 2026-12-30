@@ -1776,3 +1776,28 @@ fn an_enum_named_result_is_evaluated_in_a_require() {
         "{stdout}{stderr}"
     );
 }
+
+#[test]
+fn the_return_value_hides_an_enum_named_result_in_an_ensure() {
+    let dir = TempDir::new("enum_named_result_ensure");
+    dir.write("ridl.toml", MANIFEST);
+    let path = dir.path().to_str().expect("a UTF-8 path");
+    let check = |clause: &str| {
+        dir.write(
+            "app.ridl",
+            &format!(
+                "package app\n\ntype Level : integer [0..10]\n\nenum result {{\n  ON = 1\n}}\n\n\
+                 interface I {{\n  query q(): (min: Level, max: Level) [\n    \
+                 ensure {clause}\n  ] @[..50ms]\n}}\n"
+            ),
+        );
+        let (code, stdout, stderr) = ridl(&["check", path]);
+        (code, format!("{stdout}{stderr}"))
+    };
+    let (code, output) = check("result.min >= 0");
+    assert_eq!(code, 0, "{output}");
+    let (code, output) = check("result.ON == result.ON");
+    assert_ne!(code, 0, "{output}");
+    assert!(output.contains("RIDL-306"), "{output}");
+    assert!(output.contains("hides the enum `result`"), "{output}");
+}

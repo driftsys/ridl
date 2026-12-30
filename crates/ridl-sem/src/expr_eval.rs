@@ -775,6 +775,10 @@ mod tests {
             eval_in("result.ON == result.ON", &env(Some(tuple.clone()))),
             Err(EvalError::UnboundRef("result.ON".to_string()))
         );
+        assert!(matches!(
+            eval_in("result.ON == result.ON", &env(Some(num("1")))),
+            Err(EvalError::TypeMismatch(_))
+        ));
         assert_eq!(
             eval_in("result.min == 1", &env(Some(tuple))),
             Ok(Value::Bool(true))

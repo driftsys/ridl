@@ -542,13 +542,16 @@ fn infer_member(
         let reported = out.len();
         infer(&base, scope, out);
         if out.len() == reported {
-            error(
-                out,
-                range,
+            let message = if result_hides_enum(&base, scope) {
+                format!(
+                    "`.{name}` is an enum member access, but in an `ensure` `result` is the return value and hides the enum `result` (expr-core §6)"
+                )
+            } else {
                 format!(
                     "`.{name}` is an enum member access, which needs an enum type name on the left (expr-core §5.3)"
-                ),
-            );
+                )
+            };
+            error(out, range, message);
         }
         return None;
     }
@@ -577,6 +580,16 @@ fn infer_member(
             None
         }
     }
+}
+
+/// Whether `base` is the return value of the query and an enum has the name
+/// `result` too.
+fn result_hides_enum(base: &ast::Expr, scope: &ContractScope) -> bool {
+    matches!(base, ast::Expr::Path(path)
+        if path.name_token().is_some_and(|token| token.text() == "result"))
+        && scope.result.is_some()
+        && lookup(scope.params, "result").is_none()
+        && scope.vocabulary.enums.contains_key("result")
 }
 
 /// The enum declaration when `base` is a bare name that resolves to an enum
@@ -1307,19 +1320,22 @@ mod tests {
         assert_eq!(collect_refs(&member, &require).enum_types, ["result"]);
 
         let tuple = ExprType::tuple(&[("min".to_string(), Some(speed()))]);
-        let ensure = scope(Some(tuple));
-        let (ty, diagnostics) = check_contract_expr(&member, &ensure);
-        assert_eq!(ty, None);
-        assert!(
-            diagnostics
-                .iter()
-                .any(|d| d.message.contains("needs an enum type name on the left")),
-            "{diagnostics:?}"
-        );
-        let refs = collect_refs(&member, &ensure);
-        assert!(refs.uses_result);
-        assert!(refs.enum_types.is_empty(), "{:?}", refs.enum_types);
+        for result in [tuple.clone(), speed()] {
+            let ensure = scope(Some(result));
+            let (ty, diagnostics) = check_contract_expr(&member, &ensure);
+            assert_eq!(ty, None);
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("hides the enum `result`")),
+                "{diagnostics:?}"
+            );
+            let refs = collect_refs(&member, &ensure);
+            assert!(refs.uses_result);
+            assert!(refs.enum_types.is_empty(), "{:?}", refs.enum_types);
+        }
 
+        let ensure = scope(Some(tuple));
         let (ty, diagnostics) = check_contract_expr(&parse_expr("result.min >= 0.0"), &ensure);
         assert_eq!(ty, Some(ExprType::Boolean));
         assert!(diagnostics.is_empty(), "{diagnostics:?}");

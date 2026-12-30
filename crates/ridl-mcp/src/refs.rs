@@ -114,7 +114,8 @@ fn is_interaction(node: &SyntaxNode) -> bool {
 /// or `result`, and not as a package declaration (expr-core §6). Only a
 /// `require` reads the signals. `result` always hides a constant. It hides an
 /// enum in an `ensure` only: a `require` has no `result` value, so there the
-/// checker resolves the base of `result.MEMBER` to an enum named `result`.
+/// checker resolves the base of `result.MEMBER` to an enum named `result` that
+/// no parameter or signal hides.
 fn is_shadowed(path: &SyntaxNode, name: &str, is_constant: bool) -> bool {
     let in_require = path
         .ancestors()
@@ -1044,6 +1045,19 @@ interface AliasShadow {
         assert_eq!(pairs(&result), [("k.p", "Shadow", Some("resultHead"))]);
         let code = references(&snap, &input("k.p.Code")).unwrap();
         assert_eq!(pairs(&code), [("k.p", "MapCount", None)]);
+    }
+
+    #[test]
+    fn result_hides_a_constant_in_a_require() {
+        let path = format!("{}/p/p.ridl", fixture("ws-const"));
+        let source = std::fs::read_to_string(&path).unwrap()
+            + "
+interface ResultConstant {
+  command c() [ require result == 1 ] @[..1s]
+}
+";
+        let snap = snapshot(&fixture("ws-const"), &[OverlayInput { path, source }]).unwrap();
+        assert_eq!(constant_references(&snap, "result"), []);
     }
 
     #[test]
