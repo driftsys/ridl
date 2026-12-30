@@ -81,10 +81,8 @@ The behaviour that is not in the README:
   parameter of the interaction and `result` hide a constant of the same name,
   and in a `require` so does a signal of the interface. Each name resolves in
   the view of its package (`Resolution.symbols`), so an import alias resolves.
-  For an enum the same source scan counts the base of an enum member access in a
-  contract clause. A parameter or, in a `require`, a signal of the same name
-  hides the enum. The name `result` can resolve to an enum in this form. The
-  lookup, result and service-target contracts are specified in the README's
+  For an enum the same scan reads the contract clauses. The uses that count, and
+  the lookup, result and service-target contracts, are specified in the README's
   [`ridl_references`](../../crates/ridl-mcp/README.md#ridl_references) section.
 - **rsdl component uses.** `ridl_references` and `ridl_dependencies` also read
   the lowered system, `WorkspaceOutput.system`, because components exist only

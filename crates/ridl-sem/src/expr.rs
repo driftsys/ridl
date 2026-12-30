@@ -806,7 +806,9 @@ fn lookup(bindings: &[(String, ExprType)], name: &str) -> Option<ExprType> {
         .map(|(_, found)| found.clone())
 }
 
-fn is_screaming_snake(name: &str) -> bool {
+/// Whether `name` has the form of an enum member. In `base.NAME` this form
+/// selects an enum member access; any other form is a field access.
+pub fn is_screaming_snake(name: &str) -> bool {
     !name.is_empty()
         && name.starts_with(|c: char| c.is_ascii_uppercase())
         && !name.chars().any(|c| c.is_ascii_lowercase())

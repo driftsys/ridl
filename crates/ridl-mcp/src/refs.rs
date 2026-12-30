@@ -1,10 +1,12 @@
-//! Pure type-reference and dependency queries over checked IR.
+//! Pure type-reference and dependency queries over checked IR, and over the
+//! syntax trees for the uses that the IR does not name.
 use crate::query::{self, Item, NameInput, find};
 use crate::snapshot::{Snapshot, ToolError};
 use crate::types::{Location, OverlayInput, WorkspaceStatus};
 use ridl_core::InputFile;
 use ridl_core::db::parse_file;
 use ridl_ir::v2::decl;
+use ridl_sem::expr::is_screaming_snake;
 use ridl_syntax::ast::{AstNode, AttrBlock, Attribute, Literal, MemberExpr, PathExpr};
 use ridl_syntax::{SyntaxKind, SyntaxNode};
 use ridlc::deps::{component_requires, package_edges};
@@ -108,9 +110,10 @@ fn is_interaction(node: &SyntaxNode) -> bool {
     )
 }
 
-/// Whether a parameter, `result` or a signal takes the name of `path`, which a
-/// contract clause reads before a package declaration (expr-core §6). Only a
-/// `require` reads the signals. The name `result` is reserved for value reads.
+/// Whether a contract clause reads the name of `path` as a parameter, a signal
+/// or `result`, and not as a package declaration (expr-core §6). Only a
+/// `require` reads the signals. `result` takes the name from a constant only:
+/// the checker resolves the base of `result.MEMBER` to an enum named `result`.
 fn is_shadowed(path: &SyntaxNode, name: &str, is_constant: bool) -> bool {
     if is_constant && name == "result" {
         return true;
@@ -173,11 +176,7 @@ fn source_uses(
                                 .parent()
                                 .and_then(MemberExpr::cast)
                                 .and_then(|member| member.member_token())
-                                .is_some_and(|token| {
-                                    let name = token.text();
-                                    name.starts_with(|c: char| c.is_ascii_uppercase())
-                                        && !name.chars().any(|c| c.is_ascii_lowercase())
-                                })
+                                .is_some_and(|token| is_screaming_snake(token.text()))
                     })
                     .and_then(|path| path.name_token())
                     .filter(|token| !is_shadowed(&node, token.text(), is_constant))
@@ -999,10 +998,13 @@ interface Shadow {
   query parameterShadow(Mode : Level) : Level [ ensure result >= 0 && Mode.ON == Mode.ON ] @[..1s]
   command resultHead() [ require result.ON == result.ON ] @[..1s]
   query resultEnsure() : Level [ ensure result >= 0 && result.ON == result.ON ] @[..1s]
-  command otherType() [ require Code == Code ] @[..1s]
+  query tupleField() : (min : Level, max : Level) [ ensure result.min >= 0 ] @[..1s]
+  command otherType() [ require Code.ON == Code.ON ] @[..1s]
 }
 interface Bare {
   command bareEnum() [ require Mode == Mode ] @[..1s]
+  command requireParameter(Mode : Level) [ require Mode.ON == Mode.ON ] @[..1s]
+  signal enumInit : Level = Mode @[1s..2s]
 }
 ";
         let snap = snapshot(&fixture("ws-const"), &[OverlayInput { path, source }]).unwrap();
