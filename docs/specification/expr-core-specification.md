@@ -380,8 +380,9 @@ IEEE-754 arithmetic anywhere in the contract plane**.
   duration comparison compares the counts. This matches platform time (`int64`
   microseconds, ridl §3.1) and the IR's exact-decimal microsecond timing rule
   (ADR-0008 decision 12).
-- **Enum values** evaluate as the member's declared value within its enum type;
-  equality is member equality.
+- **Enum values** evaluate as an integer within their enum type. An open enum
+  constant may hold an undeclared value. Equality compares the integers within
+  one enum type.
 - **Booleans**: `&&` and `||` evaluate left-to-right and **short-circuit**. With
   the division fault below, short-circuiting is observable
   (`x != 0.0 && 1.0 / x > 2.0` never faults), so it is normative.
