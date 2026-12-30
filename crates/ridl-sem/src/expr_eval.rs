@@ -264,12 +264,14 @@ fn eval_member(member: &ast::MemberExpr, env: &EvalEnv, depth: u32) -> Result<Va
     let name = token.text();
 
     // `Enum.MEMBER`: the base is a bare name that no value in scope shadows, so
-    // the whole dotted spelling is what the environment is asked for.
+    // the whole dotted spelling is what the environment is asked for. `result`
+    // is a value in an `ensure` only (expr-core §6).
     if let ast::Expr::Path(path) = &base
         && let Some(head) = path.name_token()
     {
         let head = head.text();
-        let shadowed = lookup(env.params, head).is_some() || head == "result";
+        let shadowed =
+            lookup(env.params, head).is_some() || (head == "result" && env.result.is_some());
         if !shadowed && let Some(value) = (env.consts)(&format!("{head}.{name}")) {
             return Ok(value);
         }
@@ -753,6 +755,45 @@ mod tests {
             eval_in("position != GearPosition.DRIVE", &env),
             Ok(Value::Bool(true))
         );
+    }
+
+    #[test]
+    fn an_enum_named_result_is_visible_without_a_result_value_only() {
+        let consts =
+            |name: &str| (name == "result.ON").then(|| Value::EnumVal("app.result".into(), 1));
+        let env = |result| EvalEnv {
+            params: &[],
+            result,
+            consts: &consts,
+        };
+        assert_eq!(
+            eval_in("result.ON == result.ON", &env(None)),
+            Ok(Value::Bool(true))
+        );
+        let tuple = Value::Tuple(vec![("min".to_string(), num("1"))]);
+        assert_eq!(
+            eval_in("result.ON == result.ON", &env(Some(tuple.clone()))),
+            Err(EvalError::UnboundRef("result.ON".to_string()))
+        );
+        assert!(matches!(
+            eval_in("result.ON == result.ON", &env(Some(num("1")))),
+            Err(EvalError::TypeMismatch(_))
+        ));
+        assert_eq!(
+            eval_in("result.min == 1", &env(Some(tuple))),
+            Ok(Value::Bool(true))
+        );
+        // A parameter named `result` hides the enum.
+        let params = [("result".to_string(), num("1"))];
+        let with_parameter = EvalEnv {
+            params: &params,
+            result: None,
+            consts: &consts,
+        };
+        assert!(matches!(
+            eval_in("result.ON == result.ON", &with_parameter),
+            Err(EvalError::TypeMismatch(_))
+        ));
     }
 
     #[test]

@@ -172,8 +172,8 @@ constant.
 
 For an enum, the tool also reads the source of contract clauses, where the base
 of an enum member access counts as a use, including through an import alias. A
-parameter or, in a `require`, a signal of the same name hides the enum. The name
-`result` can resolve to an enum in an enum member access.
+parameter or, in a `require`, a signal of the same name hides the enum. In an
+`ensure`, `result` is the return value and hides an enum of that name.
 
 An attribute value of an `.rsdl` file is carried as text and is not a use. For
 every target, a doc link is not a use.

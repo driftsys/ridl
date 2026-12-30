@@ -542,13 +542,16 @@ fn infer_member(
         let reported = out.len();
         infer(&base, scope, out);
         if out.len() == reported {
-            error(
-                out,
-                range,
+            let message = if result_hides_enum(&base, scope) {
+                format!(
+                    "`.{name}` is an enum member access, but in an `ensure` `result` is the return value and hides the enum `result` (expr-core §6)"
+                )
+            } else {
                 format!(
                     "`.{name}` is an enum member access, which needs an enum type name on the left (expr-core §5.3)"
-                ),
-            );
+                )
+            };
+            error(out, range, message);
         }
         return None;
     }
@@ -579,8 +582,20 @@ fn infer_member(
     }
 }
 
+/// Whether `base` is the return value of the query and an enum has the name
+/// `result` too.
+fn result_hides_enum(base: &ast::Expr, scope: &ContractScope) -> bool {
+    matches!(base, ast::Expr::Path(path)
+        if path.name_token().is_some_and(|token| token.text() == "result"))
+        && scope.result.is_some()
+        && lookup(scope.params, "result").is_none()
+        && scope.vocabulary.enums.contains_key("result")
+}
+
 /// The enum declaration when `base` is a bare name that resolves to an enum
-/// type and is not shadowed by a value in scope.
+/// type and is not shadowed by a value in scope. In an `ensure`, `result` is
+/// the return value of the query. A `require` has no `result` value, so there
+/// the name can be an enum (expr-core §6).
 fn enum_type_head<'a>(base: &ast::Expr, scope: &'a ContractScope) -> Option<&'a EnumDecl> {
     let ast::Expr::Path(path) = base else {
         return None;
@@ -588,6 +603,7 @@ fn enum_type_head<'a>(base: &ast::Expr, scope: &'a ContractScope) -> Option<&'a 
     let token = path.name_token()?;
     let name = token.text();
     if lookup(scope.params, name).is_some()
+        || (name == "result" && scope.result.is_some())
         || lookup(scope.signals, name).is_some()
         || scope.vocabulary.consts.contains_key(name)
     {
@@ -1279,6 +1295,136 @@ mod tests {
             check_contract_expr(&parse_expr("result.min >= 0.0"), &range_ensure);
         assert_eq!(ty, Some(ExprType::Boolean));
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_enum_named_result_is_visible_in_a_require_only() {
+        let db = RidlDatabase::default();
+        let resolution = resolution(&db);
+        let mut vocabulary = vocabulary();
+        let declared = vocabulary.enums["GearPosition"].clone();
+        vocabulary.enums.insert("result".to_string(), declared);
+        let scope = |result| ContractScope {
+            params: &[],
+            result,
+            signals: &[],
+            vocabulary: &vocabulary,
+            resolution: &resolution,
+        };
+        let member = parse_expr("result.PARK == result.PARK");
+
+        let require = scope(None);
+        let (ty, diagnostics) = check_contract_expr(&member, &require);
+        assert_eq!(ty, Some(ExprType::Boolean));
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(collect_refs(&member, &require).enum_types, ["result"]);
+
+        let tuple = ExprType::tuple(&[("min".to_string(), Some(speed()))]);
+        for result in [tuple.clone(), speed()] {
+            let ensure = scope(Some(result));
+            let (ty, diagnostics) = check_contract_expr(&member, &ensure);
+            assert_eq!(ty, None);
+            assert_eq!(codes(&diagnostics), ["RIDL-306", "RIDL-306"]);
+            let start = member.syntax().text_range().start();
+            for (diagnostic, before) in diagnostics.iter().zip(["", "result.PARK == "]) {
+                assert!(
+                    diagnostic.message.contains("hides the enum `result`"),
+                    "{diagnostic:?}"
+                );
+                assert_eq!(
+                    diagnostic.primary.range,
+                    TextRange::at(
+                        start + rowan::TextSize::of(before),
+                        rowan::TextSize::of("result.PARK")
+                    )
+                );
+            }
+            let refs = collect_refs(&member, &ensure);
+            assert!(refs.uses_result);
+            assert!(refs.enum_types.is_empty(), "{:?}", refs.enum_types);
+        }
+
+        let ensure = scope(Some(tuple));
+        let (ty, diagnostics) = check_contract_expr(&parse_expr("result.min >= 0.0"), &ensure);
+        assert_eq!(ty, Some(ExprType::Boolean));
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_parameter_or_a_signal_hides_an_enum_named_result() {
+        let db = RidlDatabase::default();
+        let resolution = resolution(&db);
+        let without_enum = vocabulary();
+        let mut with_enum = vocabulary();
+        let declared = with_enum.enums["GearPosition"].clone();
+        with_enum.enums.insert("result".to_string(), declared);
+        let position = [("position".to_string(), gear())];
+        let named_result = [("result".to_string(), gear())];
+        let needs_enum = "needs an enum type name on the left";
+
+        for (text, params, result, signals, vocabulary, message) in [
+            // No enum has the name `result`, so the return value hides none.
+            (
+                "result.PARK",
+                &[][..],
+                Some(speed()),
+                &[][..],
+                &without_enum,
+                needs_enum,
+            ),
+            // The left side is a parameter, not `result`.
+            (
+                "position.PARK",
+                &position[..],
+                Some(speed()),
+                &[][..],
+                &with_enum,
+                needs_enum,
+            ),
+            // The parameter hides the enum, in an `ensure` and in a `require`.
+            (
+                "result.PARK",
+                &named_result[..],
+                Some(speed()),
+                &[][..],
+                &with_enum,
+                needs_enum,
+            ),
+            (
+                "result.PARK",
+                &named_result[..],
+                None,
+                &[][..],
+                &with_enum,
+                needs_enum,
+            ),
+            // The signal hides the enum in a `require`.
+            (
+                "result.PARK",
+                &[][..],
+                None,
+                &named_result[..],
+                &with_enum,
+                "`result` is not in scope here",
+            ),
+        ] {
+            let scope = ContractScope {
+                params,
+                result,
+                signals,
+                vocabulary,
+                resolution: &resolution,
+            };
+            let expr = parse_expr(text);
+            let (ty, diagnostics) = check_contract_expr(&expr, &scope);
+            assert_eq!(ty, None, "`{text}`");
+            assert_eq!(codes(&diagnostics), ["RIDL-306"], "`{text}`");
+            assert!(
+                diagnostics[0].message.contains(message),
+                "`{text}`: {diagnostics:?}"
+            );
+            assert!(collect_refs(&expr, &scope).enum_types.is_empty());
+        }
     }
 
     // --- the RIDL-306 boundary --------------------------------------------

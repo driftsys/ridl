@@ -1752,3 +1752,52 @@ fn an_undeclared_value_of_an_open_enum_constant_is_evaluated() {
     let (code, stdout, stderr) = ridl(&["test", dir.path().to_str().expect("a UTF-8 path")]);
     assert_eq!(code, 0, "{stdout}{stderr}");
 }
+
+#[test]
+fn an_enum_named_result_is_evaluated_in_a_require() {
+    let dir = TempDir::new("enum_named_result");
+    dir.write("ridl.toml", MANIFEST);
+    dir.write(
+        "app.ridl",
+        "package app\n\nenum result {\n  OFF = 0\n  ON = 1\n}\n\n\
+         interface I {\n  command c() [\n    require result.ON == result.ON\n  ] @[..50ms]\n  \
+         command d() [\n    require result.ON == result.OFF\n  ] @[..50ms]\n}\n",
+    );
+    let path = dir.path().to_str().expect("a UTF-8 path");
+    let (code, stdout, stderr) = ridl(&["check", path]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let (_, stdout, stderr) = ridl(&["test", path]);
+    assert!(
+        stdout.contains("I.c.require[0]  ok, constant"),
+        "{stdout}{stderr}"
+    );
+    assert!(
+        stdout.contains("I.d.require[0]  constant FALSE"),
+        "{stdout}{stderr}"
+    );
+}
+
+#[test]
+fn the_return_value_hides_an_enum_named_result_in_an_ensure() {
+    let dir = TempDir::new("enum_named_result_ensure");
+    dir.write("ridl.toml", MANIFEST);
+    let path = dir.path().to_str().expect("a UTF-8 path");
+    let check = |clause: &str| {
+        dir.write(
+            "app.ridl",
+            &format!(
+                "package app\n\ntype Level : integer [0..10]\n\nenum result {{\n  ON = 1\n}}\n\n\
+                 interface I {{\n  query q(): (min: Level, max: Level) [\n    \
+                 ensure {clause}\n  ] @[..50ms]\n}}\n"
+            ),
+        );
+        let (code, stdout, stderr) = ridl(&["check", path]);
+        (code, format!("{stdout}{stderr}"))
+    };
+    let (code, output) = check("result.min >= 0");
+    assert_eq!(code, 0, "{output}");
+    let (code, output) = check("result.ON == result.ON");
+    assert_ne!(code, 0, "{output}");
+    assert!(output.contains("RIDL-306"), "{output}");
+    assert!(output.contains("hides the enum `result`"), "{output}");
+}

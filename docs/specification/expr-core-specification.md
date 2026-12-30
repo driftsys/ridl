@@ -346,7 +346,9 @@ carrier), the environment is, in resolution order:
 
 1. **Parameters** of the enclosing `command`/`query` (`camelCase_id`).
 2. **`result`** — the query's return value; **ensure only**. In a `require`,
-   `result` does not exist.
+   `result` does not exist, so `result.MEMBER` there reads a member of an enum
+   named `result`, unless a parameter or a signal has that name. In an `ensure`,
+   the return value hides such an enum.
 3. **The enclosing interface's own signals** (`camelCase_id`); **require only**.
    A `require` reads the provider's latest published value (ridl §4.4's
    last-value guarantee makes this well-defined). The ridl §13 table scopes
@@ -407,19 +409,19 @@ Today, **any expression form outside the guaranteed subset is RIDL-306** (error)
 — one code for the whole boundary, with a message naming the offending form.
 That includes, non-exhaustively:
 
-| Form                                                        | Example                              |
-| ----------------------------------------------------------- | ------------------------------------ |
-| any V2 production (§3.2)                                    | `if`, `let`, `case`, calls, `all(…)` |
-| unresolved reference / name outside the environment (§6)    | `require unknownName > 0`            |
-| `result` in a `require`; a signal read in an `ensure`       | `ensure currentSpeed >= 0.0`         |
-| cross-named-type arithmetic or comparison (§5.2)            | `require speed + window > 0`         |
-| duration arithmetic (§5.3)                                  | `require window + 10ms < 1s`         |
-| struct-field access — struct-typed base, not a tuple (§5.1) | `require filter.severity >= 4`       |
-| `%` over non-integer-backed operands (§5.3)                 | `require speed % 0.5 == 0.0`         |
-| numeric literal outside the finite binary64 range (§5.3)    | a 400-digit integer in a clause      |
-| integer literal outside `int64` beside an integer operand   | `n < 9223372036854775808`            |
-| non-boolean root (§5.3)                                     | `require 3`                          |
-| string/bytes operands; enum ordering (§5.3)                 | `require name == "x"`                |
+| Form                                                            | Example                              |
+| --------------------------------------------------------------- | ------------------------------------ |
+| any V2 production (§3.2)                                        | `if`, `let`, `case`, calls, `all(…)` |
+| unresolved reference / name outside the environment (§6)        | `require unknownName > 0`            |
+| the `result` value in a `require`; a signal read in an `ensure` | `ensure currentSpeed >= 0.0`         |
+| cross-named-type arithmetic or comparison (§5.2)                | `require speed + window > 0`         |
+| duration arithmetic (§5.3)                                      | `require window + 10ms < 1s`         |
+| struct-field access — struct-typed base, not a tuple (§5.1)     | `require filter.severity >= 4`       |
+| `%` over non-integer-backed operands (§5.3)                     | `require speed % 0.5 == 0.0`         |
+| numeric literal outside the finite binary64 range (§5.3)        | a 400-digit integer in a clause      |
+| integer literal outside `int64` beside an integer operand       | `n < 9223372036854775808`            |
+| non-boolean root (§5.3)                                         | `require 3`                          |
+| string/bytes operands; enum ordering (§5.3)                     | `require name == "x"`                |
 
 The boundary is **lifted per-form as the function layer lands**: when a V2 form
 is implemented, it leaves RIDL-306's scope; forms that remain illegal in the

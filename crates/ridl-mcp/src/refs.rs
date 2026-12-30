@@ -112,10 +112,16 @@ fn is_interaction(node: &SyntaxNode) -> bool {
 
 /// Whether a contract clause reads the name of `path` as a parameter, a signal
 /// or `result`, and not as a package declaration (expr-core §6). Only a
-/// `require` reads the signals. `result` takes the name from a constant only:
-/// the checker resolves the base of `result.MEMBER` to an enum named `result`.
+/// `require` reads the signals. `result` always hides a constant. It hides an
+/// enum in an `ensure` only: a `require` has no `result` value, so there the
+/// checker resolves the base of `result.MEMBER` to an enum named `result` that
+/// no parameter or signal hides.
 fn is_shadowed(path: &SyntaxNode, name: &str, is_constant: bool) -> bool {
-    if is_constant && name == "result" {
+    let in_require = path
+        .ancestors()
+        .find_map(Attribute::cast)
+        .is_some_and(|attribute| attribute.require_token().is_some());
+    if name == "result" && (is_constant || !in_require) {
         return true;
     }
     let Some(interaction) = path.ancestors().find(is_interaction) else {
@@ -125,10 +131,6 @@ fn is_shadowed(path: &SyntaxNode, name: &str, is_constant: bool) -> bool {
         .descendants()
         .filter(|node| node.kind() == SyntaxKind::Param)
         .any(|node| node_name(&node).as_deref() == Some(name));
-    let in_require = path
-        .ancestors()
-        .find_map(Attribute::cast)
-        .is_some_and(|attribute| attribute.require_token().is_some());
     parameter
         || (in_require
             && path
@@ -1006,6 +1008,13 @@ interface Bare {
   command requireParameter(Mode : Level) [ require Mode.ON == Mode.ON ] @[..1s]
   signal enumInit : Level = Mode @[1s..2s]
 }
+interface ResultParameter {
+  command parameterResult(result : Level) [ require result.ON == result.ON ] @[..1s]
+}
+interface ResultSignal {
+  signal result : Level @[1s..2s]
+  command signalResult() [ require result.ON == result.ON ] @[..1s]
+}
 service ShadowService {
   signal Mode : Level @[1s..2s]
   command signalShadow() [ require Mode.ON == Mode.ON ] @[..1s]
@@ -1040,15 +1049,22 @@ interface AliasShadow {
             ]
         );
         let result = references(&snap, &input("k.p.result")).unwrap();
-        assert_eq!(
-            pairs(&result),
-            [
-                ("k.p", "Shadow", Some("resultEnsure")),
-                ("k.p", "Shadow", Some("resultHead")),
-            ]
-        );
+        assert_eq!(pairs(&result), [("k.p", "Shadow", Some("resultHead"))]);
         let code = references(&snap, &input("k.p.Code")).unwrap();
         assert_eq!(pairs(&code), [("k.p", "MapCount", None)]);
+    }
+
+    #[test]
+    fn result_hides_a_constant_in_a_require() {
+        let path = format!("{}/p/p.ridl", fixture("ws-const"));
+        let source = std::fs::read_to_string(&path).unwrap()
+            + "
+interface ResultConstant {
+  command c() [ require result == 1 ] @[..1s]
+}
+";
+        let snap = snapshot(&fixture("ws-const"), &[OverlayInput { path, source }]).unwrap();
+        assert_eq!(constant_references(&snap, "result"), []);
     }
 
     #[test]
