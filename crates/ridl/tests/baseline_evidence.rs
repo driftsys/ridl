@@ -187,14 +187,17 @@ fn a_history_head_equals_the_descriptor_hash_of_a_unit_reaching_a_remote_type() 
 }
 
 #[test]
-fn no_encoding_baseline_accepts_missing_remote_evidence() {
+fn no_encoding_baseline_refuses_missing_remote_evidence() {
     let dir = TempDir::new("non-podbuf-evidence");
     let home = TempDir::new("non-podbuf-evidence-home");
     setup(&dir, &home, "");
     let baseline = dir.path().join(".ridl/baseline");
     std::fs::remove_file(baseline.join("context.json")).unwrap();
-    command(dir.path(), home.path(), &["baseline"], 0);
-    assert!(baseline.join("context.json").is_file());
+    let before = inventory(&baseline);
+    let (code, _, stderr) = ridl(dir.path(), home.path(), &["baseline"]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("historical remote context"), "{stderr}");
+    assert_eq!(inventory(&baseline), before);
 }
 
 fn append_body_signal(dir: &TempDir) {
@@ -409,29 +412,24 @@ fn publication_with_podbuf_kind_change(encodings: &str, expected: i32) {
     let home = TempDir::new("kind-change-home");
     setup(&dir, &home, encodings);
     change_remote_reading_kind(&dir, &home);
-    if expected == 0 {
-        let stderr = command(dir.path(), home.path(), &["baseline"], 0);
-        assert!(!stderr.contains("missing or unusable"), "{stderr}");
-    } else {
-        let baseline = dir.path().join(".ridl/baseline");
-        let before = inventory(&baseline);
-        let stderr = command(dir.path(), home.path(), &["baseline"], expected);
-        assert!(
-            stderr.contains("current workspace's remote evidence is missing or unusable"),
-            "{stderr}"
-        );
-        assert_eq!(inventory(&baseline), before);
-    }
+    let baseline = dir.path().join(".ridl/baseline");
+    let before = inventory(&baseline);
+    let stderr = command(dir.path(), home.path(), &["baseline"], expected);
+    assert!(
+        stderr.contains("current workspace's remote evidence is missing or unusable"),
+        "{stderr}"
+    );
+    assert_eq!(inventory(&baseline), before);
 }
 
 #[test]
-fn flatbuffers_publication_ignores_podbuf_kind_change_issues() {
-    publication_with_podbuf_kind_change("\"flatbuffers\"", 0);
+fn flatbuffers_publication_refuses_podbuf_kind_change_issues() {
+    publication_with_podbuf_kind_change("\"flatbuffers\"", 2);
 }
 
 #[test]
-fn proto3_publication_ignores_podbuf_kind_change_issues() {
-    publication_with_podbuf_kind_change("\"proto3\"", 0);
+fn proto3_publication_refuses_podbuf_kind_change_issues() {
+    publication_with_podbuf_kind_change("\"proto3\"", 2);
 }
 
 #[test]
@@ -452,10 +450,9 @@ fn proto3_and_podbuf_publication_refuses_kind_change_issues() {
     publication_with_podbuf_kind_change("\"proto3\", \"podbuf\"", 2);
 }
 
-/// The kind change is judged without the podbuf layout: it is `kind_changed`,
-/// breaking, so the history ends, and no unit is reported as unjudgeable.
+/// The history requires usable podbuf layout evidence under every manifest.
 fn build_judges_a_podbuf_kind_change(encoding: &str) {
-    // Mutation: retain KindChanged issues for FlatBuffers or proto3 without podbuf.
+    // Mutation: ignore KindChanged issues when the manifest omits podbuf.
     let dir = TempDir::new("kind-change-build");
     let home = TempDir::new("kind-change-build-home");
     let out = TempDir::new("kind-change-build-out");
@@ -490,7 +487,7 @@ fn build_judges_a_podbuf_kind_change(encoding: &str) {
         ],
         0,
     );
-    assert!(!stderr.contains("cannot establish"), "{stderr}");
+    assert!(stderr.contains("cannot establish"), "{stderr}");
     assert_ne!(
         catalog_hash(out.path(), home.path(), "veh.body"),
         serde_json::json!(prior)
@@ -503,16 +500,16 @@ fn build_judges_a_podbuf_kind_change(encoding: &str) {
 }
 
 #[test]
-fn flatbuffers_build_ends_history_on_a_podbuf_kind_change() {
+fn flatbuffers_build_omits_history_with_a_podbuf_kind_change_issue() {
     build_judges_a_podbuf_kind_change("flatbuffers");
 }
 
 #[test]
-fn proto3_build_ends_history_on_a_podbuf_kind_change() {
+fn proto3_build_omits_history_with_a_podbuf_kind_change_issue() {
     build_judges_a_podbuf_kind_change("proto3");
 }
 
-fn publication_ignores_unlayable_historical_podbuf_heads(encoding: &str) {
+fn publication_refuses_unlayable_historical_podbuf_heads(encoding: &str) {
     let dir = TempDir::new(&format!("{encoding}-unlayable"));
     let home = TempDir::new(&format!("{encoding}-unlayable-home"));
     setup(&dir, &home, &format!("\"{encoding}\""));
@@ -559,17 +556,17 @@ fn publication_ignores_unlayable_historical_podbuf_heads(encoding: &str) {
             .iter()
             .any(|issue| issue.reason == ridl_diff::ContextIssueReason::Missing)
     );
-    command(dir.path(), home.path(), &["baseline"], 0);
+    command(dir.path(), home.path(), &["baseline"], 2);
 }
 
 #[test]
-fn flatbuffers_publication_ignores_unlayable_historical_podbuf_heads() {
-    publication_ignores_unlayable_historical_podbuf_heads("flatbuffers");
+fn flatbuffers_publication_refuses_unlayable_historical_podbuf_heads() {
+    publication_refuses_unlayable_historical_podbuf_heads("flatbuffers");
 }
 
 #[test]
-fn proto3_publication_ignores_unlayable_historical_podbuf_heads() {
-    publication_ignores_unlayable_historical_podbuf_heads("proto3");
+fn proto3_publication_refuses_unlayable_historical_podbuf_heads() {
+    publication_refuses_unlayable_historical_podbuf_heads("proto3");
 }
 
 #[test]
@@ -922,7 +919,7 @@ fn proto3_type_only_publication_requires_remote_evidence() {
 }
 
 #[test]
-fn empty_encodings_build_carries_history_without_remote_evidence() {
+fn empty_encodings_build_omits_history_without_remote_evidence() {
     let dir = TempDir::new("empty-encodings-build");
     let home = TempDir::new("empty-encodings-home");
     let out = TempDir::new("empty-encodings-out");
@@ -962,13 +959,10 @@ fn empty_encodings_build_carries_history_without_remote_evidence() {
         ],
         0,
     );
-    assert!(!stderr.contains("cannot establish"), "{stderr}");
+    assert!(stderr.contains("cannot establish"), "{stderr}");
     catalog_hash(out.path(), home.path(), "veh.body");
     assert_eq!(
         compatible(out.path(), home.path(), "veh.body"),
-        vec![
-            serde_json::json!(ridl_ir::catalog_hash::catalog_hash("veh.body", &scope)),
-            serde_json::json!(prior)
-        ]
+        Vec::<serde_json::Value>::new()
     );
 }

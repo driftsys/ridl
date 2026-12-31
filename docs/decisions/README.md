@@ -163,7 +163,11 @@ other entry below is Accepted.
   evidence rule; the [CLI reference](../book/cli-reference.md#ridl-baseline)
   owns the recovery procedure for affected units. The 2026-12-29 amendment to
   decision 15 clarifies when the IR keeps a constant's written reference. The
-  catalog hash rule is unchanged.
+  catalog hash rule is unchanged. Amended 2026-12-31, decision 15: compatible
+  changes must compose to carry a changed catalog's history. Opening an enum or
+  enum set restarts the affected chain. A rule-marker comment identifies
+  histories judged for all supported encodings, and an unmarked history
+  contributes only its head.
 
 - **ADR-0015 — QoS absorption, RPC bounds, and the interface as the unit.** ridl
   expresses QoS as semantic obligation, never as a transport knob, so it
@@ -731,7 +735,9 @@ other entry below is Accepted.
   reported at surviving consumer paths, once per path and remote declaration
   (driftsys/ridl#1229). Amended 2026-11-09, decision 13: catalog history
   requires remote evidence under FlatBuffers and proto3 as well as podbuf
-  (driftsys/ridl#1228). Amended 2026-12-23, decisions 12 and 13: an append is
+  (driftsys/ridl#1228). Amended 2026-12-31, decision 13: history judges every
+  supported encoding regardless of the manifest, and every remote context issue
+  requires recovery. Amended 2026-12-23, decisions 12 and 13: an append is
   compatible only when the old and the new declaration are both open, and a
   remote strict append made together with a reorder is reported
   (driftsys/ridl#1291). Amended 2026-12-23, decision 13: a remote enum or enum

@@ -1313,7 +1313,6 @@ fn run_baseline(
             &sets.published,
             &sets.fresh,
             &context.remote_context(),
-            path,
         )
     };
     let preserve = match histories {

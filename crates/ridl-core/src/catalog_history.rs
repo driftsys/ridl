@@ -1,5 +1,5 @@
 //! The `<unit>.catalogs` file: the catalog hashes of a unit's published
-//! baselines, newest first, back to the last breaking change.
+//! baselines, newest first, back to the last history restart.
 //!
 //! The file is UTF-8. It may start with one byte order mark (U+FEFF), which
 //! carries no meaning. A mark anywhere else, outside a comment line, makes
@@ -11,8 +11,10 @@ use std::fmt;
 pub const FILE_SUFFIX: &str = ".catalogs";
 
 /// The first line of a rendered file.
-pub const HEADER: &str =
-    "# catalogs of this unit's published baselines, newest first, back to the last breaking change";
+pub const HEADER: &str = "# catalogs of this unit's published baselines, newest first";
+
+/// Marks hashes judged under the current history rules (ADR-0014 decision 15).
+pub const RULE_MARKER: &str = "# history rules: 1";
 
 /// The hashes of a history file, newest first, with no duplicate.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -42,13 +44,22 @@ impl std::error::Error for HistoryError {}
 /// dropped, so a file checked out with CRLF line endings reads the same. An
 /// empty line and a line that starts with `#` are skipped; every other line
 /// is exactly 64 lowercase hex characters, with no space or other padding,
-/// and no hash repeats.
+/// and no hash repeats. Use [`parse_with_marker`] when deciding which hashes
+/// are safe to carry into a compatible catalog list.
 pub fn parse(text: &str) -> Result<CatalogHistory, HistoryError> {
+    parse_with_marker(text).map(|(history, _)| history)
+}
+
+/// Reads the hashes and reports whether the current rule marker is present.
+/// A history without the marker can contribute only its first hash.
+pub fn parse_with_marker(text: &str) -> Result<(CatalogHistory, bool), HistoryError> {
     let text = ridl_ir::strip_byte_order_mark(text);
     let mut hashes: Vec<[u8; 32]> = Vec::new();
+    let mut marked = false;
     for (index, raw) in text.split_terminator('\n').enumerate() {
         let line = index + 1;
         let raw = raw.strip_suffix('\r').unwrap_or(raw);
+        marked |= raw == RULE_MARKER;
         if raw.is_empty() || raw.starts_with('#') {
             continue;
         }
@@ -64,7 +75,7 @@ pub fn parse(text: &str) -> Result<CatalogHistory, HistoryError> {
         }
         hashes.push(hash);
     }
-    Ok(CatalogHistory { hashes })
+    Ok((CatalogHistory { hashes }, marked))
 }
 
 fn decode_hash(text: &str) -> Option<[u8; 32]> {
@@ -85,9 +96,10 @@ fn decode_hash(text: &str) -> Option<[u8; 32]> {
 }
 
 impl CatalogHistory {
-    /// Writes the history: the header, then one lowercase hex line per hash.
+    /// Writes a history judged under the current rules: the header and rule
+    /// marker, then one lowercase hex line per hash.
     pub fn render(&self) -> String {
-        let mut out = format!("{HEADER}\n");
+        let mut out = format!("{HEADER}\n{RULE_MARKER}\n");
         for hash in &self.hashes {
             for byte in hash {
                 out.push_str(&format!("{byte:02x}"));
@@ -111,7 +123,7 @@ mod tests {
     #[test]
     fn a_leading_byte_order_mark_is_accepted() {
         let hash = "ab".repeat(32);
-        let expected = format!("{HEADER}\n{hash}\n");
+        let expected = format!("{HEADER}\n{RULE_MARKER}\n{hash}\n");
         for body in [expected.clone(), expected.replace('\n', "\r\n"), hash] {
             let history = parse(&format!("\u{feff}{body}"));
             assert_eq!(
@@ -142,17 +154,26 @@ mod tests {
         let history = CatalogHistory {
             hashes: vec![[1; 32], [2; 32]],
         };
-        let parsed = parse(&history.render()).unwrap();
+        let text = history.render();
+        let (parsed, marked) = parse_with_marker(&text).unwrap();
+        assert!(marked);
         assert_eq!(parsed.hashes, vec![[1; 32], [2; 32]]);
+        let (legacy, marked) =
+            parse_with_marker(&text.replace(RULE_MARKER, "# old rules")).unwrap();
+        assert!(!marked);
+        assert_eq!(legacy, parsed);
     }
 
     #[test]
-    fn render_writes_the_header_then_lowercase_hex() {
+    fn render_writes_the_header_and_rule_marker_then_lowercase_hex() {
         let text = CatalogHistory {
             hashes: vec![[0xab; 32]],
         }
         .render();
-        assert_eq!(text, format!("{HEADER}\n{}\n", "ab".repeat(32)));
+        assert_eq!(
+            text,
+            format!("{HEADER}\n# history rules: 1\n{}\n", "ab".repeat(32))
+        );
     }
 
     #[test]
@@ -183,7 +204,7 @@ mod tests {
         ];
         let parsed = parse(&format!("{HEX}\n")).unwrap();
         assert_eq!(parsed.hashes, vec![BYTES]);
-        assert_eq!(parsed.render(), format!("{HEADER}\n{HEX}\n"));
+        assert_eq!(parsed.render(), format!("{HEADER}\n{RULE_MARKER}\n{HEX}\n"));
     }
 
     #[test]

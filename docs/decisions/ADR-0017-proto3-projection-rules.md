@@ -345,8 +345,9 @@ distinct reachable cases.
    old and the new scalar. The rule reads only compatible appends: an append to
    a strict enum set is `strict_enum_append`, breaking for every encoding, and
    draws no width line. The verdict is breaking only with `--encoding proto3`,
-   compatible otherwise. `ridl build` and `ridl baseline` judge it with the root
-   manifest's encodings.
+   compatible otherwise. `ridl build` and `ridl baseline` judge it for all
+   encodings when maintaining history (amended 2026-12-31 in
+   [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13).
 
    The scalar is read through `ridl_ir::projection::proto3::enum_set_scalar`,
    the projection fact the emitter uses. Enums are not read: a proto3 enum is

@@ -70,12 +70,12 @@ pub enum Verdict {
 /// left `CATEGORIES` shadowed rather than produced, and an assertion comparing
 /// two lists can be defeated by editing what feeds it.
 ///
-/// A new variant therefore stops three functions compiling — [`classify`],
-/// [`explain`], and [`category_word`] — and reaches `CATEGORIES` with no second
-/// edit. The escape rustc's own `help:` text proposes for those three errors is
-/// a wildcard arm. Each of the three functions denies
+/// A new variant therefore stops four functions compiling — [`classify`],
+/// [`explain`], [`category_word`], and [`Category::compatible_changes_compose`]
+/// — and reaches `CATEGORIES` with no second edit. Each of the four functions
+/// denies
 /// `clippy::wildcard_enum_match_arm` and
-/// `clippy::match_wildcard_for_single_variants` for exactly that reason. The
+/// `clippy::match_wildcard_for_single_variants` to enforce exhaustive matches. The
 /// second lint is the load-bearing one: the first does not fire when the
 /// wildcard covers a single variant, which is precisely the added-variant case,
 /// so denying it alone leaves clippy green.
@@ -391,6 +391,83 @@ declare_categories! {
         /// context draws no remote width line; shared-context entry points
         /// do not report remote widths. A strict append draws no width line.
         Proto3WidthChange,
+    }
+}
+
+impl Category {
+    /// Whether a compatible change of this category can compose with later
+    /// compatible changes when carrying catalog history (ADR-0014 decision 15).
+    #[deny(
+        clippy::wildcard_enum_match_arm,
+        clippy::match_wildcard_for_single_variants
+    )]
+    pub fn compatible_changes_compose(self) -> bool {
+        match self {
+            // Opening changes what a reader accepts. A subsequent append can
+            // supply a value or bit that a reader built before opening refuses.
+            Self::EnumOpened => false,
+
+            // Additions preserve the identities of existing members. Struct
+            // appends require legal absence, and enum appends require readers
+            // that already accept unknown values or bits.
+            Self::DeclAdded | Self::InteractionAppended | Self::NestedCountRaised => true,
+
+            // Retirements reserve the old identities permanently; later
+            // compatible additions cannot reuse them.
+            Self::InterfaceRetired | Self::InteractionRetired | Self::NestedCountLowered => true,
+
+            // Names, visibility, metadata, ordering by explicit enum values,
+            // frozen flags, nesting depth and service membership leave the
+            // existing wire identities and accepted values unchanged.
+            Self::InterfaceRenamed
+            | Self::InterfaceFrozen
+            | Self::EnumReordered
+            | Self::NestedMemberRenamed
+            | Self::NestedDepthIntroduced
+            | Self::ServiceInterfaceAdded
+            | Self::ServiceInterfaceRemoved
+            | Self::VisibilityChanged
+            | Self::DocOnly => true,
+
+            // A compatible scalar constraint change only widens sent values.
+            // The provider accepts all previous requests; old consumers
+            // receive no values of the widened type.
+            Self::ConstraintChanged => true,
+
+            // Compatible timing and RPC-bound changes strengthen provider
+            // guarantees or relax caller obligations. Compatible contract
+            // changes remove requirements or add guarantees.
+            Self::TimingChanged | Self::RpcBoundChanged | Self::ContractChanged => true,
+
+            // These categories are always breaking, or breaking for their
+            // respective encoding. History judges every encoding, so none
+            // has a compatible history change to compose.
+            Self::DeclRemoved
+            | Self::InterfaceNumberChanged
+            | Self::MemberReordered
+            | Self::InteractionInserted
+            | Self::InteractionReordered
+            | Self::InteractionRemoved
+            | Self::KindChanged
+            | Self::NestedTargetChanged
+            | Self::PayloadChanged
+            | Self::ReturnChanged
+            | Self::ParamsChanged
+            | Self::LimitChanged
+            | Self::InteractionClassChanged
+            | Self::WidthChanged
+            | Self::InitChanged
+            | Self::ReservedNameRedeclared
+            | Self::ServiceChanged
+            | Self::PodbufInlineAppend
+            | Self::PodbufRemoteInlineGrowth
+            | Self::PodbufWidthChange
+            | Self::PodbufStrictEnumAppend
+            | Self::StrictEnumAppend
+            | Self::EnumClosed
+            | Self::FlatbuffersWidthChange
+            | Self::Proto3WidthChange => true,
+        }
     }
 }
 
@@ -783,9 +860,41 @@ pub fn diff_refs_with_contexts_partial(
     new_context: &[&Package],
     encodings: &[&str],
 ) -> (DiffReport, Vec<ContextIssue>) {
+    diff_refs_with_contexts_partial_in(old, new, old_context, new_context, encodings, false)
+}
+
+/// Compares the snapshots for catalog history. The caller supplies every
+/// supported encoding.
+/// Also includes non-composing compatible changes at surviving remote consumer
+/// paths so that [`UnitVerdicts::history_verdict`] can attribute them.
+pub fn diff_refs_for_catalog_history(
+    old: &[&Package],
+    new: &[&Package],
+    old_context: &[&Package],
+    new_context: &[&Package],
+    encodings: &[&str],
+) -> (DiffReport, Vec<ContextIssue>) {
+    diff_refs_with_contexts_partial_in(old, new, old_context, new_context, encodings, true)
+}
+
+fn diff_refs_with_contexts_partial_in(
+    old: &[&Package],
+    new: &[&Package],
+    old_context: &[&Package],
+    new_context: &[&Package],
+    encodings: &[&str],
+    include_non_composing: bool,
+) -> (DiffReport, Vec<ContextIssue>) {
     let old_scope: Vec<_> = old.iter().chain(old_context).copied().collect();
     let new_scope: Vec<_> = new.iter().chain(new_context).copied().collect();
-    let (mut remote, issues) = remote_inline::compare(old, new, &old_scope, &new_scope, encodings);
+    let (mut remote, issues) = remote_inline::compare(
+        old,
+        new,
+        &old_scope,
+        &new_scope,
+        encodings,
+        include_non_composing,
+    );
     let mut result = diff_refs_scoped(old, new, old_context, new_context, encodings, true);
     result.changes.append(&mut remote);
     (report(result.changes), issues)

@@ -36,6 +36,7 @@ pub(crate) fn compare(
     old: &[&v2::Package],
     new: &[&v2::Package],
     encodings: &[&str],
+    include_non_composing: bool,
 ) -> (Vec<Change>, Vec<ContextIssue>) {
     let mut pass = Pass {
         old,
@@ -49,6 +50,7 @@ pub(crate) fn compare(
         flatbuffers: encodings.contains(&"flatbuffers"),
         proto3: encodings.contains(&"proto3"),
         widths_only: false,
+        include_non_composing,
         verdict: if encodings.contains(&"podbuf") {
             Verdict::Breaking
         } else {
@@ -216,6 +218,7 @@ struct Pass<'a> {
     flatbuffers: bool,
     proto3: bool,
     widths_only: bool,
+    include_non_composing: bool,
 }
 
 impl Pass<'_> {
@@ -462,7 +465,8 @@ impl Pass<'_> {
     }
 
     /// Compares `decl` with `new_decl` as two local declarations are compared,
-    /// each side in its own packages, and keeps the breaking changes. Returns
+    /// each side in its own packages, and keeps the breaking changes and, for
+    /// catalog history, non-composing compatible changes. Returns
     /// whether the changes hold a strict enum or enum-set append.
     fn local_rules(
         &mut self,
@@ -513,7 +517,11 @@ impl Pass<'_> {
                 &[],
                 &mut self.directions,
             );
-            if verdict != Verdict::Breaking {
+            if verdict != Verdict::Breaking
+                && !(self.include_non_composing
+                    && verdict == Verdict::Compatible
+                    && !category.compatible_changes_compose())
+            {
                 continue;
             }
             let member = change.path.split('/').nth(2).unwrap_or_default();

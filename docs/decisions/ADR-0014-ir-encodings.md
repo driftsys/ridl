@@ -116,6 +116,16 @@ unresolved reference can still keep its written name in an enum set constant,
 whose value is unchecked, or in an untyped alias of one. The catalog hash rule
 is unchanged. Decisions 1 to 14 and 16 are unchanged.
 
+**Amended 2026-12-31 — decision 15, catalog history compatibility.** Compatible
+changes do not always compose. Opening a strict enum or enum set allows
+subsequent appends that its earlier strict readers refuse. Publication and build
+restart the affected history at the opening. The history judges every supported
+encoding and requires the corresponding remote evidence. A rule-version comment
+identifies histories judged under these rules. Only the first hash of an
+unmarked history is trusted. The unchanged-hash exception and its evidence and
+podbuf conditions still apply. The catalog hash and ordinary diff verdicts are
+unchanged. Decisions 1 to 14 and 16 are unchanged.
+
 The reasoning trail is
 [`docs/archive/2026-08-03-ir-protobuf-encodings-design.md`](../archive/2026-08-03-ir-protobuf-encodings-design.md),
 which carries the measurements and the API confirmations this record summarises.
@@ -686,31 +696,37 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       baseline's file when the unit's verdict from the replaced baseline to the
       fresh snapshots is `Compatible` or `Identical`, newest first, no hash
       twice. A `Breaking` verdict, a replaced baseline with no such file, and a
-      first publication each write the one new hash. An earlier hash is the
-      value the publishing toolchain computed, never recomputed from a snapshot.
-      **Amended 2026-10-10:** when the replaced baseline holds a package of the
-      unit and the fresh catalog hash equals the first hash of its file, the
-      hashes are carried whatever the verdict, because the catalog did not
-      change. **Amended 2026-11-03:** that exception requires remote evidence
-      meeting [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 and no
-      proved podbuf break. A proved podbuf break restarts the affected chain
-      even at the same hash. The
-      [CLI reference](../book/cli-reference.md#ridl-baseline) owns the recovery
-      procedure for affected units.
+      first publication each write the one new hash. **Amended 2026-12-31:** a
+      compatible change of a category that does not compose also restarts the
+      affected chain, subject to the unchanged-hash exception below. The writer
+      adds the fixed comment `# history rules: 1`. The reader trusts only the
+      first hash if this comment is absent, since earlier releases may have
+      carried incompatible hashes. Older readers skip the comment, and their
+      writers discard it. An earlier hash is the value the publishing toolchain
+      computed, never recomputed from a snapshot. **Amended 2026-10-10:** when
+      the replaced baseline holds a package of the unit and the fresh catalog
+      hash equals the first hash of its file, the hashes are carried whatever
+      the verdict, because the catalog did not change. **Amended 2026-11-03:**
+      that exception requires remote evidence meeting
+      [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 and no proved
+      podbuf break. A proved podbuf break restarts the affected chain even at
+      the same hash. The [CLI reference](../book/cli-reference.md#ridl-baseline)
+      owns the recovery procedure for affected units.
     - **The list is emitted at the build, and the `ridl` facade computes it.**
       `ridl build` discovers `.ridl/baseline/` as `ridl check` does and, per
       unit, classifies the baseline against the current tree: `Compatible` or
       `Identical` gives every hash of the file except the current catalog's own;
       `Breaking`, no baseline, no snapshot and no file each give an empty list,
       which is the exact-match behaviour the hash alone gives. **Amended
-      2026-10-10:** when the published baseline holds a package of the unit and
-      the current catalog hash equals the file's first hash, the file's other
-      hashes are given whatever the verdict, because the catalog did not change;
-      a current hash equal to an older hash of the file follows the verdict.
-      **Amended 2026-11-03:** a proved podbuf break gives an empty list for the
-      affected unit even at the same hash.
-      [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the
-      remote evidence rule; the
+      2026-12-31:** the build uses the same composition and rule-marker
+      requirements as publication. **Amended 2026-10-10:** when the published
+      baseline holds a package of the unit and the current catalog hash equals
+      the file's first hash, the file's other hashes are given whatever the
+      verdict, because the catalog did not change; a current hash equal to an
+      older hash of the file follows the verdict. **Amended 2026-11-03:** a
+      proved podbuf break gives an empty list for the affected unit even at the
+      same hash. [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13
+      owns the remote evidence rule; the
       [CLI reference](../book/cli-reference.md#ridl-build) owns the build
       procedure for affected units. A baseline that holds a `<unit>.catalogs`
       file and cannot be loaded fails the build, exit 2; a baseline with no such
@@ -728,9 +744,11 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       (`reachable_decls`): the closure the hash covers. `ridl diff`'s own report
       and exit code are unchanged, and `ridl diff` judges the encodings its
       `--encoding` flags name only. The catalog history verdict of
-      `ridl baseline` and `ridl build` reads the root manifest's encodings
-      instead ([ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13;
-      amended 2026-10-31).
+      `ridl baseline` and `ridl build` judges every supported encoding
+      (FlatBuffers, proto3 and podbuf), regardless of the manifest, because the
+      publisher does not know the consumer's encoding
+      ([ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13; amended
+      2026-12-31).
     - **Where the list lives.** The descriptor's `Catalog` gains `compatible`, a
       vector of `EarlierCatalog { hash }` tables appended at the end of the
       table and not required, under the schema's append-only rule;
@@ -740,9 +758,17 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       decision 8) stays `CatalogRef` equality: it is local to one program.
     - **Direction.** An older consumer attaches to a newer provider; the reverse
       is refused, because `ridl diff`'s verdict is one-directional.
-    - **Transitivity.** The chain is judged link by link; every compatible
-      category is monotone, so the composition of compatible changes is
-      compatible. No earlier baseline is kept.
+    - **Transitivity (amended 2026-12-31).** Judging successive compatible
+      changes is insufficient. Opening a strict enum or enum set is compatible
+      by itself, and appending a value or bit to the open declaration is
+      compatible, but the strict reader refuses the appended value or bit. Each
+      diff category explicitly states whether its compatible changes compose. A
+      changed catalog starts a new chain when a non-composing compatible change
+      concerns its unit, using the same attribution as its verdict. This
+      includes openings of used remote declarations, which the history
+      comparison reports separately from the ordinary diff report. This can
+      refuse consumers that would still work. Earlier snapshots are unnecessary
+      for this conservative history rule.
 
 16. **The enum value domain is `int32`.** Decided by the owner on 2026-11-11. A
     declared live `enum` value must be in `-2147483648..=2147483647`, the proto3

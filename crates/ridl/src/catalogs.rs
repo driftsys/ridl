@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use ridl_core::RidlDatabase;
-use ridl_core::catalog_history::{CatalogHistory, FILE_SUFFIX, parse};
+use ridl_core::catalog_history::{CatalogHistory, FILE_SUFFIX, parse_with_marker};
 use ridl_diff::{Change, Verdict};
 use ridl_ir::catalog_hash::{catalog_hash, reachable_decls};
 use ridl_ir::v2::{Package, unit_of};
@@ -35,7 +35,7 @@ pub(crate) fn compatible_catalogs(
     let new_context: Vec<_> = std::iter::once(std)
         .chain(current.iter().copied())
         .collect();
-    let judgment = Judgment::new(entry, &old_refs, checked, &old_context, &new_context);
+    let judgment = Judgment::new(&old_refs, checked, &old_context, &new_context);
     let packages: Vec<_> = checked.iter().chain(current).copied().collect();
     let scope = ridlc::catalog_scope(&packages, Some(std));
     let old_remotes = old
@@ -68,7 +68,7 @@ pub(crate) fn compatible_catalogs(
             && !judgment.podbuf_break(unit, &published_scope, &scope)
             && history.hashes.first() == Some(&catalog_hash(unit, &published_scope))
             && (history.hashes.first() == Some(&current_hash)
-                || verdicts.verdict(unit) != Verdict::Breaking);
+                || verdicts.history_verdict(unit) != Verdict::Breaking);
         compatible.insert(
             unit.to_string(),
             if carried {
@@ -100,7 +100,6 @@ pub(crate) fn write_catalog_histories(
     old: &[Package],
     fresh: &[Package],
     current: &RemoteContext,
-    entry: &Path,
 ) -> Result<bool, ExitCode> {
     let std = ridlc::std_ir();
     let old_remote = crate::baseline::read_context(published, old)?;
@@ -114,7 +113,7 @@ pub(crate) fn write_catalog_histories(
     let new_context: Vec<_> = std::iter::once(&std)
         .chain(current.packages.iter())
         .collect();
-    let judgment = Judgment::new(entry, &old_refs, &fresh_refs, &old_context, &new_context);
+    let judgment = Judgment::new(&old_refs, &fresh_refs, &old_context, &new_context);
     let scope = complete_scope(&fresh_refs, &std, &current.packages);
     let published_scope = complete_scope(&old_refs, &std, old_remotes);
     let verdicts = ridl_diff::UnitVerdicts::from_refs(&judgment.report, &published_scope, &scope);
@@ -145,7 +144,7 @@ pub(crate) fn write_catalog_histories(
         } else {
             CatalogHistory::default()
         };
-        let breaking = verdicts.verdict(unit) == Verdict::Breaking;
+        let breaking = verdicts.history_verdict(unit) == Verdict::Breaking;
         let new_hash = catalog_hash(unit, &scope);
         let carried = published_before
             && !judgment.podbuf_break(unit, &published_scope, &scope)
@@ -196,20 +195,17 @@ struct Judgment {
 }
 impl Judgment {
     fn new(
-        entry: &Path,
         old: &[&Package],
         new: &[&Package],
         old_context: &[&Package],
         new_context: &[&Package],
     ) -> Self {
-        let encodings = crate::root_manifest_encodings(entry);
-        let encodings: Vec<_> = encodings.iter().map(String::as_str).collect();
-        let (report, issues) = ridl_diff::diff_refs_with_contexts_partial(
+        let (report, issues) = ridl_diff::diff_refs_for_catalog_history(
             old,
             new,
             old_context,
             new_context,
-            &encodings,
+            &ridl_core::manifest::ENCODING_NAMES,
         );
         let mut podbuf_report = report.clone();
         podbuf_report.changes.retain(|change| {
@@ -224,38 +220,26 @@ impl Judgment {
         Self {
             report,
             podbuf_report,
-            issues: if encodings
-                .iter()
-                .any(|encoding| matches!(*encoding, "podbuf" | "flatbuffers" | "proto3"))
-            {
-                // These records use only the change path accessors for attribution.
-                issues
-                    .into_iter()
-                    .filter(|issue| {
-                        encodings.contains(&"podbuf")
-                            || issue.reason == ridl_diff::ContextIssueReason::Missing
-                    })
-                    .map(|issue| {
-                        // For every encoding, PodbufRemoteInlineGrowth is only
-                        // a carrier for the issue's path and side.
-                        (
-                            Change {
-                                old_ordinal: None,
-                                old_was_tombstone: false,
-                                pattern_sides: (false, false),
-                                path: issue.path,
-                                category: ridl_diff::Category::PodbufRemoteInlineGrowth,
-                                verdict: Verdict::Breaking,
-                                before: None,
-                                after: None,
-                            },
-                            issue.side,
-                        )
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            },
+            // Every context issue matters because history judges every encoding.
+            // These records use only the change path accessors for attribution.
+            issues: issues
+                .into_iter()
+                .map(|issue| {
+                    (
+                        Change {
+                            old_ordinal: None,
+                            old_was_tombstone: false,
+                            pattern_sides: (false, false),
+                            path: issue.path,
+                            category: ridl_diff::Category::PodbufRemoteInlineGrowth,
+                            verdict: Verdict::Breaking,
+                            before: None,
+                            after: None,
+                        },
+                        issue.side,
+                    )
+                })
+                .collect(),
         }
     }
 
@@ -338,13 +322,20 @@ fn read_history_if_present(
             return Err(ExitCode::from(2));
         }
     };
-    parse(&text).map(Some).map_err(|err| {
-        errprintln!(
-            "error: {}: {err}; repair the file, or remove it to start the unit's chain again",
-            path.display()
-        );
-        ExitCode::from(2)
-    })
+    parse_with_marker(&text)
+        .map(|(mut history, marked)| {
+            if !marked {
+                history.hashes.truncate(1);
+            }
+            Some(history)
+        })
+        .map_err(|err| {
+            errprintln!(
+                "error: {}: {err}; repair the file, or remove it to start the unit's chain again",
+                path.display()
+            );
+            ExitCode::from(2)
+        })
 }
 
 /// The units of `packages` that hold at least one interface shape, in name
@@ -420,7 +411,6 @@ mod tests {
                 packages: Vec::new(),
                 pins: BTreeMap::new(),
             },
-            &root,
         )
         .unwrap();
         assert!(

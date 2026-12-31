@@ -277,35 +277,36 @@ provider can accept an `attach` that names one of them (frame specification
 §6.1). The list is not an input of the hash, and a test checks that two builds
 differing only in the list have the same hash. The rule is
 [ADR-0014](../decisions/ADR-0014-ir-encodings.md) decision 15, amended
-2026-10-09, 2026-10-10 and 2026-11-03, as built:
+2026-10-09, 2026-10-10, 2026-11-03 and 2026-12-31, as built:
 
 - **The chain file.** `ridl baseline` writes `<unit>.catalogs` beside the
   snapshots, one per unit with an interface shape: a header line that starts
-  with `#`, then one lowercase hexadecimal hash per line, newest first, no hash
-  twice. The writer emits UTF-8 without a byte order mark. The reader ignores
-  one leading mark (U+FEFF). A file containing only that mark has an empty
-  history. Any other mark outside a comment line makes the file malformed. A
-  line may end with CRLF, as a checkout with `core.autocrlf` writes it. No other
-  padding is accepted. `ridl baseline` computes the first hash over the build's
-  scope (`catalog_scope`), so it equals the hash that
+  with `#`, the rule marker `# history rules: 1`, then one lowercase hexadecimal
+  hash per line, newest first, no hash twice. Without the marker, only the first
+  hash is trusted. The writer emits UTF-8 without a byte order mark. The reader
+  ignores one leading mark (U+FEFF). A file containing only that mark has an
+  empty history. Any other mark outside a comment line makes the file malformed.
+  A line may end with CRLF, as a checkout with `core.autocrlf` writes it. No
+  other padding is accepted. `ridl baseline` computes the first hash over the
+  build's scope (`catalog_scope`), so it equals the hash that
   `ridl build --emit catalog` writes. The following lines are copied from the
   file of the replaced baseline, as they are, when the unit's verdict from the
-  replaced snapshots to the fresh ones is `Compatible` or `Identical`, or when
-  the new hash is the first line of that file. Both cases require remote
-  evidence meeting [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md)
-  decision 13 and no proved podbuf break for the unit. A proved podbuf break
-  restarts the affected chain even at the same hash. The
+  replaced snapshots to the fresh ones is `Compatible` or `Identical` and each
+  compatible change composes, or when the new hash is the first hash of that
+  file. Both cases require remote evidence meeting
+  [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and
+  no proved podbuf break for the unit. A proved podbuf break restarts the
+  affected chain even at the same hash. The
   [CLI reference](../book/cli-reference.md#ridl-baseline) owns the recovery
-  procedure for affected units, including type-only units. Otherwise a
-  `Breaking` verdict with a changed hash, a unit with no snapshot in the
-  replaced baseline, and a replaced baseline with no file for the unit each
-  write the one new hash. A hash recorded at publication is never recomputed
-  from a snapshot. The file of a unit with a snapshot in the replaced baseline
-  is read, and one that cannot be read or parsed stops the publication, exit 2,
-  naming the file and the line; the file of a unit with no such snapshot is not
-  read.
+  procedure for affected units, including type-only units. A changed hash with a
+  breaking or non-composing compatible change also restarts the chain. A unit
+  with no snapshot in the replaced baseline or no file starts with the one new
+  hash. A hash recorded at publication is never recomputed from a snapshot. The
+  file of a unit with a snapshot in the replaced baseline is read, and one that
+  cannot be read or parsed stops the publication, exit 2, naming the file and
+  the line; the file of a unit with no such snapshot is not read.
 - **A chain is carried only when its head describes the snapshots beside it.**
-  Before any of the rules above carries a file, its first line is compared with
+  Before any of the rules above carries a file, its first hash is compared with
   the hash recomputed from the replaced baseline's own snapshots and context of
   the unit. When the two differ, the file does not describe the baseline it sits
   in — a partially hand-edited baseline, for instance, where a unit's root
@@ -323,8 +324,7 @@ differing only in the list have the same hash. The rule is
   interface of the unit reaches (`reachable_decls`), on either side. A breaking
   change in a declaration the unit does not reach leaves the unit's chain
   intact. `ridl diff`'s own report and exit code are unchanged. `ridl baseline`
-  and `ridl build` judge the report for the root manifest's encodings
-  (`root_manifest_encodings` in `crates/ridl/src/main.rs`), as
+  and `ridl build` judge the report for every supported encoding, as
   [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13
   states.
 - **Publication order.** After both publication gates pass, histories are
@@ -352,25 +352,28 @@ differing only in the list have the same hash. The rule is
   `ridlc build` writes an empty list. For each unit that has an interface shape
   and a package in the baseline, `ridl build` reads the unit's `<unit>.catalogs`
   file and lists its hashes, less the current catalog's hash, when the unit's
-  verdict from the baseline to the tree is `Compatible` or `Identical`, or when
-  the current catalog's hash is the file's first hash. Both cases require remote
-  evidence meeting [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md)
-  decision 13 and no proved podbuf break for the unit; decision 13 owns the
-  evidence rule for affected units. The list is empty for a proved podbuf break,
-  even when the hash is unchanged. It is also empty for a `Breaking` verdict
-  when the current hash is not the file's first hash, for a file whose first
-  hash is not the hash recomputed from the baseline's own snapshots and context
-  of the unit, for a workspace with no `.ridl/baseline/` directory or one
-  holding no `.ir.json` snapshot, for a unit with no package in the baseline (a
-  file left under its name is not read), and for a unit with no file. A tree
-  with a proved podbuf break, or a changed catalog and a breaking verdict, is
-  built with an empty list, and the recorded chain is not changed until the next
-  publication. A baseline with at least one `<unit>.catalogs` file that cannot
-  be loaded, and a file that cannot be read, are exit 2; a baseline with no such
-  file is not loaded. A compile with an error diagnostic gets no list, and its
-  baseline is not read. When the workspace names `[imports]` and a list is
-  computed, the build prints a note that a unit's list covers the workspace's
-  own packages only.
+  verdict from the baseline to the tree is `Compatible` or `Identical` and each
+  compatible change composes, or when the current catalog's hash is the file's
+  first hash. Only the first hash is eligible without the rule marker. Both
+  cases require remote evidence meeting
+  [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and
+  no proved podbuf break for the unit; decision 13 owns the evidence rule for
+  affected units. The list is empty for a proved podbuf break, even when the
+  hash is unchanged. It is also empty for a `Breaking` verdict or a
+  non-composing compatible change when the current hash is not the file's first
+  hash, for a file whose first hash is not the hash recomputed from the
+  baseline's own snapshots and context of the unit, for a workspace with no
+  `.ridl/baseline/` directory or one holding no `.ir.json` snapshot, for a unit
+  with no package in the baseline (a file left under its name is not read), and
+  for a unit with no file. A tree with a proved podbuf break, or a changed
+  catalog and a breaking or non-composing compatible change, is built with an
+  empty list, and the recorded chain is not changed until the next publication.
+  A baseline with at least one `<unit>.catalogs` file that cannot be loaded, and
+  a file that cannot be read, are exit 2; a baseline with no such file is not
+  loaded. A compile with an error diagnostic gets no list, and its baseline is
+  not read. When the workspace names `[imports]` and a list is computed, the
+  build prints a note that a unit's list covers the workspace's own packages
+  only.
 - **One runtime reads the list.** The generated face compares only its own
   `CATALOG` (ADR-0023 decision 8), and no generated code accepts an `attach` on
   the strength of the list. The frame specification (its As-built note and §6.1)
