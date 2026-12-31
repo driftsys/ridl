@@ -2834,4 +2834,31 @@ mod tests {
         p.interfaces[0].interactions[0] = nested("J", 6);
         assert_ne!(before, hash(&p, &child));
     }
+
+    /// A bare nested name is read in the package that declares the shape that
+    /// nests it, not in the package of the outermost interface.
+    #[test]
+    fn interface_hash_resolves_a_bare_nested_name_in_its_own_package() {
+        let nested = |target: &str| {
+            decl_of(
+                "slot",
+                decl::Kind::NestedMember(crate::v2::NestedMember {
+                    interface_ref: target.into(),
+                    count: None,
+                    instances: vec![],
+                }),
+            )
+        };
+        let root = unit_package("p", "p", vec![], ("Top", 1, vec![nested("p.child.Mid")]));
+        let mut child = unit_package("p.child", "p", vec![], ("Mid", 2, vec![nested("Leaf")]));
+        child.interfaces.push(Interface {
+            name: "Leaf".to_owned(),
+            number: 3,
+            interactions: vec![signal("value", "u8")],
+            ..Default::default()
+        });
+        let before = shape_hash(&root, &[&child], 0);
+        child.interfaces[1].interactions[0].ordinal += 1;
+        assert_ne!(before, shape_hash(&root, &[&child], 0));
+    }
 }

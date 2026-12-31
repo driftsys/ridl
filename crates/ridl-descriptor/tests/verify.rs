@@ -954,6 +954,21 @@ fn interface_hash_lengths_are_checked_when_present() {
 }
 
 #[test]
+fn describe_prints_the_earlier_interface_hashes_when_present() {
+    let bytes = nested();
+    let mut catalog = Catalog::try_from(verify(&bytes).unwrap()).unwrap();
+    let json = ridl_descriptor::describe::to_json(verify(&bytes).unwrap()).unwrap();
+    assert!(json["interfaces"][0].get("compatible").is_none());
+    catalog.interfaces[0].compatible = Some(vec![EarlierCatalog { hash: vec![7; 32] }]);
+    let bytes = finish(&catalog);
+    let json = ridl_descriptor::describe::to_json(verify(&bytes).unwrap()).unwrap();
+    assert_eq!(
+        json["interfaces"][0]["compatible"],
+        serde_json::json!([vec![7; 32]])
+    );
+}
+
+#[test]
 fn earlier_interface_hash_lengths_are_checked_when_present() {
     let bytes = nested();
     let mut catalog = Catalog::try_from(verify(&bytes).unwrap()).unwrap();

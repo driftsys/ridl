@@ -2896,6 +2896,7 @@ ridl describe out/corpus.baseline.catalog.binfb
   ],
   "interfaces": [
     {
+      "hash": [ ... ],
       "members": [
         {
           "kind": "Signal",

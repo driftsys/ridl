@@ -83,6 +83,13 @@ pub fn to_json(catalog: CatalogRef<'_>) -> planus::Result<Value> {
         if let Some(hash) = interface.hash()? {
             row["hash"] = json!(hash);
         }
+        if let Some(earlier) = interface.compatible()? {
+            let mut hashes = Vec::new();
+            for entry in earlier {
+                hashes.push(entry?.hash()?);
+            }
+            row["compatible"] = json!(hashes);
+        }
         // Present only for an instance row, and `index` only for the
         // indexed form, as `flatc` prints the table.
         if let Some(of) = interface.nested_in()? {

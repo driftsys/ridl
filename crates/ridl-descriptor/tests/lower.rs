@@ -915,6 +915,28 @@ fn importing_and_imported() -> (Package, Package) {
     (cluster, geo)
 }
 
+/// The interface hash covers a type of another package, in the descriptor and
+/// in the codegen model, and both give the same value.
+#[test]
+fn an_interface_hash_covers_a_type_of_another_package() {
+    let (cluster, mut geo) = importing_and_imported();
+    let hashes = |geo: &Package| {
+        let bytes = lower("veh.cluster", &[&cluster, geo], &[]).unwrap();
+        let row = verify(&bytes).unwrap().interfaces().unwrap().get(0);
+        let descriptor = row.unwrap().unwrap().hash().unwrap().unwrap().to_vec();
+        let model = ridl_ir::codegen::lower(&cluster, &[geo]);
+        assert_eq!(model.interfaces[0].hash, descriptor);
+        descriptor
+    };
+    let before = hashes(&geo);
+    let point = geo.decls.iter_mut().find(|d| d.name == "Point").unwrap();
+    let Some(decl::Kind::StructDef(def)) = &mut point.kind else {
+        unreachable!()
+    };
+    def.members.pop().unwrap();
+    assert_ne!(before, hashes(&geo));
+}
+
 #[test]
 fn a_payload_from_another_package_is_sized_and_hashed_through_others() {
     let (cluster, geo) = importing_and_imported();
