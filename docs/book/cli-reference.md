@@ -493,8 +493,10 @@ when `ridl diff`'s classifier, scoped to the unit, judges the change compatible
 or identical and all compatible changes compose with later compatible changes.
 Opening a strict enum or enum set restarts the history when the catalog hash
 changes, even though opening alone is compatible. Later appends can introduce
-values that a strict reader refuses. The scope includes the unit's local
-packages and declarations its interfaces reach, including openings in remote
+values that a strict reader refuses. Lowering the count of a nested member
+restarts it too: raising the count again gives the instance a new number, which
+an earlier consumer does not use. The scope includes the unit's local packages
+and declarations its interfaces reach, including openings in remote
 declarations. A change to an unreached declaration normally retains history when
 the current hash equals the old head hash. A proved podbuf break overrides that
 shortcut, even when the hash is unchanged; it restarts only affected units at
@@ -952,15 +954,15 @@ holds no `.ir.json` snapshot, when the baseline holds no package of the unit,
 when the unit has no `<unit>.catalogs` file (or the baseline has none at all),
 and when the current hash differs from the file's first hash and the unit has a
 breaking change or a compatible change that does not compose with later
-compatible changes (such as opening an enum or enum set). A proved podbuf break
-overrides unchanged-hash carry. [ADR-0031][adr-0031] decision 13 owns the remote
-evidence rule, and this reference owns the build procedure. If the build warns
-about missing or unusable historical or current remote evidence under that rule,
-follow [baseline publication and recovery](#baseline-publication-and-recovery)
-for historical evidence, or restore usable current remote evidence before
-building again. Both sides use their own complete context. The current canonical
-hash and the recomputed baseline hash use the same scope as the emitted
-descriptor.
+compatible changes (opening an enum or enum set, or lowering the count of a
+nested member). A proved podbuf break overrides unchanged-hash carry.
+[ADR-0031][adr-0031] decision 13 owns the remote evidence rule, and this
+reference owns the build procedure. If the build warns about missing or unusable
+historical or current remote evidence under that rule, follow
+[baseline publication and recovery](#baseline-publication-and-recovery) for
+historical evidence, or restore usable current remote evidence before building
+again. Both sides use their own complete context. The current canonical hash and
+the recomputed baseline hash use the same scope as the emitted descriptor.
 
 The history judges FlatBuffers, proto3 and podbuf and requires usable remote
 evidence for all three, as [`ridl baseline`](#ridl-baseline) does. A history is

@@ -201,8 +201,8 @@ gaining an optional string field. Its own `constraint_changed` is left out when
 `ridl diff` finds every declaration that the struct holds on both sides and
 would report a break in any of them on its own line. The change of the held
 declaration then has its own verdict, and when nothing else in the comparison is
-breaking, `ridl build` and `ridl baseline` keep the earlier compatible catalog
-hashes of the unit.
+breaking and every compatible change composes with later ones, `ridl build` and
+`ridl baseline` keep the earlier compatible catalog hashes of the unit.
 
 Otherwise the `constraint_changed` stays, as before. The full condition is in
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md).

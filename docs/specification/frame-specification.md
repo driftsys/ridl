@@ -739,12 +739,13 @@ provider's build: `ridl baseline` records, per unit, the chain of published
 catalog hashes whose successive changes are compatible and compose under the
 history rules of [ADR-0014](../decisions/ADR-0014-ir-encodings.md) decision 15.
 `ridl build` emits that chain when the change from the published baseline to the
-tree it builds meets the same rules. A breaking change or an opening of a strict
-enum or enum set restarts the changed catalog's chain at publication. A build of
-that tree before publication emits an empty list. Only the first hash of an
-unmarked history is trusted. The one exception is a catalog that did not change:
-when the catalog hash equals the newest hash of the published chain, the chain
-is carried at publication and at the build provided remote evidence meets
+tree it builds meets the same rules. A breaking change, an opening of a strict
+enum or enum set, or a lowered count of a nested member restarts the changed
+catalog's chain at publication. A build of that tree before publication emits an
+empty list. Only the first hash of an unmarked history is trusted. The one
+exception is a catalog that did not change: when the catalog hash equals the
+newest hash of the published chain, the chain is carried at publication and at
+the build provided remote evidence meets
 [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and no
 proved podbuf break affects the unit. A proved podbuf break restarts the
 affected chain at publication and empties the build's list even at the same

@@ -407,6 +407,11 @@ impl Category {
             // supply a value or bit that a reader built before opening refuses.
             Self::EnumOpened => false,
 
+            // Lowering a count retires the numbers of the removed instances.
+            // Raising it again gives the same instances new numbers, and a
+            // consumer built before the lowering addresses the retired ones.
+            Self::NestedCountLowered => false,
+
             // Additions preserve the identities of existing members. Struct
             // appends require legal absence, and enum appends require readers
             // that already accept unknown values or bits.
@@ -414,11 +419,14 @@ impl Category {
 
             // Retirements reserve the old identities permanently; later
             // compatible additions cannot reuse them.
-            Self::InterfaceRetired | Self::InteractionRetired | Self::NestedCountLowered => true,
+            Self::InterfaceRetired | Self::InteractionRetired => true,
 
             // Names, visibility, metadata, ordering by explicit enum values,
             // frozen flags, nesting depth and service membership leave the
-            // existing wire identities and accepted values unchanged.
+            // existing wire identities and accepted values unchanged. When a
+            // later member takes the old name of a renamed nested member, a
+            // direct comparison matches the two by name and is breaking, but
+            // the renamed instance keeps its number.
             Self::InterfaceRenamed
             | Self::InterfaceFrozen
             | Self::EnumReordered
@@ -431,7 +439,10 @@ impl Category {
 
             // A compatible scalar constraint change only widens sent values.
             // The provider accepts all previous requests; old consumers
-            // receive no values of the widened type.
+            // receive no values of the widened type. A later interaction,
+            // field or arm that sends the type to consumers makes the direct
+            // comparison breaking, but a consumer built before the widening
+            // does not read that interaction, field or arm.
             Self::ConstraintChanged => true,
 
             // Compatible timing and RPC-bound changes strengthen provider

@@ -303,8 +303,9 @@ matches its own snapshots and context, remote evidence meets
 [ADR-0031][adr-0031] decision 13, and no proved podbuf break affects the unit. A
 proved podbuf break, even at an unchanged hash, or another breaking change that
 changes the hash restarts the file with the new hash alone. Opening a strict
-enum or enum set also restarts the chain when the hash changes. An unmarked
-legacy file contributes only its first hash. The rules are in the
+enum or enum set, or lowering the count of a nested member, also restarts the
+chain when the hash changes. An unmarked legacy file contributes only its first
+hash. The rules are in the
 [`ridl baseline` reference](cli-reference.md#ridl-baseline). Both commands judge
 the change for every supported encoding ([ADR-0031][adr-0031] decision 13). A
 struct held inline whose head reaches a type from a remote package (an

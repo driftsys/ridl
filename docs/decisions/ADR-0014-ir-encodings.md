@@ -118,13 +118,15 @@ is unchanged. Decisions 1 to 14 and 16 are unchanged.
 
 **Amended 2026-12-31 — decision 15, catalog history compatibility.** Compatible
 changes do not always compose. Opening a strict enum or enum set allows
-subsequent appends that its earlier strict readers refuse. Publication and build
-restart the affected history at the opening. The history judges every supported
-encoding and requires the corresponding remote evidence. A rule-version comment
-identifies histories judged under these rules. Only the first hash of an
-unmarked history is trusted. The unchanged-hash exception and its evidence and
-podbuf conditions still apply. The catalog hash and ordinary diff verdicts are
-unchanged. Decisions 1 to 14 and 16 are unchanged.
+subsequent appends that its earlier strict readers refuse. Lowering the count of
+a nested member and raising it again gives an instance a new number. Publication
+and build restart the affected history at the opening or at the lowering. The
+history judges every supported encoding and requires the corresponding remote
+evidence. A rule-version comment identifies histories judged under these rules.
+Only the first hash of an unmarked history is trusted. The unchanged-hash
+exception and its evidence and podbuf conditions still apply. The catalog hash
+and ordinary diff verdicts are unchanged. Decisions 1 to 14 and 16 are
+unchanged.
 
 The reasoning trail is
 [`docs/archive/2026-08-03-ir-protobuf-encodings-design.md`](../archive/2026-08-03-ir-protobuf-encodings-design.md),
@@ -761,14 +763,17 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     - **Transitivity (amended 2026-12-31).** Judging successive compatible
       changes is insufficient. Opening a strict enum or enum set is compatible
       by itself, and appending a value or bit to the open declaration is
-      compatible, but the strict reader refuses the appended value or bit. Each
-      diff category explicitly states whether its compatible changes compose. A
-      changed catalog starts a new chain when a non-composing compatible change
-      concerns its unit, using the same attribution as its verdict. This
-      includes openings of used remote declarations, which the history
-      comparison reports separately from the ordinary diff report. This can
-      refuse consumers that would still work. Earlier snapshots are unnecessary
-      for this conservative history rule.
+      compatible, but the strict reader refuses the appended value or bit.
+      Lowering the count of a nested member retires an instance number, and
+      raising the count again gives the instance a new number, but a consumer
+      built before the lowering uses the retired one. Each diff category
+      explicitly states whether its compatible changes compose. A changed
+      catalog starts a new chain when a non-composing compatible change concerns
+      its unit, using the same attribution as its verdict. This includes
+      openings of used remote declarations, which the history comparison reports
+      separately from the ordinary diff report. This can refuse consumers that
+      would still work. Earlier snapshots are unnecessary for this conservative
+      history rule.
 
 16. **The enum value domain is `int32`.** Decided by the owner on 2026-11-11. A
     declared live `enum` value must be in `-2147483648..=2147483647`, the proto3

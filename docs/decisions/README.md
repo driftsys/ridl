@@ -165,9 +165,9 @@ other entry below is Accepted.
   decision 15 clarifies when the IR keeps a constant's written reference. The
   catalog hash rule is unchanged. Amended 2026-12-31, decision 15: compatible
   changes must compose to carry a changed catalog's history. Opening an enum or
-  enum set restarts the affected chain. A rule-marker comment identifies
-  histories judged for all supported encodings, and an unmarked history
-  contributes only its head.
+  enum set, or lowering the count of a nested member, restarts the affected
+  chain. A rule-marker comment identifies histories judged for all supported
+  encodings, and an unmarked history contributes only its head.
 
 - **ADR-0015 — QoS absorption, RPC bounds, and the interface as the unit.** ridl
   expresses QoS as semantic obligation, never as a transport knob, so it

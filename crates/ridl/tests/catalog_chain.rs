@@ -3021,6 +3021,49 @@ fn opening_a_remote_enum_restarts_history_before_an_append() {
     opening_restarts_history("enum", 1, 2, true);
 }
 
+/// Lowering a nested count retires an instance number, and raising the count
+/// again gives the same instance a new number. Each step is compatible, but a
+/// consumer built before the first step addresses the retired number.
+#[test]
+fn lowering_a_nested_count_restarts_history_before_it_is_raised_again() {
+    let dir = TempDir::new("nested-count-history");
+    let out = TempDir::new("nested-count-history-out");
+    let root = dir.path();
+    dir.write("ridl.toml", MANIFEST);
+    let write = |count: u32| {
+        dir.write(
+            "cluster.ridl",
+            &format!(
+                "package veh.cluster\ninterface Seat {{ command c() }}\ninterface Car {{ s : [Seat; {count}] }}\n"
+            ),
+        );
+    };
+    write(3);
+    lock(root);
+    publish(root);
+    write(2);
+    let (code, _, stderr) = ridl(&[
+        "lock".as_ref(),
+        root.as_os_str(),
+        "--retire".as_ref(),
+        "Car.s.2".as_ref(),
+    ]);
+    assert_eq!(code, 0, "the instance is retired: {stderr}");
+    build_catalog(root, out.path());
+    assert!(compatible_of(out.path(), UNIT).is_empty());
+    publish(root);
+    let lowered = history_lines(root);
+    assert_eq!(lowered.len(), 1);
+    write(3);
+    lock(root);
+    build_catalog(root, out.path());
+    assert_eq!(compatible_of(out.path(), UNIT), lowered);
+    publish(root);
+    let raised = history_lines(root);
+    assert_eq!(raised.len(), 2);
+    assert_eq!(raised[1..], lowered);
+}
+
 #[test]
 fn unmarked_history_trusts_only_the_head() {
     let dir = TempDir::new("legacy-history");

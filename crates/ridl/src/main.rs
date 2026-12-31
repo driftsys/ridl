@@ -2103,9 +2103,9 @@ fn desk_check(
 /// name it does not know (MANI-015). A manifest that cannot be read or parsed
 /// lists none: the compile reports it.
 ///
-/// The padding lint runs when the list holds `podbuf`, and the catalog
-/// history verdicts of `ridl build` and `ridl baseline` are judged for the
-/// list, so the two commands give one verdict. `ridlc`'s private
+/// The padding lint runs when the list holds `podbuf`. The catalog history
+/// verdicts of `ridl build` and `ridl baseline` do not read the list: they
+/// are judged for every encoding. `ridlc`'s private
 /// `enabled_encodings` computes the same list from the compiled backend
 /// tables; a change to one is made to the other.
 pub(crate) fn root_manifest_encodings(entry: &Path) -> Vec<String> {
