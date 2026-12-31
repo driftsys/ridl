@@ -199,6 +199,8 @@ fn nested() -> Vec<u8> {
                 streams: None,
             }],
             reserved_ordinals: vec![],
+            hash: None,
+            compatible: None,
             nested_in: None,
         }],
         retired: vec![],
@@ -314,6 +316,8 @@ fn full_with(shape: Shape) -> Vec<u8> {
                 provisional: false,
                 members: vec![],
                 reserved_ordinals: vec![],
+                hash: None,
+                compatible: None,
                 nested_in: None,
             },
             Interface {
@@ -401,6 +405,8 @@ fn full_with(shape: Shape) -> Vec<u8> {
                     },
                 ],
                 reserved_ordinals: vec![5, 6],
+                hash: None,
+                compatible: None,
                 nested_in: Some(Box::new(NestedOf {
                     outer,
                     member: "slots".to_owned(),
@@ -855,6 +861,8 @@ fn buffer_without_limit() -> Vec<u8> {
                 streams: None,
             }],
             reserved_ordinals: vec![],
+            hash: None,
+            compatible: None,
             nested_in: None,
         }],
         retired: vec![],
@@ -932,4 +940,30 @@ fn the_error_type_and_the_constants_are_present_without_std() {
     assert_eq!(ridl_descriptor::FILE_SUFFIX, ".catalog.binfb");
     assert_eq!(ridl_descriptor::FILE_IDENTIFIER, *b"RDLC");
     assert_eq!(ridl_descriptor::SCHEMA_VERSION, 1);
+}
+
+#[test]
+fn interface_hash_lengths_are_checked_when_present() {
+    let bytes = nested();
+    let mut catalog = Catalog::try_from(verify(&bytes).unwrap()).unwrap();
+    assert!(catalog.interfaces[0].hash.is_none());
+    for length in [32, 0, 31, 33] {
+        catalog.interfaces[0].hash = Some(vec![1; length]);
+        assert_eq!(verify(&finish(&catalog)).is_ok(), length == 32);
+    }
+}
+
+#[test]
+fn earlier_interface_hash_lengths_are_checked_when_present() {
+    let bytes = nested();
+    let mut catalog = Catalog::try_from(verify(&bytes).unwrap()).unwrap();
+    for length in [32, 0, 31, 33] {
+        catalog.interfaces[0].compatible = Some(vec![
+            EarlierCatalog { hash: vec![0; 32] },
+            EarlierCatalog {
+                hash: vec![1; length],
+            },
+        ]);
+        assert_eq!(verify(&finish(&catalog)).is_ok(), length == 32);
+    }
 }

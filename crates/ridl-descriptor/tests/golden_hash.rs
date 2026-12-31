@@ -19,6 +19,9 @@ use ridl_descriptor::hash::catalog_hash;
 /// Its rename changes the hash input; ADR-0014 decision 15 governs this pin.
 const CORPUS_HASH: &str = "a11f2751c7d972044ef03e56fcb6c719e6ef06ca5e798c8890ef4eaf6bd6a77e";
 
+const VEHICLE_STATUS_HASH: &str =
+    "47e429aa6e6a5f6fe313374c49aeda4b22e40b2b46c2dc90ed10ec1ef33d198e";
+
 /// The corpus snapshot was published before shapes carried a number (`"number"`
 /// does not occur in the file). The pin must cover the numbers, so the test
 /// numbers the shapes in `Package::shapes()` order, 1.., all provisional,
@@ -76,4 +79,13 @@ fn the_wrappers_return_what_the_ridl_ir_functions_return() {
         expected.keys().collect::<Vec<_>>()
     );
     assert!(reachable.iter().all(|(name, decl)| expected[name] == *decl));
+}
+
+#[test]
+fn the_first_corpus_interface_hash_is_pinned() {
+    let package = numbered_corpus();
+    let shape = package.shapes().next().unwrap();
+    let hash = ridl_ir::catalog_hash::interface_hash(&package, &shape, &[]);
+    let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hex, VEHICLE_STATUS_HASH);
 }

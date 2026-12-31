@@ -817,6 +817,8 @@ fn nested_catalog_bytes(name: &str, hash: &[u8; 32], rows: &[Row]) -> Vec<u8> {
                 provisional: *number == 3,
                 members: vec![],
                 reserved_ordinals: vec![],
+                hash: None,
+                compatible: None,
                 nested_in: of.map(|(outer, member, index)| {
                     Box::new(CatalogNestedOf {
                         outer,

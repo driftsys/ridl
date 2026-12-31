@@ -116,6 +116,10 @@ unresolved reference can still keep its written name in an enum set constant,
 whose value is unchecked, or in an untyped alias of one. The catalog hash rule
 is unchanged. Decisions 1 to 14 and 16 are unchanged.
 
+**Amended 2026-12-31 — decision 15, interface hashes.** Each declared interface
+and each inline service shape has a hash in the codegen model and the catalog
+descriptor. The unit's catalog hash is unchanged.
+
 The reasoning trail is
 [`docs/archive/2026-08-03-ir-protobuf-encodings-design.md`](../archive/2026-08-03-ir-protobuf-encodings-design.md),
 which carries the measurements and the API confirmations this record summarises.
@@ -541,14 +545,14 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     unchanged on both sides.
 
 15. **Amendment (2026-10-04, 2026-10-09, 2026-10-10, 2026-10-25, 2026-12-28,
-    2026-12-29) — the catalog hash is SHA-256 over the protobuf binary of a
-    reduced unit.** The catalog hash is the identity of a unit's interfaces,
-    their numbers and the types they reach
+    2026-12-29, 2026-12-31) — the catalog hash is SHA-256 over the protobuf
+    binary of a reduced unit.** The catalog hash is the identity of a unit's
+    interfaces, their numbers and the types they reach
     ([the rsdl rewrite decisions note](../archive/2026-09-12-rsdl-rewrite-decisions.md),
     D-7 and D-8). It is derived on every build and never recorded. There is one
-    such identity: the schema hash over the IR that driftsys/ridl#275 asked for
-    is this hash, so it does not depend on which wire schema a build emits —
-    proto3, FlatBuffers or both.
+    such identity for the whole unit. It is the schema hash over the IR that
+    driftsys/ridl#275 asked for, independent of which wire schemas a build
+    emits.
 
     **What is hashed.** `ridl_ir::v2::to_binary` of the package that
     `ridl_ir::catalog_hash::reduced_unit` returns. A unit is selected by the
@@ -613,9 +617,25 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
 
     A change to any source package of a unit that an interface of the unit
     reaches changes the unit's hash, and a change to a unit never changes the
-    hash of another unit that does not reach it. A unit has one identity: it is
-    versioned and released as a whole, so a unit whose parts change at different
-    rates is split into two units.
+    hash of another unit that does not reach it. A unit has one catalog
+    identity. It is versioned and released as a whole, so a unit whose parts
+    change at different rates is split into two units.
+
+    **The interface hash (amendment of 2026-12-31).** For each declared
+    interface or inline service shape, hash the ASCII bytes of
+    `ridl.interface.v1`, one zero byte and the protobuf binary of the reduced
+    unit with SHA-256. Restrict the reduction to that shape, every shape it
+    nests through members at any depth and the declarations those shapes reach
+    by the same rules. Keep each shape's catalog name and number and each
+    instance number. Clear `provisional` on all these shapes and instances only
+    for the interface hash. The same gap for a constant named through an import
+    alias applies to both hashes
+    ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
+
+    The codegen model and catalog descriptor carry the result in
+    `Interface.hash`. A nested instance has no hash of its own. Nothing compares
+    interface hashes yet
+    ([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)).
 
     **What is not covered, and why.** `Package.retired`: the hash identifies
     what a peer can call, and the retired list is carried beside it, in the

@@ -162,6 +162,11 @@ pub fn lower(
                     .filter(|decl| matches!(decl.kind, Some(decl::Kind::ReservedSlot(_))))
                     .map(|decl| decl.ordinal)
                     .collect(),
+                hash: nested_in.is_none().then(|| {
+                    ridl_ir::catalog_hash::interface_hash(row.package, &row.shape, packages)
+                        .to_vec()
+                }),
+                compatible: None,
                 nested_in,
             })
         })

@@ -1123,6 +1123,8 @@ impl<'a> Lowering<'a> {
                 .map(|position| position as u32)
         });
         v1::Interface {
+            hash: crate::catalog_hash::interface_hash(home, shape, self.scope.others).to_vec(),
+            compatible: Vec::new(),
             number: interface.number,
             provisional: interface.provisional,
             visibility,

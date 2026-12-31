@@ -1012,6 +1012,8 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "VjoGqLWC+rpr+k6zquQgtOu4CKZ1VIyVw4bm3KIE78w=",
+      "compatible": [],
       "declared": {
         "declared": "Widget",
         "snake": "widget",
@@ -1354,6 +1356,8 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "XBg5AohwmJVZYqM9ePfkFyGQbeDDwARbm5akW6Dlcw0=",
+      "compatible": [],
       "declared": {
         "declared": "Screen",
         "snake": "screen",
@@ -1732,6 +1736,8 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "WXWQzIbOBpNkVy7JonpLp94r3DAqAsZD5HdrRvb6CqY=",
+      "compatible": [],
       "declared": {
         "declared": "Panel",
         "snake": "panel",
@@ -1832,6 +1838,8 @@ input_file: crates/ridlc/tests/corpus/nested-face/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "Rgmm1ulffS9Z9Vx8tb3RUrvbZYjIKmGIWH+OXsIwR/U=",
+      "compatible": [],
       "service": {
         "dotted": "lint.nested.Doors",
         "segments": [

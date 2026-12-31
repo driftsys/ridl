@@ -126,6 +126,10 @@ table Interface {
   // nested member; absent for every other row, and in a file written before
   // the field existed.
   nested_in: NestedOf;
+  // SHA-256 of this shape. Absent on nested instances and in older files.
+  hash: [ubyte];
+  // Earlier interface hashes. Absent today.
+  compatible: [EarlierCatalog];
 }
 
 // A retired interface, copied from the IR's Package.retired: name and number
@@ -135,7 +139,7 @@ table RetiredInterface {
   number: uint32;
 }
 
-// A catalog hash an earlier release of the unit published and this one still
+// A catalog or interface hash an earlier release published and this one still
 // speaks (ADR-0014 decision 15, 2026-10-09 amendment); 32 bytes.
 table EarlierCatalog {
   hash: [ubyte] (required);

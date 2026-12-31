@@ -371,9 +371,11 @@ ridl.codegen.v1.InteractionSlot.interaction = 10 singular ridl.codegen.v1.Intera
 ridl.codegen.v1.InteractionSlot.nested = 12 singular ridl.codegen.v1.NestedSlot oneof=occupant
 ridl.codegen.v1.InteractionSlot.ordinal = 1 singular uint32
 ridl.codegen.v1.InteractionSlot.retired = 11 singular ridl.codegen.v1.Retired oneof=occupant
+ridl.codegen.v1.Interface.compatible = 25 repeated bytes
 ridl.codegen.v1.Interface.declared = 10 singular ridl.codegen.v1.Spellings oneof=identity
 ridl.codegen.v1.Interface.deprecated = 6 optional string
 ridl.codegen.v1.Interface.doc = 4 singular string
+ridl.codegen.v1.Interface.hash = 24 singular bytes
 ridl.codegen.v1.Interface.inline_of_service = 8 optional uint32
 ridl.codegen.v1.Interface.labels = 5 repeated string
 ridl.codegen.v1.Interface.links = 20 repeated ridl.codegen.v1.DocLink

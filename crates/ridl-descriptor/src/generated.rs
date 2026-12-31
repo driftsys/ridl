@@ -3595,6 +3595,11 @@ mod root {
                 pub reserved_ordinals: ::planus::alloc::vec::Vec<u32>,
                 /// The field `nested_in` in the table `Interface`
                 pub nested_in: ::core::option::Option<::planus::alloc::boxed::Box<self::NestedOf>>,
+                /// The field `hash` in the table `Interface`
+                pub hash: ::core::option::Option<::planus::alloc::vec::Vec<u8>>,
+                /// The field `compatible` in the table `Interface`
+                pub compatible:
+                    ::core::option::Option<::planus::alloc::vec::Vec<self::EarlierCatalog>>,
             }
 
             #[allow(clippy::derivable_impls)]
@@ -3607,6 +3612,8 @@ mod root {
                         members: ::core::default::Default::default(),
                         reserved_ordinals: ::core::default::Default::default(),
                         nested_in: ::core::default::Default::default(),
+                        hash: ::core::default::Default::default(),
+                        compatible: ::core::default::Default::default(),
                     }
                 }
             }
@@ -3629,6 +3636,10 @@ mod root {
                     >,
                     field_reserved_ordinals: impl ::planus::WriteAs<::planus::Offset<[u32]>>,
                     field_nested_in: impl ::planus::WriteAsOptional<::planus::Offset<self::NestedOf>>,
+                    field_hash: impl ::planus::WriteAsOptional<::planus::Offset<[u8]>>,
+                    field_compatible: impl ::planus::WriteAsOptional<
+                        ::planus::Offset<[::planus::Offset<self::EarlierCatalog>]>,
+                    >,
                 ) -> ::planus::Offset<Self> {
                     let prepared_name = field_name.prepare(builder);
                     let prepared_number = field_number.prepare(builder, &0);
@@ -3636,8 +3647,10 @@ mod root {
                     let prepared_members = field_members.prepare(builder);
                     let prepared_reserved_ordinals = field_reserved_ordinals.prepare(builder);
                     let prepared_nested_in = field_nested_in.prepare(builder);
+                    let prepared_hash = field_hash.prepare(builder);
+                    let prepared_compatible = field_compatible.prepare(builder);
 
-                    let mut table_writer: ::planus::table_writer::TableWriter<16> =
+                    let mut table_writer: ::planus::table_writer::TableWriter<20> =
                         ::core::default::Default::default();
                     table_writer.write_entry::<::planus::Offset<str>>(0);
                     if prepared_number.is_some() {
@@ -3648,6 +3661,12 @@ mod root {
                     table_writer.write_entry::<::planus::Offset<[u32]>>(4);
                     if prepared_nested_in.is_some() {
                         table_writer.write_entry::<::planus::Offset<self::NestedOf>>(5);
+                    }
+                    if prepared_hash.is_some() {
+                        table_writer.write_entry::<::planus::Offset<[u8]>>(6);
+                    }
+                    if prepared_compatible.is_some() {
+                        table_writer.write_entry::<::planus::Offset<[::planus::Offset<self::EarlierCatalog>]>>(7);
                     }
                     if prepared_provisional.is_some() {
                         table_writer.write_entry::<bool>(2);
@@ -3665,6 +3684,14 @@ mod root {
                                 prepared_nested_in
                             {
                                 object_writer.write::<_, _, 4>(&prepared_nested_in);
+                            }
+                            if let ::core::option::Option::Some(prepared_hash) = prepared_hash {
+                                object_writer.write::<_, _, 4>(&prepared_hash);
+                            }
+                            if let ::core::option::Option::Some(prepared_compatible) =
+                                prepared_compatible
+                            {
+                                object_writer.write::<_, _, 4>(&prepared_compatible);
                             }
                             if let ::core::option::Option::Some(prepared_provisional) =
                                 prepared_provisional
@@ -3709,6 +3736,8 @@ mod root {
                         &self.members,
                         &self.reserved_ordinals,
                         &self.nested_in,
+                        &self.hash,
+                        &self.compatible,
                     )
                 }
             }
@@ -3824,6 +3853,53 @@ mod root {
             }
 
             impl<T0, T1, T2, T3, T4, T5> InterfaceBuilder<(T0, T1, T2, T3, T4, T5)> {
+                /// Setter for the [`hash` field](Interface#structfield.hash).
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn hash<T6>(self, value: T6) -> InterfaceBuilder<(T0, T1, T2, T3, T4, T5, T6)>
+                where
+                    T6: ::planus::WriteAsOptional<::planus::Offset<[u8]>>,
+                {
+                    let (v0, v1, v2, v3, v4, v5) = self.0;
+                    InterfaceBuilder((v0, v1, v2, v3, v4, v5, value))
+                }
+
+                /// Sets the [`hash` field](Interface#structfield.hash) to null.
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn hash_as_null(self) -> InterfaceBuilder<(T0, T1, T2, T3, T4, T5, ())> {
+                    self.hash(())
+                }
+            }
+
+            impl<T0, T1, T2, T3, T4, T5, T6> InterfaceBuilder<(T0, T1, T2, T3, T4, T5, T6)> {
+                /// Setter for the [`compatible` field](Interface#structfield.compatible).
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn compatible<T7>(
+                    self,
+                    value: T7,
+                ) -> InterfaceBuilder<(T0, T1, T2, T3, T4, T5, T6, T7)>
+                where
+                    T7: ::planus::WriteAsOptional<
+                            ::planus::Offset<[::planus::Offset<self::EarlierCatalog>]>,
+                        >,
+                {
+                    let (v0, v1, v2, v3, v4, v5, v6) = self.0;
+                    InterfaceBuilder((v0, v1, v2, v3, v4, v5, v6, value))
+                }
+
+                /// Sets the [`compatible` field](Interface#structfield.compatible) to null.
+                #[inline]
+                #[allow(clippy::type_complexity)]
+                pub fn compatible_as_null(
+                    self,
+                ) -> InterfaceBuilder<(T0, T1, T2, T3, T4, T5, T6, ())> {
+                    self.compatible(())
+                }
+            }
+
+            impl<T0, T1, T2, T3, T4, T5, T6, T7> InterfaceBuilder<(T0, T1, T2, T3, T4, T5, T6, T7)> {
                 /// Finish writing the builder to get an [Offset](::planus::Offset) to a serialized [Interface].
                 #[inline]
                 pub fn finish(self, builder: &mut ::planus::Builder) -> ::planus::Offset<Interface>
@@ -3841,8 +3917,12 @@ mod root {
                 T3: ::planus::WriteAs<::planus::Offset<[::planus::Offset<self::Member>]>>,
                 T4: ::planus::WriteAs<::planus::Offset<[u32]>>,
                 T5: ::planus::WriteAsOptional<::planus::Offset<self::NestedOf>>,
+                T6: ::planus::WriteAsOptional<::planus::Offset<[u8]>>,
+                T7: ::planus::WriteAsOptional<
+                        ::planus::Offset<[::planus::Offset<self::EarlierCatalog>]>,
+                    >,
             > ::planus::WriteAs<::planus::Offset<Interface>>
-                for InterfaceBuilder<(T0, T1, T2, T3, T4, T5)>
+                for InterfaceBuilder<(T0, T1, T2, T3, T4, T5, T6, T7)>
             {
                 type Prepared = ::planus::Offset<Interface>;
 
@@ -3859,8 +3939,12 @@ mod root {
                 T3: ::planus::WriteAs<::planus::Offset<[::planus::Offset<self::Member>]>>,
                 T4: ::planus::WriteAs<::planus::Offset<[u32]>>,
                 T5: ::planus::WriteAsOptional<::planus::Offset<self::NestedOf>>,
+                T6: ::planus::WriteAsOptional<::planus::Offset<[u8]>>,
+                T7: ::planus::WriteAsOptional<
+                        ::planus::Offset<[::planus::Offset<self::EarlierCatalog>]>,
+                    >,
             > ::planus::WriteAsOptional<::planus::Offset<Interface>>
-                for InterfaceBuilder<(T0, T1, T2, T3, T4, T5)>
+                for InterfaceBuilder<(T0, T1, T2, T3, T4, T5, T6, T7)>
             {
                 type Prepared = ::planus::Offset<Interface>;
 
@@ -3880,12 +3964,17 @@ mod root {
                 T3: ::planus::WriteAs<::planus::Offset<[::planus::Offset<self::Member>]>>,
                 T4: ::planus::WriteAs<::planus::Offset<[u32]>>,
                 T5: ::planus::WriteAsOptional<::planus::Offset<self::NestedOf>>,
-            > ::planus::WriteAsOffset<Interface> for InterfaceBuilder<(T0, T1, T2, T3, T4, T5)>
+                T6: ::planus::WriteAsOptional<::planus::Offset<[u8]>>,
+                T7: ::planus::WriteAsOptional<
+                        ::planus::Offset<[::planus::Offset<self::EarlierCatalog>]>,
+                    >,
+            > ::planus::WriteAsOffset<Interface>
+                for InterfaceBuilder<(T0, T1, T2, T3, T4, T5, T6, T7)>
             {
                 #[inline]
                 fn prepare(&self, builder: &mut ::planus::Builder) -> ::planus::Offset<Interface> {
-                    let (v0, v1, v2, v3, v4, v5) = &self.0;
-                    Interface::create(builder, v0, v1, v2, v3, v4, v5)
+                    let (v0, v1, v2, v3, v4, v5, v6, v7) = &self.0;
+                    Interface::create(builder, v0, v1, v2, v3, v4, v5, v6, v7)
                 }
             }
 
@@ -3941,6 +4030,24 @@ mod root {
                 {
                     self.0.access(5, "Interface", "nested_in")
                 }
+
+                /// Getter for the [`hash` field](Interface#structfield.hash).
+                #[inline]
+                pub fn hash(&self) -> ::planus::Result<::core::option::Option<&'a [u8]>> {
+                    self.0.access(6, "Interface", "hash")
+                }
+
+                /// Getter for the [`compatible` field](Interface#structfield.compatible).
+                #[inline]
+                pub fn compatible(
+                    &self,
+                ) -> ::planus::Result<
+                    ::core::option::Option<
+                        ::planus::Vector<'a, ::planus::Result<self::EarlierCatalogRef<'a>>>,
+                    >,
+                > {
+                    self.0.access(7, "Interface", "compatible")
+                }
             }
 
             impl<'a> ::core::fmt::Debug for InterfaceRef<'a> {
@@ -3955,6 +4062,14 @@ mod root {
                         self.nested_in().transpose()
                     {
                         f.field("nested_in", &field_nested_in);
+                    }
+                    if let ::core::option::Option::Some(field_hash) = self.hash().transpose() {
+                        f.field("hash", &field_hash);
+                    }
+                    if let ::core::option::Option::Some(field_compatible) =
+                        self.compatible().transpose()
+                    {
+                        f.field("compatible", &field_compatible);
                     }
                     f.finish()
                 }
@@ -3977,6 +4092,14 @@ mod root {
                             ::core::option::Option::Some(::planus::alloc::boxed::Box::new(
                                 ::core::convert::TryInto::try_into(nested_in)?,
                             ))
+                        } else {
+                            ::core::option::Option::None
+                        },
+                        hash: value.hash()?.map(|v| v.to_vec()),
+                        compatible: if let ::core::option::Option::Some(compatible) =
+                            value.compatible()?
+                        {
+                            ::core::option::Option::Some(compatible.to_vec_result()?)
                         } else {
                             ::core::option::Option::None
                         },
@@ -4060,7 +4183,7 @@ mod root {
             /// The table `RetiredInterface` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `RetiredInterface` in the file `crates/ridl-descriptor/schema/catalog.fbs:133`
+            /// * Table `RetiredInterface` in the file `crates/ridl-descriptor/schema/catalog.fbs:137`
             #[derive(
                 Clone,
                 Debug,
@@ -4381,7 +4504,7 @@ mod root {
             /// The table `EarlierCatalog` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `EarlierCatalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:140`
+            /// * Table `EarlierCatalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:144`
             #[derive(
                 Clone,
                 Debug,
@@ -4651,7 +4774,7 @@ mod root {
             /// The table `Catalog` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `Catalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:144`
+            /// * Table `Catalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:148`
             #[derive(
                 Clone,
                 Debug,

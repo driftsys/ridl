@@ -79,6 +79,10 @@ pub fn to_json(catalog: CatalogRef<'_>) -> planus::Result<Value> {
             "members": members,
             "reserved_ordinals": interface.reserved_ordinals()?.iter().collect::<Vec<u32>>(),
         });
+        // Absent for an instance row and in a file written before the field.
+        if let Some(hash) = interface.hash()? {
+            row["hash"] = json!(hash);
+        }
         // Present only for an instance row, and `index` only for the
         // indexed form, as `flatc` prints the table.
         if let Some(of) = interface.nested_in()? {
@@ -227,6 +231,8 @@ mod tests {
                     streams: None,
                 }],
                 reserved_ordinals: vec![],
+                hash: None,
+                compatible: None,
                 nested_in: None,
             }],
             retired: vec![],
@@ -294,6 +300,8 @@ mod tests {
                     streams: None,
                 }],
                 reserved_ordinals: vec![1, 2],
+                hash: None,
+                compatible: None,
                 nested_in: None,
             }],
             retired: vec![RetiredInterface {
@@ -340,6 +348,8 @@ mod tests {
             provisional: false,
             members: vec![],
             reserved_ordinals: vec![],
+            hash: None,
+            compatible: None,
             nested_in: nested_in.map(Box::new),
         };
         let catalog = Catalog {
@@ -414,6 +424,8 @@ mod tests {
                 provisional: false,
                 members: vec![member("set", 1, Some(64)), member("reset", 2, None)],
                 reserved_ordinals: vec![],
+                hash: None,
+                compatible: None,
                 nested_in: None,
             }],
             retired: vec![],
@@ -467,6 +479,8 @@ mod tests {
                     ]),
                 }],
                 reserved_ordinals: vec![],
+                hash: None,
+                compatible: None,
                 nested_in: None,
             }],
             retired: vec![],

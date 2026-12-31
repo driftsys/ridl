@@ -743,6 +743,21 @@ fn an_inline_service_shape_is_an_interface_under_the_service_name() {
     assert_eq!(hvac.number().unwrap(), 2);
     assert!(hvac.provisional().unwrap());
     assert_eq!(hvac.members().unwrap().len(), 1);
+    let model = ridl_ir::codegen::lower(&package, &[]);
+    let json = ridl_descriptor::describe::to_json(catalog).unwrap();
+    assert_eq!(model.interfaces.len(), 2);
+    for (index, shape) in package.shapes().enumerate() {
+        let expected = ridl_ir::catalog_hash::interface_hash(&package, &shape, &[]);
+        let row = interfaces.get(index).unwrap().unwrap();
+        assert_eq!(row.hash().unwrap(), Some(expected.as_slice()));
+        assert!(row.compatible().unwrap().is_none());
+        assert_eq!(model.interfaces[index].hash, expected);
+        assert!(model.interfaces[index].compatible.is_empty());
+        assert_eq!(
+            json["interfaces"][index]["hash"],
+            serde_json::json!(expected)
+        );
+    }
 }
 
 #[test]
@@ -1854,10 +1869,12 @@ fn an_instance_row_has_the_members_of_the_nested_interface() {
     let bytes = lower_app(&nested_packages()).unwrap();
     let catalog = verify(&bytes).unwrap();
     let widget = owned_row(catalog, "Widget");
+    assert!(widget.hash.is_some());
     assert_eq!(widget.members.len(), 2);
     assert_eq!(widget.reserved_ordinals, [3]);
     for name in ["Screen.slot0", "Screen.slots.0", "Screen.slots.1"] {
         let instance = owned_row(catalog, name);
+        assert!(instance.hash.is_none());
         assert_eq!(instance.members, widget.members, "{name}");
         assert_eq!(
             instance.reserved_ordinals, widget.reserved_ordinals,

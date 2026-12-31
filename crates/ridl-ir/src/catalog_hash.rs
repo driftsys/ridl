@@ -5,8 +5,7 @@
 //! determinism rule and for why the canonical JSON is not the input.
 //!
 //! A unit is one package manifest and the source packages in its directory
-//! tree (`Package.unit`). Every function here takes the unit name and every
-//! package of the build, and selects the unit's packages by
+//! tree (`Package.unit`). The reduction selects the unit's packages by
 //! [`crate::v2::unit_of`], never by a name prefix: a unit named `u.x` is
 //! not part of the unit `u`.
 //!
@@ -21,8 +20,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use sha2::{Digest, Sha256};
 
 use crate::v2::{
-    Decl, DocLink, FieldType, Package, Param, TypeDef, decl, field_type, members_of_unit,
-    return_type, stream_type, struct_member,
+    Decl, DocLink, FieldType, InterfaceShape, Package, Param, TypeDef, decl, field_type,
+    members_of_unit, return_type, stream_type, struct_member,
 };
 
 /// Every declaration an interface shape of `unit` reaches, in any package
@@ -30,7 +29,7 @@ use crate::v2::{
 pub fn reachable_decls<'a>(unit: &str, packages: &[&'a Package]) -> BTreeMap<String, &'a Decl> {
     let index = Index::new(unit, packages);
     index
-        .closure()
+        .closure(&index.shapes())
         .into_iter()
         .map(|(canonical, (_, decl))| (canonical, decl))
         .collect()
@@ -55,11 +54,15 @@ pub fn reachable_decls<'a>(unit: &str, packages: &[&'a Package]) -> BTreeMap<Str
 /// once (see [`Index`]).
 pub fn reduced_unit(unit: &str, packages: &[&Package]) -> Package {
     let index = Index::new(unit, packages);
+    reduce(unit, &index, &index.shapes())
+}
+
+fn reduce(unit: &str, index: &Index<'_>, shapes: &[(usize, InterfaceShape<'_>)]) -> Package {
     let mut reduced = Package {
         name: unit.to_owned(),
         unit: unit.to_owned(),
         decls: index
-            .closure()
+            .closure(shapes)
             .into_iter()
             .map(|(canonical, (owner, decl))| {
                 let mut decl = decl.clone();
@@ -76,18 +79,10 @@ pub fn reduced_unit(unit: &str, packages: &[&Package]) -> Package {
     // Each shape's interaction references are read in the package that
     // declares the shape, so the owner travels with the interface until the
     // references are rewritten.
-    let mut interfaces: Vec<(usize, _)> = index
-        .members()
-        .flat_map(|(owner, package)| {
-            package.shapes().map(move |shape| {
-                let mut interface = shape.interface.clone();
-                interface.name = package.catalog_name(&shape);
-                interface.visibility = shape.visibility();
-                (owner, interface)
-            })
-        })
-        .collect();
-    for (owner, interface) in &mut interfaces {
+    for &(owner, shape) in shapes {
+        let mut interface = shape.interface.clone();
+        interface.name = index.packages[owner].catalog_name(&shape);
+        interface.visibility = shape.visibility();
         interface.doc.clear();
         interface.labels.clear();
         interface.deprecated = None;
@@ -95,16 +90,67 @@ pub fn reduced_unit(unit: &str, packages: &[&Package]) -> Package {
         interface.see.clear();
         interface.since.clear();
         for interaction in &mut interface.interactions {
-            visit_refs(interaction, &mut |name| index.canonicalize(name, *owner));
+            visit_refs(interaction, &mut |name| index.canonicalize(name, owner));
             blank_docs(interaction);
         }
+        reduced.interfaces.push(interface);
     }
-    interfaces.sort_by(|(_, a), (_, b)| (a.number, &a.name).cmp(&(b.number, &b.name)));
-    reduced.interfaces = interfaces
-        .into_iter()
-        .map(|(_, interface)| interface)
-        .collect();
     reduced
+        .interfaces
+        .sort_by(|a, b| (a.number, &a.name).cmp(&(b.number, &b.name)));
+    reduced
+}
+
+/// Hashes one shape of `home`, including nested shapes and all declarations
+/// they reach. Supply every other package of the build in `others`, which
+/// may also include `home`. Only the catalog hash includes provisional flags.
+pub fn interface_hash(home: &Package, shape: &InterfaceShape<'_>, others: &[&Package]) -> [u8; 32] {
+    let unit = crate::v2::unit_of(home);
+    let packages: Vec<_> = std::iter::once(home)
+        .chain(others.iter().copied())
+        .collect();
+    let index = Index::new(unit, &packages);
+    // The first package is home. A nested target is always a declaration
+    // of this unit, even when the member belongs to an inline shape.
+    let mut pending = vec![(0, *shape)];
+    let mut seen = BTreeSet::new();
+    let mut shapes = Vec::new();
+    while let Some((owner, current)) = pending.pop() {
+        if !seen.insert((owner, current.is_inline(), current.name)) {
+            continue;
+        }
+        shapes.push((owner, current));
+        for member in &current.interface.interactions {
+            let Some(decl::Kind::NestedMember(nested)) = &member.kind else {
+                continue;
+            };
+            let (package, name) = nested
+                .interface_ref
+                .rsplit_once('.')
+                .unwrap_or((&index.packages[owner].name, &nested.interface_ref));
+            if let Some((target, package)) = index.members().find(|(_, p)| p.name == package)
+                && let Some(child) = package.shapes().find(|s| !s.is_inline() && s.name == name)
+            {
+                pending.push((target, child));
+            }
+        }
+    }
+    let mut reduced = reduce(unit, &index, &shapes);
+    for interface in &mut reduced.interfaces {
+        interface.provisional = false;
+        for member in &mut interface.interactions {
+            if let Some(decl::Kind::NestedMember(nested)) = &mut member.kind {
+                for instance in &mut nested.instances {
+                    instance.provisional = false;
+                }
+            }
+        }
+    }
+    Sha256::new()
+        .chain_update(b"ridl.interface.v1\0")
+        .chain_update(crate::v2::to_binary(&reduced))
+        .finalize()
+        .into()
 }
 
 /// SHA-256 over the protobuf binary of [`reduced_unit`]. The numbers are
@@ -217,18 +263,25 @@ impl<'a> Index<'a> {
         }
     }
 
-    /// Every declaration the unit's interface shapes reach, transitively,
+    fn shapes(&self) -> Vec<(usize, InterfaceShape<'a>)> {
+        self.members()
+            .flat_map(|(owner, package)| package.shapes().map(move |shape| (owner, shape)))
+            .collect()
+    }
+
+    /// Every declaration the selected shapes reach, transitively,
     /// keyed by canonical name, with the index of the package that declares
     /// it.
-    fn closure(&self) -> BTreeMap<String, (usize, &'a Decl)> {
+    fn closure(
+        &self,
+        shapes: &[(usize, InterfaceShape<'_>)],
+    ) -> BTreeMap<String, (usize, &'a Decl)> {
         // Each pending reference carries the package it was read in and
         // where it was read.
         let mut pending: Vec<Pending> = Vec::new();
-        for (owner, package) in self.members() {
-            for shape in package.shapes() {
-                for interaction in &shape.interface.interactions {
-                    collect_refs(interaction, owner, &mut pending);
-                }
+        for &(owner, shape) in shapes {
+            for interaction in &shape.interface.interactions {
+                collect_refs(interaction, owner, &mut pending);
             }
         }
         let mut reached: BTreeMap<String, (usize, &'a Decl)> = BTreeMap::new();
@@ -2662,5 +2715,123 @@ mod tests {
         let constraint = text.constraint.as_mut().unwrap();
         constraint.matches.swap(0, 1);
         assert_ne!(catalog_hash("p", &[&package]), before_swap);
+    }
+
+    fn shape_hash(p: &Package, others: &[&Package], index: usize) -> [u8; 32] {
+        interface_hash(p, &p.shapes().nth(index).unwrap(), others)
+    }
+
+    #[test]
+    fn interface_hash_is_local_and_stable() {
+        let (mut p, fw) = fixture();
+        let before = shape_hash(&p, &[&fw], 0);
+        assert_ne!(before, hash_of(&p, &fw));
+        let mut reduced = reduced_unit("p", &[&p, &fw]);
+        reduced.interfaces[0].provisional = false;
+        let expected: [u8; 32] = Sha256::new()
+            .chain_update(b"ridl.interface.v1\0")
+            .chain_update(crate::v2::to_binary(&reduced))
+            .finalize()
+            .into();
+        assert_eq!(before, expected);
+        p.interfaces
+            .push(two_interface_fixture().0.interfaces.remove(1));
+        assert_eq!(before, shape_hash(&p, &[&fw], 0));
+        p.interfaces[1].interactions = vec![signal("other", "Unused")];
+        assert_eq!(before, shape_hash(&p, &[&fw], 0));
+        p.interfaces.pop();
+        let i = &mut p.interfaces[0];
+        i.provisional = false;
+        i.doc = "description".into();
+        i.labels.push("label".into());
+        i.deprecated = Some("old".into());
+        assert_eq!(before, shape_hash(&p, &[&fw], 0));
+        assert_eq!(before, shape_hash(&p, &[&p, &fw, &p], 0));
+        assert_eq!(before, shape_hash(&p, &[&fw, &p, &fw], 0));
+    }
+
+    #[test]
+    fn interface_hash_covers_members_and_reached_types() {
+        let (p, mut fw) = two_interface_fixture();
+        let before = shape_hash(&p, &[&fw], 0);
+        let other = shape_hash(&p, &[&fw], 1);
+        let check = |edit: fn(&mut Package)| {
+            let mut changed = p.clone();
+            edit(&mut changed);
+            assert_ne!(before, shape_hash(&changed, &[&fw], 0));
+        };
+        check(|p| p.interfaces[0].number = 9);
+        check(|p| p.interfaces[0].name = "New".into());
+        check(|p| p.interfaces[0].interactions[0].name = "changed".into());
+        check(|p| p.interfaces[0].interactions[0].ordinal += 1);
+        check(|p| p.interfaces[0].interactions[0].limit = Some(42));
+        check(|p| {
+            let Some(decl::Kind::SignalDef(signal)) = &mut p.interfaces[0].interactions[0].kind
+            else {
+                unreachable!()
+            };
+            signal.timing = Some(crate::v2::Timing {
+                min_us: Some("12".into()),
+                ..Default::default()
+            });
+        });
+        check(|p| p.decls[0] = struct_decl("Point", &["Coord"]));
+        check(|p| p.decls[1] = struct_decl("Coord", &[]));
+        fw.decls[0] = struct_decl("Unit", &[]);
+        assert_ne!(before, shape_hash(&p, &[&fw], 0));
+        assert_ne!(other, shape_hash(&p, &[&fw], 1));
+    }
+
+    #[test]
+    fn interface_hash_covers_clauses_and_constants() {
+        let mut p = guarded_fixture("level <= MAX");
+        let before = shape_hash(&p, &[], 0);
+        assert_ne!(before, shape_hash(&guarded_fixture("level < MAX"), &[], 0));
+        set_const_value(&mut p, "MAX", "99");
+        assert_ne!(before, shape_hash(&p, &[], 0));
+    }
+
+    #[test]
+    fn interface_hash_follows_nested_shapes_and_instance_numbers() {
+        use crate::v2::{NestedInstance, NestedMember};
+        let nested = |target: &str, number| {
+            decl_of(
+                "slot",
+                decl::Kind::NestedMember(NestedMember {
+                    interface_ref: target.into(),
+                    count: None,
+                    instances: vec![NestedInstance {
+                        number,
+                        provisional: false,
+                    }],
+                }),
+            )
+        };
+        let (mut p, fw) = two_interface_fixture();
+        p.interfaces[0].interactions = vec![nested("J", 4)];
+        let mut child = unit_package(
+            "p.child",
+            "p",
+            vec![],
+            ("Leaf", 3, vec![signal("value", "fw.Unit")]),
+        );
+
+        p.interfaces[1].interactions = vec![nested("p.child.Leaf", 5)];
+        let hash = |p: &Package, child: &Package| shape_hash(p, &[child, &fw], 0);
+        let before = hash(&p, &child);
+        let mut changed = p.clone();
+        changed.interfaces[1].interactions[0].ordinal += 1;
+        assert_ne!(before, hash(&changed, &child));
+        child.interfaces[0].interactions[0].ordinal += 1;
+        assert_ne!(before, hash(&p, &child));
+        child.interfaces[0].interactions[0].ordinal -= 1;
+        child.interfaces[0].provisional = true;
+        let Some(decl::Kind::NestedMember(slot)) = &mut p.interfaces[0].interactions[0].kind else {
+            unreachable!()
+        };
+        slot.instances[0].provisional = true;
+        assert_eq!(before, hash(&p, &child));
+        p.interfaces[0].interactions[0] = nested("J", 6);
+        assert_ne!(before, hash(&p, &child));
     }
 }
