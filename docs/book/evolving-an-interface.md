@@ -111,12 +111,13 @@ records the identity.
 ## The verdicts
 
 `ridl diff` gives each change one of two verdicts, compatible or breaking, and
-the report's verdict is the worst of them. `identical` means there is no change
-at all. A verdict says whether a consumer built against the old version still
-works with the new one. It does not say whether the catalog hash changed, and
-the two are separate questions: the hash identifies an exact version. A
-compatible change that reaches the hash makes a new version, and a change that
-leaves the hash unchanged makes none.
+the report's verdict is the worst of them. `identical` means that the report
+lists no change. The report can leave out a compatible change in a remote
+package, such as an enum that is opened. A verdict says whether a consumer built
+against the old version still works with the new one. It does not say whether
+the catalog hash changed, and the two are separate questions: the hash
+identifies an exact version. A compatible change that reaches the hash makes a
+new version, and a change that leaves the hash unchanged makes none.
 
 The one transport in this workspace is the WebSocket binding. The Rust crate
 `ridl-transport-ws` serves it, and the TypeScript package
