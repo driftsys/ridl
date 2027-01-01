@@ -884,6 +884,8 @@ mod tests {
         eight.command(call.0, call.1, &[1], None).unwrap();
         let twin = node.source(InstanceNo::new(1).unwrap().twin().unwrap());
         let mut provider = twin.producer::<App<7, 7>>().unwrap();
+        // A short buffer would report the call of another interface.
+        assert_eq!(provider.next_claim(&mut []), Ok(None));
         assert_eq!(provider.next_claim(&mut [0; 4]), Ok(None));
         let mut seven = listener.consumer_for::<App<7, 7>>().unwrap();
         assert!(seven.command(call.0, call.1, &[2], None).is_err());
