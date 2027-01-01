@@ -216,9 +216,10 @@ That bound is below what the front end admits. A struct field nesting 48 arrays,
 backend emits — produces an artifact `to_binary` writes correctly and
 `from_binary` refuses (driftsys/ridl#231). So does a contract clause of a
 declared interface that is a chain of 96 or more `||` operators, because the
-tree nests one level per operator. The emit does not refuse to write such a
-package: the bytes are a correct encoding of it, and a consumer that raises its
-own limit reads them. This asymmetry is why binary is derived and not canonical.
+tree nests one level per operator; in an inline service a chain of 94 is refused
+already. The emit does not refuse to write such a package: the bytes are a
+correct encoding of it, and a consumer that raises its own limit reads them.
+This asymmetry is why binary is derived and not canonical.
 
 `ridl diff` and `ridl check --baseline` read `.ir.json` only and refuse the
 other two encodings by name (ADR-0014 decision 5). A committed baseline has to

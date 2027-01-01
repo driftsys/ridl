@@ -232,12 +232,13 @@ its history again at the current hash. See also
 record resolved names and a name in unchanged clause text refers to another
 declaration or another kind of value. For example, a new signal can hide a
 constant in a `require`. Through a changed import pin, a remote constant or enum
-that a clause names is judged by the rules of a local one, so a changed value is
-breaking (`init_changed`). An older snapshot records which signals and
-parameters a clause reads, but not which declaration a name means. A comparison
-with one reports a name that became a signal or a parameter, and cannot report
-an import that moved: the verdict can be `identical` although the clause
-changed. The compatible history restarts in that case.
+that a clause names is judged by the rules of a local one when the old snapshot
+records resolved names, so a changed value of a constant is breaking
+(`init_changed`). An older snapshot records which signals and parameters a
+clause reads, but not which declaration a name means. A comparison with one
+reports a name that became a signal or a parameter, and cannot report an import
+that moved or a remote constant that changed: the verdict can be `identical`
+although the clause changed. The compatible history restarts in that case.
 
 The catalog and affected interface hashes change once when a clause names a
 constant or enum of another package, or when the old text scan included an

@@ -46,9 +46,9 @@ pub fn reachable_decls<'a>(unit: &str, packages: &[&'a Package]) -> BTreeMap<Str
 /// two packages of one unit can declare the same short name), in
 /// canonical-name order, every type reference inside them rewritten to the
 /// canonical name of the declaration it resolves to, imported clause names
-/// marked with their canonical names and clause trees removed. Doc strings,
-/// doc links and doc tags (`labels`,
-/// `deprecated`, `see`, `since`) blanked, a parameter's included; no
+/// marked with their canonical names and clause trees removed, except a tree
+/// that does not describe its text (`reduce_contracts`). Doc strings, doc links
+/// and doc tags (`labels`, `deprecated`, `see`, `since`) blanked, a parameter's included; no
 /// services and no retired entries.
 ///
 /// `packages` is every package of the build; a package named twice is read
@@ -411,8 +411,9 @@ fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
     });
 }
 
-/// Replaces each clause with its text for the hash and clears its tree. A tree
-/// whose offsets do not describe the text stays, so that its names are hashed.
+/// Replaces each clause with its text for the hash and clears its tree. The tree
+/// stays when a name of another package is not at its offset, so that the name is
+/// hashed. A local name is never marked, so its offset is not read.
 fn reduce_contracts(decl: &mut Decl, home: &str) {
     visit_contracts(decl, &mut |clause| {
         if let Some(text) = clause

@@ -676,9 +676,10 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-diff/tests/contracts.rs",
-        lines: 4,
+        lines: 7,
         why: "tests setting the number and the provisional flag of the single \
-              fixture interface, adding a second one, and editing one clause",
+              fixture interface, adding a second one, retiring one, editing one \
+              clause, and comparing the reduced interfaces of two fixtures",
     },
     Allowed {
         path: "crates/ridl/tests/catalog_chain.rs",

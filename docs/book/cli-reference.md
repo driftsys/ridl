@@ -1945,14 +1945,16 @@ draw no remote-growth line, and neither do equal-size remote layout changes and
 shrinkage.
 
 With per-side remote context, `ridl diff` also compares each remote scalar type,
-struct, enum, enum set and union that a surviving old consumer use reaches by
-the rules of a local declaration. A change that is breaking for a local
-declaration without `--encoding` draws its category at the consumer path, once
-per path, remote declaration, member and category, with values that name the
-remote declaration, such as `dep.types.Reading/unit` for a removed field. This
-comparison draws no line for a compatible change; the scalar constraint and
-encoding rules report their own lines. [ADR-0031][adr-0031] decision 13 states
-the rule, the line values and the exceptions.
+constant, struct, enum, enum set and union that a surviving old consumer use
+reaches by the rules of a local declaration. A contract clause uses the
+constants and the enums it names, when the old snapshot records
+[resolved contract names](stability.md#resolved-contract-names). A change that
+is breaking for a local declaration without `--encoding` draws its category at
+the consumer path, once per path, remote declaration, member and category, with
+values that name the remote declaration, such as `dep.types.Reading/unit` for a
+removed field. This comparison draws no line for a compatible change; the scalar
+constraint and encoding rules report their own lines. [ADR-0031][adr-0031]
+decision 13 states the rule, the line values and the exceptions.
 
 These rules are owned by [ADR-0031][adr-0031] decisions 10 and 13,
 [ADR-0019](../decisions/ADR-0019-flatbuffers-projection-rules.md) decision 10

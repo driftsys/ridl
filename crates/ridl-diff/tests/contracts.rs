@@ -387,20 +387,23 @@ fn literal_and_name_offsets() {
     );
 }
 
+/// No other package declares `BOUND`, and `u` declares an unrelated constant, so
+/// only the name itself shows that the older text did not mean a local constant.
 #[test]
 fn newly_local_binding() {
-    let a = legacy(&command("import t.a.MAX_LEVEL as LIMIT", "level <= LIMIT"));
-    let b = command("const LIMIT: Count = 20", "level <= LIMIT");
-    changed(&a, &b);
-    let report = diff_sets(&a, &b);
-    assert_eq!(
-        UnitVerdicts::new(&report, &a, &b).history_verdict("u"),
-        Verdict::Breaking
+    let other = "const OTHER: Count = 5";
+    let a = command(
+        &format!("import t.a.MAX_LEVEL as BOUND\n{other}"),
+        "level <= BOUND",
     );
-    assert_eq!(
-        UnitVerdicts::new(&diff_sets(&b, &a), &b, &a).history_verdict("u"),
-        Verdict::Breaking
+    let b = command(
+        &format!("const BOUND: Count = 20\n{other}"),
+        "level <= BOUND",
     );
+    for (old, new) in [(legacy(&a), b.clone()), (b, legacy(&a))] {
+        changed(&old, &new);
+        assert_eq!(history(&old, &new), Verdict::Breaking);
+    }
 }
 
 #[test]
@@ -595,16 +598,39 @@ fn exchanged_imports_inside_one_unit_move_the_catalog_hash() {
 #[test]
 fn a_remote_declaration_that_a_clause_names_is_compared() {
     for (import, expr, from, to) in [
-        ("import t.b.LIMIT", "level <= LIMIT", "\"20\"", "\"5\""),
-        ("import t.b.LIMIT as CAP", "level <= CAP", "\"20\"", "\"5\""),
+        (
+            "import t.b.LIMIT",
+            "require level <= LIMIT",
+            "\"20\"",
+            "\"5\"",
+        ),
+        (
+            "import t.b.LIMIT as CAP",
+            "require level <= CAP",
+            "\"20\"",
+            "\"5\"",
+        ),
         (
             "import t.b.Mode",
-            "Mode.ON != Mode.OFF",
+            "require Mode.ON != Mode.OFF",
             "\"ON\"",
             "\"RUN\"",
         ),
+        (
+            "import t.b.LIMIT",
+            "require level <= 50, require level <= LIMIT",
+            "\"20\"",
+            "\"5\"",
+        ),
+        (
+            "import t.b.LIMIT\nimport t.a.MAX_LEVEL",
+            "require level <= MAX_LEVEL && level <= LIMIT",
+            "\"20\"",
+            "\"5\"",
+        ),
     ] {
-        let old = command(import, expr);
+        let clauses = format!("command set(level: Count) [{expr}] @[..50ms]");
+        let old = compile(import, &clauses);
         let mut new = old.clone();
         new[2] = renamed(&old[2..3], from, to).remove(0);
         assert_ne!(old, new);
@@ -644,18 +670,19 @@ fn local_names_of_several_clauses_keep_an_older_history() {
 /// A tree that does not describe its text is hashed, not dropped.
 #[test]
 fn a_tree_with_a_wrong_offset_still_moves_the_hash() {
-    let wrong = |import: &str| {
-        let mut p = command(import, "level <= limit");
-        let Some(v2::decl::Kind::CommandDef(c)) = &mut p[0].interfaces[0].interactions[0].kind
-        else {
-            panic!()
+    for offset in [0, 999] {
+        let wrong = |import: &str| {
+            let mut p = command(import, "level <= limit");
+            let Some(v2::decl::Kind::CommandDef(c)) = &mut p[0].interfaces[0].interactions[0].kind
+            else {
+                panic!()
+            };
+            c.contracts[0].tree.as_mut().unwrap().operands[1].offset = offset;
+            let reduced = reduced_unit("u", &p.iter().collect::<Vec<_>>());
+            reduced.interfaces
         };
-        c.contracts[0].tree.as_mut().unwrap().operands[1].offset = 0;
-        p[2].decls = p[1].decls.clone();
-        p
-    };
-    let reduced = reduced_unit("u", &wrong("import t.a.limit").iter().collect::<Vec<_>>());
-    assert!(v2::to_json_pretty(&reduced).unwrap().contains("\"tree\""));
+        assert_ne!(wrong("import t.a.limit"), wrong("import t.b.limit"));
+    }
 }
 
 /// A tuple field spelled like a constant names no declaration.
@@ -671,11 +698,132 @@ fn a_tuple_field_spelled_like_a_constant_reaches_nothing() {
 
 /// The longest chain of operators that the binary reader accepts (IR §5).
 #[test]
-fn the_binary_reader_accepts_a_chain_of_95_operators() {
-    let reads = |operators: usize| {
-        let p = command("", &vec!["true"; operators + 1].join(" || "));
-        v2::from_binary(&v2::to_binary(&p[0])).is_ok()
+fn the_longest_operator_chain_that_the_binary_reader_accepts() {
+    for (build, longest) in [
+        (compile as fn(&str, &str) -> Vec<Package>, 95),
+        (inline, 93),
+    ] {
+        let reads = |operators: usize| {
+            let expr = vec!["true"; operators + 1].join(" || ");
+            let p = build(
+                "",
+                &format!("command set(level: Count) [require {expr}] @[..50ms]"),
+            );
+            v2::from_binary(&v2::to_binary(&p[0])).is_ok()
+        };
+        assert!(reads(longest));
+        assert!(!reads(longest + 1));
+    }
+}
+
+/// One unproved clause restarts the history, also after a proved clause, a
+/// proved command, and an interface that is retired in the same change.
+#[test]
+fn an_unproved_clause_is_found_behind_proved_ones() {
+    let imports = "import t.a.MAX_LEVEL";
+    let set = "command set(level: Count) [require level <= MAX_LEVEL] @[..50ms]";
+    for body in [
+        "command set(level: Count) [require level <= 10, require level <= MAX_LEVEL] @[..50ms]",
+        &format!("command first(level: Count) [require level <= 10] @[..50ms] {set}"),
+    ] {
+        let old = legacy(&compile(imports, body));
+        let new = compile(imports, &format!("{body} signal more: Count @10ms"));
+        assert_eq!(history(&old, &new), Verdict::Breaking);
+    }
+    let mut new = held(compile(imports, set), "u", 2);
+    let mut old = legacy(&new);
+    let mut gone = old[0].interfaces[0].clone();
+    gone.name = "Gone".to_string();
+    gone.number = 1;
+    gone.interactions.clear();
+    old[0].interfaces.insert(0, gone);
+    new[0].retired.push(v2::RetiredInterface {
+        name: "Gone".to_string(),
+        number: 1,
+    });
+    assert_eq!(diff_sets(&old, &new).verdict, Verdict::Compatible);
+    assert_eq!(history(&old, &new), Verdict::Breaking);
+}
+
+/// A clause that is added is a change of its own. It does not make the clauses
+/// that stay uncertain.
+#[test]
+fn an_added_ensure_with_an_imported_name_keeps_an_older_history() {
+    let query = |more: &str| {
+        let body =
+            format!("query get(level: Count): Count [require level <= LOCAL{more}] @[..50ms]");
+        compile("import t.a.MAX_LEVEL\nconst LOCAL: Count = 5", &body)
     };
-    assert!(reads(95));
-    assert!(!reads(96));
+    let old = legacy(&query(""));
+    let new = query(", ensure result <= MAX_LEVEL");
+    assert_eq!(history(&old, &new), Verdict::Compatible);
+}
+
+/// Every snapshot records the parameters and the signals that a clause reads.
+#[test]
+fn a_parameter_or_another_signal_is_breaking_against_an_older_snapshot() {
+    let clause = "[require level <= limit] @[..50ms]";
+    let constant = compile(
+        "import t.a.limit",
+        &format!("command set(level: Count, other: Count) {clause}"),
+    );
+    let parameter = compile(
+        "",
+        &format!("command set(level: Count, limit: Count) {clause}"),
+    );
+    breaking(&legacy(&constant), &parameter);
+    let reads = |constant: &str, signal: &str| {
+        let body = format!("command set(level: Count) [require lo <= hi] @[..50ms] {signal}");
+        compile(&format!("const {constant}: Count = 1"), &body)
+    };
+    let high = reads("lo", "signal hi: Count @10ms");
+    breaking(
+        &legacy(&high),
+        &reads("hi", "reserved hi signal lo: Count @10ms"),
+    );
+}
+
+/// An unproved clause in one unit leaves the history of another unit alone.
+#[test]
+fn an_unproved_clause_concerns_its_own_unit_only() {
+    let pair = |import: &str| {
+        let mut all = held(command(import, "level <= LIMIT"), "u", 1);
+        let local = command("const LOCAL: Count = 5", "level <= LOCAL");
+        let mut other = held(renamed(&local, "u.LOCAL", "v.LOCAL"), "v", 1).remove(0);
+        other.unit = "v".to_string();
+        all.push(other);
+        all
+    };
+    let before = pair("import t.a.MAX_LEVEL as LIMIT");
+    let mut old = legacy(&before);
+    old[4] = legacy(&before[4..]).remove(0);
+    let new = pair("import t.b.LIMIT");
+    let report = diff_sets(&old, &new);
+    let verdicts = UnitVerdicts::new(&report, &old, &new);
+    assert_eq!(verdicts.history_verdict("u"), Verdict::Breaking);
+    assert_eq!(verdicts.history_verdict("v"), Verdict::Identical);
+}
+
+/// The line of a changed binding says what each name meant and means.
+#[test]
+fn a_changed_binding_is_printed() {
+    let clause = "[require level <= limit && Mode.ON != Mode.OFF] @[..50ms]";
+    let constant = compile(
+        "import t.a.limit\nimport t.a.Mode",
+        &format!("command set(level: Count) {clause}"),
+    );
+    let signal = compile(
+        "import t.a.Mode",
+        &format!("command set(level: Count) {clause} signal limit: Count @10ms"),
+    );
+    let report = diff_sets(&constant, &signal);
+    let change = report
+        .changes
+        .iter()
+        .find(|c| c.category == Category::ContractChanged)
+        .unwrap();
+    let text = "[require level <= limit && Mode.ON != Mode.OFF] where level is a parameter";
+    let side = |limit: &str| Some(format!("{text}, limit is {limit}, Mode is t.a.Mode"));
+    assert_eq!(change.before, side("t.a.limit"));
+    assert_eq!(change.after, side("a signal"));
 }

@@ -188,6 +188,10 @@ restarts the history instead. The explicit comparison and padding lint rules are
 unchanged. See [ADR-0014](ADR-0014-ir-encodings.md) decision 15 for the
 composition and rule-marker requirements.
 
+**Amended 2027-01-01 — decision 13, names of a contract clause.** A remote
+constant or enum that a clause names is a used remote declaration. The owner
+approved this stricter verdict (ADR-0029).
+
 ## Context
 
 ADR-0020 decision 1 adds a third payload encoding for a consumer that reads a
@@ -1071,19 +1075,21 @@ a field is appended.
       depends on `--encoding` comes only from the encoding rules, and
       `podbuf_width_change` has no remote form: a remote podbuf width is judged
       by `podbuf_remote_inline_growth` where the declaration is held inline. A
-      change of a remote scalar type, struct, enum, enum set or union that a
-      surviving old consumer use reaches is breaking exactly when the same
-      change of a local declaration is, with two exceptions: its visibility and,
-      in one case, the width and the constraint of a scalar type, both stated
-      below. The comparison of a local declaration runs on the old and the new
-      remote declaration, each side with its own packages, and each change that
-      it classifies breaking is reported at the consumer path, once per path,
-      remote declaration, member and category. A use is an interaction's
-      payload, parameter, return value (both fallible arms) or stream element,
-      or a field or a union arm of a struct or union of a compared package, also
-      one that no interaction reaches, and every declaration that such a type
-      holds. Which uses survive, and the pairing of renamed interfaces, are as
-      in the notes above.
+      change of a remote scalar type, constant, struct, enum, enum set or union
+      that a surviving old consumer use reaches is breaking exactly when the
+      same change of a local declaration is, with two exceptions: its visibility
+      and, in one case, the width and the constraint of a scalar type, both
+      stated below. The comparison of a local declaration runs on the old and
+      the new remote declaration, each side with its own packages, and each
+      change that it classifies breaking is reported at the consumer path, once
+      per path, remote declaration, member and category. A use is an
+      interaction's payload, parameter, return value (both fallible arms) or
+      stream element, or a field or a union arm of a struct or union of a
+      compared package, also one that no interaction reaches, and every
+      declaration that such a type holds. Since 2027-01-01 a constant or an enum
+      that a `require` or `ensure` clause names is a use too, when the old
+      snapshot records the clause tree (ADR-0014 decision 15). Which uses
+      survive, and the pairing of renamed interfaces, are as in the notes above.
 
       `<id>` below is the qualified name of the remote declaration.
 
@@ -1093,7 +1099,7 @@ a field is appended.
       | `decl_added` of a member                             | none                    | `<id>/<member>`         |
       | `member_reordered`                                   | `<id>/<member>: <slot>` | `<id>/<member>: <slot>` |
       | `constraint_changed` of a struct, enum, set or union | `<id>: old body`        | `<id>: new body`        |
-      | `init_changed` of a scalar type                      | `<id>: <init>`          | `<id>: <init>`          |
+      | `init_changed` of a scalar type or a constant        | `<id>: <init>`          | `<id>: <init>`          |
       | `kind_changed`                                       | `<id>: <kind>`          | `<id>: <kind>`          |
       | `enum_closed`                                        | `<id>: open`            | `<id>: strict`          |
       | `strict_enum_append`                                 | `<id>: <names>`         | `<id>: <names>`         |

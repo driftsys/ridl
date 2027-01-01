@@ -341,19 +341,21 @@ exists for it. A comparison that exited 0 can exit 1, and `ridl build` and
 This change must ship in a declared pre-1.0 minor release, never a patch, and
 the release notes must state it.
 
-**Amended 2027-01-01 — resolved contract names.** The verdict of `ridl diff` is
-stricter (decisions 1, 3 and 4). With two resolved trees a different declaration
-or kind of name in unchanged clause text now gives a breaking
-`contract_changed`. A name that became a signal or a parameter is reported
-without trees too. Through a changed import pin, a breaking change of a remote
-constant or enum that a clause names is reported at the consumer path. A
-comparison that exited 0 can exit 1 (ADR-0008 decision 14). The owner approved a
-one-time catalog hash change for units whose clauses name a constant or enum of
-another package or whose earlier text scan reached an unrelated declaration with
-the same spelling. The affected interface hashes change too. Compatible history
-restarts on the changed hash under ADR-0014 decision 15. The protocol dump adds
-the tree and its node fields. No protocol row is removed. Ship this change in a
-declared pre-1.0 minor release and state it in the release notes.
+**Amended 2027-01-01 — resolved contract names.** The owner approved a stricter
+verdict of `ridl diff` (decisions 1, 3 and 4). With two resolved trees a
+different declaration or kind of name in unchanged clause text now gives a
+breaking `contract_changed`. A name that became a signal or a parameter is
+reported without trees too. Through a changed import pin, a breaking change of a
+remote constant or enum that a clause names is reported at the consumer path,
+when the old snapshot records resolved names. A comparison that exited 0 can
+exit 1 (ADR-0008 decision 14). The owner approved a one-time catalog hash change
+for units whose clauses name a constant or enum of another package or whose
+earlier text scan reached an unrelated declaration with the same spelling, in
+the same package or in another one. The affected interface hashes change too.
+Compatible history restarts on the changed hash under ADR-0014 decision 15. The
+protocol dump adds the tree and its node fields. No protocol row is removed.
+Ship this change in a declared pre-1.0 minor release and state it in the release
+notes.
 
 ## Context
 

@@ -3271,6 +3271,10 @@ fn only_a_restart_on_a_compatible_change_is_reported() {
         set_source(&dir, &source(declaration, interface));
         for stderr in history_notes(&root, out.path()) {
             assert_eq!(stderr.contains(RESTART_NOTE), expected, "{name}: {stderr}");
+            assert!(
+                !stderr.contains("lacks the resolved names"),
+                "{name}: {stderr}"
+            );
         }
     }
 }

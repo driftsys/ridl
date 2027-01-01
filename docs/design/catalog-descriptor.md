@@ -308,11 +308,11 @@ differing only in the list have the same hash. The rule is
   build's scope (`catalog_scope`), so it equals the hash that
   `ridl build --emit catalog` writes. The following lines are copied from the
   file of the replaced baseline, as they are, when the unit's verdict from the
-  replaced snapshots to the fresh ones is `Compatible` or `Identical` and each
-  compatible change composes, or when the new hash is the first hash of that
-  file. Both cases require remote evidence meeting
-  [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and
-  no proved podbuf break for the unit. A proved podbuf break restarts the
+  replaced snapshots to the fresh ones is `Compatible` or `Identical`, each
+  compatible change composes and each clause name is proved, or when the new
+  hash is the first hash of that file. Both cases require remote evidence
+  meeting [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision
+  13 and no proved podbuf break for the unit. A proved podbuf break restarts the
   affected chain even at the same hash, and so does a remote struct held inline
   that became another kind of declaration. The
   [CLI reference](../book/cli-reference.md#ridl-baseline) owns the recovery
@@ -372,10 +372,10 @@ differing only in the list have the same hash. The rule is
   `ridlc build` writes an empty list. For each unit that has an interface shape
   and a package in the baseline, `ridl build` reads the unit's `<unit>.catalogs`
   file and lists its hashes, less the current catalog's hash, when the unit's
-  verdict from the baseline to the tree is `Compatible` or `Identical` and each
-  compatible change composes, or when the current catalog's hash is the file's
-  first hash. Only the first hash is eligible without the rule marker. Both
-  cases require remote evidence meeting
+  verdict from the baseline to the tree is `Compatible` or `Identical`, each
+  compatible change composes and each clause name is proved, or when the current
+  catalog's hash is the file's first hash. Only the first hash is eligible
+  without the rule marker. Both cases require remote evidence meeting
   [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and
   no proved podbuf break for the unit; decision 13 owns the evidence rule for
   affected units. The list is empty for a proved podbuf break, or for a remote

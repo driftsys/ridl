@@ -201,15 +201,16 @@ cases:
   declaration is breaking (`enum_closed`), because a producer of the old version
   may still send a value the new reader refuses.
 - **A remote type that the workspace uses**: a changed import pin that changes a
-  remote scalar type, struct, enum, enum set or union is breaking when the same
-  change of a local declaration is, for the verdicts that do not depend on
-  `--encoding` and with exceptions such as a remote scalar that no interaction
-  reaches. The line has the same category, at each consumer path that reaches
-  the type, also under an interface or an inline service that is renamed or
-  moved in the same step. This comparison draws no line for a compatible change,
-  or for a type that nothing uses; the scalar constraint rule and the encoding
-  rules report their own lines. [ADR-0031][adr-0031] decision 13 states the
-  rule, the line values and the exceptions.
+  remote scalar type, struct, enum, enum set or union, or a remote constant or
+  enum that a contract clause names, is breaking when the same change of a local
+  declaration is, for the verdicts that do not depend on `--encoding` and with
+  exceptions such as a remote scalar that no interaction reaches. The line has
+  the same category, at each consumer path that reaches the type, also under an
+  interface or an inline service that is renamed or moved in the same step. This
+  comparison draws no line for a compatible change, or for a type that nothing
+  uses; the scalar constraint rule and the encoding rules report their own
+  lines. [ADR-0031][adr-0031] decision 13 states the rule, the line values and
+  the exceptions.
 - **Compatible, for an `open` declaration**: an enum value or an enum-set flag
   appended to a declaration that was already `open` and stays `open` (no
   category of its own: the append is a compatible `decl_added`), under every

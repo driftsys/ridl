@@ -1728,7 +1728,8 @@ pub fn explain(category: Category) -> &'static str {
             "  breaking    any direction — the init is the value a consumer reads before\n",
             "              the first publish, so it is part of the contract (ridl 9.1)\n",
             "  remote      with per-side remote contexts, a changed init of a used remote\n",
-            "              scalar type is reported at the consumer path, with\n",
+            "              scalar type, or value of a remote constant that a contract\n",
+            "              clause names, is reported at the consumer path, with\n",
             "              `<remote declaration>: <init>` before and after (ADR-0031\n",
             "              decision 13)"
         ),

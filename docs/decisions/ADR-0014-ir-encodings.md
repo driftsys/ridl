@@ -532,14 +532,15 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     produces.** For legal source whose composite nesting sits between roughly 50
     levels (arrays; roughly 33 for tuples — decision 12's arithmetic against
     prost's non-configurable limit of 100 message levels; since 2027-01-01 also
-    from 96 chained operators in a contract clause, one level per operator) and
-    the 128 the parser admits, `from_binary` refuses what `to_binary` wrote,
-    while JSON now round-trips the same package. Decision 9 names binary the
-    canonical encoding, so a canonical encoding that cannot round-trip a legal
-    package is a known limit worth stating — "the cap cannot bind on IR this
-    toolchain produces" above is a claim about JSON specifically. The limit
-    predates this amendment, and prost does not expose it for configuration, so
-    it is recorded, not fixed.
+    from 96 chained operators in a contract clause of a declared interface and
+    from 94 in one of an inline service, one level per operator) and the 128 the
+    parser admits, `from_binary` refuses what `to_binary` wrote, while JSON now
+    round-trips the same package. Decision 9 names binary the canonical
+    encoding, so a canonical encoding that cannot round-trip a legal package is
+    a known limit worth stating — "the cap cannot bind on IR this toolchain
+    produces" above is a claim about JSON specifically. The limit predates this
+    amendment, and prost does not expose it for configuration, so it is
+    recorded, not fixed.
 
     **Corrected 2026-09-22, on two facts.** First, the numbers. The limit is
     exact rather than "roughly": `from_binary` reads 100 message levels below
@@ -631,12 +632,13 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     **Resolved clauses (amendment of 2027-01-01).** For each command or query
     clause with a `Contract.tree`, follow only the canonical names in that tree.
     These identify constants and enum types. In the reduced unit remove the tree
-    and keep `source`, replacing each identifier that names a declaration of
-    another source package by `@{package.Name}` at its byte offset. This
-    includes imports within a unit, aliases and implicit `ridl.std` names. An
-    enum member becomes `@{package.Enum}.MEMBER`. Keep local names, parameters,
-    signals, `result`, tuple fields and quoted text unchanged. Outside strings
-    no expression token starts with `@` or contains `{` (expr-core §3.1). Thus
+    (it is kept when a name of another package is not at its offset) and keep
+    `source`, replacing each identifier that names a declaration of another
+    source package by `@{package.Name}` at its byte offset. This includes
+    imports within a unit, aliases and implicit `ridl.std` names. An enum member
+    becomes `@{package.Enum}.MEMBER`. Keep local names, parameters, signals,
+    `result`, tuple fields and quoted text unchanged. Outside strings no
+    expression token starts with `@` or contains `{` (expr-core §3.1). Thus
     `result.min` and the imported constant `@{result.min}` remain distinct even
     if their positions are exchanged.
 
@@ -647,15 +649,17 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     hash. Both rules apply to both hashes.
 
     When the catalog hash changes and only one side of a matching clause has a
-    tree, restart compatible history if a binding names another package, if the
-    older representation lacks the corresponding local declaration of the same
-    kind, or if `signal_refs`, `param_refs` or `uses_result` differ. Also
-    restart if the text side alone reaches a declaration, since the scan could
-    include unrelated declarations. An interface that moved to another package
-    of the unit is compared with its clauses in the older package, by the
-    pairing of the diff. The text proves only a name that the older package
-    declares itself. This restart prints a note and leaves the exit code at 0.
-    An unchanged hash keeps its history under the existing evidence rules below.
+    tree, restart compatible history if a binding names another package, or if
+    the older representation lacks the corresponding local declaration of the
+    same kind. Also restart if the text side alone reaches a declaration, since
+    the scan could include unrelated declarations. An interface that moved to
+    another package of the unit is compared with its clauses in the older
+    package, by the pairing of the diff. The text proves only a name that the
+    older package declares itself. This restart prints a note and leaves the
+    exit code at 0. A difference in `signal_refs`, `param_refs` or `uses_result`
+    is a breaking `contract_changed` instead, which restarts the history without
+    this note. An unchanged hash keeps its history under the existing evidence
+    rules below.
 
     **The interface hash (amendment of 2026-12-31).** For each declared
     interface or inline service shape, hash the ASCII bytes of
@@ -744,16 +748,18 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       twice. A `Breaking` verdict, a replaced baseline with no such file, and a
       first publication each write the one new hash. **Amended 2026-12-31:** a
       compatible change of a category that does not compose also restarts the
-      affected chain, subject to the unchanged-hash exception below. The writer
-      adds the fixed comment `# history rules: 1`. The reader trusts only the
-      first hash if this comment is absent, since earlier releases may have
-      carried incompatible hashes. Older readers skip the comment, and their
-      writers discard it. An earlier hash is the value the publishing toolchain
-      computed, never recomputed from a snapshot. **Amended 2026-10-10:** when
-      the replaced baseline holds a package of the unit and the fresh catalog
-      hash equals the first hash of its file, the hashes are carried whatever
-      the verdict, because the catalog did not change. **Amended 2026-11-03:**
-      that exception requires remote evidence meeting
+      affected chain, subject to the unchanged-hash exception below. **Amended
+      2027-01-01:** and so does a clause name that the older snapshot does not
+      prove (see the resolved clauses above). The writer adds the fixed comment
+      `# history rules: 1`. The reader trusts only the first hash if this
+      comment is absent, since earlier releases may have carried incompatible
+      hashes. Older readers skip the comment, and their writers discard it. An
+      earlier hash is the value the publishing toolchain computed, never
+      recomputed from a snapshot. **Amended 2026-10-10:** when the replaced
+      baseline holds a package of the unit and the fresh catalog hash equals the
+      first hash of its file, the hashes are carried whatever the verdict,
+      because the catalog did not change. **Amended 2026-11-03:** that exception
+      requires remote evidence meeting
       [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 and no proved
       podbuf break. A proved podbuf break restarts the affected chain even at
       the same hash. **Amended 2027-01-01:** so does a remote struct held inline
@@ -766,15 +772,15 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       `Identical` gives every hash of the file except the current catalog's own;
       `Breaking`, no baseline, no snapshot and no file each give an empty list,
       which is the exact-match behaviour the hash alone gives. **Amended
-      2026-12-31:** the build uses the same composition and rule-marker
-      requirements as publication. **Amended 2026-10-10:** when the published
-      baseline holds a package of the unit and the current catalog hash equals
-      the file's first hash, the file's other hashes are given whatever the
-      verdict, because the catalog did not change; a current hash equal to an
-      older hash of the file follows the verdict. **Amended 2026-11-03:** a
-      proved podbuf break gives an empty list for the affected unit even at the
-      same hash. **Amended 2027-01-01:** so does a remote struct held inline
-      that became another kind of declaration.
+      2026-12-31:** the build uses the same composition, rule-marker and, since
+      2027-01-01, clause-name requirements as publication. **Amended
+      2026-10-10:** when the published baseline holds a package of the unit and
+      the current catalog hash equals the file's first hash, the file's other
+      hashes are given whatever the verdict, because the catalog did not change;
+      a current hash equal to an older hash of the file follows the verdict.
+      **Amended 2026-11-03:** a proved podbuf break gives an empty list for the
+      affected unit even at the same hash. **Amended 2027-01-01:** so does a
+      remote struct held inline that became another kind of declaration.
       [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the
       remote evidence rule; the
       [CLI reference](../book/cli-reference.md#ridl-build) owns the build

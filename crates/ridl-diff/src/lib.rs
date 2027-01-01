@@ -285,7 +285,8 @@ declare_categories! {
         ConstraintChanged,
         /// A resolved or declared init value changed.
         ///
-        /// Also a changed init of a used remote scalar type, at the consumer
+        /// Also a changed init of a used remote scalar type, or a changed value
+        /// of a remote constant that a contract clause names, at the consumer
         /// path (ADR-0031 decision 13).
         InitChanged,
         /// A name that was a `reserved` tombstone is live again — an
