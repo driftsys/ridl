@@ -679,10 +679,10 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     written and never read, and `to_binary` has no depth bound.
 
     **Where it is computed.** In `ridl-ir`
-    (`crates/ridl-ir/src/catalog_hash.rs`), because two artifacts carry it and
-    `ridl-ir` is the crate both depend on: the codegen model's `Catalog.hash`,
-    which the Rust backend writes into every generated `Interface::CATALOG`, and
-    the catalog descriptor, whose crate `ridl-descriptor` wraps the functions as
+    (`crates/ridl-ir/src/catalog_hash.rs`), because `ridl-ir` is the crate that
+    each producer depends on: the codegen model's `Catalog.hash`, which the Rust
+    backend writes into every generated `Interface::CATALOG`, and the catalog
+    descriptor, whose crate `ridl-descriptor` wraps the functions as
     `ridl_descriptor::hash`.
 
     **The golden-hash test.** `crates/ridl-descriptor/tests/golden_hash.rs`

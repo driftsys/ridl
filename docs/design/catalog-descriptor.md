@@ -594,8 +594,9 @@ ways:
 - the keys are in alphabetical order, because the workspace's `serde_json` has
   no `preserve_order` feature, and turning it on would change the key order of
   every other JSON writer in the workspace through feature unification;
-- an absent `timing`, `min_us`, `max_us` or `limit` is `null`, where `flatc`
-  omits it;
+- an absent `timing`, `min_us`, `max_us`, `limit` or stream `element` is `null`,
+  and an absent `streams` or `compatible` of the catalog is `[]`, where `flatc`
+  omits the field;
 - an entry of `compatible` is an array of bytes, where `flatc` prints a table
   with the key `hash`.
 

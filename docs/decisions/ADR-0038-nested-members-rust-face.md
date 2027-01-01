@@ -324,8 +324,8 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    The outer row lists no member for the nested ordinal. The catalog hash does
    not change: `reduced_unit` already keeps the outer interface's nested member
    with every instance number, and the hash that `ridl_ir::catalog_hash`
-   computes equals the hash in the emitted descriptor. A contract without nested
-   members keeps its catalog bytes and its hash.
+   computes equals the hash in the emitted descriptor. This change keeps the
+   catalog bytes and the hash of a contract without nested members.
 
 4. **Every face holds its interface number by value.** `Client` and `Publisher`
    hold a private `iface` field, which `new` sets from the type's `NUMBER`, and
@@ -688,8 +688,8 @@ picked: A).
   `Update` variants `InstanceSample`, `InstanceStale` and `InstanceFresh`. The
   struct and the two enums are `#[non_exhaustive]`, so the additions pass
   `cargo semver-checks` against the baseline of the `runtime-crates` row.
-- **A face without nested members changes in private items only**, and its
-  catalog bytes and hash are unchanged.
+- **A face without nested members changes in private items only**, and this
+  change keeps its catalog bytes and hash.
 - **The nested corpus is a gate.** `just demo` generates
   `crates/ridlc/tests/corpus/nested-face` into `examples/cabin/generated-nested`
   and checks it with the gates of the other corpus crates, and

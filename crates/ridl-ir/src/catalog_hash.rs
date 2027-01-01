@@ -11,8 +11,8 @@
 //!
 //! The hash lives in this crate, not in `ridl-descriptor`, because three
 //! artifacts carry it: the codegen model's `Catalog.hash`, lowered in
-//! [`crate::codegen`]; the catalog descriptor, whose crate wraps these
-//! functions as `ridl_descriptor::hash`; and each `Region` of the lowered rsdl
+//! [`crate::codegen`]; the catalog descriptor, whose crate wraps the catalog
+//! hash functions as `ridl_descriptor::hash`; and each `Region` of the lowered rsdl
 //! system, where `ridlc` embeds it.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -2933,5 +2933,33 @@ mod tests {
         let before = shape_hash(&p, &[&fw], 0);
         p.interfaces[0].number += 1;
         assert_ne!(before, shape_hash(&p, &[&fw], 0));
+    }
+
+    /// An inline service shape follows its nested members as an interface does.
+    #[test]
+    fn interface_hash_follows_the_nested_members_of_an_inline_shape() {
+        let slot = decl_of(
+            "slot",
+            decl::Kind::NestedMember(crate::v2::NestedMember {
+                interface_ref: "Leaf".into(),
+                count: None,
+                instances: vec![],
+            }),
+        );
+        let leaf = ("Leaf", 1, vec![signal("value", "u8")]);
+        let mut p = unit_package("p", "p", vec![], leaf);
+        p.services.push(inline_service("p.Top", vec![slot]));
+        let inline = p.shapes().position(|shape| shape.is_inline()).unwrap();
+        let before = shape_hash(&p, &[], inline);
+        p.interfaces[0].interactions[0].ordinal += 1;
+        assert_ne!(before, shape_hash(&p, &[], inline));
+    }
+
+    #[test]
+    #[should_panic(expected = "the package of the shape belongs to the unit")]
+    fn an_interface_hasher_refuses_a_package_of_another_unit() {
+        let (p, fw) = fixture();
+        let shape = p.shapes().next().unwrap();
+        InterfaceHasher::new("fw", &[&fw]).hash(&p, &shape);
     }
 }

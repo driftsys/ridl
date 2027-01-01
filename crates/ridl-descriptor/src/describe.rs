@@ -4,7 +4,8 @@
 //! rendering of the binary. `flatc --json --strict-json --defaults-json` gives
 //! the same view with three differences. First, `flatc`
 //! omits an absent `timing`, `min_us`, `max_us`, `limit` or stream `element`,
-//! which is `null` here, and an absent `streams`, which is `[]` here.
+//! which is `null` here, and an absent `streams` or `compatible` of the
+//! catalog, which is `[]` here.
 //! Second, `flatc` prints keys in schema order, and this view prints them in
 //! alphabetical order (the workspace's `serde_json` stores an object's keys
 //! sorted). Third, `flatc` prints an entry of `compatible` as a table with the

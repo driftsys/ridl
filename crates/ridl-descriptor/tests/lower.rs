@@ -937,6 +937,72 @@ fn an_interface_hash_covers_a_type_of_another_package() {
     assert_ne!(before, hashes(&geo));
 }
 
+/// Two packages of one unit declare an interface and a type with the same short
+/// names. The hash of each row covers the type of its own package, in both
+/// package orders, and equals the hash in the model of that package.
+#[test]
+fn an_interface_hash_reads_the_package_that_declares_the_interface() {
+    let package = |name: &str, number, fields: usize| Package {
+        name: name.to_owned(),
+        unit: "u".to_owned(),
+        decls: vec![
+            Decl {
+                name: "State".to_owned(),
+                kind: Some(decl::Kind::StructDef(StructDef {
+                    members: (1..=fields)
+                        .map(|ordinal| StructMember {
+                            member: Some(struct_member::Member::Field(Box::new(Field {
+                                name: format!("f{ordinal}"),
+                                ordinal: ordinal as u32,
+                                r#type: Some(named("Coord")),
+                                ..Default::default()
+                            }))),
+                        })
+                        .collect(),
+                    fixed_layout: false,
+                })),
+                ..Default::default()
+            },
+            coord(),
+        ],
+        interfaces: vec![Interface {
+            name: "Status".to_owned(),
+            number,
+            interactions: vec![interaction(
+                "v",
+                1,
+                decl::Kind::SignalDef(SignalDef {
+                    payload: "State".to_owned(),
+                    ..Default::default()
+                }),
+            )],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let hashes = |packages: &[&Package]| -> Vec<Vec<u8>> {
+        let bytes = lower("u", packages, &[]).unwrap();
+        let rows = verify(&bytes).unwrap().interfaces().unwrap();
+        rows.iter()
+            .map(|row| row.unwrap().hash().unwrap().unwrap().to_vec())
+            .collect()
+    };
+    let (a, b) = (package("u.a", 1, 1), package("u.b", 2, 2));
+    let before = hashes(&[&a, &b]);
+    assert_eq!(before, hashes(&[&b, &a]));
+    for (own, other, hash) in [(&a, &b, &before[0]), (&b, &a, &before[1])] {
+        let model = ridl_ir::codegen::lower(own, &[other]);
+        assert_eq!(&model.interfaces[0].hash, hash);
+    }
+    for after in [
+        hashes(&[&a, &package("u.b", 2, 3)]),
+        hashes(&[&package("u.b", 2, 3), &a]),
+    ] {
+        assert_eq!(after[0], before[0]);
+        assert_ne!(after[1], before[1]);
+    }
+}
+
 #[test]
 fn a_payload_from_another_package_is_sized_and_hashed_through_others() {
     let (cluster, geo) = importing_and_imported();
