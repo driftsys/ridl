@@ -54,12 +54,23 @@ pub fn decide(
     let Some(hash) = hash else {
         return Verdict::Refused;
     };
+    // The verifier permits a number that is both listed and retired.
+    let retired = platform.retired().expect("verified");
+    if retired
+        .iter()
+        .any(|row| row.expect("verified").number().expect("verified") == number)
+    {
+        return Verdict::Refused;
+    }
     for row in rows {
         let row = row.expect("verified");
         if row.number().expect("verified") != number {
             continue;
         }
-        // A nested instance has no hash, so this refuses its number too.
+        // The verifier permits a hash on a nested row, which no tool writes.
+        if row.nested_in().expect("verified").is_some() {
+            return Verdict::Refused;
+        }
         let Some(current) = row.hash().expect("verified") else {
             return Verdict::Refused;
         };

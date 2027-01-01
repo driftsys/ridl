@@ -488,7 +488,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-loopback/src/node.rs",
-        lines: 3,
+        lines: 4,
         why: "the node reads catalog descriptor timings and tests set hashes \
               and nested instance metadata on owned catalog descriptor rows",
     },

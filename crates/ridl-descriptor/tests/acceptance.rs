@@ -75,10 +75,18 @@ const RULES: &str = include_str!("../vectors/rules.json");
 #[test]
 fn rejects_unrecognised_fields_and_roles() {
     let file: serde_json::Value = serde_json::from_str(RULES).unwrap();
-    for key in ["role", "extra"] {
+    for (row, key) in [
+        ("/cases/0/app/interfaces/0", "role"),
+        ("/cases/0/app/interfaces/0", "extra"),
+        ("/cases/0/app", "extra"),
+        ("/cases/0/platform/interfaces/0", "extra"),
+        ("/cases/0/platform", "extra"),
+        ("/cases/0", "extra"),
+        ("", "extra"),
+    ] {
         let mut invalid = file.clone();
-        invalid["cases"][0]["app"]["interfaces"][0][key] = "other".into();
-        assert!(serde_json::from_value::<File>(invalid).is_err());
+        invalid.pointer_mut(row).unwrap()[key] = "other".into();
+        assert!(serde_json::from_value::<File>(invalid).is_err(), "{row}");
     }
 }
 

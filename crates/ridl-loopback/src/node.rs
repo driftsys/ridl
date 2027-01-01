@@ -406,7 +406,14 @@ impl NodeSource<'_> {
             self.who,
             I::CATALOG,
             |grant| self.select::<I>(grant, side),
-            |handle| Ports::Scoped(ScopedPort::new::<I>(handle, side)),
+            |port| {
+                // `ScopedPort` cannot tell whose call a `ShortClaim` names.
+                let nested = I::NESTED.iter().map(|instance| instance.number);
+                port.handles
+                    .handler
+                    .scope(std::iter::once(I::NUMBER).chain(nested).collect());
+                Ports::Scoped(ScopedPort::new::<I>(port, side))
+            },
         )
     }
 
@@ -421,25 +428,28 @@ impl NodeSource<'_> {
             if key.0 != I::CATALOG.name {
                 continue;
             }
-            // Grants name catalogs, so all stores of this name share the grant.
-            if grant.is_some_and(|g| !g.contains(&key)) {
-                return Err(AttachError::CatalogNotGranted);
-            }
-            match decide(
+            let verdict = decide(
                 platform,
                 &I::CATALOG.hash.0,
                 I::HASH.is_some(),
                 I::NUMBER.0,
                 I::HASH.as_ref().map(|hash| &hash.0),
                 side == Side::Consumer,
-            ) {
+            );
+            if verdict == Verdict::WholeCatalog {
+                continue;
+            }
+            // Grants name catalogs, so all stores of this name share the grant.
+            if grant.is_some_and(|g| !g.contains(&key)) {
+                return Err(AttachError::CatalogNotGranted);
+            }
+            match verdict {
                 Verdict::Accepted => {
                     if selected.replace(key).is_some() {
                         return Err(AttachError::InterfaceRefused);
                     }
                 }
-                Verdict::Refused => error = AttachError::InterfaceRefused,
-                Verdict::WholeCatalog => {}
+                _ => error = AttachError::InterfaceRefused,
             }
         }
         selected.ok_or(error)
@@ -745,6 +755,23 @@ mod tests {
         const MEMBERS: &'static [ridl_rt::contract::Member] = &[];
     }
 
+    /// Interface 7, with interface 8 as its nested instance.
+    struct Outer;
+    impl ridl_rt::contract::Interface for Outer {
+        const NUMBER: InterfaceNo = InterfaceNo(7);
+        const HASH: Option<ridl_rt::contract::InterfaceHash> = App::<7, 7>::HASH;
+        const CATALOG: &'static CatalogRef = App::<7, 7>::CATALOG;
+        const NAME: &'static str = "Outer";
+        const PROVISIONAL: bool = false;
+        const MEMBERS: &'static [ridl_rt::contract::Member] = &[];
+        const NESTED: &'static [ridl_rt::contract::NestedInstance] =
+            &[ridl_rt::contract::NestedInstance::new(
+                InterfaceNo(8),
+                "Outer.inner",
+                &[],
+            )];
+    }
+
     fn platform(hash: u8) -> Catalog {
         let mut c = catalog("api", hash, vec![(7, vec![]), (8, vec![])]);
         for row in &mut c.interfaces {
@@ -809,6 +836,50 @@ mod tests {
         writer.commit();
         reader.read(good, ord, &mut out).unwrap();
         assert_eq!(out[0], 42);
+        reader.subscribe(good, &[ord]).unwrap();
+        writer.raise(good, ord, &[43], None).unwrap();
+        assert!(reader.next(&mut out).unwrap().is_some());
+        assert_eq!(out[0], 43);
+        writer.serve(good, &[ord]).unwrap();
+        let call = reader.command(good, ord, &[44], None).unwrap();
+        let claim = writer.next_claim(&mut out).unwrap().unwrap();
+        assert_eq!(out[0], 44);
+        writer.settle(claim.id, Ok(&[])).unwrap();
+        assert_eq!(reader.ack(call), Some(Ok(())));
+    }
+
+    #[test]
+    fn a_provider_that_serves_nothing_is_presented_only_its_own_calls() {
+        use ridl_rt::port::*;
+        let node = exact_node(descriptor(&[platform(2)], &["api"], &[]));
+        let source = node.source(InstanceNo::new(1).unwrap());
+        let ord = Ordinal(1);
+        let mut seven = source.producer::<App<7, 7>>().unwrap();
+        let mut eight = source.producer::<App<8, 8>>().unwrap();
+        let mut caller = source.consumer_for::<App<8, 8>>().unwrap();
+        caller.command(InterfaceNo(8), ord, &[1, 2], None).unwrap();
+        assert_eq!(seven.next_claim(&mut []), Ok(None));
+        assert_eq!(seven.next_claim(&mut [0; 4]), Ok(None));
+        let claim = eight.next_claim(&mut [0; 4]).unwrap().unwrap();
+        assert_eq!(claim.iface, InterfaceNo(8));
+        // The calls of a nested instance are its own too.
+        caller.command(InterfaceNo(8), ord, &[3], None).unwrap();
+        let mut outer = source.producer::<Outer>().unwrap();
+        let claim = outer.next_claim(&mut [0; 4]).unwrap().unwrap();
+        assert_eq!(claim.iface, InterfaceNo(8));
+    }
+
+    #[test]
+    fn a_store_of_another_catalog_name_is_not_asked() {
+        let mut other = platform(2);
+        other.name = "other".into();
+        let node = exact_node(descriptor(&[other], &["other"], &[]));
+        assert_eq!(
+            node.source(InstanceNo::new(1).unwrap())
+                .producer::<App<7, 7>>()
+                .err(),
+            Some(AttachError::UnknownCatalog)
+        );
     }
 
     #[test]
@@ -839,12 +910,47 @@ mod tests {
         let granted = node.source(InstanceNo::new(1).unwrap());
         let other = node.source(InstanceNo::new(3).unwrap());
         assert!(granted.consumer_for::<App<7, 7>>().is_ok());
+        assert_eq!(
+            other.consumer_for::<App<7, 0>>().err(),
+            Some(AttachError::UnknownCatalog)
+        );
+        assert_eq!(
+            node.source(InstanceNo::new(9).unwrap())
+                .producer::<App<7, 9>>()
+                .err(),
+            Some(AttachError::UnknownInstance)
+        );
         for refusal in [
             other.consumer_for::<App<7, 7>>().err(),
             other.producer::<App<7, 7>>().err(),
             other.producer::<App<7, 9>>().err(),
         ] {
             assert_eq!(refusal, Some(AttachError::CatalogNotGranted));
+        }
+    }
+
+    #[test]
+    fn every_store_of_the_catalog_name_is_asked() {
+        let id = InstanceNo::new(1).unwrap();
+        let refusing = |hash| {
+            let mut c = platform(hash);
+            c.interfaces[0].hash = Some(vec![9; 32]);
+            c
+        };
+        let without_hashes = |hash| catalog("api", hash, vec![(7, vec![])]);
+        for stores in [[refusing(2), platform(3)], [platform(2), refusing(3)]] {
+            let node = exact_node(descriptor(&stores, &["api"], &[]));
+            assert!(node.source(id).producer::<App<7, 7>>().is_ok());
+        }
+        for stores in [
+            [refusing(2), without_hashes(3)],
+            [without_hashes(2), refusing(3)],
+        ] {
+            let node = exact_node(descriptor(&stores, &["api"], &[]));
+            assert_eq!(
+                node.source(id).producer::<App<7, 7>>().err(),
+                Some(AttachError::InterfaceRefused)
+            );
         }
     }
 
@@ -868,6 +974,12 @@ mod tests {
         let mut port = node
             .source(InstanceNo::LISTENER)
             .producer::<App<7, 7>>()
+            .unwrap();
+        // A call waits, so a listener without its restriction would take it.
+        let source = node.source(InstanceNo::new(1).unwrap());
+        let mut caller = source.consumer_for::<App<7, 7>>().unwrap();
+        caller
+            .command(InterfaceNo(7), Ordinal(1), &[], None)
             .unwrap();
         assert_eq!(
             port.set(InterfaceNo(7), Ordinal(1), &[]),

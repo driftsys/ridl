@@ -217,6 +217,9 @@ struct HandlerState {
     /// The members `serve` recorded. Empty is no filter: see
     /// [`HandlerHandle`](crate::HandlerHandle).
     served: Vec<Key>,
+    /// The interfaces whose calls a handler that has served nothing is
+    /// presented. Empty is no filter.
+    scope: Vec<InterfaceNo>,
     /// The one `Interest::Claim` waker this handle holds, whatever interface
     /// it was registered under: any call this handler serves wakes it.
     waiters: Waiters,
@@ -224,7 +227,11 @@ struct HandlerState {
 
 impl HandlerState {
     fn serves(&self, key: Key) -> bool {
-        self.served.is_empty() || self.served.contains(&key)
+        if self.served.is_empty() {
+            self.scope.is_empty() || self.scope.contains(&key.0)
+        } else {
+            self.served.contains(&key)
+        }
     }
 }
 
@@ -1391,6 +1398,15 @@ impl Store {
         self.next_handler_id += 1;
         self.handlers.insert(id, HandlerState::default());
         id
+    }
+
+    /// Limits the calls a handler that serves nothing is presented to those of
+    /// `interfaces`.
+    #[cfg(feature = "node")]
+    pub(crate) fn scope_handler(&mut self, id: usize, interfaces: Vec<InterfaceNo>) {
+        if let Some(state) = self.handlers.get_mut(&id) {
+            state.scope = interfaces;
+        }
     }
 
     /// Removes a dropped handler. Every claim it had taken and not settled

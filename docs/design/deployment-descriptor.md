@@ -75,7 +75,8 @@ the catalog descriptor bytes that `--emit catalog` writes for that unit,
 unchanged, with the region's 32-byte hash beside them. The lowering checks that
 the embedded catalog verifies and that its hash is the region's hash; a failure
 is a `DeploymentLowerError`, not a bad file. A reader configures a deployment
-from this one file and compares one hash with the client's catalog.
+from this one file and compares the client's hashes with the embedded catalog:
+the catalog hash, or the interface hash for a port of one interface.
 
 The toolchain assigns no number to a component or a service. It numbers an
 instance from `instances.lock`. See "Identifying an instance".
@@ -234,8 +235,8 @@ reaches only the components that share that node.
   and a catalog outside the grant fails with `CatalogNotGranted`.
 - **A port for one interface.** `NodeSource::producer` and
   `NodeSource::consumer_for` also accept an app whose catalog hash has no local
-  store, when a granted store of the same catalog name accepts the interface. A
-  refused interface fails with `InterfaceRefused`.
+  store, when exactly one granted store of the same catalog name accepts the
+  interface. A refused interface fails with `InterfaceRefused`.
   [The loopback record](ridl-loopback.md#the-node-and-its-attachments) states
   how the store is chosen.
 - **The twin.** With the `debug` feature, the twin `-N` of a placed instance `N`
@@ -249,7 +250,8 @@ reaches only the components that share that node.
 - **The listener.** With the `debug` feature, the listener `i32::MIN` has no
   grant and attaches to every catalog of the machine. It can read, subscribe and
   send a call. It writes nothing: setting, invalidating or touching a signal,
-  raising an event and serving fail with `NotOwner`, and it takes no claim.
+  raising an event and serving fail with `NotOwner`, and it takes no claim. Its
+  port for one interface is also limited to that interface and side.
 
 - **The injection path.** An injection connection names the instance it replaces
   in the request path, `/<component>/<instance>/<catalog>`: the qualified name
@@ -341,8 +343,9 @@ reason. They bind later changes to the artifact.
 - **The file embeds the catalogs it reaches.** A node configures a deployment
   from one file, and the embedded bytes are identical to the standalone
   `.catalog.binfb` that a client includes, so both sides compare one hash. The
-  catalogs and the deployment come from one build, so a hash that differs is a
-  defect of the build and not of the input.
+  catalogs and the deployment come from one build, so a hash that differs
+  between them is a defect of the build and not of the input. A client of
+  another build can have another hash.
 - **The number comes from `instances.lock`, not from a backend key.** A runtime
   that needs an integer per instance reads it from the descriptor, and the
   toolchain assigns it in a lock file as `interfaces.lock` numbers interfaces,

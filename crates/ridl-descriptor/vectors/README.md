@@ -17,6 +17,13 @@ flag.
   names an app interface by `name` and gives its `role` and `expected` verdict.
   Read its number and hash from the app descriptor.
 
+One rule case holds rows that no toolchain writes: a nested instance with a hash
+of its own, and a number that is both listed and retired. A reader must refuse
+both. Equal catalog hashes accept without a lookup of the number.
+
+No source case depends on the role, because no tool writes the earlier hashes of
+an interface. The rule cases cover the roles.
+
 Apply the [acceptance rule](../src/acceptance.rs) in order. Check catalog
 equality first, then compare interfaces if both tables carry hashes. Otherwise
 expect `whole` for the entire table. The other verdicts are `accepted` and

@@ -355,6 +355,12 @@
             "hash": 42,
             "role": "unknown",
             "expected": "accepted"
+          },
+          {
+            "number": 9,
+            "hash": 90,
+            "role": "required",
+            "expected": "accepted"
           }
         ]
       }
@@ -435,7 +441,7 @@
       }
     },
     {
-      "name": "partial tables and nested instance",
+      "name": "partial tables, nested instance and contradictory rows",
       "platform": {
         "hash": 1,
         "interfaces": [
@@ -447,7 +453,9 @@
           {
             "number": 2,
             "hash": null,
-            "compatible": []
+            "compatible": [
+              21
+            ]
           },
           {
             "number": 3,
@@ -459,9 +467,29 @@
             "hash": null,
             "compatible": [],
             "outer": 1
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "compatible": [],
+            "outer": 1
+          },
+          {
+            "number": 6,
+            "hash": 60,
+            "compatible": [
+              61
+            ]
+          },
+          {
+            "number": 7,
+            "hash": 70,
+            "compatible": []
           }
         ],
-        "retired": []
+        "retired": [
+          7
+        ]
       },
       "app": {
         "hash": 2,
@@ -487,6 +515,30 @@
           {
             "number": 4,
             "hash": 10,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 3,
+            "hash": 61,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 2,
+            "hash": 21,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 7,
+            "hash": 70,
             "role": "required",
             "expected": "refused"
           }

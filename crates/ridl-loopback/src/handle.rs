@@ -737,6 +737,13 @@ impl<E: Encoding> HandlerHandle<E> {
         }
     }
 
+    /// Until this handler serves a member, presents it only the calls of
+    /// `interfaces`.
+    #[cfg(feature = "node")]
+    pub(crate) fn scope(&self, interfaces: Vec<InterfaceNo>) {
+        lock(&self.shared).scope_handler(self.id, interfaces);
+    }
+
     /// The members `serve` was called with, in the order they were served,
     /// with no duplicate.
     #[must_use]

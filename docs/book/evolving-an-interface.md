@@ -283,8 +283,7 @@ judged compatible with this one, newest first. The current hash is never in it.
 The frame specification uses the list at `attach`: a provider may accept an
 `attach` that names one of those hashes
 ([section 6.1](reference/frame.md#61-attach-and-attached) states the rule). The
-WebSocket transport applies this whole-catalog check when its member table
-supplies the list. The loopback node uses the
+loopback node uses the
 [interface acceptance rule](https://github.com/driftsys/ridl/blob/main/crates/ridl-descriptor/src/acceptance.rs)
 for typed ports, so a change in an unrelated interface need not prevent a bind.
 The generated Rust face compares its own `CATALOG` with its own port only, and

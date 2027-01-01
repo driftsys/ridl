@@ -11,7 +11,9 @@ use std::task::Waker;
 
 /// One reserved identity and its ports for one granted catalog.
 /// No raw handles can be extracted or duplicated. A listener can read,
-/// subscribe and call, but cannot publish, raise, serve or take a claim.
+/// subscribe and call, but cannot publish, raise, serve or take a claim. A
+/// port for one interface permits only the operations of its interface and
+/// side, for a listener too.
 pub struct Attachment {
     pub(super) ports: Ports,
     pub(super) _reservation: Reservation,

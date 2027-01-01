@@ -927,11 +927,14 @@ So there is no table of members, only the timings `register` records (or, on a
   `read_fixed` one is not an exception to the rule but a case the rule does not
   reach: a `fixed` is provisioned into the runtime rather than published through
   a port, so an ordinal with no provisioned value is a read the store cannot
-  serve at all, where an unpublished signal is one it serves as `Init`.
+  serve at all, where an unpublished signal is one it serves as `Init`. An
+  attachment for one interface also returns `Contract::UnknownInteraction` for
+  another interface and for the other side.
 - **no unowned member.** `WriteError::NotOwner`, `RaiseError::NotOwner` and
   `ServeError::NotOwner` are never returned by raw loopback handles. A `Node`
   attachment for the debug listener refuses publishing, raising and serving with
-  those errors. Other attachments have no per-member write ownership check.
+  those errors. Other attachments have no per-member write ownership check; one
+  for a single interface refuses a write to another interface.
 - **no remaining time, and freshness only for a registered interface or a `Node`
   catalog.** `Loopback::register::<I>()` records the timing of every member of
   `I` that has one, replacing every entry recorded under the interface number of
@@ -965,12 +968,12 @@ a member's limit ("Member limits" above) and from the one injected failure
 below, which reports it with `cap: 0`; and `Transport::Busy`, a provider's
 refusal at admission, reaches a caller only when a provider settles a call with
 it (`a_providers_busy_settlement_reaches_the_caller`); and `Attached::catalog`
-returns the `CatalogRef` the runtime was built with, unexamined. ADR-0021
-decision 3 places the check of it against an interface's own `CATALOG` in the
-generated face's constructor, once, when the face is built; since
-driftsys/ridl#381 the constructor the Rust backend emits makes that check and
-panics on a mismatch (ADR-0023 decision 8). The check is the face's and not the
-runtime's.
+returns the `CatalogRef` the runtime was built with, unexamined, except that an
+attachment for one interface returns the catalog of the app. ADR-0021 decision 3
+places the check of it against an interface's own `CATALOG` in the generated
+face's constructor, once, when the face is built; since driftsys/ridl#381 the
+constructor the Rust backend emits makes that check and panics on a mismatch
+(ADR-0023 decision 8). The check is the face's and not the runtime's.
 
 Two more that are the runtime's own shape rather than the descriptor's:
 
@@ -1099,7 +1102,8 @@ to a node"; this section states how the crate carries them.
   read, subscription and call. `set`, `invalidate` and `touch` return
   `WriteError::NotOwner`, `raise` returns `RaiseError::NotOwner`, `serve`
   returns `ServeError::NotOwner`, `next_claim` returns no claim, and `commit`
-  does nothing.
+  does nothing. A listener's port for one interface is also limited to that
+  interface and side.
 - **A node hands out ports through a source.** `Node::source(who)` returns a
   `NodeSource`, the `ridl_rt::attach::PortSource` of the instance `who`.
   `consumer(catalog)` uses `Node::attach`. Both require an exact catalog and
@@ -1109,12 +1113,15 @@ to a node"; this section states how the crate carries them.
   [interface acceptance rule](../../crates/ridl-descriptor/src/acceptance.rs) to
   granted stores of the same name. Only `consumer_for` sets the requires-only
   flag. The node returns `InterfaceRefused` for a refused interface or multiple
-  accepting stores. If the whole-catalog rule applies, the missing exact match
-  gives `UnknownCatalog`. Each successful typed request wraps a fresh handle in
+  accepting stores. `ridl build` embeds one catalog for each name, so only a
+  descriptor written by hand gives two. If the whole-catalog rule applies, the
+  missing exact match gives `UnknownCatalog`. Each successful typed request
+  wraps a fresh handle in
   [`ScopedPort`](ridl-rt.md#a-port-is-bound-to-one-catalog), even for an exact
   match. The port reports the app catalog and permits only the requested side of
-  the interface and its nested instances. Listener restrictions still apply. The
-  node permits several producer ports for the same interface.
+  the interface and its nested instances. Until a provider serves a member, it
+  is presented only the calls of its own interface. Listener restrictions still
+  apply. The node permits several producer ports for the same interface.
 - **The descriptor dependency is optional.** Without `node`, the crate does not
   link `ridl-descriptor`. The packaged crate leaves out `tests/node.rs`, which
   reads the conformance fixture from outside the package; it runs in the

@@ -3231,6 +3231,10 @@ fn main() {
         "Hpc",
     ).unwrap();
     assert_ne!(newer.catalogs().next().unwrap().hash, catalog.hash);
+    assert_eq!(
+        newer.source(unit).consumer_for::<veh_own::veh::own::Outside>().err(),
+        Some(ridl_loopback::AttachError::InterfaceRefused)
+    );
     round_trip!("newer", newer.source(unit));
 }
 "#;
