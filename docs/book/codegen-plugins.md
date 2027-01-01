@@ -445,10 +445,10 @@ the unit and every declaration they reach ([ADR-0014][adr-0014] decision 15).
 The field keeps its name `package` for the generated accessors of every plugin;
 its value is the unit's name, which is `CatalogRef.name`. In the JSON, the hash
 is base64. Each region of the deployment section carries the same hash for its
-catalog. Each entry of `interfaces` also has a `hash` of its own, for that
-interface alone, and a `compatible` list that is always empty today. Do not
-check either one at run time: [ADR-0014][adr-0014] decision 15 states what the
-hash covers and its known gaps.
+catalog. Each entry of `interfaces` also has a `hash` of its own, which also
+covers the interfaces it nests and the types they reach, and a `compatible` list
+that is always empty today. Do not check either one at run time:
+[ADR-0014][adr-0014] decision 15 states what the hash covers and its known gaps.
 
 Embed the name and the hash in the generated code, and check them when the
 generated code binds to a port. The Rust face does this: each generated
