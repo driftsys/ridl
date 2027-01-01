@@ -4836,6 +4836,29 @@ fn another_change_of_the_body_is_reported_beside_a_removed_member() {
     }
 }
 
+/// Beside an addition, a shared field that moved draws no line of its own, and
+/// one that also changed its type still draws the container's.
+#[test]
+fn a_moved_field_beside_an_added_one_reports_only_its_content_change() {
+    let old = struct_decl("S", vec![field("a", 1, "A"), field("b", 2, "A")]);
+    let added = || optional_field(field("c", 3, "A"));
+    let moved = |r#type| {
+        let fields = vec![field("b", 1, "A"), field("a", 2, r#type), added()];
+        struct_decl("S", fields)
+    };
+    for (new, expected) in [
+        (moved("A"), vec![Category::DeclAdded]),
+        (
+            moved("B"),
+            vec![Category::DeclAdded, Category::ConstraintChanged],
+        ),
+    ] {
+        let rows = decl_rows(old.clone(), new);
+        let categories: Vec<_> = rows.into_iter().map(|(_, category, _)| category).collect();
+        assert_eq!(categories, expected);
+    }
+}
+
 /// A renumbered value or bit beside an addition is breaking through the
 /// addition, which the classifier judges over the whole body.
 #[test]
