@@ -471,7 +471,7 @@ fn a_kind_change_restarts_the_history_at_an_unchanged_hash() {
     };
     dir.write(
         "body/body.ridl",
-        "package veh.body\ntype Level: integer [0..9]\ninterface Probe { signal reading: Level @10ms }\n",
+        "package veh.body\nimport veh.common.Reading\nstruct Readings { all: [Reading; 0..4] }\ntype Level: integer [0..9]\ninterface Probe { signal reading: Level @10ms }\n",
     );
     let baseline = dir.path().join(".ridl/baseline");
     let hashes_of = |unit: &str| {
@@ -494,7 +494,7 @@ fn a_kind_change_restarts_the_history_at_an_unchanged_hash() {
     );
     dir.write(
         "body/body.ridl",
-        "package veh.body\ntype Level: integer [0..9]\ninterface Probe { signal reading: Level @10ms\n signal b: Level @10ms }\n",
+        "package veh.body\nimport veh.common.Reading\nstruct Readings { all: [Reading; 0..4] }\ntype Level: integer [0..9]\ninterface Probe { signal reading: Level @10ms\n signal b: Level @10ms }\n",
     );
     command(dir.path(), home.path(), &["lock"], 0);
     command(dir.path(), home.path(), &["baseline"], 0);
@@ -525,7 +525,7 @@ fn a_kind_change_restarts_the_history_at_an_unchanged_hash() {
     assert_eq!(
         hashes_of("veh.body"),
         independent,
-        "a unit that does not use the declaration keeps its history"
+        "a unit that does not hold the declaration inline keeps its history"
     );
 }
 

@@ -2899,7 +2899,7 @@ interface Sensors {
 ";
 
 /// `FLAGS_BIT_7` with a flag appended at bit 8: the FlatBuffers integer grows
-/// from one byte to two. The append is compatible under every other encoding.
+/// from one byte to two, and so does the podbuf integer.
 const FLAGS_BIT_8: &str = "package veh.cluster
 open enumset Flags {
   A = 0
@@ -2935,10 +2935,10 @@ fn judge_flags_append(label: &str, manifest: &str) -> (String, Vec<String>, Vec<
 
 /// Under `[backend.rust] encodings = ["flatbuffers"]`, an open enum set
 /// reachable from a unit that is appended from bit 7 to bit 8 widens the
-/// FlatBuffers integer, so `ridl build` lists no earlier catalog and
+/// FlatBuffers and podbuf integers, so `ridl build` lists no earlier catalog and
 /// `ridl baseline` restarts the chain.
 #[test]
-fn a_flatbuffers_width_change_ends_the_history_when_the_manifest_lists_flatbuffers() {
+fn an_enum_set_width_change_ends_the_history_when_the_manifest_lists_flatbuffers() {
     let (_, built, history, new_hash) =
         judge_flags_append("flatbuffers-width", FLATBUFFERS_MANIFEST);
     assert_eq!(built, Vec::<String>::new(), "ridl build lists nothing");
@@ -2947,35 +2947,53 @@ fn a_flatbuffers_width_change_ends_the_history_when_the_manifest_lists_flatbuffe
 
 /// History judges the break regardless of the manifest.
 #[test]
-fn the_same_enum_set_append_ends_the_history_without_flatbuffers() {
+fn the_same_enum_set_append_ends_the_history_when_the_manifest_lists_no_encoding() {
     let (_, built, history, new_hash) = judge_flags_append("no-flatbuffers-width", MANIFEST);
     assert!(built.is_empty());
     assert_eq!(history, vec![new_hash]);
 }
 
-/// A remote open enum set that a query returns directly grows from one byte to
-/// two in FlatBuffers only: podbuf and proto3 keep its layout.
+/// A remote declaration that a query returns directly grows to a wider integer.
+/// It is held inline nowhere, so only the width rule can report it.
 #[test]
-fn a_width_change_under_flatbuffers_alone_ends_the_history() {
-    let dir = TempDir::new("flatbuffers-only");
-    let home = TempDir::new("flatbuffers-only-home");
-    let root = dir.path();
-    let write = |bits: &str| {
-        vendored_pin(&dir, &format!("open enumset Flags {{\n{bits}}}\n"));
-        dir.write(
-            "cluster.ridl",
-            "package veh.cluster\nimport dep.Flags\ninterface I { query read(): Flags }\n",
-        );
+fn a_remote_width_change_ends_the_history() {
+    let arms = |count: usize| {
+        let arms: String = (0..count).map(|i| format!("  a{i}: Unit\n")).collect();
+        format!("struct Unit {{ }}\nunion Remote {{\n{arms}}}\n")
     };
-    write("  A = 0\n  B = 7\n");
-    remote_command(root, home.path(), &["lock"]);
-    remote_command(root, home.path(), &["baseline"]);
-    let old = history_lines(root);
-    write("  A = 0\n  B = 7\n  C = 8\n");
-    remote_command(root, home.path(), &["baseline"]);
-    let new = history_lines(root);
-    assert_eq!(new.len(), 1);
-    assert_ne!(new, old);
+    for (name, before, after) in [
+        (
+            "enumset",
+            "open enumset Remote {\n  A = 0\n  B = 7\n}\n".to_string(),
+            "open enumset Remote {\n  A = 0\n  B = 7\n  C = 8\n}\n".to_string(),
+        ),
+        (
+            "enum",
+            "open enum Remote {\n  A = 0\n}\n".to_string(),
+            "open enum Remote {\n  A = 0\n  B = 256\n}\n".to_string(),
+        ),
+        ("union", arms(200), arms(300)),
+    ] {
+        let dir = TempDir::new(&format!("remote-width-{name}"));
+        let home = TempDir::new(&format!("remote-width-{name}-home"));
+        let root = dir.path();
+        let write = |declaration: &str| {
+            vendored_pin(&dir, declaration);
+            dir.write(
+                "cluster.ridl",
+                "package veh.cluster\nimport dep.Remote\ninterface I { query read(): Remote }\n",
+            );
+        };
+        write(&before);
+        remote_command(root, home.path(), &["lock"]);
+        remote_command(root, home.path(), &["baseline"]);
+        let old = history_lines(root);
+        write(&after);
+        remote_command(root, home.path(), &["baseline"]);
+        let new = history_lines(root);
+        assert_eq!(new.len(), 1, "{name}");
+        assert_ne!(new, old, "{name}");
+    }
 }
 
 fn opening_restarts_history(kind: &str, first_value: u32, second_value: u32, remote: bool) {

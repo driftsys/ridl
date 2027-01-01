@@ -312,8 +312,8 @@ change policy-frozen contracts of decisions 1, 3 and 4: the format of
   have kept an incompatible hash. Each existing history loses its older hashes
   once, and both commands print a note when that happens.
 - Opening a strict enum or enum set, and lowering the count of a nested member,
-  restart the history although the change is compatible. Both commands print a
-  note.
+  restart the history when they change the catalog hash, although the change is
+  compatible. Both commands print a note.
 - A remote struct held inline that became another kind of declaration restarts
   the history, and `ridl baseline` exits 0. With podbuf listed it exited 2,
   under the 2026-11-02 amendment.

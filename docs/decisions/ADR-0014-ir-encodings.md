@@ -128,6 +128,11 @@ exception and its evidence and podbuf conditions still apply. The catalog hash
 and ordinary diff verdicts are unchanged. Decisions 1 to 14 and 16 are
 unchanged.
 
+**Amended 2027-01-01 — decision 15, a remote kind change.** A remote struct held
+inline that became another kind of declaration restarts the affected history,
+also at an unchanged hash. The catalog hash and ordinary diff verdicts are
+unchanged. Decisions 1 to 14 and 16 are unchanged.
+
 The reasoning trail is
 [`docs/archive/2026-08-03-ir-protobuf-encodings-design.md`](../archive/2026-08-03-ir-protobuf-encodings-design.md),
 which carries the measurements and the API confirmations this record summarises.
@@ -553,9 +558,9 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     unchanged on both sides.
 
 15. **Amendment (2026-10-04, 2026-10-09, 2026-10-10, 2026-10-25, 2026-12-28,
-    2026-12-29) — the catalog hash is SHA-256 over the protobuf binary of a
-    reduced unit.** The catalog hash is the identity of a unit's interfaces,
-    their numbers and the types they reach
+    2026-12-29, 2026-12-31, 2027-01-01) — the catalog hash is SHA-256 over the
+    protobuf binary of a reduced unit.** The catalog hash is the identity of a
+    unit's interfaces, their numbers and the types they reach
     ([the rsdl rewrite decisions note](../archive/2026-09-12-rsdl-rewrite-decisions.md),
     D-7 and D-8). It is derived on every build and never recorded. There is one
     such identity: the schema hash over the IR that driftsys/ridl#275 asked for

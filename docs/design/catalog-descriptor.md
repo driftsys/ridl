@@ -277,7 +277,7 @@ provider can accept an `attach` that names one of them (frame specification
 §6.1). The list is not an input of the hash, and a test checks that two builds
 differing only in the list have the same hash. The rule is
 [ADR-0014](../decisions/ADR-0014-ir-encodings.md) decision 15, amended
-2026-10-09, 2026-10-10, 2026-11-03 and 2026-12-31, as built:
+2026-10-09, 2026-10-10, 2026-11-03, 2026-12-31 and 2027-01-01, as built:
 
 - **The chain file.** `ridl baseline` writes `<unit>.catalogs` beside the
   snapshots, one per unit with an interface shape: a header line that starts

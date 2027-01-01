@@ -954,11 +954,13 @@ a field is appended.
       appends that are compatible. A remote declaration draws no
       `podbuf_width_change`; its podbuf width is judged by
       `podbuf_remote_inline_growth` where it is held inline, with the equal-size
-      and producer-sized limits of [decision 10](#decision). The three rules are
-      stated in decision 10; `ridl diff --explain <category>` states each in
-      full. The compatible verdict without podbuf holds under proto3, except for
-      a flag at bit 32, which widens the proto3 field and which `ridl diff`
-      reports as `proto3_width_change`
+      and producer-sized limits of [decision 10](#decision). The catalog history
+      has no such limit: it records the changed podbuf integer of a remote enum,
+      enum set or union wherever a payload uses it (amended 2027-01-01). The
+      three rules are stated in decision 10; `ridl diff --explain <category>`
+      states each in full. The compatible verdict without podbuf holds under
+      proto3, except for a flag at bit 32, which widens the proto3 field and
+      which `ridl diff` reports as `proto3_width_change`
       ([ADR-0017](ADR-0017-proto3-projection-rules.md) decision 9); an enum-set
       flag that widens the integer also widens the enum set's FlatBuffers
       scalar, which `ridl diff` reports as `flatbuffers_width_change`

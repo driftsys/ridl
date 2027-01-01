@@ -166,8 +166,10 @@ other entry below is Accepted.
   catalog hash rule is unchanged. Amended 2026-12-31, decision 15: compatible
   changes must compose to carry a changed catalog's history. Opening an enum or
   enum set, or lowering the count of a nested member, restarts the affected
-  chain. A rule-marker comment identifies histories judged for all supported
-  encodings, and an unmarked history contributes only its head.
+  chain when the catalog hash changes. A rule-marker comment identifies
+  histories judged for all supported encodings, and an unmarked history
+  contributes only its head. Amended 2027-01-01, decision 15: a remote struct
+  held inline that became another kind of declaration restarts the chain.
 
 - **ADR-0015 — QoS absorption, RPC bounds, and the interface as the unit.** ridl
   expresses QoS as semantic obligation, never as a transport knob, so it

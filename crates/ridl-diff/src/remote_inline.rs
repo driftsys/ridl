@@ -5,7 +5,7 @@
 //! rules of a local declaration, and each breaking change is reported at the
 //! consumer path, once per path, remote declaration, member and category. A
 //! catalog history comparison also asks for the compatible changes that do not
-//! compose with later ones.
+//! compose with later ones, and for `podbuf_width_change`.
 //! Documentation and visibility draw no line.
 //! Beside those, reports `podbuf_remote_inline_growth`,
 //! `flatbuffers_width_change` and `proto3_width_change`, once per path and
@@ -425,6 +425,23 @@ impl Pass<'_> {
         if self.local_rules(declaring, new_home, decl, new_decl, path, identity) {
             // A strict append draws no width line.
             return;
+        }
+        // `ridl diff` judges a remote podbuf width only where it is held inline
+        // (ADR-0031 decision 10). The history needs each width.
+        if self.include_non_composing
+            && let Some((before, after)) = crate::walk::podbuf_integers(decl, new_decl)
+        {
+            self.insert(
+                path,
+                identity,
+                "",
+                Category::PodbufWidthChange,
+                self.verdict,
+                (
+                    Some(format!("{identity}: {before}")),
+                    Some(format!("{identity}: {after}")),
+                ),
+            );
         }
         let facts = match (&decl.kind, &new_decl.kind) {
             (Some(Kind::EnumSetDef(old)), Some(Kind::EnumSetDef(new))) => vec![

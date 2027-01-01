@@ -876,8 +876,8 @@ pub fn diff_refs_with_contexts_partial(
 
 /// Compares the snapshots for catalog history. The caller supplies every
 /// supported encoding.
-/// Also includes non-composing compatible changes at surviving remote consumer
-/// paths so that [`UnitVerdicts::history_verdict`] can attribute them.
+/// Also includes, at surviving remote consumer paths, the changed podbuf
+/// integers and the non-composing compatible changes, so that [`UnitVerdicts::history_verdict`] can attribute them.
 pub fn diff_refs_for_catalog_history(
     old: &[&Package],
     new: &[&Package],
